@@ -223,7 +223,7 @@ func TestDeleteFile(t *testing.T) {
 		putObject(t, client, bucketName, "backup-1.part000001", "one chunk")
 		putObject(t, client, bucketName, "backup-10", "ten")
 		putObject(t, client, bucketName, "backup-10.part000001", "ten chunk")
-		putObject(t, client, bucketName, "backup-1.metadata", "sidecar")
+		putObject(t, client, bucketName, "backup-1.manifest", "manifest")
 
 		require.NoError(t, deleteThroughProvider(t, testedBucket, "backup-1"))
 
@@ -231,7 +231,7 @@ func TestDeleteFile(t *testing.T) {
 		assert.False(t, objectExists(t, client, bucketName, "backup-1.part000001"))
 		assert.True(t, objectExists(t, client, bucketName, "backup-10"), "a similarly named object must survive")
 		assert.True(t, objectExists(t, client, bucketName, "backup-10.part000001"))
-		assert.True(t, objectExists(t, client, bucketName, "backup-1.metadata"), "a sidecar is its own logical file")
+		assert.True(t, objectExists(t, client, bucketName, "backup-1.manifest"), "a manifest is its own logical file")
 	})
 
 	t.Run("aborts the multipart upload when the upload was interrupted", func(t *testing.T) {

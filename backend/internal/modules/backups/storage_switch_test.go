@@ -76,7 +76,7 @@ func TestCurrentStorageCleanup(t *testing.T) {
 				tm,
 				logicalStorageSwitchSpec{DatabaseID: databaseID, StorageID: storageB.StorageID},
 			)
-			require.EqualValues(t, 2, first.Cleanup.PendingFileCount)
+			require.EqualValues(t, 1, first.Cleanup.PendingFileCount)
 			backupB := insertLogicalBackupInStorage(t, tm, databaseID, storageB.StorageID, "COMPLETED")
 
 			second := acceptLogicalStorageSwitch(
@@ -86,7 +86,7 @@ func TestCurrentStorageCleanup(t *testing.T) {
 			)
 			backupC := insertLogicalBackupInStorage(t, tm, databaseID, storageC.StorageID, "COMPLETED")
 
-			require.EqualValues(t, 4, second.Cleanup.PendingFileCount)
+			require.EqualValues(t, 2, second.Cleanup.PendingFileCount)
 			assert.Equal(t, second.Cleanup, apptest.GetBackupConfig(t, tm.owner, databaseID).Cleanup)
 			storageA.RequireFile(t, backupA.fileName)
 			storageB.RequireFile(t, backupB.fileName)

@@ -1,11 +1,8 @@
 package logical
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -18,22 +15,9 @@ import (
 	"databasus-backend/internal/modules/storages"
 )
 
-// metadataWriteTimeout bounds the sidecar's write, which runs after the dump on a context of its own:
-// the expensive part is done, so a cancel arriving now no longer fails the backup.
-const metadataWriteTimeout = 30 * time.Second
-
 const logicalBackupProgressInterval = 5 * time.Second
 
-// backupMetadata is the sidecar next to the backup file, which lets the recovery of a storage
-// without Databasus decrypt the file.
-type backupMetadata struct {
-	BackupID       string            `json:"backupId"`
-	EncryptionSalt *string           `json:"encryptionSalt"`
-	EncryptionIV   *string           `json:"encryptionIV"`
-	Encryption     config.Encryption `json:"encryption"`
-}
-
-// runBackup dumps the database, writes the sidecar and publishes the backup, then sends the
+// runBackup dumps the database and publishes the backup, then sends the
 // notification and publishes BackupCompleted. Every exit writes the backup's terminal state.
 func (s *Service) runBackup(runCtx context.Context, backup LogicalBackup, backupDatabase databases.Database) {
 	startedAt := s.clock.Now()
@@ -106,9 +90,9 @@ func (s *Service) recordProgress(
 	}
 }
 
-// publishBackup writes the sidecar, then spends the write receipts, marks the backup completed and
-// records the success on the database in one transaction. A database deleted while the backup ran
-// fails the publication instead of keeping the backup's row.
+// publishBackup spends the dump's write receipt, marks the backup completed and records the success
+// on the database in one transaction. A database deleted while the backup ran fails the publication
+// instead of keeping the backup's row.
 func (s *Service) publishBackup(
 	runCtx context.Context,
 	backup LogicalBackup,
@@ -129,13 +113,8 @@ func (s *Service) publishBackup(
 		completedBackup.EncryptionIV = &result.EncryptionHeader.Nonce
 	}
 
-	metadataReceipt, err := s.writeMetadataFile(runCtx, completedBackup)
-	if err != nil {
-		return LogicalBackup{}, err
-	}
-
-	err = s.transactor.Transaction(context.WithoutCancel(runCtx), func(ctx context.Context) error {
-		err := s.storages.ConfirmFileWrites(ctx, []storages.WriteReceipt{result.Receipt, metadataReceipt})
+	err := s.transactor.Transaction(context.WithoutCancel(runCtx), func(ctx context.Context) error {
+		err := s.storages.ConfirmFileWrites(ctx, []storages.WriteReceipt{result.Receipt})
 		if err != nil {
 			return err
 		}
@@ -166,32 +145,6 @@ func (s *Service) publishBackup(
 	}
 
 	return completedBackup, nil
-}
-
-func (s *Service) writeMetadataFile(runCtx context.Context, backup LogicalBackup) (storages.WriteReceipt, error) {
-	metadataJSON, err := json.Marshal(backupMetadata{
-		BackupID:       backup.ID.String(),
-		EncryptionSalt: backup.EncryptionSalt,
-		EncryptionIV:   backup.EncryptionIV,
-		Encryption:     backup.Encryption,
-	})
-	if err != nil {
-		return storages.WriteReceipt{}, fmt.Errorf("marshal the backup metadata: %w", err)
-	}
-
-	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(runCtx), metadataWriteTimeout)
-	defer cancel()
-
-	receipt, err := s.storages.WriteFile(
-		writeCtx,
-		storages.StoredFileReference{StorageID: backup.StorageID, FileName: backup.FileName + metadataSuffix},
-		bytes.NewReader(metadataJSON),
-	)
-	if err != nil {
-		return storages.WriteReceipt{}, fmt.Errorf("save the backup metadata file: %w", err)
-	}
-
-	return receipt, nil
 }
 
 // failBackup records the failure on the database and on the backup, discards the backup's files and

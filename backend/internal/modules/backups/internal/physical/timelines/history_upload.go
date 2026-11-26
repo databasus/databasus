@@ -3,8 +3,6 @@ package timelines
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -82,7 +80,7 @@ func UploadHistoryFile(
 	// timeline writes a different object than the one a pending cleanup owns.
 	storageObjectName := fmt.Sprintf("%s-HIST-tl%d-%s.history.zst", databaseID, timelineID, historyFileID)
 
-	artifactReader, encryptionSalt, encryptionIV, err := buildHistoryArtifactReader(historyArtifactSpec{
+	artifactReader, err := buildHistoryArtifactReader(historyArtifactSpec{
 		Body: body, Encryption: encryption, MasterKey: masterKey, HistoryFileID: historyFileID,
 	})
 	if err != nil {
@@ -90,8 +88,6 @@ func UploadHistoryFile(
 	}
 
 	artifactReference := storages.StoredFileReference{StorageID: storageID, FileName: storageObjectName}
-	sidecarFilename := storageObjectName + catalog.MetadataSuffix
-	sidecarReference := storages.StoredFileReference{StorageID: storageID, FileName: sidecarFilename}
 	hasPublishedHistory := false
 	defer func() {
 		if hasPublishedHistory {
@@ -102,7 +98,7 @@ func UploadHistoryFile(
 		if discardErr := spec.Transactor.Transaction(discardCtx, func(ctx context.Context) error {
 			return spec.FileStore.RequestDiscardedFileDeletions(ctx, storages.DiscardedFiles{
 				DatabaseID: databaseID,
-				References: []storages.StoredFileReference{artifactReference, sidecarReference},
+				References: []storages.StoredFileReference{artifactReference},
 			})
 		}); discardErr != nil {
 			logger.WarnContext(discardCtx, "failed to discard a history upload",
@@ -117,28 +113,6 @@ func UploadHistoryFile(
 
 	compressedSizeBytes := artifactReader.Size()
 
-	sidecar := catalog.WalHistoryMetadata{
-		WalHistoryFileID:    historyFileID,
-		DatabaseID:          databaseID,
-		TimelineID:          timelineID,
-		HistoryFilename:     historyFilename,
-		CompressedSizeBytes: compressedSizeBytes,
-		Encryption:          encryption,
-		EncryptionSalt:      encryptionSalt,
-		EncryptionIV:        encryptionIV,
-		CreatedAt:           spec.Clock.Now(),
-	}
-
-	sidecarBytes, err := json.Marshal(sidecar)
-	if err != nil {
-		return nil, fmt.Errorf("marshal history sidecar: %w", err)
-	}
-
-	sidecarReceipt, err := spec.FileStore.WriteFile(ctx, sidecarReference, bytes.NewReader(sidecarBytes))
-	if err != nil {
-		return nil, fmt.Errorf("upload history sidecar: %w", err)
-	}
-
 	row := &catalog.WalHistoryFile{
 		ID:               historyFileID,
 		DatabaseID:       databaseID,
@@ -150,7 +124,7 @@ func UploadHistoryFile(
 		ForkLSN:          &history.Fork.ForkLSN,
 		IsConflicting:    false,
 		CompressedSizeMb: float64(compressedSizeBytes) / (1024 * 1024),
-		CreatedAt:        sidecar.CreatedAt,
+		CreatedAt:        spec.Clock.Now(),
 	}
 
 	err = spec.Transactor.Transaction(ctx, func(ctx context.Context) error {
@@ -162,9 +136,7 @@ func UploadHistoryFile(
 			return insertErr
 		}
 
-		return spec.FileStore.ConfirmFileWrites(ctx, []storages.WriteReceipt{
-			artifactReceipt, sidecarReceipt,
-		})
+		return spec.FileStore.ConfirmFileWrites(ctx, []storages.WriteReceipt{artifactReceipt})
 	})
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -241,38 +213,34 @@ type historyArtifactSpec struct {
 	HistoryFileID uuid.UUID
 }
 
-// Timeline history is small enough to compress in memory before uploading.
-func buildHistoryArtifactReader(spec historyArtifactSpec) (*bytes.Reader, string, string, error) {
+// Timeline history is small enough to compress in memory before uploading. An encrypted file carries
+// its salt and nonce in the header it starts with, which is how a restore finds them.
+func buildHistoryArtifactReader(spec historyArtifactSpec) (*bytes.Reader, error) {
 	compressed, err := compressZstd(spec.Body)
 	if err != nil {
-		return nil, "", "", err
+		return nil, err
 	}
 
 	if spec.Encryption != catalog.BackupEncryptionEncrypted {
-		return bytes.NewReader(compressed), "", "", nil
+		return bytes.NewReader(compressed), nil
 	}
 
 	var encBuf bytes.Buffer
 
-	encryptingWriter, header, err := crypto.NewEncryptingWriter(&encBuf, spec.MasterKey, spec.HistoryFileID)
+	encryptingWriter, _, err := crypto.NewEncryptingWriter(&encBuf, spec.MasterKey, spec.HistoryFileID)
 	if err != nil {
-		return nil, "", "", fmt.Errorf("setup history encryption: %w", err)
+		return nil, fmt.Errorf("setup history encryption: %w", err)
 	}
 
 	if _, err := encryptingWriter.Write(compressed); err != nil {
-		return nil, "", "", fmt.Errorf("encrypt history body: %w", err)
+		return nil, fmt.Errorf("encrypt history body: %w", err)
 	}
 
 	if err := encryptingWriter.Close(); err != nil {
-		return nil, "", "", fmt.Errorf("close history encryption writer: %w", err)
+		return nil, fmt.Errorf("close history encryption writer: %w", err)
 	}
 
-	encryptedBytes := encBuf.Bytes()
-
-	salt := base64.StdEncoding.EncodeToString(header.Salt)
-	iv := base64.StdEncoding.EncodeToString(header.Nonce)
-
-	return bytes.NewReader(encryptedBytes), salt, iv, nil
+	return bytes.NewReader(encBuf.Bytes()), nil
 }
 
 func compressZstd(input []byte) ([]byte, error) {

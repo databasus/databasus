@@ -75,8 +75,11 @@ func TestLogicalBackupRetention(t *testing.T) {
 					listLogicalBackupIDs(t, tm.owner, source.databaseID),
 				)
 				for _, keptDate := range []string{"2026-11-05", "2026-11-04", "2026-11-01", "2026-10-31"} {
-					assert.True(t, tm.app.IsLocalStorageFilePresent(t, backupFiles[keptDate]))
-					assert.True(t, tm.app.IsLocalStorageFilePresent(t, backupFiles[keptDate]+".metadata"))
+					assert.Equal(
+						t,
+						[]string{backupFiles[keptDate]},
+						tm.app.ListLocalStorageFiles(t, backupFiles[keptDate]),
+					)
 				}
 			}
 		}
@@ -91,10 +94,8 @@ func TestLogicalBackupRetention(t *testing.T) {
 			},
 			listLogicalBackupIDs(t, tm.owner, source.databaseID),
 		)
-		assert.False(t, tm.app.IsLocalStorageFilePresent(t, backupFiles["2026-10-31"]))
-		assert.False(t, tm.app.IsLocalStorageFilePresent(t, backupFiles["2026-10-31"]+".metadata"))
-		assert.True(t, tm.app.IsLocalStorageFilePresent(t, backupFiles["2026-11-30"]))
-		assert.True(t, tm.app.IsLocalStorageFilePresent(t, backupFiles["2026-11-30"]+".metadata"))
+		assert.Empty(t, tm.app.ListLocalStorageFiles(t, backupFiles["2026-10-31"]))
+		assert.Equal(t, []string{backupFiles["2026-11-30"]}, tm.app.ListLocalStorageFiles(t, backupFiles["2026-11-30"]))
 	})
 
 	t.Run("keeps the successful GFS candidate after newer cancelled and failed attempts", func(t *testing.T) {
@@ -175,12 +176,14 @@ func TestLogicalBackupRetention(t *testing.T) {
 
 			assert.Equal(t, []uuid.UUID{backupIDs[6], backupIDs[5], backupIDs[4], backupIDs[3], backupIDs[2]},
 				listLogicalBackupIDs(t, tm.owner, source.databaseID))
+			for _, removedFileName := range removedFileNames {
+				assert.Equal(t, []string{removedFileName}, listPendingFileDeletions(t, tm, removedFileName))
+			}
 
 			tm.app.RunJobPass(t, storageFileDeletionJobName)
 
 			for _, removedFileName := range removedFileNames {
-				assert.False(t, tm.app.IsLocalStorageFilePresent(t, removedFileName))
-				assert.False(t, tm.app.IsLocalStorageFilePresent(t, removedFileName+".metadata"))
+				assert.Empty(t, tm.app.ListLocalStorageFiles(t, removedFileName))
 			}
 
 			assert.True(t, tm.app.IsLocalStorageFilePresent(t, keptFileName))

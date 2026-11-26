@@ -43,7 +43,6 @@ func (namespace StorageNamespace) HoldNextUpload(t *testing.T, owner Session, pr
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		fileName := path.Base(request.URL.Path)
 		if request.Method == http.MethodPut && strings.HasPrefix(fileName, prefix) &&
-			!strings.HasSuffix(fileName, ".metadata") &&
 			isHeld.CompareAndSwap(false, true) {
 			defer close(finished)
 			body, readErr := io.ReadAll(request.Body)

@@ -1,10 +1,8 @@
 package walstreaming
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -250,17 +248,6 @@ func (u *WalUploader) uploadAndCommit(
 	}
 
 	timings.SegmentWrite = u.deps.Clock.Now().Sub(segmentWriteStartedAt)
-	sidecarWriteStartedAt := u.deps.Clock.Now()
-
-	sidecarReceipt, err := u.uploadSidecar(saveCtx, claim, objectName, salt, iv, compressedSizeBytes)
-	if err != nil {
-		u.discardAttempt(ctx, objectName)
-		u.releaseClaim(ctx, claim.ID)
-
-		return fmt.Errorf("upload wal segment sidecar: %w", err)
-	}
-
-	timings.SidecarWrite = u.deps.Clock.Now().Sub(sidecarWriteStartedAt)
 	commitStartedAt := u.deps.Clock.Now()
 
 	committed, err := u.commitSegment(ctx, commitSegmentSpec{
@@ -269,7 +256,7 @@ func (u *WalUploader) uploadAndCommit(
 		CompressedSizeMb: float64(compressedSizeBytes) / (1024 * 1024),
 		Salt:             salt,
 		IV:               iv,
-		Receipts:         []storages.WriteReceipt{receipt, sidecarReceipt},
+		Receipts:         []storages.WriteReceipt{receipt},
 	})
 	if err != nil {
 		return fmt.Errorf("commit wal segment: %w", err)
@@ -404,38 +391,6 @@ func getHighestQueuedEndBelow(
 	return highestEnd
 }
 
-func (u *WalUploader) uploadSidecar(
-	ctx context.Context,
-	claim *catalog.WalSegment,
-	objectName string,
-	salt, iv string,
-	compressedSizeBytes int64,
-) (storages.WriteReceipt, error) {
-	sidecar := catalog.WalSegmentMetadata{
-		WalSegmentID:        claim.ID,
-		DatabaseID:          claim.DatabaseID,
-		TimelineID:          claim.TimelineID,
-		WalFilename:         claim.WalFilename,
-		StartLSN:            claim.StartLSN.String(),
-		EndLSN:              claim.EndLSN.String(),
-		CompressedSizeBytes: compressedSizeBytes,
-		Encryption:          u.deps.Encryption,
-		EncryptionSalt:      salt,
-		EncryptionIV:        iv,
-		ReceivedAt:          claim.ReceivedAt,
-		LastTransactionAt:   claim.LastTransactionAt,
-	}
-
-	body, err := json.Marshal(sidecar)
-	if err != nil {
-		return storages.WriteReceipt{}, fmt.Errorf("marshal wal segment sidecar: %w", err)
-	}
-
-	sidecarName := objectName + catalog.MetadataSuffix
-
-	return u.deps.FileStore.WriteFile(ctx, u.reference(sidecarName), bytes.NewReader(body))
-}
-
 func (u *WalUploader) releaseClaim(ctx context.Context, id uuid.UUID) {
 	if err := u.deps.WalSegmentRepo.DeleteClaim(ctx, id); err != nil {
 		u.deps.Logger.ErrorContext(
@@ -452,10 +407,7 @@ func (u *WalUploader) reference(objectName string) storages.StoredFileReference 
 }
 
 func (u *WalUploader) discardAttempt(ctx context.Context, objectName string) {
-	references := []storages.StoredFileReference{
-		u.reference(objectName),
-		u.reference(objectName + catalog.MetadataSuffix),
-	}
+	references := []storages.StoredFileReference{u.reference(objectName)}
 
 	ctx = context.WithoutCancel(ctx)
 

@@ -2,6 +2,7 @@ package backups_test
 
 import (
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
@@ -18,14 +19,13 @@ func TestDeleteLogicalBackup(t *testing.T) {
 
 	server := startRestoreServer(t, restoreServerImage)
 
-	t.Run("removes the backup from the list and deletes its file and metadata file", func(t *testing.T) {
+	t.Run("removes the backup from the list and deletes its file", func(t *testing.T) {
 		tm := newTeam(t)
 		database := newBackedUpDatabase(t, tm, server)
 		keptBackup := completeRestorableBackup(t, tm.owner, database.databaseID)
 		deletedFileName := getBackupFileName(t, tm, database.backup.Id)
 		keptFileName := getBackupFileName(t, tm, keptBackup.Id)
-		require.True(t, tm.app.IsLocalStorageFilePresent(t, deletedFileName))
-		require.True(t, tm.app.IsLocalStorageFilePresent(t, deletedFileName+".metadata"))
+		require.Equal(t, []string{deletedFileName}, tm.app.ListLocalStorageFiles(t, deletedFileName))
 
 		response := requestLogicalBackupDeletion(t, tm.owner, database.backup.Id)
 
@@ -37,9 +37,24 @@ func TestDeleteLogicalBackup(t *testing.T) {
 			apiclient.ProblemCodeNotFound)
 
 		tm.app.RunJobPass(t, storageFileDeletionJobName)
-		assert.False(t, tm.app.IsLocalStorageFilePresent(t, deletedFileName))
-		assert.False(t, tm.app.IsLocalStorageFilePresent(t, deletedFileName+".metadata"))
-		assert.True(t, tm.app.IsLocalStorageFilePresent(t, keptFileName))
+		assert.Empty(t, tm.app.ListLocalStorageFiles(t, deletedFileName))
+		assert.Equal(t, []string{keptFileName}, tm.app.ListLocalStorageFiles(t, keptFileName))
+	})
+
+	t.Run("keeps the metadata file of the previous release when its backup is deleted", func(t *testing.T) {
+		tm := newTeam(t)
+		database := newBackedUpDatabase(t, tm, server)
+		backupFileName := getBackupFileName(t, tm, database.backup.Id)
+		previousReleaseMetadataFileName := backupFileName + ".metadata"
+		require.NoError(t, os.WriteFile(
+			tm.app.GetLocalStorageFilePath(previousReleaseMetadataFileName), []byte(`{"encryption":"NONE"}`), 0o600,
+		))
+
+		response := requestLogicalBackupDeletion(t, tm.owner, database.backup.Id)
+		require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+		tm.app.RunJobPass(t, storageFileDeletionJobName)
+
+		assert.Equal(t, []string{previousReleaseMetadataFileName}, tm.app.ListLocalStorageFiles(t, backupFileName))
 	})
 
 	for _, finishedStatus := range []apiclient.LogicalBackupStatus{
@@ -66,10 +81,10 @@ func TestDeleteLogicalBackup(t *testing.T) {
 			require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
 			assert.Equal(t, []uuid.UUID{database.backup.Id}, listLogicalBackupIDs(t, tm.owner, database.databaseID))
 
-			require.Equal(t, 2, countPendingFileDeletions(t, tm, finishedFileName))
+			require.Equal(t, []string{finishedFileName}, listPendingFileDeletions(t, tm, finishedFileName))
 
 			tm.app.RunJobPass(t, storageFileDeletionJobName)
-			assert.Zero(t, countPendingFileDeletions(t, tm, finishedFileName))
+			assert.Empty(t, listPendingFileDeletions(t, tm, finishedFileName))
 		})
 	}
 
@@ -94,10 +109,15 @@ func TestDeleteLogicalBackup(t *testing.T) {
 	})
 }
 
-// countPendingFileDeletions reads the queue of the storage file deletions, which the API does not return.
-func countPendingFileDeletions(t *testing.T, tm team, backupFileName string) int {
+// listPendingFileDeletions reads the queue of the storage file deletions, which the API does not
+// return, for the files whose names start with namePrefix.
+func listPendingFileDeletions(t *testing.T, tm team, namePrefix string) []string {
 	t.Helper()
 
-	return countRows(t, tm, "SELECT COUNT(*) FROM storages_pending_file_deletions WHERE file_name IN (?, ?)",
-		backupFileName, backupFileName+".metadata")
+	fileNames := []string{}
+	tm.app.QuerySQL(t, &fileNames,
+		"SELECT file_name FROM storages_pending_file_deletions WHERE starts_with(file_name, ?) ORDER BY file_name",
+		namePrefix)
+
+	return fileNames
 }

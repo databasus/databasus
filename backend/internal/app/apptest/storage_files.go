@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +57,38 @@ func (a *App) IsLocalStorageFilePresent(tb testing.TB, fileName string) bool {
 	tb.Helper()
 
 	return isFilePresent(tb, filepath.Join(a.dataFolder, fileName))
+}
+
+// ListLocalStorageFiles lists the files of the local storages whose names start with namePrefix, so a
+// test compares the exact set of files a backup left in its storage.
+func (a *App) ListLocalStorageFiles(tb testing.TB, namePrefix string) []string {
+	tb.Helper()
+
+	fileNames := []string{}
+
+	err := filepath.WalkDir(a.dataFolder, func(filePath string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil || entry.IsDir() {
+			return walkErr
+		}
+
+		fileName, err := filepath.Rel(a.dataFolder, filePath)
+		if err != nil {
+			return err
+		}
+
+		if strings.HasPrefix(fileName, namePrefix) {
+			fileNames = append(fileNames, fileName)
+		}
+
+		return nil
+	})
+	if err != nil {
+		tb.Fatalf("list the local storage files: %v", err)
+	}
+
+	slices.Sort(fileNames)
+
+	return fileNames
 }
 
 func isFilePresent(tb testing.TB, filePath string) bool {

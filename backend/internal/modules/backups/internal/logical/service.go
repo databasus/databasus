@@ -494,9 +494,9 @@ func (s *Service) requestFileDeletions(ctx context.Context, removedBackups []Log
 		return nil
 	}
 
-	storedFiles := make([]storages.StoredFileReference, 0, 2*len(removedBackups))
+	storedFiles := make([]storages.StoredFileReference, 0, len(removedBackups))
 	for _, removedBackup := range removedBackups {
-		storedFiles = append(storedFiles, removedBackup.getStoredFiles()...)
+		storedFiles = append(storedFiles, removedBackup.getStoredFile())
 	}
 
 	return s.storages.RequestFileDeletions(ctx, storedFiles)

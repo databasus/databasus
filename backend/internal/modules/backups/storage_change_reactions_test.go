@@ -61,7 +61,7 @@ func TestMoveLogicalBackupConfigToAnotherStorage(t *testing.T) {
 			require.NotNil(t, response.JSON200)
 			assert.Equal(t, &target.StorageID, response.JSON200.StorageId)
 			require.NotNil(t, response.JSON200.Cleanup)
-			assert.EqualValues(t, 2, response.JSON200.Cleanup.PendingFileCount)
+			assert.EqualValues(t, 1, response.JSON200.Cleanup.PendingFileCount)
 			assert.Zero(t, response.JSON200.Cleanup.FailedFileCount)
 			assert.Empty(t, listLogicalBackupIDs(t, tm.owner, databaseID))
 
@@ -72,10 +72,10 @@ func TestMoveLogicalBackupConfigToAnotherStorage(t *testing.T) {
 			failedCleanup := apptest.GetBackupConfig(t, tm.owner, databaseID)
 
 			assert.Equal(t, &target.StorageID, failedCleanup.StorageId)
-			assert.EqualValues(t, 2, failedCleanup.Cleanup.PendingFileCount)
-			assert.EqualValues(t, 2, failedCleanup.Cleanup.FailedFileCount)
+			assert.EqualValues(t, 1, failedCleanup.Cleanup.PendingFileCount)
+			assert.EqualValues(t, 1, failedCleanup.Cleanup.FailedFileCount)
 			assert.Equal(t, []uuid.UUID{newBackup.id}, listLogicalBackupIDs(t, tm.owner, databaseID))
-			assert.Equal(t, 2, countRows(t, tm, `SELECT count(*) FROM storages_pending_file_deletions
+			assert.Equal(t, 1, countRows(t, tm, `SELECT count(*) FROM storages_pending_file_deletions
 			WHERE storage_id=? AND cleanup_database_id=? AND cleanup_workspace_id=?
 			AND attempt_count=1 AND last_error IS NOT NULL AND not_before>?`,
 				source.StorageID, databaseID, tm.workspace.Id, tm.app.Clock.Now()))
@@ -86,7 +86,7 @@ func TestMoveLogicalBackupConfigToAnotherStorage(t *testing.T) {
 
 			tm.app.RunJobPass(t, storageFileDeletionJobName)
 
-			assert.Equal(t, 2, countRows(t, tm, `SELECT count(*) FROM storages_pending_file_deletions
+			assert.Equal(t, 1, countRows(t, tm, `SELECT count(*) FROM storages_pending_file_deletions
 			WHERE storage_id=? AND cleanup_database_id=? AND attempt_count=2 AND last_error IS NOT NULL
 			AND not_before>?`, source.StorageID, databaseID, tm.app.Clock.Now()))
 			requireConfigStorage(t, tm, databaseID, target.StorageID)

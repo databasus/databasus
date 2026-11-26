@@ -84,10 +84,10 @@ func finishBackupAfterStorageChange(
 	team.attachWebhook(t, successes, apiclient.NotificationCategoryBACKUPSUCCESS)
 	team.setNotifications(t, apiclient.NotificationTriggerBACKUPFAILED, apiclient.NotificationTriggerBACKUPSUCCESS)
 
-	metadata := holdBackupMetadata(t, team)
+	manifest := holdBackupManifest(t, team)
 	team.trigger(t, "full")
 	team.App.RunJobPass(t, "backups_physical_scheduler")
-	metadata.Wait(t)
+	manifest.Wait(t)
 
 	var runningBackup backupRow
 	for _, listedBackup := range team.listBackups(t) {
@@ -107,7 +107,7 @@ func finishBackupAfterStorageChange(
 		team.Database.Id)
 	changeBackupRow(team, runningBackup)
 
-	metadata.Release(t)
+	manifest.Release(t)
 	team.App.WaitForBackupRuns(t)
 
 	return staleStorageRun{
@@ -137,9 +137,7 @@ func (run staleStorageRun) assertUnpublished(t *testing.T) {
 	run.team.App.Clock.Advance(3 * time.Second)
 	run.team.App.RunJobPass(t, "storage_file_deletion")
 
-	for _, suffix := range []string{"", ".manifest", ".metadata"} {
-		assert.False(t, run.team.App.IsLocalStorageFilePresent(t, run.fileName+suffix), suffix)
-	}
+	assert.Empty(t, run.team.App.ListLocalStorageFiles(t, run.fileName))
 
 	run.team.App.WaitForNotificationDeliveries(t)
 	assert.Empty(t, run.failures.getMessages())

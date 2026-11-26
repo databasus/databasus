@@ -33,6 +33,9 @@ func TestDeleteDatabaseWithLogicalBackups(t *testing.T) {
 
 		require.NoError(t, err)
 		require.Equal(t, http.StatusNoContent, deleteResponse.StatusCode(), string(deleteResponse.Body))
+		for _, backupFileName := range backupFileNames {
+			assert.Equal(t, []string{backupFileName}, listPendingFileDeletions(t, tm, backupFileName))
+		}
 
 		for _, backupID := range []apiclient.BackupId{database.backup.Id, secondBackup.Id} {
 			readResponse := requestLogicalBackup(t, tm.owner, backupID)
@@ -52,8 +55,7 @@ func TestDeleteDatabaseWithLogicalBackups(t *testing.T) {
 		tm.app.RunJobPass(t, storageFileDeletionJobName)
 
 		for _, backupFileName := range backupFileNames {
-			assert.False(t, tm.app.IsLocalStorageFilePresent(t, backupFileName))
-			assert.False(t, tm.app.IsLocalStorageFilePresent(t, backupFileName+".metadata"))
+			assert.Empty(t, tm.app.ListLocalStorageFiles(t, backupFileName))
 		}
 	})
 }

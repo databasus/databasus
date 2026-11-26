@@ -43,7 +43,7 @@ func (s *Service) RemoveBackupsForStorageChange(
 	}
 	history := config.RemovedBackupHistory{HasHistory: len(backups) > 0}
 	for _, backup := range backups {
-		history.References = append(history.References, backup.getStoredFiles()...)
+		history.References = append(history.References, backup.getStoredFile())
 	}
 	return history, nil
 }

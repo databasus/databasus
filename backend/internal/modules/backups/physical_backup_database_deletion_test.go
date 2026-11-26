@@ -32,7 +32,6 @@ func TestDeleteDatabaseWithPhysicalBackups(t *testing.T) {
 			fullID := insertCompletedPhysicalFullBackup(t, tm, physicalDatabase.Id, storageID)
 			fullFileName := "full-" + fullID.String()
 			fileNames := []string{fullFileName, "full-manifest"}
-			artifactFileNames := []string{fullFileName, "wal-first", "wal-second", "timeline-history"}
 
 			tm.app.ExecuteSQL(
 				t,
@@ -50,7 +49,6 @@ func TestDeleteDatabaseWithPhysicalBackups(t *testing.T) {
     (id, database_id, storage_id, timeline_id, status, root_full_backup_id, parent_backup_id, file_name, manifest_file_name, kind, start_lsn, stop_lsn, completed_at)
     VALUES (?, ?, ?, 1, 'COMPLETED', ?, ?, ?, ?, 'INCREMENTAL', '0/2000138', '0/3000028', NOW())`, incrementalID, physicalDatabase.Id, storageID, fullID, parentIncrementalID, fileName, manifestName)
 				fileNames = append(fileNames, fileName, manifestName)
-				artifactFileNames = append(artifactFileNames, fileName)
 				parentIncrementalID = &incrementalID
 			}
 
@@ -101,34 +99,10 @@ func TestDeleteDatabaseWithPhysicalBackups(t *testing.T) {
 					table,
 				)
 			}
-			for _, fileName := range fileNames {
-				assert.Equal(
-					t,
-					1,
-					countRows(
-						t,
-						tm,
-						"SELECT COUNT(*) FROM storages_pending_file_deletions WHERE storage_id = ? AND file_name = ?",
-						storageID,
-						fileName,
-					),
-					fileName,
-				)
-			}
-			for _, fileName := range artifactFileNames {
-				assert.Equal(
-					t,
-					1,
-					countRows(
-						t,
-						tm,
-						"SELECT COUNT(*) FROM storages_pending_file_deletions WHERE storage_id = ? AND file_name = ?",
-						storageID,
-						fileName+".metadata",
-					),
-					fileName,
-				)
-			}
+			var pendingFileNames []string
+			tm.app.QuerySQL(t, &pendingFileNames,
+				"SELECT file_name FROM storages_pending_file_deletions WHERE storage_id = ?", storageID)
+			assert.ElementsMatch(t, fileNames, pendingFileNames)
 		},
 	)
 }

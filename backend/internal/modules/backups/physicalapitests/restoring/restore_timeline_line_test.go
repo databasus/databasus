@@ -95,7 +95,6 @@ func (catalog *catalogFixture) publishForkHistory(t *testing.T, spec forkHistory
 	history := catalog.App.InsertPhysicalWalHistoryFile(t, seed)
 	if storageID == catalog.StorageID {
 		catalog.publish(t, history.FileName, zstdBytes(t, []byte(body)))
-		catalog.publish(t, history.FileName+".metadata", []byte(`{"encryption":"NONE"}`))
 	}
 }
 

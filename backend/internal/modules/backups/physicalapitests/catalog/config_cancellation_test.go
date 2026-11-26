@@ -30,7 +30,7 @@ func TestCancelPhysicalWorkAfterConfigSave(t *testing.T) {
 
 		fileName := "completed-" + full.ID.String()
 		catalog.App.ExecuteSQL(t, "UPDATE backups_physical SET file_name=? WHERE id=?", fileName, full.ID)
-		catalog.publishNames(t, fileName, fileName+".metadata", fileName+".manifest")
+		catalog.publishNames(t, fileName, fileName+".manifest")
 		config := apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID)
 
 		transaction := catalog.App.BeginSQLTransaction(t)
@@ -83,7 +83,7 @@ func TestCancelPhysicalWorkAfterConfigSave(t *testing.T) {
 			"SELECT file_name FROM storages_pending_file_deletions WHERE storage_id=?",
 			catalog.StorageID,
 		)
-		for _, suffix := range []string{"", ".metadata", ".manifest"} {
+		for _, suffix := range []string{"", ".manifest"} {
 			assert.NotContains(t, pendingFiles, fileName+suffix)
 		}
 	})

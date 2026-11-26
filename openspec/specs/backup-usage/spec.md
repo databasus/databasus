@@ -10,7 +10,7 @@ Show compact, current totals of backup data recorded by Databasus for each datab
 
 Databasus SHALL calculate backup usage from the recorded stored sizes of retained completed logical backups, retained completed full and incremental physical backups, and committed archived WAL segments. Each WAL segment SHALL contribute once, independently of how many backups depend on it. A database total SHALL cover that database's eligible records; a storage total SHALL cover eligible records whose recorded storage is that storage, across all databases. Neither total SHALL depend on list filters, pagination, or the storage selected in a database's current configuration.
 
-Running, failed and canceled backups, unpublished WAL uploads, sidecar metadata files and pending file deletions SHALL NOT contribute. Removing an eligible catalog record SHALL remove its contribution even if physical file cleanup has not finished. An empty eligible set SHALL yield zero. Reads SHALL NOT connect to the source database or storage provider to measure usage.
+Running, failed and canceled backups, unpublished WAL uploads and pending file deletions SHALL NOT contribute. Removing an eligible catalog record SHALL remove its contribution even if physical file cleanup has not finished. An empty eligible set SHALL yield zero. Reads SHALL NOT connect to the source database or storage provider to measure usage.
 
 #### Scenario: All supported database kinds
 

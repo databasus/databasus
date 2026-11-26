@@ -82,13 +82,12 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 				team.App.QuerySQL(
 					t,
 					&capturedFiles,
-					`SELECT file_name FROM storages_pending_file_deletions WHERE cleanup_database_id=?`,
-					team.Database.Id,
+					`SELECT file_name FROM storages_pending_file_deletions
+					WHERE cleanup_database_id=? AND starts_with(file_name, ?)`,
+					team.Database.Id, attemptFiles[0],
 				)
 
-				for _, suffix := range []string{"", ".metadata", ".manifest"} {
-					assert.Contains(t, capturedFiles, attemptFiles[0]+suffix)
-				}
+				assert.ElementsMatch(t, []string{attemptFiles[0], attemptFiles[0] + ".manifest"}, capturedFiles)
 			case "cancel":
 				cancelPhysicalBackup(t, team, backup)
 				assert.Equal(t, "CANCELED", findPhysicalBackup(t, team, backup).Status)
@@ -148,12 +147,11 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 			team.App.QuerySQL(
 				t,
 				&pendingFiles,
-				"SELECT file_name FROM storages_pending_file_deletions WHERE storage_id=?",
+				"SELECT file_name FROM storages_pending_file_deletions WHERE storage_id=? AND starts_with(file_name, ?)",
 				sourceStorageID,
+				attemptFiles[0],
 			)
-			for _, suffix := range []string{"", ".metadata", ".manifest"} {
-				assert.Contains(t, pendingFiles, attemptFiles[0]+suffix)
-			}
+			assert.ElementsMatch(t, []string{attemptFiles[0], attemptFiles[0] + ".manifest"}, pendingFiles)
 		})
 	}
 }

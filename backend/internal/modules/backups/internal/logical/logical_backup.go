@@ -33,9 +33,6 @@ const (
 	VerificationStatusVerificationFailed VerificationStatus = "VERIFICATION_FAILED"
 )
 
-// metadataSuffix names the sidecar file that holds the encryption metadata next to the backup file.
-const metadataSuffix = ".metadata"
-
 type LogicalBackup struct {
 	ID         uuid.UUID
 	DatabaseID uuid.UUID
@@ -84,13 +81,8 @@ func (b LogicalBackup) GetStoredBackup() (pipeline.StoredBackup, error) {
 	return storedBackup, nil
 }
 
-// getStoredFiles names the backup file and its metadata sidecar, which every removal deletes
-// together.
-func (b LogicalBackup) getStoredFiles() []storages.StoredFileReference {
-	return []storages.StoredFileReference{
-		{StorageID: b.StorageID, FileName: b.FileName},
-		{StorageID: b.StorageID, FileName: b.FileName + metadataSuffix},
-	}
+func (b LogicalBackup) getStoredFile() storages.StoredFileReference {
+	return storages.StoredFileReference{StorageID: b.StorageID, FileName: b.FileName}
 }
 
 // newFileName names the stored file of one backup attempt. The ID makes it unique per attempt.

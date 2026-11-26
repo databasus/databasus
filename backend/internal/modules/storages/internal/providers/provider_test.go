@@ -35,9 +35,9 @@ import (
 )
 
 const (
-	reusedFileWriteCount   = 10
-	segmentSizedFileBytes  = 16 * 1024 * 1024
-	metadataSizedFileBytes = 1024
+	reusedFileWriteCount  = 10
+	segmentSizedFileBytes = 16 * 1024 * 1024
+	smallFileBytes        = 1024
 )
 
 const (
@@ -122,15 +122,15 @@ func TestSaveFile(t *testing.T) {
 					forwardedContainer.Endpoint = containers.Endpoint{Host: forwarder.Host, Port: forwarder.Port}
 
 					testedStorage := target.build(t, forwardedContainer)
-					metadataContent := generateRandomContent(t, metadataSizedFileBytes)
+					smallFileContent := generateRandomContent(t, smallFileBytes)
 					segmentContent := generateRandomContent(t, segmentSizedFileBytes)
 
-					require.NoError(t, testedStorage.saveUnique(t, metadataContent))
+					require.NoError(t, testedStorage.saveUnique(t, smallFileContent))
 					connectionsAfterFirstWrite := forwarder.GetAcceptedCount()
 					require.Positive(t, connectionsAfterFirstWrite)
 
 					for range reusedFileWriteCount {
-						require.NoError(t, testedStorage.saveUnique(t, metadataContent))
+						require.NoError(t, testedStorage.saveUnique(t, smallFileContent))
 					}
 
 					assert.Equal(
@@ -155,7 +155,7 @@ func TestSaveFile(t *testing.T) {
 					t.Parallel()
 
 					testedStorage := target.build(t, target.startContainer(t))
-					content := generateRandomContent(t, metadataSizedFileBytes)
+					content := generateRandomContent(t, smallFileBytes)
 
 					require.NoError(t, testedStorage.saveUnique(t, content))
 

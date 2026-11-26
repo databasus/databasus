@@ -11,10 +11,6 @@ import (
 )
 
 const (
-	// Sidecar suffix mirrors the executor's metadata convention; every FULL /
-	// INCR / WAL / history artifact has a sibling "<name>.metadata".
-	metadataSuffix = ".metadata"
-
 	// One DELETE transaction never removes more than this many WAL rows per
 	// batch, so the anchor-FULL lock is not held across an unbounded delete.
 	maxWalDeleteBatchRows = 50
@@ -425,7 +421,6 @@ func (s *Service) deleteIncrementalSet(
 		if incremental.FileName != nil {
 			if err := s.requestFileDeletions(ctx, incremental.StorageID,
 				*incremental.FileName,
-				*incremental.FileName+metadataSuffix,
 				incremental.GetManifestFileName(),
 			); err != nil {
 				return deleted, deletedMB, err
@@ -519,9 +514,7 @@ func (s *Service) deleteOrphanedHistoryFiles(
 	deleted := 0
 
 	for _, historyFile := range historyFiles {
-		if err := s.requestFileDeletions(ctx, historyFile.StorageID,
-			historyFile.FileName, historyFile.FileName+metadataSuffix,
-		); err != nil {
+		if err := s.requestFileDeletions(ctx, historyFile.StorageID, historyFile.FileName); err != nil {
 			return deleted, err
 		}
 
@@ -574,9 +567,7 @@ func (s *Service) deleteUnreferencedTimelineWal(
 
 func (s *Service) deleteWalSegment(ctx context.Context, segment *catalog.WalSegment) error {
 	if segment.FileName != nil {
-		if err := s.requestFileDeletions(ctx, segment.StorageID,
-			*segment.FileName, *segment.FileName+metadataSuffix,
-		); err != nil {
+		if err := s.requestFileDeletions(ctx, segment.StorageID, *segment.FileName); err != nil {
 			return err
 		}
 	}
@@ -591,7 +582,6 @@ func (s *Service) deleteFullArtifactAndRow(
 	if full.FileName != nil {
 		if err := s.requestFileDeletions(ctx, full.StorageID,
 			*full.FileName,
-			*full.FileName+metadataSuffix,
 			full.GetManifestFileName(),
 		); err != nil {
 			return err

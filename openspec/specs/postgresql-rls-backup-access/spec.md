@@ -109,7 +109,7 @@ If RLS becomes effective for saved logical backup credentials after an earlier s
 
 - **WHEN** a role successfully validates and backs up a table, RLS is then enabled so the same role can see only some of its rows, and another backup is started without changing the saved connection
 - **THEN** the new backup is FAILED with a diagnostic identifying RLS and the affected table
-- **AND** after storage cleanup neither its partial backup file nor its metadata file remains, while the earlier completed backup and its files remain available
+- **AND** after storage cleanup its partial backup file does not remain, while the earlier completed backup and its file remain available
 
 ### Requirement: Physical backups preserve RLS-protected rows without row access
 

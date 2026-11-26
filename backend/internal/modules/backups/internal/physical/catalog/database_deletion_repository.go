@@ -64,10 +64,10 @@ func artifactReferences(
 	storageID uuid.UUID,
 	fileName, manifestFileName string,
 ) []storages.StoredFileReference {
-	references := make([]storages.StoredFileReference, 0, 3)
+	references := make([]storages.StoredFileReference, 0, 2)
 
-	for _, name := range []string{fileName, fileName + MetadataSuffix, manifestFileName} {
-		if name == "" || name == MetadataSuffix {
+	for _, name := range []string{fileName, manifestFileName} {
+		if name == "" {
 			continue
 		}
 

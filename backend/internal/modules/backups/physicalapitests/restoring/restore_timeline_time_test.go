@@ -55,7 +55,6 @@ func TestPhysicalRestoreTimelineTime(t *testing.T) {
 			ParentTimelineID: new(1), ForkLSN: new(lsnAt(2).String()),
 		})
 		catalog.publish(t, history.FileName, zstdBytes(t, []byte("1\t0/2000000\tno recovery target specified\n")))
-		catalog.publish(t, history.FileName+".metadata", []byte(`{"encryption":"NONE"}`))
 
 		for _, shouldCompleteReplacement := range []bool{false, true} {
 			if shouldCompleteReplacement {

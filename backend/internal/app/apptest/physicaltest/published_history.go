@@ -1,7 +1,6 @@
 package physicaltest
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"testing"
@@ -19,18 +18,20 @@ func (team Team) requirePublishedTimelineHistory(t *testing.T, source *pgx.Conn)
 	historyFilename := fmt.Sprintf("%08X.history", timelineID)
 
 	var histories []struct {
-		ID        uuid.UUID
-		FileName  string
-		StorageID uuid.UUID
+		FileName        string
+		HistoryFilename string
+		StorageID       uuid.UUID
 	}
 	team.App.QuerySQL(
 		t,
 		&histories,
-		"SELECT id,file_name,storage_id FROM backups_physical_wal_history_files WHERE database_id=? AND timeline_id=?",
+		`SELECT file_name,history_filename,storage_id FROM backups_physical_wal_history_files
+		WHERE database_id=? AND timeline_id=?`,
 		team.Database.Id,
 		timelineID,
 	)
 	require.Len(t, histories, 1)
+	require.Equal(t, historyFilename, histories[0].HistoryFilename)
 	configuration, err := team.Owner.Client.GetBackupConfigWithResponse(t.Context(), team.Database.Id)
 	require.NoError(t, err)
 	require.NotNil(t, configuration.JSON200)
@@ -55,19 +56,4 @@ func (team Team) requirePublishedTimelineHistory(t *testing.T, source *pgx.Conn)
 	body, err := decoder.DecodeAll(compressed, nil)
 	require.NoError(t, err)
 	require.Equal(t, sourceHistory, body)
-
-	metadataBytes, err := os.ReadFile(team.App.GetLocalStorageFilePath(histories[0].FileName + ".metadata"))
-	require.NoError(t, err)
-	var metadata struct {
-		WalHistoryFileID uuid.UUID `json:"walHistoryFileId"`
-		DatabaseID       uuid.UUID `json:"databaseId"`
-		TimelineID       int       `json:"timelineId"`
-		HistoryFilename  string    `json:"historyFilename"`
-	}
-	require.NoError(t, json.Unmarshal(metadataBytes, &metadata))
-
-	require.Equal(t, histories[0].ID, metadata.WalHistoryFileID)
-	require.Equal(t, team.Database.Id, metadata.DatabaseID)
-	require.Equal(t, timelineID, metadata.TimelineID)
-	require.Equal(t, historyFilename, metadata.HistoryFilename)
 }

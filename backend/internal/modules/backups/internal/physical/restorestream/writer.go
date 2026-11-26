@@ -259,30 +259,7 @@ func (rw *Writer) writeHistoryFile(
 		return err
 	}
 
-	// History files keep their encryption parameters only in the .metadata
-	// sidecar, not on the catalog row — read it to learn how to decrypt.
-	metadata, err := readHistoryMetadata(
-		ctx,
-		storageReader,
-		history.FileName,
-	)
-	if err != nil {
-		return err
-	}
-
-	reader, cleanup, err := openArtifact(
-		ctx,
-		storageReader,
-		masterKey,
-		artifactSource{
-			fileName:   history.FileName,
-			encryption: metadata.Encryption,
-			salt:       emptyToNil(metadata.EncryptionSalt),
-			iv:         emptyToNil(metadata.EncryptionIV),
-			keyID:      history.ID,
-			codec:      catalog.BackupCompressionZstd,
-		},
-	)
+	reader, cleanup, err := openHistoryArtifact(ctx, storageReader, masterKey, history)
 	if err != nil {
 		return err
 	}

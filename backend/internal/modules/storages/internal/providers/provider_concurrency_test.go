@@ -28,36 +28,22 @@ func TestSaveFileConcurrency(t *testing.T) {
 			const writerCount = 4
 			sources := make([]*providertest.PausedReader, writerCount)
 			segmentNames := make([]string, writerCount)
-			metadataNames := make([]string, writerCount)
 			segmentContents := make([][]byte, writerCount)
-			metadataContents := make([][]byte, writerCount)
 			writeErrors := make(chan error, writerCount)
 			for writerIndex := range writerCount {
 				segmentNames[writerIndex] = "segment-" + uuid.NewString()
-				metadataNames[writerIndex] = "metadata-" + uuid.NewString()
 				segmentContents[writerIndex] = bytes.Repeat([]byte{byte(writerIndex + 1)}, segmentSizedFileBytes)
-				metadataContents[writerIndex] = bytes.Repeat([]byte{byte(writerIndex + 11)}, metadataSizedFileBytes)
 				sources[writerIndex] = providertest.NewPausedReader(writeCtx, segmentContents[writerIndex])
-				storage.savedFileNames = append(
-					storage.savedFileNames,
-					segmentNames[writerIndex],
-					metadataNames[writerIndex],
-				)
+				storage.savedFileNames = append(storage.savedFileNames, segmentNames[writerIndex])
 			}
 
 			for writerIndex := range writerCount {
 				writes.Go(func() {
-					if err := storage.provider.SaveFile(
+					writeErrors <- storage.provider.SaveFile(
 						writeCtx,
 						storage.access(segmentNames[writerIndex]),
 						sources[writerIndex],
-					); err != nil {
-						writeErrors <- err
-						return
-					}
-
-					writeErrors <- storage.provider.SaveFile(writeCtx, storage.access(metadataNames[writerIndex]),
-						bytes.NewReader(metadataContents[writerIndex]))
+					)
 				})
 			}
 
@@ -86,7 +72,6 @@ func TestSaveFileConcurrency(t *testing.T) {
 
 			for writerIndex := range writerCount {
 				require.Equal(t, segmentContents[writerIndex], storage.read(t, segmentNames[writerIndex]))
-				require.Equal(t, metadataContents[writerIndex], storage.read(t, metadataNames[writerIndex]))
 			}
 		})
 	}

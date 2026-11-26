@@ -167,9 +167,15 @@ func TestRecoverQueuedPhysicalWal(t *testing.T) {
 			object, err := client.StatObject(t.Context(), "backups", file, minio.StatObjectOptions{})
 			require.NoError(t, err)
 			assert.Positive(t, object.Size)
-			sidecar, err := client.StatObject(t.Context(), "backups", file+".metadata", minio.StatObjectOptions{})
-			require.NoError(t, err)
-			assert.Positive(t, sidecar.Size)
+
+			storedNames := []string{}
+			for storedObject := range client.ListObjects(
+				t.Context(), "backups", minio.ListObjectsOptions{Prefix: file, Recursive: true},
+			) {
+				require.NoError(t, storedObject.Err)
+				storedNames = append(storedNames, storedObject.Key)
+			}
+			assert.Equal(t, []string{file}, storedNames)
 		}
 
 		testwait.Until(t, "successful uploads drain the staging queue", func(context.Context) error {

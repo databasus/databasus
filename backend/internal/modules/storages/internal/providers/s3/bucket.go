@@ -95,7 +95,7 @@ func (b *bucket) saveFile(ctx context.Context, logger *slog.Logger, fileName str
 		slog.Any("bucket", b.settings.Bucket), slog.Any("object_key", baseKey))
 
 	// Look ahead by one inner part to choose the layout. A stream that fits in a single inner part
-	// (WAL segments, .metadata/.manifest sidecars, small dumps, empty files) is written as one
+	// (WAL segments, .manifest files, small dumps, empty files) is written as one
 	// plain object {fileName} with no manifest, exactly as legacy backups are. Anything larger is
 	// split across {fileName}.partNNNNNN objects described by a {fileName}.parts manifest.
 	firstPart := make([]byte, innerPartSize)

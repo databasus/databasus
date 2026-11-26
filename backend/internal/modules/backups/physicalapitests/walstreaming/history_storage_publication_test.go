@@ -6,8 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -93,7 +91,6 @@ func TestHistoryReuseStorageGeneration(t *testing.T) {
 		histories := team.getPublishedHistory(t)
 		require.Len(t, histories, 1)
 		oldStorage.RequireFile(t, histories[0].FileName)
-		oldStorage.RequireFile(t, histories[0].FileName+".metadata")
 
 		barrier.Release()
 
@@ -115,7 +112,6 @@ func TestHistoryReuseStorageGeneration(t *testing.T) {
 		require.FileExists(t, historyPath)
 		require.Equal(t, histories, team.getPublishedHistory(t))
 		oldStorage.RequireFile(t, histories[0].FileName)
-		oldStorage.RequireFile(t, histories[0].FileName+".metadata")
 	})
 }
 
@@ -123,7 +119,7 @@ func TestLateHistoryStoragePublication(t *testing.T) {
 	t.Parallel()
 
 	t.Run(
-		"attributes history artifacts and sidecars to outstanding cleanup when registration follows a peer storage switch",
+		"attributes history artifacts to outstanding cleanup when registration follows a peer storage switch",
 		func(t *testing.T) {
 			t.Parallel()
 
@@ -151,7 +147,7 @@ func TestLateHistoryStoragePublication(t *testing.T) {
 			var lockOwner int
 			registrationLock.QuerySQL(t, &lockOwner, "SELECT pg_backend_pid()")
 			team.App.ExecuteSQL(t, fmt.Sprintf(`CREATE FUNCTION hold_history_registration() RETURNS trigger AS $$ BEGIN
-   IF NEW.storage_id='%s' AND NEW.file_name LIKE '%s-HIST-%%' AND NEW.file_name NOT LIKE '%%.metadata' AND NEW.not_before>NEW.created_at THEN
+   IF NEW.storage_id='%s' AND NEW.file_name LIKE '%s-HIST-%%' AND NEW.not_before>NEW.created_at THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('%s',0));
    END IF; RETURN NEW; END $$ LANGUAGE plpgsql`, oldStorage.StorageID, team.Database.Id, lockKey))
 			team.App.ExecuteSQL(
@@ -197,22 +193,16 @@ func TestLateHistoryStoragePublication(t *testing.T) {
 			var historyFiles []string
 			testwait.Until(
 				t,
-				"the late history artifact and sidecar inherit the original cleanup scope",
+				"the late history artifact inherits the original cleanup scope",
 				func(context.Context) error {
 					team.App.QuerySQL(t, &historyFiles, `SELECT file_name FROM storages_pending_file_deletions
     WHERE storage_id=? AND cleanup_database_id=? AND cleanup_workspace_id=? AND file_name LIKE ? AND generation>0`, oldStorage.StorageID, team.Database.Id, team.Workspace.Id, team.Database.Id.String()+"-HIST-%")
 
-					for _, fileName := range historyFiles {
-						if strings.HasSuffix(fileName, ".metadata") &&
-							slices.Contains(historyFiles, strings.TrimSuffix(fileName, ".metadata")) {
-							return nil
-						}
+					if len(historyFiles) == 0 {
+						return fmt.Errorf("no attributed history artifact")
 					}
 
-					return fmt.Errorf(
-						"no attributed history artifact and metadata pair among %d files",
-						len(historyFiles),
-					)
+					return nil
 				},
 			)
 			for _, fileName := range historyFiles {
@@ -289,7 +279,6 @@ func TestLateHistoryStoragePublication(t *testing.T) {
 				}
 
 				target.RequireFile(t, histories[0].FileName)
-				target.RequireFile(t, histories[0].FileName+".metadata")
 
 				return nil
 			})

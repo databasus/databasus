@@ -44,8 +44,7 @@ func testPostgresqlBackupFailsAfterRLSDrift(t *testing.T, endpoint containers.En
 	baselineBackup := tm.BackUp(t, database.Id, apiclient.BackupEncryptionNONE)
 	tm.App.WaitForBackupRuns(t)
 	baselineFileName := getRLSBackupFileName(t, tm, baselineBackup)
-	require.True(t, tm.App.IsLocalStorageFilePresent(t, baselineFileName))
-	require.True(t, tm.App.IsLocalStorageFilePresent(t, baselineFileName+".metadata"))
+	require.Equal(t, []string{baselineFileName}, tm.App.ListLocalStorageFiles(t, baselineFileName))
 
 	_, err = source.ExecContext(t.Context(), `ALTER TABLE z_tenant_rows ENABLE ROW LEVEL SECURITY;
 		CREATE POLICY tenant_access ON z_tenant_rows USING (tenant_id = 1)`)
@@ -80,11 +79,9 @@ func testPostgresqlBackupFailsAfterRLSDrift(t *testing.T, endpoint containers.En
 	failedFileName := getRLSBackupFileName(t, tm, failedBackup)
 	tm.App.RunJobPass(t, "storage_file_deletion")
 
-	assert.False(t, tm.App.IsLocalStorageFilePresent(t, failedFileName))
-	assert.False(t, tm.App.IsLocalStorageFilePresent(t, failedFileName+".metadata"))
+	assert.Empty(t, tm.App.ListLocalStorageFiles(t, failedFileName))
 	assert.False(t, tm.App.IsLocalStorageStagingFilePresent(t, failedFileName))
-	assert.True(t, tm.App.IsLocalStorageFilePresent(t, baselineFileName))
-	assert.True(t, tm.App.IsLocalStorageFilePresent(t, baselineFileName+".metadata"))
+	assert.Equal(t, []string{baselineFileName}, tm.App.ListLocalStorageFiles(t, baselineFileName))
 
 	baselineResponse, err := tm.Owner.Client.GetLogicalBackupWithResponse(t.Context(), baselineBackup.Id)
 	require.NoError(t, err)

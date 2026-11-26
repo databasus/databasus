@@ -91,8 +91,8 @@ func (team *backupTeam) assertArtifacts(t *testing.T, backup backupRow) {
 	artifact := artifacts[0]
 	require.NotNil(t, artifact.FileName)
 	require.NotNil(t, artifact.ManifestFileName)
-	assert.True(t, team.App.IsLocalStorageFilePresent(t, *artifact.FileName))
-	assert.True(t, team.App.IsLocalStorageFilePresent(t, *artifact.ManifestFileName))
+	assert.ElementsMatch(t, []string{*artifact.FileName, *artifact.ManifestFileName},
+		team.App.ListLocalStorageFiles(t, *artifact.FileName))
 	assert.Equal(t, "ZSTD", artifact.Compression)
 	assert.NotEmpty(t, backup.StartLSN)
 	assert.NotEmpty(t, backup.StopLSN)

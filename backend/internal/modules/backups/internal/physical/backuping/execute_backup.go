@@ -91,14 +91,6 @@ func executeBackup(ctx context.Context, spec backupExecutionSpec) (executionResu
 
 		streamResult.BackupDurationMs = spec.ExecutionClock.Now().Sub(executionStartedAt).Milliseconds()
 		streamResult.CompletedAt = spec.Clock.Now()
-
-		metadataReceipt, err := uploadMetadata(ctx, spec, streamResult)
-		if err != nil {
-			result = errorResult(catalog.BackupErrorStorageUploadFailed, "upload metadata", err)
-			return nil
-		}
-
-		streamResult.Receipts = append(streamResult.Receipts, metadataReceipt)
 		result = streamResult
 
 		return nil

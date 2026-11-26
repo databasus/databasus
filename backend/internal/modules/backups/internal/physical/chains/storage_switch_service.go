@@ -111,12 +111,7 @@ func (s *Service) removeUnneededRecoveryArtifacts(ctx context.Context, databaseI
 			continue
 		}
 
-		if err := s.requestFileDeletions(
-			ctx,
-			historyFile.StorageID,
-			historyFile.FileName,
-			historyFile.FileName+metadataSuffix,
-		); err != nil {
+		if err := s.requestFileDeletions(ctx, historyFile.StorageID, historyFile.FileName); err != nil {
 			return err
 		}
 

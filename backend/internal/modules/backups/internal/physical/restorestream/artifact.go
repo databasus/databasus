@@ -4,7 +4,6 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
 	"math"
@@ -174,42 +173,10 @@ func newDecryptingReader(
 	return crypto.NewDecryptingReader(reader, masterKey, src.keyID, crypto.StreamHeader{Salt: salt, Nonce: iv})
 }
 
-func readHistoryMetadata(
-	ctx context.Context,
-	storageReader storages.StorageReader,
-	historyFileName string,
-) (*catalog.WalHistoryMetadata, error) {
-	reader, err := storageReader.OpenFile(ctx, historyFileName+catalog.MetadataSuffix)
-	if err != nil {
-		return nil, fmt.Errorf("open history metadata: %w", err)
-	}
-	defer func() { _ = reader.Close() }()
-
-	body, err := io.ReadAll(reader)
-	if err != nil {
-		return nil, fmt.Errorf("read history metadata: %w", err)
-	}
-
-	var metadata catalog.WalHistoryMetadata
-	if err := json.Unmarshal(body, &metadata); err != nil {
-		return nil, fmt.Errorf("parse history metadata: %w", err)
-	}
-
-	return &metadata, nil
-}
-
 func deref(s *string) string {
 	if s == nil {
 		return ""
 	}
 
 	return *s
-}
-
-func emptyToNil(s string) *string {
-	if s == "" {
-		return nil
-	}
-
-	return &s
 }

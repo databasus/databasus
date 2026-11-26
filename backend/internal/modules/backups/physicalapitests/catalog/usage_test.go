@@ -66,8 +66,8 @@ func TestPhysicalBackupUsage(t *testing.T) {
 		}
 
 		deletedNames := []string{
-			*successor.FileName, *successor.ManifestFileName, *successor.FileName + ".metadata",
-			*incremental.FileName, *incremental.ManifestFileName, *incremental.FileName + ".metadata",
+			*successor.FileName, *successor.ManifestFileName,
+			*incremental.FileName, *incremental.ManifestFileName,
 		}
 		catalog.publishNames(t, deletedNames...)
 

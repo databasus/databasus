@@ -308,7 +308,6 @@ func (s *Streamer) reportArchivingProgress(
 		slog.Any("highest_concurrent_uploads", snapshot.HighestConcurrentUploads),
 		slog.Any("claim_timing", formatUploadStepTiming(snapshot.Claim, snapshot.ArchivedSegments)),
 		slog.Any("segment_write_timing", formatUploadStepTiming(snapshot.SegmentWrite, snapshot.ArchivedSegments)),
-		slog.Any("sidecar_write_timing", formatUploadStepTiming(snapshot.SidecarWrite, snapshot.ArchivedSegments)),
 		slog.Any("commit_timing", formatUploadStepTiming(snapshot.Commit, snapshot.ArchivedSegments)),
 		slog.Any("lag_bytes", *state.LagBytes),
 		slog.Any("wal_status", state.WalStatus),

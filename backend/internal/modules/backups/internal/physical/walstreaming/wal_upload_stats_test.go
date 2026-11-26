@@ -15,7 +15,6 @@ func TestArchivingStats(t *testing.T) {
 			segmentUploadTimings{
 				Claim:        time.Millisecond,
 				SegmentWrite: 3 * time.Millisecond,
-				SidecarWrite: 2 * time.Millisecond,
 				Commit:       time.Millisecond,
 			},
 		)
@@ -24,7 +23,6 @@ func TestArchivingStats(t *testing.T) {
 			segmentUploadTimings{
 				Claim:        3 * time.Millisecond,
 				SegmentWrite: 5 * time.Millisecond,
-				SidecarWrite: 4 * time.Millisecond,
 				Commit:       3 * time.Millisecond,
 			},
 		)
@@ -41,7 +39,6 @@ func TestArchivingStats(t *testing.T) {
 		assert.Equal(t, 2*time.Millisecond, snapshot.Claim.GetAverage(snapshot.ArchivedSegments))
 		assert.Equal(t, 8*time.Millisecond, snapshot.SegmentWrite.Total)
 		assert.Equal(t, 5*time.Millisecond, snapshot.SegmentWrite.Longest)
-		assert.Equal(t, 6*time.Millisecond, snapshot.SidecarWrite.Total)
 		assert.Equal(t, 4*time.Millisecond, snapshot.Commit.Total)
 		assert.Equal(t, ArchivingSnapshot{}, statistics.takeSnapshot())
 	})

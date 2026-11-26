@@ -55,7 +55,6 @@ func TestChangePhysicalBackupStorage(t *testing.T) {
 			)
 			for _, name := range []string{*oldWal.FileName, *unneededTargetWal.FileName, oldHistory.FileName} {
 				assert.Contains(t, capturedFiles, name)
-				assert.Contains(t, capturedFiles, name+".metadata")
 			}
 			assert.NotContains(t, capturedFiles, *boundaryWal.FileName)
 			assert.NotContains(t, capturedFiles, targetHistory.FileName)

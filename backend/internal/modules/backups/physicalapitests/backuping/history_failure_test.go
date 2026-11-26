@@ -87,7 +87,7 @@ func TestPhysicalFullHistoryFailure(t *testing.T) {
 			settings.Port = standby.Port
 			team.Database = engineTeam.UpdateDatabaseSettings(t, team.Database, settings)
 
-			barrier := holdBackupSidecar(t, team, ".manifest")
+			barrier := holdBackupManifest(t, team)
 
 			team.trigger(t, "FULL")
 			team.App.RunJobPass(t, "backups_physical_scheduler")

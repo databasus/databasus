@@ -200,6 +200,52 @@ func (catalog *catalogFixture) downloadRestore(t *testing.T, spec restoreRequest
 	return readTarEntries(t, response.Body)
 }
 
+// openRestoreStream downloads a restore that may fail after its stream has started. It returns the
+// bytes received and the error that ended the stream: a status other than 200, a cut connection or
+// an archive that does not end properly.
+func (catalog *catalogFixture) openRestoreStream(t *testing.T, spec restoreRequest) ([]byte, error) {
+	t.Helper()
+
+	var token restoreTokenResponse
+	catalog.call(
+		t,
+		catalogCall{
+			Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, spec.TargetTime),
+			Authorization: "Bearer " + catalog.Owner.Token,
+			StatusCode:    http.StatusCreated,
+			Destination:   &token,
+		},
+	)
+
+	response := catalog.App.OpenPhysicalAPI(t, apptest.Session{}, apptest.PhysicalDownloadRequest(token.Token))
+	defer func() { _ = response.Body.Close() }()
+
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return body, err
+	}
+
+	if response.StatusCode != http.StatusOK {
+		return body, fmt.Errorf("restore download returned status %d", response.StatusCode)
+	}
+
+	reader := tar.NewReader(bytes.NewReader(body))
+	for {
+		_, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			return body, nil
+		}
+
+		if err != nil {
+			return body, err
+		}
+
+		if _, err := io.Copy(io.Discard, reader); err != nil {
+			return body, err
+		}
+	}
+}
+
 func readTarEntries(t *testing.T, body []byte) map[string]string {
 	t.Helper()
 	entries := map[string]string{}
