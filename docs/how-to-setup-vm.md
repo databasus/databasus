@@ -473,6 +473,28 @@ The hook comes from [`hk.pkl`](../hk.pkl). It checks formatting and lint on ever
 
 The app reads its settings from [`.env.example`](../.env.example). An optional `.env` next to it overrides them key by key, so it holds only the keys you change, and a fresh worktree needs no copy.
 
+### Context limit for coding agents
+
+Set a context limit for every coding agent on the machine where it runs, the guest by default. The limit is the number of tokens the conversation may reach before the agent compacts it into a summary. Without it, the agent fills the model's whole context window before it compacts.
+
+- **Claude Code: 400,000 tokens.** Add the variable to the `env` block of `~/.claude/settings.json`:
+
+  ```json
+  {
+    "env": {
+      "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000"
+    }
+  }
+  ```
+
+- **Codex: 350,000 tokens.** Add the key to `~/.codex/config.toml`:
+
+  ```toml
+  model_auto_compact_token_limit = 350000
+  ```
+
+Both settings apply to sessions started after the change.
+
 ### First start
 
 ```sh
