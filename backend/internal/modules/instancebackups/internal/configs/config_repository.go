@@ -12,19 +12,34 @@ import (
 )
 
 const configColumns = "schedule_type, schedule_time_of_day, schedule_weekday, schedule_day_of_month, " +
-	"schedule_cron_expression, retention_days, protection_state, next_selection_generation, is_run_requested, " +
+	"schedule_cron_expression, retention_days, protection_state, next_destination_generation, should_back_up_every_storage, is_run_requested, " +
 	"acknowledged_master_key_sha256, master_key_acknowledged_at, " +
 	"recovered_by_operation_id, recovered_at, archive_namespace"
 
 // Repositories are the repositories of the package. module.go builds them from the pool, so the
 // services never hold it.
 type Repositories struct {
-	configs      *configRepository
-	destinations *destinationRepository
+	configs          *configRepository
+	destinations     *destinationRepository
+	selectedStorages *storageListRepository
+	excludedStorages *storageListRepository
 }
 
 func NewRepositories(db *gorm.DB) Repositories {
-	return Repositories{configs: &configRepository{db: db}, destinations: &destinationRepository{db: db}}
+	return Repositories{
+		configs:      &configRepository{db: db},
+		destinations: &destinationRepository{db: db},
+		selectedStorages: &storageListRepository{
+			db:            db,
+			table:         "instancebackups_selected_storages",
+			addedAtColumn: "selected_at",
+		},
+		excludedStorages: &storageListRepository{
+			db:            db,
+			table:         "instancebackups_excluded_storages",
+			addedAtColumn: "excluded_at",
+		},
+	}
 }
 
 type configRepository struct {
@@ -35,7 +50,7 @@ func (r *configRepository) get(ctx context.Context) (Config, error) {
 	return r.read(ctx, "")
 }
 
-// getForUpdate serializes every change of the settings and of the selected destinations.
+// getForUpdate serializes every change of the settings and of the destinations.
 func (r *configRepository) getForUpdate(ctx context.Context) (Config, error) {
 	return r.read(ctx, " FOR UPDATE")
 }
@@ -82,11 +97,22 @@ func (r *configRepository) updateProtectionState(ctx context.Context, state Prot
 	return nil
 }
 
-func (r *configRepository) updateNextSelectionGeneration(ctx context.Context, generation int64) error {
+func (r *configRepository) updateNextDestinationGeneration(ctx context.Context, generation int64) error {
 	err := database.Conn(ctx, r.db).
-		Exec("UPDATE instancebackups_configs SET next_selection_generation = ? WHERE id", generation).Error
+		Exec("UPDATE instancebackups_configs SET next_destination_generation = ? WHERE id", generation).Error
 	if err != nil {
-		return fmt.Errorf("update the next Databasus backup selection generation: %w", err)
+		return fmt.Errorf("update the next Databasus backup destination generation: %w", err)
+	}
+
+	return nil
+}
+
+func (r *configRepository) updateShouldBackUpEveryStorage(ctx context.Context, shouldBackUpEveryStorage bool) error {
+	err := database.Conn(ctx, r.db).Exec(
+		"UPDATE instancebackups_configs SET should_back_up_every_storage = ? WHERE id", shouldBackUpEveryStorage,
+	).Error
+	if err != nil {
+		return fmt.Errorf("update the Databasus backup mode: %w", err)
 	}
 
 	return nil

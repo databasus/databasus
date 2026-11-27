@@ -1211,7 +1211,9 @@ const openApplicationAsRootAdmin = (
     mockApi.get('/instance-backup-settings', 200, {
       schedule: { type: 'HOURLY' },
       retentionDays: 30,
-      storageIds: [],
+      shouldBackUpEveryStorage: false,
+      selectedStorageIds: [],
+      excludedStorageIds: [],
     }),
     mockApi.get('/instance-backup-statuses', 200, {
       health: 'NOT_CONFIGURED',

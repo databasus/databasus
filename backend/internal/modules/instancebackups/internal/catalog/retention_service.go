@@ -18,7 +18,8 @@ const (
 
 // RunRetentionPass deletes, per current destination, the stored copies older than the retention
 // period, always keeping the destination's newest stored copy, so failed later runs never leave it
-// without one. Deselected storages keep their copies. It also drops expired download tokens.
+// without one. Storages that stopped being destinations keep their copies. It also drops expired
+// download tokens.
 func (s *Service) RunRetentionPass(ctx context.Context, now time.Time) error {
 	config, err := s.configs.GetConfig(ctx)
 	if err != nil {

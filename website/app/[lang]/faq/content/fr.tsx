@@ -97,7 +97,7 @@ export default function FAQPage() {
                 name: "Comment sauvegarder Databasus lui-même ?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus est conçu pour rester récupérable même si son propre serveur est perdu ou corrompu. Il peut sauvegarder sa propre base interne : comptes, paramètres, identifiants chiffrés des bases de données, stockages et canaux de notification, planifications et catalogue des sauvegardes. Activez cette fonction dans Databasus settings → Databasus backups en sélectionnant un ou plusieurs stockages existants ; par défaut, une sauvegarde Databasus est créée toutes les heures et conservée 30 jours. Le fichier est chiffré avec la clé maîtresse et ne contient ni cette clé ni les fichiers de sauvegarde de vos bases : conservez donc la clé maîtresse séparément. Databasus vous demande de la télécharger, et elle correspond aussi au fichier . /databasus-data/secret. key sur l'hôte. La restauration exige le fichier de sauvegarde, sa clé maîtresse et exactement la même version de Databasus, patch compris. Soit vous placez les deux fichiers dans le répertoire de données monté et démarrez Databasus avec RECOVERY_DUMP_PATH et RECOVERY_MASTER_KEY_PATH sur un serveur sans comptes ni paramètres modifiés, soit vous importez le fichier et collez la clé dans Databasus settings → Databasus backups, ce qui remplace l'installation actuelle. Arrêtez l'ancienne installation avant de restaurer. L'installation restaurée lance aussitôt ses sauvegardes, ses notifications et ses écritures dans les stockages : deux installations en marche écriraient donc dans les mêmes stockages et les mêmes bases.",
+                  text: "Databasus est conçu pour rester récupérable même si son propre serveur est perdu ou corrompu. Il peut sauvegarder sa propre base interne : comptes, paramètres, identifiants chiffrés des bases de données, stockages et canaux de notification, planifications et catalogue des sauvegardes. Cette sauvegarde est activée par défaut. Une copie chiffrée avec la clé maîtresse part vers les mêmes stockages que les sauvegardes de vos bases, sans rien à configurer. Pour écarter certains stockages, excluez-les dans Databasus settings → Databasus backups. Pour choisir vous-même les stockages, désactivez-y « Back up to every storage ». Le fichier ne contient ni la clé maîtresse ni les fichiers de sauvegarde de vos bases : conservez donc la clé maîtresse séparément. Databasus vous demande de la télécharger, et elle correspond aussi au fichier . /databasus-data/secret. key sur l'hôte. Conservez-la comme les codes de récupération de l'authentification à deux facteurs : en lieu sûr, hors du serveur Databasus. La restauration exige le fichier de sauvegarde, sa clé maîtresse et exactement la même version de Databasus, patch compris. Soit vous placez les deux fichiers dans le répertoire de données monté et démarrez Databasus avec RECOVERY_DUMP_PATH et RECOVERY_MASTER_KEY_PATH sur un serveur sans comptes ni paramètres modifiés, soit vous importez le fichier et collez la clé dans Databasus settings → Databasus backups, ce qui remplace l'installation actuelle. Arrêtez l'ancienne installation avant de restaurer. L'installation restaurée lance aussitôt ses sauvegardes, ses notifications et ses écritures dans les stockages : deux installations en marche écriraient donc dans les mêmes stockages et les mêmes bases.",
                 },
               },
               {
@@ -588,12 +588,13 @@ export default function FAQPage() {
                 Il peut sauvegarder sa propre base interne : comptes,
                 paramètres, identifiants chiffrés de vos bases de données,
                 stockages et canaux de notification, planifications et catalogue
-                des sauvegardes. Activez cette fonction dans{" "}
-                <strong>Databasus settings → Databasus backups</strong> en
-                sélectionnant un ou plusieurs stockages existants. Par défaut,
-                une sauvegarde Databasus est créée toutes les heures et
-                conservée 30 jours. Chaque fichier est chiffré avec la clé
-                maîtresse.
+                des sauvegardes. Cette sauvegarde est activée par défaut.
+              </p>
+
+              <p>
+                Une copie chiffrée avec la clé maîtresse part vers les mêmes stockages que les sauvegardes de vos bases, sans rien à configurer. Pour écarter certains stockages, excluez-les dans{" "}
+                <strong>Databasus settings → Databasus backups</strong>
+                . Pour choisir vous-même les stockages, désactivez-y « Back up to every storage ».
               </p>
 
               <p>
@@ -604,6 +605,7 @@ export default function FAQPage() {
                 Databasus vous demande de la télécharger lors de la première
                 visite, et la clé correspond aussi au fichier{" "}
                 <code>./databasus-data/secret.key</code> sur l&apos;hôte.
+                Conservez-la comme les codes de récupération de l&apos;authentification à deux facteurs : en lieu sûr, hors du serveur Databasus.
               </p>
 
               <ul>

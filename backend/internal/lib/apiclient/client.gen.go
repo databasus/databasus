@@ -258,12 +258,13 @@ func (e FullBackupsRetentionPolicy) Valid() bool {
 
 // Defines values for HealthCheckFailureCode.
 const (
-	HealthCheckFailureCodeAGENTSSTALE      HealthCheckFailureCode = "AGENTS_STALE"
-	HealthCheckFailureCodeCONNECTIONFAILED HealthCheckFailureCode = "CONNECTION_FAILED"
-	HealthCheckFailureCodeDISKFULL         HealthCheckFailureCode = "DISK_FULL"
-	HealthCheckFailureCodeINSPECTIONFAILED HealthCheckFailureCode = "INSPECTION_FAILED"
-	HealthCheckFailureCodeQUERYFAILED      HealthCheckFailureCode = "QUERY_FAILED"
-	HealthCheckFailureCodeTOOLSUNUSABLE    HealthCheckFailureCode = "TOOLS_UNUSABLE"
+	HealthCheckFailureCodeAGENTSSTALE         HealthCheckFailureCode = "AGENTS_STALE"
+	HealthCheckFailureCodeCONNECTIONFAILED    HealthCheckFailureCode = "CONNECTION_FAILED"
+	HealthCheckFailureCodeDESTINATIONSFAILING HealthCheckFailureCode = "DESTINATIONS_FAILING"
+	HealthCheckFailureCodeDISKFULL            HealthCheckFailureCode = "DISK_FULL"
+	HealthCheckFailureCodeINSPECTIONFAILED    HealthCheckFailureCode = "INSPECTION_FAILED"
+	HealthCheckFailureCodeQUERYFAILED         HealthCheckFailureCode = "QUERY_FAILED"
+	HealthCheckFailureCodeTOOLSUNUSABLE       HealthCheckFailureCode = "TOOLS_UNUSABLE"
 )
 
 // Valid indicates whether the value is a known member of the HealthCheckFailureCode enum.
@@ -272,6 +273,8 @@ func (e HealthCheckFailureCode) Valid() bool {
 	case HealthCheckFailureCodeAGENTSSTALE:
 		return true
 	case HealthCheckFailureCodeCONNECTIONFAILED:
+		return true
+	case HealthCheckFailureCodeDESTINATIONSFAILING:
 		return true
 	case HealthCheckFailureCodeDISKFULL:
 		return true
@@ -289,6 +292,7 @@ func (e HealthCheckFailureCode) Valid() bool {
 // Defines values for HealthCheckName.
 const (
 	HealthCheckNameCLIENTTOOLS        HealthCheckName = "CLIENT_TOOLS"
+	HealthCheckNameDATABASUSBACKUPS   HealthCheckName = "DATABASUS_BACKUPS"
 	HealthCheckNameDISK               HealthCheckName = "DISK"
 	HealthCheckNameINTERNALDATABASE   HealthCheckName = "INTERNAL_DATABASE"
 	HealthCheckNameVERIFICATIONAGENTS HealthCheckName = "VERIFICATION_AGENTS"
@@ -298,6 +302,8 @@ const (
 func (e HealthCheckName) Valid() bool {
 	switch e {
 	case HealthCheckNameCLIENTTOOLS:
+		return true
+	case HealthCheckNameDATABASUSBACKUPS:
 		return true
 	case HealthCheckNameDISK:
 		return true
@@ -2948,7 +2954,10 @@ type InstanceBackupCopyStatus string
 
 // InstanceBackupDestinationChoice A storage root admin can select as a destination, without its settings
 type InstanceBackupDestinationChoice struct {
-	// IsSelected Whether the storage is a current destination
+	// IsExcluded Whether the storage is excluded from backing up to every storage
+	IsExcluded bool `json:"isExcluded"`
+
+	// IsSelected Whether the storage is in the manual selection
 	IsSelected bool `json:"isSelected"`
 
 	// StorageId The ID of the storage
@@ -2967,7 +2976,7 @@ type InstanceBackupDestinationChoice struct {
 	WorkspaceName string `json:"workspaceName"`
 }
 
-// InstanceBackupDestinationHealth The protection state of one selected destination
+// InstanceBackupDestinationHealth The protection state of one current destination
 type InstanceBackupDestinationHealth struct {
 	// Health How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
 	Health InstanceBackupHealth `json:"health"`
@@ -3071,19 +3080,25 @@ type InstanceBackupReminder struct {
 
 // InstanceBackupSettings How and where Databasus backs up its own internal database
 type InstanceBackupSettings struct {
+	// ExcludedStorageIds The storages left out while `shouldBackUpEveryStorage` is on
+	ExcludedStorageIds []openapi_types.UUID `json:"excludedStorageIds"`
+
 	// RetentionDays How many days a stored copy is kept; the newest successful copy of a destination is always kept
 	RetentionDays int `json:"retentionDays"`
 
 	// Schedule When recurring work runs; times of day are in UTC
 	Schedule Schedule `json:"schedule"`
 
-	// StorageIds The selected destinations, as IDs of existing storages of any workspace
-	StorageIds []openapi_types.UUID `json:"storageIds"`
+	// SelectedStorageIds The manual selection, used as the destinations while `shouldBackUpEveryStorage` is off
+	SelectedStorageIds []openapi_types.UUID `json:"selectedStorageIds"`
+
+	// ShouldBackUpEveryStorage Whether every storage of every workspace except the excluded ones is a destination
+	ShouldBackUpEveryStorage bool `json:"shouldBackUpEveryStorage"`
 }
 
 // InstanceBackupStatus The protection state of the instance for root admin
 type InstanceBackupStatus struct {
-	// Destinations Every selected destination
+	// Destinations Every current destination
 	Destinations []InstanceBackupDestinationHealth `json:"destinations"`
 
 	// Health How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
@@ -7559,7 +7574,7 @@ type ClientInterface interface {
 	// Corresponds with PUT /healthcheck-configs/{databaseId} (the `UpdateHealthcheckConfig` operationId).
 	UpdateHealthcheckConfig(ctx context.Context, databaseId openapi_types.UUID, body UpdateHealthcheckConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListInstanceBackupDestinations List the storages root admin can select as destinations
+	// ListInstanceBackupDestinations List the storages root admin can select or exclude as destinations
 	//
 	// Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
 	//
@@ -7575,14 +7590,14 @@ type ClientInterface interface {
 
 	// GetInstanceBackupSettings Get the Databasus backup settings
 	//
-	// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation has no destinations, an hourly schedule and 30-day retention.
+	// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
 	//
 	// Corresponds with GET /instance-backup-settings (the `GetInstanceBackupSettings` operationId).
 	GetInstanceBackupSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateInstanceBackupSettingsWithBody Replace the Databasus backup settings
 	//
-	// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -7591,7 +7606,7 @@ type ClientInterface interface {
 
 	// UpdateInstanceBackupSettings Replace the Databasus backup settings
 	//
-	// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -8226,7 +8241,7 @@ type ClientInterface interface {
 
 	// DeleteStorage Delete a storage
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A storage selected as a Databasus backup destination gets 409 `databasus_backup_in_use` until root admin deselects it, even when database backups also use it. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+	// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
 	//
 	// Corresponds with DELETE /storages/{storageId} (the `DeleteStorage` operationId).
 	DeleteStorage(ctx context.Context, storageId StorageId, params *DeleteStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8693,7 +8708,7 @@ type ClientInterface interface {
 
 	// DeleteWorkspace Delete a workspace with its notifiers, storages and members
 	//
-	// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a storage of the workspace selected as a Databasus backup destination gets 409 `databasus_backup_in_use`. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+	// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
 	//
 	// Corresponds with DELETE /workspaces/{workspaceId} (the `DeleteWorkspace` operationId).
 	DeleteWorkspace(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -9248,7 +9263,7 @@ func (c *Client) UpdateHealthcheckConfig(ctx context.Context, databaseId openapi
 	return c.Client.Do(req)
 }
 
-// ListInstanceBackupDestinations List the storages root admin can select as destinations
+// ListInstanceBackupDestinations List the storages root admin can select or exclude as destinations
 //
 // Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
 //
@@ -9284,7 +9299,7 @@ func (c *Client) DownloadInstanceBackup(ctx context.Context, params *DownloadIns
 
 // GetInstanceBackupSettings Get the Databasus backup settings
 //
-// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation has no destinations, an hourly schedule and 30-day retention.
+// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
 //
 // Corresponds with GET /instance-backup-settings (the `GetInstanceBackupSettings` operationId).
 func (c *Client) GetInstanceBackupSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9301,7 +9316,7 @@ func (c *Client) GetInstanceBackupSettings(ctx context.Context, reqEditors ...Re
 
 // UpdateInstanceBackupSettingsWithBody Replace the Databasus backup settings
 //
-// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9320,7 +9335,7 @@ func (c *Client) UpdateInstanceBackupSettingsWithBody(ctx context.Context, conte
 
 // UpdateInstanceBackupSettings Replace the Databasus backup settings
 //
-// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10725,7 +10740,7 @@ func (c *Client) CreateStorage(ctx context.Context, body CreateStorageJSONReques
 
 // DeleteStorage Delete a storage
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A storage selected as a Databasus backup destination gets 409 `databasus_backup_in_use` until root admin deselects it, even when database backups also use it. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
 //
 // Corresponds with DELETE /storages/{storageId} (the `DeleteStorage` operationId).
 func (c *Client) DeleteStorage(ctx context.Context, storageId StorageId, params *DeleteStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11782,7 +11797,7 @@ func (c *Client) CreateWorkspace(ctx context.Context, body CreateWorkspaceJSONRe
 
 // DeleteWorkspace Delete a workspace with its notifiers, storages and members
 //
-// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a storage of the workspace selected as a Databasus backup destination gets 409 `databasus_backup_in_use`. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
 //
 // Corresponds with DELETE /workspaces/{workspaceId} (the `DeleteWorkspace` operationId).
 func (c *Client) DeleteWorkspace(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -17627,7 +17642,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /healthcheck-configs/{databaseId} (the `UpdateHealthcheckConfig` operationId).
 	UpdateHealthcheckConfigWithResponse(ctx context.Context, databaseId openapi_types.UUID, body UpdateHealthcheckConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateHealthcheckConfigResponse, error)
 
-	// ListInstanceBackupDestinationsWithResponse List the storages root admin can select as destinations
+	// ListInstanceBackupDestinationsWithResponse List the storages root admin can select or exclude as destinations
 	//
 	// Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
 	//
@@ -17647,7 +17662,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetInstanceBackupSettingsWithResponse Get the Databasus backup settings
 	//
-	// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation has no destinations, an hourly schedule and 30-day retention.
+	// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -17656,7 +17671,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateInstanceBackupSettingsWithBodyWithResponse Replace the Databasus backup settings
 	//
-	// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17665,7 +17680,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateInstanceBackupSettingsWithResponse Replace the Databasus backup settings
 	//
-	// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -18358,7 +18373,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteStorageWithResponse Delete a storage
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A storage selected as a Databasus backup destination gets 409 `databasus_backup_in_use` until root admin deselects it, even when database backups also use it. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+	// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -18879,7 +18894,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteWorkspaceWithResponse Delete a workspace with its notifiers, storages and members
 	//
-	// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a storage of the workspace selected as a Databasus backup destination gets 409 `databasus_backup_in_use`. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+	// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -28312,7 +28327,7 @@ func (c *ClientWithResponses) UpdateHealthcheckConfigWithResponse(ctx context.Co
 	return ParseUpdateHealthcheckConfigResponse(rsp)
 }
 
-// ListInstanceBackupDestinationsWithResponse List the storages root admin can select as destinations
+// ListInstanceBackupDestinationsWithResponse List the storages root admin can select or exclude as destinations
 //
 // Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
 //
@@ -28344,7 +28359,7 @@ func (c *ClientWithResponses) DownloadInstanceBackupWithResponse(ctx context.Con
 
 // GetInstanceBackupSettingsWithResponse Get the Databasus backup settings
 //
-// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation has no destinations, an hourly schedule and 30-day retention.
+// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -28359,7 +28374,7 @@ func (c *ClientWithResponses) GetInstanceBackupSettingsWithResponse(ctx context.
 
 // UpdateInstanceBackupSettingsWithBodyWithResponse Replace the Databasus backup settings
 //
-// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -28374,7 +28389,7 @@ func (c *ClientWithResponses) UpdateInstanceBackupSettingsWithBodyWithResponse(c
 
 // UpdateInstanceBackupSettingsWithResponse Replace the Databasus backup settings
 //
-// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -29529,7 +29544,7 @@ func (c *ClientWithResponses) CreateStorageWithResponse(ctx context.Context, bod
 
 // DeleteStorageWithResponse Delete a storage
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A storage selected as a Databasus backup destination gets 409 `databasus_backup_in_use` until root admin deselects it, even when database backups also use it. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -30404,7 +30419,7 @@ func (c *ClientWithResponses) CreateWorkspaceWithResponse(ctx context.Context, b
 
 // DeleteWorkspaceWithResponse Delete a workspace with its notifiers, storages and members
 //
-// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a storage of the workspace selected as a Databasus backup destination gets 409 `databasus_backup_in_use`. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
 //
 // Returns a wrapper object for the known response body format(s).
 //

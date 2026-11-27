@@ -138,7 +138,7 @@ export const pt: typeof en = {
       'Os backups e o WAL disponíveis não permitem restaurar para o momento solicitado.',
     notRunning: 'Isso não está mais em andamento, então não há nada para cancelar.',
     databasusBackupInUse:
-      'Este armazenamento é usado pelos backups do Databasus. Remova-o primeiro das configurações de backup do Databasus ou peça ao administrador do servidor para fazer isso.',
+      'Este armazenamento é o último que recebe os backups do Databasus, então antes é preciso outro destino. Se o Databasus faz backup em todos os armazenamentos, qualquer armazenamento novo passa a ser um; caso contrário, peça ao administrador do servidor que escolha outro armazenamento ou desative os backups do Databasus neste.',
     storageUnavailable: 'O armazenamento não pode fornecer este arquivo.',
     recoveryIncompatible:
       'Esta versão do Databasus não consegue recuperar este arquivo de backup do Databasus.',
@@ -878,6 +878,8 @@ export const pt: typeof en = {
       },
     },
     settings: {
+      databasusBackupInUse:
+        'Os armazenamentos deste workspace recebem todos os backups do Databasus. Peça antes ao administrador do servidor que desative os backups do Databasus neles ou que adicione um armazenamento fora deste workspace.',
       title: 'Configurações do espaço de trabalho',
       readOnly: 'Você não tem permissão para alterar estas configurações',
       nameRequired: 'O nome do espaço de trabalho é obrigatório',
@@ -2181,7 +2183,7 @@ export const pt: typeof en = {
       failed: 'Os backups do Databasus estão falhando',
       partial: 'Alguns destinos dos backups do Databasus não têm uma cópia recente',
       overdue: 'Um backup do Databasus está atrasado',
-      stopped: 'Os backups do Databasus estão parados porque nenhum destino foi selecionado',
+      stopped: 'Os backups do Databasus estão parados porque nenhum armazenamento os recebe',
       since: 'Desde {{time}}',
       mailFailed: 'Não foi possível enviar o e-mail sobre este problema: {{error}}',
     },
@@ -2198,12 +2200,15 @@ export const pt: typeof en = {
         'Sua conta não tem um endereço de e-mail que possa receber alertas. Adicione um no seu perfil.',
     },
     destinations: {
-      description:
-        'Escolha armazenamentos existentes de qualquer espaço de trabalho. Cada backup do Databasus é copiado para todos os armazenamentos selecionados.',
+      everyStorage: 'Fazer backup em todos os armazenamentos',
+      everyStorageDescription:
+        'Incluindo os armazenamentos que os membros dos workspaces adicionarem depois. É seguro: o backup é criptografado com a chave mestra.',
+      excludedPicker: 'Exceto estes armazenamentos',
+      excludedPickerPlaceholder: 'Selecione os armazenamentos que ficam de fora',
       picker: 'Armazenamentos de destino',
       pickerPlaceholder: 'Selecione armazenamentos',
       choice: '{{storage}} ({{workspace}}, {{provider}})',
-      none: 'Nenhum destino foi selecionado, então o Databasus está sem backup.',
+      none: 'Nenhum armazenamento recebe os backups do Databasus, então o Databasus está sem backup.',
       unknownStorage: 'Armazenamento desconhecido',
       storageInWorkspace: '<storage/> <details>(espaço de trabalho: <workspace/>)</details>',
       lastSuccess: 'Última cópia bem-sucedida: {{time}}',
@@ -2230,9 +2235,13 @@ export const pt: typeof en = {
       saved: 'Configurações dos backups do Databasus salvas',
       firstBackupRequested: 'Configurações salvas. O primeiro backup do Databasus foi iniciado.',
       stopped:
-        'Configurações salvas. Os backups do Databasus estão parados porque nenhum destino foi selecionado.',
+        'Configurações salvas. Os backups do Databasus estão parados porque nenhum armazenamento os recebe.',
     },
     history: {
+      copies: 'Cópias nos armazenamentos',
+      copyWithError: '{{storage}} ({{workspace}}): {{status}} - {{error}}',
+      copyUnavailable:
+        '{{storage}} ({{workspace}}): o armazenamento foi excluído, então a cópia não está disponível',
       title: 'Backups recentes',
       start: 'Fazer backup agora',
       started: 'Backup do Databasus iniciado',

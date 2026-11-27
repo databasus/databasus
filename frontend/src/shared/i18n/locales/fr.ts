@@ -138,7 +138,7 @@ export const fr: typeof en = {
       'Les backups et le WAL disponibles ne permettent pas de restaurer à l’instant demandé.',
     notRunning: "Ce n'est plus en cours : il n'y a rien à annuler.",
     databasusBackupInUse:
-      'Ce stockage sert aux sauvegardes Databasus. Retirez-le d’abord des paramètres de sauvegarde Databasus ou demandez à l’administrateur du serveur de le faire.',
+      "Ce stockage est le dernier qui reçoit les sauvegardes Databasus, il faut donc d'abord une autre destination. Si Databasus sauvegarde vers tous les stockages, tout nouveau stockage en devient une ; sinon, demandez à l'administrateur du serveur de choisir un autre stockage ou de désactiver les sauvegardes Databasus vers celui-ci.",
     storageUnavailable: 'Le stockage ne peut pas fournir ce fichier.',
     recoveryIncompatible:
       'Cette version de Databasus ne peut pas restaurer ce fichier de sauvegarde Databasus.',
@@ -890,6 +890,8 @@ export const fr: typeof en = {
       },
     },
     settings: {
+      databasusBackupInUse:
+        "Les stockages de cet espace de travail reçoivent toutes les sauvegardes Databasus. Demandez d'abord à l'administrateur du serveur de désactiver les sauvegardes Databasus vers ces stockages ou d'ajouter un stockage hors de cet espace de travail.",
       title: "Paramètres de l'espace de travail",
       readOnly: "Vous n'avez pas le droit de modifier ces paramètres",
       nameRequired: "Le nom de l'espace de travail est obligatoire",
@@ -2210,7 +2212,7 @@ export const fr: typeof en = {
       failed: 'Les sauvegardes Databasus échouent',
       partial: "Certaines destinations des sauvegardes Databasus n'ont pas de copie récente",
       overdue: 'Une sauvegarde Databasus est en retard',
-      stopped: "Les sauvegardes Databasus sont arrêtées, car aucune destination n'est sélectionnée",
+      stopped: 'Les sauvegardes Databasus sont arrêtées, car aucun stockage ne les reçoit',
       since: 'Depuis {{time}}',
       mailFailed: "Impossible d'envoyer l'e-mail concernant ce problème : {{error}}",
     },
@@ -2227,12 +2229,15 @@ export const fr: typeof en = {
         "Votre compte n'a pas d'adresse e-mail capable de recevoir des alertes. Ajoutez-en une dans votre profil.",
     },
     destinations: {
-      description:
-        "Choisissez des stockages existants dans n'importe quel espace de travail. Chaque sauvegarde Databasus est copiée vers tous les stockages sélectionnés.",
+      everyStorage: 'Sauvegarder vers tous les stockages',
+      everyStorageDescription:
+        "Y compris les stockages que les membres des espaces de travail ajouteront plus tard. C'est sûr : la sauvegarde est chiffrée avec la clé maître.",
+      excludedPicker: 'Sauf ces stockages',
+      excludedPickerPlaceholder: 'Sélectionnez les stockages à laisser de côté',
       picker: 'Stockages de destination',
       pickerPlaceholder: 'Sélectionnez des stockages',
       choice: '{{storage}} ({{workspace}}, {{provider}})',
-      none: "Aucune destination n'est sélectionnée, Databasus n'est donc pas sauvegardé.",
+      none: "Aucun stockage ne reçoit les sauvegardes Databasus, Databasus n'est donc pas sauvegardé.",
       unknownStorage: 'Stockage inconnu',
       storageInWorkspace: '<storage/> <details>(espace de travail : <workspace/>)</details>',
       lastSuccess: 'Dernière copie réussie : {{time}}',
@@ -2259,9 +2264,13 @@ export const fr: typeof en = {
       saved: 'Paramètres des sauvegardes Databasus enregistrés',
       firstBackupRequested: 'Paramètres enregistrés. La première sauvegarde Databasus a démarré.',
       stopped:
-        "Paramètres enregistrés. Les sauvegardes Databasus sont arrêtées, car aucune destination n'est sélectionnée.",
+        'Paramètres enregistrés. Les sauvegardes Databasus sont arrêtées, car aucun stockage ne les reçoit.',
     },
     history: {
+      copies: 'Copies dans les stockages',
+      copyWithError: '{{storage}} ({{workspace}}) : {{status}} - {{error}}',
+      copyUnavailable:
+        "{{storage}} ({{workspace}}) : le stockage a été supprimé, la copie n'est donc plus disponible",
       title: 'Sauvegardes récentes',
       start: 'Sauvegarder maintenant',
       started: 'Sauvegarde Databasus démarrée',

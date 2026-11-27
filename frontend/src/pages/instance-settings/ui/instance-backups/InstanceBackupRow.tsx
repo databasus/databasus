@@ -6,6 +6,7 @@ import {
   INSTANCE_BACKUP_STATUS_LABEL_KEYS,
   type InstanceBackup,
 } from '@/entities/instance-backups';
+import { InstanceBackupCopyMarkers } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupCopyMarkers';
 import { InstanceBackupDownloadAction } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupDownloadAction';
 import { useLocale } from '@/shared/i18n';
 import { formatBytes } from '@/shared/lib';
@@ -37,26 +38,31 @@ export function InstanceBackupRow({ backup }: Props) {
   );
 
   return (
-    <li className="px-3 py-2">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <time dateTime={instant}>{formatDateTimeWithRelativeTime(instant)}</time>
+    // From the small breakpoint the rows share the columns of the list, so times, outcomes and sizes
+    // line up; narrower screens wrap each row instead.
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-1 sm:col-span-full sm:grid sm:grid-cols-subgrid sm:gap-y-0">
+      <time dateTime={instant}>{formatDateTimeWithRelativeTime(instant)}</time>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className={`inline-flex items-center gap-1 ${className}`}>
           <Icon aria-hidden size={14} className="shrink-0" />
           {t(INSTANCE_BACKUP_STATUS_LABEL_KEYS[backup.status])}
         </span>
-        {typeof backup.sizeBytes === 'number' && (
-          <span className="text-muted">{formatBytes(backup.sizeBytes, formatNumber)}</span>
-        )}
-        <span className="ml-auto flex items-center">
-          <InstanceBackupDownloadAction
-            backup={backup}
-            label={t('instanceBackups.history.downloadBackup', { time })}
-          />
-        </span>
-      </div>
+        <InstanceBackupCopyMarkers copies={backup.copies} />
+      </span>
+      <span className="text-muted sm:text-right">
+        {typeof backup.sizeBytes === 'number' && formatBytes(backup.sizeBytes, formatNumber)}
+      </span>
+      <span className="hidden sm:block" />
+      {/* The height of the md download button, so a row without a download keeps the same height. */}
+      <span className="ml-auto flex min-h-7 items-center sm:ml-0">
+        <InstanceBackupDownloadAction
+          backup={backup}
+          label={t('instanceBackups.history.downloadBackup', { time })}
+        />
+      </span>
 
       {(backup.failureReason || failedCopies.length > 0) && (
-        <div className="mt-1 space-y-1 text-xs break-words text-danger">
+        <div className="mb-1 basis-full space-y-1 text-xs break-words text-danger sm:col-span-full">
           {backup.failureReason && <p>{backup.failureReason}</p>}
           {failedCopies.map((copy) => (
             <p key={copy.id} className="wrap-anywhere">

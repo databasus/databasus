@@ -294,9 +294,9 @@ docker exec -it databasus ./main --create-user --email="ops@example.com" --passw
 
 O Databasus foi feito para continuar recuperável mesmo que o próprio servidor seja perdido ou corrompido. Ele pode fazer backup de si mesmo e ajuda você a guardar a chave em segurança:
 
-**Ligue os backups do Databasus** em **Databasus settings → Databasus backups**. A partir daí, o Databasus salva a cada hora uma cópia criptografada da base de dados interna nos armazenamentos que você escolher. Enquanto você não os ligar, vai ver um lembrete flutuante assim que o primeiro banco de dados ou armazenamento for adicionado.
+**O Databasus faz backup de si mesmo por padrão.** Ele salva uma cópia do seu banco de dados interno nos mesmos armazenamentos dos backups dos seus bancos de dados. Uma instalação nova fica protegida sem nenhuma configuração. A cópia é criptografada com a chave mestra, então é seguro guardá-la junto aos seus outros backups. Para deixar alguns armazenamentos de fora, exclua-os em **Databasus settings → Databasus backups**. Para escolher os armazenamentos você mesmo, desative lá **Back up to every storage**.
 
-**Guarde a chave mestra à parte.** O Databasus pede que você a baixe no primeiro acesso, e ela também fica no arquivo `./databasus-data/secret.key`. Sem ela, não dá para descriptografar nem os backups do Databasus nem os backups das suas bases de dados.
+**Guarde a chave mestra à parte.** O Databasus pede que você a baixe no primeiro acesso, e ela também fica no arquivo `./databasus-data/secret.key`. Sem ela, não dá para descriptografar nem os backups do Databasus nem os backups das suas bases de dados. Guarde-a como os códigos de recuperação da autenticação em dois fatores: em um lugar seguro e fora do servidor do Databasus.
 
 Prefira um armazenamento remoto a um disco local no mesmo servidor.
 

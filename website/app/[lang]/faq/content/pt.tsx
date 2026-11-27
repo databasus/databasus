@@ -97,7 +97,7 @@ export default function FAQPage() {
                 name: "Como fazer backup do próprio Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "O Databasus foi feito para continuar recuperável mesmo que o próprio servidor seja perdido ou corrompido. Ele pode fazer backup da própria base de dados interna: contas, configurações, as credenciais criptografadas das bases de dados, dos armazenamentos e dos canais de notificação, os agendamentos e o catálogo de backups. Ative isso em Databasus settings → Databasus backups escolhendo um ou mais armazenamentos existentes; por padrão, o backup do Databasus roda a cada hora e é mantido por 30 dias. O arquivo é criptografado com a chave mestra e não contém nem a chave nem os arquivos de backup das suas bases de dados, então guarde a chave mestra à parte: o Databasus pede que você a baixe, e ela também fica em . /databasus-data/secret. key no host. Para recuperar, você precisa do arquivo de backup, da chave mestra dele e exatamente da mesma versão do Databasus, incluindo o patch. Você pode colocar os dois arquivos no diretório de dados montado e iniciar o Databasus com RECOVERY_DUMP_PATH e RECOVERY_MASTER_KEY_PATH em um servidor sem contas e sem configurações alteradas, ou enviar o arquivo e colar a chave em Databasus settings → Databasus backups, o que substitui a instalação atual. Pare a instalação antiga antes de recuperar. A instalação recuperada inicia na hora os backups, as notificações e as gravações nos armazenamentos, então duas instalações rodando ao mesmo tempo gravariam nos mesmos armazenamentos e bancos de dados.",
+                  text: "O Databasus foi feito para continuar recuperável mesmo que o próprio servidor seja perdido ou corrompido. Ele pode fazer backup da própria base de dados interna: contas, configurações, as credenciais criptografadas das bases de dados, dos armazenamentos e dos canais de notificação, os agendamentos e o catálogo de backups. Esse backup vem ativado por padrão. Uma cópia criptografada com a chave mestra vai para os mesmos armazenamentos dos backups das suas bases de dados, então não há nada para configurar. Para deixar alguns armazenamentos de fora, exclua-os em Databasus settings → Databasus backups. Para escolher os armazenamentos você mesmo, desative lá “Back up to every storage”. O arquivo não contém nem a chave mestra nem os arquivos de backup das suas bases de dados, então guarde a chave mestra à parte: o Databasus pede que você a baixe, e ela também fica em . /databasus-data/secret. key no host. Guarde-a como os códigos de recuperação da autenticação em dois fatores: em um lugar seguro e fora do servidor do Databasus. Para recuperar, você precisa do arquivo de backup, da chave mestra dele e exatamente da mesma versão do Databasus, incluindo o patch. Você pode colocar os dois arquivos no diretório de dados montado e iniciar o Databasus com RECOVERY_DUMP_PATH e RECOVERY_MASTER_KEY_PATH em um servidor sem contas e sem configurações alteradas, ou enviar o arquivo e colar a chave em Databasus settings → Databasus backups, o que substitui a instalação atual. Pare a instalação antiga antes de recuperar. A instalação recuperada inicia na hora os backups, as notificações e as gravações nos armazenamentos, então duas instalações rodando ao mesmo tempo gravariam nos mesmos armazenamentos e bancos de dados.",
                 },
               },
               {
@@ -563,11 +563,13 @@ export default function FAQPage() {
                 Ele pode fazer backup da própria base de dados interna:
                 contas, configurações, as credenciais criptografadas das suas
                 bases de dados, dos armazenamentos e dos canais de notificação,
-                os agendamentos e o catálogo de backups. Ative isso em{" "}
-                <strong>Databasus settings → Databasus backups</strong>{" "}
-                escolhendo um ou mais armazenamentos existentes. Por padrão, o
-                backup do Databasus roda a cada hora e é mantido por 30 dias.
-                Cada arquivo é criptografado com a chave mestra.
+                os agendamentos e o catálogo de backups. Esse backup vem ativado por padrão.
+              </p>
+
+              <p>
+                Uma cópia criptografada com a chave mestra vai para os mesmos armazenamentos dos backups das suas bases de dados, então não há nada para configurar. Para deixar alguns armazenamentos de fora, exclua-os em{" "}
+                <strong>Databasus settings → Databasus backups</strong>
+                . Para escolher os armazenamentos você mesmo, desative lá “Back up to every storage”.
               </p>
 
               <p>
@@ -578,6 +580,7 @@ export default function FAQPage() {
                 O Databasus pede que você a baixe no primeiro acesso, e a chave
                 também é o arquivo <code>./databasus-data/secret.key</code> no
                 host.
+                Guarde-a como os códigos de recuperação da autenticação em dois fatores: em um lugar seguro e fora do servidor do Databasus.
               </p>
 
               <ul>

@@ -137,7 +137,7 @@ export const en = {
       'The requested time cannot be reached with the available backups and WAL.',
     notRunning: 'It is no longer running, so there is nothing to cancel.',
     databasusBackupInUse:
-      'This storage is used for Databasus backups. Remove it from the Databasus backup settings first, or ask the server administrator to do it.',
+      'This storage is the last one that receives Databasus backups, so Databasus needs another destination first. When Databasus backs up to every storage, any new storage becomes one; otherwise ask the server administrator to choose another storage or to turn off Databasus backups to this one.',
     storageUnavailable: 'The storage cannot provide this file.',
     recoveryIncompatible:
       'This Databasus backup file cannot be recovered by this Databasus release.',
@@ -857,6 +857,8 @@ export const en = {
       },
     },
     settings: {
+      databasusBackupInUse:
+        'The storages of this workspace receive every Databasus backup. Ask the server administrator to turn off Databasus backups to them or to add a storage outside this workspace first.',
       title: 'Workspace settings',
       readOnly: "You don't have permission to modify these settings",
       nameRequired: 'Workspace name is required',
@@ -2136,7 +2138,7 @@ export const en = {
       failed: 'Databasus backups are failing',
       partial: 'Some Databasus backup destinations have no fresh copy',
       overdue: 'A Databasus backup is overdue',
-      stopped: 'Databasus backups are stopped because no destination is selected',
+      stopped: 'Databasus backups are stopped because no storage receives them',
       since: 'Since {{time}}',
       mailFailed: 'The email about this problem could not be sent: {{error}}',
     },
@@ -2153,12 +2155,15 @@ export const en = {
         'Your account has no email address that can receive alerts. Add one in your profile.',
     },
     destinations: {
-      description:
-        'Choose existing storages from any workspace. Each Databasus backup is copied to every selected storage.',
+      everyStorage: 'Back up to every storage',
+      everyStorageDescription:
+        'Including storages that workspace members add later. This is safe: the backup is encrypted with the master key.',
+      excludedPicker: 'Except these storages',
+      excludedPickerPlaceholder: 'Select storages to leave out',
       picker: 'Destination storages',
       pickerPlaceholder: 'Select storages',
       choice: '{{storage}} ({{workspace}}, {{provider}})',
-      none: 'No destination is selected, so Databasus is not backed up.',
+      none: 'No storage receives Databasus backups, so Databasus is not backed up.',
       unknownStorage: 'Unknown storage',
       storageInWorkspace: '<storage/> <details>(workspace: <workspace/>)</details>',
       lastSuccess: 'Last successful copy: {{time}}',
@@ -2184,9 +2189,13 @@ export const en = {
       save: 'Save',
       saved: 'Databasus backup settings saved',
       firstBackupRequested: 'Settings saved. The first Databasus backup has started.',
-      stopped: 'Settings saved. Databasus backups are stopped because no destination is selected.',
+      stopped: 'Settings saved. Databasus backups are stopped because no storage receives them.',
     },
     history: {
+      copies: 'Copies in storages',
+      copyWithError: '{{storage}} ({{workspace}}): {{status}} - {{error}}',
+      copyUnavailable:
+        '{{storage}} ({{workspace}}): the storage was deleted, so the copy is unavailable',
       title: 'Recent backups',
       start: 'Back up now',
       started: 'Databasus backup started',

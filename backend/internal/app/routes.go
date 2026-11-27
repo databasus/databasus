@@ -55,6 +55,7 @@ func (a *App) registerContractRoutes(router *gin.Engine) error {
 		Logger:          a.logger,
 		DB:              a.db,
 		Verification:    a.verificationModule,
+		InstanceBackups: a.instanceBackups,
 		ClientTools:     a.clientToolsChecker,
 		DataDirectory:   a.environment.Config.DataDirectory,
 		BinaryDirectory: a.environment.AgentBinariesDir,

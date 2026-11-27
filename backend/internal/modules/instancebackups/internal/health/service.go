@@ -74,9 +74,16 @@ func (s *Service) assess(ctx context.Context, now time.Time) (assessment, error)
 		return assessment{}, err
 	}
 
+	// A storage that became the first destination is waiting for its first copy at once, before
+	// the next production pass records that protection started.
+	protectionState := config.ProtectionState
+	if protectionState == configs.ProtectionStateNotConfigured && len(destinations) > 0 {
+		protectionState = configs.ProtectionStateInitializing
+	}
+
 	return assessment{
 		Config:       config,
-		Health:       combineHealth(config.ProtectionState, destinations),
+		Health:       combineHealth(protectionState, destinations),
 		Destinations: destinations,
 	}, nil
 }
@@ -99,6 +106,20 @@ func (s *Service) describeDestinations(
 	described := make([]DestinationHealth, 0, len(summaries))
 
 	for _, summary := range summaries {
+		destinationHealth := DestinationHealth{
+			StorageID:                summary.StorageID,
+			StorageName:              summary.StorageName,
+			StorageType:              summary.StorageType,
+			WorkspaceID:              summary.WorkspaceID,
+			WorkspaceName:            summary.WorkspaceName,
+			Health:                   HealthInitializing,
+			LastSuccessfulSnapshotAt: nil,
+			OverdueAt:                nil,
+			LastError:                nil,
+		}
+
+		// A storage without a delivery state became a destination after the last reconciliation and
+		// owes no copy yet.
 		for _, destination := range destinations {
 			if destination.StorageID != summary.StorageID {
 				continue
@@ -106,18 +127,13 @@ func (s *Service) describeDestinations(
 
 			overdueAt := getOverdueAt(destination.GetOutstandingDueAt(config.GetSchedule(), now))
 
-			described = append(described, DestinationHealth{
-				StorageID:                summary.StorageID,
-				StorageName:              summary.StorageName,
-				StorageType:              summary.StorageType,
-				WorkspaceID:              summary.WorkspaceID,
-				WorkspaceName:            summary.WorkspaceName,
-				Health:                   assessDestination(destination, overdueAt, now),
-				LastSuccessfulSnapshotAt: destination.LastSuccessfulSnapshotAt,
-				OverdueAt:                overdueAt,
-				LastError:                destination.LastError,
-			})
+			destinationHealth.Health = assessDestination(destination, overdueAt, now)
+			destinationHealth.LastSuccessfulSnapshotAt = destination.LastSuccessfulSnapshotAt
+			destinationHealth.OverdueAt = overdueAt
+			destinationHealth.LastError = destination.LastError
 		}
+
+		described = append(described, destinationHealth)
 	}
 
 	return described, nil

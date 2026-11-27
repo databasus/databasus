@@ -26,7 +26,7 @@ const (
 	HealthResuming      Health = "RESUMING"
 )
 
-// DestinationHealth is the protection of one selected destination.
+// DestinationHealth is the protection of one current destination.
 type DestinationHealth struct {
 	StorageID                uuid.UUID
 	StorageName              string

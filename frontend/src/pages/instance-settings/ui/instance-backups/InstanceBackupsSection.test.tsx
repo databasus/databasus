@@ -60,7 +60,7 @@ const shownTimeWithRelativeTime = (instant: string) =>
     .replace('{{relativeTime}}', dayjs(instant).fromNow());
 const healthyStatus = buildStatus({ health: 'HEALTHY', destinations: [s3Destination] });
 const partialStatus = buildStatus({ health: 'PARTIAL', destinations: [s3Destination] });
-const healthySettings = buildSettings({ storageIds: [s3Choice.storageId] });
+const healthySettings = buildSettings({ selectedStorageIds: [s3Choice.storageId] });
 
 const useSectionResponses = ({
   settings = buildSettings(),
@@ -102,6 +102,10 @@ const selectDestination = async (
   );
   await user.keyboard('{Escape}');
 };
+
+const isEveryStorageSwitchOn = () =>
+  (screen.getByRole('switch', { name: text.destinations.everyStorage }) as HTMLInputElement)
+    .checked;
 
 const settingsWrites = () => server.getRequests().filter((request) => request.method === 'PUT');
 
@@ -190,6 +194,27 @@ describe('InstanceBackupsSection', () => {
       expect(settingsWrites()).toHaveLength(0);
     });
 
+    it('returns to the empty state without a request when the mode and exclusions of the first setup are cancelled', async () => {
+      useSectionResponses({ settings: buildSettings({ shouldBackUpEveryStorage: true }) });
+      const { user } = openSection();
+
+      await user.click(await screen.findByRole('button', { name: text.setup.start }));
+      const dialog = within(await screen.findByRole('dialog', { name: text.settings.title }));
+      await user.click(dialog.getByRole('combobox', { name: text.destinations.excludedPicker }));
+      await user.click(
+        await screen.findByRole('option', {
+          name: (accessibleName) => accessibleName.includes(localChoice.storageName),
+        }),
+      );
+      await user.keyboard('{Escape}');
+      await user.click(dialog.getByRole('switch', { name: text.destinations.everyStorage }));
+      await user.click(dialog.getByRole('button', { name: dictionary.common.actions.cancel }));
+
+      expect(await screen.findByRole('button', { name: text.setup.start })).toBeTruthy();
+      expect(screen.queryByRole('dialog', { name: text.settings.title })).toBeNull();
+      expect(settingsWrites()).toHaveLength(0);
+    });
+
     it('requests the first backup and shows the saved settings when the first destination is saved', async () => {
       useSectionResponses();
       let savedSettings: unknown;
@@ -232,7 +257,7 @@ describe('InstanceBackupsSection', () => {
     it('shows no status card for a healthy instance and hides every editing and recovery control', async () => {
       useSectionResponses({
         settings: buildSettings({
-          storageIds: [s3Choice.storageId],
+          selectedStorageIds: [s3Choice.storageId],
           schedule: { type: 'HOURLY' },
           retentionDays: 30,
         }),
@@ -288,7 +313,9 @@ describe('InstanceBackupsSection', () => {
 
     it('shows a failing storage and the undelivered alert inside the status without a second notice', async () => {
       useSectionResponses({
-        settings: buildSettings({ storageIds: [s3Choice.storageId, localChoice.storageId] }),
+        settings: buildSettings({
+          selectedStorageIds: [s3Choice.storageId, localChoice.storageId],
+        }),
         status: buildStatus({
           health: 'FAILED',
           destinations: [s3Destination, localDestination],
@@ -394,7 +421,9 @@ describe('InstanceBackupsSection', () => {
   describe('read-only settings', () => {
     it('shows the health and error only for a failing storage and warns about a local one', async () => {
       useSectionResponses({
-        settings: buildSettings({ storageIds: [s3Choice.storageId, localChoice.storageId] }),
+        settings: buildSettings({
+          selectedStorageIds: [s3Choice.storageId, localChoice.storageId],
+        }),
         status: buildStatus({ health: 'PARTIAL', destinations: [s3Destination, localDestination] }),
       });
       openSection();
@@ -472,7 +501,7 @@ describe('InstanceBackupsSection', () => {
     it('saves a new schedule and returns to the read-only view', async () => {
       useSectionResponses({
         settings: buildSettings({
-          storageIds: [s3Choice.storageId],
+          selectedStorageIds: [s3Choice.storageId],
           schedule: { type: 'WEEKLY', weekday: 2, timeOfDay: '04:00' },
         }),
         status: healthyStatus,
@@ -580,7 +609,7 @@ describe('InstanceBackupsSection', () => {
         method: 'put',
         path: '/instance-backup-settings',
         status: 200,
-        body: buildSettings({ retentionDays: 31, storageIds: [s3Choice.storageId] }),
+        body: buildSettings({ retentionDays: 31, selectedStorageIds: [s3Choice.storageId] }),
       });
       server.use(save.handler);
       const { user } = openSection();
@@ -596,8 +625,11 @@ describe('InstanceBackupsSection', () => {
       save.release();
 
       await screen.findByText(text.settings.saved);
+      expect(retention.isConnected).toBe(true);
       expect((retention as HTMLInputElement).value).toBe('45');
-      expect(screen.getByRole('button', { name: text.settings.save })).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: text.settings.save }).hasAttribute('disabled'),
+      ).toBe(false);
     });
 
     it('reports stopped backups when the last destination is removed', async () => {
@@ -861,6 +893,328 @@ describe('InstanceBackupsSection', () => {
 
       expect(await screen.findByText(shownTimes[11])).toBeTruthy();
       expect(screen.queryByRole('button', { name: text.history.showMore })).toBeNull();
+    });
+  });
+
+  describe('every-storage mode', () => {
+    const everyStorageSettings = buildSettings({ shouldBackUpEveryStorage: true });
+    const copyLabel = (template: string, values: Record<string, string>) =>
+      Object.entries(values).reduce(
+        (label, [name, value]) => label.replace(`{{${name}}}`, value),
+        template,
+      );
+
+    it('saves the storages chosen in Except these storages as exclusions and warns about members', async () => {
+      useSectionResponses({ settings: everyStorageSettings, status: healthyStatus });
+      server.use(
+        http.put(`*${API_BASE_PATH}/instance-backup-settings`, async ({ request }) =>
+          HttpResponse.json(await request.json()),
+        ),
+      );
+      const { user } = openSection();
+
+      await user.click(await screen.findByRole('button', { name: dictionary.common.actions.edit }));
+      const dialog = within(await screen.findByRole('dialog', { name: text.settings.title }));
+      expect(
+        dialog
+          .getByRole('switch', { name: text.destinations.everyStorage })
+          .hasAttribute('checked'),
+      ).toBe(true);
+      expect(dialog.getByText(text.destinations.everyStorageDescription)).toBeTruthy();
+      await user.click(dialog.getByRole('combobox', { name: text.destinations.excludedPicker }));
+      await user.click(
+        await screen.findByRole('option', {
+          name: (accessibleName) => accessibleName.includes(localChoice.storageName),
+        }),
+      );
+      await user.keyboard('{Escape}');
+      await user.click(dialog.getByRole('button', { name: text.settings.save }));
+
+      await waitFor(() => expect(settingsWrites()).toHaveLength(1));
+      expect(await settingsWrites()[0].clone().json()).toMatchObject({
+        shouldBackUpEveryStorage: true,
+        excludedStorageIds: [localChoice.storageId],
+        selectedStorageIds: [],
+      });
+    });
+
+    it('keeps the saved mode and exclusions and sends nothing when an edit of both is cancelled', async () => {
+      useSectionResponses({
+        settings: buildSettings({
+          shouldBackUpEveryStorage: true,
+          excludedStorageIds: [localChoice.storageId],
+        }),
+        status: healthyStatus,
+      });
+      const { user } = openSection();
+
+      await user.click(await screen.findByRole('button', { name: dictionary.common.actions.edit }));
+      const dialog = within(await screen.findByRole('dialog', { name: text.settings.title }));
+      await user.click(dialog.getByRole('combobox', { name: text.destinations.excludedPicker }));
+      await user.click(
+        await screen.findByRole('option', {
+          name: (accessibleName) => accessibleName.includes(s3Choice.storageName),
+        }),
+      );
+      await user.keyboard('{Escape}');
+      await user.click(dialog.getByRole('switch', { name: text.destinations.everyStorage }));
+      await user.click(dialog.getByRole('button', { name: dictionary.common.actions.cancel }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: text.settings.title })).toBeNull(),
+      );
+      expect(isEveryStorageSwitchOn()).toBe(true);
+      expect(settingsWrites()).toHaveLength(0);
+    });
+
+    it('hides the member warning and edits the manual selection once the mode is switched off', async () => {
+      useSectionResponses({ settings: everyStorageSettings, status: healthyStatus });
+      const { user } = openSection();
+
+      await user.click(await screen.findByRole('button', { name: dictionary.common.actions.edit }));
+      const dialog = within(await screen.findByRole('dialog', { name: text.settings.title }));
+      await user.click(dialog.getByRole('switch', { name: text.destinations.everyStorage }));
+
+      expect(dialog.queryByText(text.destinations.everyStorageDescription)).toBeNull();
+      expect(dialog.getByRole('combobox', { name: text.destinations.picker })).toBeTruthy();
+      expect(dialog.queryByRole('combobox', { name: text.destinations.excludedPicker })).toBeNull();
+    });
+
+    it('shows no local-storage warning in the form, because the backup also reaches the other storages', async () => {
+      useSectionResponses({ settings: everyStorageSettings, status: healthyStatus });
+      const { user } = openSection();
+
+      await user.click(await screen.findByRole('button', { name: dictionary.common.actions.edit }));
+      const dialog = within(await screen.findByRole('dialog', { name: text.settings.title }));
+
+      expect(
+        await dialog.findByRole('combobox', { name: text.destinations.excludedPicker }),
+      ).toBeTruthy();
+      expect(dialog.queryByText(text.destinations.localWarning)).toBeNull();
+    });
+
+    it('shows the switch and the recent backups without a storage list', async () => {
+      const backup = buildBackup();
+      useSectionResponses({
+        settings: buildSettings({
+          shouldBackUpEveryStorage: true,
+          excludedStorageIds: [localChoice.storageId],
+        }),
+        status: healthyStatus,
+        backups: [backup],
+      });
+      openSection();
+
+      expect(await screen.findByText(shownTimeWithRelativeTime(backup.snapshotAt!))).toBeTruthy();
+      expect(isEveryStorageSwitchOn()).toBe(true);
+      expect(screen.queryByRole('heading', { name: text.settings.storages })).toBeNull();
+      expect(screen.queryByText(localChoice.storageName)).toBeNull();
+      expect(screen.queryByText(text.destinations.localWarning)).toBeNull();
+    });
+
+    it('says that no storage receives the backups when every storage is excluded', async () => {
+      useSectionResponses({
+        settings: buildSettings({
+          shouldBackUpEveryStorage: true,
+          excludedStorageIds: [localChoice.storageId, s3Choice.storageId],
+        }),
+        status: buildStatus({ health: 'STOPPED', destinations: [] }),
+      });
+      openSection();
+
+      expect(await screen.findByText(text.destinations.none)).toBeTruthy();
+    });
+
+    it('saves every-storage mode as soon as the switch is turned on', async () => {
+      useSectionResponses({ settings: healthySettings, status: healthyStatus });
+      server.use(
+        http.put(`*${API_BASE_PATH}/instance-backup-settings`, async ({ request }) =>
+          HttpResponse.json(await request.json()),
+        ),
+      );
+      const { user } = openSection();
+
+      await user.click(await screen.findByRole('switch', { name: text.destinations.everyStorage }));
+
+      expect(await screen.findByText(text.settings.saved)).toBeTruthy();
+      expect(await settingsWrites()[0].clone().json()).toEqual({
+        ...healthySettings,
+        shouldBackUpEveryStorage: true,
+      });
+      await waitFor(() =>
+        expect(screen.queryByRole('heading', { name: text.settings.storages })).toBeNull(),
+      );
+    });
+
+    it('saves manual mode at once when storages were chosen by hand before', async () => {
+      const settings = buildSettings({
+        shouldBackUpEveryStorage: true,
+        selectedStorageIds: [s3Choice.storageId],
+      });
+      useSectionResponses({ settings, status: healthyStatus });
+      server.use(
+        http.put(`*${API_BASE_PATH}/instance-backup-settings`, async ({ request }) =>
+          HttpResponse.json(await request.json()),
+        ),
+      );
+      const { user } = openSection();
+
+      await user.click(await screen.findByRole('switch', { name: text.destinations.everyStorage }));
+
+      expect(await screen.findByRole('heading', { name: text.settings.storages })).toBeTruthy();
+      expect(await settingsWrites()[0].clone().json()).toEqual({
+        ...settings,
+        shouldBackUpEveryStorage: false,
+      });
+      expect(screen.queryByRole('dialog', { name: text.settings.title })).toBeNull();
+    });
+
+    it('opens the form in manual mode instead of stopping the backups when no storage was chosen by hand', async () => {
+      useSectionResponses({ settings: everyStorageSettings, status: healthyStatus });
+      const { user } = openSection();
+
+      await user.click(await screen.findByRole('switch', { name: text.destinations.everyStorage }));
+      const dialog = within(await screen.findByRole('dialog', { name: text.settings.title }));
+
+      expect(
+        (
+          dialog.getByRole('switch', {
+            name: text.destinations.everyStorage,
+          }) as HTMLInputElement
+        ).checked,
+      ).toBe(false);
+      expect(dialog.getByRole('combobox', { name: text.destinations.picker })).toBeTruthy();
+      expect(settingsWrites()).toHaveLength(0);
+
+      await user.click(dialog.getByRole('button', { name: dictionary.common.actions.cancel }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: text.settings.title })).toBeNull(),
+      );
+      expect(isEveryStorageSwitchOn()).toBe(true);
+      expect(settingsWrites()).toHaveLength(0);
+    });
+
+    it('shows the first copy pending instead of the empty state once a storage became a destination', async () => {
+      useSectionResponses({
+        settings: everyStorageSettings,
+        status: buildStatus({
+          health: 'INITIALIZING',
+          destinations: [
+            { ...s3Destination, health: 'INITIALIZING', lastSuccessfulSnapshotAt: null },
+          ],
+        }),
+      });
+      openSection();
+
+      expect(await screen.findByText(text.status.titles.initializing)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: text.setup.start })).toBeNull();
+    });
+
+    it('shows a failing storage and its error while no incident is open', async () => {
+      useSectionResponses({
+        settings: everyStorageSettings,
+        status: buildStatus({
+          health: 'PARTIAL',
+          destinations: [s3Destination, { ...localDestination, health: 'OVERDUE' }],
+          incident: null,
+        }),
+      });
+      openSection();
+
+      expect(await screen.findByText(text.status.titles.partial)).toBeTruthy();
+      expect(
+        screen.getByText(
+          copyLabel(text.status.storageError, {
+            storage: localChoice.storageName,
+            error: 'disk is full',
+          }),
+        ),
+      ).toBeTruthy();
+    });
+
+    it('shows the error of a failed attempt that waits for its retry while no incident is open', async () => {
+      useSectionResponses({
+        settings: everyStorageSettings,
+        status: buildStatus({ health: 'FAILED', destinations: [localDestination], incident: null }),
+      });
+      openSection();
+
+      expect(await screen.findByText(text.status.titles.failed)).toBeTruthy();
+      expect(
+        screen.getByText(
+          copyLabel(text.status.storageError, {
+            storage: localChoice.storageName,
+            error: 'disk is full',
+          }),
+        ),
+      ).toBeTruthy();
+    });
+
+    it('marks every copy of a backup by its state', async () => {
+      const baseCopy = buildBackup().copies[0];
+      const backup = buildBackup({
+        status: 'PARTIAL',
+        copies: [
+          baseCopy,
+          {
+            ...baseCopy,
+            id: '55555555-5555-4555-8555-555555555555',
+            storageId: localChoice.storageId,
+            storageName: localChoice.storageName,
+            workspaceName: localChoice.workspaceName,
+            status: 'FAILED',
+            isDownloadable: false,
+            lastError: 'disk is full',
+          },
+          { ...baseCopy, id: '66666666-6666-4666-8666-666666666666', status: 'UPLOADING' },
+          {
+            ...baseCopy,
+            id: '77777777-7777-4777-8777-777777777777',
+            status: 'RETRYING',
+            lastError: 'connection reset',
+          },
+          { ...baseCopy, id: '99999999-9999-4999-8999-999999999999', status: 'DELETED' },
+          {
+            ...baseCopy,
+            id: 'aaaaaaaa-1111-4111-8111-111111111111',
+            storageId: null,
+            isDownloadable: false,
+          },
+        ],
+      });
+      useSectionResponses({
+        settings: everyStorageSettings,
+        status: healthyStatus,
+        backups: [backup],
+      });
+      openSection();
+
+      const markers = within(await screen.findByRole('list', { name: text.history.copies }));
+      const states = markers
+        .getAllByRole('img')
+        .map((marker) => marker.getAttribute('data-copy-state'));
+      expect(states).toEqual(['stored', 'failed', 'queued', 'queued', 'gone', 'gone']);
+      const s3Names = { storage: s3Choice.storageName, workspace: s3Choice.workspaceName };
+      expect(
+        markers.getByRole('img', {
+          name: copyLabel(text.history.copyWithError, {
+            storage: localChoice.storageName,
+            workspace: localChoice.workspaceName,
+            status: text.copyStatuses.failed,
+            error: 'disk is full',
+          }),
+        }),
+      ).toBeTruthy();
+      expect(
+        markers.getByRole('img', {
+          name: copyLabel(text.history.copy, { ...s3Names, status: text.copyStatuses.stored }),
+        }),
+      ).toBeTruthy();
+      expect(
+        markers.getByRole('img', { name: copyLabel(text.history.copyUnavailable, s3Names) }),
+      ).toBeTruthy();
+      expect(screen.getByRole('button', { name: /Download the backup/ })).toBeTruthy();
     });
   });
 

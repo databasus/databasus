@@ -10,6 +10,7 @@ import (
 	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/modules/instancebackups/internal/catalog"
 	"databasus-backend/internal/modules/instancebackups/internal/configs"
+	"databasus-backend/internal/modules/instancebackups/internal/health"
 	instancebackupshttpapi "databasus-backend/internal/modules/instancebackups/internal/httpapi"
 	"databasus-backend/internal/modules/storages"
 )
@@ -19,28 +20,40 @@ type (
 		Handler *instancebackupshttpapi.Handler
 		Configs *configs.Service
 		Catalog *catalog.Service
+		Health  *health.Service
 		Jobs    []background.Job
 	}
 	Module struct {
 		handler *instancebackupshttpapi.Handler
 		configs *configs.Service
 		catalog *catalog.Service
+		health  *health.Service
 		jobs    []background.Job
 	}
 )
 
 func New(deps Deps) *Module {
-	return &Module{handler: deps.Handler, configs: deps.Configs, catalog: deps.Catalog, jobs: deps.Jobs}
+	return &Module{
+		handler: deps.Handler,
+		configs: deps.Configs,
+		catalog: deps.Catalog,
+		health:  deps.Health,
+		jobs:    deps.Jobs,
+	}
 }
 
-// OnStorageDeleting refuses deleting a current destination first; a storage that is only in history
-// may go, and its copies stay listed as unavailable.
+// OnStorageDeleting refuses removing the last destination first; another destination or a storage
+// that is only in history may go, and its copies stay listed as unavailable.
 func (m *Module) OnStorageDeleting(ctx context.Context, event storages.StorageDeleting) error {
 	if err := m.configs.OnStorageDeleting(ctx, event.StorageIDs); err != nil {
 		return err
 	}
 
 	return m.catalog.OnStorageDeleting(ctx, event.StorageIDs)
+}
+
+func (m *Module) IsDatabasusBackupFailing(ctx context.Context) (bool, error) {
+	return m.health.IsDatabasusBackupFailing(ctx)
 }
 
 func (m *Module) Start(ctx context.Context) error {

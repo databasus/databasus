@@ -539,7 +539,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 <code>503</code> com o motivo quando algo precisa de atenção:
                 base de dados interna, uso de disco (acima de 95%), ferramentas
                 cliente de base de dados, tarefas em segundo plano e atividade
-                do agente de verificação. Sem autenticação, e o CORS
+                do agente de verificação. Também retorna <code>503</code> quando no máximo um terço dos armazenamentos tem um backup recente do Databasus. Sem autenticação, e o CORS
                 está aberto para monitores baseados em navegador.
               </p>
 

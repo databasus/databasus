@@ -26,7 +26,10 @@ interface Props {
   onRenamed?: (workspace: Workspace) => void;
   onDeleted?: (workspaceId: string) => void;
   onUnavailable?: (workspaceId: string) => void;
+  onOpenDatabasusBackups?: () => void;
 }
+
+const DATABASUS_BACKUP_IN_USE_CODE = 'databasus_backup_in_use';
 
 export function WorkspaceSettingsComponent({
   selectedWorkspace,
@@ -34,6 +37,7 @@ export function WorkspaceSettingsComponent({
   onRenamed,
   onDeleted,
   onUnavailable,
+  onOpenDatabasusBackups,
 }: Props) {
   const client = useQueryClient();
   const updateWorkspaceMutation = useSessionMutation({
@@ -270,8 +274,18 @@ export function WorkspaceSettingsComponent({
                       className="inline-block shrink-0 align-middle"
                     />
                   }
-                  title={translateApiError(mutationError, t)}
-                />
+                  title={
+                    isHoldingEveryDestination(mutationError)
+                      ? t('workspaces.settings.databasusBackupInUse')
+                      : translateApiError(mutationError, t)
+                  }
+                >
+                  {isHoldingEveryDestination(mutationError) && onOpenDatabasusBackups && (
+                    <Button size="xs" variant="outline" onClick={onOpenDatabasusBackups}>
+                      {t('storages.config.openDatabasusBackups')}
+                    </Button>
+                  )}
+                </Alert>
               )}
               {!canEdit && (
                 <div className="my-4 max-w-125 rounded-md bg-surface p-3">
@@ -439,3 +453,8 @@ export function WorkspaceSettingsComponent({
     </div>
   );
 }
+
+// The workspace's storages hold every Databasus backup destination, so it needs its own explanation
+// rather than the one about a single storage.
+const isHoldingEveryDestination = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === DATABASUS_BACKUP_IN_USE_CODE;

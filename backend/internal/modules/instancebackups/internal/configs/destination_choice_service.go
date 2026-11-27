@@ -14,7 +14,7 @@ import (
 	"databasus-backend/internal/modules/users"
 )
 
-// DestinationChoice is a storage root admin can select, without its settings.
+// DestinationChoice is a storage root admin can select or exclude, without its settings.
 type DestinationChoice struct {
 	StorageID     uuid.UUID
 	StorageName   string
@@ -22,6 +22,7 @@ type DestinationChoice struct {
 	WorkspaceID   uuid.UUID
 	WorkspaceName string
 	IsSelected    bool
+	IsExcluded    bool
 }
 
 type DestinationChoiceQuery struct {
@@ -96,14 +97,14 @@ func (s *Service) loadChoices(ctx context.Context) ([]DestinationChoice, error) 
 		workspaceNames[workspace.ID] = workspace.Name
 	}
 
-	destinations, err := s.destinations.list(ctx)
+	selectedStorageIDs, err := s.selectedStorages.list(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	selectedIDs := make(map[uuid.UUID]bool, len(destinations))
-	for _, destination := range destinations {
-		selectedIDs[destination.StorageID] = true
+	excludedStorageIDs, err := s.excludedStorages.list(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	choices := make([]DestinationChoice, 0, len(allStorages))
@@ -114,29 +115,39 @@ func (s *Service) loadChoices(ctx context.Context) ([]DestinationChoice, error) 
 			StorageType:   storage.Type,
 			WorkspaceID:   storage.WorkspaceID,
 			WorkspaceName: workspaceNames[storage.WorkspaceID],
-			IsSelected:    selectedIDs[storage.ID],
+			IsSelected:    slices.Contains(selectedStorageIDs, storage.ID),
+			IsExcluded:    slices.Contains(excludedStorageIDs, storage.ID),
 		})
 	}
 
 	return choices, nil
 }
 
-// GetDestinationSummaries describes the current destinations with the current storage and workspace
-// names, in storage ID order.
+// GetDestinationSummaries describes the storages that are destinations now with the current storage
+// and workspace names, in storage ID order.
 func (s *Service) GetDestinationSummaries(ctx context.Context) ([]DestinationChoice, error) {
+	destinationIDs, err := s.GetDestinationIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	choices, err := s.loadChoices(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	selectedChoices := []DestinationChoice{}
+	destinationChoices := []DestinationChoice{}
 	for _, choice := range choices {
-		if choice.IsSelected {
-			selectedChoices = append(selectedChoices, choice)
+		if slices.Contains(destinationIDs, choice.StorageID) {
+			destinationChoices = append(destinationChoices, choice)
 		}
 	}
 
-	return selectedChoices, nil
+	slices.SortFunc(destinationChoices, func(left, right DestinationChoice) int {
+		return compareIDs(left.StorageID, right.StorageID)
+	})
+
+	return destinationChoices, nil
 }
 
 func filterChoices(choices []DestinationChoice, query *string) []DestinationChoice {
@@ -170,6 +181,7 @@ func pageChoices(choices []DestinationChoice, after *choiceCursor, limit int) De
 			StorageType:   "",
 			WorkspaceID:   uuid.Nil,
 			IsSelected:    false,
+			IsExcluded:    false,
 		}
 		start, _ = slices.BinarySearchFunc(choices, position, compareChoices)
 
@@ -212,11 +224,4 @@ func decodeChoiceCursor(encoded string) (choiceCursor, error) {
 	}
 
 	return cursor, nil
-}
-
-func uniqueIDs(ids []uuid.UUID) []uuid.UUID {
-	sortedIDs := slices.Clone(ids)
-	slices.SortFunc(sortedIDs, compareIDs)
-
-	return slices.Compact(sortedIDs)
 }

@@ -231,7 +231,8 @@ func saveDatabasusBackup(
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, settingsResponse.StatusCode(), string(settingsResponse.Body))
 	settings := *settingsResponse.JSON200
-	settings.StorageIds = []uuid.UUID{remoteStorageID, unreachableStorageID}
+	settings.ShouldBackUpEveryStorage = false
+	settings.SelectedStorageIds = []uuid.UUID{remoteStorageID, unreachableStorageID}
 
 	updateResponse, err := root.Client.UpdateInstanceBackupSettingsWithResponse(t.Context(), settings)
 	require.NoError(t, err)

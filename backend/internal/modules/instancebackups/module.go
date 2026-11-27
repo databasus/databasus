@@ -130,8 +130,12 @@ func newStartup(deps StartupDeps) (*recovery.Startup, error) {
 type Module interface {
 	RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks)
 	// OnStorageDeleting refuses with databasus_backup_in_use a storage or workspace deletion that
-	// would delete a selected Databasus backup destination.
+	// would remove the last Databasus backup destination, and otherwise drops the deleted storages
+	// from the Databasus backup settings in the deletion's transaction.
 	OnStorageDeleting(ctx context.Context, event storages.StorageDeleting) error
+	// IsDatabasusBackupFailing tells whether a failed, partial or overdue Databasus backup incident
+	// is open, for the public instance status.
+	IsDatabasusBackupFailing(ctx context.Context) (bool, error)
 	// Start ends the dumps and uploads a stopped process left unfinished, before the jobs run.
 	Start(ctx context.Context) error
 	GetJobs() []background.Job
@@ -236,6 +240,7 @@ func New(deps Deps) (Module, error) {
 		}),
 		Configs: configService,
 		Catalog: catalogService,
+		Health:  healthService,
 		Jobs: []background.Job{
 			{
 				Name:       recovery.PreparationJobName,

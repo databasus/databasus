@@ -14,6 +14,7 @@ import {
 } from '../instanceBackupFixtures';
 import { openAccount } from '../openAccount';
 import { openAccountTab } from '../openAccountTab';
+import { openWorkspaceScreen } from '../openWorkspaceScreen';
 
 const stoppedIncident = {
   id: 'incident-id',
@@ -228,6 +229,166 @@ test.describe('Master key onboarding', () => {
       ).toEqual([{ method: 'PUT', path: '/master-key-acknowledgments', body: { isSaved: true } }]);
     });
   }
+});
+
+const excludedChoice = {
+  storageId: 'excluded-storage-id',
+  storageName: 'Scratch disk',
+  storageType: 'LOCAL' as const,
+  workspaceId: workspace.id,
+  workspaceName: workspace.name,
+  isSelected: false,
+  isExcluded: true,
+};
+
+const offsiteDestination = {
+  storageId: offsiteStorage.id,
+  storageName: offsiteStorage.name,
+  storageType: 'S3' as const,
+  workspaceId: workspace.id,
+  workspaceName: workspace.name,
+  health: 'HEALTHY' as const,
+  lastSuccessfulSnapshotAt: '2026-10-18T11:00:00Z',
+};
+
+const partialBackup = {
+  id: 'backup-id',
+  status: 'PARTIAL' as const,
+  trigger: 'SCHEDULE' as const,
+  sourceRelease: '3.1.0',
+  startedAt: '2026-10-18T11:00:00Z',
+  snapshotAt: '2026-10-18T11:00:05Z',
+  completedAt: '2026-10-18T11:01:00Z',
+  sizeBytes: 4096,
+  failureReason: null,
+  copies: [
+    {
+      id: 'stored-copy-id',
+      storageId: offsiteStorage.id,
+      storageName: offsiteStorage.name,
+      workspaceName: workspace.name,
+      status: 'STORED' as const,
+      attemptCount: 1,
+      storedAt: '2026-10-18T11:00:30Z',
+      lastError: null,
+      isDownloadable: true,
+    },
+    {
+      id: 'failed-copy-id',
+      storageId: 'failing-storage-id',
+      storageName: 'Remote bucket',
+      workspaceName: workspace.name,
+      status: 'FAILED' as const,
+      attemptCount: 5,
+      storedAt: null,
+      lastError: 'access denied',
+      isDownloadable: false,
+    },
+    {
+      id: 'queued-copy-id',
+      storageId: 'queued-storage-id',
+      storageName: 'Branch office',
+      workspaceName: workspace.name,
+      status: 'RETRYING' as const,
+      attemptCount: 2,
+      storedAt: null,
+      lastError: 'connection reset',
+      isDownloadable: false,
+    },
+  ],
+};
+
+test.describe('Every-storage mode', () => {
+  test.use({
+    httpFixtures: [
+      instanceBackupFixtures({
+        status: buildInstanceBackupStatus({
+          health: 'HEALTHY',
+          destinations: [offsiteDestination],
+        }),
+        settings: {
+          schedule: { type: 'HOURLY' },
+          retentionDays: 30,
+          shouldBackUpEveryStorage: true,
+          selectedStorageIds: [],
+          excludedStorageIds: [excludedChoice.storageId],
+        },
+        choices: [excludedChoice],
+        backups: [partialBackup],
+      }),
+      { scope: 'test' },
+    ],
+  });
+
+  for (const context of contexts) {
+    test(`shows the every-storage switch above the recent backups and a marker per copy in ${context.locale} ${context.theme} ${context.width}`, async ({
+      page,
+    }) => {
+      const text = DICTIONARIES[context.locale].instanceBackups;
+      await page.setViewportSize({ width: context.width, height: 900 });
+      await openAccount({ page, ...context });
+      await openAccountTab({ page, locale: context.locale, tab: 'databasusSettings' });
+
+      await expect(
+        page.getByRole('switch', { name: text.destinations.everyStorage, exact: true }),
+      ).toBeChecked();
+      await expect(page.getByText(excludedChoice.storageName, { exact: true })).toHaveCount(0);
+      const markers = page.getByRole('list', { name: text.history.copies, exact: true });
+      await expect(markers.getByRole('img')).toHaveCount(3);
+      await expect(
+        markers.locator(
+          '[data-copy-state="stored"], [data-copy-state="failed"], [data-copy-state="queued"]',
+        ),
+      ).toHaveCount(3);
+
+      await enlargeText(page.getByRole('heading', { name: text.title, exact: true }));
+      await assertEnlargedTextReflow(page);
+    });
+  }
+});
+
+test.describe('Last destination deletion', () => {
+  test.use({ httpFixtures: [instanceBackupFixtures(), { scope: 'test' }] });
+
+  test('explains the refusal and offers the Databasus backups section to root admin', async ({
+    page,
+  }) => {
+    const storage = { ...offsiteStorage, name: 'Only archive' };
+    await page.route(/\/api\/v1\/storages(?:\?.*)?$/, (route) =>
+      route.fulfill({ json: { items: [storage] } }),
+    );
+    await page.route(/\/api\/v1\/storages\/offsite-storage-id(?:\?.*)?$/, (route) => {
+      if (route.request().method() === 'DELETE') {
+        return route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          json: {
+            type: 'about:blank',
+            title: 'Conflict',
+            status: 409,
+            detail: 'The storage holds the last Databasus backup destination',
+            code: 'databasus_backup_in_use',
+          },
+        });
+      }
+
+      return route.fulfill({ json: storage });
+    });
+    await openAccount({ page });
+    await openWorkspaceScreen({ page, locale: 'en', tab: 'storages' });
+    await page.getByRole('button', { name: /^Only archive/ }).click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+
+    await expect(page.getByText(DICTIONARIES.en.errors.databasusBackupInUse)).toBeVisible();
+    await page
+      .getByRole('button', {
+        name: DICTIONARIES.en.storages.config.openDatabasusBackups,
+        exact: true,
+      })
+      .click();
+    await expect(page).toHaveURL(/\/databasus-settings$/);
+  });
 });
 
 test.describe('Floating incident notice', () => {

@@ -266,4 +266,180 @@ describe('CreateDestinationDialog', () => {
     expect(await screen.findByRole('button', { name: text.setup.start })).toBeTruthy();
     expect(countRequests('PUT', '/instance-backup-settings')).toBe(0);
   });
+
+  it('leaves a storage created in every-storage mode out of both lists, since it is a destination already', async () => {
+    server.use(
+      mockApi.get(
+        '/instance-backup-settings',
+        200,
+        buildSettings({ shouldBackUpEveryStorage: true }),
+      ),
+      mockApi.get('/instance-backup-statuses', 200, buildStatus()),
+      mockApi.get('/instance-backup-destinations', 200, { items: [] }),
+      mockApi.get('/instance-backups', 200, { items: [] }),
+      mockApi.post('/storage-tests', 200, { isConnected: true }),
+      mockApi.post('/storages', 201, { ...createdStorage, workspaceId: existingWorkspace.id }),
+      http.put(`*${API_BASE_PATH}/instance-backup-settings`, async ({ request }) =>
+        HttpResponse.json(await request.json()),
+      ),
+    );
+    const { user } = await renderSetup([existingWorkspace]);
+
+    await user.click(
+      await screen.findByRole('combobox', { name: text.destinations.excludedPicker }),
+    );
+    await user.click(await screen.findByRole('button', { name: text.destinations.create }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: text.createDestination.title }),
+    );
+    await user.click(dialog.getByRole('button', { name: text.createDestination.continue }));
+    await saveStorage(user, dialog);
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: text.createDestination.title })).toBeNull(),
+    );
+    await editRetention(user);
+    await user.click(screen.getByRole('button', { name: text.settings.save }));
+
+    await waitFor(() => expect(countRequests('PUT', '/instance-backup-settings')).toBe(1));
+    const savedRequest = server
+      .getRequests()
+      .find(
+        (request) => request.method === 'PUT' && request.url.includes('/instance-backup-settings'),
+      );
+    expect(await savedRequest!.clone().json()).toMatchObject({
+      shouldBackUpEveryStorage: true,
+      selectedStorageIds: [],
+      excludedStorageIds: [],
+    });
+  });
+
+  it('creates a workspace and a storage in every-storage mode and requests the first backup when no workspace exists', async () => {
+    let isStorageCreated = false;
+    server.use(
+      mockApi.get(
+        '/instance-backup-settings',
+        200,
+        buildSettings({ shouldBackUpEveryStorage: true }),
+      ),
+      http.get(`*${API_BASE_PATH}/instance-backup-statuses`, () =>
+        HttpResponse.json(
+          isStorageCreated
+            ? buildStatus({
+                health: 'INITIALIZING',
+                destinations: [
+                  {
+                    storageId: createdStorage.id,
+                    storageName: createdStorage.name,
+                    storageType: 'LOCAL',
+                    workspaceId: createdWorkspace.id,
+                    workspaceName: createdWorkspace.name,
+                    health: 'INITIALIZING',
+                  },
+                ],
+              })
+            : buildStatus(),
+        ),
+      ),
+      mockApi.get('/instance-backup-destinations', 200, { items: [] }),
+      mockApi.get('/instance-backups', 200, { items: [] }),
+      mockApi.post('/storage-tests', 200, { isConnected: true }),
+      mockApi.post('/workspaces', 201, createdWorkspace),
+      http.post(`*${API_BASE_PATH}/storages`, () => {
+        isStorageCreated = true;
+        return HttpResponse.json(createdStorage, { status: 201 });
+      }),
+      http.put(`*${API_BASE_PATH}/instance-backup-settings`, async ({ request }) =>
+        HttpResponse.json(await request.json()),
+      ),
+    );
+    const { user } = await renderSetup([]);
+
+    await user.click(
+      await screen.findByRole('combobox', { name: text.destinations.excludedPicker }),
+    );
+    await user.click(await screen.findByRole('button', { name: text.destinations.create }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: text.createDestination.title }),
+    );
+    await user.click(dialog.getByRole('button', { name: text.createDestination.createWorkspace }));
+    await saveStorage(user, dialog);
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: text.createDestination.title })).toBeNull(),
+    );
+    await editRetention(user);
+    await user.click(screen.getByRole('button', { name: text.settings.save }));
+
+    expect(await screen.findByText(text.settings.firstBackupRequested)).toBeTruthy();
+    const savedRequest = server
+      .getRequests()
+      .find(
+        (request) => request.method === 'PUT' && request.url.includes('/instance-backup-settings'),
+      );
+    expect(await savedRequest!.clone().json()).toMatchObject({
+      shouldBackUpEveryStorage: true,
+      selectedStorageIds: [],
+      excludedStorageIds: [],
+    });
+    expect(await screen.findByText(text.status.titles.initializing)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: text.setup.start })).toBeNull();
+  });
+
+  it('leaves the empty state at once when a storage created in every-storage mode is followed by Cancel', async () => {
+    let isStorageCreated = false;
+    server.use(
+      mockApi.get(
+        '/instance-backup-settings',
+        200,
+        buildSettings({ shouldBackUpEveryStorage: true }),
+      ),
+      http.get(`*${API_BASE_PATH}/instance-backup-statuses`, () =>
+        HttpResponse.json(
+          isStorageCreated
+            ? buildStatus({
+                health: 'INITIALIZING',
+                destinations: [
+                  {
+                    storageId: createdStorage.id,
+                    storageName: createdStorage.name,
+                    storageType: 'LOCAL',
+                    workspaceId: existingWorkspace.id,
+                    workspaceName: existingWorkspace.name,
+                    health: 'INITIALIZING',
+                  },
+                ],
+              })
+            : buildStatus(),
+        ),
+      ),
+      mockApi.get('/instance-backup-destinations', 200, { items: [] }),
+      mockApi.get('/instance-backups', 200, { items: [] }),
+      mockApi.post('/storage-tests', 200, { isConnected: true }),
+      http.post(`*${API_BASE_PATH}/storages`, () => {
+        isStorageCreated = true;
+        return HttpResponse.json(
+          { ...createdStorage, workspaceId: existingWorkspace.id },
+          { status: 201 },
+        );
+      }),
+    );
+    const { user } = await renderSetup([existingWorkspace]);
+
+    await user.click(
+      await screen.findByRole('combobox', { name: text.destinations.excludedPicker }),
+    );
+    await user.click(await screen.findByRole('button', { name: text.destinations.create }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: text.createDestination.title }),
+    );
+    await user.click(dialog.getByRole('button', { name: text.createDestination.continue }));
+    await saveStorage(user, dialog);
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: text.createDestination.title })).toBeNull(),
+    );
+    await user.click(screen.getByRole('button', { name: DICTIONARIES.en.common.actions.cancel }));
+
+    expect(await screen.findByText(text.status.titles.initializing)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: text.setup.start })).toBeNull();
+    expect(countRequests('PUT', '/instance-backup-settings')).toBe(0);
+  });
 });

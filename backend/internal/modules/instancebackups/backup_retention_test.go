@@ -101,7 +101,7 @@ func (o instanceOwner) selectRetainedDestinations(t *testing.T, retentionDays in
 
 	settings := o.getSettings(t)
 	settings.RetentionDays = retentionDays
-	settings.StorageIds = append([]uuid.UUID{}, storageIDs...)
+	settings.SelectedStorageIds = append([]uuid.UUID{}, storageIDs...)
 
 	response, err := o.RootAdmin.Client.UpdateInstanceBackupSettingsWithResponse(t.Context(), settings)
 	require.NoError(t, err)

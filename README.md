@@ -294,9 +294,9 @@ docker exec -it databasus ./main --create-user --email="ops@example.com" --passw
 
 Databasus is built to stay recoverable even if its own server is lost or corrupted. It can back itself up and helps you keep the key safe:
 
-**Turn on Databasus backups** in **Databasus settings → Databasus backups**. Databasus then saves an encrypted copy of its internal database every hour to the storages you select. Until you turn them on, you will see a floating reminder once the first database or storage is added.
+**Databasus backs itself up by default.** It saves a copy of its internal database to the same storages as your database backups. A fresh installation is protected without any setup. The copy is encrypted with the master key, so it is safe next to your other backups. To leave some storages out, exclude them in **Databasus settings → Databasus backups**. To pick the storages yourself, turn off **Back up to every storage** there.
 
-**Save the master key separately.** Databasus asks you to download it on your first visit, and it is also stored in `./databasus-data/secret.key`. Without it, neither Databasus backups nor your database backups can be decrypted.
+**Save the master key separately.** Databasus asks you to download it on your first visit, and it is also stored in `./databasus-data/secret.key`. Without it, neither Databasus backups nor your database backups can be decrypted. Keep it like the recovery codes of two-factor authentication: in a safe place away from the Databasus server.
 
 Prefer a remote storage over a local disk on the same server.
 

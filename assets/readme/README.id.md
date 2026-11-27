@@ -295,9 +295,9 @@ docker exec -it databasus ./main --create-user --email="ops@example.com" --passw
 
 Databasus dirancang agar tetap bisa dipulihkan meski server-nya sendiri hilang atau rusak. Databasus bisa membackup dirinya sendiri dan membantu kamu menyimpan kunci dengan aman:
 
-**Aktifkan backup Databasus** di **Databasus settings → Databasus backups**. Databasus lalu menyimpan salinan terenkripsi database internalnya setiap jam ke penyimpanan yang kamu pilih. Selama belum diaktifkan, kamu akan melihat pengingat mengambang begitu database atau penyimpanan pertama ditambahkan.
+**Databasus mem-backup dirinya sendiri secara default.** Databasus menyimpan salinan database internalnya ke penyimpanan yang sama dengan backup database kamu. Instalasi baru sudah terlindungi tanpa perlu diatur. Salinan ini dienkripsi dengan kunci utama, jadi aman disimpan bersama backup lainnya. Untuk tidak memakai beberapa penyimpanan, kecualikan penyimpanan itu di **Databasus settings → Databasus backups**. Untuk memilih penyimpanan sendiri, matikan **Back up to every storage** di sana.
 
-**Simpan kunci utama secara terpisah.** Databasus meminta kamu mengunduhnya pada kunjungan pertama, dan kunci ini juga tersimpan di `./databasus-data/secret.key`. Tanpa kunci ini, backup Databasus maupun backup database tidak bisa didekripsi.
+**Simpan kunci utama secara terpisah.** Databasus meminta kamu mengunduhnya pada kunjungan pertama, dan kunci ini juga tersimpan di `./databasus-data/secret.key`. Tanpa kunci ini, backup Databasus maupun backup database tidak bisa didekripsi. Simpan kunci ini seperti kode pemulihan autentikasi dua faktor: di tempat yang aman dan tidak di server Databasus.
 
 Utamakan penyimpanan remote daripada disk lokal di server yang sama.
 

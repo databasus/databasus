@@ -982,8 +982,10 @@ paths:
       summary: Delete a workspace with its notifiers, storages and members
       description: >-
         Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409
-        `workspace_not_empty`. Next, a storage of the workspace selected as a Databasus backup
-        destination gets 409 `databasus_backup_in_use`. Retained storage references take priority
+        `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup
+        destination, because the workspace's storages hold every current destination, gets 409
+        `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions
+        when the deletion succeeds. Retained storage references take priority
         over cleanup and get 409 `in_use`.
         Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`;
         wait for cleanup or explicitly delete those storages individually. No bulk abandonment is
@@ -1630,9 +1632,10 @@ paths:
       tags: [storages]
       summary: Delete a storage
       description: >-
-        Needs the role `WORKSPACE_MEMBER` or higher. A storage selected as a Databasus backup
-        destination gets 409 `databasus_backup_in_use` until root admin deselects it, even when
-        database backups also use it. Otherwise a storage that a backup config uses or that
+        Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination
+        gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several
+        destinations is deleted like any other storage and leaves the Databasus backup selection and
+        exclusions. Otherwise a storage that a backup config uses or that
         still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file
         cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit
         abandonment atomically removes the storage and its queue, recording a bounded audit snapshot.
@@ -3505,7 +3508,8 @@ paths:
       summary: Get the Databasus backup settings
       description: >-
         Only root admin reads them; another instance admin gets 403 `permission_denied`. A new
-        installation has no destinations, an hourly schedule and 30-day retention.
+        installation backs up to every storage with no exclusions, an hourly schedule and 30-day
+        retention.
       x-access: admin
       responses:
         "200":
@@ -3525,11 +3529,13 @@ paths:
       tags: [instancebackups]
       summary: Replace the Databasus backup settings
       description: >-
-        Only root admin may change them. `storageIds` are live references to existing storages of
-        any workspace; their provider settings are not copied, and workspace editors keep editing
-        them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request`
-        and nothing changes. Adding the first destination requests a backup at once. Removing the
-        last destination reports stopped protection at once.
+        Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every
+        workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are.
+        Both lists are kept whichever mode is on. They are live references to existing storages;
+        their provider settings are not copied, and workspace editors keep editing them under the
+        ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request`
+        and nothing changes. Adding destinations requests a backup at once. Leaving no destination
+        reports stopped protection at once.
       x-access: admin
       requestBody:
         description: Every Databasus backup setting.
@@ -3583,7 +3589,7 @@ paths:
     get:
       operationId: listInstanceBackupDestinations
       tags: [instancebackups]
-      summary: List the storages root admin can select as destinations
+      summary: List the storages root admin can select or exclude as destinations
       description: >-
         Only root admin lists them. Every storage of every workspace is a choice, ordered by
         workspace name, then storage name, then storage ID. `query` keeps the storages whose name or
@@ -6473,7 +6479,7 @@ components:
       properties:
         name:
           type: string
-          enum: [DISK, INTERNAL_DATABASE, CLIENT_TOOLS, VERIFICATION_AGENTS]
+          enum: [DISK, INTERNAL_DATABASE, CLIENT_TOOLS, VERIFICATION_AGENTS, DATABASUS_BACKUPS]
           description: The dependency being checked
         outcome:
           type: string
@@ -6481,7 +6487,7 @@ components:
           description: Whether the dependency meets its monitoring check
         failureCode:
           type: string
-          enum: [INSPECTION_FAILED, DISK_FULL, CONNECTION_FAILED, TOOLS_UNUSABLE, AGENTS_STALE, QUERY_FAILED]
+          enum: [INSPECTION_FAILED, DISK_FULL, CONNECTION_FAILED, TOOLS_UNUSABLE, AGENTS_STALE, QUERY_FAILED, DESTINATIONS_FAILING]
           description: A safe reason for the failure
         staleAgentCount:
           type: integer
@@ -6563,7 +6569,7 @@ components:
     InstanceBackupSettings:
       type: object
       description: How and where Databasus backs up its own internal database
-      required: [schedule, retentionDays, storageIds]
+      required: [schedule, retentionDays, shouldBackUpEveryStorage, selectedStorageIds, excludedStorageIds]
       properties:
         schedule:
           $ref: "#/components/schemas/Schedule"
@@ -6572,14 +6578,25 @@ components:
           minimum: 1
           maximum: 3650
           description: How many days a stored copy is kept; the newest successful copy of a destination is always kept
-        storageIds:
+        shouldBackUpEveryStorage:
+          type: boolean
+          description: Whether every storage of every workspace except the excluded ones is a destination
+        selectedStorageIds:
           type: array
           uniqueItems: true
           maxItems: 50
           items:
             type: string
             format: uuid
-          description: The selected destinations, as IDs of existing storages of any workspace
+          description: The manual selection, used as the destinations while `shouldBackUpEveryStorage` is off
+        excludedStorageIds:
+          type: array
+          uniqueItems: true
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+          description: The storages left out while `shouldBackUpEveryStorage` is on
     InstanceBackupHealth:
       type: string
       description: >-
@@ -6590,7 +6607,7 @@ components:
       enum: [NOT_CONFIGURED, INITIALIZING, HEALTHY, PARTIAL, FAILED, OVERDUE, STOPPED, RESUMING]
     InstanceBackupDestinationHealth:
       type: object
-      description: The protection state of one selected destination
+      description: The protection state of one current destination
       required: [storageId, storageName, workspaceId, workspaceName, health]
       properties:
         storageId:
@@ -6689,7 +6706,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/InstanceBackupDestinationHealth"
-          description: Every selected destination
+          description: Every current destination
         incident:
           allOf:
             - $ref: "#/components/schemas/InstanceBackupIncident"
@@ -6719,7 +6736,7 @@ components:
     InstanceBackupDestinationChoice:
       type: object
       description: A storage root admin can select as a destination, without its settings
-      required: [storageId, storageName, storageType, workspaceId, workspaceName, isSelected]
+      required: [storageId, storageName, storageType, workspaceId, workspaceName, isSelected, isExcluded]
       properties:
         storageId:
           type: string
@@ -6739,7 +6756,10 @@ components:
           description: The name of that workspace
         isSelected:
           type: boolean
-          description: Whether the storage is a current destination
+          description: Whether the storage is in the manual selection
+        isExcluded:
+          type: boolean
+          description: Whether the storage is excluded from backing up to every storage
     InstanceBackupDestinationPage:
       type: object
       description: One page of destination choices, ordered by workspace name, storage name and ID

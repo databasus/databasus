@@ -118,7 +118,7 @@ export const id: typeof en = {
       'Waktu yang diminta tidak dapat dicapai dengan backup dan WAL yang tersedia.',
     notRunning: 'Proses sudah berhenti sehingga tidak ada yang bisa dibatalkan.',
     databasusBackupInUse:
-      'Penyimpanan ini dipakai untuk cadangan Databasus. Hapus dulu dari pengaturan cadangan Databasus, atau minta administrator server untuk melakukannya.',
+      'Penyimpanan ini adalah yang terakhir menerima backup Databasus, jadi Databasus perlu tujuan lain lebih dulu. Jika Databasus mem-backup ke semua penyimpanan, penyimpanan baru mana pun akan menjadi tujuan; jika tidak, minta administrator server memilih penyimpanan lain atau mematikan backup Databasus ke penyimpanan ini.',
     storageUnavailable: 'Penyimpanan tidak dapat menyediakan file ini.',
     recoveryIncompatible: 'Rilis Databasus ini tidak dapat memulihkan file cadangan Databasus ini.',
     recoveryNotReady:
@@ -812,6 +812,8 @@ export const id: typeof en = {
       },
     },
     settings: {
+      databasusBackupInUse:
+        'Penyimpanan di workspace ini menerima semua backup Databasus. Minta dulu administrator server mematikan backup Databasus ke penyimpanan tersebut atau menambahkan penyimpanan di luar workspace ini.',
       title: 'Pengaturan ruang kerja',
       readOnly: 'Kamu tidak memiliki izin untuk mengubah pengaturan ini',
       nameRequired: 'Nama ruang kerja wajib diisi',
@@ -2038,7 +2040,7 @@ export const id: typeof en = {
       failed: 'Backup Databasus terus gagal',
       partial: 'Beberapa tujuan backup Databasus tidak memiliki salinan terbaru',
       overdue: 'Backup Databasus terlambat',
-      stopped: 'Backup Databasus dihentikan karena tidak ada tujuan yang dipilih',
+      stopped: 'Backup Databasus dihentikan karena tidak ada penyimpanan yang menerimanya',
       since: 'Sejak {{time}}',
       mailFailed: 'Email tentang masalah ini tidak dapat dikirim: {{error}}',
     },
@@ -2055,12 +2057,15 @@ export const id: typeof en = {
         'Akun ini tidak memiliki alamat email yang bisa menerima peringatan. Tambahkan alamat email di profil.',
     },
     destinations: {
-      description:
-        'Pilih penyimpanan yang sudah ada dari ruang kerja mana pun. Setiap backup Databasus disalin ke semua penyimpanan yang dipilih.',
+      everyStorage: 'Backup ke semua penyimpanan',
+      everyStorageDescription:
+        'Termasuk penyimpanan yang nanti ditambahkan anggota workspace. Ini aman: backup dienkripsi dengan kunci master.',
+      excludedPicker: 'Kecuali penyimpanan ini',
+      excludedPickerPlaceholder: 'Pilih penyimpanan yang dikecualikan',
       picker: 'Penyimpanan tujuan',
       pickerPlaceholder: 'Pilih penyimpanan',
       choice: '{{storage}} ({{workspace}}, {{provider}})',
-      none: 'Tidak ada tujuan yang dipilih, jadi Databasus tidak di-backup.',
+      none: 'Tidak ada penyimpanan yang menerima backup Databasus, jadi Databasus tidak di-backup.',
       unknownStorage: 'Penyimpanan tidak dikenal',
       storageInWorkspace: '<storage/> <details>(ruang kerja: <workspace/>)</details>',
       lastSuccess: 'Salinan terakhir yang berhasil: {{time}}',
@@ -2086,9 +2091,13 @@ export const id: typeof en = {
       saved: 'Pengaturan backup Databasus disimpan',
       firstBackupRequested: 'Pengaturan disimpan. Backup Databasus pertama sudah dimulai.',
       stopped:
-        'Pengaturan disimpan. Backup Databasus dihentikan karena tidak ada tujuan yang dipilih.',
+        'Pengaturan disimpan. Backup Databasus dihentikan karena tidak ada penyimpanan yang menerimanya.',
     },
     history: {
+      copies: 'Salinan di penyimpanan',
+      copyWithError: '{{storage}} ({{workspace}}): {{status}} - {{error}}',
+      copyUnavailable:
+        '{{storage}} ({{workspace}}): penyimpanan sudah dihapus, jadi salinan tidak tersedia',
       title: 'Backup terbaru',
       start: 'Backup sekarang',
       started: 'Backup Databasus dimulai',

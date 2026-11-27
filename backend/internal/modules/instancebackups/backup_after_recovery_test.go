@@ -22,12 +22,14 @@ func TestInstanceBackupsAfterRecovery(t *testing.T) {
 			owner.App.NormalizeRecoveredStorages(t)
 			// A recovered snapshot can hold a selected destination whose copy is overdue, a state the
 			// API cannot create.
-			owner.App.ExecuteSQL(t, `INSERT INTO instancebackups_destinations
-				(storage_id, selection_generation, selected_at, outstanding_due_at)
+			owner.App.ExecuteSQL(t, `INSERT INTO instancebackups_selected_storages (storage_id, selected_at)
+				VALUES (?, ?)`, storageID, owner.App.Clock.Now())
+			owner.App.ExecuteSQL(t, `INSERT INTO instancebackups_destination_states
+				(storage_id, destination_generation, destination_since, outstanding_due_at)
 				VALUES (?, 1, ?, ?)`, storageID, owner.App.Clock.Now(), owner.App.Clock.Now())
 			owner.App.ExecuteSQL(
 				t,
-				"UPDATE instancebackups_configs SET protection_state = 'PROTECTED', next_selection_generation = 2",
+				"UPDATE instancebackups_configs SET protection_state = 'PROTECTED', next_destination_generation = 2",
 			)
 			owner.App.Clock.Advance(time.Hour)
 

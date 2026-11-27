@@ -47,6 +47,12 @@ def _make_source_backup(page: Page) -> SourceRecoveryMaterial:
             "settings": {"type": "LOCAL"},
         },
     )
+    # A fresh installation backs up to every storage, so a storage another scenario created may
+    # already have a Databasus backup that predates this workspace; only a later backup holds it.
+    earlier_backup_ids = {
+        _get_string(backup, "id")
+        for backup in _get_items(call_api(page, "GET", "/api/v1/instance-backups?limit=100"))
+    }
     call_api(
         page,
         "PUT",
@@ -54,14 +60,20 @@ def _make_source_backup(page: Page) -> SourceRecoveryMaterial:
         {
             "schedule": {"type": "HOURLY"},
             "retentionDays": 30,
-            "storageIds": [_get_string(storage, "id")],
+            "shouldBackUpEveryStorage": False,
+            "selectedStorageIds": [_get_string(storage, "id")],
+            "excludedStorageIds": [],
         },
     )
 
     completed_backup = wait_until(
         "a stored Databasus backup",
         lambda: _get_items(call_api(page, "GET", "/api/v1/instance-backups?limit=1")),
-        lambda backups: bool(backups) and backups[0].get("status") == "COMPLETED",
+        lambda backups: (
+            bool(backups)
+            and _get_string(backups[0], "id") not in earlier_backup_ids
+            and backups[0].get("status") == "COMPLETED"
+        ),
         limit_seconds=BACKUP_MILLISECONDS // 1000,
     )[0]
     copies = completed_backup.get("copies")

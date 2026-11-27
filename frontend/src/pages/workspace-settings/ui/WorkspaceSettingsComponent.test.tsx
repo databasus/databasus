@@ -579,7 +579,7 @@ describe('WorkspaceSettingsComponent', () => {
       expect(onRenamed).not.toHaveBeenCalled();
     },
   );
-  it('explains that a selected Databasus backup destination blocks deletion', async () => {
+  it('explains that the workspace holds every Databasus backup destination and offers the section', async () => {
     server.use(
       mockApi.get('/workspaces/{workspaceId}', 200, workspace),
       mockApi.get('/databases', 200, { items: [] }),
@@ -591,11 +591,13 @@ describe('WorkspaceSettingsComponent', () => {
     );
     mockChildren();
     const onDeleted = vi.fn();
+    const onOpenDatabasusBackups = vi.fn();
     const view = renderScreen(
       <WorkspaceSettingsComponent
         selectedWorkspace={workspace}
         user={user}
         onDeleted={onDeleted}
+        onOpenDatabasusBackups={onOpenDatabasusBackups}
       />,
     );
     await screen.findByDisplayValue(workspace.name);
@@ -605,7 +607,13 @@ describe('WorkspaceSettingsComponent', () => {
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete Workspace' }),
     );
 
-    expect(await screen.findByText(DICTIONARIES.en.errors.databasusBackupInUse)).toBeTruthy();
+    expect(
+      await screen.findByText(DICTIONARIES.en.workspaces.settings.databasusBackupInUse),
+    ).toBeTruthy();
+    await view.user.click(
+      screen.getByRole('button', { name: DICTIONARIES.en.storages.config.openDatabasusBackups }),
+    );
+    expect(onOpenDatabasusBackups).toHaveBeenCalledOnce();
     expect(onDeleted).not.toHaveBeenCalled();
   });
 });

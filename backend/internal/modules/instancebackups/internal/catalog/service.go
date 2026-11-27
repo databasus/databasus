@@ -83,12 +83,12 @@ func (s *Service) StartBackup(ctx context.Context, actor users.Actor) (BackupWit
 		return BackupWithCopies{}, err
 	}
 
-	destinations, err := s.configs.GetDestinations(ctx)
+	destinationIDs, err := s.configs.GetDestinationIDs(ctx)
 	if err != nil {
 		return BackupWithCopies{}, err
 	}
 
-	if len(destinations) == 0 {
+	if len(destinationIDs) == 0 {
 		return BackupWithCopies{}, ErrNoDestinations
 	}
 
@@ -181,7 +181,7 @@ func (s *Service) ListBackups(ctx context.Context, actor users.Actor, query Hist
 
 // OnStorageDeleting keeps the history of copies in storages a deletion removes; their files go
 // with the storage, so the copies become unavailable. It runs in the deletion's transaction after
-// the selection check refused deleting a current destination.
+// the settings checked that the deletion leaves a destination.
 func (s *Service) OnStorageDeleting(ctx context.Context, storageIDs []uuid.UUID) error {
 	return s.copies.detachStorages(ctx, storageIDs)
 }

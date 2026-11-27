@@ -127,20 +127,30 @@ func (s *Service) upload(
 	return s.storages.WriteFile(ctx, reference, file)
 }
 
-// publish confirms the uploaded file only while its destination is still the selection the copy was
-// planned for; otherwise the copy fails and the file store removes the unconfirmed file.
+// publish confirms the uploaded file only while its storage is still the destination the copy was
+// planned for; otherwise the copy fails and the file store removes the unconfirmed file. It locks the
+// storage, then the settings and the destination, then the copy: the order a storage deletion
+// follows, so the two never deadlock.
 func (s *Service) publish(ctx context.Context, dueCopy Copy, backup Backup, receipt storages.WriteReceipt) error {
 	isRejected := false
 
 	err := s.transactor.Transaction(ctx, func(txCtx context.Context) error {
-		isCurrent, err := s.configs.RecordDelivery(txCtx, configs.DeliveryOutcome{
-			StorageID:           *dueCopy.StorageID,
-			SelectionGeneration: dueCopy.SelectionGeneration,
-			SnapshotAt:          *backup.SnapshotAt,
-			LastError:           nil,
-		})
+		lockedStorages, err := s.storages.GetStoragesBlockingChanges(txCtx, []uuid.UUID{*dueCopy.StorageID})
 		if err != nil {
 			return err
+		}
+
+		isCurrent := len(lockedStorages) > 0
+		if isCurrent {
+			isCurrent, err = s.configs.RecordDelivery(txCtx, configs.DeliveryOutcome{
+				StorageID:             *dueCopy.StorageID,
+				DestinationGeneration: dueCopy.DestinationGeneration,
+				SnapshotAt:            *backup.SnapshotAt,
+				LastError:             nil,
+			})
+			if err != nil {
+				return err
+			}
 		}
 
 		if !isCurrent {
@@ -176,19 +186,19 @@ func (s *Service) retry(ctx context.Context, dueCopy Copy, destination configs.D
 	nextAttemptAt := s.clock.Now().
 		Add(backoff.Exponential{First: firstRetryDelay, Max: maxRetryDelay}.GetDelay(dueCopy.AttemptCount + 1))
 
+	// The destination is recorded before the copy changes, the lock order a storage deletion follows.
 	return s.transactor.Transaction(ctx, func(txCtx context.Context) error {
-		if err := s.copies.scheduleRetry(txCtx, dueCopy.ID, nextAttemptAt, lastError); err != nil {
+		_, err := s.configs.RecordDelivery(txCtx, configs.DeliveryOutcome{
+			StorageID:             destination.StorageID,
+			DestinationGeneration: destination.DestinationGeneration,
+			SnapshotAt:            time.Time{},
+			LastError:             &lastError,
+		})
+		if err != nil {
 			return err
 		}
 
-		_, err := s.configs.RecordDelivery(txCtx, configs.DeliveryOutcome{
-			StorageID:           destination.StorageID,
-			SelectionGeneration: destination.SelectionGeneration,
-			SnapshotAt:          time.Time{},
-			LastError:           &lastError,
-		})
-
-		return err
+		return s.copies.scheduleRetry(txCtx, dueCopy.ID, nextAttemptAt, lastError)
 	})
 }
 
@@ -287,7 +297,7 @@ func (s *Service) getCurrentDestination(ctx context.Context, dueCopy Copy) (conf
 
 	for _, destination := range destinations {
 		if destination.StorageID == *dueCopy.StorageID &&
-			destination.SelectionGeneration == dueCopy.SelectionGeneration {
+			destination.DestinationGeneration == dueCopy.DestinationGeneration {
 			return destination, true, nil
 		}
 	}

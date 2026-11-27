@@ -112,7 +112,10 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Healthcheck attempt | The recorded result of one availability check of a database. |
 | Master key | The secret in the data volume that encrypts stored secrets, backup files and Databasus backups. Root admin saves this same key outside the server, because a Databasus backup and the user-database backup files are useless without it. Exporting the key hands out the existing key and creates no second recovery secret. |
 | Databasus backup | An encrypted snapshot of the internal database: accounts, settings, encrypted credentials and the backup catalog. It differs from a backup of a user's database. Its file contains neither the master key nor the backup files of user databases. |
-| Databasus backup destination | One existing workspace storage currently selected for Databasus backups. It owns no provider settings or credentials. A selected storage cannot be deleted. |
+| Databasus backup destination | One existing workspace storage the next Databasus backup goes to. Destinations are computed from the mode, the exclusions and the manual selection. A destination owns no provider settings or credentials. Only the last destination cannot be deleted. |
+| Every-storage mode | The Databasus backup mode, on by default, in which every storage of every workspace is a destination except the excluded ones. |
+| Excluded storage | A storage root admin left out of Databasus backups while every-storage mode is on. |
+| Manual selection | The storages root admin chose as Databasus backup destinations; they are the destinations while every-storage mode is off. |
 | Databasus backup copy | One recorded delivery of one Databasus backup to one storage. A historical copy does not imply that the storage is still a destination. |
 | Databasus backup health | Whether the destinations have sufficiently fresh successful copies. It differs from instance health and from healthchecks of user databases. |
 | Databasus backup incident | One unresolved protection problem, such as a failed, partially saved, overdue or stopped Databasus backup. It carries the state of its system-mail delivery and reminders. It differs from notifications about user databases, which go through workspace notifiers. |

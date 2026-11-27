@@ -294,9 +294,9 @@ docker exec -it databasus ./main --create-user --email="ops@example.com" --passw
 
 Databasus 的设计目标是：即使自身所在的服务器丢失或损坏，也能恢复。它可以给自己做备份，并帮助你妥善保管密钥：
 
-**开启 Databasus 备份**：在 **Databasus settings → Databasus backups** 中设置。之后 Databasus 每小时会把内部数据库的加密副本保存到你选择的存储中。在你开启之前，一旦添加了第一个数据库或存储，你就会看到一个浮动提醒。
+**Databasus 默认会备份自身。** 它把内部数据库的副本保存到与你的数据库备份相同的存储中。新实例无需任何配置即可受到保护。副本用主密钥加密，因此可以放心地和其他备份存放在一起。如果不想备份到某些存储，可以在 **Databasus settings → Databasus backups** 中排除它们。如果想自己选择存储，请在那里关闭 **Back up to every storage**。
 
-**单独保存主密钥。** Databasus 会在你第一次访问时请你下载它，它也保存在 `./databasus-data/secret.key` 中。没有它，Databasus 备份和你的数据库备份都无法解密。
+**单独保存主密钥。** Databasus 会在你第一次访问时请你下载它，它也保存在 `./databasus-data/secret.key` 中。没有它，Databasus 备份和你的数据库备份都无法解密。请像保管双重验证的恢复码一样保管它：放在安全的地方，不要放在 Databasus 服务器上。
 
 与其用同一台服务器上的本地磁盘，不如选远程存储。
 

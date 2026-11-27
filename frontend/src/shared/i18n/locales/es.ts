@@ -138,7 +138,7 @@ export const es: typeof en = {
       'Los backups y el WAL disponibles no permiten restaurar al momento solicitado.',
     notRunning: 'Ya no está en curso, así que no hay nada que cancelar.',
     databasusBackupInUse:
-      'Este almacenamiento se usa para las copias de seguridad de Databasus. Quítelo primero de la configuración de copias de seguridad de Databasus o pida al administrador del servidor que lo haga.',
+      'Este almacenamiento es el último que recibe las copias de seguridad de Databasus, así que antes hace falta otro destino. Si Databasus hace copias en todos los almacenamientos, cualquier almacenamiento nuevo lo será; si no, pida al administrador del servidor que elija otro almacenamiento o que desactive las copias de seguridad de Databasus en este.',
     storageUnavailable: 'El almacenamiento no puede proporcionar este archivo.',
     recoveryIncompatible:
       'Esta versión de Databasus no puede recuperar este archivo de copia de seguridad de Databasus.',
@@ -887,6 +887,8 @@ export const es: typeof en = {
       },
     },
     settings: {
+      databasusBackupInUse:
+        'Los almacenamientos de este espacio de trabajo reciben todas las copias de seguridad de Databasus. Pida antes al administrador del servidor que desactive las copias de seguridad de Databasus en ellos o que añada un almacenamiento fuera de este espacio de trabajo.',
       title: 'Ajustes del espacio de trabajo',
       readOnly: 'No tiene permiso para modificar estos ajustes',
       nameRequired: 'El nombre del espacio de trabajo es obligatorio',
@@ -2196,7 +2198,7 @@ export const es: typeof en = {
         'Algunos destinos de las copias de seguridad de Databasus no tienen una copia reciente',
       overdue: 'Una copia de seguridad de Databasus está atrasada',
       stopped:
-        'Las copias de seguridad de Databasus están detenidas porque no hay ningún destino seleccionado',
+        'Las copias de seguridad de Databasus están detenidas porque ningún almacenamiento las recibe',
       since: 'Desde {{time}}',
       mailFailed: 'No se pudo enviar el correo sobre este problema: {{error}}',
     },
@@ -2213,12 +2215,15 @@ export const es: typeof en = {
         'Su cuenta no tiene una dirección de correo que pueda recibir alertas. Añádala en su perfil.',
     },
     destinations: {
-      description:
-        'Elija almacenamientos existentes de cualquier espacio de trabajo. Cada copia de seguridad de Databasus se guarda en todos los almacenamientos seleccionados.',
+      everyStorage: 'Hacer copias en todos los almacenamientos',
+      everyStorageDescription:
+        'Incluidos los almacenamientos que los miembros de los espacios de trabajo añadan después. Es seguro: la copia de seguridad está cifrada con la clave maestra.',
+      excludedPicker: 'Excepto estos almacenamientos',
+      excludedPickerPlaceholder: 'Seleccione los almacenamientos que quedan fuera',
       picker: 'Almacenamientos de destino',
       pickerPlaceholder: 'Seleccione almacenamientos',
       choice: '{{storage}} ({{workspace}}, {{provider}})',
-      none: 'No hay ningún destino seleccionado, así que no se hacen copias de seguridad de Databasus.',
+      none: 'Ningún almacenamiento recibe las copias de seguridad de Databasus, así que no se hacen copias de seguridad de Databasus.',
       unknownStorage: 'Almacenamiento desconocido',
       storageInWorkspace: '<storage/> <details>(espacio de trabajo: <workspace/>)</details>',
       lastSuccess: 'Última copia correcta: {{time}}',
@@ -2246,9 +2251,13 @@ export const es: typeof en = {
       firstBackupRequested:
         'Configuración guardada. Ha comenzado la primera copia de seguridad de Databasus.',
       stopped:
-        'Configuración guardada. Las copias de seguridad de Databasus están detenidas porque no hay ningún destino seleccionado.',
+        'Configuración guardada. Las copias de seguridad de Databasus están detenidas porque ningún almacenamiento las recibe.',
     },
     history: {
+      copies: 'Copias en los almacenamientos',
+      copyWithError: '{{storage}} ({{workspace}}): {{status}} - {{error}}',
+      copyUnavailable:
+        '{{storage}} ({{workspace}}): el almacenamiento se eliminó, así que la copia no está disponible',
       title: 'Copias de seguridad recientes',
       start: 'Hacer copia ahora',
       started: 'Copia de seguridad de Databasus iniciada',

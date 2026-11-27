@@ -27,10 +27,11 @@ func (r *destinationRepository) list(ctx context.Context) ([]Destination, error)
 }
 
 func (r *destinationRepository) insert(ctx context.Context, destination Destination) error {
-	err := database.Conn(ctx, r.db).Exec(`INSERT INTO instancebackups_destinations
-		(storage_id, selection_generation, selected_at, outstanding_due_at) VALUES (?, ?, ?, ?)`,
-		destination.StorageID, destination.SelectionGeneration, destination.SelectedAt, destination.OutstandingDueAt,
-	).Error
+	err := database.Conn(ctx, r.db).Exec(`INSERT INTO instancebackups_destination_states
+		(storage_id, destination_generation, destination_since, outstanding_due_at) VALUES (?, ?, ?, ?)`,
+		destination.StorageID, destination.DestinationGeneration, destination.DestinationSince, destination.OutstandingDueAt,
+	).
+		Error
 	if err != nil {
 		return fmt.Errorf("insert the Databasus backup destination: %w", err)
 	}
@@ -44,7 +45,7 @@ func (r *destinationRepository) deleteByStorageIDs(ctx context.Context, storageI
 	}
 
 	err := database.Conn(ctx, r.db).
-		Exec("DELETE FROM instancebackups_destinations WHERE storage_id IN ?", storageIDs).Error
+		Exec("DELETE FROM instancebackups_destination_states WHERE storage_id IN ?", storageIDs).Error
 	if err != nil {
 		return fmt.Errorf("delete the Databasus backup destinations: %w", err)
 	}
@@ -52,21 +53,8 @@ func (r *destinationRepository) deleteByStorageIDs(ctx context.Context, storageI
 	return nil
 }
 
-func (r *destinationRepository) hasAnyOf(ctx context.Context, storageIDs []uuid.UUID) (bool, error) {
-	var isSelected bool
-
-	err := database.Conn(ctx, r.db).Raw(
-		"SELECT EXISTS (SELECT 1 FROM instancebackups_destinations WHERE storage_id IN ?)", storageIDs,
-	).Scan(&isSelected).Error
-	if err != nil {
-		return false, fmt.Errorf("check the Databasus backup destinations: %w", err)
-	}
-
-	return isSelected, nil
-}
-
-// getCurrentForUpdate locks the destination while it is still the selection the generation names,
-// so a publication and a deselection or reselection never interleave.
+// getCurrentForUpdate locks the destination while it is still the one the generation names,
+// so a publication never interleaves with the storage leaving the destinations or coming back.
 func (r *destinationRepository) getCurrentForUpdate(
 	ctx context.Context,
 	storageID uuid.UUID,
@@ -74,8 +62,8 @@ func (r *destinationRepository) getCurrentForUpdate(
 ) (Destination, bool, error) {
 	var destinations []Destination
 
-	err := database.Conn(ctx, r.db).Raw(`SELECT * FROM instancebackups_destinations
-		WHERE storage_id = ? AND selection_generation = ? FOR UPDATE`, storageID, generation,
+	err := database.Conn(ctx, r.db).Raw(`SELECT * FROM instancebackups_destination_states
+		WHERE storage_id = ? AND destination_generation = ? FOR UPDATE`, storageID, generation,
 	).Scan(&destinations).Error
 	if err != nil {
 		return Destination{}, false, fmt.Errorf("lock the Databasus backup destination: %w", err)
@@ -89,7 +77,7 @@ func (r *destinationRepository) getCurrentForUpdate(
 }
 
 func (r *destinationRepository) recordSuccess(ctx context.Context, outcome DeliveryOutcome) error {
-	err := database.Conn(ctx, r.db).Exec(`UPDATE instancebackups_destinations
+	err := database.Conn(ctx, r.db).Exec(`UPDATE instancebackups_destination_states
 		SET last_successful_snapshot_at = GREATEST(COALESCE(last_successful_snapshot_at, ?), ?),
 			last_error = NULL,
 			outstanding_due_at = CASE WHEN outstanding_due_at <= ? THEN NULL ELSE outstanding_due_at END
@@ -105,10 +93,21 @@ func (r *destinationRepository) recordSuccess(ctx context.Context, outcome Deliv
 
 func (r *destinationRepository) recordFailure(ctx context.Context, storageID uuid.UUID, lastError string) error {
 	err := database.Conn(ctx, r.db).Exec(
-		"UPDATE instancebackups_destinations SET last_error = ? WHERE storage_id = ?", lastError, storageID,
+		"UPDATE instancebackups_destination_states SET last_error = ? WHERE storage_id = ?", lastError, storageID,
 	).Error
 	if err != nil {
 		return fmt.Errorf("record the Databasus backup copy failure: %w", err)
+	}
+
+	return nil
+}
+
+func (r *destinationRepository) recordFailureOfAll(ctx context.Context, lastError string) error {
+	err := database.Conn(ctx, r.db).Exec(
+		"UPDATE instancebackups_destination_states SET last_error = ?", lastError,
+	).Error
+	if err != nil {
+		return fmt.Errorf("record the failed Databasus backup dump: %w", err)
 	}
 
 	return nil
@@ -118,7 +117,7 @@ func (r *destinationRepository) recordFailure(ctx context.Context, storageID uui
 // earlier occurrence that is still uncovered.
 func (r *destinationRepository) markOutstanding(ctx context.Context, storageID uuid.UUID, dueAt time.Time) error {
 	err := database.Conn(ctx, r.db).Exec(
-		"UPDATE instancebackups_destinations SET outstanding_due_at = COALESCE(outstanding_due_at, ?) WHERE storage_id = ?",
+		"UPDATE instancebackups_destination_states SET outstanding_due_at = COALESCE(outstanding_due_at, ?) WHERE storage_id = ?",
 		dueAt, storageID,
 	).
 		Error

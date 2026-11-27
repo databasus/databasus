@@ -294,9 +294,9 @@ docker exec -it databasus ./main --create-user --email="ops@example.com" --passw
 
 Databasus est conçu pour rester récupérable même si son propre serveur est perdu ou corrompu. Il sait se sauvegarder lui-même et vous aide à mettre la clé à l'abri :
 
-**Activez les sauvegardes Databasus** dans **Databasus settings → Databasus backups**. Databasus enregistre alors toutes les heures une copie chiffrée de sa base interne dans les stockages que vous sélectionnez. Tant que vous ne les activez pas, un rappel flottant s'affiche dès que la première base de données ou le premier stockage est ajouté.
+**Databasus se sauvegarde lui-même par défaut.** Il enregistre une copie de sa base interne dans les mêmes stockages que les sauvegardes de vos bases. Une nouvelle installation est protégée sans aucune configuration. La copie est chiffrée avec la clé maîtresse : vous pouvez donc la conserver sans risque à côté de vos autres sauvegardes. Pour écarter certains stockages, excluez-les dans **Databasus settings → Databasus backups**. Pour choisir vous-même les stockages, désactivez-y **Back up to every storage**.
 
-**Conservez la clé maîtresse séparément.** Databasus vous demande de la télécharger lors de votre première visite, et elle est aussi enregistrée dans `./databasus-data/secret.key`. Sans elle, ni les sauvegardes Databasus ni les sauvegardes de vos bases ne peuvent être déchiffrées.
+**Conservez la clé maîtresse séparément.** Databasus vous demande de la télécharger lors de votre première visite, et elle est aussi enregistrée dans `./databasus-data/secret.key`. Sans elle, ni les sauvegardes Databasus ni les sauvegardes de vos bases ne peuvent être déchiffrées. Conservez-la comme les codes de récupération de l'authentification à deux facteurs : en lieu sûr, hors du serveur Databasus.
 
 Préférez un stockage distant à un disque local sur le même serveur.
 

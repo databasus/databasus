@@ -544,7 +544,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a workspace with its notifiers, storages and members
-         * @description Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a storage of the workspace selected as a Databasus backup destination gets 409 `databasus_backup_in_use`. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+         * @description Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
          */
         delete: operations["deleteWorkspace"];
         options?: never;
@@ -814,7 +814,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a storage
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. A storage selected as a Databasus backup destination gets 409 `databasus_backup_in_use` until root admin deselects it, even when database backups also use it. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
          */
         delete: operations["deleteStorage"];
         options?: never;
@@ -1789,12 +1789,12 @@ export interface paths {
         };
         /**
          * Get the Databasus backup settings
-         * @description Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation has no destinations, an hourly schedule and 30-day retention.
+         * @description Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
          */
         get: operations["getInstanceBackupSettings"];
         /**
          * Replace the Databasus backup settings
-         * @description Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+         * @description Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
          */
         put: operations["updateInstanceBackupSettings"];
         post?: never;
@@ -1832,7 +1832,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the storages root admin can select as destinations
+         * List the storages root admin can select or exclude as destinations
          * @description Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
          */
         get: operations["listInstanceBackupDestinations"];
@@ -3563,7 +3563,7 @@ export interface components {
              * @description The dependency being checked
              * @enum {string}
              */
-            name: "DISK" | "INTERNAL_DATABASE" | "CLIENT_TOOLS" | "VERIFICATION_AGENTS";
+            name: "DISK" | "INTERNAL_DATABASE" | "CLIENT_TOOLS" | "VERIFICATION_AGENTS" | "DATABASUS_BACKUPS";
             /**
              * @description Whether the dependency meets its monitoring check
              * @enum {string}
@@ -3573,7 +3573,7 @@ export interface components {
              * @description A safe reason for the failure
              * @enum {string}
              */
-            failureCode?: "INSPECTION_FAILED" | "DISK_FULL" | "CONNECTION_FAILED" | "TOOLS_UNUSABLE" | "AGENTS_STALE" | "QUERY_FAILED";
+            failureCode?: "INSPECTION_FAILED" | "DISK_FULL" | "CONNECTION_FAILED" | "TOOLS_UNUSABLE" | "AGENTS_STALE" | "QUERY_FAILED" | "DESTINATIONS_FAILING";
             /** @description The number of active agents older than five minutes */
             staleAgentCount?: number;
         };
@@ -3640,15 +3640,19 @@ export interface components {
             schedule: components["schemas"]["Schedule"];
             /** @description How many days a stored copy is kept; the newest successful copy of a destination is always kept */
             retentionDays: number;
-            /** @description The selected destinations, as IDs of existing storages of any workspace */
-            storageIds: string[];
+            /** @description Whether every storage of every workspace except the excluded ones is a destination */
+            shouldBackUpEveryStorage: boolean;
+            /** @description The manual selection, used as the destinations while `shouldBackUpEveryStorage` is off */
+            selectedStorageIds: string[];
+            /** @description The storages left out while `shouldBackUpEveryStorage` is on */
+            excludedStorageIds: string[];
         };
         /**
          * @description How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
          * @enum {string}
          */
         InstanceBackupHealth: "NOT_CONFIGURED" | "INITIALIZING" | "HEALTHY" | "PARTIAL" | "FAILED" | "OVERDUE" | "STOPPED" | "RESUMING";
-        /** @description The protection state of one selected destination */
+        /** @description The protection state of one current destination */
         InstanceBackupDestinationHealth: {
             /**
              * Format: uuid
@@ -3719,7 +3723,7 @@ export interface components {
         /** @description The protection state of the instance for root admin */
         InstanceBackupStatus: {
             health: components["schemas"]["InstanceBackupHealth"];
-            /** @description Every selected destination */
+            /** @description Every current destination */
             destinations: components["schemas"]["InstanceBackupDestinationHealth"][];
             /** @description The open incident, null when protection has no problem */
             incident?: components["schemas"]["InstanceBackupIncident"] | null;
@@ -3752,8 +3756,10 @@ export interface components {
             workspaceId: string;
             /** @description The name of that workspace */
             workspaceName: string;
-            /** @description Whether the storage is a current destination */
+            /** @description Whether the storage is in the manual selection */
             isSelected: boolean;
+            /** @description Whether the storage is excluded from backing up to every storage */
+            isExcluded: boolean;
         };
         /** @description One page of destination choices, ordered by workspace name, storage name and ID */
         InstanceBackupDestinationPage: {

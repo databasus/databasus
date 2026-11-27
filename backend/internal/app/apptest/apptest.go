@@ -60,23 +60,24 @@ func New(tb testing.TB, options ...Option) *App {
 	tb.Helper()
 
 	applied := settings{
-		isTelemetryEnabled:           false,
-		isPhysicalBackupLoopsEnabled: false,
-		physicalBackupStopTimeout:    2 * time.Minute,
-		isMailServerMissing:          false,
-		instanceMailServer:           nil,
-		isTurnstileEnabled:           false,
-		isGitHubEnabled:              false,
-		isGoogleEnabled:              false,
-		isRecoveryPublished:          false,
-		publicURL:                    "",
-		clientToolsDir:               "",
-		agentBinariesDir:             "",
-		logSink:                      nil,
-		walStreamTimings:             nil,
-		storageFileTimings:           nil,
-		inspectDisk:                  nil,
-		notificationDeliveryTimeout:  0,
+		isTelemetryEnabled:                false,
+		isPhysicalBackupLoopsEnabled:      false,
+		physicalBackupStopTimeout:         2 * time.Minute,
+		isMailServerMissing:               false,
+		instanceMailServer:                nil,
+		isTurnstileEnabled:                false,
+		isGitHubEnabled:                   false,
+		isGoogleEnabled:                   false,
+		isRecoveryPublished:               false,
+		isEveryStorageDatabasusBackupKept: false,
+		publicURL:                         "",
+		clientToolsDir:                    "",
+		agentBinariesDir:                  "",
+		logSink:                           nil,
+		walStreamTimings:                  nil,
+		storageFileTimings:                nil,
+		inspectDisk:                       nil,
+		notificationDeliveryTimeout:       0,
 		// A test never reaches the real Slack or Telegram: an unset address points at a host that
 		// does not resolve.
 		notifierEndpoints: NotifierEndpoints{
@@ -89,6 +90,12 @@ func New(tb testing.TB, options ...Option) *App {
 	}
 
 	databaseDsn := testdb.Open(tb)
+
+	// The harness prepares the instance before any account exists, so it cannot use the root-admin
+	// settings API that a test would.
+	if !applied.isEveryStorageDatabasusBackupKept {
+		executeOnDatabase(tb, databaseDsn, "UPDATE instancebackups_configs SET should_back_up_every_storage = FALSE")
+	}
 
 	manualClock := clock.NewManual(time.Now())
 	var appClock clock.Source = manualClock

@@ -35,7 +35,7 @@ func TestInstanceHealth(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, response.JSON200, string(response.Body))
 		assert.Equal(t, "*", response.HTTPResponse.Header.Get("Access-Control-Allow-Origin"))
-		assert.Len(t, response.JSON200.Checks, 4)
+		assert.Len(t, response.JSON200.Checks, 5)
 		require.Len(t, response.JSON200.Jobs, len(application.jobs))
 
 		names := make([]string, 0, len(response.JSON200.Jobs))
@@ -100,7 +100,7 @@ func TestInstanceHealth(t *testing.T) {
 				require.NotNil(t, response.ApplicationproblemJSON503)
 				assert.Equal(t, apiclient.ProblemCodeInstanceUnhealthy, response.ApplicationproblemJSON503.Code)
 				assert.Equal(t, scenario.failureCode, string(*response.ApplicationproblemJSON503.Checks[0].FailureCode))
-				assert.Len(t, response.ApplicationproblemJSON503.Checks, 4)
+				assert.Len(t, response.ApplicationproblemJSON503.Checks, 5)
 			}
 		})
 	}
@@ -130,7 +130,9 @@ func TestInstanceHealth(t *testing.T) {
 				failedChecks++
 			}
 		}
-		assert.Equal(t, 3, failedChecks)
+		// The internal database, the client tools and the Databasus backup check, which reads its
+		// incident from the closed database, all fail.
+		assert.Equal(t, 4, failedChecks)
 		assert.NotContains(t, string(response.Body), application.environment.Config.DatabaseDsn)
 
 		version, err := client.GetVersionWithResponse(t.Context())

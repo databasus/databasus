@@ -8,17 +8,22 @@ import (
 
 var errConfigMissing = errors.New("the Databasus backup settings row is missing")
 
-// ErrDatabasusBackupInUse refuses deleting a storage, or a workspace holding one, while root admin
-// has it selected as a Databasus backup destination.
+const (
+	selectedStorageIDsField = "selectedStorageIds"
+	excludedStorageIDsField = "excludedStorageIds"
+)
+
+// ErrDatabasusBackupInUse refuses deleting a storage, or a workspace, that holds every Databasus
+// backup destination, so the deletion would leave Databasus nowhere to back up.
 var ErrDatabasusBackupInUse = &apierror.Problem{
 	Code: apierror.CodeDatabasusBackupInUse,
-	Detail: "the storage is used for Databasus backups; remove it from the Databasus backup settings " +
-		"first, or ask the server administrator to do it",
+	Detail: "the storage holds the last Databasus backup destination; add another destination or ask " +
+		"the server administrator to turn off Databasus backups to it first",
 	Errors: nil,
 }
 
-func newInvalidStorageIDsProblem(detail string) *apierror.Problem {
-	return apierror.NewInvalidFieldsProblem([]apierror.FieldError{{Field: "storageIds", Detail: detail}})
+func newInvalidStorageIDsProblem(field, detail string) *apierror.Problem {
+	return apierror.NewInvalidFieldsProblem([]apierror.FieldError{{Field: field, Detail: detail}})
 }
 
 func newInvalidScheduleProblem(detail string) *apierror.Problem {

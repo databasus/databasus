@@ -547,7 +547,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 <code>503</code> con el motivo cuando algo necesita atención:
                 base de datos interna, uso de disco (por encima del 95%),
                 herramientas cliente de bases de datos, tareas en segundo plano
-                y actividad del agente de verificación. El endpoint no requiere
+                y actividad del agente de verificación. También responde <code>503</code> cuando como mucho un tercio de los almacenamientos tiene una copia reciente de Databasus. El endpoint no requiere
                 autenticación y tiene CORS abierto para monitores basados en
                 navegador.
               </p>
