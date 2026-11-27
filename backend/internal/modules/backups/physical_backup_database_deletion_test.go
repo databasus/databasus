@@ -105,4 +105,27 @@ func TestDeleteDatabaseWithPhysicalBackups(t *testing.T) {
 			assert.ElementsMatch(t, fileNames, pendingFileNames)
 		},
 	)
+
+	t.Run("deletes the database when its stored password does not decrypt", func(t *testing.T) {
+		tm := newTeam(t)
+		physicalDatabase := tm.createPhysicalDatabase(
+			t,
+			physicalServer,
+			apiclient.PhysicalBackupTypeFULLINCREMENTALWALSTREAM,
+		)
+
+		passwordEncryptedUnderAnotherKey := "enc:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+		tm.app.ExecuteSQL(
+			t,
+			"UPDATE databases_postgresql_physical SET password = ? WHERE database_id = ?",
+			passwordEncryptedUnderAnotherKey,
+			physicalDatabase.Id,
+		)
+
+		response, err := tm.owner.Client.DeleteDatabaseWithResponse(t.Context(), physicalDatabase.Id)
+
+		require.NoError(t, err)
+		require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+		assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM databases WHERE id = ?", physicalDatabase.Id))
+	})
 }
