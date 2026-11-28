@@ -315,7 +315,9 @@ Sebelum setiap rilis, Databasus menjalankan pemeriksaan otomatis untuk mengurang
 - **Pengujian restore** menjalankan siklus backup dan restore lengkap pada container database sungguhan untuk setiap engine dan versi mayor yang didukung.
 - **Syarat rilis** mewajibkan pengujian, build, dan pemeriksaan keamanan lolos. Temuan CodeQL kritis yang masih terbuka pada analisis rilis memblokir publikasi.
 
-Audit berkala Codex Security dari OpenAI melengkapi pemeriksaan ini. Laporkan kerentanan secara privat melalui [SECURITY.md](https://github.com/databasus/databasus?tab=security-ov-file#readme); laporan keamanan ditangani lebih dahulu. Kerentanan yang sudah diperbaiki dipublikasikan sebagai advisory, beserta CVE bila sudah ditetapkan, di [halaman Security repositori](https://github.com/databasus/databasus/security).
+Selain pemeriksaan ini, Databasus diaudit secara berkala oleh pentester dan alat keamanan berbasis AI. Laporkan kerentanan secara privat melalui [SECURITY.md](https://github.com/databasus/databasus?tab=security-ov-file#readme); laporan keamanan ditangani lebih dahulu.
+
+Kerentanan yang sudah diperbaiki dipublikasikan sebagai advisory, beserta CVE bila sudah ditetapkan, di [halaman Security repositori](https://github.com/databasus/databasus/security). Advisory yang dipublikasikan menunjukkan produk yang andal, dikelola secara aktif, dan sudah teruji dalam pemakaian nyata. Setiap advisory di halaman itu adalah celah yang ditemukan dan ditutup sebelum penyerang menemukannya. Alat yang tidak pernah diaudit memang tidak punya apa pun untuk dipublikasikan, tetapi bukan berarti tidak ada yang perlu diperbaiki: hanya saja belum ada yang mencari.
 
 ---
 

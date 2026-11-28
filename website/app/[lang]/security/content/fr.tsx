@@ -326,13 +326,6 @@ export default function SecurityPage() {
                 <strong>HIGH</strong> génèrent des avertissements.
               </p>
 
-              <p>
-                Codex Security d’OpenAI réalise aussi des audits réguliers plus approfondis.
-                Ils peuvent révéler des problèmes d’architecture que des analyses plus
-                ciblées risquent de manquer. Ces audits sont distincts des contrôles
-                automatiques de publication.
-              </p>
-
               <h3 id="dependency-management">Gestion des dépendances</h3>
 
               <p>
@@ -414,6 +407,24 @@ export default function SecurityPage() {
                 tests natifs sur amd64 et arm64. La publication attend la réussite de toutes
                 les tâches obligatoires, y compris les contrôles de sécurité décrits
                 ci-dessus.
+              </p>
+
+              <h3 id="audits-and-advisories">Audits et avis publiés</h3>
+
+              <p>
+                Databasus est régulièrement audité plus en profondeur par des pentesteurs et par des outils de sécurité basés sur l’IA. Ces audits peuvent révéler des problèmes d’architecture que des analyses plus ciblées risquent de manquer. Ils sont distincts des contrôles automatiques de publication.
+              </p>
+
+              <p>
+                Les vulnérabilités corrigées sont publiées sous forme d’avis, avec un CVE lorsqu’il est attribué, sur la{" "}
+                <a
+                  href="https://github.com/databasus/databasus/security"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  page Security du dépôt
+                </a>
+                . Les avis publiés montrent un produit fiable, activement maintenu et éprouvé en conditions réelles. Chaque avis de cette page correspond à une faille trouvée et corrigée avant que des attaquants ne la découvrent. Les outils que personne n’audite n’ont rien à publier, ce qui ne veut pas dire qu’ils n’ont rien à corriger : personne n’a encore cherché.
               </p>
 
               <h3 id="reporting-a-vulnerability">Signaler une vulnérabilité</h3>

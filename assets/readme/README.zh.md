@@ -314,7 +314,9 @@ Databasus 的设计目标是：即使自身所在的服务器丢失或损坏，�
 - **恢复测试**针对每个受支持的数据库引擎和主要版本，在真实数据库容器中运行完整的备份与恢复流程。
 - **发布条件**要求测试、构建和安全检查全部通过。发布分析中尚未处理的 CodeQL 严重漏洞会阻止发布。
 
-OpenAI 的 Codex Security 还会定期开展审计，补充这些发布检查。如需报告漏洞，请按照 [SECURITY.md](https://github.com/databasus/databasus?tab=security-ov-file#readme) 私下联系；安全报告会优先处理。已修复的漏洞会以安全公告的形式发布在[仓库的 Security 页面](https://github.com/databasus/databasus/security)，已分配 CVE 的会附上编号。
+除这些发布检查外，Databasus 还会定期接受渗透测试人员和 AI 安全工具的审计。如需报告漏洞，请按照 [SECURITY.md](https://github.com/databasus/databasus?tab=security-ov-file#readme) 私下联系；安全报告会优先处理。
+
+已修复的漏洞会以安全公告的形式发布在[仓库的 Security 页面](https://github.com/databasus/databasus/security)，已分配 CVE 的会附上编号。已发布的安全公告说明这个产品可靠、有人持续维护，并且经受过真实使用的考验。那个页面上的每一条公告，都是在攻击者发现之前就已找到并修复的漏洞。从未经过审计的工具没有什么可公布的，但这并不代表它们没有需要修复的问题，只是还没有人去找。
 
 ---
 

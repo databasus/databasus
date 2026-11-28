@@ -306,13 +306,6 @@ export default function SecurityPage() {
                 bloqueiam a publicação. Alertas <strong>HIGH</strong> geram avisos.
               </p>
 
-              <p>
-                O Codex Security da OpenAI também realiza auditorias periódicas mais
-                profundas. Elas podem encontrar problemas de arquitetura que análises mais
-                específicas deixam passar. Essas auditorias são independentes das
-                verificações automáticas de publicação.
-              </p>
-
               <h3 id="dependency-management">Gerenciamento de dependências</h3>
 
               <p>
@@ -389,6 +382,24 @@ export default function SecurityPage() {
                 smoke tests de imagens e builds e testes nativos em amd64 e arm64. A
                 publicação aguarda a aprovação de todos os jobs obrigatórios, incluindo as
                 verificações de segurança descritas acima.
+              </p>
+
+              <h3 id="audits-and-advisories">Auditorias e advisories publicados</h3>
+
+              <p>
+                O Databasus é auditado periodicamente, com mais profundidade, por pentesters e por ferramentas de segurança com IA. Essas auditorias podem encontrar problemas de arquitetura que análises mais específicas deixam passar. Elas são independentes das verificações automáticas de publicação.
+              </p>
+
+              <p>
+                As vulnerabilidades corrigidas são publicadas como advisories, com CVE quando atribuído, na{" "}
+                <a
+                  href="https://github.com/databasus/databasus/security"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  página Security do repositório
+                </a>
+                . Os advisories publicados mostram um produto confiável, com manutenção ativa e já testado no uso real. Cada advisory nessa página é uma brecha encontrada e fechada antes que atacantes chegassem a ela. Ferramentas que ninguém audita não têm nada a publicar, o que não significa que não tenham nada a corrigir: ninguém procurou ainda.
               </p>
 
               <h3 id="reporting-a-vulnerability">Como relatar uma vulnerabilidade</h3>

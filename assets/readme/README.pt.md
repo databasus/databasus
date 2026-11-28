@@ -314,7 +314,9 @@ Antes de cada versão, o Databasus executa verificações automáticas para redu
 - **Testes de restauração** executam ciclos completos de backup e restauração em contêineres reais para cada mecanismo e versão principal compatíveis.
 - **Requisitos de publicação** exigem que testes, builds e verificações de segurança passem. Alertas críticos do CodeQL abertos na análise da versão bloqueiam a publicação.
 
-Auditorias periódicas do Codex Security da OpenAI complementam essas verificações. Relate vulnerabilidades de forma privada seguindo [SECURITY.md](https://github.com/databasus/databasus?tab=security-ov-file#readme); esses relatos têm prioridade. As vulnerabilidades corrigidas são publicadas como advisories, com CVE quando atribuído, na [página Security do repositório](https://github.com/databasus/databasus/security).
+Além dessas verificações, o Databasus é auditado periodicamente por pentesters e por ferramentas de segurança com IA. Relate vulnerabilidades de forma privada seguindo [SECURITY.md](https://github.com/databasus/databasus?tab=security-ov-file#readme); esses relatos têm prioridade.
+
+As vulnerabilidades corrigidas são publicadas como advisories, com CVE quando atribuído, na [página Security do repositório](https://github.com/databasus/databasus/security). Os advisories publicados mostram um produto confiável, com manutenção ativa e já testado no uso real. Cada advisory nessa página é uma brecha encontrada e fechada antes que atacantes chegassem a ela. Ferramentas que ninguém audita não têm nada a publicar, o que não significa que não tenham nada a corrigir: ninguém procurou ainda.
 
 ---
 

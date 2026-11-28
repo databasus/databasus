@@ -230,12 +230,6 @@ export default function SecurityPage() {
                 menghasilkan peringatan.
               </p>
 
-              <p>
-                Codex Security dari OpenAI juga melakukan audit berkala yang lebih mendalam.
-                Audit ini dapat menemukan masalah arsitektur yang terlewat oleh pemindaian
-                yang lebih khusus. Audit dilakukan terpisah dari pemeriksaan rilis otomatis.
-              </p>
-
               <h3 id="dependency-management">Pengelolaan dependency</h3>
 
               <p>
@@ -311,6 +305,24 @@ export default function SecurityPage() {
                 smoke test image, serta build dan pengujian native pada amd64 dan arm64.
                 Publikasi menunggu semua job wajib lolos, termasuk pemeriksaan keamanan di
                 atas.
+              </p>
+
+              <h3 id="audits-and-advisories">Audit dan advisory yang dipublikasikan</h3>
+
+              <p>
+                Databasus diaudit secara berkala dan lebih mendalam oleh pentester dan alat keamanan berbasis AI. Audit ini dapat menemukan masalah arsitektur yang terlewat oleh pemindaian yang lebih khusus. Audit dilakukan terpisah dari pemeriksaan rilis otomatis.
+              </p>
+
+              <p>
+                Kerentanan yang sudah diperbaiki dipublikasikan sebagai advisory, beserta CVE bila sudah ditetapkan, di{" "}
+                <a
+                  href="https://github.com/databasus/databasus/security"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  halaman Security repositori
+                </a>
+                . Advisory yang dipublikasikan menunjukkan produk yang andal, dikelola secara aktif, dan sudah teruji dalam pemakaian nyata. Setiap advisory di halaman itu adalah celah yang ditemukan dan ditutup sebelum penyerang menemukannya. Alat yang tidak pernah diaudit memang tidak punya apa pun untuk dipublikasikan, tetapi bukan berarti tidak ada yang perlu diperbaiki: hanya saja belum ada yang mencari.
               </p>
 
               <h3 id="reporting-a-vulnerability">Melaporkan kerentanan</h3>
