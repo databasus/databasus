@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	"databasus-backend/internal/lib/testwait"
 )
@@ -113,7 +114,7 @@ func (source failoverSource) setRetrySchedule(t *testing.T) time.Time {
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
 			Encryption:       configuration.Encryption,
-			StorageId:        configuration.StorageId,
+			Storages:         apptest.GetStorageInputs(*configuration),
 			Settings:         configuration.Settings,
 		},
 	)

@@ -36,9 +36,9 @@ const (
 type LogicalBackup struct {
 	ID         uuid.UUID
 	DatabaseID uuid.UUID
-	StorageID  uuid.UUID
-	// FileName is unique per attempt, so a retry never addresses a file a pending deletion owns.
-	FileName    string
+	// The order of the config's current list, then the others. A running backup has only its primary
+	// copy.
+	Copies      []BackupCopy `gorm:"-"`
 	Status      Status
 	FailMessage *string
 	// The sizes are megabytes of the stored file and of the database before the dump.
@@ -58,13 +58,12 @@ type LogicalBackup struct {
 	CreatedAt                 time.Time
 }
 
-// GetStoredBackup names the stored file of the backup for the pipeline. An encrypted backup without
-// its header reads as one without encryption and fails to decrypt nothing, so it is an error.
+// An encrypted backup without its salt and IV would be read as unencrypted and fail to decrypt, so it
+// is an error.
 func (b LogicalBackup) GetStoredBackup() (pipeline.StoredBackup, error) {
 	storedBackup := pipeline.StoredBackup{
 		BackupID:         b.ID,
-		StorageID:        b.StorageID,
-		FileName:         b.FileName,
+		Files:            b.getStoredCopyFiles(),
 		EncryptionHeader: nil,
 	}
 
@@ -81,8 +80,23 @@ func (b LogicalBackup) GetStoredBackup() (pipeline.StoredBackup, error) {
 	return storedBackup, nil
 }
 
-func (b LogicalBackup) getStoredFile() storages.StoredFileReference {
-	return storages.StoredFileReference{StorageID: b.StorageID, FileName: b.FileName}
+func (b LogicalBackup) getStoredCopyFiles() []storages.StoredFileReference {
+	storedFiles := make([]storages.StoredFileReference, 0, len(b.Copies))
+	for _, backupCopy := range b.Copies {
+		if backupCopy.Status == CopyStatusStored {
+			storedFiles = append(storedFiles, backupCopy.getStoredFile())
+		}
+	}
+
+	return storedFiles
+}
+
+func (b LogicalBackup) getPrimaryCopy() (BackupCopy, bool) {
+	if len(b.Copies) == 0 {
+		return BackupCopy{}, false
+	}
+
+	return b.Copies[0], true
 }
 
 // newFileName names the stored file of one backup attempt. The ID makes it unique per attempt.

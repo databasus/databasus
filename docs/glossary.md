@@ -12,6 +12,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Internal database | The embedded PostgreSQL inside the Databasus container that holds Databasus's own state. |
 | Engine | A kind of database server Databasus supports: PostgreSQL, MySQL, MariaDB or MongoDB. The term also names the code in `internal/engines` that drives it. |
 | Storage | A place where backups are kept: local disk, S3, NAS, Azure Blob, FTP or SFTP. |
+| Primary storage | The first storage of a backup config's list, the one the dump of a logical backup is written to. The other storages of the list receive copies. It is not the PostgreSQL Primary node below. |
+| Backup copy | The file of one logical backup in one storage of its config's list, with its own status: stored, waiting or copying, or failing. Every copy of a backup holds the same bytes. It is not a Databasus backup below. |
 | SFTP authentication method | The kind of credential selected for one SFTP storage: a password or a private key. A storage can select both. |
 | Notifier | A channel Databasus sends notifications to: email, Telegram, Slack, Discord, Teams, Mattermost or webhook. |
 | Notification | A message about an event of a database. It has a category, a heading and a text, and Databasus sends it to the notifiers of that database. |

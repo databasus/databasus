@@ -172,9 +172,6 @@ func runImportAfterStartupRecovery(
 	return *status.Recovery
 }
 
-// runOrdinaryUpgradeWithRetainedFiles starts a newer release with the consumed archive and both
-// paths still configured. The newer release is this image under another release label whose newest
-// migration the database does not have yet: the migration is rolled back before the start.
 func runOrdinaryUpgradeWithRetainedFiles(
 	t *testing.T,
 	installation *installation,
@@ -182,16 +179,16 @@ func runOrdinaryUpgradeWithRetainedFiles(
 ) runningInstance {
 	t.Helper()
 
-	newestMigration := readNewestMigration(t)
-	instance.queryInternalDatabase(t, newestMigration.downStatements)
-	instance.queryInternalDatabase(t, "DELETE FROM goose_db_version WHERE version_id = "+newestMigration.version)
+	pendingMigration := readNewestReversibleMigration(t)
+	instance.queryInternalDatabase(t, pendingMigration.downStatements)
+	instance.queryInternalDatabase(t, "DELETE FROM goose_db_version WHERE version_id = "+pendingMigration.version)
 	instance.stop(t)
 
 	upgradedStart := installation.start(t, append(getRecoveryEnvironment(), "APP_VERSION="+otherReleaseLabel)...)
 
 	requireSkipLog(t, upgradedStart)
 	assert.Equal(t, "1", upgradedStart.queryInternalDatabase(t,
-		"SELECT count(*) FROM goose_db_version WHERE version_id = "+newestMigration.version+" AND is_applied"),
+		"SELECT count(*) FROM goose_db_version WHERE version_id = "+pendingMigration.version+" AND is_applied"),
 		"the ordinary start applies the pending migration")
 
 	return upgradedStart
@@ -202,24 +199,34 @@ type migrationFile struct {
 	downStatements string
 }
 
-func readNewestMigration(t *testing.T) migrationFile {
+func readNewestReversibleMigration(t *testing.T) migrationFile {
 	t.Helper()
 
 	migrationPaths, err := filepath.Glob(filepath.Join(getRepositoryRoot(t), "backend", "migrations", "*.sql"))
 	require.NoError(t, err)
-	require.NotEmpty(t, migrationPaths)
 	slices.Sort(migrationPaths)
-	newestPath := migrationPaths[len(migrationPaths)-1]
+	slices.Reverse(migrationPaths)
 
-	content, err := os.ReadFile(newestPath)
-	require.NoError(t, err)
+	for _, migrationPath := range migrationPaths {
+		content, err := os.ReadFile(migrationPath)
+		require.NoError(t, err)
 
-	_, downSection, hasDown := strings.Cut(string(content), "-- +goose Down")
-	require.True(t, hasDown, "%s has a down migration", newestPath)
+		_, downSection, hasDown := strings.Cut(string(content), "-- +goose Down")
+		require.True(t, hasDown, "%s has a down migration", migrationPath)
 
-	version, _, _ := strings.Cut(filepath.Base(newestPath), "_")
+		// A migration whose rollback refuses is rolled back by restoring a pre-upgrade backup instead.
+		if strings.Contains(downSection, "RAISE EXCEPTION") {
+			continue
+		}
 
-	return migrationFile{version: version, downStatements: strings.TrimSpace(downSection)}
+		version, _, _ := strings.Cut(filepath.Base(migrationPath), "_")
+
+		return migrationFile{version: version, downStatements: strings.TrimSpace(downSection)}
+	}
+
+	require.FailNow(t, "no migration can be rolled back")
+
+	return migrationFile{}
 }
 
 func runInitializedDirectoryRecovery(t *testing.T, cycle *recoveryCycle, lost lostInstallation) {

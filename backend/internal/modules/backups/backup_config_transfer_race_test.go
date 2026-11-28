@@ -32,7 +32,7 @@ func TestSaveBackupConfigRacingDatabaseTransfer(t *testing.T) {
 
 					backupConfig := apptest.GetBackupConfig(t, tm.owner, databaseID)
 					configInput := apiclient.BackupConfigInput{
-						IsBackupsEnabled: false, StorageId: &sourceStorageID,
+						IsBackupsEnabled: false, Storages: apptest.ToStorageInputs(sourceStorageID),
 						Encryption: backupConfig.Encryption, Settings: backupConfig.Settings,
 					}
 					initial := updateBackupConfig(t, tm.owner, databaseID, configInput)
@@ -46,9 +46,9 @@ func TestSaveBackupConfigRacingDatabaseTransfer(t *testing.T) {
 						actor = tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEMEMBER)
 					}
 
-					configInput.StorageId = &destinationStorageID
+					configInput.Storages = apptest.ToStorageInputs(destinationStorageID)
 					if scenario == "former storage" || scenario == "former member" {
-						configInput.StorageId = &formerStorageID
+						configInput.Storages = apptest.ToStorageInputs(formerStorageID)
 					}
 
 					storageLock := tm.app.LockStorageRow(t, transferStorageID)
@@ -115,11 +115,15 @@ func TestSaveBackupConfigRacingDatabaseTransfer(t *testing.T) {
 							saveOutcome.Response.Body,
 						)
 						require.NotNil(t, saveOutcome.Response.JSON200)
-						assert.Equal(t, &destinationStorageID, saveOutcome.Response.JSON200.StorageId)
 						assert.Equal(
 							t,
 							&destinationStorageID,
-							apptest.GetBackupConfig(t, tm.owner, databaseID).StorageId,
+							apptest.GetPrimaryStorageID(*saveOutcome.Response.JSON200),
+						)
+						assert.Equal(
+							t,
+							&destinationStorageID,
+							apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, tm.owner, databaseID)),
 						)
 					} else {
 						status := http.StatusBadRequest
@@ -127,7 +131,11 @@ func TestSaveBackupConfigRacingDatabaseTransfer(t *testing.T) {
 							status = http.StatusNotFound
 						}
 						assert.Equal(t, status, saveOutcome.Response.StatusCode(), "%s", saveOutcome.Response.Body)
-						assert.Equal(t, &transferStorageID, apptest.GetBackupConfig(t, tm.owner, databaseID).StorageId)
+						assert.Equal(
+							t,
+							&transferStorageID,
+							apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, tm.owner, databaseID)),
+						)
 					}
 
 					assert.Zero(t, countRows(

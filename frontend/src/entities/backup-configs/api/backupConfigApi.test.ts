@@ -50,3 +50,24 @@ describe('backupConfigApi.transferDatabase', () => {
     expect(server.getRequests()).toHaveLength(1);
   });
 });
+
+describe('backupConfigApi.getStorageRemovalImpact', () => {
+  it('returns the number of backups to delete and names every dropped storage', async () => {
+    const requestedStorageIds: string[][] = [];
+    server.use(
+      http.get('*/api/v1/backup-configs/:databaseId/storage-removal-impacts', ({ request }) => {
+        requestedStorageIds.push(new URL(request.url).searchParams.getAll('storageId'));
+
+        return HttpResponse.json({ backupsToDeleteCount: 2 });
+      }),
+    );
+
+    const backupsToDeleteCount = await backupConfigApi.getStorageRemovalImpact('shop-id', [
+      'first-storage',
+      'second-storage',
+    ]);
+
+    expect(backupsToDeleteCount).toBe(2);
+    expect(requestedStorageIds).toEqual([['first-storage', 'second-storage']]);
+  });
+});

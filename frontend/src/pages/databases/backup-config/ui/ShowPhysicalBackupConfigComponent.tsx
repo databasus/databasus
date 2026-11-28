@@ -123,7 +123,7 @@ export const ShowPhysicalBackupConfigComponent = ({
     );
   };
 
-  const { storageId } = backupConfig;
+  const storageId = backupConfig.storages[0]?.storageId;
 
   const storageQuery = useSessionQuery({
     queryKey: ['storage', storageId],

@@ -13,7 +13,7 @@ export const createDefaultPhysicalBackupConfigDraft = (
   backupType: PhysicalDatabaseBackupType,
 ): PhysicalBackupConfigDraft => ({
   isBackupsEnabled: true,
-  storageId: null,
+  storages: [],
   encryption: BackupEncryption.NONE,
   settings: {
     type: BackupSettingsType.PHYSICAL,

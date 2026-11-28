@@ -27,7 +27,7 @@ func TestBackupConfigsMigration(t *testing.T) {
 		insertOldLogicalBackupConfig(t, db, physicalDatabaseID, "BACKUP_FAILED")
 		insertOldPhysicalBackupConfig(t, db, physicalDatabaseID, "WAL_GAP")
 
-		applyAllMigrations(t, db, backupConfigsMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, backupConfigsMigrationName)
 
 		assert.Equal(t, []string{"LOGICAL"},
 			listStrings(t, db, "SELECT method FROM backups_configs WHERE database_id = ?", mysqlDatabaseID))
@@ -54,7 +54,7 @@ func TestBackupConfigsMigration(t *testing.T) {
 			full_backups_retention_count, encryption, wal_lag_threshold_bytes)
 			VALUES (?, '', 'YEARLY', 'SECONDLY', 'EVERYTHING', 5, 'SOME', 9, 'AES', 1024)`, physicalDatabaseID)
 
-		applyAllMigrations(t, db, backupConfigsMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, backupConfigsMigrationName)
 
 		var logicalRow struct {
 			IntervalType        string
@@ -119,7 +119,7 @@ func TestBackupConfigsMigration(t *testing.T) {
 		silentDatabaseID := insertOldDatabase(t, db, "MONGODB", &workspaceID)
 		insertOldLogicalBackupConfig(t, db, silentDatabaseID, "")
 
-		applyAllMigrations(t, db, backupConfigsMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, backupConfigsMigrationName)
 
 		assert.Equal(t, pq.StringArray{"BACKUP_SUCCESS", "BACKUP_FAILED"}, getTriggers(t, db, logicalDatabaseID))
 		assert.Equal(t, pq.StringArray{"WAL_GAP", "CHAIN_BROKEN", "BACKUP_FAILED"},
@@ -167,7 +167,7 @@ func TestBackupConfigsMigration(t *testing.T) {
 			force_full_requested_at, force_incremental_requested_at
 			FROM physical_backup_configs WHERE database_id = ?`, physicalDatabaseID)
 
-		applyAllMigrations(t, db, backupConfigsMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, backupConfigsMigrationName)
 
 		assert.Equal(t, logicalChildBefore, readRowAsText(t, db, `SELECT retention_policy_type, retention_time_period,
 			retention_count, retention_gfs_hours, retention_gfs_days, retention_gfs_weeks, retention_gfs_months,
@@ -195,7 +195,7 @@ func TestBackupConfigsMigration(t *testing.T) {
 	t.Run("refuses every row the new constraints forbid", func(t *testing.T) {
 		t.Parallel()
 		db := openDatabaseMigratedBefore(t, backupConfigsMigrationName)
-		applyAllMigrations(t, db, backupConfigsMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, backupConfigsMigrationName)
 		workspaceID := insertWorkspace(t, db)
 		logicalDatabaseID := insertOldDatabase(t, db, "MYSQL", &workspaceID)
 		execute(t, db, "INSERT INTO backups_configs (database_id, method) VALUES (?, 'LOGICAL')", logicalDatabaseID)

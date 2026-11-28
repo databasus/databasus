@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	"databasus-backend/internal/lib/process"
 	containers "databasus-backend/internal/lib/testcontainers"
@@ -211,7 +212,7 @@ func enablePhysicalBackups(t *testing.T, owner accountSession, databaseID, stora
 
 	response, err := owner.Client.UpdateBackupConfigWithResponse(t.Context(), databaseID, apiclient.BackupConfigInput{
 		IsBackupsEnabled: true,
-		StorageId:        &storageID,
+		Storages:         apptest.ToStorageInputs(storageID),
 		Encryption:       apiclient.BackupEncryptionNONE,
 		Settings:         settings,
 	})

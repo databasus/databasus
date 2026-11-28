@@ -27,8 +27,8 @@ export const backupConfigApi = {
     );
   },
 
-  // The first page of the configs that back up into the storage; a small limit answers whether the
-  // storage is used, or used by more than one database, without reading every config.
+  // A small limit answers whether the storage is used, or used by more than one database, without
+  // reading every config.
   async listStorageBackupConfigs(
     storageId: string,
     limit: number,
@@ -59,6 +59,20 @@ export const backupConfigApi = {
         body: input,
       }),
     );
+  },
+
+  async getStorageRemovalImpact(
+    databaseId: string,
+    storageIds: string[],
+    options: ReadOptions = {},
+  ): Promise<number> {
+    const impact = requireData(
+      await getApiClient(options).GET('/backup-configs/{databaseId}/storage-removal-impacts', {
+        params: { path: { databaseId }, query: { storageId: storageIds } },
+      }),
+    );
+
+    return impact.backupsToDeleteCount;
   },
 
   async transferDatabase(databaseId: string, transfer: DatabaseTransfer): Promise<void> {

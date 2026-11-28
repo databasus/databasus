@@ -143,7 +143,7 @@ func (catalog *catalogFixture) configureFullRetention(t *testing.T) {
 		catalog.DatabaseID,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &catalog.StorageID,
+			Storages:         apptest.ToStorageInputs(catalog.StorageID),
 			Encryption:       apiclient.BackupEncryptionNONE,
 			Settings:         backupSettings,
 		},

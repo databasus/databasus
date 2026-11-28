@@ -249,8 +249,13 @@ func insertPublishedLogicalBackup(t *testing.T, tm team, spec logicalBackupSpec)
 	tm.app.ExecuteSQL(t, "DELETE FROM storages_pending_file_deletions WHERE storage_id = ? AND file_name = ?",
 		spec.storageID, storedBackup.fileName)
 	tm.app.InsertBackupConfigUsingStorage(t, apptest.StorageUse{DatabaseID: spec.databaseID, StorageID: spec.storageID})
-	tm.app.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name)
-		VALUES (?, ?, ?, ?, ?)`, storedBackup.id, spec.databaseID, spec.storageID, spec.status, storedBackup.fileName)
+	tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+		ID:         storedBackup.id,
+		DatabaseID: spec.databaseID,
+		StorageID:  spec.storageID,
+		Status:     spec.status,
+		FileName:   storedBackup.fileName,
+	})
 
 	return storedBackup
 }

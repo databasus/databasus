@@ -687,8 +687,13 @@ func insertRetainedDatabaseBackup(t *testing.T, owner instanceOwner, databaseID,
 	t.Helper()
 
 	backupID := uuid.New()
-	owner.App.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name)
-		VALUES (?, ?, ?, 'COMPLETED', ?)`, backupID, databaseID, storageID, "backup-"+backupID.String())
+	owner.App.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+		ID:         backupID,
+		DatabaseID: databaseID,
+		StorageID:  storageID,
+		Status:     "COMPLETED",
+		FileName:   "backup-" + backupID.String(),
+	})
 }
 
 // readStorageRecords reads every record that refers to the storage, which the API does not return
@@ -699,8 +704,9 @@ func readStorageRecords(t *testing.T, owner instanceOwner, storageID uuid.UUID) 
 	var records string
 	owner.App.QuerySQL(t, &records, `SELECT json_build_array(
 		(SELECT row_to_json(storage) FROM storages storage WHERE id = ?),
-		(SELECT json_agg(backup ORDER BY id) FROM backups_logical backup WHERE storage_id = ?),
-		(SELECT json_agg(config ORDER BY database_id) FROM backups_configs config WHERE storage_id = ?),
+		(SELECT json_agg(backup_copy ORDER BY id) FROM backups_logical_copies backup_copy WHERE storage_id = ?),
+		(SELECT json_agg(config_storage ORDER BY id) FROM backups_config_storages config_storage
+			WHERE storage_id = ?),
 		(SELECT json_agg(pending ORDER BY id) FROM storages_pending_file_deletions pending WHERE storage_id = ?)
 	)::text`, storageID, storageID, storageID, storageID)
 

@@ -52,7 +52,9 @@ Actions:
                  Runs only for Markdown in docs/, repository-owned skills, hook prompts, READMEs
                  and AGENTS.md; OpenSpec and generated directories are excluded.
   implementation Full review of an OpenSpec change whose tasks are all checked: parallel reviewers,
-                 one per delta spec, and one each for architecture, documentation and tasks, and tests;
+                 one per delta spec, and one each for architecture, documentation and tasks, and tests,
+                 plus one for comments when the change added any: it receives every whole-line comment
+                 the change added in code, with the line below it, instead of the whole diff;
                  after a block a repeat over the previous findings only. The implementing agent runs
                  linting and tests before finishing the turn; this hook never runs them.
   proposal       Full review of a finished OpenSpec proposal with no checked task: first the format
@@ -157,6 +159,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from added_comments import format_added_comments, list_added_comments
 from codex_hooks import check_project_hooks
 from codex_reviewer import run_codex_reviewer
 from documentation import is_documentation_path
@@ -1045,6 +1048,7 @@ class FullReview:
     summary_categories: tuple[str, ...]
     category_notes: dict[str, str]
     first_roles: tuple[str, ...]
+    should_review_added_comments: bool
     files_title: str
     select_targets: Callable[[Session], list[ReviewTarget]]
     get_checks: Callable[[Path, Sequence[ReviewTarget]], list[Check]] | None
@@ -1137,13 +1141,28 @@ def build_review_jobs(
     spec_paths = sorted(change_dir.glob("specs/**/spec.md"))
     roles = [f"delta spec `{path.relative_to(session.root)}`" for path in spec_paths]
     roles.extend(full_review.first_roles)
-    return [
+    jobs = [
         ReviewJob(
             change_dir.name,
             build_full_review_prompt(session, full_review, change_dir, role, details),
         )
         for role in roles
     ]
+
+    if full_review.should_review_added_comments:
+        code_paths = [path for path in sorted(target.files) if is_code_path(path)]
+        comments = list_added_comments(session.root, code_paths)
+        if comments:
+            comments_details = f"Comments the change added:\n\n{format_added_comments(comments)}"
+            jobs.append(
+                ReviewJob(
+                    change_dir.name,
+                    build_full_review_prompt(
+                        session, full_review, change_dir, "comments", comments_details
+                    ),
+                )
+            )
+    return jobs
 
 
 def parse_findings(full_review: FullReview, value: dict[str, object]) -> list[Finding]:
@@ -1401,11 +1420,20 @@ IMPLEMENTATION_REVIEW = FullReview(
     title="Full implementation review",
     subject="change",
     reviewer=IMPLEMENTATION_REVIEWER,
-    categories=("bug", "spec_mismatch", "missing_test", "architecture", "docs", "minor"),
+    categories=(
+        "bug",
+        "spec_mismatch",
+        "missing_test",
+        "architecture",
+        "comment",
+        "docs",
+        "minor",
+    ),
     non_blocking_categories=("minor",),
     summary_categories=(),
     category_notes={"minor": " (optional)"},
     first_roles=("architecture", "documentation and tasks", "tests"),
+    should_review_added_comments=True,
     files_title="Paths changed relative to HEAD",
     select_targets=select_implementation_targets,
     get_checks=None,
@@ -1413,6 +1441,7 @@ IMPLEMENTATION_REVIEW = FullReview(
     "On a spec mismatch, pick the right side and fix the other one, including the change's delta spec. "
     "On an architecture finding, move the code to follow docs/architecture.md, "
     "or change docs/architecture.md in the same change when the rule itself is wrong. "
+    "On a comment finding, delete the comment or rename the unit until the comment is redundant. "
     "Reject a false finding. Minor findings are optional. "
     "If a reviewer could not run, find the cause of the failure. " + FULL_REVIEW_REPLY_INSTRUCTION,
     optional_findings_title="Optional findings",
@@ -1435,6 +1464,7 @@ PROPOSAL_REVIEW = FullReview(
     summary_categories=("scope",),
     category_notes={"scope": " (the user decides)", "minor": " (optional)"},
     first_roles=("necessity", "architecture", "names", "proposal and design", "tasks"),
+    should_review_added_comments=False,
     files_title="Change files",
     select_targets=select_proposal_targets,
     get_checks=get_proposal_checks,

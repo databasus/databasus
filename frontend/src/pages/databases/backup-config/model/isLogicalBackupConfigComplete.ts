@@ -17,7 +17,7 @@ const isRetentionComplete = (settings: LogicalBackupSettings): boolean => {
 };
 
 // The server validates retention with backups off too, while a schedule and encryption apply only
-// to running backups. A storage stays out, because a saved configuration may clear it.
+// to running backups. The storage list stays out, because a saved configuration may leave it empty.
 export const isLogicalBackupConfigComplete = (config: LogicalBackupConfigInput): boolean => {
   if (!isRetentionComplete(config.settings)) return false;
   if (!config.isBackupsEnabled) return true;

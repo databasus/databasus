@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -42,24 +42,11 @@ const logicalSettings: LogicalBackupConfigInput['settings'] = {
 const config: BackupConfig = {
   cleanup: { pendingFileCount: 0, failedFileCount: 0 },
   databaseId: database.id,
-  storageId: null,
+  storages: [],
+  completedBackupCount: 0,
   isBackupsEnabled: true,
   encryption: 'NONE',
   settings: logicalSettings,
-};
-
-const chooseStorage = async (name = 'Archive') => {
-  const storageLabel = await screen.findByText('Storage');
-  const select = storageLabel.parentElement!.querySelector('[role="combobox"]')!;
-
-  fireEvent.click(select);
-  const option = await waitFor(() => {
-    const storageOption = screen.queryByRole('option', { name: `${name}` });
-    expect(storageOption).toBeTruthy();
-    return storageOption!;
-  });
-
-  fireEvent.click(option);
 };
 
 const getFieldInput = (label: string) => screen.findByLabelText<HTMLInputElement>(label);
@@ -123,70 +110,206 @@ const saveAndGetSubmittedSettings = async (submitted: LogicalBackupConfigInput[]
 };
 
 describe('EditLogicalBackupConfigSection', () => {
-  it('requires confirmation before reassigning cleared storage with retained history and handles an accepted response', async () => {
-    const submitted: BackupConfigInput[] = [];
-    const onSaved = vi.fn();
-    mockServer.use(
-      mockApi.get('/backup-configs/{databaseId}', 200, config),
-      mockApi.get('/storages', 200, {
-        items: [
-          {
-            id: 'target-storage',
-            workspaceId: database.workspaceId,
-            name: 'Archive',
-            settings: { type: 'LOCAL' },
-          },
-        ],
-      }),
-      mockApi.get('/logical-backups', 200, {
-        totalUsageMb: 0,
-        items: [
-          {
-            id: 'old-backup',
-            databaseId: database.id,
-            storageId: 'old-storage',
-            status: 'COMPLETED',
-            sizeMb: 1,
-            rawDatabaseSizeMb: 1,
-            durationMs: 1,
-            encryption: 'NONE',
-            verificationStatus: 'NOT_VERIFIED',
-            createdAt: '2026-10-29T10:00:00Z',
-          },
-        ],
-      }),
-      http.put(`*${API_BASE_PATH}/backup-configs/:databaseId`, async ({ request }) => {
-        submitted.push((await request.json()) as BackupConfigInput);
-        return HttpResponse.json({
+  describe('storage list', () => {
+    const workspaceStorages = ['Nightly', 'Offsite', 'Cold'].map((name) => ({
+      id: `${name.toLowerCase()}-id`,
+      workspaceId: database.workspaceId,
+      name,
+      settings: { type: 'LOCAL' as const },
+    }));
+
+    const toConfigStorages = (storageIds: string[]) =>
+      storageIds.map((storageId) => ({
+        storageId,
+        sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+      }));
+
+    const renderEditor = ({
+      storageIds,
+      completedBackupCount,
+      backupsToDeleteCount = 0,
+    }: {
+      storageIds: string[];
+      completedBackupCount: number;
+      backupsToDeleteCount?: number;
+    }) => {
+      const submitted: BackupConfigInput[] = [];
+      const impactRequests: string[][] = [];
+      const onSaved = vi.fn();
+      mockServer.use(
+        mockApi.get('/backup-configs/{databaseId}', 200, {
           ...config,
-          cleanup: { pendingFileCount: 2, failedFileCount: 0 },
-        });
-      }),
-    );
-    renderScreen(
-      <EditLogicalBackupConfigSection database={database} onCancel={() => {}} onSaved={onSaved} />,
-    );
+          storages: toConfigStorages(storageIds),
+          completedBackupCount,
+        }),
+        mockApi.get('/storages', 200, { items: workspaceStorages }),
+        http.get(
+          `*${API_BASE_PATH}/backup-configs/:databaseId/storage-removal-impacts`,
+          ({ request }) => {
+            impactRequests.push(new URL(request.url).searchParams.getAll('storageId'));
 
-    await chooseStorage();
-    fireEvent.click(await screen.findByRole('button', { name: /Save$/ }));
+            return HttpResponse.json({ backupsToDeleteCount });
+          },
+        ),
+        http.put(`*${API_BASE_PATH}/backup-configs/:databaseId`, async ({ request }) => {
+          const saved = (await request.json()) as BackupConfigInput;
+          submitted.push(saved);
 
-    expect(
-      await screen.findByText(/Switching storage immediately removes the old backup history/),
-    ).toBeTruthy();
+          return HttpResponse.json({
+            ...config,
+            storages: toConfigStorages(saved.storages.map((storage) => storage.storageId)),
+            completedBackupCount,
+          });
+        }),
+      );
+      const view = renderScreen(
+        <EditLogicalBackupConfigSection
+          database={database}
+          onCancel={() => {}}
+          onSaved={onSaved}
+        />,
+      );
 
-    const warning = screen.getByText(
-      /Switching storage immediately removes the old backup history/,
-    );
+      return { ...view, submitted, impactRequests, onSaved };
+    };
 
-    expect(warning.textContent).toContain('activates the new storage.');
-    expect(warning.textContent).toContain('Unreachable storage delays cleanup.');
-    expect(submitted).toHaveLength(0);
+    const addStorage = async (user: ReturnType<typeof renderEditor>['user'], name: string) => {
+      await user.click(await screen.findByRole('combobox', { name: 'Add storage' }));
+      await user.click(await screen.findByRole('option', { name }));
+    };
 
-    fireEvent.click(screen.getByRole('button', { name: 'Switch storage and remove history' }));
+    it('saves added storages without a dialog when the database has completed backups', async () => {
+      const { user, submitted, impactRequests } = renderEditor({
+        storageIds: ['nightly-id'],
+        completedBackupCount: 3,
+      });
 
-    await waitFor(() => expect(submitted).toHaveLength(1));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(submitted).toHaveLength(1);
+      await addStorage(user, 'Offsite');
+      await addStorage(user, 'Cold');
+      await user.click(await getSaveButton());
+
+      await waitFor(() => expect(submitted).toHaveLength(1));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(submitted[0].storages).toEqual([
+        { storageId: 'nightly-id' },
+        { storageId: 'offsite-id' },
+        { storageId: 'cold-id' },
+      ]);
+      expect(impactRequests).toHaveLength(0);
+    });
+
+    it('names the backups a removal deletes and sends nothing when the user cancels', async () => {
+      const { user, submitted, impactRequests } = renderEditor({
+        storageIds: ['nightly-id', 'offsite-id'],
+        completedBackupCount: 3,
+        backupsToDeleteCount: 2,
+      });
+      await screen.findByText('Offsite');
+
+      await user.click(screen.getByRole('button', { name: 'Remove Offsite' }));
+      await user.click(await getSaveButton());
+
+      const confirmation = await screen.findByRole('dialog');
+
+      expect(confirmation.textContent).toContain('Sync has not finished');
+      expect(confirmation.textContent).toContain('Backups to delete: 2.');
+      expect(impactRequests).toEqual([['offsite-id']]);
+
+      await user.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(submitted).toHaveLength(0);
+      const storageList = screen.getByRole('list', { name: 'Storages' });
+
+      expect(
+        within(storageList)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual(['NightlyPrimary']);
+      expect(await getSaveButton()).toHaveProperty('disabled', false);
+    });
+
+    it('confirms a removal without a number when every backup stays stored and saves the list', async () => {
+      const { user, submitted } = renderEditor({
+        storageIds: ['nightly-id', 'offsite-id'],
+        completedBackupCount: 3,
+      });
+      await screen.findByText('Nightly');
+
+      await user.click(screen.getByRole('button', { name: 'Remove Nightly' }));
+      await user.click(await getSaveButton());
+
+      expect(
+        await screen.findByText(
+          'Copies of backups in the removed storages will be deleted. Every backup stays in the remaining storages.',
+        ),
+      ).toBeTruthy();
+
+      await user.click(screen.getByRole('button', { name: 'Remove storages and save' }));
+
+      await waitFor(() => expect(submitted).toHaveLength(1));
+      expect(submitted[0].storages.map((storage) => storage.storageId)).toEqual(['offsite-id']);
+    });
+
+    it('sends a reordered list without a confirmation and disables Save after the order returns', async () => {
+      const { user, submitted, impactRequests } = renderEditor({
+        storageIds: ['nightly-id', 'offsite-id'],
+        completedBackupCount: 3,
+      });
+      await screen.findByText('Offsite');
+
+      await user.click(screen.getByRole('button', { name: 'Move Offsite up' }));
+      await user.click(screen.getByRole('button', { name: 'Move Offsite down' }));
+
+      expect(await getSaveButton()).toHaveProperty('disabled', true);
+
+      await user.click(screen.getByRole('button', { name: 'Move Offsite up' }));
+      await user.click(await getSaveButton());
+
+      await waitFor(() => expect(submitted).toHaveLength(1));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(impactRequests).toHaveLength(0);
+      expect(submitted[0].storages.map((storage) => storage.storageId)).toEqual([
+        'offsite-id',
+        'nightly-id',
+      ]);
+    });
+
+    it('saves an emptied list without a confirmation, because clearing keeps every copy', async () => {
+      const { user, submitted, impactRequests } = renderEditor({
+        storageIds: ['nightly-id'],
+        completedBackupCount: 3,
+      });
+      await screen.findByText('Nightly');
+
+      await user.click(screen.getByRole('button', { name: 'Remove Nightly' }));
+      await user.click(await getSaveButton());
+
+      await waitFor(() => expect(submitted).toHaveLength(1));
+      expect(submitted[0].storages).toEqual([]);
+      expect(impactRequests).toHaveLength(0);
+    });
+
+    it('counts the backups outside the new list when storages are assigned after the list was cleared', async () => {
+      const { user, submitted, impactRequests } = renderEditor({
+        storageIds: [],
+        completedBackupCount: 3,
+        backupsToDeleteCount: 1,
+      });
+
+      await addStorage(user, 'Offsite');
+      await user.click(await getSaveButton());
+
+      const confirmation = await screen.findByRole('dialog');
+
+      expect(confirmation.textContent).toContain('Backups to delete: 1.');
+      expect(impactRequests).toEqual([['nightly-id', 'cold-id']]);
+
+      await user.click(screen.getByRole('button', { name: 'Remove storages and save' }));
+
+      await waitFor(() => expect(submitted).toHaveLength(1));
+      expect(submitted[0].storages).toEqual([{ storageId: 'offsite-id' }]);
+    });
   });
 
   it('shows a refused save in the form with the entered values', async () => {

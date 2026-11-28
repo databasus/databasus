@@ -66,7 +66,13 @@ const buildBackupConfig = (database: Database, storage: Storage): BackupConfig =
   cleanup: { pendingFileCount: 0, failedFileCount: 0 },
   databaseId: database.id,
   isBackupsEnabled: true,
-  storageId: storage.id,
+  storages: [
+    {
+      storageId: storage.id,
+      sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+    },
+  ],
+  completedBackupCount: 0,
   encryption: 'NONE',
   settings: {
     type: 'LOGICAL',
@@ -329,6 +335,46 @@ describe('DatabasesComponent', () => {
     expect(backupConfigListQueries).toHaveLength(1);
     expect(backupConfigListQueries[0].get('workspaceId')).toBe(workspace.id);
     expect(backupConfigListQueries[0].has('storageId')).toBe(false);
+  });
+
+  it('shows the primary storage of a several-storage list and the count of the others', async () => {
+    const ordersDatabase = buildDatabase('Orders');
+    const [nightlyStorage, archiveStorage, offsiteStorage] = [
+      'Nightly disk',
+      'Archive disk',
+      'Offsite disk',
+    ].map(buildStorage);
+    const listedConfig = buildBackupConfig(ordersDatabase, nightlyStorage);
+    const severalStorageConfig: BackupConfig = {
+      ...listedConfig,
+      storages: [nightlyStorage, archiveStorage, offsiteStorage].map((storage) => ({
+        storageId: storage.id,
+        sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+      })),
+    };
+
+    mockServer.use(
+      mockApi.get('/databases', 200, { items: [ordersDatabase] }),
+      mockApi.get('/storages', 200, { items: [nightlyStorage, archiveStorage, offsiteStorage] }),
+      mockApi.get('/backup-configs', 200, { items: [severalStorageConfig] }),
+      mockApi.pending('get', '/databases/{databaseId}').handler,
+      mockApi.pending('get', '/backup-configs/{databaseId}').handler,
+      mockApi.pending('get', '/logical-backups').handler,
+      mockApi.pending('get', '/healthcheck-configs/{databaseId}').handler,
+      mockApi.pending('get', '/healthcheck-attempts').handler,
+      mockApi.pending('get', '/notifiers').handler,
+      mockApi.pending('get', '/storages/{storageId}').handler,
+    );
+
+    renderScreen(<DatabasesComponent workspace={workspace} isCanManageDBs />);
+
+    const primaryStorageName = await screen.findByText('Nightly disk');
+    // The storage logo sits between the name and the rest of the line.
+    expect(primaryStorageName.closest('div')?.textContent).toMatch(
+      /^Storage: Nightly disk\s+and 2 more$/,
+    );
+    expect(screen.queryByText('Archive disk')).toBeNull();
+    expect(screen.queryByText('Offsite disk')).toBeNull();
   });
 
   it('selects the remembered database on desktop', async () => {
@@ -696,7 +742,7 @@ describe('DatabasesComponent', () => {
   it('shows the newly chosen storage on the card after the backup configuration is saved', async () => {
     const ordersDatabase = buildDatabase('Orders');
     const archiveStorage = buildStorage('Archive');
-    const backupConfig = { ...buildBackupConfig(ordersDatabase, archiveStorage), storageId: null };
+    const backupConfig = { ...buildBackupConfig(ordersDatabase, archiveStorage), storages: [] };
     let storedBackupConfig: BackupConfig = backupConfig;
 
     mockServer.use(
@@ -710,7 +756,15 @@ describe('DatabasesComponent', () => {
         HttpResponse.json(storedBackupConfig),
       ),
       http.put(`*${API_BASE_PATH}/backup-configs/:databaseId`, () => {
-        storedBackupConfig = { ...backupConfig, storageId: archiveStorage.id };
+        storedBackupConfig = {
+          ...backupConfig,
+          storages: [
+            {
+              storageId: archiveStorage.id,
+              sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+            },
+          ],
+        };
         return HttpResponse.json(storedBackupConfig);
       }),
       mockApi.get('/logical-backups', 200, { totalUsageMb: 0, items: [] }),
@@ -1479,7 +1533,7 @@ describe('DatabasesComponent with the creation wizard', () => {
         wizardServer.storedBackupConfig ?? {
           ...buildBackupConfig(createdDatabase, archiveStorage),
           isBackupsEnabled: false,
-          storageId: null,
+          storages: [],
         }
       );
     };

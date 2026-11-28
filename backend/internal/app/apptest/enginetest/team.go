@@ -98,12 +98,23 @@ func (tm Team) EnableBackups(
 ) {
 	t.Helper()
 
+	tm.EnableBackupsIntoStorages(t, databaseID, []uuid.UUID{storageID}, encryption)
+}
+
+func (tm Team) EnableBackupsIntoStorages(
+	t *testing.T,
+	databaseID uuid.UUID,
+	storageIDs []uuid.UUID,
+	encryption apiclient.BackupEncryption,
+) {
+	t.Helper()
+
 	readConfig := apptest.GetBackupConfig(t, tm.Owner, databaseID)
 
 	response, err := tm.Owner.Client.UpdateBackupConfigWithResponse(t.Context(), databaseID,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &storageID,
+			Storages:         apptest.ToStorageInputs(storageIDs...),
 			Encryption:       encryption,
 			Settings:         readConfig.Settings,
 		})

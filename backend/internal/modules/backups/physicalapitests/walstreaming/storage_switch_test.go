@@ -164,7 +164,7 @@ func TestReassignPhysicalWalStorage(t *testing.T) {
 				team.Database.Id,
 				apiclient.BackupConfigInput{
 					IsBackupsEnabled: true,
-					StorageId:        &targetStorageID,
+					Storages:         apptest.ToStorageInputs(targetStorageID),
 					Encryption:       backupConfig.Encryption,
 					Settings:         backupConfig.Settings,
 				},

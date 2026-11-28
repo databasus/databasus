@@ -356,7 +356,7 @@ func TestPhysicalBackupRequestPass(t *testing.T) {
 
 		team := newBackupState(t)
 		team.trigger(t, "full")
-		team.App.ExecuteSQL(t, "UPDATE backups_configs SET storage_id=NULL WHERE database_id=?", team.Database.Id)
+		team.App.ExecuteSQL(t, "DELETE FROM backups_config_storages WHERE database_id=?", team.Database.Id)
 
 		team.App.RunJobPass(t, backupRequestJob)
 

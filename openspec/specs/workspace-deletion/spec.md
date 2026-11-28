@@ -69,9 +69,9 @@ Each refusal SHALL answer 409 and leave the whole workspace unchanged. The last-
 
 ### Requirement: A workspace whose storage holds another workspace's backups cannot be deleted
 
-Deleting a workspace without databases SHALL get 409 with code `in_use` and delete nothing when one of its storages is still referenced by backup records of a database from another workspace. The exception is when the protection of the last Databasus backup destination triggers first with `databasus_backup_in_use`. A workspace that still has databases gets `workspace_not_empty` before both storage checks. The workspace, members, notifiers, storages and referenced backups remain. The response SHALL NOT reveal the internal cause beyond the defined refusal code and the explanation about the last Databasus backup destination.
+Deleting a workspace without databases SHALL get 409 with code `in_use` and delete nothing when one of its storages is still referenced by backup records of a database from another workspace, including logical backup copies in any status (`PENDING`, `STORED` or `FAILING`). The exception is when the protection of the last Databasus backup destination triggers first with `databasus_backup_in_use`. A workspace that still has databases gets `workspace_not_empty` before both storage checks. The workspace, members, notifiers, storages and referenced backups remain. The response SHALL NOT reveal the internal cause beyond the defined refusal code and the explanation about the last Databasus backup destination.
 
-Old files whose backup records were removed by a completed storage switch SHALL be cleanup obligations, not retained backups. These obligations give `cleanup_pending` on workspace deletion only if neither the last-destination protection nor database-backup references trigger. This continues until cleanup finishes or a user with permissions deletes the affected storage separately, explicitly abandoning cleanup. This way the user has a way out, and workspace deletion does not silently discard work.
+Old files whose backup or copy records were removed by a completed storage switch or by removing a storage from the list SHALL be cleanup obligations, not retained backups. These obligations give `cleanup_pending` on workspace deletion only if neither the last-destination protection nor database-backup references trigger. This continues until cleanup finishes or a user with permissions deletes the affected storage separately, explicitly abandoning cleanup. This way the user has a way out, and workspace deletion does not silently discard work.
 
 #### Scenario: Storage with backups of a database in another workspace
 
@@ -79,9 +79,15 @@ Old files whose backup records were removed by a completed storage switch SHALL 
 - **THEN** the response is 409 with code `in_use`, and the workspace, members, notifiers and storages remain
 - **AND** a member of the other workspace still sees this backup in the database's backup list
 
+#### Scenario: Storage holds a copy of another workspace's backup
+
+- **WHEN** the owner deletes a workspace without databases, the deletion does not remove the last Databasus backup destination, and its storage holds a copy of a logical backup of a database from another workspace
+- **THEN** the response is 409 with code `in_use`, and the workspace, members, notifiers and storages remain
+- **AND** a member of the other workspace still sees this copy among the backup's copies in the database's backup list
+
 #### Scenario: Only old switch cleanup remains
 
-- **WHEN** the owner deletes a workspace without databases and without referenced database backups, the deletion does not remove the last Databasus backup destination, but files of unfinished cleanup after a switch remain
+- **WHEN** the owner deletes a workspace without databases and without referenced database backups, the deletion does not remove the last Databasus backup destination, but files of unfinished cleanup after a switch or after removing a storage from the list remain
 - **THEN** the response is 409 with code `cleanup_pending`, and all workspace resources and obligations remain
 - **AND** the interface offers to wait or to explicitly delete the affected storages one by one
 
@@ -103,6 +109,7 @@ When any part of a workspace deletion fails, the deletion SHALL be undone as a w
 
 - **WHEN** a database is added to a workspace after its deletion checked for databases and before the workspace itself is removed
 - **THEN** the deletion answers `409` with `code` `workspace_not_empty`, and the workspace, its members, notifiers, storages and the new database are all still listed
+
 ### Requirement: Resolving storage cleanup permits workspace deletion
 
 When a workspace's storages have finished file cleanup or were deleted one by one with explicit abandonment of cleanup, a workspace that is otherwise deletable SHALL be deleted by an ordinary request. The order of refusals stays `workspace_not_empty`, then `databasus_backup_in_use`, then `in_use`, then `cleanup_pending`. Cleanup completion or abandonment SHALL NOT override databases, the protection of the last Databasus backup destination or retained database-backup references. An obligation against a storage outside the workspace SHALL NOT be deleted just because its cleanup was attributed to a database or a former acceptance scope inside the deleted workspace.

@@ -7,17 +7,17 @@ Defines which storage a restore reads a backup from, what happens to existing ba
 
 ### Requirement: A restore reads the backup from the storage it was written to
 
-A restore SHALL read the backup from the storage recorded with that backup when it was written. The storage that the database's backup configuration names at the time of the restore SHALL NOT decide where the restore reads from.
+A restore of a logical backup SHALL read it from the copy that the read rule of `backup-copies` selects: the first stored copy in the order of the current list, then the other stored copies. A restore of a physical backup SHALL read it from the storage recorded with that backup. In both cases the backup's storage SHALL NOT need to remain in the current configuration.
 
 #### Scenario: The configuration names another storage
 
-- **WHEN** a user restores a logical backup written to storage A, and the database's backup configuration now names storage B
-- **THEN** the restore reads the backup from storage A and completes
+- **WHEN** a user restores a logical backup stored in storages A and B, and the database's config list has been reordered to B, A
+- **THEN** the restore reads the backup from B and completes
 
 #### Scenario: The configuration names no storage
 
-- **WHEN** a user restores a logical backup, and the database's backup configuration names no storage
-- **THEN** the restore reads the backup from the storage recorded with it and completes
+- **WHEN** a user restores a logical backup, and the storage list of the database's config is empty
+- **THEN** the restore reads the backup from its stored copy and completes
 
 ### Requirement: Moving a physical backup configuration to another storage deletes its physical backups
 
@@ -103,15 +103,15 @@ A physical backup running on the old storage SHALL be stopped after commit and S
 
 ### Requirement: Saving a backup configuration never creates or changes a storage
 
-Saving a logical or physical backup configuration SHALL NOT create a storage or change any field of an existing storage. A configuration SHALL refer only to the identifier of an existing storage in the database's workspace, or name no storage. Storage fields beside that identifier SHALL be ignored. A storage SHALL change only through its own endpoints and access checks. This is a security rule: changing a backup configuration SHALL NOT bypass permission checks for editing storage settings or credentials.
+Saving a logical or physical backup configuration SHALL NOT create a storage or change any field of an existing storage. A configuration SHALL refer only to identifiers of existing storages in the database's workspace, given as a list that may be empty. A physical configuration SHALL accept at most one storage; a longer list SHALL get 400 with code invalid_request without a config change. Storage fields beside an identifier SHALL be ignored. A storage SHALL change only through its own endpoints and access checks. This is a security rule: changing a backup configuration SHALL NOT bypass permission checks for editing storage settings or credentials.
 
-A storage identifier that does not exist or belongs to another workspace SHALL get 400 with code invalid_request and SHALL leave the configuration unchanged. This check SHALL hold against a concurrent transfer: either saving succeeds and the storage transfer gets 409 with code in_use, or transfer succeeds and saving gets 400 with code invalid_request without a config change.
+If any identifier does not exist or belongs to another workspace, saving SHALL get 400 with code invalid_request and SHALL leave the configuration unchanged. This check SHALL hold against a concurrent transfer: either saving succeeds and the storage transfer gets 409 with code in_use, or transfer succeeds and saving gets 400 with code invalid_request without a config change.
 
-Every successful save, including a switch or reassignment with retained history, SHALL answer 200 with the saved config and its current cleanup counts. Clearing storage SHALL preserve the retained catalog and SHALL NOT itself enqueue that catalog for deletion. Initial assignment without retained history SHALL create no new cleanup work. These acknowledgements SHALL NOT change storage ownership, secret preservation or concurrent-transfer guarantees.
+Every successful save, including a switch or reassignment with retained history, SHALL answer 200 with the saved config and its current cleanup counts. Clearing the list SHALL preserve the retained catalog and SHALL NOT itself enqueue that catalog for deletion. Initial assignment without retained history SHALL create no new cleanup work. These acknowledgements SHALL NOT change storage ownership, secret preservation or concurrent-transfer guarantees.
 
 #### Scenario: The request names an existing storage
 
-- **WHEN** a user saves a config naming a storage of the database's workspace
+- **WHEN** a user saves a config whose list contains a storage of the database's workspace
 - **THEN** the config names that storage and its settings, name and credentials stay unchanged
 - **AND** the response is 200 with the acknowledged config, including for a switch or reassignment with retained history
 
@@ -123,14 +123,14 @@ Every successful save, including a switch or reassignment with retained history,
 
 #### Scenario: The request carries a storage without an identifier
 
-- **WHEN** a user saves a config with a storage object in place of an identifier
-- **THEN** the configuration names no storage and no storage is created
+- **WHEN** a user saves a config where an element of the storage list is a storage object without an identifier
+- **THEN** the response is 400 with code invalid_request, and no storage is created
 
 #### Scenario: Clearing storage preserves history until reassignment
 
-- **WHEN** a user clears the configured storage while the database has backups in A
-- **THEN** the response is 200 with a config naming no storage, the old backup history remains and no new cleanup work is created
-- **AND** a later assignment of storage, including A again, applies the reassignment cleanup rules
+- **WHEN** a user clears the storage list while the database has backups in A
+- **THEN** the response is 200 with a config with an empty list, the backup history remains and no new cleanup work is created
+- **AND** if A is later assigned again, the backups stored in A stay in the list; if another list is assigned, copies outside it are removed under the rules of `backup-copies`, and a physical config follows the physical storage reassignment rules
 
 #### Scenario: The request carries an unknown storage
 
@@ -139,83 +139,29 @@ Every successful save, including a switch or reassignment with retained history,
 
 #### Scenario: The request names a storage of another workspace
 
-- **WHEN** a user saves a config naming a storage of another workspace
-- **THEN** the response is 400 with code invalid_request and the config retains its storage
+- **WHEN** a user saves a config whose list contains a storage of another workspace
+- **THEN** the response is 400 with code invalid_request and the config retains its previous list
+
+#### Scenario: A physical configuration names two storages
+
+- **WHEN** a user saves a physical config with storages A and B
+- **THEN** the response is 400 with code invalid_request, and the config is unchanged
 
 #### Scenario: A save races a transfer of its storage
 
-- **WHEN** a user saves a config naming S while another request transfers S to another workspace
+- **WHEN** a user saves a config with storage S in its list while another request transfers S to another workspace
 - **THEN** exactly one succeeds: either the save answers 200, the transfer answers 409 with code in_use and S stays in the database's workspace; or transfer answers 204 and saving answers 400 with code invalid_request, leaving the previous config
 
 #### Scenario: A database transfer commits before a configuration save
 
 - **WHEN** a database transfer commits while a config save waits for its database and config locks
-- **THEN** the save checks access and storage ownership against the database's workspace read under those locks
+- **THEN** the save checks access and the ownership of its storages against the database's workspace read under those locks
 - **AND** a former-workspace storage or a caller without access to the current workspace is refused without changing deletion obligations
 - **AND** new cleanup is attributed to the database and the workspace authorized for that committed change
 
-### Requirement: Moving a logical backup configuration to another storage deletes its logical backups
-
-When a user switches a logical backup configuration from one configured storage to another, including during a workspace transfer, the new storage, removal of the database's old logical backups and durable file-deletion requests SHALL commit together. A configuration save SHALL answer 200 with the saved configuration and current cleanup counts; a workspace transfer SHALL answer 204 after commit. Remote deletion SHALL run in the background without delaying the switch.
-
-These rules SHALL also apply when the configuration currently names no storage but still has logical backups from an earlier assignment. Each deletion request SHALL address the backup's actual storage. An initial assignment with no retained logical backups SHALL remain an ordinary config save without new cleanup work.
-
-When a logical backup or a restore using those backups is running, the switch SHALL get 409 with code in_use and SHALL change nothing. When the catalog removal or recording deletion obligations fails, the request SHALL get 500 with code internal and SHALL leave the previous configuration, catalog and deletion obligations unchanged. Remote cleanup failure after commit SHALL NOT revert or fail the already accepted switch.
-
-#### Scenario: Backups on the old storage
-
-- **WHEN** a database has logical backups in A and a user switches its logical configuration to B
-- **THEN** the configuration save response is 200 with the saved configuration, the config names B and the old backups leave the list
-- **AND** deletion of their files from A is requested
-
-#### Scenario: Logical storage is reassigned after being cleared
-
-- **WHEN** a logical configuration used A, now names no storage, retains backups in A, and is assigned B
-- **THEN** B, removal of the old backups and durable deletion requests against A commit together, and the configuration save response is 200 with the saved configuration
-
-#### Scenario: Logical reassignment conflicts with active work
-
-- **WHEN** a logical configuration names no storage but retains backups in A, and a backup or restore is active when B is assigned
-- **THEN** the reassignment is refused with 409 and code in_use without changing the configuration or backups
-
-#### Scenario: Logical reassignment cannot persist cleanup
-
-- **WHEN** a logical configuration names no storage but retains backups in A, and assigning B fails to persist the required cleanup
-- **THEN** the configuration still names no storage and the old backups remain listed, without changing deletion obligations
-
-#### Scenario: Initial logical assignment has no history
-
-- **WHEN** a logical configuration names no storage, has no retained backups and is first assigned B through a config save
-- **THEN** the response is 200 with the config, B is assigned and no new cleanup work is created
-
-#### Scenario: A backup is running
-
-- **WHEN** a logical backup runs and a user switches its configuration to another storage
-- **THEN** the response is 409 with code in_use, the config still names the old storage and its backups stay listed
-
-#### Scenario: A restore is running
-
-- **WHEN** a restore reads one of the old logical backups and the user switches storage
-- **THEN** the response is 409 with code in_use and the config and backups are unchanged
-
-#### Scenario: The storage does not change
-
-- **WHEN** a user saves a logical configuration with its current storage
-- **THEN** no backup is removed and no new cleanup work is created
-
-#### Scenario: The removal fails
-
-- **WHEN** the old catalog removal or any required deletion request cannot be persisted
-- **THEN** the response is 500 with code internal and the previous configuration and backup list remain
-
-#### Scenario: Old storage is unreachable
-
-- **WHEN** a user switches a logical configuration from unreachable A to B
-- **THEN** B becomes active without contacting A and the queued files remain retryable independently of the committed change
-
 ### Requirement: A storage switch warns about deletion and exposes its cleanup outcome
 
-Before confirming a storage change in backup settings or a workspace transfer, the interface SHALL explain that existing backups become unavailable, old files are queued for deletion, the new storage becomes active immediately and cleanup runs in the background. It SHALL NOT describe this as copying or migrating the old backups. It SHALL warn that unreachable storage delays cleanup and explicitly deleting that storage abandons remaining cleanup.
+Before confirming a storage change in physical backup settings or a workspace transfer that switches storage, the interface SHALL explain that existing backups become unavailable, old files are queued for deletion, the new storage becomes active immediately and cleanup runs in the background. It SHALL NOT describe this as copying or migrating the old backups. It SHALL warn that unreachable storage delays cleanup and explicitly deleting that storage abandons remaining cleanup. The interface SHALL confirm removing a storage from a logical config's list under the rules of `backup-copies`.
 
 After the change, the selected database's Storage section SHALL show only its currently visible outstanding cleanup, with remaining-file counts and a retry warning while files cannot yet be removed. The notice SHALL disappear when there are no outstanding files in that authorized scope. There SHALL be no empty history, completed-switch history or workspace-level cleanup banner. Missing files SHALL count as removed only after confirmed absence; explicit abandonment SHALL NOT be presented as a saved successful cleanup result.
 
@@ -223,9 +169,14 @@ A reload SHALL recover current cleanup. A failed status read SHALL preserve the 
 
 #### Scenario: User confirms a switch
 
-- **WHEN** a user chooses another storage in backup settings or a transfer
+- **WHEN** a user chooses another storage in physical backup settings or a transfer
 - **THEN** the deletion warning appears before submission, and the new storage becomes active after commit
 - **AND** any visible outstanding cleanup appears beside Storage when that database's settings are shown
+
+#### Scenario: A logical storage is removed from the list
+
+- **WHEN** a user removes a storage from a logical config's list
+- **THEN** the interface shows the removal confirmation from `backup-copies`, and after commit the cleanup of that storage's files is visible beside Storage
 
 #### Scenario: Cleanup completes
 
@@ -287,6 +238,7 @@ A physical backup whose execution succeeds after its storage assignment changed 
 
 - **WHEN** a physical backup finishes its execution after the storage change recorded it as cancelled
 - **THEN** it stays cancelled with its fail message unchanged, its files are requested for deletion and no notification is sent
+
 ### Requirement: Current cleanup counts obey database and workspace access
 
 Reading current cleanup SHALL require a session and permission to view the database's current workspace. An instance administrator SHALL retain existing workspace-access privileges. A non-admin outside the workspace SHALL receive 404 with code `not_found`; no session SHALL receive 401 with code `unauthenticated`.

@@ -40,7 +40,7 @@ func TestClaimPhysicalWalStreamer(t *testing.T) {
 				team.Database.Id,
 				apiclient.BackupConfigInput{
 					IsBackupsEnabled: false,
-					StorageId:        &team.StorageID,
+					Storages:         apptest.ToStorageInputs(team.StorageID),
 					Encryption:       readConfig.Encryption,
 					Settings:         readConfig.Settings,
 				},

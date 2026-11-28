@@ -43,7 +43,7 @@ func TestCancelPhysicalWorkAfterConfigSave(t *testing.T) {
 		go func() {
 			response, err := catalog.Owner.Client.UpdateBackupConfigWithResponse(t.Context(), catalog.DatabaseID,
 				apiclient.BackupConfigInput{
-					IsBackupsEnabled: false, StorageId: &catalog.StorageID,
+					IsBackupsEnabled: false, Storages: apptest.ToStorageInputs(catalog.StorageID),
 					Encryption: config.Encryption, Settings: config.Settings,
 				})
 			outcomes <- saveOutcome{response: response, err: err}
@@ -100,7 +100,7 @@ func TestCancelPhysicalWorkAfterConfigSave(t *testing.T) {
 			catalog.DatabaseID,
 			apiclient.BackupConfigInput{
 				IsBackupsEnabled: false,
-				StorageId:        &catalog.StorageID,
+				Storages:         apptest.ToStorageInputs(catalog.StorageID),
 				Encryption:       config.Encryption,
 				Settings:         config.Settings,
 			},

@@ -63,6 +63,13 @@ func applyAllMigrations(t *testing.T, db *gorm.DB, migrationName string) {
 	require.Contains(t, appliedNames, migrationName)
 }
 
+func applyMigrationsUpToSingleBackupStorage(t *testing.T, db *gorm.DB, migrationName string) {
+	t.Helper()
+
+	require.Less(t, migrationName, logicalBackupCopiesMigrationName)
+	applyMigrationsBefore(t, db, logicalBackupCopiesMigrationName)
+}
+
 func insertWorkspace(t *testing.T, db *gorm.DB) uuid.UUID {
 	t.Helper()
 

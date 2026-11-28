@@ -242,7 +242,7 @@ func (catalog *catalogFixture) turnOffBackups(t *testing.T) {
 		catalog.DatabaseID,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: false,
-			StorageId:        &catalog.StorageID,
+			Storages:         apptest.ToStorageInputs(catalog.StorageID),
 			Encryption:       config.Encryption,
 			Settings:         config.Settings,
 		},

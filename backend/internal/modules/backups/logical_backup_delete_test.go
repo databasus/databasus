@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 )
 
@@ -39,6 +40,34 @@ func TestDeleteLogicalBackup(t *testing.T) {
 		tm.app.RunJobPass(t, storageFileDeletionJobName)
 		assert.Empty(t, tm.app.ListLocalStorageFiles(t, deletedFileName))
 		assert.Equal(t, []string{keptFileName}, tm.app.ListLocalStorageFiles(t, keptFileName))
+	})
+
+	t.Run("removes a backup stored in three storages and deletes the file of each copy", func(t *testing.T) {
+		tm := newTeam(t)
+		database := newCopiedDatabase(t, tm, server, apiclient.BackupEncryptionNONE)
+		thirdBucket := apptest.CreateStorageNamespace(t, tm.owner, tm.workspace.Id)
+		saveStorageList(t, tm, database.databaseID, apiclient.BackupEncryptionNONE,
+			append(database.listInputs(), apptest.ToStorageInputs(thirdBucket.StorageID)...))
+		deletedBackup := completeRestorableBackup(t, tm.owner, database.databaseID)
+		deliverCopyUntil(t, tm, deletedBackup.Id, database.bucket.StorageID, apiclient.LogicalBackupCopyStatusSTORED)
+		deliverCopyUntil(t, tm, deletedBackup.Id, thirdBucket.StorageID, apiclient.LogicalBackupCopyStatusSTORED)
+		copyFiles := listCopyFiles(t, tm, deletedBackup.Id)
+		require.Len(t, copyFiles, 3)
+
+		response := requestLogicalBackupDeletion(t, tm.owner, deletedBackup.Id)
+
+		require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+		assert.Empty(t, listLogicalBackupIDs(t, tm.owner, database.databaseID))
+		assert.ElementsMatch(t, copyFiles, listPendingDeletionsOfCopyFiles(t, tm, copyFiles))
+
+		tm.app.RunJobPass(t, storageFileDeletionJobName)
+
+		assert.Empty(
+			t,
+			tm.app.ListLocalStorageFiles(t, getCopyFileIn(t, copyFiles, database.primaryStorageID).FileName),
+		)
+		assert.Empty(t, listBucketObjects(t, database.bucket))
+		assert.Empty(t, listBucketObjects(t, thirdBucket))
 	})
 
 	t.Run("keeps the metadata file of the previous release when its backup is deleted", func(t *testing.T) {
@@ -74,17 +103,14 @@ func TestDeleteLogicalBackup(t *testing.T) {
 				database.backup.CreatedAt.Add(time.Minute),
 			)
 
-			finishedFileName := getBackupFileName(t, tm, finishedBackupID)
+			pendingDeletionsQuery := "SELECT count(*) FROM storages_pending_file_deletions WHERE storage_id = ?"
+			pendingDeletionsBefore := countRows(t, tm, pendingDeletionsQuery, database.storageID)
 
 			response := requestLogicalBackupDeletion(t, tm.owner, finishedBackupID)
 
 			require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
 			assert.Equal(t, []uuid.UUID{database.backup.Id}, listLogicalBackupIDs(t, tm.owner, database.databaseID))
-
-			require.Equal(t, []string{finishedFileName}, listPendingFileDeletions(t, tm, finishedFileName))
-
-			tm.app.RunJobPass(t, storageFileDeletionJobName)
-			assert.Empty(t, listPendingFileDeletions(t, tm, finishedFileName))
+			assert.Equal(t, pendingDeletionsBefore, countRows(t, tm, pendingDeletionsQuery, database.storageID))
 		})
 	}
 

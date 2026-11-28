@@ -21,7 +21,13 @@ describe('Composed backup storage creation', () => {
   it('offers every supported provider when creating storage from backup settings', async () => {
     server.use(mockApi.get('/storages', 200, { items: [] }));
     const { user } = renderScreen(
-      <BackupStorageSelection workspaceId={storage.workspaceId} canClear onSelect={() => {}} />,
+      <BackupStorageSelection
+        workspaceId={storage.workspaceId}
+        storageIds={[]}
+        canListSeveral={false}
+        canClear
+        onChange={() => {}}
+      />,
     );
 
     await user.click(await screen.findByRole('combobox', { name: 'Storage' }));
@@ -53,13 +59,14 @@ describe('Composed backup storage creation', () => {
       pending.handler,
       mockApi.put('/storages/{storageId}', 200, { ...storage, name: 'Newer' }),
     );
-    const onSelect = vi.fn();
+    const onChange = vi.fn();
     const view = renderScreen(
       <BackupStorageSelection
         workspaceId={storage.workspaceId}
-        selectedStorageId="previous-id"
+        storageIds={['previous-id']}
+        canListSeveral={false}
         canClear
-        onSelect={onSelect}
+        onChange={onChange}
       />,
     );
 
@@ -87,7 +94,7 @@ describe('Composed backup storage creation', () => {
     pending.release();
 
     await waitFor(() => expect(dialog.queryByRole('combobox', { name: 'Type' })).toBeNull());
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
     expect(dialog.getByDisplayValue('Newer')).toBeTruthy();
 
     const saveButton = await dialog.findByRole('button', { name: /Save/ });
@@ -97,7 +104,7 @@ describe('Composed backup storage creation', () => {
     });
     await view.user.click(saveButton);
 
-    await waitFor(() => expect(onSelect).toHaveBeenCalledWith(storage.id));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([storage.id]));
     expect(
       server
         .getRequests()
@@ -122,13 +129,14 @@ describe('Composed backup storage creation', () => {
         mockApi.post('/storage-tests', 200, { isConnected: true }),
         pending.handler,
       );
-      const onSelect = vi.fn();
+      const onChange = vi.fn();
       const view = renderScreen(
         <BackupStorageSelection
           workspaceId={storage.workspaceId}
-          selectedStorageId="previous-id"
+          storageIds={['previous-id']}
+          canListSeveral={false}
           canClear
-          onSelect={onSelect}
+          onChange={onChange}
         />,
         { isStrictMode: true },
       );
@@ -152,9 +160,10 @@ describe('Composed backup storage creation', () => {
         view.rerender(
           <BackupStorageSelection
             workspaceId="second-workspace"
-            selectedStorageId="second-storage"
+            storageIds={['second-storage']}
+            canListSeveral={false}
             canClear
-            onSelect={onSelect}
+            onChange={onChange}
           />,
         );
       else view.unmount();
@@ -170,7 +179,7 @@ describe('Composed backup storage creation', () => {
         await response;
       });
 
-      expect(onSelect).not.toHaveBeenCalled();
+      expect(onChange).not.toHaveBeenCalled();
       expect(screen.queryByDisplayValue(storage.name)).toBeNull();
     },
   );
@@ -186,8 +195,14 @@ describe('Composed backup storage creation', () => {
       );
 
       const existingStorage = { ...storage, id: 'existing-storage', name: 'Existing archive' };
-      const onSelect = vi.fn();
-      const props = { workspaceId: storage.workspaceId, canClear: true, onSelect };
+      const onChange = vi.fn();
+      const props = {
+        workspaceId: storage.workspaceId,
+        storageIds: [],
+        canListSeveral: false,
+        canClear: true,
+        onChange,
+      };
       const view = renderScreen(<BackupStorageSelection {...props} />, { isStrictMode: true });
 
       await waitFor(() =>
@@ -206,9 +221,9 @@ describe('Composed backup storage creation', () => {
       fireEvent.click(dialog.getByRole('button', { name: 'Test connection' }));
       fireEvent.click(await dialog.findByRole('button', { name: 'Save' }));
 
-      await waitFor(() => expect(onSelect).toHaveBeenCalledWith(storage.id));
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith([storage.id]));
 
-      view.rerender(<BackupStorageSelection {...props} selectedStorageId={storage.id} />);
+      view.rerender(<BackupStorageSelection {...props} storageIds={[storage.id]} />);
       await within(screen.getByRole('combobox', { name: 'Storage' })).findByText(storage.name);
       await finishCancelledApiResponse(server, '/api/v1/storages', () => {
         initialList.respond(
@@ -223,18 +238,18 @@ describe('Composed backup storage creation', () => {
       ).toBeTruthy();
       expect(screen.getByRole('combobox', { name: 'Storage' })).toBeTruthy();
       expect(view.container.querySelector('[role="alert"]')).toBeNull();
-      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledTimes(1);
 
       await view.user.click(screen.getByRole('combobox', { name: 'Storage' }));
       await view.user.click(await screen.findByRole('option', { name: existingStorage.name }));
 
-      expect(onSelect).toHaveBeenLastCalledWith(existingStorage.id);
+      expect(onChange).toHaveBeenLastCalledWith([existingStorage.id]);
 
-      view.rerender(<BackupStorageSelection {...props} selectedStorageId={existingStorage.id} />);
+      view.rerender(<BackupStorageSelection {...props} storageIds={[existingStorage.id]} />);
       await view.user.click(screen.getByRole('combobox', { name: 'Storage' }));
       await view.user.click(await screen.findByRole('option', { name: storage.name }));
 
-      expect(onSelect).toHaveBeenLastCalledWith(storage.id);
+      expect(onChange).toHaveBeenLastCalledWith([storage.id]);
     },
   );
 
@@ -244,8 +259,14 @@ describe('Composed backup storage creation', () => {
       mockApi.post('/storage-tests', 200, { isConnected: true }),
       mockApi.post('/storages', 201, storage),
     );
-    const onSelect = vi.fn();
-    const props = { workspaceId: storage.workspaceId, canClear: true, onSelect };
+    const onChange = vi.fn();
+    const props = {
+      workspaceId: storage.workspaceId,
+      storageIds: [],
+      canListSeveral: false,
+      canClear: true,
+      onChange,
+    };
     const view = renderScreen(<BackupStorageSelection {...props} />);
 
     fireEvent.click(await screen.findByRole('combobox', { name: 'Storage' }));
@@ -260,9 +281,9 @@ describe('Composed backup storage creation', () => {
 
     fireEvent.click(await editor.findByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(onSelect).toHaveBeenCalledWith(storage.id));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([storage.id]));
 
-    view.rerender(<BackupStorageSelection {...props} selectedStorageId={storage.id} />);
+    view.rerender(<BackupStorageSelection {...props} storageIds={[storage.id]} />);
     await screen.findByText('An internal server error occurred. Please try again later.');
 
     expect(
@@ -284,6 +305,83 @@ describe('Composed backup storage creation', () => {
     await screen.findByRole('option', { name: existingStorage.name });
 
     expect(screen.getByRole('option', { name: storage.name })).toBeTruthy();
-    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('BackupStorageSelection with a list', () => {
+  const listedStorages: Storage[] = ['Nightly', 'Offsite', 'Cold'].map((name) => ({
+    id: `${name.toLowerCase()}-id`,
+    workspaceId: storage.workspaceId,
+    name,
+    settings: { type: 'LOCAL' },
+  }));
+
+  const renderList = (storageIds: string[], canClear: boolean) => {
+    server.use(mockApi.get('/storages', 200, { items: listedStorages }));
+    const onChange = vi.fn();
+    const view = renderScreen(
+      <BackupStorageSelection
+        workspaceId={storage.workspaceId}
+        storageIds={storageIds}
+        canListSeveral
+        canClear={canClear}
+        onChange={onChange}
+      />,
+    );
+
+    return { ...view, onChange };
+  };
+
+  it('shows the storages in list order and marks the first as primary', async () => {
+    renderList(['offsite-id', 'nightly-id'], true);
+
+    const list = screen.getByRole('list', { name: 'Storages' });
+    await within(list).findByText('Offsite');
+    const items = within(list).getAllByRole('listitem');
+
+    expect(items.map((item) => item.textContent)).toEqual(['OffsitePrimary', 'Nightly']);
+  });
+
+  it('appends an added storage and offers only the storages not in the list', async () => {
+    const { user, onChange } = renderList(['nightly-id'], true);
+
+    await user.click(await screen.findByRole('combobox', { name: 'Add storage' }));
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Offsite',
+      'Cold',
+    ]);
+
+    await user.click(screen.getByRole('option', { name: 'Cold' }));
+
+    expect(onChange).toHaveBeenCalledWith(['nightly-id', 'cold-id']);
+  });
+
+  it('moves a storage up and down and removes it', async () => {
+    const { user, onChange } = renderList(['nightly-id', 'offsite-id', 'cold-id'], true);
+    await screen.findByText('Offsite');
+
+    await user.click(screen.getByRole('button', { name: 'Move Offsite up' }));
+    await user.click(screen.getByRole('button', { name: 'Move Offsite down' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Nightly' }));
+
+    expect(onChange.mock.calls).toEqual([
+      [['offsite-id', 'nightly-id', 'cold-id']],
+      [['nightly-id', 'cold-id', 'offsite-id']],
+      [['offsite-id', 'cold-id']],
+    ]);
+    expect(screen.getByRole('button', { name: 'Move Nightly up' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(screen.getByRole('button', { name: 'Move Cold down' })).toHaveProperty('disabled', true);
+  });
+
+  it('keeps the last storage without a remove button when the list cannot be cleared', async () => {
+    renderList(['nightly-id'], false);
+    await screen.findByText('Nightly');
+
+    expect(screen.queryByRole('button', { name: 'Remove Nightly' })).toBeNull();
   });
 });

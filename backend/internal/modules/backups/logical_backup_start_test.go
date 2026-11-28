@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
 )
@@ -30,7 +31,7 @@ func TestStartLogicalBackup(t *testing.T) {
 		startedBackup := *response.JSON202
 		assert.Equal(t, apiclient.LogicalBackupStatusINPROGRESS, startedBackup.Status)
 		assert.Equal(t, source.databaseID, startedBackup.DatabaseId)
-		assert.Equal(t, source.storageID, startedBackup.StorageId)
+		assert.Equal(t, []uuid.UUID{source.storageID}, apptest.GetCopyStorageIDs(startedBackup))
 		assert.Contains(t, listLogicalBackupIDs(t, member, source.databaseID), startedBackup.Id)
 
 		completedBackup := waitForRestorableBackupStatus(t, member, startedBackup.Id,

@@ -167,14 +167,19 @@ After the ordinary permission check, deletion SHALL first check whether it remov
 
 After a refusal, the interface SHALL explain the reason. For a storage this means: a Databasus backup goes to it, there are no other destinations, and first another destination is needed or root admin must turn off Databasus backups to this storage. In every-storage mode, any new storage becomes another destination. For a workspace this means: its storages hold all Databasus backup destinations, and first root admin must turn off backups to them or add a destination outside this workspace. In both cases root admin gets a direct route to the Databasus backups section.
 
-If the storage being deleted is one of several destinations, the deletion SHALL succeed under the ordinary permissions and with the ordinary deletion confirmation, without a separate confirmation about the Databasus backup and without root admin. The storage leaves the manual selection and the exclusions in the same transaction as the deletion. If the deletion is refused for another reason, the destinations and settings SHALL remain unchanged. When the deletion does not remove the last destination, references from a database backup config or a retained database backup SHALL give 409 with code `in_use`.
+If the storage being deleted is one of several destinations, the deletion SHALL succeed under the ordinary permissions and with the ordinary deletion confirmation, without a separate confirmation about the Databasus backup and without root admin. The storage leaves the manual selection and the exclusions in the same transaction as the deletion. If the deletion is refused for another reason, the destinations and settings SHALL remain unchanged. When the deletion does not remove the last destination, any of three SHALL give 409 with code `in_use`: the storage is in the storage list of a database's backup config, it holds a logical backup copy in any status (`PENDING`, `STORED` or `FAILING`), or a retained physical backup references it.
 
 A deletion SHALL NOT remove the last destination that an already committed settings change or another deletion left. Root admin can still save settings that leave zero destinations: that stops protection under the rules of `databasus-backup-alerts`. Databasus archives in the deleted storage are not erased, and its entries in the Databasus backup history become unavailable. Deleting a storage without other references SHALL follow the cleanup confirmation rules of `storage-file-cleanup`: queued files require explicit abandonment of cleanup, and a successful deletion answers 204. Abandoning cleanup SHALL NOT override either the remaining references or the protection of the last destination.
 
 #### Scenario: Storage used by a backup config
 
-- **WHEN** a member deletes a storage that the backup config of a database of this workspace uses, and this deletion does not remove the last Databasus backup destination
+- **WHEN** a member deletes a storage that is in the storage list of the backup config of a database of this workspace, and this deletion does not remove the last Databasus backup destination
 - **THEN** the response is 409 with code `in_use`, the storage stays in the list and remains a destination if it was one
+
+#### Scenario: Storage holds only copies
+
+- **WHEN** a member deletes a storage that is in no storage list but still holds a stored copy of a logical backup, and this deletion does not remove the last Databasus backup destination
+- **THEN** the response is 409 with code `in_use`, and the storage and the copy remain
 
 #### Scenario: Unused storage
 
@@ -232,7 +237,7 @@ A deletion SHALL NOT remove the last destination that an already committed setti
 
 ### Requirement: A storage moves to another workspace only with its databases
 
-Transferring a storage SHALL require the right to change content in both the storage's workspace and the target workspace. A transfer SHALL get `409` with `code` `in_use` and SHALL change nothing while the backup config of a database outside the target workspace uses the storage. Transferring a database together with its storage SHALL move the database and the storage, and SHALL leave the database's backup config on that storage.
+Transferring a storage SHALL require the right to change content in both the storage's workspace and the target workspace. A transfer SHALL get `409` with `code` `in_use` and SHALL change nothing while the storage is in the storage list of the backup config of a database outside the target workspace, or holds a logical backup copy of such a database in any status. Transferring a database together with its storages SHALL move the database and every storage of its list, and SHALL leave the database's storage list unchanged.
 
 #### Scenario: Unused storage to another workspace
 
@@ -241,8 +246,13 @@ Transferring a storage SHALL require the right to change content in both the sto
 
 #### Scenario: Storage still used in its workspace
 
-- **WHEN** a member transfers a storage that the backup config of a database of its current workspace uses
+- **WHEN** a member transfers a storage that is in the storage list of the backup config of a database of its current workspace, in any position of the list
 - **THEN** the response is `409` with `code` `in_use`, and the storage stays in its workspace
+
+#### Scenario: Storage holds only copies of a database
+
+- **WHEN** a member transfers to another workspace a storage that is in no storage list but holds a logical backup copy of a database of its current workspace
+- **THEN** the response is `409` with `code` `in_use`, and the storage and the copy stay in their workspace
 
 #### Scenario: Target workspace where the user is a viewer
 
@@ -251,8 +261,8 @@ Transferring a storage SHALL require the right to change content in both the sto
 
 #### Scenario: Database transferred with its storage
 
-- **WHEN** a member transfers a database to another workspace and asks to take its storage along
-- **THEN** the database and its storage are both in the target workspace, and the database's backup config still uses the storage
+- **WHEN** a member transfers a database to another workspace and asks to take its storages along
+- **THEN** the database and every storage of its list are in the target workspace, and the database's backup config still lists them
 
 ### Requirement: An upgrade keeps every storage's secrets
 

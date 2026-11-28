@@ -11,7 +11,7 @@ const mockServer = setUpMockApi();
 
 const enteredConfig: LogicalBackupConfigInput = {
   isBackupsEnabled: true,
-  storageId: 'archive-storage-id',
+  storages: [{ storageId: 'archive-storage-id' }],
   encryption: 'NONE',
   settings: {
     type: 'LOGICAL',
@@ -60,7 +60,7 @@ describe('CreateLogicalBackupConfigStep', () => {
 
     expect(await screen.findByDisplayValue('42')).toBeTruthy();
     expect(
-      await within(screen.getByRole('combobox', { name: 'Storage' })).findByText('Entered archive'),
+      await within(screen.getByRole('list', { name: 'Storages' })).findByText('Entered archive'),
     ).toBeTruthy();
   });
 
@@ -76,6 +76,37 @@ describe('CreateLogicalBackupConfigStep', () => {
     await screen.findByText('Storage');
 
     expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true);
+  });
+
+  it('hands over the storages in list order without asking about copies', async () => {
+    mockServer.use(
+      mockApi.get('/storages', 200, {
+        items: ['Nightly', 'Offsite'].map((name) => ({
+          id: `${name.toLowerCase()}-id`,
+          workspaceId: 'workspace-id',
+          name,
+          settings: { type: 'LOCAL' as const },
+        })),
+      }),
+    );
+    const onContinue = vi.fn();
+    const { user } = renderScreen(
+      <CreateLogicalBackupConfigStep workspaceId="workspace-id" onContinue={onContinue} />,
+    );
+
+    for (const name of ['Nightly', 'Offsite']) {
+      await user.click(await screen.findByRole('combobox', { name: 'Add storage' }));
+      await user.click(await screen.findByRole('option', { name }));
+    }
+    await user.click(screen.getByRole('button', { name: 'Move Offsite up' }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onContinue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        storages: [{ storageId: 'offsite-id' }, { storageId: 'nightly-id' }],
+      }),
+    );
   });
 
   it('opens the advanced settings for a draft with values other than the defaults', async () => {
@@ -115,7 +146,7 @@ describe('CreateLogicalBackupConfigStep', () => {
         onContinue={() => {}}
       />,
     );
-    await within(screen.getByRole('combobox', { name: 'Storage' })).findByText('Entered archive');
+    await within(screen.getByRole('list', { name: 'Storages' })).findByText('Entered archive');
 
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
   });
@@ -132,7 +163,7 @@ describe('CreateLogicalBackupConfigStep', () => {
         onContinue={onContinue}
       />,
     );
-    await within(screen.getByRole('combobox', { name: 'Storage' })).findByText('Entered archive');
+    await within(screen.getByRole('list', { name: 'Storages' })).findByText('Entered archive');
     fireEvent.click(screen.getAllByRole('checkbox')[0]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));

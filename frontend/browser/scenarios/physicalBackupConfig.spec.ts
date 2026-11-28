@@ -38,7 +38,8 @@ const database: components['schemas']['Database'] = {
 const storedConfig: BackupConfig = {
   cleanup: { pendingFileCount: 0, failedFileCount: 0 },
   databaseId: database.id,
-  storageId: null,
+  storages: [],
+  completedBackupCount: 0,
   isBackupsEnabled: true,
   encryption: 'NONE',
   settings: {

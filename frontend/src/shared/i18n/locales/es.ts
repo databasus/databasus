@@ -377,6 +377,7 @@ export const es: typeof en = {
     },
     card: {
       storage: 'Almacenamiento: <storageName/>',
+      storageWithOthers: 'Almacenamiento: <storageName/> y {{count}} más',
       lastBackup: 'Última copia de seguridad {{relativeTime}}',
       hasBackupError: 'Error en la copia de seguridad',
     },
@@ -642,10 +643,10 @@ export const es: typeof en = {
       selectWorkspace: 'Seleccione un espacio de trabajo',
       storage: {
         title: 'Almacenamiento',
-        transferExisting: 'Transferir con el almacenamiento actual',
+        transferExisting: 'Transferir con los almacenamientos actuales',
         selectFromTarget: 'Elegir un almacenamiento del espacio de trabajo de destino',
         blocked:
-          'Otras bases de datos guardan sus copias de seguridad en este almacenamiento, así que no puede transferirse junto con esta base de datos.',
+          'Otras bases de datos guardan copias de seguridad en uno de estos almacenamientos, por lo que no pueden transferirse con esta base de datos.',
         canTransfer: 'El almacenamiento se puede transferir',
         selectPlaceholder: 'Seleccione un almacenamiento',
         createNew: 'Crear almacenamiento',
@@ -1532,6 +1533,13 @@ export const es: typeof en = {
         'Cambiar de almacenamiento elimina inmediatamente el historial de copias anterior y activa el nuevo almacenamiento. Los archivos antiguos se eliminan en segundo plano. Un almacenamiento inaccesible retrasa la limpieza. Eliminar explícitamente el almacenamiento anterior detiene la limpieza automática; los archivos restantes deben eliminarse manualmente. Las nuevas copias físicas comienzan con una FULL.',
       confirm: 'Cambiar almacenamiento y eliminar historial',
     },
+    storageRemoval: {
+      backupsDeleted:
+        'Se eliminarán los respaldos guardados en los almacenamientos quitados. La sincronización no ha terminado, así que las copias de seguridad que solo están en esos almacenamientos se eliminarán por completo. Copias de seguridad que se eliminarán: {{count}}.',
+      copiesDeleted:
+        'Se eliminarán los respaldos guardados en los almacenamientos quitados. Todas las copias de seguridad siguen en los demás almacenamientos.',
+      confirm: 'Quitar almacenamientos y guardar',
+    },
     encryption: {
       none: 'Ninguno',
       encrypted: 'Activado',
@@ -1574,6 +1582,17 @@ export const es: typeof en = {
       selectStorage: 'Seleccione un almacenamiento',
       createNewStorage: 'Crear almacenamiento',
       addStorageTitle: 'Añadir almacenamiento',
+      storageList: 'Almacenamientos',
+      addStorage: 'Añadir almacenamiento',
+      primaryStorage: 'Principal',
+      moveStorageUp: 'Subir {{storage}}',
+      moveStorageDown: 'Bajar {{storage}}',
+      removeStorage: 'Quitar {{storage}}',
+      unknownStorage: 'Almacenamiento desconocido',
+      noStorages: 'Sin almacenamiento',
+      syncSummary: 'Copiadas {{stored}} de {{total}}',
+      syncFailing: 'Copias con error: {{count}}',
+      retrySyncStatus: 'Actualizar estado',
       storageDescription:
         'Un almacenamiento es el lugar donde se guardan las copias de seguridad (disco local, S3, etc.)',
       encryption: 'Cifrado',
@@ -1619,6 +1638,11 @@ export const es: typeof en = {
           'Arriba: el tamaño del archivo comprimido de la copia de seguridad que realmente se guarda en el almacenamiento (local, S3, etc.). Abajo (en gris): el tamaño original sin comprimir de la base de datos en el momento de la copia. Las copias suelen comprimirse unas 5 veces.',
         databaseSize: '{{size}} (tamaño de la BD)',
         deleteConfirmation: '¿Seguro que desea eliminar esta copia de seguridad?',
+        copies: {
+          stored: 'Guardada en {{storage}}',
+          pending: 'En espera de copiarse a {{storage}}',
+          failing: 'La copia a {{storage}} falla y se reintenta',
+        },
         actions: {
           restore: 'Restaurar desde la copia de seguridad',
           verifyRestore:
@@ -2475,7 +2499,7 @@ export const es: typeof en = {
       removeConfirmation:
         '¿Seguro que desea eliminar este almacenamiento? Esta acción no se puede deshacer.',
       removeBlockedByBackups:
-        'Una configuración de copias de seguridad usa este almacenamiento o aún contiene copias de seguridad. Primero asigne otro almacenamiento a esas configuraciones y elimine sus copias de seguridad.',
+        'Una base de datos hace copias de seguridad en este almacenamiento o guarda copias en él. Primero quite el almacenamiento de la configuración de copias de seguridad de esa base de datos.',
       openDatabasusBackups: 'Abrir las copias de seguridad de Databasus',
     },
     actions: {

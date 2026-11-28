@@ -19,7 +19,7 @@ func TestBackupsLogicalLargestIndexSizesMigration(t *testing.T) {
 		db := openDatabaseMigratedBefore(t, backupsLogicalLargestIndexSizesMigrationName)
 		backupID := insertVerificationFixture(t, db).backupID
 
-		applyAllMigrations(t, db, backupsLogicalLargestIndexSizesMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, backupsLogicalLargestIndexSizesMigrationName)
 
 		var unrecordedBackupIDs []uuid.UUID
 		require.NoError(t, db.WithContext(t.Context()).Raw(
@@ -31,7 +31,7 @@ func TestBackupsLogicalLargestIndexSizesMigration(t *testing.T) {
 	t.Run("accepts up to eight nonnegative sizes and an empty list", func(t *testing.T) {
 		t.Parallel()
 		db := openDatabaseMigratedBefore(t, backupsLogicalLargestIndexSizesMigrationName)
-		applyAllMigrations(t, db, backupsLogicalLargestIndexSizesMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, backupsLogicalLargestIndexSizesMigrationName)
 		backupID := insertVerificationFixture(t, db).backupID
 
 		for _, indexSizes := range []string{"{}", "{8,7,6,5,4,3,2,0}"} {
@@ -42,7 +42,7 @@ func TestBackupsLogicalLargestIndexSizesMigration(t *testing.T) {
 	t.Run("refuses a ninth size, a negative size and a missing size", func(t *testing.T) {
 		t.Parallel()
 		db := openDatabaseMigratedBefore(t, backupsLogicalLargestIndexSizesMigrationName)
-		applyAllMigrations(t, db, backupsLogicalLargestIndexSizesMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, backupsLogicalLargestIndexSizesMigrationName)
 		backupID := insertVerificationFixture(t, db).backupID
 
 		for _, indexSizes := range []string{"{9,8,7,6,5,4,3,2,1}", "{3,-1}", "{3,NULL}"} {

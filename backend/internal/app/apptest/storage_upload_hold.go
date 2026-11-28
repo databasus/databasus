@@ -17,7 +17,9 @@ import (
 )
 
 type HeldStorageUpload struct {
-	Started  <-chan string
+	Started <-chan string
+	// Canceled closes when the uploading side gives up the held request before it is released.
+	Canceled <-chan struct{}
 	Finished <-chan struct{}
 	Release  func()
 }
@@ -34,6 +36,7 @@ func (namespace StorageNamespace) HoldNextUpload(t *testing.T, owner Session, pr
 
 	proxy := httputil.NewSingleHostReverseProxy(upstream)
 	started := make(chan string, 1)
+	canceled := make(chan struct{})
 	finished := make(chan struct{})
 	released := make(chan struct{})
 	var releaseOnce sync.Once
@@ -54,6 +57,9 @@ func (namespace StorageNamespace) HoldNextUpload(t *testing.T, owner Session, pr
 			started <- fileName
 			select {
 			case <-released:
+			case <-request.Context().Done():
+				close(canceled)
+				return
 			case <-t.Context().Done():
 				return
 			}
@@ -64,6 +70,6 @@ func (namespace StorageNamespace) HoldNextUpload(t *testing.T, owner Session, pr
 	t.Cleanup(server.Close)
 	t.Cleanup(release)
 
-	namespace.setEndpoint(t, owner, server.URL)
-	return HeldStorageUpload{Started: started, Finished: finished, Release: release}
+	namespace.SetEndpoint(t, owner, server.URL)
+	return HeldStorageUpload{Started: started, Canceled: canceled, Finished: finished, Release: release}
 }

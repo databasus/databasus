@@ -1,5 +1,5 @@
 import { ActionIcon } from '@mantine/core';
-import { X } from 'lucide-react';
+import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,16 +11,26 @@ import { ResourcePicker, Dialog, LoadFailure } from '@/shared/ui';
 
 interface Props {
   workspaceId: string;
-  selectedStorageId?: string;
+  storageIds: string[];
+  canListSeveral: boolean;
   canClear: boolean;
-  onSelect: (storageId?: string) => void;
+  onChange: (storageIds: string[]) => void;
 }
+
+const moveStorage = (storageIds: string[], from: number, to: number): string[] => {
+  const reordered = [...storageIds];
+  const [moved] = reordered.splice(from, 1);
+  reordered.splice(to, 0, moved);
+
+  return reordered;
+};
 
 export function BackupStorageSelection({
   workspaceId,
-  selectedStorageId,
+  storageIds,
+  canListSeveral,
   canClear,
-  onSelect,
+  onChange,
 }: Props) {
   const collection = useResourceCollection<Storage>({
     queryKey: ['storages', workspaceId],
@@ -84,34 +94,107 @@ export function BackupStorageSelection({
     };
   }, [isCreating]);
 
-  const selectedStorage = storages.find((storage) => storage.id === selectedStorageId);
+  const chooseStorage = (storageId: string) => {
+    if (!canListSeveral) {
+      onChange([storageId]);
+      return;
+    }
+
+    if (!storageIds.includes(storageId)) onChange([...storageIds, storageId]);
+  };
+
+  const getStorageName = (storageId: string) =>
+    storages.find((storage) => storage.id === storageId)?.name ??
+    (isLoading ? '' : t('backups.config.unknownStorage'));
+
+  const selectedStorage = canListSeveral
+    ? undefined
+    : storages.find((storage) => storage.id === storageIds[0]);
+  const canRemoveStorage = canClear || storageIds.length > 1;
 
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
       {error !== undefined && (
         <LoadFailure className="w-full" error={error} onRetry={() => void load()} />
       )}
+      {canListSeveral && storageIds.length > 0 && (
+        <ol aria-label={t('backups.config.storageList')} className="w-full space-y-1">
+          {storageIds.map((storageId, index) => {
+            const storage = storages.find((item) => item.id === storageId);
+            const storageName = getStorageName(storageId);
+
+            return (
+              <li
+                key={storageId}
+                className="flex max-w-[360px] min-w-0 items-center gap-2 rounded-md border border-border px-2 py-1"
+              >
+                {storage && (
+                  <img
+                    src={getStorageLogoFromType(storage.settings.type)}
+                    alt=""
+                    className="h-4 w-4 shrink-0"
+                  />
+                )}
+                <span className="min-w-0 flex-1 wrap-anywhere">{storageName}</span>
+                {index === 0 && (
+                  <span className="shrink-0 rounded bg-raised px-1.5 text-xs text-muted">
+                    {t('backups.config.primaryStorage')}
+                  </span>
+                )}
+                <ActionIcon
+                  size="xs"
+                  variant="subtle"
+                  disabled={index === 0}
+                  aria-label={t('backups.config.moveStorageUp', { storage: storageName })}
+                  onClick={() => onChange(moveStorage(storageIds, index, index - 1))}
+                >
+                  <ArrowUp aria-hidden size={12} />
+                </ActionIcon>
+                <ActionIcon
+                  size="xs"
+                  variant="subtle"
+                  disabled={index === storageIds.length - 1}
+                  aria-label={t('backups.config.moveStorageDown', { storage: storageName })}
+                  onClick={() => onChange(moveStorage(storageIds, index, index + 1))}
+                >
+                  <ArrowDown aria-hidden size={12} />
+                </ActionIcon>
+                {canRemoveStorage && (
+                  <ActionIcon
+                    size="xs"
+                    variant="subtle"
+                    aria-label={t('backups.config.removeStorage', { storage: storageName })}
+                    onClick={() => onChange(storageIds.filter((item) => item !== storageId))}
+                  >
+                    <X aria-hidden size={12} />
+                  </ActionIcon>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
       <ResourcePicker
         targetRef={storageSelectRef}
         id={controlId}
-        label={t('backups.config.storage')}
-        data={storages.map((storage) => ({ value: storage.id, label: storage.name }))}
-        selectedValues={selectedStorageId ? [selectedStorageId] : []}
-        onSelect={onSelect}
+        label={canListSeveral ? t('backups.config.addStorage') : t('backups.config.storage')}
+        data={storages
+          .filter((storage) => !canListSeveral || !storageIds.includes(storage.id))
+          .map((storage) => ({ value: storage.id, label: storage.name }))}
+        selectedValues={canListSeveral ? [] : storageIds.slice(0, 1)}
+        onSelect={chooseStorage}
         isLoading={isLoading}
         className="max-w-[200px] flex-1"
         isOpen={isDropdownOpen}
         onOpenChange={setIsDropdownOpen}
-        placeholder={t('backups.config.selectStorage')}
+        placeholder={
+          canListSeveral ? t('backups.config.addStorage') : t('backups.config.selectStorage')
+        }
         createLabel={t('backups.config.createNewStorage')}
         onCreate={createStorage}
       />
-      {canClear && selectedStorageId && (
-        <ActionIcon
-          size="xs"
-          aria-label={t('common.actions.clear')}
-          onClick={() => onSelect(undefined)}
-        >
+      {!canListSeveral && canClear && storageIds.length > 0 && (
+        <ActionIcon size="xs" aria-label={t('common.actions.clear')} onClick={() => onChange([])}>
           <X aria-hidden size={12} />
         </ActionIcon>
       )}
@@ -140,7 +223,7 @@ export function BackupStorageSelection({
             onChanged={(storage) => {
               if (!isCurrent() || currentWorkspace.current !== storage.workspaceId) return;
 
-              onSelect(storage.id);
+              chooseStorage(storage.id);
               setIsCreating(false);
             }}
           />

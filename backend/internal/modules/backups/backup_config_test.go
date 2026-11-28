@@ -31,7 +31,7 @@ func TestReadBackupConfig(t *testing.T) {
 			defaultConfig := *response.JSON200
 			assert.Equal(t, databaseID, defaultConfig.DatabaseId)
 			assert.False(t, defaultConfig.IsBackupsEnabled)
-			assert.Nil(t, defaultConfig.StorageId)
+			assert.Nil(t, apptest.GetPrimaryStorageID(defaultConfig))
 			assert.Equal(t, apiclient.BackupEncryptionNONE, defaultConfig.Encryption)
 
 			defaultTimeOfDay := "04:00"
@@ -78,7 +78,7 @@ func TestReadBackupConfig(t *testing.T) {
 		response := getBackupConfig(t, tm.owner, databaseID)
 		require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 		assert.True(t, response.JSON200.IsBackupsEnabled)
-		assert.Equal(t, &storageID, response.JSON200.StorageId)
+		assert.Equal(t, &storageID, apptest.GetPrimaryStorageID(*response.JSON200))
 		assert.Equal(t, newLogicalBackupSettings(), getLogicalSettings(t, *response.JSON200))
 		assert.Equal(t, getLogicalSettings(t, savedConfig), getLogicalSettings(t, *response.JSON200))
 		assert.Equal(t, []uuid.UUID{databaseID}, listWorkspaceConfigDatabaseIDs(t, tm.owner, tm.workspace.Id))
@@ -99,7 +99,7 @@ func TestSaveBackupConfig(t *testing.T) {
 
 		response := updateBackupConfig(t, tm.owner, databaseID, apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &storageID,
+			Storages:         apptest.ToStorageInputs(storageID),
 			Encryption:       apiclient.BackupEncryptionNONE,
 			Settings: fromPhysicalBackupSettings(t, apiclient.PhysicalBackupSettings{
 				Type: apiclient.PhysicalBackupSettingsTypePHYSICAL,
@@ -216,7 +216,7 @@ func TestSaveBackupConfig(t *testing.T) {
 
 		savedConfig := saveLogicalBackupConfig(t, tm.owner, databaseID, storageID)
 
-		assert.Equal(t, &storageID, savedConfig.StorageId)
+		assert.Equal(t, &storageID, apptest.GetPrimaryStorageID(savedConfig))
 		assert.Equal(t, storageBeforeSave, getStorage(t, tm.owner, storageID))
 	})
 
@@ -227,33 +227,34 @@ func TestSaveBackupConfig(t *testing.T) {
 		databaseID := tm.insertLogicalDatabase(t)
 		storageID := tm.createLocalStorage(t)
 		storageBeforeSave := getStorage(t, tm.owner, storageID)
-		requestBody := newLogicalBackupConfigBody(t, &storageID)
-		requestBody["storage"] = map[string]any{
-			"id":        storageID,
+		requestBody := newLogicalBackupConfigBody(t, nil)
+		requestBody["storages"] = []map[string]any{{
+			"storageId": storageID,
 			"name":      "Renamed",
 			"type":      "S3",
 			"accessKey": "changed",
-		}
+		}}
 
 		response := updateBackupConfigWithBody(t, tm.owner, databaseID, requestBody)
 
 		require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
-		assert.Equal(t, &storageID, response.JSON200.StorageId)
+		assert.Equal(t, &storageID, apptest.GetPrimaryStorageID(*response.JSON200))
 		assert.Equal(t, storageBeforeSave, getStorage(t, tm.owner, storageID))
 	})
 
-	t.Run("names no storage and creates none when the body carries a storage object without an ID", func(t *testing.T) {
+	t.Run("refuses a list element that is a storage object without an ID and creates no storage", func(t *testing.T) {
 		t.Parallel()
 
 		tm := newTeam(t)
 		databaseID := tm.insertLogicalDatabase(t)
 		requestBody := newLogicalBackupConfigBody(t, nil)
-		requestBody["storage"] = map[string]any{"name": "Smuggled", "type": "LOCAL"}
+		requestBody["storages"] = []map[string]any{{"name": "Smuggled", "type": "LOCAL"}}
 
 		response := updateBackupConfigWithBody(t, tm.owner, databaseID, requestBody)
 
-		require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
-		assert.Nil(t, response.JSON200.StorageId)
+		requireProblem(t, response.StatusCode(), response.Body,
+			http.StatusBadRequest, apiclient.ProblemCodeInvalidRequest)
+		assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM backups_configs WHERE database_id = ?", databaseID))
 		assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM storages WHERE workspace_id = ?", tm.workspace.Id))
 	})
 
@@ -267,7 +268,7 @@ func TestSaveBackupConfig(t *testing.T) {
 		response := updateBackupConfig(t, tm.owner, databaseID,
 			newLogicalBackupConfigInput(t, &unknownStorageID, newLogicalBackupSettings()))
 
-		requireInvalidField(t, response.StatusCode(), response.Body, "storageId")
+		requireInvalidField(t, response.StatusCode(), response.Body, "storages")
 		assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM storages WHERE id = ?", unknownStorageID))
 		assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM backups_configs WHERE database_id = ?", databaseID))
 	})
@@ -285,8 +286,8 @@ func TestSaveBackupConfig(t *testing.T) {
 		response := updateBackupConfig(t, tm.owner, databaseID,
 			newLogicalBackupConfigInput(t, &otherWorkspaceStorageID, newLogicalBackupSettings()))
 
-		requireInvalidField(t, response.StatusCode(), response.Body, "storageId")
-		assert.Equal(t, &storageID, getBackupConfig(t, tm.owner, databaseID).JSON200.StorageId)
+		requireInvalidField(t, response.StatusCode(), response.Body, "storages")
+		assert.Equal(t, &storageID, apptest.GetPrimaryStorageID(*getBackupConfig(t, tm.owner, databaseID).JSON200))
 	})
 }
 
@@ -324,7 +325,7 @@ func TestSaveBackupConfigRacingStorageTransfer(t *testing.T) {
 			close(startSignal)
 
 			roundSaveStatus, roundTransferStatus := <-saveStatus, <-transferStatus
-			storedStorageID := getBackupConfig(t, tm.owner, databaseID).JSON200.StorageId
+			storedStorageID := apptest.GetPrimaryStorageID(*getBackupConfig(t, tm.owner, databaseID).JSON200)
 			storageWorkspaceID := getStorage(t, tm.owner, racedStorageID).WorkspaceId
 
 			if roundSaveStatus == http.StatusOK {
@@ -368,7 +369,7 @@ func TestListBackupConfigs(t *testing.T) {
 		listedDatabaseIDs := make([]uuid.UUID, 0, len(response.JSON200.Items))
 		for _, listedConfig := range response.JSON200.Items {
 			listedDatabaseIDs = append(listedDatabaseIDs, listedConfig.DatabaseId)
-			assert.Equal(t, &storageID, listedConfig.StorageId)
+			assert.Equal(t, &storageID, apptest.GetPrimaryStorageID(listedConfig))
 		}
 
 		assert.ElementsMatch(t, savedDatabaseIDs, listedDatabaseIDs)
@@ -416,14 +417,15 @@ func TestListBackupConfigs(t *testing.T) {
 		assert.ElementsMatch(t, savedDatabaseIDs, listedDatabaseIDs)
 	})
 
-	t.Run("lists the config that backs up into a storage", func(t *testing.T) {
+	t.Run("lists the config that backs up into a storage second in its list", func(t *testing.T) {
 		t.Parallel()
 
 		tm := newTeam(t)
 		usedStorageID := tm.createLocalStorage(t)
 		otherStorageID := tm.createLocalStorage(t)
 		usingDatabaseID := tm.insertLogicalDatabase(t)
-		saveLogicalBackupConfig(t, tm.owner, usingDatabaseID, usedStorageID)
+		saveStorageList(t, tm, usingDatabaseID, apiclient.BackupEncryptionNONE,
+			apptest.ToStorageInputs(otherStorageID, usedStorageID))
 		saveLogicalBackupConfig(t, tm.owner, tm.insertLogicalDatabase(t), otherStorageID)
 		pageLimit := 1
 
@@ -468,12 +470,13 @@ func TestListBackupConfigs(t *testing.T) {
 func TestCopyDatabaseBackupConfig(t *testing.T) {
 	t.Parallel()
 
-	t.Run("gives the copy of a database the copy of its saved logical config", func(t *testing.T) {
+	t.Run("gives the copy of a database the copy of its saved logical config and no backups", func(t *testing.T) {
 		t.Parallel()
 
 		tm := newTeam(t)
 		databaseID := tm.insertLogicalDatabase(t)
-		storageID := tm.createLocalStorage(t)
+		firstStorageID := tm.createLocalStorage(t)
+		secondStorageID := tm.createLocalStorage(t)
 		hourlySettings := newLogicalBackupSettings()
 		hourlySettings.Schedule = apiclient.Schedule{
 			Type:           apiclient.ScheduleTypeHOURLY,
@@ -482,9 +485,17 @@ func TestCopyDatabaseBackupConfig(t *testing.T) {
 			DayOfMonth:     nil,
 			CronExpression: nil,
 		}
-		saveResponse := updateBackupConfig(t, tm.owner, databaseID,
-			newLogicalBackupConfigInput(t, &storageID, hourlySettings))
+		configInput := newLogicalBackupConfigInput(t, nil, hourlySettings)
+		configInput.Storages = apptest.ToStorageInputs(firstStorageID, secondStorageID)
+		saveResponse := updateBackupConfig(t, tm.owner, databaseID, configInput)
 		require.Equal(t, http.StatusOK, saveResponse.StatusCode(), string(saveResponse.Body))
+		tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+			ID:         uuid.New(),
+			DatabaseID: databaseID,
+			StorageID:  firstStorageID,
+			Status:     "COMPLETED",
+			FileName:   "completed-" + uuid.NewString(),
+		})
 
 		copyResponse, err := tm.owner.Client.CopyDatabaseWithResponse(t.Context(), databaseID)
 		require.NoError(t, err)
@@ -492,8 +503,9 @@ func TestCopyDatabaseBackupConfig(t *testing.T) {
 
 		copiedConfig := getBackupConfig(t, tm.owner, copyResponse.JSON201.Id).JSON200
 		assert.True(t, copiedConfig.IsBackupsEnabled)
-		assert.Equal(t, &storageID, copiedConfig.StorageId)
+		assert.Equal(t, []uuid.UUID{firstStorageID, secondStorageID}, apptest.GetStorageIDs(*copiedConfig))
 		assert.Equal(t, hourlySettings, getLogicalSettings(t, *copiedConfig))
+		assert.Empty(t, listLogicalBackupIDs(t, tm.owner, copyResponse.JSON201.Id))
 	})
 }
 
@@ -522,8 +534,13 @@ func TestDeleteDatabaseBackupConfig(t *testing.T) {
 		databaseID := tm.insertLogicalDatabase(t)
 		storageID := tm.createLocalStorage(t)
 		saveLogicalBackupConfig(t, tm.owner, databaseID, storageID)
-		tm.app.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name)
-			VALUES (?, ?, ?, 'IN_PROGRESS', ?)`, uuid.New(), databaseID, storageID, "running-"+uuid.NewString())
+		tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+			ID:         uuid.New(),
+			DatabaseID: databaseID,
+			StorageID:  storageID,
+			Status:     "IN_PROGRESS",
+			FileName:   "running-" + uuid.NewString(),
+		})
 
 		response, err := tm.owner.Client.DeleteDatabaseWithResponse(t.Context(), databaseID)
 		require.NoError(t, err)
@@ -701,7 +718,7 @@ func saveConfigWithStorageFromGoroutine(
 
 	response, err := session.Client.UpdateBackupConfigWithResponse(t.Context(), databaseID, apiclient.BackupConfigInput{
 		IsBackupsEnabled: true,
-		StorageId:        &storageID,
+		Storages:         apptest.ToStorageInputs(storageID),
 		Encryption:       apiclient.BackupEncryptionNONE,
 		Settings:         settings,
 	})

@@ -23,8 +23,9 @@ func (s *Service) CheckStoragePublication(ctx context.Context, publication Stora
 		return err
 	}
 
-	if !isFound || current.StorageGeneration != publication.Generation || current.StorageID == nil ||
-		*current.StorageID != publication.StorageID {
+	primaryStorageID := current.GetPrimaryStorageID()
+	if !isFound || current.StorageGeneration != publication.Generation || primaryStorageID == nil ||
+		*primaryStorageID != publication.StorageID {
 		return ErrStaleStoragePublication
 	}
 	return nil

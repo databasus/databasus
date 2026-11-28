@@ -32,11 +32,11 @@ func (s *Service) savePhysicalBackupConfig(
 			return err
 		}
 
-		if err := s.checkStorageInWorkspace(ctx, save.Config.StorageID, scope.WorkspaceID); err != nil {
+		if err := s.checkStoragesInWorkspace(ctx, save.Config.GetStorageIDs(), scope.WorkspaceID); err != nil {
 			return err
 		}
 
-		hasReassignedStorage, err := s.requestStorageChangeCleanup(ctx, storageSwitchSave{
+		hasReassignedStorage, err := s.requestPhysicalStorageChangeCleanup(ctx, physicalStorageSwitchSave{
 			Scope: scope, PreviousStorageID: save.GetPreviousStorageID(), Config: save.Config,
 		})
 		if err != nil {
@@ -103,11 +103,11 @@ func (s *Service) preparePhysicalSave(
 }
 
 func (s *Service) persistPhysicalSave(ctx context.Context, save physicalSave, hasReassignedStorage bool) error {
-	if err := s.repository.UpsertPhysical(ctx, save.Config); err != nil {
+	if _, err := s.repository.UpsertPhysical(ctx, save.Config); err != nil {
 		return err
 	}
 
-	if hasReassignedStorage || !isSameStorage(save.GetPreviousStorageID(), save.Config.StorageID) {
+	if hasReassignedStorage || !isSameStorage(save.GetPreviousStorageID(), save.Config.GetPrimaryStorageID()) {
 		if err := s.repository.IncrementStorageGeneration(ctx, save.Config.DatabaseID); err != nil {
 			return err
 		}
@@ -140,5 +140,5 @@ func (s physicalSave) GetPreviousStorageID() *uuid.UUID {
 		return nil
 	}
 
-	return s.PreviousConfig.StorageID
+	return s.PreviousConfig.GetPrimaryStorageID()
 }

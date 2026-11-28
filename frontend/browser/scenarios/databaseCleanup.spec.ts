@@ -13,6 +13,7 @@ import { openWorkspaceScreen } from '../openWorkspaceScreen';
 
 type Database = components['schemas']['Database'];
 type BackupConfig = components['schemas']['BackupConfig'];
+type Storage = components['schemas']['Storage'];
 
 const logicalDatabase: Database = {
   id: 'cleanup-database',
@@ -58,7 +59,8 @@ const retention = {
 };
 const logicalConfig: BackupConfig = {
   databaseId: logicalDatabase.id,
-  storageId: null,
+  storages: [],
+  completedBackupCount: 0,
   isBackupsEnabled: false,
   encryption: 'NONE',
   cleanup: { pendingFileCount: 1234, failedFileCount: 2 },
@@ -87,81 +89,85 @@ const physicalConfig: BackupConfig = {
   },
 };
 
+const buildConfigFixtures = (
+  database: Database,
+  config: BackupConfig,
+  storages: Storage[] = [],
+) => [
+  ...applicationFixtures().filter(
+    (fixture) => !['/databases', '/backup-configs', '/storages'].includes(fixture.path),
+  ),
+  apiResponse({
+    method: 'get',
+    path: '/databases',
+    status: 200,
+    body: { items: [database] },
+  }),
+  apiResponse({
+    method: 'get',
+    path: '/databases/{databaseId}',
+    status: 200,
+    body: database,
+  }),
+  apiResponse({
+    method: 'get',
+    path: '/backup-configs',
+    status: 200,
+    body: { items: [config] },
+  }),
+  apiResponse({
+    method: 'get',
+    path: '/logical-backups',
+    status: 200,
+    body: { totalUsageMb: 0, items: [] },
+  }),
+  apiResponse({
+    method: 'get',
+    path: '/physical-backups',
+    status: 200,
+    body: { items: [], totalUsageMb: 0 },
+  }),
+  apiResponse({
+    method: 'get',
+    path: '/healthcheck-configs/{databaseId}',
+    status: 200,
+    body: {
+      databaseId: database.id,
+      isHealthcheckEnabled: false,
+      isNotificationEnabled: false,
+      intervalMinutes: 1,
+      failedAttemptsBeforeUnavailable: 3,
+      attemptRetentionDays: 7,
+      shouldConfirmEnabling: false,
+    },
+  }),
+  apiResponse({
+    method: 'get',
+    path: '/healthcheck-attempts',
+    status: 200,
+    body: { items: [] },
+  }),
+  apiResponse({
+    method: 'get',
+    path: '/verification-configs/{databaseId}',
+    status: 200,
+    body: {
+      databaseId: database.id,
+      isAutomaticVerificationEnabled: false,
+      scheduleType: 'AFTER_BACKUP',
+      schedule: { type: 'HOURLY' },
+      notificationTriggers: [],
+    },
+  }),
+  apiResponse({ method: 'get', path: '/storages', status: 200, body: { items: storages } }),
+];
+
 for (const method of ['logical', 'physical'] as const) {
   const database = method === 'logical' ? logicalDatabase : physicalDatabase;
   const config = method === 'logical' ? logicalConfig : physicalConfig;
   test.describe(`${method} cleanup`, () => {
     test.use({
-      httpFixtures: [
-        [
-          ...applicationFixtures().filter(
-            (fixture) => !['/databases', '/backup-configs'].includes(fixture.path),
-          ),
-          apiResponse({
-            method: 'get',
-            path: '/databases',
-            status: 200,
-            body: { items: [database] },
-          }),
-          apiResponse({
-            method: 'get',
-            path: '/databases/{databaseId}',
-            status: 200,
-            body: database,
-          }),
-          apiResponse({
-            method: 'get',
-            path: '/backup-configs',
-            status: 200,
-            body: { items: [config] },
-          }),
-          apiResponse({
-            method: 'get',
-            path: '/logical-backups',
-            status: 200,
-            body: { totalUsageMb: 0, items: [] },
-          }),
-          apiResponse({
-            method: 'get',
-            path: '/physical-backups',
-            status: 200,
-            body: { items: [], totalUsageMb: 0 },
-          }),
-          apiResponse({
-            method: 'get',
-            path: '/healthcheck-configs/{databaseId}',
-            status: 200,
-            body: {
-              databaseId: database.id,
-              isHealthcheckEnabled: false,
-              isNotificationEnabled: false,
-              intervalMinutes: 1,
-              failedAttemptsBeforeUnavailable: 3,
-              attemptRetentionDays: 7,
-              shouldConfirmEnabling: false,
-            },
-          }),
-          apiResponse({
-            method: 'get',
-            path: '/healthcheck-attempts',
-            status: 200,
-            body: { items: [] },
-          }),
-          apiResponse({
-            method: 'get',
-            path: '/verification-configs/{databaseId}',
-            status: 200,
-            body: {
-              databaseId: database.id,
-              isAutomaticVerificationEnabled: false,
-              scheduleType: 'AFTER_BACKUP',
-              schedule: { type: 'HOURLY' },
-              notificationTriggers: [],
-            },
-          }),
-        ],
-        { scope: 'test' },
-      ],
+      httpFixtures: [buildConfigFixtures(database, config), { scope: 'test' }],
     });
 
     for (const theme of ['light', 'dark']) {
@@ -280,3 +286,182 @@ for (const method of ['logical', 'physical'] as const) {
     }
   });
 }
+
+const syncedStorages: Storage[] = [
+  {
+    id: 'nightly-storage',
+    workspaceId: workspace.id,
+    name: 'Nightly archive',
+    settings: { type: 'LOCAL' },
+  },
+  {
+    id: 'offsite-storage',
+    workspaceId: workspace.id,
+    name: 'Offsite archive',
+    settings: { type: 'LOCAL' },
+  },
+];
+const syncingConfig: BackupConfig = {
+  ...logicalConfig,
+  isBackupsEnabled: true,
+  cleanup: { pendingFileCount: 0, failedFileCount: 0 },
+  completedBackupCount: 1234,
+  storages: [
+    {
+      storageId: 'nightly-storage',
+      sync: { storedBackupCount: 1234, pendingBackupCount: 0, failingBackupCount: 0 },
+    },
+    {
+      storageId: 'offsite-storage',
+      sync: { storedBackupCount: 1000, pendingBackupCount: 200, failingBackupCount: 34 },
+    },
+  ],
+};
+
+test.describe('logical storage sync', () => {
+  test.use({
+    httpFixtures: [
+      buildConfigFixtures(logicalDatabase, syncingConfig, syncedStorages),
+      { scope: 'test' },
+    ],
+  });
+
+  for (const theme of ['light', 'dark']) {
+    test(`wraps the sync summary of several storages and its retry in ${theme} theme`, async ({
+      page,
+    }) => {
+      let isReadFailing = false;
+      await page.route(/\/api\/v1\/backup-configs\/[^/?]+$/, (route) =>
+        route.fulfill(
+          isReadFailing
+            ? {
+                status: 500,
+                contentType: 'application/problem+json',
+                json: {
+                  type: 'about:blank',
+                  title: 'Internal server error',
+                  status: 500,
+                  detail: 'Internal server error',
+                  code: 'internal',
+                },
+              }
+            : { json: syncingConfig },
+        ),
+      );
+      await page.setViewportSize({ width: 320, height: 900 });
+      await openAccount({ page, theme });
+      await openWorkspaceScreen({ page, locale: 'en', tab: 'databases' });
+      await page.getByRole('link', { name: /^Cleanup database/ }).click();
+      await page.getByRole('tab', { name: 'Config', exact: true }).click();
+      const storageList = page.getByRole('list', { name: 'Storages', exact: true });
+      const storageItems = storageList.getByRole('listitem');
+      await expect(storageItems).toHaveCount(2);
+      await expect(storageItems.nth(0)).toContainText('Nightly archive');
+      await expect(storageItems.nth(0)).toContainText('Primary');
+      await expect(storageItems.nth(0)).not.toContainText('Copied');
+      await expect(storageItems.nth(1)).toContainText('Offsite archive');
+      await expect(storageItems.nth(1)).toContainText('Copied 1,000 of 1,234');
+      await expect(storageItems.nth(1)).toContainText('Copies failing: 34');
+      await enlargeText(storageList);
+      await assertEnlargedTextReflow(page);
+
+      await assertAccountReflow(storageList);
+
+      isReadFailing = true;
+      const syncSummary = storageList.locator('xpath=..');
+      const retry = syncSummary.getByRole('button', { name: 'Retry status', exact: true });
+      await expect(retry).toBeVisible();
+      await enlargeText(syncSummary);
+      await assertEnlargedTextReflow(page);
+
+      await assertAccountReflow(syncSummary);
+      await expect(storageItems.nth(1)).toContainText('Copied 1,000 of 1,234');
+
+      isReadFailing = false;
+      await retry.click();
+      await expect(retry).toHaveCount(0);
+    });
+  }
+
+  test('fills stored, waiting and failing marks green, blue and red and pulses only a waiting one', async ({
+    page,
+  }) => {
+    const buildCopiedBackup = (
+      id: string,
+      offsiteStatus: components['schemas']['LogicalBackupCopyStatus'],
+    ) => ({
+      id,
+      databaseId: logicalDatabase.id,
+      copies: [
+        { storageId: 'nightly-storage', status: 'STORED' as const },
+        { storageId: 'offsite-storage', status: offsiteStatus },
+      ],
+      status: 'COMPLETED' as const,
+      sizeMb: 1,
+      rawDatabaseSizeMb: 1,
+      durationMs: 1000,
+      encryption: 'NONE' as const,
+      verificationStatus: 'NOT_VERIFIED' as const,
+      createdAt: '2026-10-18T10:00:00Z',
+    });
+    await page.route(/\/api\/v1\/logical-backups(\?.*)?$/, (route) =>
+      route.fulfill({
+        json: {
+          totalUsageMb: 0,
+          items: [
+            buildCopiedBackup('copying-backup', 'PENDING'),
+            buildCopiedBackup('failing-backup', 'FAILING'),
+          ],
+        },
+      }),
+    );
+    await page.route(/\/api\/v1\/backup-configs\/[^/?]+$/, (route) =>
+      route.fulfill({ json: syncingConfig }),
+    );
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openAccount({ page, theme: 'light' });
+    await openWorkspaceScreen({ page, locale: 'en', tab: 'databases' });
+    await page.getByRole('link', { name: /^Cleanup database/ }).click();
+    await page.getByRole('tab', { name: 'Backups', exact: true }).click();
+
+    const readThemeFill = (className: string) =>
+      page.evaluate((probeClassName) => {
+        const probe = document.createElement('span');
+        probe.className = probeClassName;
+        document.body.append(probe);
+        const fill = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return fill;
+      }, className);
+    const readMarkStyle = (name: string) =>
+      page
+        .getByRole('img', { name, exact: true })
+        .first()
+        .evaluate((mark) => {
+          const style = getComputedStyle(mark);
+          return {
+            fill: style.backgroundColor,
+            border: style.borderColor,
+            animation: style.animationName,
+          };
+        });
+    const accentFill = await readThemeFill('bg-accent');
+    const successFill = await readThemeFill('bg-success-fill');
+    const dangerFill = await readThemeFill('bg-danger');
+    const waitingMarkName = 'Waiting to be copied to Offsite archive';
+
+    expect(new Set([accentFill, successFill, dangerFill]).size).toBe(3);
+    await expect
+      .poll(() => readMarkStyle(waitingMarkName))
+      .toEqual({ fill: accentFill, border: accentFill, animation: 'pulse' });
+    expect((await readMarkStyle('Stored in Nightly archive')).fill).toBe(successFill);
+    expect((await readMarkStyle('Copying to Offsite archive fails and is retried')).fill).toBe(
+      dangerFill,
+    );
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect
+      .poll(() => readMarkStyle(waitingMarkName))
+      .toEqual({ fill: accentFill, border: accentFill, animation: 'none' });
+  });
+});

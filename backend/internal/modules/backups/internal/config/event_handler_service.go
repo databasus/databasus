@@ -11,10 +11,11 @@ import (
 	"databasus-backend/internal/modules/storages"
 )
 
-// OnStorageTransferring refuses to move a storage while a database outside the target workspace backs
-// up into it. A database transferred together with its storage has moved already, so it passes.
+// A database outside the target workspace that lists the storage or has a copy in it, in any status,
+// blocks the move: its copies would end up in a foreign workspace. A database transferred together
+// with the storage has moved already.
 func (s *Service) OnStorageTransferring(ctx context.Context, event storages.StorageTransferring) error {
-	databaseIDs, err := s.repository.listDatabaseIDsByStorage(ctx, event.StorageID)
+	databaseIDs, err := s.repository.listDatabaseIDsUsingStorage(ctx, event.StorageID)
 	if err != nil {
 		return err
 	}
@@ -49,7 +50,9 @@ func (s *Service) OnDatabaseCopied(ctx context.Context, event databases.Database
 		return nil
 	}
 
-	return s.repository.UpsertLogical(ctx, originalConfigs[0].copyFor(event.CopiedDatabaseID))
+	_, err = s.repository.UpsertLogical(ctx, originalConfigs[0].copyFor(event.CopiedDatabaseID))
+
+	return err
 }
 
 // OnDatabaseBackupTypeChanged fits the saved physical config to the new type in the change's
@@ -77,7 +80,7 @@ func (s *Service) OnDatabaseBackupTypeChanged(ctx context.Context, event databas
 		return fmt.Errorf("fit the backup config to the backup type %s: %w", event.NewBackupType, err)
 	}
 
-	err = s.repository.UpsertPhysical(ctx, fittedConfig)
+	_, err = s.repository.UpsertPhysical(ctx, fittedConfig)
 	if err != nil {
 		return err
 	}

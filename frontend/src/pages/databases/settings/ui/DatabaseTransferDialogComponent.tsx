@@ -20,7 +20,7 @@ import { WrappingSelect, Dialog } from '@/shared/ui';
 
 interface Props {
   database: Database;
-  currentStorageId?: string;
+  currentStorageIds: string[];
   onClose: () => void;
   onTransferred: () => void;
 }
@@ -31,8 +31,8 @@ interface NotifierUsageInfo {
   canTransfer: boolean;
 }
 
-// Two configs are enough to learn whether a database other than the transferred one backs up into
-// its storage.
+// Two configs are enough to learn whether a database other than the transferred one lists one of
+// its storages.
 const STORAGE_SHARING_CHECK_LIMIT = 2;
 
 const toTransferStorage = (
@@ -48,7 +48,7 @@ const toTransferStorage = (
 
 export const DatabaseTransferDialogComponent = ({
   database,
-  currentStorageId,
+  currentStorageIds,
   onClose,
   onTransferred,
 }: Props) => {
@@ -84,7 +84,7 @@ export const DatabaseTransferDialogComponent = ({
   const acknowledgedNotifiers = useRef<Notifier[]>([]);
   const targetWorkspace = useLatestRef(selectedWorkspaceId);
 
-  const hasCurrentStorage = !!currentStorageId;
+  const hasCurrentStorage = currentStorageIds.length > 0;
   const hasCurrentNotifiers = database.notifierIds.length > 0;
 
   const workspacesQuery = useSessionQuery({
@@ -92,17 +92,22 @@ export const DatabaseTransferDialogComponent = ({
     queryFn: (signal) => workspaceApi.listAllWorkspaces({ signal }),
   });
   const sharingQuery = useSessionQuery({
-    queryKey: ['database-transfer-sharing', database.id, currentStorageId],
+    queryKey: ['database-transfer-sharing', database.id, currentStorageIds],
     enabled: hasCurrentStorage,
-    queryFn: async (signal) => {
-      const configs = await backupConfigApi.listStorageBackupConfigs(
-        currentStorageId!,
-        STORAGE_SHARING_CHECK_LIMIT,
-        { signal },
-      );
+    queryFn: (signal) =>
+      readConcurrentRequests(signal, async (signal) => {
+        const configsByStorage = await Promise.all(
+          currentStorageIds.map((storageId) =>
+            backupConfigApi.listStorageBackupConfigs(storageId, STORAGE_SHARING_CHECK_LIMIT, {
+              signal,
+            }),
+          ),
+        );
 
-      return configs.some((config) => config.databaseId !== database.id);
-    },
+        return configsByStorage.some((configs) =>
+          configs.some((config) => config.databaseId !== database.id),
+        );
+      }),
   });
   const usageQuery = useSessionQuery({
     queryKey: [

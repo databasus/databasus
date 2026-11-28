@@ -15,6 +15,7 @@ var (
 	// server version.
 	ErrTargetVersionTooOld = errors.New("the restore target's server version is lower than the backup's")
 
+	errNoStoredCopy       = errors.New("the backup has no stored copy")
 	errBackupStreamFailed = errors.New(
 		"backup stream from storage failed mid-restore, target database is left partially restored",
 	)

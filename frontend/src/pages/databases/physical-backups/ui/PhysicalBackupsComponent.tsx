@@ -114,7 +114,8 @@ export const PhysicalBackupsComponent = ({
   };
 
   const isStartRefusedByConfig =
-    backupConfig !== undefined && (!backupConfig.isBackupsEnabled || !backupConfig.storageId);
+    backupConfig !== undefined &&
+    (!backupConfig.isBackupsEnabled || backupConfig.storages.length === 0);
 
   if (isBackupConfigLoading) {
     return (

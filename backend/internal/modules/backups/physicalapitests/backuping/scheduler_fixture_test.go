@@ -187,7 +187,7 @@ func (team *backupTeam) setSchedules(t *testing.T, isFullOnly bool) {
 		team.Database.Id,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &team.StorageID,
+			Storages:         apptest.ToStorageInputs(team.StorageID),
 			Encryption:       config.Encryption,
 			Settings:         backupSettings,
 		},

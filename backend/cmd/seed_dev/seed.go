@@ -366,7 +366,7 @@ func switchOnBackups(
 
 	backupConfigInput := map[string]any{
 		"isBackupsEnabled": true,
-		"storageId":        storageID,
+		"storages":         []map[string]any{{"storageId": storageID}},
 		"encryption":       backupConfig.Encryption,
 		"settings":         backupConfig.Settings,
 	}

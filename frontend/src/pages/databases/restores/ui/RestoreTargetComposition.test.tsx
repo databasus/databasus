@@ -93,7 +93,7 @@ const createSourceDatabase = (type: 'MYSQL' | 'MARIADB' | 'MONGODB'): Database =
 const completedBackup: LogicalBackup = {
   id: 'backup-id',
   databaseId: backedUpDatabase.id,
-  storageId: 'storage-id',
+  copies: [{ storageId: 'storage-id', status: 'STORED' }],
   status: 'COMPLETED',
   sizeMb: 12,
   rawDatabaseSizeMb: 40,
@@ -132,11 +132,18 @@ const renderRestoreFlow = (database: Database, backup: LogicalBackup) =>
 const renderBackupListWithRestore = () => {
   let backupListRequests = 0;
   mockServer.use(
+    mockApi.get('/storages', 200, { items: [] }),
     mockApi.get('/backup-configs/{databaseId}', 200, {
       cleanup: { pendingFileCount: 0, failedFileCount: 0 },
       databaseId: backedUpDatabase.id,
       isBackupsEnabled: true,
-      storageId: 'storage-id',
+      storages: [
+        {
+          storageId: 'storage-id',
+          sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+        },
+      ],
+      completedBackupCount: 0,
       encryption: 'NONE',
       settings: {
         type: 'LOGICAL',

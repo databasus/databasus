@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-#MISE description="Check the backend: contract rules, generated code, formatting, linters and go.mod"
+#MISE description="Check the backend: contract rules, generated code, unique migration versions, formatting, linters and go.mod"
 #MISE dir="backend"
 #MISE hide=true
 set -euo pipefail
 
 mise run backend:check-generated
+duplicate_migration_versions=$(find migrations -maxdepth 1 -name '*.sql' -printf '%f\n' | cut -d_ -f1 | sort | uniq -d)
+if [[ -n "$duplicate_migration_versions" ]]; then
+    echo "Several migrations share a version: $duplicate_migration_versions. Recreate the newer one with goose -dir migrations create <name> sql" >&2
+    exit 1
+fi
 vacuum lint --no-banner --no-style --no-update-check --fail-severity warn --details --all-results --no-clip --ruleset api/vacuum.yaml api/openapi.yaml
 vacuum lint --no-banner --no-style --no-update-check --fail-severity warn --details --all-results --no-clip --ruleset api/vacuum.yaml api/agent.yaml
 golangci-lint fmt --diff ./api/... ./cmd/... ./e2e/... ./internal/... ./migrations/... ./tools/... || {

@@ -132,7 +132,7 @@ func newBackupTeam(t *testing.T, spec backupTeamSpec, options ...apptest.Option)
 		database.Id,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &storageID,
+			Storages:         apptest.ToStorageInputs(storageID),
 			Encryption:       encryption,
 			Settings:         backupSettings,
 		},

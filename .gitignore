@@ -1,5 +1,5 @@
 ansible/
-databasus-data/
+/databasus-data
 .env
 pgdata/
 pgdata-test/

@@ -4,14 +4,14 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/google/uuid"
+
 	"databasus-backend/internal/modules/backups/internal/config"
 )
 
 const restartFailMessage = "Backup failed due to application restart"
 
-// Start keeps the application's context, from which every run derives its own, and fails the
-// backups the previous run left in progress: their files go to the deletion worker in the same
-// transaction, and the failure notifications follow the commit.
+// Every run derives its own context from the stored application context.
 func (s *Service) Start(appCtx context.Context) error {
 	s.appCtx.Store(&appCtx)
 
@@ -25,7 +25,16 @@ func (s *Service) Start(appCtx context.Context) error {
 			return err
 		}
 
-		return s.requestFileDeletions(ctx, failedBackups)
+		failedBackupIDs := make([]uuid.UUID, 0, len(failedBackups))
+		for _, failedBackup := range failedBackups {
+			failedBackupIDs = append(failedBackupIDs, failedBackup.ID)
+		}
+
+		if err := s.discardCopiesOfEndedBackups(ctx, failedBackupIDs); err != nil {
+			return err
+		}
+
+		return s.copies.resetCopying(ctx)
 	})
 	if err != nil {
 		return err

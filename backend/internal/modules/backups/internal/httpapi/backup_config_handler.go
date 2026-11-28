@@ -87,3 +87,22 @@ func (h *Handler) UpdateBackupConfig(
 
 	return UpdateBackupConfig200JSONResponse(body), nil
 }
+
+func (h *Handler) GetBackupConfigStorageRemovalImpact(
+	ctx context.Context,
+	request GetBackupConfigStorageRemovalImpactRequestObject,
+) (GetBackupConfigStorageRemovalImpactResponseObject, error) {
+	actor, err := users.RequireActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	impact, err := h.configs.GetStorageRemovalImpact(ctx, actor, request.DatabaseId, request.Params.StorageId)
+	if err != nil {
+		return nil, err
+	}
+
+	return GetBackupConfigStorageRemovalImpact200JSONResponse{
+		BackupsToDeleteCount: impact.BackupsToDeleteCount,
+	}, nil
+}

@@ -33,7 +33,7 @@ const buildDatabase = (type: DatabaseType): Database => ({
 const completedBackup: LogicalBackup = {
   id: 'backup-id',
   databaseId: 'database-id',
-  storageId: 'storage-id',
+  copies: [{ storageId: 'storage-id', status: 'STORED' }],
   status: 'COMPLETED',
   sizeMb: 12,
   rawDatabaseSizeMb: 40,

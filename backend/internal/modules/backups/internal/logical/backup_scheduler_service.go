@@ -109,7 +109,7 @@ func getDueBackups(
 	dueDatabaseIDs := make([]uuid.UUID, 0)
 
 	for _, enabledConfig := range enabledConfigs {
-		if enabledConfig.StorageID == nil {
+		if len(enabledConfig.Storages) == 0 {
 			continue
 		}
 

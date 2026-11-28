@@ -6,6 +6,7 @@ import {
   type LogicalBackupConfigInput,
   type LogicalBackupSettings,
   type BackupCleanup,
+  type BackupConfigStorage,
   BACKUP_ENCRYPTION_LABEL_KEYS,
 } from '@/entities/backup-configs';
 import type { Database } from '@/entities/databases';
@@ -15,21 +16,21 @@ import {
   WEEKDAY_LABEL_KEYS,
   getLocalScheduleParts,
 } from '@/entities/schedules';
-import { getStorageLogoFromType, storageApi } from '@/entities/storages';
 import { LOGICAL_NOTIFICATION_TRIGGER_LABEL_KEYS } from '@/pages/databases/backup-config/model/LogicalNotificationTrigger';
 import { LogicalRetentionPolicy } from '@/pages/databases/backup-config/model/LogicalRetentionPolicy';
 import { RETENTION_PERIOD_LABEL_KEYS } from '@/pages/databases/backup-config/model/RetentionPeriod';
+import { BackupStorageSyncList } from '@/pages/databases/backup-config/ui/BackupStorageSyncList';
 import { StorageCleanupNotice } from '@/pages/databases/backup-config/ui/StorageCleanupNotice';
-import { useSessionQuery } from '@/shared/api';
 import { type LocalizedText, translateLocalizedText } from '@/shared/i18n';
 import { getUserClockFormat } from '@/shared/time';
-import { LoadFailure } from '@/shared/ui';
 
 interface Props {
   database: Database;
   cleanup?: BackupCleanup;
-  cleanupError?: unknown;
-  onRetryCleanup?: () => void;
+  storages: BackupConfigStorage[];
+  completedBackupCount: number;
+  progressError?: unknown;
+  onRetryProgress?: () => void;
   backupConfig: LogicalBackupConfigInput;
 }
 
@@ -56,10 +57,13 @@ const getGfsRetentionTexts = (retention: LogicalBackupSettings['retention']): Lo
 };
 
 export const ShowLogicalBackupConfigComponent = ({
+  database,
   backupConfig,
   cleanup,
-  cleanupError,
-  onRetryCleanup,
+  storages,
+  completedBackupCount,
+  progressError,
+  onRetryProgress,
 }: Props) => {
   const { t } = useTranslation();
   const listSeparator = t('common.listSeparator');
@@ -70,16 +74,6 @@ export const ShowLogicalBackupConfigComponent = ({
 
     return texts.map((text) => translateLocalizedText(text, t)).join(listSeparator);
   };
-
-  const { storageId } = backupConfig;
-
-  const storageQuery = useSessionQuery({
-    queryKey: ['storage', storageId],
-    enabled: !!storageId,
-    queryFn: (signal) => storageApi.getStorage(storageId!, { signal }),
-  });
-  const storage = storageQuery.data;
-  const storageLoadError = storageQuery.error ?? undefined;
 
   const { schedule, retention } = backupConfig.settings;
 
@@ -97,29 +91,18 @@ export const ShowLogicalBackupConfigComponent = ({
         </div>
       </div>
 
-      <div className="mb-1 flex w-full items-center">
+      <div className="mb-1 flex w-full items-start">
         <div className="min-w-[150px] pr-2">{t('backups.config.storage')}</div>
-        <div className="flex items-center">
-          <div>{storage?.name || ''}</div>
-          {storage && (
-            <img
-              src={getStorageLogoFromType(storage.settings.type)}
-              alt=""
-              className="ml-1 h-4 w-4"
-            />
-          )}
-        </div>
+        <BackupStorageSyncList
+          workspaceId={database.workspaceId}
+          storages={storages}
+          completedBackupCount={completedBackupCount}
+          refreshError={cleanup?.pendingFileCount ? undefined : progressError}
+          onRetryRefresh={onRetryProgress}
+        />
       </div>
 
-      {storageLoadError !== undefined && (
-        <LoadFailure
-          className="mb-1"
-          error={storageLoadError}
-          onRetry={() => void storageQuery.refetch()}
-        />
-      )}
-
-      <StorageCleanupNotice cleanup={cleanup} error={cleanupError} onRetry={onRetryCleanup} />
+      <StorageCleanupNotice cleanup={cleanup} error={progressError} onRetry={onRetryProgress} />
 
       {backupConfig.isBackupsEnabled ? (
         <>

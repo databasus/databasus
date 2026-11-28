@@ -3,6 +3,7 @@ import { type Schedule, isScheduleChanged } from '@/entities/schedules';
 import { FullBackupsRetentionPolicy } from '@/pages/databases/backup-config/model/FullBackupsRetentionPolicy';
 import { getShownPhysicalNotificationTriggers } from '@/pages/databases/backup-config/model/getShownPhysicalNotificationTriggers';
 import { hasIncrementalBackups } from '@/pages/databases/backup-config/model/hasIncrementalBackups';
+import { isStorageListChanged } from '@/pages/databases/backup-config/model/isStorageListChanged';
 import type {
   FullBackupsRetention,
   PhysicalBackupConfigDraft,
@@ -77,7 +78,7 @@ export const isPhysicalBackupConfigChanged = ({
 }: PhysicalBackupConfigComparison): boolean => {
   if (
     acknowledged.isBackupsEnabled !== shown.isBackupsEnabled ||
-    acknowledged.storageId !== shown.storageId ||
+    isStorageListChanged({ acknowledged: acknowledged.storages, shown: shown.storages }) ||
     acknowledged.encryption !== shown.encryption ||
     isRetentionChanged({
       acknowledged: acknowledged.settings.retention,

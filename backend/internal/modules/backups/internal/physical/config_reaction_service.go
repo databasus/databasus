@@ -12,7 +12,7 @@ func (s *Service) ReactToSavedConfig(
 	previous *config.PhysicalBackupConfig,
 	saved config.PhysicalBackupConfig,
 ) error {
-	isStorageCleared := previous != nil && previous.StorageID != nil && saved.StorageID == nil
+	isStorageCleared := previous != nil && len(previous.Storages) > 0 && len(saved.Storages) == 0
 	isDisabled := previous != nil && previous.IsBackupsEnabled && !saved.IsBackupsEnabled
 	if isStorageCleared || isDisabled {
 		if err := s.canceller.CancelRunningForDatabase(ctx, saved.DatabaseID); err != nil {

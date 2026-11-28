@@ -103,6 +103,7 @@ func (m *Module) GetJobs() []background.Job {
 	return append([]background.Job{
 		m.logicalBackups.GetSchedulerJob(),
 		m.logicalBackups.GetRetentionJob(),
+		m.logicalBackups.GetCopyDeliveryJob(),
 		m.downloads.GetTokenCleanupJob(),
 	}, m.physical.GetJobs()...)
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
 )
@@ -200,9 +201,30 @@ func TestSavePhysicalBackupConfig(t *testing.T) {
 		response := updateBackupConfig(t, tm.owner, physicalDatabase.Id,
 			newPhysicalBackupConfigInput(t, &unknownStorageID, newIncrementalBackupSettings()))
 
-		requireInvalidField(t, response.StatusCode(), response.Body, "storageId")
+		requireInvalidField(t, response.StatusCode(), response.Body, "storages")
 		assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM storages WHERE id = ?", unknownStorageID))
-		assert.Equal(t, &storageID, getBackupConfig(t, tm.owner, physicalDatabase.Id).JSON200.StorageId)
+		assert.Equal(
+			t,
+			&storageID,
+			apptest.GetPrimaryStorageID(*getBackupConfig(t, tm.owner, physicalDatabase.Id).JSON200),
+		)
+	})
+
+	t.Run("refuses a list of two storages and keeps the config's storage", func(t *testing.T) {
+		tm := newTeam(t)
+		physicalDatabase := tm.createPhysicalDatabase(t, physicalServer, apiclient.PhysicalBackupTypeFULLINCREMENTAL)
+		storageID := tm.createLocalStorage(t)
+		saveResponse := updateBackupConfig(t, tm.owner, physicalDatabase.Id,
+			newPhysicalBackupConfigInput(t, &storageID, newIncrementalBackupSettings()))
+		require.Equal(t, http.StatusOK, saveResponse.StatusCode(), string(saveResponse.Body))
+		twoStoragesInput := newPhysicalBackupConfigInput(t, &storageID, newIncrementalBackupSettings())
+		twoStoragesInput.Storages = apptest.ToStorageInputs(storageID, tm.createLocalStorage(t))
+
+		response := updateBackupConfig(t, tm.owner, physicalDatabase.Id, twoStoragesInput)
+
+		requireInvalidField(t, response.StatusCode(), response.Body, "storages")
+		assert.Equal(t, []uuid.UUID{storageID},
+			apptest.GetStorageIDs(*getBackupConfig(t, tm.owner, physicalDatabase.Id).JSON200))
 	})
 
 	t.Run("refuses a storage of another workspace and keeps the config's storage", func(t *testing.T) {
@@ -218,8 +240,12 @@ func TestSavePhysicalBackupConfig(t *testing.T) {
 		response := updateBackupConfig(t, tm.owner, physicalDatabase.Id,
 			newPhysicalBackupConfigInput(t, &otherWorkspaceStorageID, newIncrementalBackupSettings()))
 
-		requireInvalidField(t, response.StatusCode(), response.Body, "storageId")
-		assert.Equal(t, &storageID, getBackupConfig(t, tm.owner, physicalDatabase.Id).JSON200.StorageId)
+		requireInvalidField(t, response.StatusCode(), response.Body, "storages")
+		assert.Equal(
+			t,
+			&storageID,
+			apptest.GetPrimaryStorageID(*getBackupConfig(t, tm.owner, physicalDatabase.Id).JSON200),
+		)
 	})
 
 	t.Run("reads the physical default fitted to a database with incremental backups", func(t *testing.T) {
@@ -231,7 +257,7 @@ func TestSavePhysicalBackupConfig(t *testing.T) {
 		require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 		defaultSettings := getPhysicalSettings(t, *response.JSON200)
 		assert.False(t, response.JSON200.IsBackupsEnabled)
-		assert.Nil(t, response.JSON200.StorageId)
+		assert.Nil(t, apptest.GetPrimaryStorageID(*response.JSON200))
 		assert.Equal(t, newDailySchedule("04:00"), defaultSettings.FullBackupSchedule)
 		assert.NotNil(t, defaultSettings.IncrementalBackupSchedule)
 		assert.Zero(t, countRows(t, tm,
@@ -254,7 +280,7 @@ func TestSavePhysicalBackupConfig(t *testing.T) {
 		assert.Nil(t, switchedSettings.IncrementalBackupSchedule)
 		assert.Equal(t, savedSettings.FullBackupSchedule, switchedSettings.FullBackupSchedule)
 		assert.Equal(t, savedSettings.NotificationTriggers, switchedSettings.NotificationTriggers)
-		assert.Equal(t, &storageID, switchedConfig.StorageId)
+		assert.Equal(t, &storageID, apptest.GetPrimaryStorageID(switchedConfig))
 		assert.True(t, switchedConfig.IsBackupsEnabled)
 		assert.Equal(t, 1, countRows(t, tm, `SELECT COUNT(*) FROM backups_configs_physical
 			WHERE database_id = ? AND incremental_interval_type = ''`, physicalDatabase.Id))
@@ -279,8 +305,10 @@ func TestSavePhysicalBackupConfig(t *testing.T) {
 			tm := newTeam(t)
 			physicalDatabase := tm.createPhysicalDatabase(t, physicalServer, apiclient.PhysicalBackupTypeFULL)
 			storageID := tm.createLocalStorage(t)
-			tm.app.ExecuteSQL(t, `INSERT INTO backups_configs (database_id, method, is_backups_enabled, storage_id)
-			VALUES (?, 'PHYSICAL', TRUE, ?)`, physicalDatabase.Id, storageID)
+			tm.app.ExecuteSQL(t, `INSERT INTO backups_configs (database_id, method, is_backups_enabled)
+			VALUES (?, 'PHYSICAL', TRUE)`, physicalDatabase.Id)
+			tm.app.ExecuteSQL(t, `INSERT INTO backups_config_storages (database_id, storage_id, position)
+			VALUES (?, ?, 0)`, physicalDatabase.Id, storageID)
 			tm.app.ExecuteSQL(t, `INSERT INTO backups_configs_physical
 			(database_id, full_interval_type, full_time_of_day, incremental_interval_type, retention,
 			full_backups_retention_policy, full_backups_retention_count)
@@ -303,7 +331,7 @@ func TestSavePhysicalBackupConfig(t *testing.T) {
 
 			saveResponse := updateBackupConfig(t, tm.owner, physicalDatabase.Id, apiclient.BackupConfigInput{
 				IsBackupsEnabled: readConfig.IsBackupsEnabled,
-				StorageId:        readConfig.StorageId,
+				Storages:         apptest.GetStorageInputs(readConfig),
 				Encryption:       readConfig.Encryption,
 				Settings:         readConfig.Settings,
 			})
@@ -370,7 +398,7 @@ func newPhysicalBackupConfigInput(
 
 	return apiclient.BackupConfigInput{
 		IsBackupsEnabled: true,
-		StorageId:        storageID,
+		Storages:         apptest.ToOptionalStorageInputs(storageID),
 		Encryption:       apiclient.BackupEncryptionNONE,
 		Settings:         fromPhysicalBackupSettings(t, physical),
 	}

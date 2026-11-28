@@ -235,10 +235,12 @@ describe('StorageComponent', () => {
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }),
     );
 
+    const blockedMessage = await screen.findByText(
+      "A database backs up to this storage or keeps backups in it. Remove the storage from that database's backup settings first.",
+    );
     expect(
-      await screen.findByText(
-        'A backup config uses this storage or it still holds backups. Point those backup configs at another storage and delete its backups first.',
-      ),
+      screen.getByRole('button', { name: 'Remove' }).compareDocumentPosition(blockedMessage) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(onStorageDeleted).not.toHaveBeenCalled();
   });

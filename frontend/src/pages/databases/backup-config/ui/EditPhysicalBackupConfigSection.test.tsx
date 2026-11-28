@@ -27,7 +27,8 @@ const database: Database = {
 const config: BackupConfig = {
   cleanup: { pendingFileCount: 0, failedFileCount: 0 },
   databaseId: database.id,
-  storageId: null,
+  storages: [],
+  completedBackupCount: 0,
   isBackupsEnabled: true,
   encryption: 'NONE',
   settings: {
@@ -319,7 +320,15 @@ describe('EditPhysicalBackupConfigSection', () => {
     const savedConfig = { ...config, storageId: 'old-storage', isBackupsEnabled: false };
     const onSaved = vi.fn();
     mockServer.use(
-      mockApi.get('/backup-configs/{databaseId}', 200, { ...config, storageId: 'old-storage' }),
+      mockApi.get('/backup-configs/{databaseId}', 200, {
+        ...config,
+        storages: [
+          {
+            storageId: 'old-storage',
+            sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+          },
+        ],
+      }),
       mockApi.get('/storages', 200, {
         items: [
           {
@@ -364,7 +373,7 @@ describe('EditPhysicalBackupConfigSection', () => {
     const update = mockServer.getRequests().find((request) => request.method === 'PUT')!;
 
     expect(await update.clone().json()).toMatchObject({
-      storageId: 'old-storage',
+      storages: [{ storageId: 'old-storage' }],
       isBackupsEnabled: false,
       settings: config.settings,
     });

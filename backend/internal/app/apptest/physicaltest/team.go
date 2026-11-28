@@ -163,7 +163,7 @@ func (team Team) enableBackups(t *testing.T, isWalStream bool) {
 		team.Database.Id,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &team.StorageID,
+			Storages:         apptest.ToStorageInputs(team.StorageID),
 			Encryption:       apiclient.BackupEncryptionNONE,
 			Settings:         settings,
 		},
