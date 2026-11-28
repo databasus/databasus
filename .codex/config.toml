@@ -9,3 +9,8 @@ AGENT_REVIEW_CLIENT = "codex"
 command = "bash"
 # Resolve the launcher from any directory in the checkout or worktree.
 args = ["-c", "exec \"$(git rev-parse --show-toplevel)/scripts/browser-mcp.sh\""]
+
+[mcp_servers.host-browser]
+# The developer's own Chrome, reached through port 9222 forwarded from the host.
+command = "bash"
+args = ["-c", "exec \"$(git rev-parse --show-toplevel)/scripts/browser-mcp.sh\" host"]

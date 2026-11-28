@@ -1000,14 +1000,17 @@ class HookConfigurationTest(unittest.TestCase):
             [shlex.split(hook["command"])[-3] for hook in self.get_hooks(self.codex_hooks, "Stop")],
         )
 
-    def test_matches_browser_launcher_without_a_helper_tag_in_project_settings(self) -> None:
+    def test_matches_browser_launchers_without_a_helper_tag_in_project_settings(self) -> None:
         root = HOOK_PATH.parent.parent
         codex_config = tomllib.loads((root / ".codex/config.toml").read_text())
-        browser_config = json.loads((root / ".mcp.json").read_text())["mcpServers"][
-            "chrome-devtools"
-        ]
+        claude_servers = json.loads((root / ".mcp.json").read_text())["mcpServers"]
 
-        self.assertEqual(codex_config["mcp_servers"]["chrome-devtools"], browser_config)
+        for server_name in ("chrome-devtools", "host-browser"):
+            with self.subTest(server_name=server_name):
+                self.assertEqual(
+                    codex_config["mcp_servers"][server_name], claude_servers[server_name]
+                )
+
         self.assertNotIn("GOFLAGS", codex_config["shell_environment_policy"]["set"])
         self.assertNotIn("GOFLAGS", self.claude_config["env"])
         self.assertEqual(

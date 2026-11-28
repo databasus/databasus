@@ -18,7 +18,7 @@ The development environment check SHALL report every prerequisite it verifies on
 
 ### Requirement: A missing prerequisite fails the check
 
-The check SHALL fail when any prerequisite it verifies is missing: the kernel settings of the CloudNativePG tests, Docker and Docker Compose, the client tool bundles, the pinned tools, the root filesystem, the machine's size, the system and the commit hook. No prerequisite SHALL only produce a warning.
+The check SHALL fail when any prerequisite it verifies is missing: the kernel settings of the CloudNativePG tests, Docker and Docker Compose, the client tool bundles, the pinned tools, the root filesystem, the machine's size, the system, the commit hook and the agent's browser. No prerequisite SHALL only produce a warning.
 
 #### Scenario: Every prerequisite is met
 
@@ -138,6 +138,30 @@ The check SHALL fail when the system is not Ubuntu or when the repository's comm
 
 - **WHEN** the repository's commit hook is not installed
 - **THEN** the Commit hook check fails and points to the command that installs it
+
+### Requirement: The check verifies the agent's browser
+
+The check SHALL fail when no Playwright Chromium is installed in the development machine, when the newest installed build does not start, or when Ubuntu forbids unprivileged user namespaces and no AppArmor profile allows them for that Chromium. A failure for a missing build SHALL name the command that installs it. A failure for a build that does not start SHALL show its error. The check SHALL pass without the profile when the system allows unprivileged user namespaces.
+
+#### Scenario: Chromium is not installed
+
+- **WHEN** no Playwright Chromium is installed
+- **THEN** the Agent browser check fails and names the command that installs it
+
+#### Scenario: Chromium lacks a system library
+
+- **WHEN** the installed Chromium cannot start because a system library is missing
+- **THEN** the Agent browser check fails and shows the missing library
+
+#### Scenario: The sandbox is forbidden
+
+- **WHEN** Ubuntu forbids unprivileged user namespaces and the AppArmor profile for Playwright Chromium is missing
+- **THEN** the Agent browser check fails and names the profile
+
+#### Scenario: The browser is ready
+
+- **WHEN** the newest Playwright Chromium starts and its sandbox is allowed
+- **THEN** the Agent browser check passes and shows the browser's version
 
 ### Requirement: The check changes nothing
 

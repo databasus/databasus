@@ -21,6 +21,12 @@ LOCKED_TOOL_INSTALLATION = "mise install --locked --include-task-tools"
 COMMIT_HOOK_INSTALLATION = "hk install --mise"
 # Both hook forms hk installs, the git config entry and the script shim, run this command.
 HK_PRE_COMMIT_MARKER = "run pre-commit --from-hook"
+CHROMIUM_INSTALLATION = (
+    "pnpm --dir frontend install && "
+    "pnpm --dir frontend exec playwright install --with-deps --no-shell chromium"
+)
+USERNS_RESTRICTION_SETTING = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+CHROMIUM_APPARMOR_PROFILE = Path("/etc/apparmor.d/playwright-chromium")
 
 
 class Outcome(StrEnum):
@@ -62,6 +68,8 @@ class MachineProbe(Protocol):
     def get_machine_architecture(self) -> str: ...
 
     def list_executable_files(self, directory: Path) -> list[Path] | None: ...
+
+    def get_playwright_browsers_directory(self) -> Path: ...
 
 
 class LocalMachineProbe:
@@ -113,6 +121,13 @@ class LocalMachineProbe:
         return sorted(
             path for path in directory.rglob("*") if path.is_file() and os.access(path, os.X_OK)
         )
+
+    def get_playwright_browsers_directory(self) -> Path:
+        configured_directory = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+        if configured_directory:
+            return Path(configured_directory)
+
+        return Path.home() / ".cache/ms-playwright"
 
 
 def build_result(
@@ -475,6 +490,59 @@ def check_commit_hook(probe: MachineProbe) -> PrerequisiteCheckResult:
     return build_result("Commit hook", is_met, detail, "mise-and-the-checkout")
 
 
+def get_chromium_revision(path: Path) -> int | None:
+    revision_directory = path.parent.parent.name
+    is_chromium = path.name == "chrome" and path.parent.name.startswith("chrome-linux")
+    if not is_chromium or not revision_directory.startswith("chromium-"):
+        return None
+
+    revision = revision_directory.removeprefix("chromium-")
+    return int(revision) if revision.isdigit() else None
+
+
+def find_newest_playwright_chromium(probe: MachineProbe) -> Path | None:
+    executables = probe.list_executable_files(probe.get_playwright_browsers_directory()) or []
+    revisions = {
+        path: revision
+        for path in executables
+        if (revision := get_chromium_revision(path)) is not None
+    }
+
+    return max(revisions, key=lambda path: revisions[path], default=None)
+
+
+def is_chromium_sandbox_allowed(probe: MachineProbe) -> bool:
+    restriction = probe.read_file(USERNS_RESTRICTION_SETTING)
+    is_restricted = restriction is not None and restriction.strip() == "1"
+
+    return not is_restricted or probe.read_file(CHROMIUM_APPARMOR_PROFILE) is not None
+
+
+def check_agent_browser(probe: MachineProbe) -> PrerequisiteCheckResult:
+    chromium = find_newest_playwright_chromium(probe)
+    if chromium is None:
+        detail = (
+            f"Playwright Chromium is not installed in {probe.get_playwright_browsers_directory()}; "
+            f"install it with `{CHROMIUM_INSTALLATION}`"
+        )
+        return build_result("Agent browser", False, detail, "browser-for-coding-agents")
+
+    version = probe.run_command([str(chromium), "--version"])
+    if version.status is not CommandStatus.COMPLETED or version.exit_code != 0:
+        detail = f"Chromium does not start: {describe_unanswered_command(f'{chromium} --version', version)}"
+        return build_result("Agent browser", False, detail, "browser-for-coding-agents")
+
+    if not is_chromium_sandbox_allowed(probe):
+        detail = (
+            "Ubuntu forbids unprivileged user namespaces, and no AppArmor profile "
+            f"{CHROMIUM_APPARMOR_PROFILE} allows them for Chromium's sandbox"
+        )
+        return build_result("Agent browser", False, detail, "browser-for-coding-agents")
+
+    detail = f"{version.stdout.strip()} serves the chrome-devtools MCP server"
+    return build_result("Agent browser", True, detail, "browser-for-coding-agents")
+
+
 PREREQUISITE_CHECKS: tuple[Callable[[MachineProbe], PrerequisiteCheckResult], ...] = (
     check_bridge_netfilter,
     check_inotify_limits,
@@ -487,6 +555,7 @@ PREREQUISITE_CHECKS: tuple[Callable[[MachineProbe], PrerequisiteCheckResult], ..
     check_cpu_count,
     check_memory,
     check_commit_hook,
+    check_agent_browser,
 )
 
 

@@ -469,6 +469,31 @@ hk install --mise
 
 The hook comes from [`hk.pkl`](../hk.pkl). It checks formatting and lint on every commit without changing files. Worktrees of the clone share it.
 
+### Browser for coding agents
+
+Coding agents check pages through the `chrome-devtools` MCP server, which drives a Chromium inside the guest. `BROWSER_HEADLESS` in `.env` chooses whether it runs headless or as a visible window. Install the Chromium build of the Playwright version the frontend pins:
+
+```sh
+pnpm --dir frontend install
+pnpm --dir frontend exec playwright install --with-deps --no-shell chromium
+```
+
+Ubuntu 24.04 forbids unprivileged user namespaces, and Chromium builds its sandbox on them. Allow them for this Chromium alone rather than starting it with `--no-sandbox`:
+
+```sh
+sudo tee /etc/apparmor.d/playwright-chromium >/dev/null <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+
+profile playwright-chromium @{HOME}/.cache/ms-playwright/chromium-*/chrome-linux*/chrome flags=(unconfined) {
+  userns,
+
+  include if exists <local/playwright-chromium>
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/playwright-chromium
+```
+
 ### Settings
 
 The app reads its settings from [`.env.example`](../.env.example). An optional `.env` next to it overrides them key by key, so it holds only the keys you change, and a fresh worktree needs no copy.
@@ -530,6 +555,14 @@ Open the project in Zed. Zed uses the system `ssh`, so it picks up the `dev` ent
 ```sh
 zed ssh://dev/~/databasus
 ```
+
+### Letting an agent use your own browser
+
+When you ask, an agent can drive your Chrome on the host through the `host-browser` MCP server instead of its own browser. In Chrome on the host, open `chrome://inspect/#remote-debugging` and turn remote debugging on; Chrome then listens on port 9222.
+
+Then make the host's port 9222 reachable in the guest. On Fedora and Ubuntu, add `RemoteForward 9222 127.0.0.1:9222` to the `dev` entry above. On macOS, connect with `ssh -R 9222:127.0.0.1:9222 lima-dev`. On Windows, WSL in mirrored networking mode reaches the host's `localhost` without forwarding.
+
+While debugging is on, any process in the guest that reaches the port controls your Chrome with all its tabs and sign-ins. Turn debugging off when the agent no longer needs it.
 
 ## Checking the VM
 
