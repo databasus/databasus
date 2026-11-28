@@ -20,7 +20,11 @@ export const StorageCleanupNotice = ({ cleanup, error, onRetry }: Props) => {
   return (
     <div role="status" className="mb-3 max-w-full min-w-0 text-sm break-words">
       <div className="flex items-start gap-2 text-muted">
-        <LoaderCircle aria-hidden className="mt-1 inline-block shrink-0 align-middle" size="1em" />
+        <LoaderCircle
+          aria-hidden
+          className="mt-1 inline-block shrink-0 animate-spin align-middle"
+          size="1em"
+        />
         <span>
           {t('backups.cleanup.pending', { count: formatNumber(cleanup.pendingFileCount) })}
         </span>
