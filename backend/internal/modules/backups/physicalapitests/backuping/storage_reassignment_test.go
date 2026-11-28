@@ -25,7 +25,7 @@ func (team *backupTeam) saveStorage(t *testing.T, save storageConfigSave) *apicl
 		team.Database.Id,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: save.IsEnabled,
-			StorageId:        save.StorageID,
+			Storages:         apptest.ToOptionalStorageInputs(save.StorageID),
 			Encryption:       backupConfig.Encryption,
 			Settings:         backupConfig.Settings,
 		},
@@ -128,7 +128,11 @@ func TestRollbackRunningPhysicalStorageSwitch(t *testing.T) {
 		targetStorageID := team.App.CreateLocalStorage(t, team.Owner, team.Database.WorkspaceId)
 		response := team.saveStorage(t, storageConfigSave{StorageID: &targetStorageID, IsEnabled: true})
 		require.Equal(t, http.StatusInternalServerError, response.StatusCode(), "%s", response.Body)
-		assert.Equal(t, &team.StorageID, apptest.GetBackupConfig(t, team.Owner, team.Database.Id).StorageId)
+		assert.Equal(
+			t,
+			&team.StorageID,
+			apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, team.Owner, team.Database.Id)),
+		)
 		assert.Equal(t, "IN_PROGRESS", findPhysicalBackup(t, team, backup).Status)
 
 		releaseStorage()

@@ -661,6 +661,27 @@ func (e LocalStorageSettingsType) Valid() bool {
 	}
 }
 
+// Defines values for LogicalBackupCopyStatus.
+const (
+	LogicalBackupCopyStatusFAILING LogicalBackupCopyStatus = "FAILING"
+	LogicalBackupCopyStatusPENDING LogicalBackupCopyStatus = "PENDING"
+	LogicalBackupCopyStatusSTORED  LogicalBackupCopyStatus = "STORED"
+)
+
+// Valid indicates whether the value is a known member of the LogicalBackupCopyStatus enum.
+func (e LogicalBackupCopyStatus) Valid() bool {
+	switch e {
+	case LogicalBackupCopyStatusFAILING:
+		return true
+	case LogicalBackupCopyStatusPENDING:
+		return true
+	case LogicalBackupCopyStatusSTORED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LogicalBackupSettingsType.
 const (
 	LogicalBackupSettingsTypeLOGICAL LogicalBackupSettingsType = "LOGICAL"
@@ -2426,6 +2447,9 @@ type BackupCleanup struct {
 type BackupConfig struct {
 	Cleanup *BackupCleanup `json:"cleanup,omitempty"`
 
+	// CompletedBackupCount The number of completed logical backups of the database; 0 for a physical config
+	CompletedBackupCount *int64 `json:"completedBackupCount,omitempty"`
+
 	// DatabaseId The database the config belongs to
 	DatabaseId openapi_types.UUID `json:"databaseId"`
 
@@ -2438,8 +2462,8 @@ type BackupConfig struct {
 	// Settings The settings of the database's backup method; `type` tells the methods apart
 	Settings BackupSettings `json:"settings"`
 
-	// StorageId The storage the backups are written to, null while the config names none
-	StorageId *openapi_types.UUID `json:"storageId"`
+	// Storages The storages the backups are kept in, in list order; the first is the primary storage the dump is written to, and the others receive copies. Empty while the config names none.
+	Storages []BackupConfigStorage `json:"storages"`
 }
 
 // BackupConfigInput The editable fields of a backup config
@@ -2453,8 +2477,8 @@ type BackupConfigInput struct {
 	// Settings The settings of the database's backup method; `type` tells the methods apart
 	Settings BackupSettings `json:"settings"`
 
-	// StorageId A storage of the database's workspace, or null to name none
-	StorageId *openapi_types.UUID `json:"storageId"`
+	// Storages Storages of the database's workspace in list order, each at most once; the first is the primary storage. Empty to name none. A physical config takes at most one.
+	Storages []BackupConfigStorageInput `json:"storages"`
 }
 
 // BackupConfigPage One page of backup configs, ordered by database ID
@@ -2466,12 +2490,43 @@ type BackupConfigPage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
+// BackupConfigStorage One storage of a config's list with the sync state of its copies
+type BackupConfigStorage struct {
+	// StorageId The storage
+	StorageId openapi_types.UUID `json:"storageId"`
+	Sync      *BackupStorageSync `json:"sync,omitempty"`
+}
+
+// BackupConfigStorageInput One storage of the list a save sets
+type BackupConfigStorageInput struct {
+	// StorageId A storage of the database's workspace
+	StorageId openapi_types.UUID `json:"storageId"`
+}
+
+// BackupConfigStorageRemovalImpact What a save that drops the named storages from the list would delete
+type BackupConfigStorageRemovalImpact struct {
+	// BackupsToDeleteCount Completed backups whose every stored copy lies in the named storages
+	BackupsToDeleteCount int64 `json:"backupsToDeleteCount"`
+}
+
 // BackupEncryption Whether the backup files are encrypted with the instance's master key
 type BackupEncryption string
 
 // BackupSettings The settings of the database's backup method; `type` tells the methods apart
 type BackupSettings struct {
 	union json.RawMessage
+}
+
+// BackupStorageSync How many completed logical backups of the database have a copy in the storage, by copy status; all zero for a physical config
+type BackupStorageSync struct {
+	// FailingBackupCount Backups whose copy failed and has not been stored since
+	FailingBackupCount int64 `json:"failingBackupCount"`
+
+	// PendingBackupCount Backups whose copy waits or is being copied and has not failed yet
+	PendingBackupCount int64 `json:"pendingBackupCount"`
+
+	// StoredBackupCount Backups whose copy in the storage is stored
+	StoredBackupCount int64 `json:"storedBackupCount"`
 }
 
 // CreatedVerificationAgent Created Verification Agent
@@ -2572,7 +2627,7 @@ type DatabaseTransfer struct {
 	// IsMovingNotifiers Whether the database's notifiers move along; a notifier another database uses stays in its workspace
 	IsMovingNotifiers bool `json:"isMovingNotifiers"`
 
-	// Storage What happens to the database's storage; `type` tells the options apart
+	// Storage What happens to the database's storages; `type` tells the options apart
 	Storage DatabaseTransferStorage `json:"storage"`
 
 	// TargetNotifierIds Notifiers of the target workspace that replace the database's notifiers
@@ -2582,7 +2637,7 @@ type DatabaseTransfer struct {
 	TargetWorkspaceId openapi_types.UUID `json:"targetWorkspaceId"`
 }
 
-// DatabaseTransferStorage What happens to the database's storage; `type` tells the options apart
+// DatabaseTransferStorage What happens to the database's storages; `type` tells the options apart
 type DatabaseTransferStorage struct {
 	union json.RawMessage
 }
@@ -3296,6 +3351,9 @@ type LocalStorageSettingsType string
 
 // LogicalBackup One logical backup of a database
 type LogicalBackup struct {
+	// Copies The copies of the backup's file, in the order of the config's current list, then the others; a running backup lists only its primary copy, and a completed backup has a copy in every storage of the list.
+	Copies []LogicalBackupCopy `json:"copies"`
+
 	// CreatedAt When the backup started
 	CreatedAt time.Time `json:"createdAt"`
 
@@ -3323,12 +3381,21 @@ type LogicalBackup struct {
 	// Status Where a logical backup is in its life
 	Status LogicalBackupStatus `json:"status"`
 
-	// StorageId The storage that holds the backup's file
-	StorageId openapi_types.UUID `json:"storageId"`
-
 	// VerificationStatus The outcome of the last restore verification of the backup
 	VerificationStatus LogicalBackupVerificationStatus `json:"verificationStatus"`
 }
+
+// LogicalBackupCopy The file of a backup in one storage
+type LogicalBackupCopy struct {
+	// Status `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+	Status LogicalBackupCopyStatus `json:"status"`
+
+	// StorageId The storage that holds or receives the copy
+	StorageId openapi_types.UUID `json:"storageId"`
+}
+
+// LogicalBackupCopyStatus `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+type LogicalBackupCopyStatus string
 
 // LogicalBackupPage One page of logical backups, newest first
 type LogicalBackupPage struct {
@@ -4606,7 +4673,7 @@ type StorageCreate struct {
 	WorkspaceId openapi_types.UUID `json:"workspaceId"`
 }
 
-// StorageMovedWithDatabase The database's storage moves to the target workspace too; no other database may back up into it
+// StorageMovedWithDatabase Every storage of the database's list moves to the target workspace too; no other database may list one of them or have a copy of its backup in one of them
 type StorageMovedWithDatabase struct {
 	// Type Always `MOVE_WITH_DATABASE`
 	Type StorageMovedWithDatabaseType `json:"type"`
@@ -4641,7 +4708,7 @@ type StorageSettingsTest struct {
 	WorkspaceId openapi_types.UUID `json:"workspaceId"`
 }
 
-// StorageSwitchedOnTransfer The database switches to a storage of the target workspace; the backups in its previous storage are removed from the catalog and their files are deleted in the background
+// StorageSwitchedOnTransfer The database's storage list is replaced by one storage of the target workspace; the copies in the previous storages and the backups left without a stored copy are removed from the catalog, and their files are deleted in the background
 type StorageSwitchedOnTransfer struct {
 	// StorageId The storage of the target workspace
 	StorageId openapi_types.UUID `json:"storageId"`
@@ -5502,7 +5569,7 @@ type ListBackupConfigsParams struct {
 	// WorkspaceId The workspace whose databases' configs to list
 	WorkspaceId *openapi_types.UUID `form:"workspaceId,omitempty" json:"workspaceId,omitempty"`
 
-	// StorageId The storage whose configs to list, the ones that back up into it
+	// StorageId The storage whose configs to list, the ones whose storage list holds it
 	StorageId *openapi_types.UUID `form:"storageId,omitempty" json:"storageId,omitempty"`
 
 	// Limit The largest number of configs on the page
@@ -5510,6 +5577,12 @@ type ListBackupConfigsParams struct {
 
 	// After The `nextCursor` of the previous page
 	After *string `form:"after,omitempty" json:"after,omitempty"`
+}
+
+// GetBackupConfigStorageRemovalImpactParams defines parameters for GetBackupConfigStorageRemovalImpact.
+type GetBackupConfigStorageRemovalImpactParams struct {
+	// StorageId A storage the save would drop from the list; repeat it to name several
+	StorageId []openapi_types.UUID `form:"storageId" json:"storageId"`
 }
 
 // ListDatabasesParams defines parameters for ListDatabases.
@@ -7371,7 +7444,7 @@ type ClientInterface interface {
 
 	// UpdateBackupConfigWithBody Save the backup config of a database
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace, the same storage listed twice or a physical config with more than one storage gets 400 `invalid_request`. A logical config whose list drops a storage deletes the copies of its backups in that storage and the completed backups left without a stored copy, in the same step; it gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A storage added to the list gets a copy of every completed backup. The first storage of the list is the primary storage, the one the dump is written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -7380,12 +7453,19 @@ type ClientInterface interface {
 
 	// UpdateBackupConfig Save the backup config of a database
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace, the same storage listed twice or a physical config with more than one storage gets 400 `invalid_request`. A logical config whose list drops a storage deletes the copies of its backups in that storage and the completed backups left without a stored copy, in the same step; it gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A storage added to the list gets a copy of every completed backup. The first storage of the list is the primary storage, the one the dump is written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /backup-configs/{databaseId} (the `UpdateBackupConfig` operationId).
 	UpdateBackupConfig(ctx context.Context, databaseId BackupConfigDatabaseId, body UpdateBackupConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetBackupConfigStorageRemovalImpact Count the backups that removing storages from a config's list would delete
+	//
+	// Needs the role `WORKSPACE_VIEWER` or higher. Counts the completed logical backups of the database whose every stored copy lies in the named storages, the backups a save that drops all of them from the list deletes. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+	//
+	// Corresponds with GET /backup-configs/{databaseId}/storage-removal-impacts (the `GetBackupConfigStorageRemovalImpact` operationId).
+	GetBackupConfigStorageRemovalImpact(ctx context.Context, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TestDatabaseSettingsWithBody Test the connection with settings that are not saved
 	//
@@ -7478,7 +7558,7 @@ type ClientInterface interface {
 
 	// TransferDatabaseWithBody Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups left without a stored copy, and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -7487,7 +7567,7 @@ type ClientInterface interface {
 
 	// TransferDatabase Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups left without a stored copy, and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -7795,7 +7875,7 @@ type ClientInterface interface {
 
 	// DeleteLogicalBackup Delete a logical backup and its file
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of its file in one step. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
 	//
 	// Corresponds with DELETE /logical-backups/{backupId} (the `DeleteLogicalBackup` operationId).
 	DeleteLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8810,7 +8890,7 @@ func (c *Client) GetBackupConfig(ctx context.Context, databaseId BackupConfigDat
 
 // UpdateBackupConfigWithBody Save the backup config of a database
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace, the same storage listed twice or a physical config with more than one storage gets 400 `invalid_request`. A logical config whose list drops a storage deletes the copies of its backups in that storage and the completed backups left without a stored copy, in the same step; it gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A storage added to the list gets a copy of every completed backup. The first storage of the list is the primary storage, the one the dump is written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8829,13 +8909,30 @@ func (c *Client) UpdateBackupConfigWithBody(ctx context.Context, databaseId Back
 
 // UpdateBackupConfig Save the backup config of a database
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace, the same storage listed twice or a physical config with more than one storage gets 400 `invalid_request`. A logical config whose list drops a storage deletes the copies of its backups in that storage and the completed backups left without a stored copy, in the same step; it gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A storage added to the list gets a copy of every completed backup. The first storage of the list is the primary storage, the one the dump is written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with PUT /backup-configs/{databaseId} (the `UpdateBackupConfig` operationId).
 func (c *Client) UpdateBackupConfig(ctx context.Context, databaseId BackupConfigDatabaseId, body UpdateBackupConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateBackupConfigRequest(c.Server, databaseId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetBackupConfigStorageRemovalImpact Count the backups that removing storages from a config's list would delete
+//
+// Needs the role `WORKSPACE_VIEWER` or higher. Counts the completed logical backups of the database whose every stored copy lies in the named storages, the backups a save that drops all of them from the list deletes. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+//
+// Corresponds with GET /backup-configs/{databaseId}/storage-removal-impacts (the `GetBackupConfigStorageRemovalImpact` operationId).
+func (c *Client) GetBackupConfigStorageRemovalImpact(ctx context.Context, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetBackupConfigStorageRemovalImpactRequest(c.Server, databaseId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -9047,7 +9144,7 @@ func (c *Client) TestDatabase(ctx context.Context, databaseId DatabaseId, reqEdi
 
 // TransferDatabaseWithBody Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups left without a stored copy, and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9066,7 +9163,7 @@ func (c *Client) TransferDatabaseWithBody(ctx context.Context, databaseId Databa
 
 // TransferDatabase Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups left without a stored copy, and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9754,7 +9851,7 @@ func (c *Client) StartLogicalBackup(ctx context.Context, body StartLogicalBackup
 
 // DeleteLogicalBackup Delete a logical backup and its file
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of its file in one step. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
 //
 // Corresponds with DELETE /logical-backups/{backupId} (the `DeleteLogicalBackup` operationId).
 func (c *Client) DeleteLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12162,6 +12259,67 @@ func NewUpdateBackupConfigRequestWithBody(server string, databaseId BackupConfig
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetBackupConfigStorageRemovalImpactRequest constructs an http.Request for the GetBackupConfigStorageRemovalImpact method
+func NewGetBackupConfigStorageRemovalImpactRequest(server string, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "databaseId", databaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backup-configs/%s/storage-removal-impacts", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.StorageId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "storageId", params.StorageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -17425,7 +17583,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateBackupConfigWithBodyWithResponse Save the backup config of a database
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace, the same storage listed twice or a physical config with more than one storage gets 400 `invalid_request`. A logical config whose list drops a storage deletes the copies of its backups in that storage and the completed backups left without a stored copy, in the same step; it gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A storage added to the list gets a copy of every completed backup. The first storage of the list is the primary storage, the one the dump is written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17434,12 +17592,21 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateBackupConfigWithResponse Save the backup config of a database
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace, the same storage listed twice or a physical config with more than one storage gets 400 `invalid_request`. A logical config whose list drops a storage deletes the copies of its backups in that storage and the completed backups left without a stored copy, in the same step; it gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A storage added to the list gets a copy of every completed backup. The first storage of the list is the primary storage, the one the dump is written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /backup-configs/{databaseId} (the `UpdateBackupConfig` operationId).
 	UpdateBackupConfigWithResponse(ctx context.Context, databaseId BackupConfigDatabaseId, body UpdateBackupConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateBackupConfigResponse, error)
+
+	// GetBackupConfigStorageRemovalImpactWithResponse Count the backups that removing storages from a config's list would delete
+	//
+	// Needs the role `WORKSPACE_VIEWER` or higher. Counts the completed logical backups of the database whose every stored copy lies in the named storages, the backups a save that drops all of them from the list deletes. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /backup-configs/{databaseId}/storage-removal-impacts (the `GetBackupConfigStorageRemovalImpact` operationId).
+	GetBackupConfigStorageRemovalImpactWithResponse(ctx context.Context, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams, reqEditors ...RequestEditorFn) (*GetBackupConfigStorageRemovalImpactResponse, error)
 
 	// TestDatabaseSettingsWithBodyWithResponse Test the connection with settings that are not saved
 	//
@@ -17542,7 +17709,7 @@ type ClientWithResponsesInterface interface {
 
 	// TransferDatabaseWithBodyWithResponse Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups left without a stored copy, and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17551,7 +17718,7 @@ type ClientWithResponsesInterface interface {
 
 	// TransferDatabaseWithResponse Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups left without a stored copy, and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17887,7 +18054,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteLogicalBackupWithResponse Delete a logical backup and its file
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of its file in one step. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -19238,6 +19405,75 @@ func (r UpdateBackupConfigResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateBackupConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetBackupConfigStorageRemovalImpactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackupConfigStorageRemovalImpact
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetBackupConfigStorageRemovalImpactResponse) GetJSON200() *BackupConfigStorageRemovalImpact {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetBackupConfigStorageRemovalImpactResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetBackupConfigStorageRemovalImpactResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetBackupConfigStorageRemovalImpactResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetBackupConfigStorageRemovalImpactResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetBackupConfigStorageRemovalImpactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBackupConfigStorageRemovalImpactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBackupConfigStorageRemovalImpactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetBackupConfigStorageRemovalImpactResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -27960,7 +28196,7 @@ func (c *ClientWithResponses) GetBackupConfigWithResponse(ctx context.Context, d
 
 // UpdateBackupConfigWithBodyWithResponse Save the backup config of a database
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace, the same storage listed twice or a physical config with more than one storage gets 400 `invalid_request`. A logical config whose list drops a storage deletes the copies of its backups in that storage and the completed backups left without a stored copy, in the same step; it gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A storage added to the list gets a copy of every completed backup. The first storage of the list is the primary storage, the one the dump is written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27975,7 +28211,7 @@ func (c *ClientWithResponses) UpdateBackupConfigWithBodyWithResponse(ctx context
 
 // UpdateBackupConfigWithResponse Save the backup config of a database
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace, the same storage listed twice or a physical config with more than one storage gets 400 `invalid_request`. A logical config whose list drops a storage deletes the copies of its backups in that storage and the completed backups left without a stored copy, in the same step; it gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A storage added to the list gets a copy of every completed backup. The first storage of the list is the primary storage, the one the dump is written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27986,6 +28222,21 @@ func (c *ClientWithResponses) UpdateBackupConfigWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseUpdateBackupConfigResponse(rsp)
+}
+
+// GetBackupConfigStorageRemovalImpactWithResponse Count the backups that removing storages from a config's list would delete
+//
+// Needs the role `WORKSPACE_VIEWER` or higher. Counts the completed logical backups of the database whose every stored copy lies in the named storages, the backups a save that drops all of them from the list deletes. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /backup-configs/{databaseId}/storage-removal-impacts (the `GetBackupConfigStorageRemovalImpact` operationId).
+func (c *ClientWithResponses) GetBackupConfigStorageRemovalImpactWithResponse(ctx context.Context, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams, reqEditors ...RequestEditorFn) (*GetBackupConfigStorageRemovalImpactResponse, error) {
+	rsp, err := c.GetBackupConfigStorageRemovalImpact(ctx, databaseId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBackupConfigStorageRemovalImpactResponse(rsp)
 }
 
 // TestDatabaseSettingsWithBodyWithResponse Test the connection with settings that are not saved
@@ -28155,7 +28406,7 @@ func (c *ClientWithResponses) TestDatabaseWithResponse(ctx context.Context, data
 
 // TransferDatabaseWithBodyWithResponse Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups left without a stored copy, and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -28170,7 +28421,7 @@ func (c *ClientWithResponses) TransferDatabaseWithBodyWithResponse(ctx context.C
 
 // TransferDatabaseWithResponse Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups left without a stored copy, and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -28734,7 +28985,7 @@ func (c *ClientWithResponses) StartLogicalBackupWithResponse(ctx context.Context
 
 // DeleteLogicalBackupWithResponse Delete a logical backup and its file
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of its file in one step. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -30731,6 +30982,60 @@ func ParseUpdateBackupConfigResponse(rsp *http.Response) (*UpdateBackupConfigRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetBackupConfigStorageRemovalImpactResponse parses an HTTP response from a GetBackupConfigStorageRemovalImpactWithResponse call
+func ParseGetBackupConfigStorageRemovalImpactResponse(rsp *http.Response) (*GetBackupConfigStorageRemovalImpactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetBackupConfigStorageRemovalImpactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackupConfigStorageRemovalImpact
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

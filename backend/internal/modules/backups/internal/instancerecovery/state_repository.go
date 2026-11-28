@@ -28,10 +28,16 @@ func (r *stateRepository) endRecoveredWork(ctx context.Context, now time.Time, f
 		values []any
 	}{
 		{
+			sql: `DELETE FROM backups_logical_copies USING backups_logical
+				WHERE backups_logical.id = backups_logical_copies.backup_id AND backups_logical.status = 'IN_PROGRESS'`,
+			values: nil,
+		},
+		{
 			sql: `UPDATE backups_logical SET status = 'FAILED', fail_message = ?, backup_size_mb = 0
 				WHERE status = 'IN_PROGRESS'`,
 			values: []any{failMessage},
 		},
+		{sql: `UPDATE backups_logical_copies SET status = 'PENDING' WHERE status = 'COPYING'`, values: nil},
 		{
 			sql:    `UPDATE backups_restores SET status = 'FAILED', fail_message = ? WHERE status = 'IN_PROGRESS'`,
 			values: []any{failMessage},

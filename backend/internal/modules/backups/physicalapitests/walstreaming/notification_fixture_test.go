@@ -88,7 +88,7 @@ func (team *walTeam) setNotifications(t *testing.T, triggers ...apiclient.Notifi
 		team.Database.Id,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &team.StorageID,
+			Storages:         apptest.ToStorageInputs(team.StorageID),
 			Encryption:       config.Encryption,
 			Settings:         backupSettings,
 		},

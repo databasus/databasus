@@ -65,7 +65,7 @@ func (namespace StorageNamespace) HoldNextDeletion(t *testing.T, owner Session, 
 	t.Cleanup(server.Close)
 	t.Cleanup(release)
 
-	namespace.setEndpoint(t, owner, server.URL)
+	namespace.SetEndpoint(t, owner, server.URL)
 
 	return HeldStorageDeletion{Started: started, Release: release, GetRequestCount: requestCount.Load}
 }

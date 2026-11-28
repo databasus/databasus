@@ -334,6 +334,7 @@ export const id: typeof en = {
     },
     card: {
       storage: 'Penyimpanan: <storageName/>',
+      storageWithOthers: 'Penyimpanan: <storageName/> dan {{count}} lainnya',
       lastBackup: 'Backup terakhir {{relativeTime}}',
       hasBackupError: 'Ada error backup',
     },
@@ -587,7 +588,7 @@ export const id: typeof en = {
         transferExisting: 'Pindahkan bersama penyimpanan saat ini',
         selectFromTarget: 'Pilih penyimpanan dari ruang kerja tujuan',
         blocked:
-          'Database lain menyimpan backup ke penyimpanan ini sehingga penyimpanan tidak bisa dipindahkan bersama database ini.',
+          'Database lain mem-backup ke salah satu penyimpanan ini, jadi penyimpanan tersebut tidak bisa dipindahkan bersama database ini.',
         canTransfer: 'Penyimpanan bisa dipindahkan',
         selectPlaceholder: 'Pilih penyimpanan',
         createNew: 'Buat penyimpanan baru',
@@ -1412,6 +1413,13 @@ export const id: typeof en = {
         'Mengganti penyimpanan langsung menghapus riwayat backup lama dan mengaktifkan penyimpanan baru. File lama dihapus di latar belakang. Penyimpanan yang tidak dapat dijangkau menunda pembersihan. Menghapus penyimpanan lama secara eksplisit menghentikan pembersihan otomatis; file yang tersisa harus dihapus secara manual. Backup fisik baru dimulai dengan backup penuh.',
       confirm: 'Ganti penyimpanan dan hapus riwayat',
     },
+    storageRemoval: {
+      backupsDeleted:
+        'Salinan backup di penyimpanan yang dihapus dari daftar akan dihapus. Sinkronisasi belum selesai, sehingga backup yang hanya ada di penyimpanan tersebut akan dihapus seluruhnya. Backup yang akan dihapus: {{count}}.',
+      copiesDeleted:
+        'Salinan backup di penyimpanan yang dihapus dari daftar akan dihapus. Semua backup tetap ada di penyimpanan lainnya.',
+      confirm: 'Hapus penyimpanan dan simpan',
+    },
     encryption: { none: 'Tidak ada', encrypted: 'Aktif' },
     encryptionOptions: { none: 'Tidak ada', encrypted: 'Enkripsi file backup' },
     list: {
@@ -1445,6 +1453,17 @@ export const id: typeof en = {
       selectStorage: 'Pilih penyimpanan',
       createNewStorage: 'Buat penyimpanan baru',
       addStorageTitle: 'Tambah penyimpanan',
+      storageList: 'Daftar penyimpanan',
+      addStorage: 'Tambah penyimpanan',
+      primaryStorage: 'Utama',
+      moveStorageUp: 'Naikkan {{storage}}',
+      moveStorageDown: 'Turunkan {{storage}}',
+      removeStorage: 'Hapus {{storage}} dari daftar',
+      unknownStorage: 'Penyimpanan tidak dikenal',
+      noStorages: 'Tidak ada penyimpanan',
+      syncSummary: 'Disalin {{stored}} dari {{total}}',
+      syncFailing: 'Salinan gagal: {{count}}',
+      retrySyncStatus: 'Perbarui status',
       storageDescription: 'Penyimpanan adalah tempat menyimpan backup (disk lokal, S3, dll.)',
       encryption: 'Enkripsi',
       notifications: 'Notifikasi',
@@ -1486,6 +1505,11 @@ export const id: typeof en = {
           'Atas: ukuran file backup terkompresi yang benar-benar disimpan di penyimpanan (lokal, S3, dll.). Bawah (abu-abu): ukuran asli database tanpa kompresi saat backup dibuat. Backup biasanya dikompresi sekitar 5x.',
         databaseSize: '{{size}} (ukuran database)',
         deleteConfirmation: 'Yakin ingin menghapus backup ini?',
+        copies: {
+          stored: 'Tersimpan di {{storage}}',
+          pending: 'Menunggu disalin ke {{storage}}',
+          failing: 'Penyalinan ke {{storage}} gagal dan akan dicoba lagi',
+        },
         actions: {
           restore: 'Restore dari backup',
           verifyRestore:
@@ -2306,7 +2330,7 @@ export const id: typeof en = {
       removeConfirmation:
         'Yakin ingin menghapus penyimpanan ini? Tindakan ini tidak bisa dibatalkan.',
       removeBlockedByBackups:
-        'Konfigurasi backup menggunakan penyimpanan ini atau masih ada backup di dalamnya. Arahkan konfigurasi backup tersebut ke penyimpanan lain dan hapus backup di penyimpanan ini terlebih dahulu.',
+        'Sebuah database di-backup ke penyimpanan ini atau masih menyimpan backup di dalamnya. Hapus dulu penyimpanan ini dari pengaturan backup database tersebut.',
       openDatabasusBackups: 'Buka backup Databasus',
     },
     actions: { testConnection: 'Uji koneksi' },

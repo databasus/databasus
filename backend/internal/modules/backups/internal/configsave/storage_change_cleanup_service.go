@@ -14,23 +14,27 @@ type storageSwitchScope struct {
 	IsTransfer  bool
 }
 
-type storageSwitchSave struct {
+type physicalStorageSwitchSave struct {
 	Scope             storageSwitchScope
 	PreviousStorageID *uuid.UUID
-	Config            config.AnyBackupConfig
+	Config            config.PhysicalBackupConfig
 }
 
-func (s *Service) requestStorageChangeCleanup(
+// A physical config holds at most one storage, so a change of it is a switch.
+func (s *Service) requestPhysicalStorageChangeCleanup(
 	ctx context.Context,
-	save storageSwitchSave,
+	save physicalStorageSwitchSave,
 ) (bool, error) {
-	scope, previousStorageID, savedConfig := save.Scope, save.PreviousStorageID, save.Config
-	common := savedConfig.GetBackupConfig()
-	if common.StorageID == nil || (!scope.IsTransfer && isSameStorage(previousStorageID, common.StorageID)) {
+	scope, previousStorageID := save.Scope, save.PreviousStorageID
+	primaryStorageID := save.Config.GetPrimaryStorageID()
+	if primaryStorageID == nil || (!scope.IsTransfer && isSameStorage(previousStorageID, primaryStorageID)) {
 		return false, nil
 	}
 
-	lastSelectedStorageID, hasLastSelectedStorage, err := s.repository.GetLastSelectedStorageID(ctx, common.DatabaseID)
+	lastSelectedStorageID, hasLastSelectedStorage, err := s.repository.GetLastSelectedStorageID(
+		ctx,
+		save.Config.DatabaseID,
+	)
 	if err != nil {
 		return false, err
 	}
@@ -40,19 +44,12 @@ func (s *Service) requestStorageChangeCleanup(
 		unfinishedStorageID = &lastSelectedStorageID
 	}
 
-	removal := config.HistoryRemoval{
+	history, err := s.physicalBackups.RemoveBackupsForStorageChange(ctx, config.HistoryRemoval{
 		UnfinishedStorageID: unfinishedStorageID,
-		DatabaseID:          common.DatabaseID,
-		TargetStorageID:     *common.StorageID,
+		DatabaseID:          save.Config.DatabaseID,
+		TargetStorageID:     *primaryStorageID,
 		ShouldResetAll:      previousStorageID == nil,
-	}
-
-	var history config.RemovedBackupHistory
-	if savedConfig.GetMethod() == config.MethodPhysical {
-		history, err = s.physicalBackups.RemoveBackupsForStorageChange(ctx, removal)
-	} else {
-		history, err = s.logicalBackups.RemoveBackupsForStorageChange(ctx, removal)
-	}
+	})
 	if err != nil {
 		return false, err
 	}
@@ -63,7 +60,7 @@ func (s *Service) requestStorageChangeCleanup(
 
 	err = s.storages.RequestScopedFileDeletions(ctx, storages.FileDeletionRequest{
 		References: history.References,
-		Scope:      &storages.CleanupScope{DatabaseID: common.DatabaseID, WorkspaceID: scope.WorkspaceID},
+		Scope:      &storages.CleanupScope{DatabaseID: save.Config.DatabaseID, WorkspaceID: scope.WorkspaceID},
 	})
 
 	return true, err

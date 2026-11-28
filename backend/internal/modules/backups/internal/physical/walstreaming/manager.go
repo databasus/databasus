@@ -168,7 +168,8 @@ func (s *Manager) ensureStreamerRunning(
 	s.mu.Unlock()
 
 	if alreadyRunning {
-		if running.storageGeneration != backupConfig.StorageGeneration || running.storageID != *backupConfig.StorageID {
+		if running.storageGeneration != backupConfig.StorageGeneration ||
+			running.storageID != *backupConfig.GetPrimaryStorageID() {
 			running.shouldRemoveWatchDir.Store(true)
 			running.cancel()
 		}
@@ -182,7 +183,7 @@ func (s *Manager) ensureStreamerRunning(
 			ctx,
 			config.StoragePublication{
 				DatabaseID: backupConfig.DatabaseID,
-				StorageID:  *backupConfig.StorageID,
+				StorageID:  *backupConfig.GetPrimaryStorageID(),
 				Generation: backupConfig.StorageGeneration,
 			},
 		); err != nil {
@@ -245,7 +246,7 @@ func (s *Manager) startStreamer(
 		return
 	}
 
-	storage, err := getStorage(ctx, s.storages, *backupConfig.StorageID)
+	storage, err := getStorage(ctx, s.storages, *backupConfig.GetPrimaryStorageID())
 	if err != nil {
 		logger.ErrorContext(ctx, "failed to load storage for streamer", slog.Any("error", err))
 		s.releaseClaim(ctx, logger, claimID)
@@ -296,7 +297,7 @@ func (s *Manager) startStreamer(
 			Configs: s.configs,
 			Publication: config.StoragePublication{
 				DatabaseID: backupConfig.DatabaseID,
-				StorageID:  *backupConfig.StorageID,
+				StorageID:  *backupConfig.GetPrimaryStorageID(),
 				Generation: backupConfig.StorageGeneration,
 			},
 		},
@@ -430,7 +431,7 @@ func (s *Manager) slotRebuildFullRequester(
 				ctx,
 				config.StoragePublication{
 					DatabaseID: backupConfig.DatabaseID,
-					StorageID:  *backupConfig.StorageID,
+					StorageID:  *backupConfig.GetPrimaryStorageID(),
 					Generation: backupConfig.StorageGeneration,
 				},
 			); err != nil {

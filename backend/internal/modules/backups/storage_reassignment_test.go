@@ -17,7 +17,7 @@ func TestReassignLogicalBackupStorage(t *testing.T) {
 	for _, isSameHistoricalStorage := range []bool{false, true} {
 		scenario := "removes retained history when another storage is assigned after clearing"
 		if isSameHistoricalStorage {
-			scenario = "removes retained history when its historical storage is reassigned after clearing"
+			scenario = "keeps retained history when its historical storage is reassigned after clearing"
 		}
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
@@ -38,7 +38,7 @@ func TestReassignLogicalBackupStorage(t *testing.T) {
 				newLogicalBackupConfigInput(t, nil, newLogicalBackupSettings()),
 			)
 			require.Equal(t, http.StatusOK, cleared.StatusCode(), "%s", cleared.Body)
-			assert.Nil(t, apptest.GetBackupConfig(t, tm.owner, databaseID).StorageId)
+			assert.Nil(t, apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, tm.owner, databaseID)))
 			assert.Equal(t, 1, countLogicalBackups(t, tm, databaseID))
 			assert.Zero(
 				t,
@@ -51,17 +51,23 @@ func TestReassignLogicalBackupStorage(t *testing.T) {
 			)
 
 			saveLogicalBackupConfig(t, tm.owner, databaseID, targetStorageID)
-			assert.Zero(t, countLogicalBackups(t, tm, databaseID))
-			assert.Equal(
+			pendingDeletionCount := countRows(
 				t,
-				2,
-				countRows(
-					t,
-					tm,
-					"SELECT count(*) FROM storages_pending_file_deletions WHERE cleanup_database_id=?",
-					databaseID,
-				),
+				tm,
+				"SELECT count(*) FROM storages_pending_file_deletions WHERE cleanup_database_id=?",
+				databaseID,
 			)
+
+			if isSameHistoricalStorage {
+				assert.Equal(t, 1, countLogicalBackups(t, tm, databaseID))
+				assert.Zero(t, pendingDeletionCount)
+				assert.True(t, tm.app.IsLocalStorageFilePresent(t, oldBackup.fileName))
+
+				return
+			}
+
+			assert.Zero(t, countLogicalBackups(t, tm, databaseID))
+			assert.Equal(t, 1, pendingDeletionCount)
 
 			tm.app.RunJobPass(t, storageFileDeletionJobName)
 			assert.False(t, tm.app.IsLocalStorageFilePresent(t, oldBackup.fileName))
@@ -210,7 +216,7 @@ func TestRollbackReassignedLogicalStorage(t *testing.T) {
 		)
 		require.Equal(t, http.StatusInternalServerError, assigned.StatusCode(), "%s", assigned.Body)
 
-		assert.Nil(t, apptest.GetBackupConfig(t, tm.owner, databaseID).StorageId)
+		assert.Nil(t, apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, tm.owner, databaseID)))
 		assert.Contains(t, listLogicalBackupIDs(t, tm.owner, databaseID), backup.id)
 		assert.Zero(
 			t,

@@ -73,7 +73,7 @@ for (const resource of ['workspaces', 'storages', 'notifiers'] as const) {
         resource === 'workspaces'
           ? dictionary.app.workspaceSelection.selected
           : resource === 'storages'
-            ? dictionary.backups.config.storage
+            ? dictionary.backups.config.addStorage
             : dictionary.databases.notifiers.title;
       const createLabel =
         resource === 'workspaces'
@@ -140,6 +140,10 @@ for (const resource of ['workspaces', 'storages', 'notifiers'] as const) {
           }),
         ).toBeVisible();
         await page.keyboard.press('Escape');
+      } else if (resource === 'storages') {
+        await expect(
+          page.getByRole('list', { name: dictionary.backups.config.storageList, exact: true }),
+        ).toContainText(lastResource.name);
       } else {
         await expect(target).toHaveText(lastResource.name);
       }

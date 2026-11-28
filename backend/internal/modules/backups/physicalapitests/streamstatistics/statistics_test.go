@@ -775,7 +775,7 @@ func TestGetWalStreamStatistics(t *testing.T) {
 			{"reports not streaming when backups are disabled", func(t *testing.T, catalog *catalogFixture) {
 				t.Helper()
 				readConfig := apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID)
-				response, err := catalog.Owner.Client.UpdateBackupConfigWithResponse(t.Context(), catalog.DatabaseID, apiclient.BackupConfigInput{IsBackupsEnabled: false, StorageId: readConfig.StorageId, Encryption: readConfig.Encryption, Settings: readConfig.Settings})
+				response, err := catalog.Owner.Client.UpdateBackupConfigWithResponse(t.Context(), catalog.DatabaseID, apiclient.BackupConfigInput{IsBackupsEnabled: false, Storages: apptest.GetStorageInputs(readConfig), Encryption: readConfig.Encryption, Settings: readConfig.Settings})
 				require.NoError(t, err)
 				require.Equal(t, http.StatusOK, response.StatusCode(), "%s", response.Body)
 			}},

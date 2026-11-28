@@ -113,7 +113,13 @@ describe('Application URL navigation', () => {
       const savedConfig: BackupConfig = {
         databaseId: createdDatabase.id,
         isBackupsEnabled: true,
-        storageId: archiveStorage.id,
+        storages: [
+          {
+            storageId: archiveStorage.id,
+            sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+          },
+        ],
+        completedBackupCount: 0,
         encryption: 'NONE',
         cleanup: { pendingFileCount: 0, failedFileCount: 0 },
         settings: {
@@ -150,7 +156,7 @@ describe('Application URL navigation', () => {
         mockApi.post('/logical-backups', 202, {
           id: 'backup-id',
           databaseId: createdDatabase.id,
-          storageId: archiveStorage.id,
+          copies: [{ storageId: archiveStorage.id, status: 'STORED' }],
           status: 'IN_PROGRESS',
           sizeMb: 0,
           rawDatabaseSizeMb: 0,

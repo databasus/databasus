@@ -62,11 +62,20 @@ func (a *App) CreateLocalStorage(tb testing.TB, member Session, workspaceID uuid
 func (a *App) InsertBackupConfigUsingStorage(tb testing.TB, use StorageUse) {
 	tb.Helper()
 
-	a.ExecuteSQL(tb, "INSERT INTO backups_configs (database_id, method, storage_id) VALUES (?, 'LOGICAL', ?)",
+	a.ExecuteSQL(tb, "INSERT INTO backups_configs (database_id, method) VALUES (?, 'LOGICAL')", use.DatabaseID)
+	a.ExecuteSQL(tb, "INSERT INTO backups_config_storages (database_id, storage_id, position) VALUES (?, ?, 0)",
 		use.DatabaseID, use.StorageID)
 	a.ExecuteSQL(tb, `INSERT INTO backups_configs_logical (database_id, interval_type, time_of_day)
 		VALUES (?, 'DAILY', '04:00')`,
 		use.DatabaseID)
+}
+
+func (a *App) AppendStorageToBackupConfig(tb testing.TB, use StorageUse) {
+	tb.Helper()
+
+	a.ExecuteSQL(tb, `INSERT INTO backups_config_storages (database_id, storage_id, position)
+		SELECT ?, ?, COALESCE(MAX(position) + 1, 0) FROM backups_config_storages WHERE database_id = ?`,
+		use.DatabaseID, use.StorageID, use.DatabaseID)
 }
 
 // InsertPhysicalBackupConfigUsingStorage writes a physical backup config of the database directly, so a
@@ -74,7 +83,8 @@ func (a *App) InsertBackupConfigUsingStorage(tb testing.TB, use StorageUse) {
 func (a *App) InsertPhysicalBackupConfigUsingStorage(tb testing.TB, use StorageUse) {
 	tb.Helper()
 
-	a.ExecuteSQL(tb, "INSERT INTO backups_configs (database_id, method, storage_id) VALUES (?, 'PHYSICAL', ?)",
+	a.ExecuteSQL(tb, "INSERT INTO backups_configs (database_id, method) VALUES (?, 'PHYSICAL')", use.DatabaseID)
+	a.ExecuteSQL(tb, "INSERT INTO backups_config_storages (database_id, storage_id, position) VALUES (?, ?, 0)",
 		use.DatabaseID, use.StorageID)
 	a.ExecuteSQL(tb, `INSERT INTO backups_configs_physical (database_id, full_interval_type, full_time_of_day)
 		VALUES (?, 'DAILY', '04:00')`,

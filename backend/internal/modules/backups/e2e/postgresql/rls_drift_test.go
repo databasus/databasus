@@ -43,7 +43,7 @@ func testPostgresqlBackupFailsAfterRLSDrift(t *testing.T, endpoint containers.En
 
 	baselineBackup := tm.BackUp(t, database.Id, apiclient.BackupEncryptionNONE)
 	tm.App.WaitForBackupRuns(t)
-	baselineFileName := getRLSBackupFileName(t, tm, baselineBackup)
+	baselineFileName := getStoredFileNameOfBackup(t, tm, baselineBackup)
 	require.Equal(t, []string{baselineFileName}, tm.App.ListLocalStorageFiles(t, baselineFileName))
 
 	_, err = source.ExecContext(t.Context(), `ALTER TABLE z_tenant_rows ENABLE ROW LEVEL SECURITY;
@@ -76,7 +76,7 @@ func testPostgresqlBackupFailsAfterRLSDrift(t *testing.T, endpoint containers.En
 	assert.NotContains(t, *failedBackup.FailMessage, password)
 
 	tm.App.WaitForBackupRuns(t)
-	failedFileName := getRLSBackupFileName(t, tm, failedBackup)
+	failedFileName := getRequestedFileDeletionOfBackup(t, tm, failedBackup)
 	tm.App.RunJobPass(t, "storage_file_deletion")
 
 	assert.Empty(t, tm.App.ListLocalStorageFiles(t, failedFileName))
@@ -90,11 +90,32 @@ func testPostgresqlBackupFailsAfterRLSDrift(t *testing.T, endpoint containers.En
 	tm.RequireBackupSizeMatchesDownload(t, baselineBackup)
 }
 
-func getRLSBackupFileName(t *testing.T, tm enginetest.Team, backup apiclient.LogicalBackup) string {
+func getStoredFileNameOfBackup(t *testing.T, tm enginetest.Team, backup apiclient.LogicalBackup) string {
 	t.Helper()
 
 	var fileName string
-	tm.App.QuerySQL(t, &fileName, `SELECT file_name FROM backups_logical WHERE id = ?`, backup.Id)
+	tm.App.QuerySQL(
+		t,
+		&fileName,
+		`SELECT file_name FROM backups_logical_copies WHERE backup_id = ? AND status = 'STORED'`,
+		backup.Id,
+	)
+	require.NotEmpty(t, fileName)
+
+	return fileName
+}
+
+// A failed backup keeps no copies, and its file name ends with its ID.
+func getRequestedFileDeletionOfBackup(t *testing.T, tm enginetest.Team, backup apiclient.LogicalBackup) string {
+	t.Helper()
+
+	var fileName string
+	tm.App.QuerySQL(
+		t,
+		&fileName,
+		`SELECT file_name FROM storages_pending_file_deletions WHERE file_name LIKE '%' || ?`,
+		backup.Id,
+	)
 	require.NotEmpty(t, fileName)
 
 	return fileName

@@ -93,7 +93,7 @@ func (team *backupTeam) setNotifications(t *testing.T, triggers ...apiclient.Not
 		team.Database.Id,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &team.StorageID,
+			Storages:         apptest.ToStorageInputs(team.StorageID),
 			Encryption:       config.Encryption,
 			Settings:         backupSettings,
 		},

@@ -24,12 +24,18 @@ func (s *Service) SwitchStorage(
 	}
 	scope := storageSwitchScope{WorkspaceID: assignment.WorkspaceID, IsTransfer: true}
 
+	switchedStorages := []config.ConfigStorage{{
+		ID:        uuid.Nil,
+		StorageID: assignment.StorageID,
+		Sync:      config.StorageSync{},
+	}}
+
 	switch typed := previous.(type) {
 	case config.LogicalBackupConfig:
-		typed.StorageID = &assignment.StorageID
+		typed.Storages = switchedStorages
 		_, err = s.saveLogicalBackupConfig(ctx, scope, typed)
 	case config.PhysicalBackupConfig:
-		typed.StorageID = &assignment.StorageID
+		typed.Storages = switchedStorages
 		_, err = s.savePhysicalBackupConfig(ctx, scope, typed)
 	default:
 		return config.ErrMethodMismatch
@@ -37,20 +43,18 @@ func (s *Service) SwitchStorage(
 	return err
 }
 
-// checkStorageInWorkspace answers a storage that does not exist like one of another workspace, so a
-// save reveals nothing about storages outside the database's workspace.
-func (s *Service) checkStorageInWorkspace(ctx context.Context, storageID *uuid.UUID, workspaceID uuid.UUID) error {
-	if storageID == nil {
-		return nil
-	}
+// A storage that does not exist is answered like one of another workspace, so a save reveals nothing
+// about storages outside the database's workspace.
+func (s *Service) checkStoragesInWorkspace(ctx context.Context, storageIDs []uuid.UUID, workspaceID uuid.UUID) error {
+	for _, storageID := range storageIDs {
+		configStorage, isFound, err := s.storages.GetStorageBlockingTransfer(ctx, storageID)
+		if err != nil {
+			return err
+		}
 
-	configStorage, isFound, err := s.storages.GetStorageBlockingTransfer(ctx, *storageID)
-	if err != nil {
-		return err
-	}
-
-	if !isFound || configStorage.WorkspaceID != workspaceID {
-		return config.ErrStorageNotInDatabaseWorkspace
+		if !isFound || configStorage.WorkspaceID != workspaceID {
+			return config.ErrStorageNotInDatabaseWorkspace
+		}
 	}
 
 	return nil

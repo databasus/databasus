@@ -66,16 +66,19 @@ export const LogicalBackupConfigFields = ({
         </>
       )}
 
-      <div className="mt-5 mb-1 flex w-full flex-col items-start sm:flex-row sm:items-center">
+      <div className="mt-5 mb-1 flex w-full flex-col items-start sm:flex-row sm:items-start">
         <div className="mb-1 min-w-0 wrap-anywhere sm:mb-0 sm:w-[150px] sm:shrink-0 sm:pr-2">
           {t('backups.config.storage')}
         </div>
         <div className="flex w-full min-w-0 items-center">
           <BackupStorageSelection
             workspaceId={workspaceId}
-            selectedStorageId={config.storageId ?? undefined}
+            storageIds={config.storages.map((storage) => storage.storageId)}
+            canListSeveral
             canClear={canClearStorage}
-            onSelect={(storageId) => onChange({ ...config, storageId: storageId ?? null })}
+            onChange={(storageIds) =>
+              onChange({ ...config, storages: storageIds.map((storageId) => ({ storageId })) })
+            }
           />
         </div>
       </div>

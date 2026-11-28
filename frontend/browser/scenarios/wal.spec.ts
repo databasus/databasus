@@ -80,7 +80,8 @@ test.use({
           cleanup: { pendingFileCount: 0, failedFileCount: 0 },
           databaseId: database.id,
           isBackupsEnabled: true,
-          storageId: null,
+          storages: [],
+          completedBackupCount: 0,
           encryption: 'NONE',
           settings: {
             type: 'PHYSICAL',

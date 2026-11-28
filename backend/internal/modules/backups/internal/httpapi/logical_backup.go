@@ -6,7 +6,7 @@ func toLogicalBackupBody(backup logical.LogicalBackup) LogicalBackup {
 	return LogicalBackup{
 		Id:                 backup.ID,
 		DatabaseId:         backup.DatabaseID,
-		StorageId:          backup.StorageID,
+		Copies:             toLogicalBackupCopyBodies(backup.Copies),
 		Status:             LogicalBackupStatus(backup.Status),
 		FailMessage:        backup.FailMessage,
 		SizeMb:             backup.BackupSizeMb,
@@ -16,4 +16,16 @@ func toLogicalBackupBody(backup logical.LogicalBackup) LogicalBackup {
 		VerificationStatus: LogicalBackupVerificationStatus(backup.RestoreVerificationStatus),
 		CreatedAt:          backup.CreatedAt,
 	}
+}
+
+func toLogicalBackupCopyBodies(copies []logical.BackupCopy) []LogicalBackupCopy {
+	copyBodies := make([]LogicalBackupCopy, 0, len(copies))
+	for _, backupCopy := range copies {
+		copyBodies = append(copyBodies, LogicalBackupCopy{
+			StorageId: backupCopy.StorageID,
+			Status:    LogicalBackupCopyStatus(backupCopy.GetReportedStatus()),
+		})
+	}
+
+	return copyBodies
 }

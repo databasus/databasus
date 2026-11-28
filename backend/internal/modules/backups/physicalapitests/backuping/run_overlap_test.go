@@ -55,7 +55,10 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 				if action == "delete then clear then switch" {
 					cleared := team.saveStorage(t, storageConfigSave{IsEnabled: true})
 					require.Equal(t, http.StatusOK, cleared.StatusCode(), "%s", cleared.Body)
-					require.Nil(t, apptest.GetBackupConfig(t, team.Owner, team.Database.Id).StorageId)
+					require.Nil(
+						t,
+						apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, team.Owner, team.Database.Id)),
+					)
 				}
 
 				operation := apptest.TransferToStorage(
@@ -73,7 +76,11 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 				require.NoError(t, err)
 				require.NotNil(t, moved.JSON200)
 				assert.Equal(t, targetWorkspace.Id, moved.JSON200.WorkspaceId)
-				assert.Equal(t, &target.StorageID, apptest.GetBackupConfig(t, team.Owner, team.Database.Id).StorageId)
+				assert.Equal(
+					t,
+					&target.StorageID,
+					apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, team.Owner, team.Database.Id)),
+				)
 
 				team.StorageID = target.StorageID
 				require.Empty(t, team.listBackups(t))
@@ -161,7 +168,7 @@ func setBackupsEnabled(t *testing.T, team *backupTeam, isEnabled bool) {
 	config := apptest.GetBackupConfig(t, team.Owner, team.Database.Id)
 	response, err := team.Owner.Client.UpdateBackupConfigWithResponse(t.Context(), team.Database.Id,
 		apiclient.BackupConfigInput{
-			IsBackupsEnabled: isEnabled, StorageId: config.StorageId,
+			IsBackupsEnabled: isEnabled, Storages: apptest.GetStorageInputs(config),
 			Encryption: config.Encryption, Settings: config.Settings,
 		})
 	require.NoError(t, err)

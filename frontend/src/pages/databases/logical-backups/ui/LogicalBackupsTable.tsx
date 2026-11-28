@@ -10,6 +10,7 @@ import {
   LogicalBackupActions,
   type LogicalBackupRowActions,
 } from '@/pages/databases/logical-backups/ui/LogicalBackupActions';
+import { LogicalBackupCopyMarks } from '@/pages/databases/logical-backups/ui/LogicalBackupCopyMarks';
 import { LogicalBackupStatusLabel } from '@/pages/databases/logical-backups/ui/LogicalBackupStatusLabel';
 import { useLocale } from '@/shared/i18n';
 import { formatCompactSizeMb, formatDuration } from '@/shared/lib';
@@ -19,6 +20,8 @@ import tableStyles from '@/shared/ui/nativeTable.module.css';
 interface Props {
   totalUsageMb: number | undefined;
   backups: LogicalBackup[];
+  configStorageIds: string[];
+  storageNames: Map<string, string>;
   isLoading: boolean;
   actions: LogicalBackupRowActions;
   onShowError: (backup: LogicalBackup) => void;
@@ -27,6 +30,8 @@ interface Props {
 export const LogicalBackupsTable = ({
   totalUsageMb,
   backups,
+  configStorageIds,
+  storageNames,
   isLoading,
   actions,
   onShowError,
@@ -110,6 +115,11 @@ export const LogicalBackupsTable = ({
               </td>
               <td>
                 <LogicalBackupStatusLabel backup={backup} onShowError={onShowError} />
+                <LogicalBackupCopyMarks
+                  backup={backup}
+                  configStorageIds={configStorageIds}
+                  storageNames={storageNames}
+                />
               </td>
               <td>
                 <div>

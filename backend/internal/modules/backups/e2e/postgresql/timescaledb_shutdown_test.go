@@ -112,7 +112,12 @@ func TestTimescaleRestoreForcedShutdown(t *testing.T) {
 		backup := tm.BackUp(t, database.Id, apiclient.BackupEncryptionNONE)
 
 		var backupFileName string
-		tm.App.QuerySQL(t, &backupFileName, "SELECT file_name FROM backups_logical WHERE id = ?", backup.Id)
+		tm.App.QuerySQL(
+			t,
+			&backupFileName,
+			"SELECT file_name FROM backups_logical_copies WHERE backup_id = ? ORDER BY created_at LIMIT 1",
+			backup.Id,
+		)
 		backupPath := tm.App.GetLocalStorageFilePath(backupFileName)
 		require.NoError(t, os.Remove(backupPath))
 		require.NoError(t, syscall.Mkfifo(backupPath, 0o600))

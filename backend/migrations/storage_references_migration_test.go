@@ -27,8 +27,8 @@ func TestStorageReferencesMigration(t *testing.T) {
 			`SELECT conname, confdeltype::text AS confdeltype FROM pg_constraint
 			WHERE contype = 'f' AND confrelid = 'storages'::regclass AND conname IN ?`,
 			[]string{
-				"fk_backups_configs_storage",
-				"fk_backups_logical_storage",
+				"fk_backups_config_storages_storage",
+				"fk_backups_logical_copies_storage",
 				"fk_backups_physical_storage",
 				"fk_backups_physical_wal_segments_storage",
 				"fk_backups_physical_wal_history_files_storage",
@@ -42,8 +42,8 @@ func TestStorageReferencesMigration(t *testing.T) {
 		}
 
 		assert.Equal(t, map[string]string{
-			"fk_backups_configs_storage":                    "r",
-			"fk_backups_logical_storage":                    "r",
+			"fk_backups_config_storages_storage":            "r",
+			"fk_backups_logical_copies_storage":             "r",
 			"fk_backups_physical_storage":                   "r",
 			"fk_backups_physical_wal_segments_storage":      "r",
 			"fk_backups_physical_wal_history_files_storage": "r",
@@ -58,13 +58,16 @@ func TestStorageReferencesMigration(t *testing.T) {
 		databaseID := insertMigratedDatabase(t, db, &workspaceID)
 
 		configStorageID := insertStorage(t, db, workspaceID)
-		execute(t, db, `INSERT INTO backups_configs (database_id, method, storage_id) VALUES (?, 'LOGICAL', ?)`,
+		execute(t, db, `INSERT INTO backups_configs (database_id, method) VALUES (?, 'LOGICAL')`, databaseID)
+		execute(t, db, `INSERT INTO backups_config_storages (database_id, storage_id, position) VALUES (?, ?, 0)`,
 			databaseID, configStorageID)
 
 		logicalBackupStorageID := insertStorage(t, db, workspaceID)
 		logicalBackupID := uuid.New()
-		execute(t, db, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name)
-			VALUES (?, ?, ?, 'COMPLETED', 'backup.dump')`, logicalBackupID, databaseID, logicalBackupStorageID)
+		execute(t, db, `INSERT INTO backups_logical (id, database_id, status) VALUES (?, ?, 'COMPLETED')`,
+			logicalBackupID, databaseID)
+		execute(t, db, `INSERT INTO backups_logical_copies (backup_id, storage_id, config_storage_id, file_name, status)
+			VALUES (?, ?, ?, 'backup.dump', 'STORED')`, logicalBackupID, logicalBackupStorageID, uuid.New())
 
 		physicalBackupStorageID := insertStorage(t, db, workspaceID)
 		physicalBackupID := uuid.New()
@@ -78,7 +81,7 @@ func TestStorageReferencesMigration(t *testing.T) {
 		}
 
 		assert.ElementsMatch(t, []uuid.UUID{configStorageID},
-			listIDs(t, db, "SELECT storage_id FROM backups_configs"))
+			listIDs(t, db, "SELECT storage_id FROM backups_config_storages"))
 		assert.ElementsMatch(t, []uuid.UUID{logicalBackupID}, listIDs(t, db, "SELECT id FROM backups_logical"))
 		assert.ElementsMatch(t, []uuid.UUID{physicalBackupID}, listIDs(t, db, "SELECT id FROM backups_physical"))
 		assert.ElementsMatch(t,

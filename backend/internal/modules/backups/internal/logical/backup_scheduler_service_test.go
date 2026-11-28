@@ -66,7 +66,7 @@ func TestGetDueBackups(t *testing.T) {
 	t.Run("skips a config that names no storage", func(t *testing.T) {
 		t.Parallel()
 		storagelessConfig := newDailyConfig("04:00")
-		storagelessConfig.StorageID = nil
+		storagelessConfig.Storages = nil
 
 		dueDatabaseIDs := getDueBackups([]config.LogicalBackupConfig{storagelessConfig},
 			map[uuid.UUID][]LogicalBackup{}, todayAt0430)
@@ -130,12 +130,15 @@ func TestGetDueBackups(t *testing.T) {
 }
 
 func newDailyConfig(timeOfDay string) config.LogicalBackupConfig {
-	storageID := uuid.New()
-
 	return config.LogicalBackupConfig{
-		DatabaseID:           uuid.New(),
-		IsBackupsEnabled:     true,
-		StorageID:            &storageID,
+		DatabaseID:       uuid.New(),
+		IsBackupsEnabled: true,
+		Storages: []config.ConfigStorage{{
+			ID:        uuid.New(),
+			StorageID: uuid.New(),
+			Sync:      config.StorageSync{},
+		}},
+		CompletedBackupCount: 0,
 		Encryption:           config.EncryptionNone,
 		NotificationTriggers: nil,
 		Schedule: schedule.Schedule{
@@ -168,8 +171,7 @@ func newBackup(databaseID uuid.UUID, status Status, createdAt time.Time) Logical
 	return LogicalBackup{
 		ID:                        uuid.New(),
 		DatabaseID:                databaseID,
-		StorageID:                 uuid.New(),
-		FileName:                  "backup",
+		Copies:                    nil,
 		Status:                    status,
 		FailMessage:               nil,
 		BackupSizeMb:              0,

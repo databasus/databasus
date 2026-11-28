@@ -50,14 +50,16 @@ describe('CreatePhysicalBackupConfigStep', () => {
     fireEvent.click(continueButton);
 
     expect(onContinue).toHaveBeenCalledWith(
-      expect.objectContaining({ storageId: archiveStorage.id }),
+      expect.objectContaining({
+        storages: [{ storageId: archiveStorage.id }],
+      }),
     );
   });
 
   it('starts from the given draft instead of the defaults', async () => {
     declareStorages();
     const initialDraft = buildPhysicalBackupConfigDraft({
-      config: { storageId: archiveStorage.id },
+      config: { storages: [{ storageId: archiveStorage.id }] },
       retention: { chainsCount: 11 },
     });
     const onContinue = vi.fn();
@@ -96,7 +98,7 @@ describe('CreatePhysicalBackupConfigStep', () => {
 
     expect(onBack).toHaveBeenCalledTimes(1);
     expect(onBack.mock.calls[0][0].settings.retention.chainsCount).toBe(9);
-    expect(onBack.mock.calls[0][0].storageId).toBeNull();
+    expect(onBack.mock.calls[0][0].storages).toEqual([]);
   });
 
   it('offers no Back when the wizard gives no way back', () => {

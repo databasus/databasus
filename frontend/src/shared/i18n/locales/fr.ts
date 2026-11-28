@@ -376,6 +376,7 @@ export const fr: typeof en = {
     },
     card: {
       storage: 'Stockage : <storageName/>',
+      storageWithOthers: 'Stockage : <storageName/> (+{{count}})',
       lastBackup: 'Dernière sauvegarde {{relativeTime}}',
       hasBackupError: 'Erreur de sauvegarde',
     },
@@ -641,10 +642,10 @@ export const fr: typeof en = {
       selectWorkspace: 'Choisissez un espace de travail',
       storage: {
         title: 'Stockage',
-        transferExisting: 'Transférer avec le stockage actuel',
+        transferExisting: 'Transférer avec les stockages actuels',
         selectFromTarget: "Choisir un stockage de l'espace de travail cible",
         blocked:
-          "D'autres bases de données sauvegardent dans ce stockage : il ne peut donc pas être transféré avec cette base de données.",
+          "D'autres bases de données sauvegardent dans l'un de ces stockages, ils ne peuvent donc pas être transférés avec cette base de données.",
         canTransfer: 'Le stockage peut être transféré',
         selectPlaceholder: 'Choisissez un stockage',
         createNew: 'Créer un stockage',
@@ -1541,6 +1542,13 @@ export const fr: typeof en = {
         'Changer de stockage supprime immédiatement l’ancien historique des sauvegardes et active le nouveau stockage. Les anciens fichiers sont supprimés en arrière-plan. Un stockage inaccessible retarde le nettoyage. La suppression explicite de l’ancien stockage arrête le nettoyage automatique ; les fichiers restants doivent être supprimés manuellement. Les nouvelles sauvegardes physiques commencent par une FULL.',
       confirm: 'Changer de stockage et supprimer l’historique',
     },
+    storageRemoval: {
+      backupsDeleted:
+        "Les copies des sauvegardes dans les stockages retirés seront supprimées. La synchronisation n'est pas terminée : les sauvegardes présentes uniquement dans ces stockages seront entièrement supprimées. Sauvegardes à supprimer : {{count}}.",
+      copiesDeleted:
+        'Les copies des sauvegardes dans les stockages retirés seront supprimées. Toutes les sauvegardes restent dans les autres stockages.',
+      confirm: 'Retirer les stockages et enregistrer',
+    },
     encryption: {
       none: 'Aucun',
       encrypted: 'Activé',
@@ -1583,6 +1591,17 @@ export const fr: typeof en = {
       selectStorage: 'Choisissez un stockage',
       createNewStorage: 'Créer un stockage',
       addStorageTitle: 'Ajouter un stockage',
+      storageList: 'Stockages',
+      addStorage: 'Ajouter un stockage',
+      primaryStorage: 'Principal',
+      moveStorageUp: 'Monter {{storage}}',
+      moveStorageDown: 'Descendre {{storage}}',
+      removeStorage: 'Retirer {{storage}}',
+      unknownStorage: 'Stockage inconnu',
+      noStorages: 'Aucun stockage',
+      syncSummary: '{{stored}} copiées sur {{total}}',
+      syncFailing: 'Copies en échec : {{count}}',
+      retrySyncStatus: 'Actualiser le statut',
       storageDescription:
         "Un stockage est l'endroit où les sauvegardes sont conservées (disque local, S3, etc.)",
       encryption: 'Chiffrement',
@@ -1628,6 +1647,11 @@ export const fr: typeof en = {
           "En haut : la taille du fichier de sauvegarde compressé réellement conservé dans le stockage (local, S3, etc.). En bas (en gris) : la taille d'origine de la base de données non compressée au moment de la sauvegarde. Une sauvegarde est en général environ 5 fois plus petite que la base.",
         databaseSize: '{{size}} (taille de la base)',
         deleteConfirmation: 'Voulez-vous vraiment supprimer cette sauvegarde ?',
+        copies: {
+          stored: 'Enregistrée dans {{storage}}',
+          pending: 'En attente de copie vers {{storage}}',
+          failing: 'La copie vers {{storage}} échoue et sera réessayée',
+        },
         actions: {
           restore: 'Restaurer depuis la sauvegarde',
           verifyRestore:
@@ -2488,7 +2512,7 @@ export const fr: typeof en = {
       removeConfirmation:
         'Voulez-vous vraiment supprimer ce stockage ? Cette action est irréversible.',
       removeBlockedByBackups:
-        "Une configuration de sauvegarde utilise ce stockage ou il contient encore des sauvegardes. Associez d'abord ces configurations à un autre stockage et supprimez ses sauvegardes.",
+        "Une base de données est sauvegardée dans ce stockage ou y conserve des sauvegardes. Retirez d'abord ce stockage des paramètres de sauvegarde de cette base de données.",
       openDatabasusBackups: 'Ouvrir les sauvegardes Databasus',
     },
     actions: {

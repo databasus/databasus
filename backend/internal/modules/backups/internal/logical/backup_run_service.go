@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/lib/pq"
 
 	"databasus-backend/internal/modules/backups/internal/config"
@@ -31,12 +33,19 @@ func (s *Service) runBackup(runCtx context.Context, backup LogicalBackup, backup
 		return
 	}
 
+	primaryCopy, hasPrimaryCopy := backup.getPrimaryCopy()
+	if !hasPrimaryCopy {
+		s.failBackup(runCtx, backup, backupDatabase, &backupConfig, startedAt, errPrimaryCopyMissing)
+
+		return
+	}
+
 	result, err := s.pipeline.RunBackup(runCtx, pipeline.BackupSpec{
 		BackupID:     backup.ID,
 		DatabaseID:   backup.DatabaseID,
 		DatabaseType: backupDatabase.Type,
-		StorageID:    backup.StorageID,
-		FileName:     backup.FileName,
+		StorageID:    primaryCopy.StorageID,
+		FileName:     primaryCopy.FileName,
 		IsEncrypted:  backupConfig.Encryption == config.EncryptionEncrypted,
 		OnProgress: func(storedSizeMb float64) {
 			s.recordProgress(runCtx, backup, storedSizeMb, startedAt)
@@ -90,9 +99,9 @@ func (s *Service) recordProgress(
 	}
 }
 
-// publishBackup spends the dump's write receipt, marks the backup completed and records the success
-// on the database in one transaction. A database deleted while the backup ran fails the publication
-// instead of keeping the backup's row.
+// The receipt, the completion, the planned copies and the success on the database commit in one
+// transaction. A database deleted while the backup ran fails the publication instead
+// of keeping the backup's row.
 func (s *Service) publishBackup(
 	runCtx context.Context,
 	backup LogicalBackup,
@@ -114,7 +123,12 @@ func (s *Service) publishBackup(
 	}
 
 	err := s.transactor.Transaction(context.WithoutCancel(runCtx), func(ctx context.Context) error {
-		err := s.storages.ConfirmFileWrites(ctx, []storages.WriteReceipt{result.Receipt})
+		backupConfig, err := s.configs.LockAndGetLogicalBackupConfig(ctx, completedBackup.DatabaseID)
+		if err != nil {
+			return err
+		}
+
+		err = s.storages.ConfirmFileWrites(ctx, []storages.WriteReceipt{result.Receipt})
 		if err != nil {
 			return err
 		}
@@ -138,13 +152,59 @@ func (s *Service) publishBackup(
 			return errBackupNoLongerRunning
 		}
 
-		return s.databases.RecordBackupSuccess(ctx, completedBackup.DatabaseID, s.clock.Now().UTC())
+		now := s.clock.Now().UTC()
+
+		completedBackup.Copies, err = s.storeCopiesOfCompletedBackup(ctx, completedBackup, backupConfig, now)
+		if err != nil {
+			return err
+		}
+
+		return s.databases.RecordBackupSuccess(ctx, completedBackup.DatabaseID, now)
 	})
 	if err != nil {
 		return LogicalBackup{}, err
 	}
 
+	s.wakeCopyDelivery()
+
 	return completedBackup, nil
+}
+
+// The caller holds the config's lock, which a save of the list takes too,
+// so the save either commits first and is seen here, or waits and sees the planned copies.
+func (s *Service) storeCopiesOfCompletedBackup(
+	ctx context.Context,
+	completedBackup LogicalBackup,
+	backupConfig config.LogicalBackupConfig,
+	now time.Time,
+) ([]BackupCopy, error) {
+	if err := s.copies.storePrimary(ctx, completedBackup.ID, now); err != nil {
+		return nil, err
+	}
+
+	copies := make([]BackupCopy, 0, len(backupConfig.Storages))
+	for _, backupCopy := range completedBackup.Copies {
+		backupCopy.Status = CopyStatusStored
+		backupCopy.StoredAt = &now
+		copies = append(copies, backupCopy)
+	}
+
+	var plannedCopies []BackupCopy
+	for _, configStorage := range backupConfig.Storages {
+		if slices.ContainsFunc(copies, func(backupCopy BackupCopy) bool {
+			return backupCopy.StorageID == configStorage.StorageID
+		}) {
+			continue
+		}
+
+		plannedCopies = append(plannedCopies, newPlannedCopy(completedBackup.ID, configStorage, now))
+	}
+
+	if err := s.copies.insert(ctx, plannedCopies); err != nil {
+		return nil, err
+	}
+
+	return append(copies, plannedCopies...), nil
 }
 
 // failBackup records the failure on the database and on the backup, discards the backup's files and
@@ -198,9 +258,7 @@ func (s *Service) cancelBackup(runCtx context.Context, backup LogicalBackup, sta
 	}
 }
 
-// endBackupAndDiscardFiles writes the terminal state and requests the deletion of the files the
-// attempt may have written in one transaction. A backup that is no longer running keeps its state
-// and its files.
+// One transaction, so a failed or cancelled backup has no copies. A backup that is no longer running keeps its state and its files.
 func (s *Service) endBackupAndDiscardFiles(
 	ctx context.Context,
 	backup LogicalBackup,
@@ -212,8 +270,23 @@ func (s *Service) endBackupAndDiscardFiles(
 			return err
 		}
 
-		return s.requestFileDeletions(ctx, []LogicalBackup{backup})
+		return s.discardCopiesOfEndedBackups(ctx, []uuid.UUID{backup.ID})
 	})
+}
+
+// Every file the copies name is deleted, written or not: the dump may have reached the storage before
+// another stage failed.
+func (s *Service) discardCopiesOfEndedBackups(ctx context.Context, backupIDs []uuid.UUID) error {
+	discardedCopies, err := s.copies.deleteByBackupIDs(ctx, backupIDs)
+	if err != nil {
+		return err
+	}
+
+	if len(discardedCopies) == 0 {
+		return nil
+	}
+
+	return s.storages.RequestFileDeletions(ctx, getStoredFilesOfCopies(discardedCopies))
 }
 
 func (s *Service) publishBackupCompleted(ctx context.Context, backup LogicalBackup) {

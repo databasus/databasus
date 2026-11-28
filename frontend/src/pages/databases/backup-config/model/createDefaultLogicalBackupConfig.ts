@@ -10,7 +10,7 @@ import { RetentionPeriod } from '@/pages/databases/backup-config/model/Retention
 
 export const createDefaultLogicalBackupConfig = (): LogicalBackupConfigInput => ({
   isBackupsEnabled: true,
-  storageId: null,
+  storages: [],
   encryption: BackupEncryption.ENCRYPTED,
   settings: {
     type: BackupSettingsType.LOGICAL,

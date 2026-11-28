@@ -2249,12 +2249,14 @@ paths:
       summary: Move a database to another workspace
       description: >-
         Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the
-        target workspace's members the database's stored secrets. The database either takes its
-        storage along or switches to a storage of the target workspace; a database whose config was
-        never saved then gets the default config of its method with that storage. Moving the storage
-        gets 409 `in_use` while another database backs up into it. The move happens completely or not
-        at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup
-        in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+        target workspace's members the database's stored secrets. The database either takes every
+        storage of its list along or replaces the list with one storage of the target workspace; a
+        database whose config was never saved then gets the default config of its method with that
+        storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy
+        of another database's backup. The move happens completely or not at all. SWITCH_TO_STORAGE
+        commits removal of the copies in the previous storages and of the backups left without a stored
+        copy, and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both
+        options return 204 after commit.
       requestBody:
         description: The target workspace and what happens to the storage and the notifiers.
         required: true
@@ -2297,7 +2299,7 @@ paths:
             format: uuid
         - name: storageId
           in: query
-          description: The storage whose configs to list, the ones that back up into it
+          description: The storage whose configs to list, the ones whose storage list holds it
           schema:
             type: string
             format: uuid
@@ -2362,10 +2364,14 @@ paths:
         Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method,
         and a physical config must fit the database's physical backup type; otherwise the answer is
         400 `invalid_request` with the field in `errors`. A storage that is not in the database's
-        workspace gets 400 `invalid_request`. A logical config saved with another storage removes
-        the database's logical backups in the same step, and gets 409 `in_use` while one of them is
-        running. Every successful save returns 200 with the saved config and computed current cleanup
-        counts. File cleanup runs independently in the background.
+        workspace, the same storage listed twice or a physical config with more than one storage gets
+        400 `invalid_request`. A logical config whose list drops a storage deletes the copies of its
+        backups in that storage and the completed backups left without a stored copy, in the same
+        step; it gets 409 `in_use` while a running backup writes into the dropped storage or a restore
+        of the database runs. A storage added to the list gets a copy of every completed backup. The
+        first storage of the list is the primary storage, the one the dump is written to. Every successful save returns 200
+        with the saved config, its sync summaries and computed current cleanup counts. File cleanup and
+        copying run independently in the background.
       requestBody:
         description: The editable fields of the config.
         required: true
@@ -2389,6 +2395,47 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /backup-configs/{databaseId}/storage-removal-impacts:
+    parameters:
+      - $ref: "#/components/parameters/BackupConfigDatabaseId"
+    get:
+      operationId: getBackupConfigStorageRemovalImpact
+      tags: [backups]
+      summary: Count the backups that removing storages from a config's list would delete
+      description: >-
+        Needs the role `WORKSPACE_VIEWER` or higher. Counts the completed logical backups of the
+        database whose every stored copy lies in the named storages, the backups a save that drops all
+        of them from the list deletes. The read changes nothing. A user who is not a member of the
+        database's workspace gets 404 `not_found`.
+      parameters:
+        - name: storageId
+          in: query
+          required: true
+          description: A storage the save would drop from the list; repeat it to name several
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items:
+              type: string
+              format: uuid
+          style: form
+          explode: true
+      responses:
+        "200":
+          description: The number of backups the removal would delete
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupConfigStorageRemovalImpact"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -2764,7 +2811,8 @@ paths:
       summary: Delete a logical backup and its file
       description: >-
         Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of
-        its file in one step. A running backup gets 409 `already_running`, and
+        the file of each of its copies in one step, and stops a copy that is being written. A running
+        backup gets 409 `already_running`, and
         a backup a running restore reads gets 409 `in_use`; neither changes anything.
       responses:
         "204":
@@ -7172,7 +7220,7 @@ components:
     BackupConfig:
       type: object
       description: How a database is backed up
-      required: [databaseId, isBackupsEnabled, storageId, encryption, settings, cleanup]
+      required: [databaseId, isBackupsEnabled, storages, completedBackupCount, encryption, settings, cleanup]
       properties:
         cleanup:
           readOnly: true
@@ -7185,11 +7233,20 @@ components:
         isBackupsEnabled:
           type: boolean
           description: Whether backups run on the schedule
-        storageId:
-          type: string
-          format: uuid
-          nullable: true
-          description: The storage the backups are written to, null while the config names none
+        storages:
+          type: array
+          maxItems: 100
+          description: >-
+            The storages the backups are kept in, in list order; the first is the primary storage the
+            dump is written to, and the others receive copies. Empty while the config names none.
+          items:
+            $ref: "#/components/schemas/BackupConfigStorage"
+        completedBackupCount:
+          type: integer
+          format: int64
+          minimum: 0
+          readOnly: true
+          description: The number of completed logical backups of the database; 0 for a physical config
         encryption:
           $ref: "#/components/schemas/BackupEncryption"
         settings:
@@ -7209,23 +7266,80 @@ components:
           format: int64
           minimum: 0
           description: Pending files with a deletion error; a subset of pendingFileCount
+    BackupConfigStorage:
+      type: object
+      description: One storage of a config's list with the sync state of its copies
+      required: [storageId, sync]
+      properties:
+        storageId:
+          type: string
+          format: uuid
+          description: The storage
+        sync:
+          readOnly: true
+          allOf:
+            - $ref: "#/components/schemas/BackupStorageSync"
+    BackupStorageSync:
+      type: object
+      description: >-
+        How many completed logical backups of the database have a copy in the storage, by copy status;
+        all zero for a physical config
+      required: [storedBackupCount, pendingBackupCount, failingBackupCount]
+      properties:
+        storedBackupCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Backups whose copy in the storage is stored
+        pendingBackupCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Backups whose copy waits or is being copied and has not failed yet
+        failingBackupCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Backups whose copy failed and has not been stored since
+    BackupConfigStorageRemovalImpact:
+      type: object
+      description: What a save that drops the named storages from the list would delete
+      required: [backupsToDeleteCount]
+      properties:
+        backupsToDeleteCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Completed backups whose every stored copy lies in the named storages
     BackupConfigInput:
       type: object
       description: The editable fields of a backup config
-      required: [isBackupsEnabled, storageId, encryption, settings]
+      required: [isBackupsEnabled, storages, encryption, settings]
       properties:
         isBackupsEnabled:
           type: boolean
           description: Whether backups run on the schedule
-        storageId:
-          type: string
-          format: uuid
-          nullable: true
-          description: A storage of the database's workspace, or null to name none
+        storages:
+          type: array
+          maxItems: 100
+          description: >-
+            Storages of the database's workspace in list order, each at most once; the first is the
+            primary storage. Empty to name none. A physical config takes at most one.
+          items:
+            $ref: "#/components/schemas/BackupConfigStorageInput"
         encryption:
           $ref: "#/components/schemas/BackupEncryption"
         settings:
           $ref: "#/components/schemas/BackupSettings"
+    BackupConfigStorageInput:
+      type: object
+      description: One storage of the list a save sets
+      required: [storageId]
+      properties:
+        storageId:
+          type: string
+          format: uuid
+          description: A storage of the database's workspace
     BackupEncryption:
       type: string
       description: Whether the backup files are encrypted with the instance's master key
@@ -7466,7 +7580,7 @@ components:
             format: uuid
           description: Notifiers of the target workspace that replace the database's notifiers
     DatabaseTransferStorage:
-      description: What happens to the database's storage; `type` tells the options apart
+      description: What happens to the database's storages; `type` tells the options apart
       oneOf:
         - $ref: "#/components/schemas/StorageMovedWithDatabase"
         - $ref: "#/components/schemas/StorageSwitchedOnTransfer"
@@ -7478,8 +7592,8 @@ components:
     StorageMovedWithDatabase:
       type: object
       description: >-
-        The database's storage moves to the target workspace too; no other database may back up
-        into it
+        Every storage of the database's list moves to the target workspace too; no other database may
+        list one of them or have a copy of its backup in one of them
       required: [type]
       properties:
         type:
@@ -7489,8 +7603,9 @@ components:
     StorageSwitchedOnTransfer:
       type: object
       description: >-
-        The database switches to a storage of the target workspace; the backups in its previous
-        storage are removed from the catalog and their files are deleted in the background
+        The database's storage list is replaced by one storage of the target workspace; the copies in
+        the previous storages and the backups left without a stored copy are removed from the catalog,
+        and their files are deleted in the background
       required: [type, storageId]
       properties:
         type:
@@ -8322,7 +8437,7 @@ components:
       required:
         - id
         - databaseId
-        - storageId
+        - copies
         - status
         - sizeMb
         - rawDatabaseSizeMb
@@ -8339,10 +8454,15 @@ components:
           type: string
           format: uuid
           description: The database the backup was taken of
-        storageId:
-          type: string
-          format: uuid
-          description: The storage that holds the backup's file
+        copies:
+          type: array
+          maxItems: 100
+          description: >-
+            The copies of the backup's file, in the order of the config's current list, then the
+            others; a running backup lists only its primary copy, and a completed backup has a copy
+            in every storage of the list.
+          items:
+            $ref: "#/components/schemas/LogicalBackupCopy"
         status:
           $ref: "#/components/schemas/LogicalBackupStatus"
         failMessage:
@@ -8368,6 +8488,23 @@ components:
           type: string
           format: date-time
           description: When the backup started
+    LogicalBackupCopy:
+      type: object
+      description: The file of a backup in one storage
+      required: [storageId, status]
+      properties:
+        storageId:
+          type: string
+          format: uuid
+          description: The storage that holds or receives the copy
+        status:
+          $ref: "#/components/schemas/LogicalBackupCopyStatus"
+    LogicalBackupCopyStatus:
+      type: string
+      description: >-
+        `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and
+        no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+      enum: [PENDING, STORED, FAILING]
     LogicalBackupPage:
       type: object
       description: One page of logical backups, newest first

@@ -57,7 +57,13 @@ const buildBackupConfig = (databaseId: string): BackupConfig => ({
   cleanup: { pendingFileCount: 0, failedFileCount: 0 },
   databaseId,
   isBackupsEnabled: true,
-  storageId: currentStorage.id,
+  storages: [
+    {
+      storageId: currentStorage.id,
+      sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+    },
+  ],
+  completedBackupCount: 0,
   encryption: 'NONE',
   settings: {
     type: 'LOGICAL',
@@ -111,7 +117,7 @@ const renderDialog = () =>
   renderScreen(
     <DatabaseTransferDialogComponent
       database={transferredDatabase}
-      currentStorageId={currentStorage.id}
+      currentStorageIds={[currentStorage.id]}
       onClose={() => {}}
       onTransferred={() => {}}
     />,
@@ -208,6 +214,7 @@ describe('DatabaseTransferDialogComponent', () => {
     const view = renderScreen(
       <DatabaseTransferDialogComponent
         database={database}
+        currentStorageIds={[]}
         onClose={() => {}}
         onTransferred={() => {}}
       />,
@@ -273,7 +280,7 @@ describe('DatabaseTransferDialogComponent', () => {
     renderScreen(
       <DatabaseTransferDialogComponent
         database={database}
-        currentStorageId={currentStorage.id}
+        currentStorageIds={[currentStorage.id]}
         onClose={() => {}}
         onTransferred={onTransferred}
       />,
@@ -363,7 +370,7 @@ describe('DatabaseTransferDialogComponent', () => {
 
     await chooseTargetWorkspace();
 
-    fireEvent.click(await screen.findByText('Transfer with existing storage'));
+    fireEvent.click(await screen.findByText('Transfer with existing storages'));
     await screen.findByText('Storage can be transferred');
 
     fireEvent.click(screen.getByRole('button', { name: 'Transfer' }));
@@ -423,7 +430,7 @@ describe('DatabaseTransferDialogComponent', () => {
     renderScreen(
       <DatabaseTransferDialogComponent
         database={transferredDatabase}
-        currentStorageId={currentStorage.id}
+        currentStorageIds={[currentStorage.id]}
         onClose={() => {}}
         onTransferred={onTransferred}
       />,
@@ -451,7 +458,7 @@ describe('DatabaseTransferDialogComponent', () => {
     renderScreen(
       <DatabaseTransferDialogComponent
         database={transferredDatabase}
-        currentStorageId={currentStorage.id}
+        currentStorageIds={[currentStorage.id]}
         onClose={() => {}}
         onTransferred={onTransferred}
       />,
@@ -473,11 +480,11 @@ describe('DatabaseTransferDialogComponent', () => {
 
     await chooseTargetWorkspace();
 
-    fireEvent.click(await screen.findByText('Transfer with existing storage'));
+    fireEvent.click(await screen.findByText('Transfer with existing storages'));
 
     expect(
       await screen.findByText(
-        'Other databases back up into this storage, so it cannot move with this database.',
+        'Other databases back up into one of these storages, so the storages cannot move with this database.',
       ),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Transfer' }).hasAttribute('disabled')).toBe(true);
@@ -565,7 +572,7 @@ describe('DatabaseTransferDialogComponent', () => {
       const { user: interaction } = renderScreen(
         <DatabaseTransferDialogComponent
           database={transferredDatabase}
-          currentStorageId={currentStorage.id}
+          currentStorageIds={[currentStorage.id]}
           onClose={onClose}
           onTransferred={onTransferred}
         />,

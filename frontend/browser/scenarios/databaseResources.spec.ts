@@ -39,7 +39,8 @@ const database: components['schemas']['Database'] = {
 const config: components['schemas']['BackupConfig'] = {
   cleanup: { pendingFileCount: 0, failedFileCount: 0 },
   databaseId: database.id,
-  storageId: null,
+  storages: [],
+  completedBackupCount: 0,
   isBackupsEnabled: true,
   encryption: 'NONE',
   settings: {
@@ -65,7 +66,7 @@ const config: components['schemas']['BackupConfig'] = {
 const buildBackup = (index: number): components['schemas']['LogicalBackup'] => ({
   id: `backup-${index}`,
   databaseId: database.id,
-  storageId: 'storage-id',
+  copies: [{ storageId: 'storage-id', status: 'STORED' }],
   status: 'COMPLETED',
   sizeMb: 101 + index,
   rawDatabaseSizeMb: 1,

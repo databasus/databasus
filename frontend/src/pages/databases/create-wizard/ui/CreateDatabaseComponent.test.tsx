@@ -65,9 +65,11 @@ const enterConnection = async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
 };
 
+// A logical database adds the storage to its list; a physical one picks its only storage.
+const storagePickerName = /^(Storage|Add storage)$/;
+
 const chooseStorage = async (name: string) => {
-  const storageLabel = await screen.findByText('Storage');
-  const select = storageLabel.parentElement!.querySelector('[role="combobox"]')!;
+  const select = await screen.findByRole('combobox', { name: storagePickerName });
 
   fireEvent.click(select);
   const option = await waitFor(() => {
@@ -79,11 +81,21 @@ const chooseStorage = async (name: string) => {
   fireEvent.click(option);
 };
 
+const replaceStorage = async (previousName: string, name: string) => {
+  await chooseStorage(name);
+
+  const removeButton = screen.queryByRole('button', { name: `Remove ${previousName}` });
+  if (removeButton) fireEvent.click(removeButton);
+};
+
 const getChosenStorageText = async () => {
-  const storageField = (await screen.findByText('Storage')).parentElement!;
+  const storagePicker = await screen.findByRole('combobox', { name: storagePickerName });
+  const storageField = storagePicker.closest('div.flex')!;
   await waitFor(() => expect(storageField.querySelector('[role="status"]')).toBeNull());
 
-  return storageField.querySelector('[role="combobox"]')!.textContent;
+  const storageList = screen.queryByRole('list', { name: 'Storages' });
+
+  return storageList ? storageList.textContent : storagePicker.textContent;
 };
 
 const declareWizardRequests = () =>
@@ -479,13 +491,15 @@ describe('CreateDatabaseComponent', () => {
     await reachNotifierStep('Archive');
 
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    await chooseStorage('Nightly');
+    await replaceStorage('Archive', 'Nightly');
     fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Complete' }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(backupConfigUpdates).toHaveLength(1);
-    expect(backupConfigUpdates[0].storageId).toBe(nightlyStorage.id);
+    expect(backupConfigUpdates[0].storages.map((storage) => storage.storageId)).toEqual([
+      nightlyStorage.id,
+    ]);
   });
 
   it('starts the connection and backup configuration over when the engine changes', async () => {
@@ -972,7 +986,7 @@ describe('the backup configuration step of the wizard', () => {
       declareWizardRequests();
       const { rerenderWizard, user } = renderRerenderableWizard();
       await reachBackupStep();
-      await user.click(await screen.findByRole('combobox', { name: 'Storage' }));
+      await user.click(await screen.findByRole('combobox', { name: storagePickerName }));
       await user.click(await screen.findByRole('button', { name: 'Create new storage' }));
       const dialog = within(await screen.findByRole('dialog', { name: 'Add storage' }));
       await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Nested archive');
@@ -1260,13 +1274,17 @@ describe('completing the wizard', () => {
       expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
 
       completionServer.isBackupConfigRefused = false;
-      await continueToNotifiers('Nightly');
+      await replaceStorage('Archive', 'Nightly');
+      fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+      await screen.findByRole('button', { name: 'Complete' });
       await clickComplete();
 
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
       expect(countRequests({ method: 'POST', path: '/databases' })).toBe(1);
       expect(countRequests({ method: 'PUT', path: '/backup-configs/created-id' })).toBe(2);
-      expect(completionServer.sentBackupConfigs[1].storageId).toBe(nightlyStorage.id);
+      expect(
+        completionServer.sentBackupConfigs[1].storages.map((storage) => storage.storageId),
+      ).toEqual([nightlyStorage.id]);
     });
 
     if (hasManualBackupStart) {

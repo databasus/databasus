@@ -22,7 +22,7 @@ var (
 		{Field: "settings.type", Detail: "must be the backup method of the database"},
 	})
 	ErrStorageNotInDatabaseWorkspace = apierror.NewInvalidFieldsProblem([]apierror.FieldError{
-		{Field: "storageId", Detail: "must name a storage of the database's workspace"},
+		{Field: "storages", Detail: "must name storages of the database's workspace"},
 	})
 	ErrListFilterRequired = apierror.NewInvalidFieldsProblem([]apierror.FieldError{
 		{Field: "workspaceId", Detail: "exactly one of workspaceId and storageId is required"},

@@ -37,7 +37,13 @@ const STORAGE_ID = 'storage-id';
 const config: BackupConfig = {
   cleanup: { pendingFileCount: 0, failedFileCount: 0 },
   databaseId: database.id,
-  storageId: STORAGE_ID,
+  storages: [
+    {
+      storageId: STORAGE_ID,
+      sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+    },
+  ],
+  completedBackupCount: 0,
   isBackupsEnabled: true,
   encryption: 'NONE',
   settings: {
@@ -346,7 +352,7 @@ describe('PhysicalBackupsComponent', () => {
       },
       {
         condition: 'backups are on and no storage is named',
-        change: { isBackupsEnabled: true, storageId: null },
+        change: { isBackupsEnabled: true, storages: [] },
       },
     ])('disables the start and says what it needs when $condition', async ({ change }) => {
       declareListedBackups();

@@ -60,7 +60,7 @@ func (catalog *cleanerCatalog) clean(t *testing.T, policy apiclient.PhysicalRete
 		catalog.DatabaseID,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &catalog.StorageID,
+			Storages:         apptest.ToStorageInputs(catalog.StorageID),
 			Encryption:       apiclient.BackupEncryptionNONE,
 			Settings:         backupSettings,
 		},

@@ -22,10 +22,11 @@ const (
 
 func newDefaultLogicalBackupConfig(databaseID uuid.UUID) LogicalBackupConfig {
 	return LogicalBackupConfig{
-		DatabaseID:       databaseID,
-		IsBackupsEnabled: false,
-		StorageID:        nil,
-		Encryption:       EncryptionNone,
+		DatabaseID:           databaseID,
+		IsBackupsEnabled:     false,
+		Storages:             []ConfigStorage{},
+		CompletedBackupCount: 0,
+		Encryption:           EncryptionNone,
 		NotificationTriggers: []NotificationTrigger{
 			NotificationTriggerBackupFailed,
 			NotificationTriggerBackupSuccess,
@@ -51,7 +52,8 @@ func newDefaultPhysicalBackupConfig(
 	defaultConfig := PhysicalBackupConfig{
 		DatabaseID:                databaseID,
 		IsBackupsEnabled:          false,
-		StorageID:                 nil,
+		Storages:                  []ConfigStorage{},
+		CompletedBackupCount:      0,
 		Encryption:                EncryptionNone,
 		NotificationTriggers:      slices.Clone(getPhysicalNotificationTriggers()),
 		BackupType:                backupType,

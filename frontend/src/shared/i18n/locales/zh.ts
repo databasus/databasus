@@ -345,6 +345,7 @@ export const zh: typeof en = {
     },
     card: {
       storage: '存储：<storageName/>',
+      storageWithOthers: '存储：<storageName/> 及另外 {{count}} 个',
       lastBackup: '上次备份：{{relativeTime}}',
       hasBackupError: '备份出错',
     },
@@ -596,7 +597,7 @@ export const zh: typeof en = {
         title: '存储',
         transferExisting: '连同现有存储一起转移',
         selectFromTarget: '从目标工作区选择存储',
-        blocked: '其他数据库也备份到此存储，因此无法随此数据库一起转移。',
+        blocked: '其他数据库也备份到其中某个存储，因此这些存储无法随此数据库一起转移。',
         canTransfer: '存储可以转移',
         selectPlaceholder: '选择存储',
         createNew: '新建存储',
@@ -1431,6 +1432,12 @@ export const zh: typeof en = {
         '切换存储会立即移除旧备份历史并启用新存储。旧文件将在后台删除。存储不可访问会延迟清理。明确删除旧存储将停止自动清理，剩余文件需要手动删除。新的物理备份从 FULL 开始。',
       confirm: '切换存储并移除历史记录',
     },
+    storageRemoval: {
+      backupsDeleted:
+        '已移除存储中的备份副本将被删除。同步尚未完成，仅存在于这些存储中的备份将被彻底删除。将删除的备份：{{count}}。',
+      copiesDeleted: '已移除存储中的备份副本将被删除。所有备份仍保留在其余存储中。',
+      confirm: '移除存储并保存',
+    },
     encryption: {
       none: '无',
       encrypted: '已启用',
@@ -1472,6 +1479,17 @@ export const zh: typeof en = {
       selectStorage: '选择存储',
       createNewStorage: '新建存储',
       addStorageTitle: '添加存储',
+      storageList: '存储列表',
+      addStorage: '添加存储',
+      primaryStorage: '主存储',
+      moveStorageUp: '上移 {{storage}}',
+      moveStorageDown: '下移 {{storage}}',
+      removeStorage: '移除 {{storage}}',
+      unknownStorage: '未知存储',
+      noStorages: '未选择存储',
+      syncSummary: '已复制 {{stored}} / {{total}}',
+      syncFailing: '复制失败：{{count}}',
+      retrySyncStatus: '刷新状态',
       storageDescription: '存储是存放备份的位置（本地磁盘、S3 等）',
       encryption: '加密',
       notifications: '通知',
@@ -1516,6 +1534,11 @@ export const zh: typeof en = {
           '上方：实际存放在存储（本地、S3 等）中的压缩后备份文件大小。下方（灰色）：备份时数据库未压缩的原始大小。备份通常能压缩到原来的五分之一左右。',
         databaseSize: '{{size}}（数据库大小）',
         deleteConfirmation: '确定要删除这个备份吗？',
+        copies: {
+          stored: '已保存到 {{storage}}',
+          pending: '等待复制到 {{storage}}',
+          failing: '复制到 {{storage}} 失败，正在重试',
+        },
         actions: {
           restore: '从备份恢复',
           verifyRestore: '验证恢复：安排代理把这个备份恢复到临时数据库，并报告行数',
@@ -2286,7 +2309,7 @@ export const zh: typeof en = {
       settingsTitle: '存储设置',
       removeConfirmation: '确定要删除这个存储吗？此操作无法撤销。',
       removeBlockedByBackups:
-        '有备份配置正在使用这个存储，或其中仍有备份。请先将这些备份配置改为其他存储，并删除其中的备份。',
+        '有数据库正在备份到这个存储，或其中仍保存着备份。请先从该数据库的备份设置中移除这个存储。',
       openDatabasusBackups: '打开 Databasus 备份',
     },
     actions: {

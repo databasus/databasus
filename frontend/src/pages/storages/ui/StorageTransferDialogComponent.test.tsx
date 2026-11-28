@@ -42,7 +42,13 @@ const backupConfigOfStorage: BackupConfig = {
   cleanup: { pendingFileCount: 0, failedFileCount: 0 },
   databaseId: 'database-id',
   isBackupsEnabled: true,
-  storageId: transferredStorage.id,
+  storages: [
+    {
+      storageId: transferredStorage.id,
+      sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+    },
+  ],
+  completedBackupCount: 0,
   encryption: 'NONE',
   settings: {
     type: 'LOGICAL',

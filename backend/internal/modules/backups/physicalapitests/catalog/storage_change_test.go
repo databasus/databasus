@@ -132,7 +132,7 @@ func TestChangePhysicalBackupStorage(t *testing.T) {
 			catalog.DatabaseID,
 			apiclient.BackupConfigInput{
 				IsBackupsEnabled: true,
-				StorageId:        &targetStorageID,
+				Storages:         apptest.ToStorageInputs(targetStorageID),
 				Encryption:       backupConfig.Encryption,
 				Settings:         backupConfig.Settings,
 			},
@@ -140,7 +140,11 @@ func TestChangePhysicalBackupStorage(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, http.StatusInternalServerError, response.StatusCode(), "%s", response.Body)
 
-		assert.Equal(t, &catalog.StorageID, apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID).StorageId)
+		assert.Equal(
+			t,
+			&catalog.StorageID,
+			apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID)),
+		)
 		catalog.assertFullPresent(t, full.ID)
 		catalog.assertIncrementalPresent(t, incremental.ID)
 		catalog.assertWalPresent(t, wal.ID)
@@ -171,7 +175,7 @@ func (catalog *catalogFixture) saveStorageSelection(
 		catalog.DatabaseID,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        storageID,
+			Storages:         apptest.ToOptionalStorageInputs(storageID),
 			Encryption:       apiclient.BackupEncryptionNONE,
 			Settings:         backupSettings,
 		},
@@ -201,7 +205,7 @@ func TestReassignUnfinishedPhysicalFiles(t *testing.T) {
 			cleared := catalog.saveStorageSelection(t, nil)
 			require.Equal(t, http.StatusOK, cleared.StatusCode(), "%s", cleared.Body)
 			catalog.App.RestartModules(t)
-			assert.Nil(t, apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID).StorageId)
+			assert.Nil(t, apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID)))
 
 			var operation apiclient.BackupConfig
 			if isTransfer {
@@ -279,7 +283,7 @@ func TestRollbackReassignedPhysicalStorage(t *testing.T) {
 			catalog.DatabaseID,
 			apiclient.BackupConfigInput{
 				IsBackupsEnabled: true,
-				StorageId:        &targetStorageID,
+				Storages:         apptest.ToStorageInputs(targetStorageID),
 				Encryption:       backupConfig.Encryption,
 				Settings:         backupConfig.Settings,
 			},
@@ -287,7 +291,7 @@ func TestRollbackReassignedPhysicalStorage(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, http.StatusInternalServerError, assigned.StatusCode(), "%s", assigned.Body)
 
-		assert.Nil(t, apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID).StorageId)
+		assert.Nil(t, apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID)))
 		catalog.assertFullPresent(t, full.ID)
 		catalog.assertIncrementalPresent(t, incremental.ID)
 		catalog.assertWalPresent(t, wal.ID)

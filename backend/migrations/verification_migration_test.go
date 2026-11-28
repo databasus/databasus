@@ -78,7 +78,7 @@ func TestVerificationMigration(t *testing.T) {
 			completedID,
 		)
 
-		applyAllMigrations(t, db, verificationMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, verificationMigrationName)
 
 		assert.Equal(t, statusRow{Status: "FAILED", FailMessage: new("The upgrade replaced the unknown status PAUSED")},
 			readStatusRow(t, db, "verification_runs", unknownStatusID))
@@ -178,7 +178,7 @@ func TestVerificationMigration(t *testing.T) {
 		configDatabaseID := insertMigratedDatabase(t, db, &fixture.workspaceID)
 		execute(t, db, "INSERT INTO backup_verification_configs (database_id) VALUES (?)", configDatabaseID)
 
-		applyAllMigrations(t, db, verificationMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, verificationMigrationName)
 
 		refusedStatements := []struct {
 			statement  string
@@ -220,7 +220,7 @@ func TestVerificationMigration(t *testing.T) {
  VALUES (?, 'public', 'items', 3)`,
 			runID,
 		)
-		applyAllMigrations(t, db, verificationMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, verificationMigrationName)
 		sqlDB, err := db.DB()
 		require.NoError(t, err)
 		provider, err := goose.NewProvider(

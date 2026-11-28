@@ -120,7 +120,7 @@ func (s *Service) SaveBackupConfig(
 			return err
 		}
 
-		configs, err := s.configs.AddCleanupSummaries(ctx, actor, []config.AnyBackupConfig{saved})
+		configs, err := s.configs.AddResponseSummaries(ctx, actor, []config.AnyBackupConfig{saved})
 		if err != nil {
 			return err
 		}

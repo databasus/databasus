@@ -58,7 +58,7 @@ func (s *Service) getConfigAbleToBackUp(
 		return config.PhysicalBackupConfig{}, errBackupsTurnedOff
 	}
 
-	if backupConfig.StorageID == nil {
+	if len(backupConfig.Storages) == 0 {
 		return config.PhysicalBackupConfig{}, errNoStorage
 	}
 

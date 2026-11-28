@@ -366,6 +366,7 @@ export const en = {
     },
     card: {
       storage: 'Storage: <storageName/>',
+      storageWithOthers: 'Storage: <storageName/> and {{count}} more',
       lastBackup: 'Last backup {{relativeTime}}',
       hasBackupError: 'Has backup error',
     },
@@ -627,9 +628,10 @@ export const en = {
       selectWorkspace: 'Select workspace',
       storage: {
         title: 'Storage',
-        transferExisting: 'Transfer with existing storage',
+        transferExisting: 'Transfer with existing storages',
         selectFromTarget: 'Select storage from target workspace',
-        blocked: 'Other databases back up into this storage, so it cannot move with this database.',
+        blocked:
+          'Other databases back up into one of these storages, so the storages cannot move with this database.',
         canTransfer: 'Storage can be transferred',
         selectPlaceholder: 'Select storage',
         createNew: 'Create new storage',
@@ -1492,6 +1494,13 @@ export const en = {
         'Switching storage immediately removes the old backup history and activates the new storage. Old files are deleted in the background. Unreachable storage delays cleanup. Explicitly deleting the old storage stops automatic cleanup; any remaining files must be removed manually. New physical backups start with a FULL.',
       confirm: 'Switch storage and remove history',
     },
+    storageRemoval: {
+      backupsDeleted:
+        'Copies of backups in the removed storages will be deleted. Sync has not finished, so backups stored only in these storages will be deleted completely. Backups to delete: {{count}}.',
+      copiesDeleted:
+        'Copies of backups in the removed storages will be deleted. Every backup stays in the remaining storages.',
+      confirm: 'Remove storages and save',
+    },
     encryption: {
       none: 'None',
       encrypted: 'Enabled',
@@ -1534,6 +1543,17 @@ export const en = {
       selectStorage: 'Select storage',
       createNewStorage: 'Create new storage',
       addStorageTitle: 'Add storage',
+      storageList: 'Storages',
+      addStorage: 'Add storage',
+      primaryStorage: 'Primary',
+      moveStorageUp: 'Move {{storage}} up',
+      moveStorageDown: 'Move {{storage}} down',
+      removeStorage: 'Remove {{storage}}',
+      unknownStorage: 'Unknown storage',
+      noStorages: 'No storage',
+      syncSummary: 'Copied {{stored}} of {{total}}',
+      syncFailing: 'Copies failing: {{count}}',
+      retrySyncStatus: 'Retry status',
       storageDescription:
         'Storage - is a place where backups will be stored (local disk, S3, etc.)',
       encryption: 'Encryption',
@@ -1579,6 +1599,11 @@ export const en = {
           'Top: the compressed backup file size we actually store in the storage (local, S3, etc.). Bottom (grayed): the original uncompressed database size at backup time. Backups are usually compressed ~5x.',
         databaseSize: '{{size}} (DB size)',
         deleteConfirmation: 'Are you sure you want to delete this backup?',
+        copies: {
+          stored: 'Stored in {{storage}}',
+          pending: 'Waiting to be copied to {{storage}}',
+          failing: 'Copying to {{storage}} fails and is retried',
+        },
         actions: {
           restore: 'Restore from backup',
           verifyRestore:
@@ -2407,7 +2432,7 @@ export const en = {
       removeConfirmation:
         'Are you sure you want to remove this storage? This action cannot be undone.',
       removeBlockedByBackups:
-        'A backup config uses this storage or it still holds backups. Point those backup configs at another storage and delete its backups first.',
+        "A database backs up to this storage or keeps backups in it. Remove the storage from that database's backup settings first.",
       openDatabasusBackups: 'Open Databasus backups',
     },
     actions: {

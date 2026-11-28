@@ -152,7 +152,7 @@ func (source failoverSource) setRetainedChains(t *testing.T, count int) {
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: configuration.IsBackupsEnabled,
 			Encryption:       configuration.Encryption,
-			StorageId:        configuration.StorageId,
+			Storages:         apptest.GetStorageInputs(*configuration),
 			Settings:         configuration.Settings,
 		},
 	)

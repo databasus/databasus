@@ -116,7 +116,7 @@ func (s *Scheduler) evaluateConfig(
 ) {
 	logger = logger.With(slog.Any("database_id", evaluation.config.DatabaseID))
 
-	if evaluation.config.StorageID == nil {
+	if evaluation.config.GetPrimaryStorageID() == nil {
 		logger.ErrorContext(ctx, "physical backup config has no storage id; skipping")
 
 		return
@@ -284,7 +284,7 @@ func (s *Scheduler) claimAndInsert(
 		if err != nil {
 			return err
 		}
-		if !latestConfig.IsBackupsEnabled || latestConfig.StorageID == nil {
+		if !latestConfig.IsBackupsEnabled || latestConfig.GetPrimaryStorageID() == nil {
 			return nil
 		}
 
@@ -311,7 +311,7 @@ func (s *Scheduler) claimAndInsert(
 		decision = choice.decision
 
 		backup := &catalog.Backup{
-			ID: backupID, DatabaseID: backupConfig.DatabaseID, StorageID: *backupConfig.StorageID,
+			ID: backupID, DatabaseID: backupConfig.DatabaseID, StorageID: *backupConfig.GetPrimaryStorageID(),
 			Kind: catalog.BackupKind(decision.kind), CreatedAt: now, StorageGeneration: backupConfig.StorageGeneration,
 		}
 		if decision.kind == catalog.BackupTypeIncremental {

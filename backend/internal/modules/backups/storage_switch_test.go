@@ -293,7 +293,7 @@ func TestStorageCleanupLifecycle(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, http.StatusNoContent, deleted.StatusCode(), "%s", deleted.Body)
 		currentConfig := apptest.GetBackupConfig(t, tm.owner, databaseID)
-		assert.Equal(t, &targetID, currentConfig.StorageId)
+		assert.Equal(t, &targetID, apptest.GetPrimaryStorageID(currentConfig))
 		assert.Zero(t, currentConfig.Cleanup.PendingFileCount)
 		assert.Zero(t, currentConfig.Cleanup.FailedFileCount)
 		assert.True(t, tm.app.IsLocalStorageFilePresent(t, backup.fileName))

@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/klauspost/compress/zstd"
 	"github.com/stretchr/testify/require"
+
+	"databasus-backend/internal/app/apptest"
 )
 
 func (team Team) requirePublishedTimelineHistory(t *testing.T, source *pgx.Conn) {
@@ -35,8 +37,8 @@ func (team Team) requirePublishedTimelineHistory(t *testing.T, source *pgx.Conn)
 	configuration, err := team.Owner.Client.GetBackupConfigWithResponse(t.Context(), team.Database.Id)
 	require.NoError(t, err)
 	require.NotNil(t, configuration.JSON200)
-	require.NotNil(t, configuration.JSON200.StorageId)
-	require.Equal(t, *configuration.JSON200.StorageId, histories[0].StorageID)
+	require.NotNil(t, apptest.GetPrimaryStorageID(*configuration.JSON200))
+	require.Equal(t, *apptest.GetPrimaryStorageID(*configuration.JSON200), histories[0].StorageID)
 
 	var sourceHistory []byte
 	require.NoError(

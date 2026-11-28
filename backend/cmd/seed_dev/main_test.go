@@ -82,7 +82,7 @@ func TestSeed(t *testing.T) {
 		require.NoError(t, err)
 
 		assert.True(t, logicalConfig.IsBackupsEnabled)
-		assert.Equal(t, storageID, *logicalConfig.StorageId)
+		assert.Equal(t, storageID, *apptest.GetPrimaryStorageID(logicalConfig))
 		assert.Equal(t, apiclient.LogicalRetentionPolicyCOUNT, logicalSettings.Retention.Policy)
 		assert.Equal(t, 3, logicalSettings.Retention.Count)
 
@@ -99,7 +99,7 @@ func TestSeed(t *testing.T) {
 		require.NoError(t, err)
 
 		assert.True(t, walConfig.IsBackupsEnabled)
-		assert.Equal(t, storageID, *walConfig.StorageId)
+		assert.Equal(t, storageID, *apptest.GetPrimaryStorageID(walConfig))
 		assert.Equal(t, apiclient.PhysicalRetentionPolicyCHAINS, walSettings.Retention.Policy)
 		assert.Equal(t, 2, walSettings.Retention.ChainsCount)
 
@@ -136,7 +136,7 @@ func TestSeed(t *testing.T) {
 		response, err := router.NewSessionClient(t, token).
 			UpdateBackupConfigWithResponse(t.Context(), logicalDatabaseID, apiclient.BackupConfigInput{
 				IsBackupsEnabled: false,
-				StorageId:        editedConfig.StorageId,
+				Storages:         apptest.GetStorageInputs(editedConfig),
 				Encryption:       editedConfig.Encryption,
 				Settings:         editedConfig.Settings,
 			})

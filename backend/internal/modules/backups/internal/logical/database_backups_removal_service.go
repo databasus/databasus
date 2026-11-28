@@ -5,7 +5,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/databases"
 )
 
@@ -21,31 +20,6 @@ func (s *Service) OnDatabaseDeleting(ctx context.Context, event databases.Databa
 		return err
 	}
 	return s.requestFileDeletions(ctx, backups)
-}
-
-// RemoveBackupsForStorageChange removes the database's backups in the transaction of a config save
-// that names another storage. The save holds the config's row lock, which a backup start shares, so
-// every backup that started before the save is visible here.
-func (s *Service) RemoveBackupsForStorageChange(
-	ctx context.Context,
-	removal config.HistoryRemoval,
-) (config.RemovedBackupHistory, error) {
-	backups, err := s.removeDatabaseBackupRecords(
-		ctx,
-		removal.DatabaseID,
-		databaseBackupsRemovalRefusals{
-			backupRunning:  ErrStorageChangeBackupRunning,
-			restoreRunning: ErrStorageChangeRestoreRunning,
-		},
-	)
-	if err != nil {
-		return config.RemovedBackupHistory{}, err
-	}
-	history := config.RemovedBackupHistory{HasHistory: len(backups) > 0}
-	for _, backup := range backups {
-		history.References = append(history.References, backup.getStoredFile())
-	}
-	return history, nil
 }
 
 // databaseBackupsRemovalRefusals are the errors that refuse the removal, worded for its cause.

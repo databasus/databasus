@@ -140,7 +140,7 @@ func (b *Backuper) openBackupContext(
 		return nil, false
 	}
 
-	if cfg.StorageID == nil {
+	if cfg.GetPrimaryStorageID() == nil {
 		logger.ErrorContext(ctx, "physical backup config has no storage id")
 
 		return nil, false
@@ -164,7 +164,7 @@ func (b *Backuper) openBackupContext(
 		return nil, false
 	}
 
-	storage, err := getStorage(ctx, b.storages, *cfg.StorageID)
+	storage, err := getStorage(ctx, b.storages, *cfg.GetPrimaryStorageID())
 	if err != nil {
 		logger.ErrorContext(ctx, "failed to fetch storage", slog.Any("error", err))
 

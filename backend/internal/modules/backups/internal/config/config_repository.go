@@ -40,10 +40,9 @@ const (
 type configListFilter struct {
 	// databaseIDs limits the list to these databases when set.
 	databaseIDs []uuid.UUID
-	// storageID limits the list to the configs that back up into this storage when set.
-	storageID *uuid.UUID
-	afterID   *uuid.UUID
-	limit     int
+	storageID   *uuid.UUID
+	afterID     *uuid.UUID
+	limit       int
 }
 
 type backupConfigRow struct {
@@ -51,7 +50,6 @@ type backupConfigRow struct {
 	DatabaseID           uuid.UUID      `gorm:"column:database_id"`
 	Method               Method         `gorm:"column:method"`
 	IsBackupsEnabled     bool           `gorm:"column:is_backups_enabled"`
-	StorageID            *uuid.UUID     `gorm:"column:storage_id"`
 	Encryption           Encryption     `gorm:"column:encryption"`
 	NotificationTriggers pq.StringArray `gorm:"column:notification_triggers;type:text[]"`
 }
@@ -99,7 +97,7 @@ type gfsColumns struct {
 
 const (
 	backupConfigColumns = "backups_configs.database_id, backups_configs.method, backups_configs.is_backups_enabled, " +
-		"backups_configs.storage_generation, backups_configs.storage_id, backups_configs.encryption, backups_configs.notification_triggers"
+		"backups_configs.storage_generation, backups_configs.encryption, backups_configs.notification_triggers"
 	logicalConfigQuery = "SELECT " + backupConfigColumns + ", interval_type, time_of_day, weekday, day_of_month, " +
 		"cron_expression, retention_policy_type, retention_time_period, retention_count, retention_gfs_hours, " +
 		"retention_gfs_days, retention_gfs_weeks, retention_gfs_months, retention_gfs_years, is_retry_if_failed, " +
@@ -146,7 +144,12 @@ func (r *Repository) GetBackupConfig(
 		return BackupConfig{}, false, nil
 	}
 
-	return rows[0].toConfig(), true, nil
+	configs := []BackupConfig{rows[0].toConfig()}
+	if err := r.attachConfigStorages(ctx, configs); err != nil {
+		return BackupConfig{}, false, err
+	}
+
+	return configs[0], true, nil
 }
 
 func (r *Repository) ListPhysical(ctx context.Context, databaseIDs []uuid.UUID) ([]PhysicalBackupConfig, error) {
@@ -155,11 +158,13 @@ func (r *Repository) ListPhysical(ctx context.Context, databaseIDs []uuid.UUID) 
 
 // UpsertLogical expects the caller's transaction in ctx, so the shared row never exists without the
 // row of its method.
-func (r *Repository) UpsertLogical(ctx context.Context, config LogicalBackupConfig) error {
-	err := r.upsertBackupConfig(ctx, MethodLogical, config.BackupConfig)
+func (r *Repository) UpsertLogical(ctx context.Context, config LogicalBackupConfig) (LogicalBackupConfig, error) {
+	savedCommon, err := r.upsertBackupConfig(ctx, MethodLogical, config.BackupConfig)
 	if err != nil {
-		return err
+		return LogicalBackupConfig{}, err
 	}
+
+	config.BackupConfig = savedCommon
 
 	err = database.Conn(ctx, r.db).Exec(`INSERT INTO backups_configs_logical (database_id, interval_type,
 		time_of_day, weekday, day_of_month, cron_expression, retention_policy_type, retention_time_period,
@@ -191,18 +196,20 @@ func (r *Repository) UpsertLogical(ctx context.Context, config LogicalBackupConf
 		config.IsRetryIfFailed, config.MaxFailedTriesCount,
 	).Error
 	if err != nil {
-		return fmt.Errorf("upsert the logical backup config: %w", err)
+		return LogicalBackupConfig{}, fmt.Errorf("upsert the logical backup config: %w", err)
 	}
 
-	return nil
+	return config, nil
 }
 
 // UpsertPhysical keeps the force requests, which only their own writes change.
-func (r *Repository) UpsertPhysical(ctx context.Context, config PhysicalBackupConfig) error {
-	err := r.upsertBackupConfig(ctx, MethodPhysical, config.BackupConfig)
+func (r *Repository) UpsertPhysical(ctx context.Context, config PhysicalBackupConfig) (PhysicalBackupConfig, error) {
+	savedCommon, err := r.upsertBackupConfig(ctx, MethodPhysical, config.BackupConfig)
 	if err != nil {
-		return err
+		return PhysicalBackupConfig{}, err
 	}
+
+	config.BackupConfig = savedCommon
 
 	incrementalSchedule := toScheduleColumns(config.IncrementalBackupSchedule)
 
@@ -248,10 +255,10 @@ func (r *Repository) UpsertPhysical(ctx context.Context, config PhysicalBackupCo
 		config.WalLagThresholdBytes,
 	).Error
 	if err != nil {
-		return fmt.Errorf("upsert the physical backup config: %w", err)
+		return PhysicalBackupConfig{}, fmt.Errorf("upsert the physical backup config: %w", err)
 	}
 
-	return nil
+	return config, nil
 }
 
 func (r *Repository) GetLastSelectedStorageID(
@@ -308,7 +315,9 @@ func (r *Repository) list(ctx context.Context, filter configListFilter) ([]backu
 	}
 
 	if filter.storageID != nil {
-		query += " AND storage_id = @storageID"
+		query += " AND EXISTS (SELECT 1 FROM backups_config_storages WHERE " +
+			"backups_config_storages.database_id = backups_configs.database_id " +
+			"AND backups_config_storages.storage_id = @storageID)"
 		values["storageID"] = *filter.storageID
 	}
 
@@ -329,14 +338,19 @@ func (r *Repository) list(ctx context.Context, filter configListFilter) ([]backu
 	return rows, nil
 }
 
-func (r *Repository) listDatabaseIDsByStorage(ctx context.Context, storageID uuid.UUID) ([]uuid.UUID, error) {
+// A copy of a logical backup in the storage counts as a use whatever its status.
+func (r *Repository) listDatabaseIDsUsingStorage(ctx context.Context, storageID uuid.UUID) ([]uuid.UUID, error) {
 	var databaseIDs []uuid.UUID
 
 	err := database.Conn(ctx, r.db).
-		Raw("SELECT database_id FROM backups_configs WHERE storage_id = ?", storageID).
+		Raw(`SELECT database_id FROM backups_config_storages WHERE storage_id = ?
+			UNION
+			SELECT backups_logical.database_id FROM backups_logical_copies
+			JOIN backups_logical ON backups_logical.id = backups_logical_copies.backup_id
+			WHERE backups_logical_copies.storage_id = ?`, storageID, storageID).
 		Scan(&databaseIDs).Error
 	if err != nil {
-		return nil, fmt.Errorf("list the databases that back up into the storage: %w", err)
+		return nil, fmt.Errorf("list the databases that use the storage: %w", err)
 	}
 
 	return databaseIDs, nil
@@ -356,7 +370,8 @@ func (r *Repository) listEnabledPhysical(ctx context.Context) ([]PhysicalBackupC
 
 func (r *Repository) listPhysicalWithPendingRequest(ctx context.Context) ([]PhysicalBackupConfig, error) {
 	return r.queryPhysical(ctx, physicalConfigQuery+" WHERE backups_configs.is_backups_enabled "+
-		"AND backups_configs.storage_id IS NOT NULL "+
+		"AND EXISTS (SELECT 1 FROM backups_config_storages "+
+		"WHERE backups_config_storages.database_id = backups_configs.database_id) "+
 		"AND (force_full_requested_at IS NOT NULL OR force_incremental_requested_at IS NOT NULL)")
 }
 
@@ -429,23 +444,33 @@ func (r *Repository) updateForceRequest(
 	return update.RowsAffected > 0, nil
 }
 
-func (r *Repository) upsertBackupConfig(ctx context.Context, method Method, config BackupConfig) error {
+// The primary storage is recorded as the last selected one, which a cleared list keeps.
+func (r *Repository) upsertBackupConfig(ctx context.Context, method Method, config BackupConfig) (BackupConfig, error) {
+	primaryStorageID := config.GetPrimaryStorageID()
+
 	err := database.Conn(ctx, r.db).Exec(`INSERT INTO backups_configs (database_id, method, is_backups_enabled,
-		storage_id, last_selected_storage_id, encryption, notification_triggers) VALUES (?, ?, ?, ?, ?, ?, ?::text[])
+		last_selected_storage_id, encryption, notification_triggers) VALUES (?, ?, ?, ?, ?, ?::text[])
 		ON CONFLICT (database_id) DO UPDATE SET
 			is_backups_enabled = EXCLUDED.is_backups_enabled,
-			storage_id = EXCLUDED.storage_id,
-			last_selected_storage_id = COALESCE(EXCLUDED.storage_id, backups_configs.last_selected_storage_id),
+			last_selected_storage_id = COALESCE(EXCLUDED.last_selected_storage_id,
+				backups_configs.last_selected_storage_id),
 			encryption = EXCLUDED.encryption,
 			notification_triggers = EXCLUDED.notification_triggers`,
-		config.DatabaseID, method, config.IsBackupsEnabled, config.StorageID, config.StorageID, config.Encryption,
+		config.DatabaseID, method, config.IsBackupsEnabled, primaryStorageID, config.Encryption,
 		toTriggerColumn(config.NotificationTriggers),
 	).Error
 	if err != nil {
-		return fmt.Errorf("upsert the backup config: %w", err)
+		return BackupConfig{}, fmt.Errorf("upsert the backup config: %w", err)
 	}
 
-	return nil
+	savedStorages, err := r.SaveConfigStorages(ctx, config.DatabaseID, config.Storages)
+	if err != nil {
+		return BackupConfig{}, err
+	}
+
+	config.Storages = savedStorages
+
+	return config, nil
 }
 
 func (r *Repository) queryLogical(
@@ -460,9 +485,20 @@ func (r *Repository) queryLogical(
 		return nil, fmt.Errorf("list the logical backup configs: %w", err)
 	}
 
-	configs := make([]LogicalBackupConfig, 0, len(rows))
+	commonConfigs := make([]BackupConfig, 0, len(rows))
 	for _, row := range rows {
-		configs = append(configs, row.toConfig())
+		commonConfigs = append(commonConfigs, row.Common.toConfig())
+	}
+
+	if err := r.attachConfigStorages(ctx, commonConfigs); err != nil {
+		return nil, err
+	}
+
+	configs := make([]LogicalBackupConfig, 0, len(rows))
+	for index, row := range rows {
+		logicalConfig := row.toConfig()
+		logicalConfig.BackupConfig = commonConfigs[index]
+		configs = append(configs, logicalConfig)
 	}
 
 	return configs, nil
@@ -480,9 +516,20 @@ func (r *Repository) queryPhysical(
 		return nil, fmt.Errorf("list the physical backup configs: %w", err)
 	}
 
-	configs := make([]PhysicalBackupConfig, 0, len(rows))
+	commonConfigs := make([]BackupConfig, 0, len(rows))
 	for _, row := range rows {
-		configs = append(configs, row.toConfig())
+		commonConfigs = append(commonConfigs, row.Common.toConfig())
+	}
+
+	if err := r.attachConfigStorages(ctx, commonConfigs); err != nil {
+		return nil, err
+	}
+
+	configs := make([]PhysicalBackupConfig, 0, len(rows))
+	for index, row := range rows {
+		physicalConfig := row.toConfig()
+		physicalConfig.BackupConfig = commonConfigs[index]
+		configs = append(configs, physicalConfig)
 	}
 
 	return configs, nil
@@ -498,7 +545,8 @@ func (r backupConfigRow) toConfig() BackupConfig {
 		StorageGeneration:    r.StorageGeneration,
 		DatabaseID:           r.DatabaseID,
 		IsBackupsEnabled:     r.IsBackupsEnabled,
-		StorageID:            r.StorageID,
+		Storages:             []ConfigStorage{},
+		CompletedBackupCount: 0,
 		Encryption:           r.Encryption,
 		NotificationTriggers: triggers,
 	}

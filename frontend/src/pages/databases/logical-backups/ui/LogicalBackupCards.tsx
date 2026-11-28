@@ -8,6 +8,7 @@ import {
   LogicalBackupActions,
   type LogicalBackupRowActions,
 } from '@/pages/databases/logical-backups/ui/LogicalBackupActions';
+import { LogicalBackupCopyMarks } from '@/pages/databases/logical-backups/ui/LogicalBackupCopyMarks';
 import { LogicalBackupStatusLabel } from '@/pages/databases/logical-backups/ui/LogicalBackupStatusLabel';
 import { useLocale } from '@/shared/i18n';
 import { formatDuration } from '@/shared/lib';
@@ -15,12 +16,21 @@ import { getUserTimeFormat } from '@/shared/time';
 
 interface Props {
   backups: LogicalBackup[];
+  configStorageIds: string[];
+  storageNames: Map<string, string>;
   isLoading: boolean;
   actions: LogicalBackupRowActions;
   onShowError: (backup: LogicalBackup) => void;
 }
 
-export const LogicalBackupCards = ({ backups, isLoading, actions, onShowError }: Props) => {
+export const LogicalBackupCards = ({
+  backups,
+  configStorageIds,
+  storageNames,
+  isLoading,
+  actions,
+  onShowError,
+}: Props) => {
   const { t } = useTranslation();
   const { formatNumber, formatRelativeTime } = useLocale();
 
@@ -52,6 +62,11 @@ export const LogicalBackupCards = ({ backups, isLoading, actions, onShowError }:
               </div>
               <div>
                 <LogicalBackupStatusLabel backup={backup} onShowError={onShowError} />
+                <LogicalBackupCopyMarks
+                  backup={backup}
+                  configStorageIds={configStorageIds}
+                  storageNames={storageNames}
+                />
               </div>
             </div>
 

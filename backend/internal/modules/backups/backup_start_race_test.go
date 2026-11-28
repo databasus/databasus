@@ -47,9 +47,13 @@ func TestSaveLogicalBackupConfigRacingBackupStart(t *testing.T) {
 			require.Equal(t, http.StatusAccepted, startBackupStatus)
 
 			if roundSaveStatus == http.StatusOK {
-				assert.Zero(t, countRows(t, tm,
-					"SELECT COUNT(*) FROM backups_logical WHERE database_id = ? AND storage_id = ?",
-					databaseID, previousStorageID), "round %d", round)
+				assert.Zero(t, countRows(
+					t,
+					tm,
+					"SELECT COUNT(*) FROM backups_logical_copies JOIN backups_logical ON backups_logical.id = backups_logical_copies.backup_id WHERE backups_logical.database_id = ? AND backups_logical_copies.storage_id = ?",
+					databaseID,
+					previousStorageID,
+				), "round %d", round)
 			} else {
 				requireConfigStorage(t, tm, databaseID, previousStorageID)
 				assert.Equal(t, http.StatusConflict, roundSaveStatus, "round %d", round)

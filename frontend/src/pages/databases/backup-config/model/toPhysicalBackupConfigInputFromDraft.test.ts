@@ -70,14 +70,17 @@ describe('toPhysicalBackupConfigInputFromDraft', () => {
 
   it('keeps walLagThresholdBytes and the other settings unchanged', () => {
     const draft = buildPhysicalBackupConfigDraft({
-      config: { storageId: 'storage-id', encryption: 'ENCRYPTED' },
+      config: {
+        storages: [{ storageId: 'storage-id' }],
+        encryption: 'ENCRYPTED',
+      },
       settings: { walLagThresholdBytes: 4096, notificationTriggers: ['WAL_GAP'] },
       backupType: 'FULL_INCREMENTAL_WAL_STREAM',
     });
 
     const input = toPhysicalBackupConfigInputFromDraft(draft);
 
-    expect(input.storageId).toBe('storage-id');
+    expect(input.storages.map((storage) => storage.storageId)).toEqual(['storage-id']);
     expect(input.encryption).toBe('ENCRYPTED');
     expect(input.settings.walLagThresholdBytes).toBe(4096);
     expect(input.settings.notificationTriggers).toEqual(['WAL_GAP']);

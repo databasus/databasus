@@ -145,7 +145,7 @@ Each module owns its part of the internal database. Integrity rules live in the 
 - **Ownership.** Each module reads and writes only its own tables, through its repositories. Data of another module comes through its interface, never through a SQL JOIN.
 - **Table names.** The module's main table carries the module name (`storages`), and every other table starts with it (`storages_s3`, `backups_logical`). A `lib` package may own a table named `lib_<name>_*`, such as `lib_audit_events`. Modules use that table only through the package.
 - **References between modules.** A foreign key to another module's table is `ON DELETE RESTRICT`. `CASCADE` is allowed only inside one module.
-  - A backup row describes a file in a storage. A cascade would delete the row without asking for the file's deletion. With `RESTRICT`, a missing cleanup fails loudly and leaves no orphan files.
+  - A copy row of a logical backup, or a physical backup row, describes a file in a storage. A cascade would delete the row without asking for the file's deletion. With `RESTRICT`, a missing cleanup fails loudly and leaves no orphan files. The copies of a logical backup reference the backup with `RESTRICT` for the same reason, although both tables belong to one module.
   - The database also refuses to delete a storage, notifier or database that is still referenced. The service answers that refusal with 409 `in_use`.
 - **Invariants live in the schema** when the schema can express them:
   - `NOT NULL` and `DEFAULT`;
@@ -313,6 +313,15 @@ A file in a storage must never lose its owner, even when a backup crashes halfwa
 - Every write attempt gets its own object name. A retry that reused a name would address an object a pending deletion already owns.
 - A provider's delete removes every object it derives from the name, such as chunk objects, part manifests and incomplete multipart uploads. Only a confirmed absence counts as success.
 
+### Backup copies
+
+A logical backup config holds an ordered list of storages. The dump is streamed into the first one, the primary storage, and the backup completes once that file is published. The publishing transaction also plans a copy in every other storage of the list. Spec `backup-copies` holds the product rules.
+
+- **Copy after the write, not during it.** Writing the dump into every storage at once would let the slowest storage hold the source's snapshot open, and one bad storage would decide the backup's outcome. Staging the dump on disk first is ruled out by [Backup data flow](#backup-data-flow). The cost is a second read of each file from a storage that already holds it.
+- **The copy job streams.** `backups_logical_copy_delivery` reads the file from the first stored copy in list order through the storage reader and writes the same bytes through the file store, so the encryption header and the key stay the backup's own. It copies at most one file per target storage at a time and retries a failed attempt with growing backoff, without a limit, while the storage stays in the list.
+- **A copy publishes like a backup.** The attempt's write receipt is spent in a transaction that checks the attempt is current and that the copy's selection still exists. A selection is the row of the config's list; removing a storage deletes it, and adding the storage back creates a new one. A copy whose storage left the list therefore never becomes stored there, and its file stays with the deletion queue.
+- **One process.** Databasus runs as one instance, so attempts are fenced by their attempt number instead of a time lease, and every running copy returns to pending at startup.
+
 ### Storage switches
 
 A storage switch activates the new storage immediately and cleans up the old files afterwards. Specs `backup-storage-assignment` and `storage-file-cleanup` hold the product rules and limits. The glossary defines the [cleanup queue and scope](glossary.md#code). The following rules keep concurrent writes and cleanup consistent.
@@ -326,7 +335,7 @@ A storage switch activates the new storage immediately and cleans up the old fil
 - **A switch commits in one transaction:**
   - the target config;
   - the workspace transfer and notifier changes;
-  - the removal of the old backup catalog;
+  - the removal of the old backup catalog: for a physical config its whole history, for a logical config only the copies in the storages that left the list and the completed backups left without another stored copy;
   - scoped file-deletion requests.
 - **Authorize the current state.** Config saves re-read and authorize the database under database and config locks. The workspace read there decides storage ownership and acceptance scope. Concurrent transfers therefore cannot leave a stale decision.
 - **Keep one queue.** `storages` owns durable deletion obligations until confirmed absence or explicit storage removal.

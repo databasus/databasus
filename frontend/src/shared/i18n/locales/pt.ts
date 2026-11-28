@@ -372,6 +372,7 @@ export const pt: typeof en = {
     },
     card: {
       storage: 'Armazenamento: <storageName/>',
+      storageWithOthers: 'Armazenamento: <storageName/> e mais {{count}}',
       lastBackup: 'Último backup {{relativeTime}}',
       hasBackupError: 'Com erro de backup',
     },
@@ -635,10 +636,10 @@ export const pt: typeof en = {
       selectWorkspace: 'Selecione o espaço de trabalho',
       storage: {
         title: 'Armazenamento',
-        transferExisting: 'Transferir com o armazenamento atual',
+        transferExisting: 'Transferir com os armazenamentos atuais',
         selectFromTarget: 'Selecionar um armazenamento do espaço de trabalho de destino',
         blocked:
-          'Outros bancos de dados fazem backup neste armazenamento, por isso ele não pode ser transferido junto com este banco de dados.',
+          'Outros bancos de dados fazem backup em um destes armazenamentos, então eles não podem ser transferidos com este banco de dados.',
         canTransfer: 'O armazenamento pode ser transferido',
         selectPlaceholder: 'Selecione o armazenamento',
         createNew: 'Criar armazenamento',
@@ -1519,6 +1520,13 @@ export const pt: typeof en = {
         'A troca de armazenamento remove imediatamente o histórico de backups anterior e ativa o novo armazenamento. Os arquivos antigos são excluídos em segundo plano. Um armazenamento inacessível atrasa a limpeza. Excluir explicitamente o armazenamento anterior interrompe a limpeza automática; os arquivos restantes precisam ser removidos manualmente. Novos backups físicos começam com um FULL.',
       confirm: 'Trocar armazenamento e remover histórico',
     },
+    storageRemoval: {
+      backupsDeleted:
+        'As cópias dos backups nos armazenamentos removidos serão excluídas. A sincronização não terminou, então os backups que existem apenas nesses armazenamentos serão excluídos por completo. Backups a excluir: {{count}}.',
+      copiesDeleted:
+        'As cópias dos backups nos armazenamentos removidos serão excluídas. Todos os backups continuam nos demais armazenamentos.',
+      confirm: 'Remover armazenamentos e salvar',
+    },
     encryption: {
       none: 'Nenhuma',
       encrypted: 'Ativada',
@@ -1561,6 +1569,17 @@ export const pt: typeof en = {
       selectStorage: 'Selecione o armazenamento',
       createNewStorage: 'Criar armazenamento',
       addStorageTitle: 'Adicionar armazenamento',
+      storageList: 'Armazenamentos',
+      addStorage: 'Adicionar armazenamento',
+      primaryStorage: 'Principal',
+      moveStorageUp: 'Mover {{storage}} para cima',
+      moveStorageDown: 'Mover {{storage}} para baixo',
+      removeStorage: 'Remover {{storage}}',
+      unknownStorage: 'Armazenamento desconhecido',
+      noStorages: 'Nenhum armazenamento',
+      syncSummary: 'Copiados {{stored}} de {{total}}',
+      syncFailing: 'Cópias com falha: {{count}}',
+      retrySyncStatus: 'Atualizar status',
       storageDescription:
         'Armazenamento é o lugar onde os backups ficam guardados (disco local, S3, etc.)',
       encryption: 'Criptografia',
@@ -1606,6 +1625,11 @@ export const pt: typeof en = {
           'Em cima: o tamanho do arquivo de backup compactado que de fato fica no armazenamento (local, S3, etc.). Embaixo, em cinza: o tamanho original do banco de dados, sem compactação, no momento do backup. Os backups costumam ficar cerca de 5 vezes menores.',
         databaseSize: '{{size}} (tamanho do BD)',
         deleteConfirmation: 'Tem certeza de que deseja excluir este backup?',
+        copies: {
+          stored: 'Salvo em {{storage}}',
+          pending: 'Aguardando cópia para {{storage}}',
+          failing: 'A cópia para {{storage}} falha e é repetida',
+        },
         actions: {
           restore: 'Restaurar a partir do backup',
           verifyRestore:
@@ -2454,7 +2478,7 @@ export const pt: typeof en = {
       settingsTitle: 'Configurações do armazenamento',
       removeConfirmation: 'Remover este armazenamento? Esta ação não pode ser desfeita.',
       removeBlockedByBackups:
-        'Uma configuração de backup usa este armazenamento ou ele ainda guarda backups. Primeiro aponte essas configurações para outro armazenamento e exclua os backups dele.',
+        'Um banco de dados faz backup neste armazenamento ou guarda backups nele. Primeiro remova o armazenamento das configurações de backup desse banco de dados.',
       openDatabasusBackups: 'Abrir os backups do Databasus',
     },
     actions: {

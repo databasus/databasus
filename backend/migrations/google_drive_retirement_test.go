@@ -83,7 +83,7 @@ func TestGoogleDriveRemovalMigration(t *testing.T) {
 		func(t *testing.T) {
 			t.Parallel()
 			db := openDatabaseMigratedBefore(t, googleDriveRemovalMigration)
-			applyAllMigrations(t, db, googleDriveRemovalMigration)
+			applyMigrationsUpToSingleBackupStorage(t, db, googleDriveRemovalMigration)
 			require.False(t, db.Migrator().HasTable("storages_google_drive"))
 			sqlDB, err := db.DB()
 			require.NoError(t, err)

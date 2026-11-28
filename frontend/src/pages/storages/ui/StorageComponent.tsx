@@ -300,13 +300,6 @@ export const StorageComponent = ({
             title={t('storages.connectionTestFailed', { error: connectionError })}
           />
         )}
-        {isDeleteBlocked && (
-          <Alert
-            className="mb-4 max-w-2xl"
-            color="danger"
-            title={t('storages.config.removeBlockedByBackups')}
-          />
-        )}
         {!storage && error === undefined ? (
           <div className="mt-10 flex justify-center">
             <Loader role="status" />
@@ -464,6 +457,14 @@ export const StorageComponent = ({
             )}
           </div>
         ) : null}
+
+        {isDeleteBlocked && (
+          <Alert
+            className="mt-4 max-w-2xl"
+            color="danger"
+            title={t('storages.config.removeBlockedByBackups')}
+          />
+        )}
 
         {isShowRemoveConfirm && (
           <ConfirmationComponent

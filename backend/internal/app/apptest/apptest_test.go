@@ -232,12 +232,12 @@ func TestPhysicalBackupLoops(t *testing.T) {
 		testApp.WaitForPhysicalBackups(t)
 
 		backupConfig := GetBackupConfig(t, owner, backupDatabase.Id)
-		require.NotNil(t, backupConfig.StorageId)
+		require.NotNil(t, GetPrimaryStorageID(backupConfig))
 		segment := testApp.InsertPhysicalWalSegment(
 			t,
 			PhysicalWalSegmentSeed{
 				DatabaseID:  backupDatabase.Id,
-				StorageID:   *backupConfig.StorageId,
+				StorageID:   *GetPrimaryStorageID(backupConfig),
 				TimelineID:  1,
 				FileName:    new("orphan-live-wal"),
 				WalFilename: "000000010000000000000000",
@@ -482,7 +482,7 @@ func enablePhysicalBackupLoops(t *testing.T, testApp *App, source containers.End
 		database.Id,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &storageID,
+			Storages:         ToStorageInputs(storageID),
 			Encryption:       apiclient.BackupEncryptionNONE,
 			Settings:         backupConfig.Settings,
 		},
@@ -562,8 +562,8 @@ func TestPhysicalStartupWork(t *testing.T) {
 		source := containers.StartPhysicalPostgres(t, "postgres:17")
 		owner, database := enablePhysicalBackupLoops(t, testApp, source)
 		config := GetBackupConfig(t, owner, database.Id)
-		require.NotNil(t, config.StorageId)
-		storageID := *config.StorageId
+		require.NotNil(t, GetPrimaryStorageID(config))
+		storageID := *GetPrimaryStorageID(config)
 		backup := testApp.InsertPhysicalFullBackup(t, PhysicalFullBackupSeed{
 			DatabaseID: database.Id, StorageID: storageID, Status: "IN_PROGRESS",
 		})
@@ -587,7 +587,7 @@ func TestPhysicalStartupWork(t *testing.T) {
 		testApp.ExecuteSQL(t, `INSERT INTO backups_physical_wal_segments
    (database_id, storage_id, timeline_id, wal_filename, start_lsn, end_lsn, file_name, received_at, claimed_at)
    SELECT database_id, storage_id, 1, '000000010000000000000001', '0/1000000', '0/2000000',
-    'orphan-wal', ?, ? FROM backups_configs WHERE database_id = ?`,
+    'orphan-wal', ?, ? FROM backups_config_storages WHERE database_id = ?`,
 			time.Now().Add(-2*time.Hour), time.Now().Add(-2*time.Hour), database.Id)
 		require.Len(t, listPhysicalBackups(t, testApp, owner, database.Id), 1)
 

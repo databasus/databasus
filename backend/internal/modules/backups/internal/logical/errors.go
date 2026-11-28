@@ -58,16 +58,18 @@ var (
 	}
 	ErrStorageChangeBackupRunning = &apierror.Problem{
 		Code:   apierror.CodeInUse,
-		Detail: "a backup of the database is in progress, so its backups cannot move to another storage",
+		Detail: "a running backup writes into a storage the save drops, so the storage cannot leave the list",
 		Errors: nil,
 	}
 	ErrStorageChangeRestoreRunning = &apierror.Problem{
 		Code:   apierror.CodeInUse,
-		Detail: "a restore of a backup of the database is in progress, so its backups cannot move to another storage",
+		Detail: "a restore of a backup of the database is in progress, so no storage can leave the list",
 		Errors: nil,
 	}
 
 	errEncryptionMetadataMissing = errors.New("the backup is marked as encrypted but has no encryption metadata")
+	errNoStoredSourceCopy        = errors.New("the backup has no stored copy to copy from")
+	errPrimaryCopyMissing        = errors.New("the backup has no primary copy")
 	// errBackupNoLongerRunning fails a publication whose backup another writer ended meanwhile.
 	errBackupNoLongerRunning = errors.New("the backup is no longer running")
 	errWorkspaceNotFound     = errors.New("the workspace of the database does not exist")

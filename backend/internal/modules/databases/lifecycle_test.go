@@ -170,8 +170,13 @@ func insertCompletedLogicalBackupRow(
 	backupID := uuid.New()
 	storageID := tm.app.CreateLocalStorage(t, member, workspaceID)
 	tm.app.InsertBackupConfigUsingStorage(t, apptest.StorageUse{DatabaseID: databaseID, StorageID: storageID})
-	tm.app.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name)
-		VALUES (?, ?, ?, 'COMPLETED', ?)`, backupID, databaseID, storageID, "backup-"+backupID.String())
+	tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+		ID:         backupID,
+		DatabaseID: databaseID,
+		StorageID:  storageID,
+		Status:     "COMPLETED",
+		FileName:   "backup-" + backupID.String(),
+	})
 
 	return backupID
 }
