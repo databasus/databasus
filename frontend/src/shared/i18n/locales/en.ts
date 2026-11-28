@@ -137,7 +137,7 @@ export const en = {
       'The requested time cannot be reached with the available backups and WAL.',
     notRunning: 'It is no longer running, so there is nothing to cancel.',
     databasusBackupInUse:
-      'This storage is the last one that receives Databasus backups, so Databasus needs another destination first. When Databasus backs up to every storage, any new storage becomes one; otherwise ask the server administrator to choose another storage or to turn off Databasus backups to this one.',
+      'This is the last storage where Databasus keeps its own backups, so it cannot be deleted. Ask the server administrator to add another storage or to turn off Databasus backups to this one.',
     storageUnavailable: 'The storage cannot provide this file.',
     recoveryIncompatible:
       'This Databasus backup file cannot be recovered by this Databasus release.',

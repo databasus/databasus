@@ -138,7 +138,7 @@ export const pt: typeof en = {
       'Os backups e o WAL disponíveis não permitem restaurar para o momento solicitado.',
     notRunning: 'Isso não está mais em andamento, então não há nada para cancelar.',
     databasusBackupInUse:
-      'Este armazenamento é o último que recebe os backups do Databasus, então antes é preciso outro destino. Se o Databasus faz backup em todos os armazenamentos, qualquer armazenamento novo passa a ser um; caso contrário, peça ao administrador do servidor que escolha outro armazenamento ou desative os backups do Databasus neste.',
+      'Este é o último armazenamento onde o Databasus guarda os próprios backups, então ele não pode ser excluído. Peça ao administrador do servidor que adicione outro armazenamento ou desative os backups do Databasus neste.',
     storageUnavailable: 'O armazenamento não pode fornecer este arquivo.',
     recoveryIncompatible:
       'Esta versão do Databasus não consegue recuperar este arquivo de backup do Databasus.',

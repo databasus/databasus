@@ -118,7 +118,7 @@ export const id: typeof en = {
       'Waktu yang diminta tidak dapat dicapai dengan backup dan WAL yang tersedia.',
     notRunning: 'Proses sudah berhenti sehingga tidak ada yang bisa dibatalkan.',
     databasusBackupInUse:
-      'Penyimpanan ini adalah yang terakhir menerima backup Databasus, jadi Databasus perlu tujuan lain lebih dulu. Jika Databasus mem-backup ke semua penyimpanan, penyimpanan baru mana pun akan menjadi tujuan; jika tidak, minta administrator server memilih penyimpanan lain atau mematikan backup Databasus ke penyimpanan ini.',
+      'Ini adalah penyimpanan terakhir tempat Databasus menyimpan backup-nya sendiri, jadi penyimpanan ini tidak bisa dihapus. Minta administrator server menambahkan penyimpanan lain atau mematikan backup Databasus ke penyimpanan ini.',
     storageUnavailable: 'Penyimpanan tidak dapat menyediakan file ini.',
     recoveryIncompatible: 'Rilis Databasus ini tidak dapat memulihkan file cadangan Databasus ini.',
     recoveryNotReady:

@@ -138,7 +138,7 @@ export const fr: typeof en = {
       'Les backups et le WAL disponibles ne permettent pas de restaurer à l’instant demandé.',
     notRunning: "Ce n'est plus en cours : il n'y a rien à annuler.",
     databasusBackupInUse:
-      "Ce stockage est le dernier qui reçoit les sauvegardes Databasus, il faut donc d'abord une autre destination. Si Databasus sauvegarde vers tous les stockages, tout nouveau stockage en devient une ; sinon, demandez à l'administrateur du serveur de choisir un autre stockage ou de désactiver les sauvegardes Databasus vers celui-ci.",
+      "C'est le dernier stockage où Databasus garde ses propres sauvegardes, il ne peut donc pas être supprimé. Demandez à l'administrateur du serveur d'ajouter un autre stockage ou de désactiver les sauvegardes Databasus vers celui-ci.",
     storageUnavailable: 'Le stockage ne peut pas fournir ce fichier.',
     recoveryIncompatible:
       'Cette version de Databasus ne peut pas restaurer ce fichier de sauvegarde Databasus.',

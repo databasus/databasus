@@ -133,7 +133,7 @@ export const zh: typeof en = {
     targetTimeUnreachable: '现有备份和 WAL 无法恢复到指定时间。',
     notRunning: '该操作已不在进行中，无需取消。',
     databasusBackupInUse:
-      '这是最后一个接收 Databasus 备份的存储，因此需要先有另一个目标。如果 Databasus 备份到所有存储，任何新存储都会成为目标；否则，请服务器管理员选择其他存储，或停止向此存储备份 Databasus。',
+      '这是 Databasus 保存自身备份的最后一个存储，因此无法删除。请让服务器管理员添加其他存储，或停止向此存储备份 Databasus。',
     storageUnavailable: '存储无法提供此文件。',
     recoveryIncompatible: '此 Databasus 版本无法恢复该 Databasus 备份文件。',
     recoveryNotReady: '此恢复在当前状态下不能执行该操作。',

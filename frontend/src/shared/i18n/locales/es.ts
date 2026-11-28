@@ -138,7 +138,7 @@ export const es: typeof en = {
       'Los backups y el WAL disponibles no permiten restaurar al momento solicitado.',
     notRunning: 'Ya no está en curso, así que no hay nada que cancelar.',
     databasusBackupInUse:
-      'Este almacenamiento es el último que recibe las copias de seguridad de Databasus, así que antes hace falta otro destino. Si Databasus hace copias en todos los almacenamientos, cualquier almacenamiento nuevo lo será; si no, pida al administrador del servidor que elija otro almacenamiento o que desactive las copias de seguridad de Databasus en este.',
+      'Este es el último almacenamiento donde Databasus guarda sus propias copias de seguridad, así que no se puede eliminar. Pida al administrador del servidor que añada otro almacenamiento o que desactive las copias de seguridad de Databasus en este.',
     storageUnavailable: 'El almacenamiento no puede proporcionar este archivo.',
     recoveryIncompatible:
       'Esta versión de Databasus no puede recuperar este archivo de copia de seguridad de Databasus.',
