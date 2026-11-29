@@ -5,6 +5,37 @@ import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl, getLocalizedHref } 
 import HeroStatsComponent from "@/app/components/HeroStatsComponent";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import LiteYouTubeEmbed from "@/app/components/LiteYouTubeEmbed";
+import BackupRecoveryComponent, {
+  type BackupRecoveryLabels,
+} from "@/app/components/BackupRecoveryComponent";
+
+const BACKUP_RECOVERY_LABELS: BackupRecoveryLabels = {
+  cloudTitle: "云 #{number}",
+  providerExample: "例如 {provider}",
+  steps: {
+    backupCopy: "备份写入两个云",
+    outage: "故障：一个云宕机",
+    namedOutage: "故障：云 #{number} 宕机",
+    newServer: "在另一个云中新建服务器",
+    namedNewServer: "在云 #{number} 中新建服务器",
+    databasusRestore: "从备份恢复 Databasus",
+    databaseRestore: "Databasus 恢复数据库",
+  },
+  regions: { america: "美洲", europe: "欧洲" },
+  stage: {
+    backupsIn: "{storage} 中的备份",
+    databasusServer: "Databasus 服务器（VM）",
+    databaseServer: "数据库服务器",
+    yourDatabase: "你的数据库",
+    lost: "已丢失",
+    newServer: "新服务器",
+    databasusIsBack: "Databasus 已恢复",
+    newDatabase: "新数据库",
+    databaseIsBack: "数据已全部恢复",
+    unavailable: "不可用",
+    backOnline: "已重新上线",
+  },
+};
 
 export const metadata: Metadata = {
   title: "PostgreSQL 备份 | Databasus",
@@ -340,31 +371,38 @@ export default function Index() {
               />
             </div>
           </div>
-
-          <div className="mt-10 md:mt-15 mb-12 md:mb-20 flex justify-center px-4 md:px-0">
-            <div className="flex flex-col md:flex-row items-center">
-              <img
-                className="h-[45px] md:h-[55px]"
-                src="/images/index/ais.svg"
-                alt="获得 Anthropic 和 OpenAI 开源计划支持"
-              />
-
-              <div className="flex justify-center text-base md:text-xl mt-4 md:mt-0 md:ml-10">
-                <div className="max-w-[370px] text-gray-400 text-center md:text-left">
-                  同时获得 Anthropic 与 OpenAI 开源计划的支持。{" "}
-                  <a
-                    href="/zh/faq#oss-programs"
-                    target="_blank"
-                    className="text-blue-500 hover:text-blue-600 font-medium"
-                  >
-                    了解更多&nbsp;→
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       </main>
+
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pt-14 md:pt-24 pb-16 md:pb-44 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">灾难恢复</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              即使服务器或整个云被毁，你的备份依然可以恢复
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              Databasus 不仅备份你的数据库，
+              <a
+                href={`${getLocalizedHref("zh", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                也备份它自己
+              </a>
+              。只要有一个服务器之外的存储，丢失 Databasus 服务器也不怕。如果再把副本存到其他云和区域，即使整个云丢失也能恢复
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
+          </div>
+        </div>
+      </section>
 
       {/* FEATURES OVERVIEW SECTION */}
       <section id="features" className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
@@ -750,7 +788,7 @@ export default function Index() {
       </section>
 
       {/* VIDEO SECTION */}
-      <section className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0" id="how-to-use">
+      <section className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0" id="how-to-use">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="flex flex-col lg:flex-row gap-8 lg:gap-16">
             {/* Left side: Info */}
@@ -802,10 +840,8 @@ export default function Index() {
         </div>
       </section>
 
-      <div className="border-b border-[#ffffff20] max-w-[calc(100%-2rem)] md:max-w-[calc(100%-3rem)] lg:max-w-[1000px] 2xl:max-w-[1200px] mx-auto" />
-
       {/* Databases section */}
-      <section className="pt-12 md:pt-20 px-4 md:px-6 lg:px-0">
+      <section className="px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -959,7 +995,7 @@ export default function Index() {
       </section>
 
       {/* PROCESS SECTION */}
-      <section className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section className="py-16 md:py-48 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1157,7 +1193,7 @@ export default function Index() {
       </section>
 
       {/* FAQ SECTION */}
-      <section id="faq" className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-8 md:mb-12">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">

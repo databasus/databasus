@@ -5,6 +5,37 @@ import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl, getLocalizedHref } 
 import HeroStatsComponent from "@/app/components/HeroStatsComponent";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import LiteYouTubeEmbed from "@/app/components/LiteYouTubeEmbed";
+import BackupRecoveryComponent, {
+  type BackupRecoveryLabels,
+} from "@/app/components/BackupRecoveryComponent";
+
+const BACKUP_RECOVERY_LABELS: BackupRecoveryLabels = {
+  cloudTitle: "Nube #{number}",
+  providerExample: "por ejemplo, {provider}",
+  steps: {
+    backupCopy: "Los respaldos van a ambas nubes",
+    outage: "Fallo: cae una nube",
+    namedOutage: "Fallo: la nube #{number} no responde",
+    newServer: "Servidor nuevo en la otra nube",
+    namedNewServer: "Servidor nuevo en la nube #{number}",
+    databasusRestore: "Databasus se restaura desde un respaldo",
+    databaseRestore: "Databasus restaura la base de datos",
+  },
+  regions: { america: "América", europe: "Europa" },
+  stage: {
+    backupsIn: "Respaldos en {storage}",
+    databasusServer: "Servidor de Databasus (VM)",
+    databaseServer: "Servidor de base de datos",
+    yourDatabase: "su base de datos",
+    lost: "perdido",
+    newServer: "servidor nuevo",
+    databasusIsBack: "Databasus ha vuelto",
+    newDatabase: "base de datos nueva",
+    databaseIsBack: "todos los datos están de vuelta",
+    unavailable: "no disponible",
+    backOnline: "de nuevo en línea",
+  },
+};
 
 export const metadata: Metadata = {
   title: "Copia de seguridad de PostgreSQL | Databasus",
@@ -341,32 +372,39 @@ export default function Index() {
               />
             </div>
           </div>
-
-          <div className="mt-10 md:mt-15 mb-12 md:mb-20 flex justify-center px-4 md:px-0">
-            <div className="flex flex-col md:flex-row items-center">
-              <img
-                className="h-[45px] md:h-[55px]"
-                src="/images/index/ais.svg"
-                alt="Con el apoyo de los programas OSS de Anthropic y OpenAI"
-              />
-
-              <div className="flex justify-center text-base md:text-xl mt-4 md:mt-0 md:ml-10">
-                <div className="max-w-[370px] text-gray-400 text-center md:text-left">
-                  Con el apoyo de los programas de código abierto de Anthropic y
-                  OpenAI.{" "}
-                  <a
-                    href="/es/faq#oss-programs"
-                    target="_blank"
-                    className="text-blue-500 hover:text-blue-600 font-medium"
-                  >
-                    Más&nbsp;información&nbsp;→
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       </main>
+
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pt-14 md:pt-24 pb-16 md:pb-44 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">Recuperación ante desastres</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              Sus copias de seguridad se pueden recuperar aunque se pierda el servidor o toda la nube
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              Databasus respalda no solo sus bases de datos,{" "}
+              <a
+                href={`${getLocalizedHref("es", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                sino también a sí mismo
+              </a>
+              .{" "}
+              Para sobrevivir a la pérdida del servidor con Databasus basta con un almacenamiento fuera de él. Si además guarda copias en otras nubes y regiones, sobrevivirá incluso a la pérdida de una nube entera
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
+          </div>
+        </div>
+      </section>
 
       {/* FEATURES OVERVIEW SECTION */}
       <section id="features" className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
@@ -778,7 +816,7 @@ export default function Index() {
       </section>
 
       {/* VIDEO SECTION */}
-      <section className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0" id="how-to-use">
+      <section className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0" id="how-to-use">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="flex flex-col lg:flex-row gap-8 lg:gap-16">
             {/* Left side: Info */}
@@ -837,10 +875,8 @@ export default function Index() {
         </div>
       </section>
 
-      <div className="border-b border-[#ffffff20] max-w-[calc(100%-2rem)] md:max-w-[calc(100%-3rem)] lg:max-w-[1000px] 2xl:max-w-[1200px] mx-auto" />
-
       {/* Databases section */}
-      <section className="pt-12 md:pt-20 px-4 md:px-6 lg:px-0">
+      <section className="px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -998,7 +1034,7 @@ export default function Index() {
       </section>
 
       {/* PROCESS SECTION */}
-      <section className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section className="py-16 md:py-48 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1213,7 +1249,7 @@ export default function Index() {
       </section>
 
       {/* FAQ SECTION */}
-      <section id="faq" className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-8 md:mb-12">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">

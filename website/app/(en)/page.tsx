@@ -5,6 +5,37 @@ import { getLanguageAlternates, getLocalizedHref } from "@/app/i18n";
 import HeroStatsComponent from "@/app/components/HeroStatsComponent";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import LiteYouTubeEmbed from "@/app/components/LiteYouTubeEmbed";
+import BackupRecoveryComponent, {
+  type BackupRecoveryLabels,
+} from "@/app/components/BackupRecoveryComponent";
+
+const BACKUP_RECOVERY_LABELS: BackupRecoveryLabels = {
+  cloudTitle: "Cloud #{number}",
+  providerExample: "for example, {provider}",
+  steps: {
+    backupCopy: "Backups go to both clouds",
+    outage: "Outage: a cloud goes down",
+    namedOutage: "Outage: cloud #{number} is down",
+    newServer: "New server in the other cloud",
+    namedNewServer: "New server in cloud #{number}",
+    databasusRestore: "Databasus is restored from a backup",
+    databaseRestore: "Databasus restores the database",
+  },
+  regions: { america: "America", europe: "Europe" },
+  stage: {
+    backupsIn: "Backups in {storage}",
+    databasusServer: "Databasus server (VM)",
+    databaseServer: "Database server",
+    yourDatabase: "your database",
+    lost: "lost",
+    newServer: "new server",
+    databasusIsBack: "Databasus is back",
+    newDatabase: "new database",
+    databaseIsBack: "all data is back",
+    unavailable: "unavailable",
+    backOnline: "back online",
+  },
+};
 
 export const metadata: Metadata = {
   title: "PostgreSQL backup | Databasus",
@@ -338,31 +369,39 @@ export default function Index() {
               />
             </div>
           </div>
-
-          <div className="mt-10 md:mt-15 mb-12 md:mb-20 flex justify-center px-4 md:px-0">
-            <div className="flex flex-col md:flex-row items-center">
-              <img
-                className="h-[45px] md:h-[55px]"
-                src="/images/index/ais.svg"
-                alt="Support by Anthropic and OpenAI OSS"
-              />
-
-              <div className="flex justify-center text-base md:text-xl mt-4 md:mt-0 md:ml-10">
-                <div className="max-w-[370px] text-gray-400 text-center md:text-left">
-                  Supported by both Anthropic and OpenAI open source programs.{" "}
-                  <a
-                    href="/faq#oss-programs"
-                    target="_blank"
-                    className="text-blue-500 hover:text-blue-600 font-medium"
-                  >
-                    Learn&nbsp;more&nbsp;→
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       </main>
+
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pt-14 md:pt-24 pb-16 md:pb-44 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">Disaster recovery</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              Your backups are recoverable even if the server or the entire cloud is destroyed
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              Databasus backs up not only your databases,{" "}
+              <a
+                href={`${getLocalizedHref("en", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                but also itself
+              </a>
+              .{" "}
+              One storage outside the server is enough to survive the loss of the server with Databasus. If you also keep copies in other clouds and regions, you survive the loss of an entire cloud
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
+          </div>
+        </div>
+      </section>
 
       {/* FEATURES OVERVIEW SECTION */}
       <section id="features" className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
@@ -764,7 +803,7 @@ export default function Index() {
       </section>
 
       {/* VIDEO SECTION */}
-      <section className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0" id="how-to-use">
+      <section className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0" id="how-to-use">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="flex flex-col lg:flex-row gap-8 lg:gap-16">
             {/* Left side: Info */}
@@ -820,10 +859,8 @@ export default function Index() {
         </div>
       </section>
 
-      <div className="border-b border-[#ffffff20] max-w-[calc(100%-2rem)] md:max-w-[calc(100%-3rem)] lg:max-w-[1000px] 2xl:max-w-[1200px] mx-auto" />
-
       {/* Databases section */}
-      <section className="pt-12 md:pt-20 px-4 md:px-6 lg:px-0">
+      <section className="px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -978,7 +1015,7 @@ export default function Index() {
       </section>
 
       {/* PROCESS SECTION */}
-      <section className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section className="py-16 md:py-48 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1189,7 +1226,7 @@ export default function Index() {
       </section>
 
       {/* FAQ SECTION */}
-      <section id="faq" className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-8 md:mb-12">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
