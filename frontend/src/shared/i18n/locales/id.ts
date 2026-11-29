@@ -127,6 +127,8 @@ export const id: typeof en = {
     identityProofUnavailable:
       'Kode konfirmasi tidak dapat dikirim: tidak ada server email atau alamat email yang dapat menerimanya.',
     archiveTooLarge: 'File melebihi batas unggahan yang dikonfigurasi.',
+    onboardingStepOutOfOrder:
+      'Selesaikan dulu langkah orientasi sebelumnya. Muat ulang halaman untuk melanjutkan.',
     instanceUnhealthy: 'Instance sedang bermasalah.',
     insufficientDiskSpace: 'Ruang disk kosong di server Databasus tidak cukup: {{detail}}',
     unknown: 'Terjadi kesalahan. Coba lagi.',
@@ -2256,21 +2258,70 @@ export const id: typeof en = {
     host: {
       toggle: 'Salin kunci langsung dari server',
       location:
-        'File kunci juga bisa disalin langsung dari server: yaitu <code>databasus-data/secret.key</code> di folder tempat Databasus dipasang.',
+        'Anda juga bisa menyalin file kunci langsung dari server: yaitu <code>databasus-data/secret.key</code> di folder tempat Anda memasang Databasus.',
     },
     onboarding: {
       title: 'Simpan kunci master',
       close: 'Sudah saya simpan di tempat aman',
       closeIn: 'Sudah saya simpan di tempat aman ({{seconds}})',
+      stepOf: 'Langkah {{step}} dari {{total}}',
+      next: 'Berikutnya',
+      nextIn: 'Berikutnya ({{seconds}})',
+      open: 'Buka Databasus',
+      openIn: 'Buka Databasus ({{seconds}})',
+      stagesLabel: 'Alur pemulihan',
+      language: {
+        title: 'Pilih bahasa antarmuka',
+        label: 'Bahasa antarmuka',
+      },
+      legend: {
+        databaseBackups: 'Backup database',
+        databasusBackups: 'Backup Databasus',
+      },
+      scene: {
+        storages: 'S3 / FTP / penyimpanan lain',
+        server: 'Server',
+        newServer: 'Server baru',
+        masterKey: 'Kunci master Anda',
+        serverLost: 'Hilang',
+        serverRestored: 'Dipulihkan',
+        databaseRunning: 'Berjalan',
+        databaseRestored: 'Dipulihkan',
+        cloudLost: 'Tidak tersedia',
+        cloud: 'Cloud #{{number}}',
+        regions: { america: 'Amerika', europe: 'Eropa' },
+        providerExample: 'misalnya {{provider}}',
+      },
+      serverLoss: {
+        title: 'Databasus mem-backup dirinya sendiri, jadi Anda bisa memulihkannya di server lain',
+        stages: {
+          backups: 'Databasus mem-backup database dan dirinya sendiri ke penyimpanan',
+          serverLost: 'Server Databasus mati, database tetap berjalan',
+          newServer: 'Anda menjalankan server baru',
+          restore: 'Databasus memulihkan dirinya dari backup-nya dengan kunci master Anda',
+          backupsContinue: 'Backup database berlanjut',
+        },
+      },
+      cloudLoss: {
+        title:
+          'Anda bisa mem-backup ke 2 penyimpanan atau lebih sekaligus, agar tidak bergantung pada satu cloud atau region saja',
+        stages: {
+          backups: 'Databasus mem-backup ke kedua cloud',
+          cloudLost: 'Cloud #{{number}} mati bersama servernya',
+          newServer: 'Anda menjalankan server baru di cloud #{{number}}',
+          databasusRestore: 'Databasus memulihkan dirinya dari backup-nya dengan kunci master Anda',
+          databaseRestore: 'Databasus memulihkan database',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Pemberitahuan backup Databasus',
     resuming:
-      'Backup Databasus sedang dilanjutkan. Databasus belum terlindungi sampai salinan baru berhasil dibuat.',
-    setup: 'Databasus sendiri belum di-backup',
+      'Databasus melanjutkan backup-nya. Databasus belum punya perlindungan sampai salinan baru selesai.',
+    setup: 'Databasus belum mem-backup dirinya sendiri',
     setupDescription:
-      'Pilih penyimpanan untuk backup Databasus agar instance ini bisa dipulihkan jika server ini hilang',
+      'Pilih penyimpanan untuk backup Databasus agar Anda bisa memulihkannya jika server ini hilang',
     configure: 'Konfigurasikan',
     open: 'Buka backup Databasus',
     stale: 'Status tidak dapat diperbarui.',

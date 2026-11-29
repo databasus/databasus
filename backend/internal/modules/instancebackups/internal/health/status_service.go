@@ -27,7 +27,7 @@ func (s *Service) GetStatus(ctx context.Context, actor users.Actor) (Status, err
 		return Status{}, err
 	}
 
-	isAcknowledged, err := s.keyExport.IsAcknowledged(ctx)
+	pendingOnboardingSteps, err := s.onboarding.GetPendingSteps(ctx)
 	if err != nil {
 		return Status{}, err
 	}
@@ -48,7 +48,7 @@ func (s *Service) GetStatus(ctx context.Context, actor users.Actor) (Status, err
 		Incident:                   incident,
 		IsEmailConfigured:          s.mailer.IsConfigured(),
 		IsRootEmailUsable:          isEmailAddress(rootAdmin.Email),
-		IsMasterKeyAcknowledged:    isAcknowledged,
+		PendingOnboardingSteps:     pendingOnboardingSteps,
 		IsConfirmationCodeRequired: isExportCodeRequired,
 		Reminder:                   reminder,
 		Recovery:                   latestRecovery,

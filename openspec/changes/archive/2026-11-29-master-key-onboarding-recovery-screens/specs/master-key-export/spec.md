@@ -1,0 +1,295 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Onboarding blocks until root admin confirms saving the current key
+
+On any authenticated visit, root admin SHALL see the onboarding instead of the application while at least one onboarding step is pending. The key step is pending while the current key has no acknowledgment. This SHALL apply regardless of workspace or database setup and to existing installations. The onboarding SHALL take the whole screen, like the sign-in page, and the rest of the interface SHALL NOT be shown until every pending step is completed. It SHALL offer no close, skip, defer or "remind later" action. On a phone-sized screen its header SHALL show only the Databasus logo and name, without the documentation, community, GitHub, language and theme controls. No other master-key reminder, such as a floating notice, SHALL be shown.
+
+The onboarding SHALL show only the pending steps, one at a time, in the fixed order of the onboarding steps: the language step, the key step, the step about losing the Databasus server and the step about losing a cloud. When more than one step is pending, each step SHALL show its position among them as "Step N of M"; a single pending step SHALL show no position. The onboarding SHALL offer no way back to an earlier step. The action of the language step SHALL be enabled at once. The action of the key step SHALL stay disabled until 15 seconds have passed since that step appeared, and the action of each explanation step until 30 seconds have passed since that step appeared; while the time runs, the action SHALL show the seconds left.
+
+The key step SHALL explain that Databasus encrypts backups with the key and that the key is needed to decrypt the backups, including the backup of Databasus itself, if the server is lost.
+
+The key step SHALL obtain the key through the export: at once when the instance does not require two-factor sign-in, and after root admin supplies the confirmation when it does. When the instance answers that the app code is expected, the step SHALL ask for a current app code or a recovery code and SHALL offer no send action; otherwise it SHALL ask for the emailed code as before. It SHALL then offer two ways to save the key: copying it to the clipboard, next to a preview that shows only part of the key, and downloading it as a text file. The copy SHALL work when the page is served over plain HTTP. The "I've saved it in a safe place" action SHALL stay disabled until root admin copies or downloads the key in this step and 15 seconds have passed since the step appeared; while the time runs, the action SHALL show the seconds left. That action SHALL record the acknowledgment for the current key, which completes the key step, and then show the next pending step or, when none is left, open the application. Obtaining, copying or downloading the key alone SHALL NOT record an acknowledgment.
+
+The action of an explanation step SHALL complete that step. It SHALL read "Open Databasus" and open the application when the step is the last pending one, and "Next" and show the next pending step otherwise. When completing a step fails, the step SHALL show the refusal and stay in place. A reload SHALL show the onboarding again from the first step that is still pending.
+
+The acknowledgment SHALL be recorded only for root admin, SHALL persist across browsers and sessions and SHALL belong to the current key, so a key replaced by recovery requires a new confirmation.
+
+When the instance requires two-factor sign-in, root admin has no connected app and the emailed confirmation code cannot be sent, the key step SHALL show the sending error. It SHALL also explain that the key can be copied from the server by hand from the file `databasus-data/secret.key` in the folder where Databasus is installed. It SHALL NOT show an absolute path or a copy command, because the host path of that folder depends on the installation. The step SHALL stay in place.
+
+The instance settings SHALL offer a Download master key action in the Databasus backups section that opens a master-key dialog. The dialog SHALL explain why the key must be kept outside this server and give instructions for copying the key from the server that name the file `databasus-data/secret.key` in the folder where Databasus is installed, without an absolute path or a copy command. It SHALL NOT show whether the current key is saved, because onboarding already blocks the application while it is not. These instructions SHALL be reachable inside the dialog through at most one keyboard-operable disclosure. Pressing Download master key is the request for the key: the dialog SHALL obtain the key on opening, under the same confirmation rules as the onboarding key step, and offer the same partial preview, copy and download in the same layout. Nothing else in the section SHALL obtain the key. Closing the dialog SHALL discard the obtained key from the page.
+
+#### Scenario: First visit of a new installation
+
+- **WHEN** root admin signs in to an installation whose key has no acknowledgment
+- **THEN** the onboarding takes the whole screen instead of the interface, opens on the language step marked "Step 1 of 4", then shows the key step marked "Step 2 of 4", and offers no way to skip or defer either
+- **AND** no floating master-key notice appears
+
+#### Scenario: Root admin copies the key
+
+- **WHEN** the key step shows the partial preview and root admin copies the key
+- **THEN** the clipboard holds exactly the existing key and the "I've saved it in a safe place" action becomes enabled once 15 seconds have passed since the step appeared
+
+#### Scenario: Root admin downloads the key
+
+- **WHEN** root admin downloads the key from the onboarding key step
+- **THEN** the file `databasus-master-key.txt` holds exactly the existing key and the "I've saved it in a safe place" action becomes enabled once 15 seconds have passed since the step appeared
+
+#### Scenario: The key was neither copied nor downloaded
+
+- **WHEN** the key step shows the key options and root admin has neither copied nor downloaded the key
+- **THEN** the "I've saved it in a safe place" action is disabled and the key stays unacknowledged
+
+#### Scenario: Root admin copies the key right away
+
+- **WHEN** root admin copies the key 5 seconds after the key step appeared
+- **THEN** the "I've saved it in a safe place" action stays disabled and shows the seconds left until 15 seconds have passed
+
+#### Scenario: Root admin confirms saving
+
+- **WHEN** root admin presses "I've saved it in a safe place" after copying or downloading the key on a new installation
+- **THEN** the acknowledgment is recorded for the current key
+- **AND** the step about losing the Databasus server appears, marked "Step 3 of 4"
+
+#### Scenario: Each later step waits before its action unlocks
+
+- **WHEN** the step about losing the Databasus server or the step about losing a cloud has been shown for 10 seconds
+- **THEN** its action is disabled and shows 20 seconds left
+- **AND** the action becomes enabled once 30 seconds have passed since that step appeared
+
+#### Scenario: Root admin finishes onboarding
+
+- **WHEN** root admin presses "Open Databasus" on the step about losing a cloud
+- **THEN** that step is recorded as completed and the application opens
+- **AND** later visits in any browser do not show the onboarding
+
+#### Scenario: Root admin reloads in the middle of the onboarding
+
+- **WHEN** root admin completed the language step and the key step and reloads the page while the step about losing the Databasus server is shown
+- **THEN** the onboarding opens on the step about losing the Databasus server, marked "Step 1 of 2"
+- **AND** the key step is not shown again
+
+#### Scenario: Completing a step fails
+
+- **WHEN** root admin presses the action of a step and the instance refuses to complete it
+- **THEN** the step shows the refusal, stays in place and stays pending
+
+#### Scenario: Another administrator records an acknowledgment
+
+- **WHEN** another administrator directly requests to complete the key step
+- **THEN** the request is refused with 403 and the key stays unacknowledged
+
+#### Scenario: The key is replaced by recovery
+
+- **WHEN** a recovery installs another key on an instance whose onboarding steps were all completed
+- **THEN** root admin is shown the onboarding with the key step only, without a step position
+- **AND** its "I've saved it in a safe place" action opens the application
+
+#### Scenario: The code cannot be sent
+
+- **WHEN** the instance requires two-factor sign-in, root admin has no connected app, and sending the confirmation code fails
+- **THEN** the key step shows the sending error and the instructions for copying the key from the server with the file `databasus-data/secret.key` in the folder where Databasus is installed
+- **AND** the step stays in place
+
+#### Scenario: Root admin opens the master-key panel
+
+- **WHEN** root admin opens the master-key dialog from the Databasus backups section
+- **THEN** the dialog offers the instructions for copying the key from the server with the file `databasus-data/secret.key` in the folder where Databasus is installed
+- **AND** it shows no saved-state line, absolute path or `docker cp` command
+- **AND** no key export is requested before root admin presses Download master key
+- **AND** after that the key is obtained with a code exactly when the instance requires two-factor sign-in, an app code when root admin has a connected app and an emailed code otherwise, and then can be copied or downloaded
+
+#### Scenario: Root admin closes the master-key dialog after obtaining the key
+
+- **WHEN** root admin obtains the key in the dialog and closes it
+- **THEN** the key leaves the page, and reopening the dialog obtains it again
+
+#### Scenario: Onboarding with a connected app
+
+- **WHEN** root admin with a connected app reaches the onboarding key step on an instance that requires two-factor sign-in
+- **THEN** the step asks for an app code or a recovery code, offers no send action, sends no mail, and obtains the key after a correct code
+
+## ADDED Requirements
+
+### Requirement: Onboarding steps have a fixed order and are recorded separately
+
+The instance SHALL define the onboarding steps in one fixed order and SHALL record the completion of each step separately. The backup status SHALL list the pending steps in that order, and the list SHALL be empty once every step is completed. The key step SHALL be completed exactly while the current key is acknowledged. Every other step SHALL stay completed once recorded, for the whole installation.
+
+#### Scenario: A new installation lists every step
+
+- **WHEN** root admin reads the backup status of a new installation
+- **THEN** the pending steps are the language step, the key step, the step about losing the Databasus server and the step about losing a cloud, in this order
+
+#### Scenario: The status follows completed steps
+
+- **WHEN** root admin has completed the language step, the key step and the step about losing the Databasus server
+- **THEN** the backup status lists only the step about losing a cloud
+- **AND** after that step is completed, the list is empty
+
+#### Scenario: Completion reaches every browser
+
+- **WHEN** root admin completes a step in one browser
+- **THEN** the backup status read from another session of root admin no longer lists that step
+
+### Requirement: Steps are completed only in order and only by root admin
+
+Completing a step SHALL require root admin. The instance SHALL refuse to complete a step while an earlier step is still pending, and the refusal SHALL change nothing. Completing a step that is already completed SHALL succeed without changing anything. Completing the key step SHALL record the acknowledgment for the current key.
+
+#### Scenario: Another administrator completes a step
+
+- **WHEN** an instance administrator who is not root admin requests to complete any onboarding step
+- **THEN** the request is refused with 403 and the step stays pending
+
+#### Scenario: A step is completed out of order
+
+- **WHEN** root admin requests to complete the step about losing a cloud while the step about losing the Databasus server is pending
+- **THEN** the request is refused with 409 and code `onboarding_step_out_of_order`, and both steps stay pending
+
+#### Scenario: A completed step is completed again
+
+- **WHEN** root admin requests to complete a step that is already completed
+- **THEN** the request succeeds and the pending steps do not change
+
+#### Scenario: Root admin completes the key step
+
+- **WHEN** root admin completes the key step
+- **THEN** the current key counts as acknowledged, and the key step leaves the pending list
+
+### Requirement: An upgrade shows only the steps that were never completed
+
+When a release adds an onboarding step, an installation upgraded to it SHALL show root admin only the new step and any other step still pending, in the fixed order. Steps completed before the upgrade SHALL NOT be shown again.
+
+#### Scenario: An installation with an acknowledged key is upgraded
+
+- **WHEN** an installation whose key was acknowledged before this release is upgraded to it
+- **THEN** root admin sees the language step marked "Step 1 of 3", the step about losing the Databasus server marked "Step 2 of 3", then the step about losing a cloud marked "Step 3 of 3"
+- **AND** the key step is not shown
+
+### Requirement: A key that is not acknowledged brings back only the key step
+
+When the current key differs from the acknowledged one, the key step SHALL become pending again, and no other step. The completions of the other steps SHALL belong to the installation's data, so a Databasus recovery SHALL bring the acknowledgment and the completions its archive holds.
+
+#### Scenario: The current key is no longer the acknowledged one
+
+- **WHEN** every onboarding step was completed and the installation now runs with a key that differs from the acknowledged one
+- **THEN** the pending steps are only the key step
+
+#### Scenario: A recovery brings the completed steps
+
+- **WHEN** a recovery installs an archive of an installation that had completed the step about losing the Databasus server
+- **THEN** the recovered installation does not list that step as pending
+
+### Requirement: The first onboarding step chooses the interface language
+
+The language step SHALL offer every interface language as a tile named in that language itself. The languages the browser prefers come first, the others follow after a gap, and the current language is marked as selected. Choosing a tile SHALL switch the interface at once and remember the choice in this browser. The step's action SHALL complete the step.
+
+#### Scenario: Root admin chooses a language
+
+- **WHEN** root admin, whose browser prefers Russian and then English, sees the language step in Russian
+- **THEN** the tiles "Русский" and "English" come first, the other languages follow after a gap, and "Русский" is marked as selected
+- **AND** after choosing "English" the step and its tiles read in English, "English" is marked as selected and the tile of Russian still reads "Русский"
+
+#### Scenario: Root admin moves past the language step
+
+- **WHEN** root admin presses the action of the language step
+- **THEN** the language step is recorded as completed and the key step appears in the chosen language
+
+### Requirement: Onboarding discards the key when root admin leaves the key step
+
+When root admin moves from the key step to the next onboarding step, the page SHALL discard the obtained key. The later steps SHALL neither show the key nor keep it, and they SHALL request no key export.
+
+#### Scenario: Root admin moves past the key step
+
+- **WHEN** root admin presses "I've saved it in a safe place" after obtaining the key
+- **THEN** the step about losing the Databasus server shows no key, no preview and no copy or download action
+- **AND** no further key export is requested while the later steps are shown
+
+### Requirement: The third onboarding step shows recovery after the Databasus server is lost
+
+The step's title SHALL say, in plain words for readers who are not native speakers, that Databasus makes backups of itself, so root admin can restore it on a new server. The step SHALL show no description under the title. Its scene SHALL show both kinds of backups going to a storage, the loss of only the Databasus server, a new server restored from the Databasus backup with the key root admin brings, and database backups continuing.
+
+#### Scenario: Root admin watches the server-loss story
+
+- **WHEN** the step about losing the Databasus server is shown
+- **THEN** its scene and its stage list show, in this order, both kinds of backups going to a storage such as S3, the Databasus server going down, a new server restored from the Databasus backup with the owner's key, and database backups going to the storage again
+- **AND** the database server stays available during the whole story, and no stage says that it goes down
+
+### Requirement: The fourth onboarding step shows recovery after a whole cloud is lost
+
+The step's title SHALL offer, in plain words, backing up to two or more storages at once so root admin does not depend on one cloud or region, with no description under it. Its scene SHALL show two numbered clouds, each with its region and an example provider, receiving both kinds of backups, the loss of one cloud with its servers, a new server in the other cloud, Databasus restored with the key root admin brings and the database restored. Each following pass SHALL swap the roles of the clouds.
+
+#### Scenario: Root admin watches the cloud-loss story
+
+- **WHEN** the step about losing a cloud is shown
+- **THEN** its scene and its stage list show, in this order, two clouds with both kinds of backups going to each of them, cloud 1 going down, a new server in cloud 2, Databasus restored with the owner's key and the database restored through Databasus
+
+#### Scenario: The story repeats with the other cloud lost
+
+- **WHEN** the cloud-loss story starts its second pass
+- **THEN** cloud 1 is back with the copies its storage kept, without a server or a database
+- **AND** the stage list and the scene show cloud 2 going down and a new server started in cloud 1
+
+### Requirement: The explanation steps promise no backup that does not exist yet
+
+The copy of the two explanation steps SHALL describe how Databasus backs itself up and recovers. It SHALL NOT state or imply that a backup of Databasus or of a database already exists on this installation.
+
+#### Scenario: A fresh installation without storages
+
+- **WHEN** root admin reaches the explanation steps on an installation that has no storages yet
+- **THEN** the copy says that Databasus backs itself up
+- **AND** no text claims that this installation is already backed up
+
+### Requirement: The explanation scenes name their stages and both kinds of backups in text
+
+Each explanation step SHALL list the stages of its story as text next to its scene. A legend SHALL name database backups and Databasus backups next to their colors, so the two kinds are told apart by a text label as well as by color.
+
+#### Scenario: Root admin reads an explanation scene
+
+- **WHEN** an explanation step plays its story
+- **THEN** the legend shows a text label for database backups and one for Databasus backups next to their colors
+- **AND** the stage list marks the stage the scene is showing
+
+### Requirement: The explanation scenes play on a fixed schedule
+
+When reduced motion is not requested, the scene on each explanation step SHALL start moving 7.5 seconds after the step appears, and the stage list SHALL mark the stage it is showing. One pass of its story SHALL end before the step's action unlocks, and the story SHALL then repeat without the delay while the step is shown. A change of the interface language SHALL start the pass again from its first stage, without the delay.
+
+#### Scenario: The step has just appeared
+
+- **WHEN** an explanation step has been shown for 2 seconds
+- **THEN** its scene is still, shows the starting state and no stage is marked
+
+#### Scenario: The first pass ends before the action unlocks
+
+- **WHEN** an explanation step has been shown for 30 seconds without a language change
+- **THEN** its scene has shown every stage of its story at least once
+
+#### Scenario: The language changes during the story
+
+- **WHEN** root admin changes the interface language while an explanation step plays its third stage
+- **THEN** the scene starts again from its first stage at once, in the new language
+- **AND** the wait of the step's action keeps counting from the moment the step appeared
+
+### Requirement: The explanation scenes respect reduced motion
+
+When the system asks for reduced motion, each explanation step SHALL show a still scene with the same elements and list every stage of its story as text, with no stage marked, instead of playing the animation. The 30-second wait of the step's action SHALL still apply.
+
+#### Scenario: Reduced motion is on
+
+- **WHEN** root admin reaches an explanation step with reduced motion requested by the system
+- **THEN** the step shows a still scene and the text of every stage, with no movement and no marked stage
+- **AND** its action still unlocks only once 30 seconds have passed since the step appeared
+
+### Requirement: The explanation steps follow the interface theme and language
+
+The scenes SHALL use the colors of the current light or dark interface theme and SHALL change them when the theme changes, without restarting the story. The backup copies SHALL keep the same blue and yellow in both themes. All copy of the explanation steps, including the labels inside the scenes, SHALL be shown in the interface language and SHALL change with it.
+
+#### Scenario: Root admin switches the theme during the story
+
+- **WHEN** root admin switches between the light and dark theme while an explanation step plays
+- **THEN** the scene takes the colors of the new theme, the backup copies keep their colors and the story continues from the stage it was showing
+
+#### Scenario: Root admin uses another interface language
+
+- **WHEN** the interface language is not English
+- **THEN** the step text, its action, the stage list, the legend and every label inside the scene are shown in that language

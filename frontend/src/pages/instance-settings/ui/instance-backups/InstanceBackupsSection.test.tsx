@@ -1266,7 +1266,7 @@ describe('InstanceBackupsSection', () => {
     it('asks for an emailed code in the master-key dialog when two-factor sign-in is on', async () => {
       useSectionResponses({
         status: buildStatus({
-          isMasterKeyAcknowledged: false,
+          pendingOnboardingSteps: ['MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS'],
           isConfirmationCodeRequired: true,
         }),
       });
@@ -1283,7 +1283,7 @@ describe('InstanceBackupsSection', () => {
     it('asks for an app code in the master-key dialog when root admin has an app', async () => {
       useSectionResponses({
         status: buildStatus({
-          isMasterKeyAcknowledged: false,
+          pendingOnboardingSteps: ['MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS'],
           isConfirmationCodeRequired: true,
         }),
       });

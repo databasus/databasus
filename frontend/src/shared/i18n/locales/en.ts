@@ -146,6 +146,8 @@ export const en = {
     identityProofUnavailable:
       'A confirmation code cannot be sent: no mail server or email address can receive it.',
     archiveTooLarge: 'The file is larger than the configured upload limit.',
+    onboardingStepOutOfOrder:
+      'Finish the previous onboarding step first. Reload the page to continue.',
     instanceUnhealthy: 'The instance is unhealthy.',
     insufficientDiskSpace: 'The Databasus server does not have enough free disk space: {{detail}}',
     unknown: 'Something went wrong. Please try again.',
@@ -2356,20 +2358,69 @@ export const en = {
     host: {
       toggle: 'Copy the key from the server instead',
       location:
-        'You can also copy the key file from the server: it is <code>databasus-data/secret.key</code> in the folder where Databasus is installed.',
+        'You can also copy the key file from the server: it is <code>databasus-data/secret.key</code> in the folder where you installed Databasus.',
     },
     onboarding: {
       title: 'Save the master key',
       close: "I've saved it in a safe place",
       closeIn: "I've saved it in a safe place ({{seconds}})",
+      stepOf: 'Step {{step}} of {{total}}',
+      next: 'Next',
+      nextIn: 'Next ({{seconds}})',
+      open: 'Open Databasus',
+      openIn: 'Open Databasus ({{seconds}})',
+      stagesLabel: 'How recovery goes',
+      language: {
+        title: 'Choose the interface language',
+        label: 'Interface languages',
+      },
+      legend: {
+        databaseBackups: 'Database backups',
+        databasusBackups: 'Databasus backups',
+      },
+      scene: {
+        storages: 'S3 / FTP / other storages',
+        server: 'Server',
+        newServer: 'New server',
+        masterKey: 'Your master key',
+        serverLost: 'Lost',
+        serverRestored: 'Restored',
+        databaseRunning: 'Running',
+        databaseRestored: 'Restored',
+        cloudLost: 'Unavailable',
+        cloud: 'Cloud #{{number}}',
+        regions: { america: 'America', europe: 'Europe' },
+        providerExample: 'for example, {{provider}}',
+      },
+      serverLoss: {
+        title: 'Databasus backs itself up, so you can restore it on another server',
+        stages: {
+          backups: 'Databasus backs up the database and itself to the storages',
+          serverLost: 'The Databasus server goes down, the database keeps running',
+          newServer: 'You start a new server',
+          restore: 'Databasus restores itself from its backup with your master key',
+          backupsContinue: 'Database backups continue',
+        },
+      },
+      cloudLoss: {
+        title:
+          "You can back up to 2 or more storages at once, so you don't depend on one cloud or region",
+        stages: {
+          backups: 'Databasus backs up to both clouds',
+          cloudLost: 'Cloud #{{number}} goes down with its servers',
+          newServer: 'You start a new server in cloud #{{number}}',
+          databasusRestore: 'Databasus restores itself from its backup with your master key',
+          databaseRestore: 'Databasus restores the database',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Databasus backup notice',
-    resuming: 'Databasus backups are resuming. They are not protected until a new copy succeeds.',
-    setup: 'Databasus itself is not backed up',
+    resuming: 'Databasus is resuming its backups. It stays unprotected until a new copy succeeds.',
+    setup: 'Databasus does not back itself up',
     setupDescription:
-      'Choose a storage for Databasus backups, so the instance can be recovered after losing this server',
+      'Choose a storage for Databasus backups, so you can restore Databasus if you lose this server',
     configure: 'Configure',
     open: 'Open Databasus backups',
     stale: 'The status could not be refreshed.',

@@ -11,6 +11,7 @@ import (
 	"databasus-backend/internal/lib/mailer"
 	"databasus-backend/internal/modules/instancebackups/internal/configs"
 	"databasus-backend/internal/modules/instancebackups/internal/keyexport"
+	"databasus-backend/internal/modules/instancebackups/internal/onboarding"
 	"databasus-backend/internal/modules/instancebackups/internal/recovery"
 	"databasus-backend/internal/modules/users"
 )
@@ -27,6 +28,7 @@ type Deps struct {
 	Users        users.Module
 	Configs      *configs.Service
 	KeyExport    *keyexport.Service
+	Onboarding   *onboarding.Service
 	Recoveries   *recovery.Service
 }
 
@@ -39,6 +41,7 @@ type Service struct {
 	users      users.Module
 	configs    *configs.Service
 	keyExport  *keyexport.Service
+	onboarding *onboarding.Service
 	recoveries *recovery.Service
 }
 
@@ -52,6 +55,7 @@ func NewService(deps Deps) *Service {
 		users:      deps.Users,
 		configs:    deps.Configs,
 		keyExport:  deps.KeyExport,
+		onboarding: deps.Onboarding,
 		recoveries: deps.Recoveries,
 	}
 }

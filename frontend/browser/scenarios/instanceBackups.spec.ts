@@ -127,12 +127,14 @@ test.describe('Databasus backups section', () => {
 
 test.describe('Master key onboarding', () => {
   const installedKey = 'k3Jd-installed-master-key-9fQa';
-  const unsavedStatus = buildInstanceBackupStatus({ isMasterKeyAcknowledged: false });
+  const pendingStatus = buildInstanceBackupStatus({
+    pendingOnboardingSteps: ['LANGUAGE', 'MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS'],
+  });
 
   test.use({
     httpFixtures: [
       instanceBackupFixtures({
-        status: unsavedStatus,
+        status: pendingStatus,
         extra: [
           apiResponse({
             method: 'post',
@@ -146,9 +148,9 @@ test.describe('Master key onboarding', () => {
           }),
           apiResponse({
             method: 'put',
-            path: '/master-key-acknowledgments',
+            path: '/onboarding-steps/{onboardingStep}',
             status: 200,
-            body: { isSaved: true },
+            body: { isCompleted: true },
           }),
         ],
       }),
@@ -157,11 +159,12 @@ test.describe('Master key onboarding', () => {
   });
 
   for (const context of contexts) {
-    test(`replaces the application until the key is copied and confirmed in ${context.locale} ${context.theme} ${context.width}`, async ({
+    test(`replaces the application until every onboarding step is completed in ${context.locale} ${context.theme} ${context.width}`, async ({
       page,
       boundary,
     }) => {
       const dictionary = DICTIONARIES[context.locale];
+      const onboardingText = dictionary.masterKey.onboarding;
       // The key file is plain text, which the JSON boundary fixtures cannot serve.
       await page.route('**/api/v1/master-key-downloads?*', (route) =>
         route.fulfill({ status: 200, contentType: 'application/octet-stream', body: installedKey }),
@@ -184,10 +187,42 @@ test.describe('Master key onboarding', () => {
           true,
         );
       });
-      // The confirmation unlocks 15 seconds after the screen appears; the test runs that time.
+      // The key step's action unlocks 15 seconds after it appears and each explanation step's after
+      // 30 seconds; the test runs that time.
       await page.clock.install({ time: new Date('2026-10-18T12:00:00Z') });
       await page.setViewportSize({ width: context.width, height: 900 });
       await openAccount({ page, ...context });
+
+      await expect(
+        page.getByRole('heading', { name: onboardingText.language.title, exact: true, level: 1 }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(onboardingText.stepOf.replace('{{step}}', '1').replace('{{total}}', '4')),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: dictionary.language.nativeName, exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('link', { name: 'Databasus', exact: true })).toBeVisible();
+      const headerControls = [
+        page.getByRole('link', { name: dictionary.app.navigation.docs, exact: true }),
+        page.getByRole('button', {
+          name: dictionary.app.languageControl.title.replace(
+            '{{language}}',
+            dictionary.language.nativeName,
+          ),
+          exact: true,
+        }),
+        page.getByText(dictionary.app.starButton.label, { exact: true }),
+      ];
+      for (const headerControl of headerControls) {
+        if (context.width < 769) await expect(headerControl).toBeHidden();
+        else await expect(headerControl).toBeVisible();
+      }
+      await assertEnlargedTextReflow(page);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      await page.getByRole('button', { name: onboardingText.next, exact: true }).click();
 
       const onboarding = page.getByRole('heading', {
         name: dictionary.masterKey.onboarding.title,
@@ -214,19 +249,65 @@ test.describe('Master key onboarding', () => {
         await page.evaluate(() => (window as unknown as { copiedTexts: string[] }).copiedTexts),
       ).toEqual([installedKey]);
 
-      await page.route('**/api/v1/instance-backup-statuses', (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ ...unsavedStatus, isMasterKeyAcknowledged: true }),
-        }),
-      );
+      await expect(
+        page.getByText(onboardingText.stepOf.replace('{{step}}', '2').replace('{{total}}', '4')),
+      ).toBeVisible();
       await closeButton.click();
 
+      for (const [index, explanation] of [
+        { title: onboardingText.serverLoss.title, action: onboardingText.next },
+        { title: onboardingText.cloudLoss.title, action: onboardingText.open },
+      ].entries()) {
+        const heading = page.getByRole('heading', {
+          name: explanation.title,
+          exact: true,
+          level: 1,
+        });
+        const action = page.getByRole('button', { name: explanation.action });
+        await expect(heading).toBeVisible();
+        await expect(
+          page.getByText(
+            onboardingText.stepOf.replace('{{step}}', String(index + 3)).replace('{{total}}', '4'),
+          ),
+        ).toBeVisible();
+        await expect(action).toBeDisabled();
+        await expect(page.locator('figure svg')).toBeVisible();
+        await assertEnlargedTextReflow(page);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true);
+        const sceneBox = await page.locator('figure svg').boundingBox();
+        expect(sceneBox!.x + sceneBox!.width).toBeLessThanOrEqual(context.width);
+
+        await page.clock.runFor(30_000);
+        await expect(action).toHaveText(explanation.action);
+        await expect(action).toBeEnabled();
+
+        if (index === 1) {
+          await page.route('**/api/v1/instance-backup-statuses', (route) =>
+            route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({ ...pendingStatus, pendingOnboardingSteps: [] }),
+            }),
+          );
+        }
+        await action.click();
+      }
+
+      await expect(
+        page.getByRole('heading', { level: 1, name: onboardingText.cloudLoss.title }),
+      ).toBeHidden();
       await expect(onboarding).toBeHidden();
       expect(
-        boundary.requests.filter((request) => request.path === '/master-key-acknowledgments'),
-      ).toEqual([{ method: 'PUT', path: '/master-key-acknowledgments', body: { isSaved: true } }]);
+        boundary.requests.filter((request) => request.path.startsWith('/onboarding-steps/')),
+      ).toEqual(
+        ['LANGUAGE', 'MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS'].map((step) => ({
+          method: 'PUT',
+          path: `/onboarding-steps/${step}`,
+          body: { isCompleted: true },
+        })),
+      );
     });
   }
 });

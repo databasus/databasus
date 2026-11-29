@@ -35,7 +35,7 @@ export const buildInstanceBackupStatus = (
   incident: null,
   isEmailConfigured: true,
   isRootEmailUsable: true,
-  isMasterKeyAcknowledged: true,
+  pendingOnboardingSteps: [],
   isConfirmationCodeRequired: false,
   reminder: { isEligible: false },
   recovery: null,

@@ -1221,7 +1221,7 @@ const openApplicationAsRootAdmin = (
       incident: null,
       isEmailConfigured: true,
       isRootEmailUsable: true,
-      isMasterKeyAcknowledged: true,
+      pendingOnboardingSteps: [],
       isConfirmationCodeRequired: false,
       reminder: { isEligible: false },
       recovery: null,
@@ -1333,25 +1333,31 @@ describe('Databasus backup destination deletion refusal', () => {
 });
 
 describe('Master key onboarding before the application', () => {
-  it('shows the onboarding screen instead of the application until root admin confirms saving the key', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  it('shows the onboarding instead of the application until root admin completes every pending step', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     onTestFinished(() => {
       vi.useRealTimers();
     });
     const user = openApplicationAsRootAdmin('/databasus-settings', [firstWorkspace]);
-    const unsavedStatus = {
+    const pendingStatus = {
       health: 'NOT_CONFIGURED' as const,
       destinations: [],
       incident: null,
       isEmailConfigured: true,
       isRootEmailUsable: true,
-      isMasterKeyAcknowledged: false,
+      pendingOnboardingSteps: [
+        'LANGUAGE' as const,
+        'MASTER_KEY' as const,
+        'SERVER_LOSS' as const,
+        'CLOUD_LOSS' as const,
+      ],
       isConfirmationCodeRequired: false,
       reminder: { isEligible: false },
       recovery: null,
     };
+    const completedSteps: string[] = [];
     server.use(
-      mockApi.get('/instance-backup-statuses', 200, unsavedStatus),
+      mockApi.get('/instance-backup-statuses', 200, pendingStatus),
       mockApi.post('/master-key-exports', 201, {
         token: 'key-token',
         fileName: 'databasus-master-key.txt',
@@ -1360,17 +1366,25 @@ describe('Master key onboarding before the application', () => {
       http.get(`*${API_BASE_PATH}/master-key-downloads`, () =>
         HttpResponse.text('k3Jd-installed-master-key-9fQa'),
       ),
-      http.put(`*${API_BASE_PATH}/master-key-acknowledgments`, () => {
+      http.put(`*${API_BASE_PATH}/onboarding-steps/:onboardingStep`, ({ params }) => {
+        completedSteps.push(String(params.onboardingStep));
         server.use(
           mockApi.get('/instance-backup-statuses', 200, {
-            ...unsavedStatus,
-            isMasterKeyAcknowledged: true,
+            ...pendingStatus,
+            pendingOnboardingSteps: pendingStatus.pendingOnboardingSteps.slice(
+              completedSteps.length,
+            ),
           }),
         );
-        return HttpResponse.json({ isSaved: true });
+        return HttpResponse.json({ isCompleted: true });
       }),
     );
     vi.spyOn(BrowserClipboard, 'copyToClipboard').mockResolvedValue();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Choose the interface language', level: 1 }),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
 
     expect(
       await screen.findByRole('heading', { name: 'Save the master key', level: 1 }),
@@ -1381,7 +1395,26 @@ describe('Master key onboarding before the application', () => {
     act(() => vi.advanceTimersByTime(15_000));
     await user.click(screen.getByRole('button', { name: "I've saved it in a safe place" }));
 
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Databasus backs itself up, so you can restore it on another server',
+        level: 1,
+      }),
+    ).toBeTruthy();
+    act(() => vi.advanceTimersByTime(30_000));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    expect(
+      await screen.findByRole('heading', {
+        name: "You can back up to 2 or more storages at once, so you don't depend on one cloud or region",
+        level: 1,
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Databasus backups' })).toBeNull();
+    act(() => vi.advanceTimersByTime(30_000));
+    await user.click(screen.getByRole('button', { name: 'Open Databasus' }));
+
     expect(await screen.findByRole('heading', { name: 'Databasus backups' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Save the master key', level: 1 })).toBeNull();
+    expect(completedSteps).toEqual(['LANGUAGE', 'MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS']);
   });
 });

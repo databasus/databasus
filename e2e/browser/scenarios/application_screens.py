@@ -9,7 +9,13 @@ GITHUB_REPOSITORY_ADDRESS = "https://api.github.com/repos/databasus/databasus"
 ADMINISTERS_NOTICE = "This is the first account on this instance, so it will administer it."
 
 
-MASTER_KEY_ONBOARDING_TITLE = "Save the master key"
+ONBOARDING_STEP_TITLES = {
+    "LANGUAGE": "Choose the interface language",
+    "MASTER_KEY": "Save the master key",
+    "SERVER_LOSS": "Databasus backs itself up, so you can restore it on another server",
+    "CLOUD_LOSS": "You can back up to 2 or more storages at once, so you don't depend on one cloud or region",
+}
+LONGEST_ONBOARDING_STEP_WAIT_MILLISECONDS = 30_000
 INSTANCE_BACKUP_STATUS_PATH = "/api/v1/instance-backup-statuses"
 
 
@@ -26,6 +32,9 @@ def open_application(page: Page) -> None:
         f"{GITHUB_REPOSITORY_ADDRESS}/releases/latest",
         lambda route: route.fulfill(json={"tag_name": "dev"}),
     )
+    # Installed time flows at the normal rate; only the onboarding moves it forward, so each
+    # sign-up does not wait out every onboarding step in real time.
+    page.clock.install()
     page.goto("/")
 
 
@@ -45,8 +54,8 @@ def register_first_account(page: Page, account: Account) -> None:
     page.get_by_label("Confirm password").fill(account.password)
     page.get_by_role("button", name="Sign up", exact=True).click()
 
-    expect(application_banner(page).or_(_master_key_onboarding(page))).to_be_visible()
-    download_master_key(page)
+    expect(application_banner(page).or_(_onboarding(page))).to_be_visible()
+    complete_onboarding(page)
 
 
 def sign_in(page: Page, account: Account) -> None:
@@ -58,46 +67,77 @@ def sign_in(page: Page, account: Account) -> None:
         expect(application_banner(page)).to_be_visible()
         return
 
-    expect(application_banner(page).or_(_master_key_onboarding(page))).to_be_visible()
-    download_master_key(page)
+    expect(application_banner(page).or_(_onboarding(page))).to_be_visible()
+    complete_onboarding(page)
 
 
-def _master_key_onboarding(page: Page) -> Locator:
-    return page.get_by_role("heading", name=MASTER_KEY_ONBOARDING_TITLE, exact=True, level=1)
+def _onboarding(page: Page) -> Locator:
+    titles = "|".join(re.escape(title) for title in ONBOARDING_STEP_TITLES.values())
+    return page.get_by_role("heading", name=re.compile(f"^(?:{titles})$"), level=1)
 
 
-def _is_master_key_acknowledged(page: Page) -> bool:
-    is_acknowledged = read_api(page, INSTANCE_BACKUP_STATUS_PATH).get("isMasterKeyAcknowledged")
-    assert isinstance(is_acknowledged, bool)
-    return is_acknowledged
+def _read_pending_onboarding_steps(page: Page) -> list[str]:
+    pending_steps = read_api(page, INSTANCE_BACKUP_STATUS_PATH).get("pendingOnboardingSteps")
+    assert isinstance(pending_steps, list)
+    assert all(isinstance(step, str) for step in pending_steps)
+    return [str(step) for step in pending_steps]
 
 
-def download_master_key(page: Page) -> None:
-    """Root admin sees the onboarding screen instead of the application until they copy or
-    download the current key and confirm saving it; the confirmation unlocks 15 seconds after the
-    screen appears and records the key as saved, so no browser shows onboarding for that key
-    again."""
-    onboarding = _master_key_onboarding(page)
-
-    if _is_master_key_acknowledged(page):
-        expect(onboarding).to_be_hidden()
-        return
-
-    expect(onboarding).to_be_visible()
-    confirmation = page.get_by_role("button", name="I've saved it in a safe place")
-    expect(confirmation).to_be_disabled()
+def _download_master_key(page: Page) -> None:
     with page.expect_download() as download_info:
         page.get_by_role("button", name="Download", exact=True).click()
     assert download_info.value.failure() is None
     assert download_info.value.suggested_filename == "databasus-master-key.txt"
 
-    expect(confirmation).to_have_text("I've saved it in a safe place", timeout=20_000)
-    expect(confirmation).to_be_enabled()
-    confirmation.click()
 
-    expect(onboarding).to_be_hidden()
+def complete_onboarding(page: Page) -> None:
+    """Root admin sees the onboarding instead of the application while any onboarding step is
+    pending, one step at a time in their fixed order. The language step marks the current
+    language and lets root admin go on at once. The key step needs the current key copied or
+    downloaded; the key step keeps its action locked for 15 seconds after it appears and each
+    explanation step for 30 seconds, which the browser clock skips. Each action records its step
+    as completed, so no browser shows that step again."""
+    pending_steps = _read_pending_onboarding_steps(page)
+
+    if not pending_steps:
+        expect(_onboarding(page)).to_be_hidden()
+        return
+
+    for index, step in enumerate(pending_steps):
+        heading = page.get_by_role(
+            "heading", name=ONBOARDING_STEP_TITLES[step], exact=True, level=1
+        )
+        expect(heading).to_be_visible()
+
+        if step == "MASTER_KEY":
+            action_name = "I've saved it in a safe place"
+        elif index == len(pending_steps) - 1:
+            action_name = "Open Databasus"
+        else:
+            action_name = "Next"
+        action = page.get_by_role("button", name=re.compile(f"^{re.escape(action_name)}"))
+
+        if step == "LANGUAGE":
+            english_tile = page.get_by_role("button", name="English", exact=True)
+            expect(english_tile).to_have_attribute("aria-pressed", "true")
+            expect(action).to_be_enabled()
+            action.click()
+            expect(heading).to_be_hidden()
+            continue
+
+        expect(action).to_be_disabled()
+
+        if step == "MASTER_KEY":
+            _download_master_key(page)
+
+        page.clock.fast_forward(LONGEST_ONBOARDING_STEP_WAIT_MILLISECONDS + 1_000)
+        expect(action).to_have_text(action_name)
+        expect(action).to_be_enabled()
+        action.click()
+        expect(heading).to_be_hidden()
+
     expect(application_banner(page)).to_be_visible()
-    assert _is_master_key_acknowledged(page)
+    assert _read_pending_onboarding_steps(page) == []
 
 
 def create_workspace(page: Page, name: str) -> None:

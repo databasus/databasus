@@ -65,7 +65,7 @@ func fromStatus(status health.Status) InstanceBackupStatus {
 		Incident:                   incident,
 		IsEmailConfigured:          status.IsEmailConfigured,
 		IsRootEmailUsable:          status.IsRootEmailUsable,
-		IsMasterKeyAcknowledged:    status.IsMasterKeyAcknowledged,
+		PendingOnboardingSteps:     fromOnboardingSteps(status.PendingOnboardingSteps),
 		IsConfirmationCodeRequired: status.IsConfirmationCodeRequired,
 		Reminder: InstanceBackupReminder{
 			IsEligible: status.Reminder.IsEligible,

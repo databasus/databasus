@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,7 +7,7 @@ import type { InstanceBackupStatus } from '@/entities/instance-backups';
 import { MasterKeyOnboardingPage } from '@/pages/master-key-onboarding/ui/MasterKeyOnboardingPage';
 import { API_BASE_PATH } from '@/shared/api';
 import { activateSession } from '@/shared/auth';
-import { DICTIONARIES } from '@/shared/i18n';
+import { DICTIONARIES, SUPPORTED_LOCALES } from '@/shared/i18n';
 import { BrowserClipboard } from '@/shared/lib/BrowserClipboard';
 import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
 import { mockSignedInAccount } from '@/shared/lib/test/mockSignedInAccount';
@@ -24,7 +24,7 @@ const buildStatus = (status: Partial<InstanceBackupStatus> = {}): InstanceBackup
   incident: null,
   isEmailConfigured: true,
   isRootEmailUsable: true,
-  isMasterKeyAcknowledged: false,
+  pendingOnboardingSteps: ['MASTER_KEY'],
   isConfirmationCodeRequired: false,
   reminder: { isEligible: false },
   recovery: null,
@@ -33,7 +33,7 @@ const buildStatus = (status: Partial<InstanceBackupStatus> = {}): InstanceBackup
 
 const renderPage = (
   status: InstanceBackupStatus = buildStatus(),
-  onAcknowledged: () => Promise<unknown> = async () => {},
+  onCompleted: () => Promise<unknown> = async () => {},
   isAuthenticatorAppConnected = false,
 ) => {
   activateSession({ token: 'root-session', userId: 'root' });
@@ -44,11 +44,11 @@ const renderPage = (
     ),
   );
 
-  return renderScreen(<MasterKeyOnboardingPage status={status} onAcknowledged={onAcknowledged} />);
+  return renderScreen(<MasterKeyOnboardingPage status={status} onCompleted={onCompleted} />);
 };
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
 });
 
 afterEach(() => {
@@ -82,16 +82,16 @@ const useKeyExport = () => {
   return exportRequests;
 };
 
-const useAcknowledgment = () => {
-  const acknowledgments: unknown[] = [];
+const useStepCompletions = () => {
+  const completions: { step: string; body: unknown }[] = [];
   server.use(
-    http.put(`*${API_BASE_PATH}/master-key-acknowledgments`, async ({ request }) => {
-      acknowledgments.push(await request.json());
-      return HttpResponse.json({ isSaved: true });
+    http.put(`*${API_BASE_PATH}/onboarding-steps/:onboardingStep`, async ({ params, request }) => {
+      completions.push({ step: String(params.onboardingStep), body: await request.json() });
+      return HttpResponse.json({ isCompleted: true });
     }),
   );
 
-  return acknowledgments;
+  return completions;
 };
 
 const recordSavedFiles = () => {
@@ -116,9 +116,74 @@ const recordSavedFiles = () => {
 const getCloseButton = () =>
   screen.getByRole('button', { name: (name) => name.startsWith(text.onboarding.close) });
 
+const getActionButton = () =>
+  screen.getByRole('button', {
+    name: (name) => name.startsWith(text.onboarding.next) || name.startsWith(text.onboarding.open),
+  });
+
+const withSeconds = (label: string, seconds: number) =>
+  label.replace('{{seconds}}', String(seconds));
+
+const getStepIndicator = (step: number, total: number) =>
+  text.onboarding.stepOf.replace('{{step}}', String(step)).replace('{{total}}', String(total));
+
 const findTitle = () => screen.findByRole('heading', { name: text.onboarding.title, level: 1 });
 
 describe('Master key onboarding page', () => {
+  it('offers the browser languages first, switches the language at once and then shows the key step', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['ru-RU', 'de', 'en-US']);
+    useKeyExport();
+    const completions = useStepCompletions();
+    const { user } = renderPage(
+      buildStatus({ pendingOnboardingSteps: ['LANGUAGE', 'MASTER_KEY'] }),
+    );
+    const russian = DICTIONARIES.ru.masterKey.onboarding;
+    const languages = within(await screen.findByRole('group', { name: russian.language.label }));
+    const tiles = languages.getAllByRole('button');
+
+    expect(tiles.map((tile) => tile.textContent)).toEqual([
+      'Русский',
+      'English',
+      ...SUPPORTED_LOCALES.filter((locale) => locale !== 'ru' && locale !== 'en').map(
+        (locale) => DICTIONARIES[locale].language.nativeName,
+      ),
+    ]);
+    expect(tiles[0].parentElement).toBe(tiles[1].parentElement);
+    expect(tiles[2].parentElement).not.toBe(tiles[1].parentElement);
+    expect(tiles[0].getAttribute('aria-pressed')).toBe('true');
+
+    await user.click(tiles[1]);
+
+    expect(
+      await screen.findByRole('heading', { name: text.onboarding.language.title, level: 1 }),
+    ).toBeTruthy();
+    expect(tiles[1].getAttribute('aria-pressed')).toBe('true');
+    expect(tiles[0].getAttribute('aria-pressed')).toBe('false');
+    expect(tiles[0].textContent).toBe('Русский');
+    expect(screen.getByText(getStepIndicator(1, 2))).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: text.onboarding.next }));
+
+    expect(await findTitle()).toBeTruthy();
+    expect(completions.map((completion) => completion.step)).toEqual(['LANGUAGE']);
+  });
+
+  it('lists every language in one group when the browser prefers none that is shipped', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de', 'ja']);
+    renderPage(buildStatus({ pendingOnboardingSteps: ['LANGUAGE'] }));
+    const languages = await screen.findByRole('group', {
+      name: DICTIONARIES.en.masterKey.onboarding.language.label,
+    });
+    const tiles = within(languages).getAllByRole('button');
+
+    expect(new Set(tiles.map((tile) => tile.parentElement)).size).toBe(1);
+    expect(tiles.find((tile) => tile.getAttribute('aria-pressed') === 'true')?.textContent).toBe(
+      'English',
+    );
+    expect(getActionButton().textContent).toBe(text.onboarding.open);
+    expect(getActionButton().hasAttribute('disabled')).toBe(false);
+  });
+
   it('reads the key without a code and keeps the confirmation disabled until it is saved', async () => {
     const exportRequests = useKeyExport();
     renderPage();
@@ -134,15 +199,15 @@ describe('Master key onboarding page', () => {
     expect(screen.queryByRole('button', { name: /later/i })).toBeNull();
   });
 
-  it('copies the whole key, then records the acknowledgment and reports it', async () => {
+  it('copies the whole key, then completes the key step and reports the end', async () => {
     const copiedTexts: string[] = [];
     vi.spyOn(BrowserClipboard, 'copyToClipboard').mockImplementation(async (copiedText) => {
       copiedTexts.push(copiedText);
     });
     useKeyExport();
-    const acknowledgments = useAcknowledgment();
-    const onAcknowledged = vi.fn(async () => {});
-    const { user } = renderPage(buildStatus(), onAcknowledged);
+    const completions = useStepCompletions();
+    const onCompleted = vi.fn(async () => {});
+    const { user } = renderPage(buildStatus(), onCompleted);
     await screen.findByText(keyPreview);
 
     await user.click(screen.getByRole('button', { name: text.copy }));
@@ -157,8 +222,9 @@ describe('Master key onboarding page', () => {
 
     await user.click(getCloseButton());
 
-    await waitFor(() => expect(onAcknowledged).toHaveBeenCalledTimes(1));
-    expect(acknowledgments).toEqual([{ isSaved: true }]);
+    await waitFor(() => expect(onCompleted).toHaveBeenCalledTimes(1));
+    expect(completions).toEqual([{ step: 'MASTER_KEY', body: { isCompleted: true } }]);
+    expect(screen.queryByText(getStepIndicator(1, 1))).toBeNull();
   });
 
   it('downloads the key as a text file from the key already read and enables the confirmation', async () => {
@@ -224,14 +290,16 @@ describe('Master key onboarding page', () => {
     expect(getCloseButton().hasAttribute('disabled')).toBe(false);
   });
 
-  it('shows the refusal and stays in place when the acknowledgment fails', async () => {
+  it('shows the refusal and stays in place when the key step completion fails', async () => {
     vi.spyOn(BrowserClipboard, 'copyToClipboard').mockResolvedValue();
     useKeyExport();
     server.use(
-      mockApi.put('/master-key-acknowledgments', 403, buildProblem('permission_denied', 403)),
+      http.put(`*${API_BASE_PATH}/onboarding-steps/:onboardingStep`, () =>
+        HttpResponse.json(buildProblem('permission_denied', 403), { status: 403 }),
+      ),
     );
-    const onAcknowledged = vi.fn(async () => {});
-    const { user } = renderPage(buildStatus(), onAcknowledged);
+    const onCompleted = vi.fn(async () => {});
+    const { user } = renderPage(buildStatus(), onCompleted);
     await screen.findByText(keyPreview);
 
     await user.click(screen.getByRole('button', { name: text.copy }));
@@ -239,7 +307,175 @@ describe('Master key onboarding page', () => {
     await user.click(getCloseButton());
 
     expect(await screen.findByText(DICTIONARIES.en.errors.permissionDenied)).toBeTruthy();
-    expect(onAcknowledged).not.toHaveBeenCalled();
+    expect(onCompleted).not.toHaveBeenCalled();
+    expect(await findTitle()).toBeTruthy();
+  });
+
+  it('unlocks the action at once when the clock jumps past the wait', async () => {
+    vi.spyOn(BrowserClipboard, 'copyToClipboard').mockResolvedValue();
+    useKeyExport();
+    const { user } = renderPage();
+    await screen.findByText(keyPreview);
+    await user.click(screen.getByRole('button', { name: text.copy }));
+
+    act(() => vi.setSystemTime(Date.now() + 20_000));
+    act(() => vi.advanceTimersByTime(1_000));
+
+    expect(getCloseButton().textContent).toBe(text.onboarding.close);
+    expect(getCloseButton().hasAttribute('disabled')).toBe(false);
+  });
+
+  it('keeps counting from the appearance when ticks are skipped', async () => {
+    useKeyExport();
+    renderPage();
+    await screen.findByText(keyPreview);
+
+    act(() => vi.setSystemTime(Date.now() + 9_000));
+    act(() => vi.advanceTimersByTime(1_000));
+
+    expect(getCloseButton().textContent).toBe(text.onboarding.closeIn.replace('{{seconds}}', '5'));
+  });
+
+  it('completes the key step, then shows step 2 of 3 without the key', async () => {
+    vi.spyOn(BrowserClipboard, 'copyToClipboard').mockResolvedValue();
+    const exportRequests = useKeyExport();
+    const completions = useStepCompletions();
+    const onCompleted = vi.fn(async () => {});
+    const { user } = renderPage(
+      buildStatus({ pendingOnboardingSteps: ['MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS'] }),
+      onCompleted,
+    );
+    await screen.findByText(keyPreview);
+    expect(screen.getByText(getStepIndicator(1, 3))).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: text.copy }));
+    waitOutConfirmationDelay();
+    await user.click(getCloseButton());
+
+    expect(
+      await screen.findByRole('heading', { name: text.onboarding.serverLoss.title, level: 1 }),
+    ).toBeTruthy();
+    expect(screen.getByText(getStepIndicator(2, 3))).toBeTruthy();
+    expect(completions.map((completion) => completion.step)).toEqual(['MASTER_KEY']);
+    expect(screen.queryByText(keyPreview)).toBeNull();
+    expect(screen.queryByRole('button', { name: text.copy })).toBeNull();
+    expect(exportRequests).toHaveLength(1);
+    expect(onCompleted).not.toHaveBeenCalled();
+  });
+
+  it('shows steps 1 to 3 without the key step after an upgrade with an acknowledged key', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
+    const exportRequests = useKeyExport();
+    const completions = useStepCompletions();
+    const { user } = renderPage(
+      buildStatus({ pendingOnboardingSteps: ['LANGUAGE', 'SERVER_LOSS', 'CLOUD_LOSS'] }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: text.onboarding.language.title, level: 1 }),
+    ).toBeTruthy();
+    expect(screen.getByText(getStepIndicator(1, 3))).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: text.onboarding.next }));
+
+    expect(
+      await screen.findByRole('heading', { name: text.onboarding.serverLoss.title, level: 1 }),
+    ).toBeTruthy();
+    expect(screen.getByText(getStepIndicator(2, 3))).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(30_000));
+    await user.click(getActionButton());
+
+    expect(
+      await screen.findByRole('heading', { name: text.onboarding.cloudLoss.title, level: 1 }),
+    ).toBeTruthy();
+    expect(screen.getByText(getStepIndicator(3, 3))).toBeTruthy();
+    expect(completions.map((completion) => completion.step)).toEqual(['LANGUAGE', 'SERVER_LOSS']);
+    expect(screen.queryByRole('heading', { name: text.onboarding.title })).toBeNull();
+    expect(exportRequests).toHaveLength(0);
+  });
+
+  it('locks each explanation step for 30 seconds and completes it with its own action', async () => {
+    const completions = useStepCompletions();
+    const onCompleted = vi.fn(async () => {});
+    const { user } = renderPage(
+      buildStatus({ pendingOnboardingSteps: ['SERVER_LOSS', 'CLOUD_LOSS'] }),
+      onCompleted,
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: text.onboarding.serverLoss.title, level: 1 }),
+    ).toBeTruthy();
+    expect(screen.getByText(getStepIndicator(1, 2))).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: text.onboarding.title })).toBeNull();
+    expect(getActionButton().textContent).toBe(withSeconds(text.onboarding.nextIn, 30));
+    expect(getActionButton().hasAttribute('disabled')).toBe(true);
+
+    act(() => vi.advanceTimersByTime(5_000));
+    expect(getActionButton().textContent).toBe(withSeconds(text.onboarding.nextIn, 25));
+
+    act(() => vi.advanceTimersByTime(25_000));
+    expect(getActionButton().textContent).toBe(text.onboarding.next);
+    await user.click(getActionButton());
+
+    expect(
+      await screen.findByRole('heading', { name: text.onboarding.cloudLoss.title, level: 1 }),
+    ).toBeTruthy();
+    expect(screen.getByText(getStepIndicator(2, 2))).toBeTruthy();
+    expect(getActionButton().textContent).toBe(withSeconds(text.onboarding.openIn, 30));
+    expect(getActionButton().hasAttribute('disabled')).toBe(true);
+    expect(completions.map((completion) => completion.step)).toEqual(['SERVER_LOSS']);
+
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(getActionButton().textContent).toBe(text.onboarding.open);
+    await user.click(getActionButton());
+
+    await waitFor(() => expect(onCompleted).toHaveBeenCalledTimes(1));
+    expect(completions).toEqual([
+      { step: 'SERVER_LOSS', body: { isCompleted: true } },
+      { step: 'CLOUD_LOSS', body: { isCompleted: true } },
+    ]);
+  });
+
+  it('shows a single pending explanation step without an indicator and finishes after it', async () => {
+    const completions = useStepCompletions();
+    const onCompleted = vi.fn(async () => {});
+    const { user } = renderPage(
+      buildStatus({ pendingOnboardingSteps: ['CLOUD_LOSS'] }),
+      onCompleted,
+    );
+    await screen.findByRole('heading', { name: text.onboarding.cloudLoss.title, level: 1 });
+
+    expect(screen.queryByText(getStepIndicator(1, 1))).toBeNull();
+
+    act(() => vi.advanceTimersByTime(30_000));
+    await user.click(getActionButton());
+
+    await waitFor(() => expect(onCompleted).toHaveBeenCalledTimes(1));
+    expect(completions.map((completion) => completion.step)).toEqual(['CLOUD_LOSS']);
+  });
+
+  it('stays on the step with the refusal when the server answers it is out of order', async () => {
+    server.use(
+      http.put(`*${API_BASE_PATH}/onboarding-steps/:onboardingStep`, () =>
+        HttpResponse.json(buildProblem('onboarding_step_out_of_order', 409), { status: 409 }),
+      ),
+    );
+    const onCompleted = vi.fn(async () => {});
+    const { user } = renderPage(
+      buildStatus({ pendingOnboardingSteps: ['SERVER_LOSS', 'CLOUD_LOSS'] }),
+      onCompleted,
+    );
+    await screen.findByRole('heading', { name: text.onboarding.serverLoss.title, level: 1 });
+
+    act(() => vi.advanceTimersByTime(30_000));
+    await user.click(getActionButton());
+
+    expect(await screen.findByText(DICTIONARIES.en.errors.onboardingStepOutOfOrder)).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: text.onboarding.serverLoss.title, level: 1 }),
+    ).toBeTruthy();
+    expect(onCompleted).not.toHaveBeenCalled();
   });
 
   it('reads the key with an emailed code when two-factor sign-in is on', async () => {

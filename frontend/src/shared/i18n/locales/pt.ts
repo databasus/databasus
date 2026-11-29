@@ -147,6 +147,8 @@ export const pt: typeof en = {
     identityProofUnavailable:
       'Não é possível enviar um código de confirmação: não há servidor de e-mail nem endereço que possa recebê-lo.',
     archiveTooLarge: 'O arquivo excede o limite de upload configurado.',
+    onboardingStepOutOfOrder:
+      'Conclua primeiro a etapa anterior da configuração inicial. Recarregue a página para continuar.',
     instanceUnhealthy: 'A instância apresenta problemas.',
     insufficientDiskSpace:
       'O servidor do Databasus não tem espaço livre em disco suficiente: {{detail}}',
@@ -2401,21 +2403,70 @@ export const pt: typeof en = {
     host: {
       toggle: 'Copiar a chave diretamente do servidor',
       location:
-        'Você também pode copiar o arquivo da chave do servidor: é <code>databasus-data/secret.key</code> na pasta onde o Databasus está instalado.',
+        'Você também pode copiar o arquivo da chave do servidor: é <code>databasus-data/secret.key</code> na pasta onde você instalou o Databasus.',
     },
     onboarding: {
       title: 'Salve a chave mestra',
       close: 'Salvei em um lugar seguro',
       closeIn: 'Salvei em um lugar seguro ({{seconds}})',
+      stepOf: 'Etapa {{step}} de {{total}}',
+      next: 'Próximo',
+      nextIn: 'Próximo ({{seconds}})',
+      open: 'Abrir o Databasus',
+      openIn: 'Abrir o Databasus ({{seconds}})',
+      stagesLabel: 'Como a recuperação acontece',
+      language: {
+        title: 'Escolha o idioma da interface',
+        label: 'Idiomas da interface',
+      },
+      legend: {
+        databaseBackups: 'Backups do banco de dados',
+        databasusBackups: 'Backups do Databasus',
+      },
+      scene: {
+        storages: 'S3 / FTP / outros armazenamentos',
+        server: 'Servidor',
+        newServer: 'Novo servidor',
+        masterKey: 'Sua chave mestra',
+        serverLost: 'Perdido',
+        serverRestored: 'Restaurado',
+        databaseRunning: 'Funcionando',
+        databaseRestored: 'Restaurado',
+        cloudLost: 'Indisponível',
+        cloud: 'Nuvem #{{number}}',
+        regions: { america: 'América', europe: 'Europa' },
+        providerExample: 'por exemplo, {{provider}}',
+      },
+      serverLoss: {
+        title: 'O Databasus faz backup de si mesmo, então você pode restaurá-lo em outro servidor',
+        stages: {
+          backups: 'O Databasus faz backup do banco de dados e de si mesmo nos armazenamentos',
+          serverLost: 'O servidor do Databasus cai e o banco de dados continua funcionando',
+          newServer: 'Você inicia um novo servidor',
+          restore: 'O Databasus se restaura do próprio backup com a sua chave mestra',
+          backupsContinue: 'Os backups do banco de dados continuam',
+        },
+      },
+      cloudLoss: {
+        title:
+          'Você pode fazer backup em 2 ou mais armazenamentos ao mesmo tempo, para não depender de uma única nuvem ou região',
+        stages: {
+          backups: 'O Databasus faz backup nas duas nuvens',
+          cloudLost: 'A nuvem #{{number}} cai junto com os servidores dela',
+          newServer: 'Você inicia um novo servidor na nuvem #{{number}}',
+          databasusRestore: 'O Databasus se restaura do próprio backup com a sua chave mestra',
+          databaseRestore: 'O Databasus restaura o banco de dados',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Aviso sobre os backups do Databasus',
     resuming:
-      'Os backups do Databasus estão sendo retomados. Não há proteção até que uma nova cópia seja bem-sucedida.',
-    setup: 'O próprio Databasus está sem backup',
+      'O Databasus está retomando os próprios backups. Não há proteção até uma nova cópia dar certo.',
+    setup: 'O Databasus não faz backup de si mesmo',
     setupDescription:
-      'Escolha um armazenamento para os backups do Databasus, para que a instância possa ser recuperada se este servidor for perdido',
+      'Escolha um armazenamento para os backups do Databasus, para poder restaurá-lo se você perder este servidor',
     configure: 'Configurar',
     open: 'Abrir os backups do Databasus',
     stale: 'Não foi possível atualizar o status.',

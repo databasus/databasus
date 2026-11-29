@@ -3617,7 +3617,7 @@ paths:
       description: >-
         Only root admin reads it. It combines Databasus backup health per destination, the open
         incident and its mail delivery, whether the system mail server and root admin's address can
-        carry incident mail, whether the current master key was acknowledged as saved, the setup
+        carry incident mail, the onboarding steps root admin has not completed yet, the setup
         reminder and the latest recovery.
       x-access: admin
       responses:
@@ -3932,7 +3932,7 @@ paths:
         `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master
         key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or
         wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment;
-        `acknowledgeMasterKey` does.
+        completing the `MASTER_KEY` step with `completeOnboardingStep` does.
       parameters:
         - name: token
           in: query
@@ -3963,35 +3963,48 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /master-key-acknowledgments:
+  /onboarding-steps/{onboardingStep}:
     put:
-      operationId: acknowledgeMasterKey
+      operationId: completeOnboardingStep
       tags: [instancebackups]
-      summary: Record that root admin saved the current master key
+      summary: Record that root admin completed an onboarding step
       description: >-
-        Only root admin acknowledges. The acknowledgment belongs to the current key, so every
-        browser and session stops showing key onboarding for it. Exporting or downloading the key
-        alone never counts as an acknowledgment.
+        Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the
+        backup status lists them: a step with an earlier step still pending gets 409
+        `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds
+        without a change. Completing `MASTER_KEY` records the current master key as saved outside
+        the server, so it stays completed only while that key is current. Every other step stays
+        completed for the installation. Exporting or downloading the key alone never completes
+        `MASTER_KEY`.
       x-access: admin
+      parameters:
+        - name: onboardingStep
+          in: path
+          description: The step to complete
+          required: true
+          schema:
+            $ref: "#/components/schemas/OnboardingStep"
       requestBody:
-        description: The acknowledgment.
+        description: The completion.
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/MasterKeyAcknowledgment"
+              $ref: "#/components/schemas/OnboardingStepCompletion"
       responses:
         "200":
-          description: The acknowledgment as stored
+          description: The completion as stored
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MasterKeyAcknowledgment"
+                $ref: "#/components/schemas/OnboardingStepCompletion"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -6744,7 +6757,7 @@ components:
         - destinations
         - isEmailConfigured
         - isRootEmailUsable
-        - isMasterKeyAcknowledged
+        - pendingOnboardingSteps
         - isConfirmationCodeRequired
         - reminder
       properties:
@@ -6766,9 +6779,13 @@ components:
         isRootEmailUsable:
           type: boolean
           description: Whether root admin's address can receive mail
-        isMasterKeyAcknowledged:
-          type: boolean
-          description: Whether root admin confirmed saving the current master key
+        pendingOnboardingSteps:
+          type: array
+          items:
+            $ref: "#/components/schemas/OnboardingStep"
+          description: >-
+            The onboarding steps root admin has not completed, in the order they are completed.
+            Empty once onboarding is finished
         isConfirmationCodeRequired:
           type: boolean
           description: >-
@@ -6993,14 +7010,21 @@ components:
           type: string
           format: date-time
           description: When the token stops working
-    MasterKeyAcknowledgment:
+    OnboardingStep:
+      type: string
+      description: >-
+        A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language,
+        `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the
+        Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+      enum: [LANGUAGE, MASTER_KEY, SERVER_LOSS, CLOUD_LOSS]
+    OnboardingStepCompletion:
       type: object
-      description: Whether root admin saved the current master key
-      required: [isSaved]
+      description: Whether root admin completed an onboarding step
+      required: [isCompleted]
       properties:
-        isSaved:
+        isCompleted:
           type: boolean
-          description: "`true` records that the current key is saved outside the server"
+          description: "`true` records the step as completed; `false` is refused"
     InstanceRecoveryStatus:
       type: string
       description: >-
@@ -7192,6 +7216,7 @@ components:
         - identity_proof_invalid
         - identity_proof_unavailable
         - archive_too_large
+        - onboarding_step_out_of_order
         - internal
     FieldError:
       type: object

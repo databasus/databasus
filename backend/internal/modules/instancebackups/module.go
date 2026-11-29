@@ -29,6 +29,7 @@ import (
 	instancebackupshttpapi "databasus-backend/internal/modules/instancebackups/internal/httpapi"
 	"databasus-backend/internal/modules/instancebackups/internal/keyexport"
 	"databasus-backend/internal/modules/instancebackups/internal/module"
+	"databasus-backend/internal/modules/instancebackups/internal/onboarding"
 	"databasus-backend/internal/modules/instancebackups/internal/recovery"
 	"databasus-backend/internal/modules/instancebackups/internal/snapshot"
 	"databasus-backend/internal/modules/instancebackups/internal/tokens"
@@ -217,6 +218,14 @@ func New(deps Deps) (Module, error) {
 		return nil, err
 	}
 
+	onboardingService := onboarding.NewService(onboarding.Deps{
+		Repositories: onboarding.NewRepositories(deps.DB),
+		Transactor:   deps.Transactor,
+		Clock:        deps.Clock,
+		Users:        deps.Users,
+		KeyExport:    keyExportService,
+	})
+
 	healthService = health.NewService(health.Deps{
 		Repositories: health.NewRepositories(deps.DB),
 		Transactor:   deps.Transactor,
@@ -226,6 +235,7 @@ func New(deps Deps) (Module, error) {
 		Users:        deps.Users,
 		Configs:      configService,
 		KeyExport:    keyExportService,
+		Onboarding:   onboardingService,
 		Recoveries:   recoveryService,
 	})
 
@@ -233,6 +243,7 @@ func New(deps Deps) (Module, error) {
 		Handler: instancebackupshttpapi.NewHandler(instancebackupshttpapi.Deps{
 			Configs:         configService,
 			KeyExport:       keyExportService,
+			Onboarding:      onboardingService,
 			Status:          healthService,
 			Recoveries:      recoveryService,
 			RecoveryUploads: uploadService,

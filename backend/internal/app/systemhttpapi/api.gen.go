@@ -183,6 +183,7 @@ const (
 	ProblemCodeNotRunning                  ProblemCode = "not_running"
 	ProblemCodeOauthFailed                 ProblemCode = "oauth_failed"
 	ProblemCodeOauthNotConfigured          ProblemCode = "oauth_not_configured"
+	ProblemCodeOnboardingStepOutOfOrder    ProblemCode = "onboarding_step_out_of_order"
 	ProblemCodeOwnerRequiresTransfer       ProblemCode = "owner_requires_transfer"
 	ProblemCodePasswordIncorrect           ProblemCode = "password_incorrect"
 	ProblemCodePasswordNotSet              ProblemCode = "password_not_set"
@@ -270,6 +271,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeOauthFailed:
 		return true
 	case ProblemCodeOauthNotConfigured:
+		return true
+	case ProblemCodeOnboardingStepOutOfOrder:
 		return true
 	case ProblemCodeOwnerRequiresTransfer:
 		return true

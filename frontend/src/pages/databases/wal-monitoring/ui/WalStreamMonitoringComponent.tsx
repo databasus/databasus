@@ -35,10 +35,10 @@ import { MonitoringFiguresComponent } from '@/pages/databases/wal-monitoring/ui/
 import { RestoreTimelineComponent } from '@/pages/databases/wal-monitoring/ui/RestoreTimelineComponent';
 import { TechnicalDetailsComponent } from '@/pages/databases/wal-monitoring/ui/TechnicalDetailsComponent';
 import { useCurrentTime } from '@/pages/databases/wal-monitoring/ui/useCurrentTime';
-import { usePrefersReducedMotion } from '@/pages/databases/wal-monitoring/ui/usePrefersReducedMotion';
 import { VerdictBannerComponent } from '@/pages/databases/wal-monitoring/ui/VerdictBannerComponent';
 import { WalStreamKeepingUpChartComponent } from '@/pages/databases/wal-monitoring/ui/WalStreamChartsComponent';
 import { useSessionMutation } from '@/shared/api';
+import { usePrefersReducedMotion } from '@/shared/hooks';
 import { translateApiError } from '@/shared/i18n';
 import { useFeedback } from '@/shared/lib/feedback';
 import { LoadFailure } from '@/shared/ui';

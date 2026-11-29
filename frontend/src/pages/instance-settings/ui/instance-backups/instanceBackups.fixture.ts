@@ -43,7 +43,7 @@ export const buildStatus = (status: Partial<InstanceBackupStatus> = {}): Instanc
   incident: null,
   isEmailConfigured: true,
   isRootEmailUsable: true,
-  isMasterKeyAcknowledged: true,
+  pendingOnboardingSteps: [],
   isConfirmationCodeRequired: false,
   reminder: { isEligible: false },
   recovery: null,

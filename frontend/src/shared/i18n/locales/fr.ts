@@ -147,6 +147,8 @@ export const fr: typeof en = {
     identityProofUnavailable:
       'Impossible d’envoyer un code de confirmation : aucun serveur de messagerie ni aucune adresse ne peut le recevoir.',
     archiveTooLarge: 'Le fichier dépasse la limite d’envoi configurée.',
+    onboardingStepOutOfOrder:
+      "Terminez d'abord l'étape précédente de la prise en main. Rechargez la page pour continuer.",
     instanceUnhealthy: 'L’instance présente des problèmes.',
     insufficientDiskSpace: "Le serveur Databasus n'a pas assez d'espace disque libre : {{detail}}",
     unknown: "Une erreur s'est produite. Réessayez.",
@@ -2434,21 +2436,71 @@ export const fr: typeof en = {
     host: {
       toggle: 'Copier plutôt la clé depuis le serveur',
       location:
-        'Vous pouvez aussi copier le fichier de la clé depuis le serveur : c’est <code>databasus-data/secret.key</code> dans le dossier où Databasus est installé.',
+        'Vous pouvez aussi copier le fichier de la clé depuis le serveur : c’est <code>databasus-data/secret.key</code> dans le dossier où vous avez installé Databasus.',
     },
     onboarding: {
       title: 'Enregistrez la clé maîtresse',
       close: "Je l'ai mise en lieu sûr",
       closeIn: "Je l'ai mise en lieu sûr ({{seconds}})",
+      stepOf: 'Étape {{step}} sur {{total}}',
+      next: 'Suivant',
+      nextIn: 'Suivant ({{seconds}})',
+      open: 'Ouvrir Databasus',
+      openIn: 'Ouvrir Databasus ({{seconds}})',
+      stagesLabel: 'Déroulement de la restauration',
+      language: {
+        title: "Choisissez la langue de l'interface",
+        label: "Langues de l'interface",
+      },
+      legend: {
+        databaseBackups: 'Sauvegardes de la base de données',
+        databasusBackups: 'Sauvegardes de Databasus',
+      },
+      scene: {
+        storages: 'S3 / FTP / autres stockages',
+        server: 'Serveur',
+        newServer: 'Nouveau serveur',
+        masterKey: 'Votre clé maîtresse',
+        serverLost: 'Perdu',
+        serverRestored: 'Restauré',
+        databaseRunning: 'En service',
+        databaseRestored: 'Restaurée',
+        cloudLost: 'Indisponible',
+        cloud: 'Cloud #{{number}}',
+        regions: { america: 'Amérique', europe: 'Europe' },
+        providerExample: 'par exemple, {{provider}}',
+      },
+      serverLoss: {
+        title:
+          'Databasus se sauvegarde lui-même, vous pouvez donc le restaurer sur un autre serveur',
+        stages: {
+          backups: 'Databasus sauvegarde la base de données et lui-même dans les stockages',
+          serverLost: 'Le serveur Databasus tombe, la base de données continue de fonctionner',
+          newServer: 'Vous démarrez un nouveau serveur',
+          restore: 'Databasus se restaure depuis sa sauvegarde avec votre clé maîtresse',
+          backupsContinue: 'Les sauvegardes de la base de données continuent',
+        },
+      },
+      cloudLoss: {
+        title:
+          "Vous pouvez sauvegarder vers 2 stockages ou plus à la fois, pour ne pas dépendre d'un seul cloud ou d'une seule région",
+        stages: {
+          backups: 'Databasus sauvegarde vers les deux clouds',
+          cloudLost: 'Le cloud #{{number}} tombe avec ses serveurs',
+          newServer: 'Vous démarrez un nouveau serveur dans le cloud #{{number}}',
+          databasusRestore: 'Databasus se restaure depuis sa sauvegarde avec votre clé maîtresse',
+          databaseRestore: 'Databasus restaure la base de données',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Avis sur les sauvegardes Databasus',
     resuming:
-      "Les sauvegardes Databasus reprennent. Databasus n'est pas protégé tant qu'une nouvelle copie n'a pas réussi.",
-    setup: "Databasus lui-même n'est pas sauvegardé",
+      "Databasus reprend ses sauvegardes. Rien ne le protège tant qu'une nouvelle copie n'a pas réussi.",
+    setup: 'Databasus ne se sauvegarde pas lui-même',
     setupDescription:
-      "Choisissez un stockage pour les sauvegardes de Databasus, afin de pouvoir restaurer l'instance après la perte de ce serveur",
+      'Choisissez un stockage pour les sauvegardes de Databasus, afin de pouvoir le restaurer si vous perdez ce serveur',
     configure: 'Configurer',
     open: 'Ouvrir les sauvegardes Databasus',
     stale: "Impossible d'actualiser le statut.",

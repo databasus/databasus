@@ -20,7 +20,7 @@ const buildStatus = (status: Partial<InstanceBackupStatus> = {}): InstanceBackup
   incident: null,
   isEmailConfigured: true,
   isRootEmailUsable: true,
-  isMasterKeyAcknowledged: true,
+  pendingOnboardingSteps: [],
   isConfirmationCodeRequired: false,
   reminder: { isEligible: false },
   recovery: null,
@@ -150,10 +150,10 @@ describe('FloatingBackupNotice', () => {
     }
   });
 
-  it('lets setup wait while the master key is unsaved', async () => {
+  it('lets setup wait while an onboarding step is pending', async () => {
     renderWidget(
       buildStatus({
-        isMasterKeyAcknowledged: false,
+        pendingOnboardingSteps: ['CLOUD_LOSS'],
         reminder: { isEligible: true },
       }),
     );

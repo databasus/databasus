@@ -147,6 +147,8 @@ export const ru: typeof en = {
     identityProofUnavailable:
       'Код подтверждения не отправить: нет почтового сервера или адреса, на который он может прийти.',
     archiveTooLarge: 'Файл больше настроенного лимита загрузки.',
+    onboardingStepOutOfOrder:
+      'Сначала завершите предыдущий шаг онбординга. Обновите страницу, чтобы продолжить.',
     instanceUnhealthy: 'Экземпляр Databasus работает с ошибками.',
     insufficientDiskSpace: 'На сервере Databasus не хватает свободного места на диске: {{detail}}',
     unknown: 'Что-то пошло не так. Попробуйте еще раз.',
@@ -2369,21 +2371,70 @@ export const ru: typeof en = {
     host: {
       toggle: 'Скопировать ключ с сервера вручную',
       location:
-        'Файл ключа можно скопировать и прямо с сервера: это <code>databasus-data/secret.key</code> в папке, где установлен Databasus.',
+        'Файл ключа можно скопировать и прямо с сервера: это <code>databasus-data/secret.key</code> в папке, куда вы установили Databasus.',
     },
     onboarding: {
       title: 'Сохраните мастер-ключ',
       close: 'Я сохранил его в надежном месте',
       closeIn: 'Я сохранил его в надежном месте ({{seconds}})',
+      stepOf: 'Шаг {{step}} из {{total}}',
+      next: 'Далее',
+      nextIn: 'Далее ({{seconds}})',
+      open: 'Открыть Databasus',
+      openIn: 'Открыть Databasus ({{seconds}})',
+      stagesLabel: 'Как проходит восстановление',
+      language: {
+        title: 'Выберите язык интерфейса',
+        label: 'Языки интерфейса',
+      },
+      legend: {
+        databaseBackups: 'Бекапы базы данных',
+        databasusBackups: 'Бекапы Databasus',
+      },
+      scene: {
+        storages: 'S3 / FTP / другие хранилища',
+        server: 'Сервер',
+        newServer: 'Новый сервер',
+        masterKey: 'Ваш мастер-ключ',
+        serverLost: 'Потерян',
+        serverRestored: 'Восстановлен',
+        databaseRunning: 'Работает',
+        databaseRestored: 'Восстановлена',
+        cloudLost: 'Недоступно',
+        cloud: 'Облако #{{number}}',
+        regions: { america: 'Америка', europe: 'Европа' },
+        providerExample: 'например, {{provider}}',
+      },
+      serverLoss: {
+        title: 'Databasus сам себя бекапит, поэтому его можно восстановить на другом сервере',
+        stages: {
+          backups: 'Databasus бекапит базу данных и себя в хранилища',
+          serverLost: 'Сервер Databasus падает, база данных продолжает работать',
+          newServer: 'Вы запускаете новый сервер',
+          restore: 'Databasus восстанавливает себя из бекапа с помощью вашего мастер-ключа',
+          backupsContinue: 'Бекапы базы данных продолжаются',
+        },
+      },
+      cloudLoss: {
+        title:
+          'Вы можете бекапить сразу в 2 и более хранилища, чтобы не зависеть от одного облака или региона',
+        stages: {
+          backups: 'Databasus бекапит в оба облака',
+          cloudLost: 'Облако #{{number}} падает вместе со своими серверами',
+          newServer: 'Вы запускаете новый сервер в облаке #{{number}}',
+          databasusRestore:
+            'Databasus восстанавливает себя из бекапа с помощью вашего мастер-ключа',
+          databaseRestore: 'Databasus восстанавливает базу данных',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Уведомление о бекапах Databasus',
-    resuming:
-      'Бекапы Databasus возобновляются. Защиты нет, пока не будет успешно сделана новая копия.',
-    setup: 'Бекапы самого Databasus не делаются',
+    resuming: 'Databasus снова бекапит себя. Пока новая копия не готова, защиты нет.',
+    setup: 'Databasus не бекапит сам себя',
     setupDescription:
-      'Выберите хранилище для бекапов Databasus, чтобы этот экземпляр можно было восстановить после потери сервера',
+      'Выберите хранилище для бекапов Databasus, чтобы восстановить его, если вы потеряете этот сервер',
     configure: 'Настроить',
     open: 'Открыть бекапы Databasus',
     stale: 'Не удалось обновить статус.',

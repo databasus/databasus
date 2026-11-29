@@ -59,6 +59,7 @@ const CONTRACT_ERROR_CODE_KEYS = {
   identity_proof_invalid: 'errors.identityProofInvalid',
   identity_proof_unavailable: 'errors.identityProofUnavailable',
   archive_too_large: 'errors.archiveTooLarge',
+  onboarding_step_out_of_order: 'errors.onboardingStepOutOfOrder',
   internal: 'errors.internal',
 } as const satisfies Record<ApiComponents['schemas']['ProblemCode'], TranslationKey>;
 

@@ -85,6 +85,10 @@ func loseSourceInstallation(t *testing.T, cycle *recoveryCycle) lostInstallation
 	instance.queryInternalDatabase(t,
 		"INSERT INTO goose_db_version (version_id, is_applied) VALUES ("+historicalMigration+", true)")
 
+	root.completeOnboardingStep(t, apiclient.OnboardingStepLANGUAGE)
+	root.completeOnboardingStep(t, apiclient.OnboardingStepMASTERKEY)
+	root.completeOnboardingStep(t, apiclient.OnboardingStepSERVERLOSS)
+
 	archive, sourceRelease := saveDatabasusBackup(t, instance, root, remoteStorageID, unreachableStorageID)
 	masterKey := exportMasterKey(t, instance, root)
 	laterBackup := backUpLogically(t, root, remoteDatabase.Id)

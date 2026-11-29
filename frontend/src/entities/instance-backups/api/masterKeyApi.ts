@@ -46,10 +46,4 @@ export const masterKeyApi = {
 
     return { content: await readKeyFile(keyExport.token), fileName: keyExport.fileName };
   },
-
-  async acknowledge(): Promise<Schemas['MasterKeyAcknowledgment']> {
-    return requireData(
-      await getApiClient().PUT('/master-key-acknowledgments', { body: { isSaved: true } }),
-    );
-  },
 };

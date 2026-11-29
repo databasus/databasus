@@ -101,7 +101,7 @@ The [architecture linter](../backend/tools/archlint) checks these contract bound
 | `storages`     | storages, the file lifecycle (write receipts, pending deletions and the deletion worker)                                                                                         |
 | `databases`    | connections to user databases, the notifiers attached to a database, connection tests, read-only and replication users, the last backup time and health status shown in the list |
 | `backups`      | backup configs, logical backups, physical backups and WAL, restores, downloads and restore streams, retention                                                                    |
-| `instancebackups` | Databasus backups of the internal database: destinations, runs, copies, retention, Databasus backup health and incident mail, master-key export and Databasus recovery |
+| `instancebackups` | Databasus backups of the internal database: destinations, runs, copies, retention, Databasus backup health and incident mail, master-key export, Databasus recovery and root admin onboarding steps |
 | `verification` | verification agents, verification configs and verifications                                                                                                                      |
 | `healthcheck`  | scheduled availability checks of user databases                                                                                                                                  |
 | `telemetry`    | anonymous usage statistics                                                                                                                                                       |

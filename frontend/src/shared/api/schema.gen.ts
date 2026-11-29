@@ -1836,7 +1836,7 @@ export interface paths {
         };
         /**
          * Get the protection state of the instance
-         * @description Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, whether the current master key was acknowledged as saved, the setup reminder and the latest recovery.
+         * @description Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
          */
         get: operations["getInstanceBackupStatus"];
         put?: never;
@@ -2006,7 +2006,7 @@ export interface paths {
         };
         /**
          * Download the master key once
-         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; `acknowledgeMasterKey` does.
+         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
          */
         get: operations["downloadMasterKey"];
         put?: never;
@@ -2017,7 +2017,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/master-key-acknowledgments": {
+    "/onboarding-steps/{onboardingStep}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2026,10 +2026,10 @@ export interface paths {
         };
         get?: never;
         /**
-         * Record that root admin saved the current master key
-         * @description Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
+         * Record that root admin completed an onboarding step
+         * @description Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
          */
-        put: operations["acknowledgeMasterKey"];
+        put: operations["completeOnboardingStep"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3754,8 +3754,8 @@ export interface components {
             isEmailConfigured: boolean;
             /** @description Whether root admin's address can receive mail */
             isRootEmailUsable: boolean;
-            /** @description Whether root admin confirmed saving the current master key */
-            isMasterKeyAcknowledged: boolean;
+            /** @description The onboarding steps root admin has not completed, in the order they are completed. Empty once onboarding is finished */
+            pendingOnboardingSteps: components["schemas"]["OnboardingStep"][];
             /** @description Whether a master-key export and a recovery apply need a confirmation by root admin's second factor, because the instance requires two-factor sign-in */
             isConfirmationCodeRequired: boolean;
             reminder: components["schemas"]["InstanceBackupReminder"];
@@ -3928,10 +3928,15 @@ export interface components {
              */
             expiresAt: string;
         };
-        /** @description Whether root admin saved the current master key */
-        MasterKeyAcknowledgment: {
-            /** @description `true` records that the current key is saved outside the server */
-            isSaved: boolean;
+        /**
+         * @description A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+         * @enum {string}
+         */
+        OnboardingStep: "LANGUAGE" | "MASTER_KEY" | "SERVER_LOSS" | "CLOUD_LOSS";
+        /** @description Whether root admin completed an onboarding step */
+        OnboardingStepCompletion: {
+            /** @description `true` records the step as completed; `false` is refused */
+            isCompleted: boolean;
         };
         /**
          * @description Where a recovery is. `VALIDATING` while the upload is checked and staged, `READY` when it can be applied, `APPLYING` once apply was accepted, `COMPLETED` once the recovered installation is published
@@ -4028,7 +4033,7 @@ export interface components {
          * @description The cause of the error for programs; a value never changes its meaning
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "registration_incomplete" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "database_connection_failed" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "internal";
+        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "registration_incomplete" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "database_connection_failed" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
         /** @description A field of the request that breaks the contract or a validation rule */
         FieldError: {
             /** @description The path of the field in the request, such as `name` or `settings.bucket` */
@@ -8641,32 +8646,36 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    acknowledgeMasterKey: {
+    completeOnboardingStep: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description The step to complete */
+                onboardingStep: components["schemas"]["OnboardingStep"];
+            };
             cookie?: never;
         };
-        /** @description The acknowledgment. */
+        /** @description The completion. */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MasterKeyAcknowledgment"];
+                "application/json": components["schemas"]["OnboardingStepCompletion"];
             };
         };
         responses: {
-            /** @description The acknowledgment as stored */
+            /** @description The completion as stored */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MasterKeyAcknowledgment"];
+                    "application/json": components["schemas"]["OnboardingStepCompletion"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

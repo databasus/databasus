@@ -1,65 +1,66 @@
-import { Alert, Button } from '@mantine/core';
-import { CircleAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useState } from 'react';
 
-import { type InstanceBackupStatus, masterKeyApi } from '@/entities/instance-backups';
-import { MasterKeyExport } from '@/features/export-master-key';
+import {
+  type InstanceBackupStatus,
+  type OnboardingStep,
+  onboardingStepApi,
+} from '@/entities/instance-backups';
+import { LanguageStep } from '@/pages/master-key-onboarding/ui/LanguageStep';
+import { MasterKeyStep } from '@/pages/master-key-onboarding/ui/MasterKeyStep';
+import type { StepProgress } from '@/pages/master-key-onboarding/ui/OnboardingStepFrame';
+import { RecoveryStep } from '@/pages/master-key-onboarding/ui/RecoveryStep';
 import { useSessionMutation } from '@/shared/api';
 import { useSessionGuard } from '@/shared/auth';
 import { useScreenHeight } from '@/shared/hooks';
-import { translateApiError } from '@/shared/i18n';
 import { BrandNavbar } from '@/shared/ui';
-
-// Root admin reads why the key matters before the confirmation unlocks, instead of clicking through.
-const CONFIRMATION_WAIT_SECONDS = 15;
 
 interface Props {
   status: InstanceBackupStatus;
-  onAcknowledged: () => Promise<unknown>;
+  onCompleted: () => Promise<unknown>;
 }
 
-// The application opens only after root admin confirms saving the key, and this screen offers no
-// way around that.
-export function MasterKeyOnboardingPage({ status, onAcknowledged }: Props) {
-  const { t } = useTranslation();
+// The application opens only after root admin completes every pending step, and this screen
+// offers no way around that. The list is the one the page received: the status is read again only
+// after the last step, so the numbering never changes under root admin's eyes.
+export function MasterKeyOnboardingPage({ status, onCompleted }: Props) {
   const screenHeight = useScreenHeight();
   const isCurrent = useSessionGuard();
-  const [isKeySaved, setIsKeySaved] = useState(false);
-  const [waitSecondsLeft, setWaitSecondsLeft] = useState(CONFIRMATION_WAIT_SECONDS);
-  const [acknowledgeError, setAcknowledgeError] = useState<unknown>();
+  const [steps] = useState(() => status.pendingOnboardingSteps);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [completionError, setCompletionError] = useState<unknown>();
 
-  const acknowledgeMutation = useSessionMutation({
-    mutationFn: (parameters: Parameters<typeof masterKeyApi.acknowledge>) =>
-      masterKeyApi.acknowledge(...parameters),
+  const completeMutation = useSessionMutation({
+    mutationFn: (step: OnboardingStep) => onboardingStepApi.complete(step),
   });
 
-  const isWaiting = waitSecondsLeft > 0;
+  const step = steps[stepIndex];
+  const isLast = stepIndex === steps.length - 1;
 
-  useEffect(() => {
-    if (!isWaiting) return;
+  const complete = async () => {
+    if (completeMutation.isPending) return;
 
-    const interval = setInterval(
-      () => setWaitSecondsLeft((secondsLeft) => Math.max(secondsLeft - 1, 0)),
-      1000,
-    );
-
-    return () => clearInterval(interval);
-  }, [isWaiting]);
-
-  const acknowledge = async () => {
-    if (acknowledgeMutation.isPending) return;
-
-    setAcknowledgeError(undefined);
+    setCompletionError(undefined);
 
     try {
-      await acknowledgeMutation.mutateAsync([]);
-      if (isCurrent()) await onAcknowledged();
+      await completeMutation.mutateAsync(step);
+      if (!isCurrent()) return;
+
+      if (isLast) await onCompleted();
+      else setStepIndex(stepIndex + 1);
     } catch (failure: unknown) {
-      if (isCurrent()) setAcknowledgeError(failure);
+      if (isCurrent()) setCompletionError(failure);
     } finally {
-      if (isCurrent()) acknowledgeMutation.reset();
+      if (isCurrent()) completeMutation.reset();
     }
+  };
+
+  const progress: StepProgress = {
+    stepNumber: stepIndex + 1,
+    stepCount: steps.length,
+    isLast,
+    isCompleting: completeMutation.isPending,
+    completionError,
+    onComplete: () => void complete(),
   };
 
   return (
@@ -67,48 +68,14 @@ export function MasterKeyOnboardingPage({ status, onAcknowledged }: Props) {
       className="flex min-h-0 min-w-0 flex-col overflow-y-auto bg-surface text-content"
       style={{ height: screenHeight }}
     >
-      <BrandNavbar />
+      {/* On a phone the onboarding needs the whole screen; the language step offers the language. */}
+      <BrandNavbar shouldHideControlsOnMobile />
 
-      <main className="mt-8 flex flex-col items-center px-4 pb-8 sm:mt-[10vh]">
-        <h1 className="text-center text-xl font-semibold">{t('masterKey.onboarding.title')}</h1>
-        <p className="mt-3 max-w-[560px] text-center text-sm text-balance text-muted">
-          {t('masterKey.description')}
-        </p>
-
-        <div className="mt-6 w-full max-w-[460px]">
-          <MasterKeyExport
-            isCodeRequired={status.isConfirmationCodeRequired}
-            onKeySaved={() => setIsKeySaved(true)}
-          />
-
-          {acknowledgeError !== undefined && (
-            <Alert
-              className="mt-4"
-              color="danger"
-              icon={<CircleAlert aria-hidden size={16} />}
-              title={translateApiError(acknowledgeError, t)}
-            />
-          )}
-
-          {/* A locked confirmation keeps the primary color, so the way forward stays obvious. */}
-          <Button
-            className="mt-6 data-disabled:opacity-50"
-            style={{
-              '--mantine-color-disabled': 'var(--button-bg)',
-              '--mantine-color-disabled-color': 'var(--button-color)',
-            }}
-            variant="filled"
-            fullWidth
-            disabled={!isKeySaved || isWaiting}
-            loading={acknowledgeMutation.isPending}
-            onClick={() => void acknowledge()}
-          >
-            {isWaiting
-              ? t('masterKey.onboarding.closeIn', { seconds: waitSecondsLeft })
-              : t('masterKey.onboarding.close')}
-          </Button>
-        </div>
-      </main>
+      {step === 'LANGUAGE' && <LanguageStep key={step} progress={progress} />}
+      {step === 'MASTER_KEY' && <MasterKeyStep key={step} status={status} progress={progress} />}
+      {step !== 'LANGUAGE' && step !== 'MASTER_KEY' && (
+        <RecoveryStep key={step} story={step} progress={progress} />
+      )}
     </div>
   );
 }

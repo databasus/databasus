@@ -1081,6 +1081,30 @@ func (e NotificationTrigger) Valid() bool {
 	}
 }
 
+// Defines values for OnboardingStep.
+const (
+	OnboardingStepCLOUDLOSS  OnboardingStep = "CLOUD_LOSS"
+	OnboardingStepLANGUAGE   OnboardingStep = "LANGUAGE"
+	OnboardingStepMASTERKEY  OnboardingStep = "MASTER_KEY"
+	OnboardingStepSERVERLOSS OnboardingStep = "SERVER_LOSS"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingStep enum.
+func (e OnboardingStep) Valid() bool {
+	switch e {
+	case OnboardingStepCLOUDLOSS:
+		return true
+	case OnboardingStepLANGUAGE:
+		return true
+	case OnboardingStepMASTERKEY:
+		return true
+	case OnboardingStepSERVERLOSS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PhysicalBackupListRowType.
 const (
 	PhysicalBackupListRowTypeFULL        PhysicalBackupListRowType = "FULL"
@@ -1373,6 +1397,7 @@ const (
 	ProblemCodeNotRunning                  ProblemCode = "not_running"
 	ProblemCodeOauthFailed                 ProblemCode = "oauth_failed"
 	ProblemCodeOauthNotConfigured          ProblemCode = "oauth_not_configured"
+	ProblemCodeOnboardingStepOutOfOrder    ProblemCode = "onboarding_step_out_of_order"
 	ProblemCodeOwnerRequiresTransfer       ProblemCode = "owner_requires_transfer"
 	ProblemCodePasswordIncorrect           ProblemCode = "password_incorrect"
 	ProblemCodePasswordNotSet              ProblemCode = "password_not_set"
@@ -1460,6 +1485,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeOauthFailed:
 		return true
 	case ProblemCodeOauthNotConfigured:
+		return true
+	case ProblemCodeOnboardingStepOutOfOrder:
 		return true
 	case ProblemCodeOwnerRequiresTransfer:
 		return true
@@ -3168,11 +3195,11 @@ type InstanceBackupStatus struct {
 	// IsEmailConfigured Whether the operator configured the system mail server
 	IsEmailConfigured bool `json:"isEmailConfigured"`
 
-	// IsMasterKeyAcknowledged Whether root admin confirmed saving the current master key
-	IsMasterKeyAcknowledged bool `json:"isMasterKeyAcknowledged"`
-
 	// IsRootEmailUsable Whether root admin's address can receive mail
 	IsRootEmailUsable bool `json:"isRootEmailUsable"`
+
+	// PendingOnboardingSteps The onboarding steps root admin has not completed, in the order they are completed. Empty once onboarding is finished
+	PendingOnboardingSteps []OnboardingStep `json:"pendingOnboardingSteps"`
 
 	// Recovery The latest recovery of the local journal, null when there was none
 	Recovery *InstanceRecovery `json:"recovery,omitempty"`
@@ -3559,12 +3586,6 @@ type MariadbSettingsType string
 // MariadbVersion The version the server reported at the last save
 type MariadbVersion string
 
-// MasterKeyAcknowledgment Whether root admin saved the current master key
-type MasterKeyAcknowledgment struct {
-	// IsSaved `true` records that the current key is saved outside the server
-	IsSaved bool `json:"isSaved"`
-}
-
 // MasterKeyExport A single-use token that downloads the master key within 60 seconds
 type MasterKeyExport struct {
 	// ExpiresAt When the token stops working
@@ -3913,6 +3934,15 @@ type OAuthSignInRequest struct {
 
 	// RedirectUri The redirect URI the code was issued for
 	RedirectUri string `json:"redirectUri"`
+}
+
+// OnboardingStep A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+type OnboardingStep string
+
+// OnboardingStepCompletion Whether root admin completed an onboarding step
+type OnboardingStepCompletion struct {
+	// IsCompleted `true` records the step as completed; `false` is refused
+	IsCompleted bool `json:"isCompleted"`
 }
 
 // OwnershipTransfer The member who becomes the owner of the workspace
@@ -5858,9 +5888,6 @@ type CreateLimitedUserJSONRequestBody = DatabaseSettingsTarget
 // StartLogicalBackupJSONRequestBody defines body for StartLogicalBackup for application/json ContentType.
 type StartLogicalBackupJSONRequestBody = LogicalBackupStart
 
-// AcknowledgeMasterKeyJSONRequestBody defines body for AcknowledgeMasterKey for application/json ContentType.
-type AcknowledgeMasterKeyJSONRequestBody = MasterKeyAcknowledgment
-
 // CreateMasterKeyExportJSONRequestBody defines body for CreateMasterKeyExport for application/json ContentType.
 type CreateMasterKeyExportJSONRequestBody = MasterKeyExportCreate
 
@@ -5875,6 +5902,9 @@ type UpdateNotifierJSONRequestBody = NotifierUpdate
 
 // TransferNotifierJSONRequestBody defines body for TransferNotifier for application/json ContentType.
 type TransferNotifierJSONRequestBody = NotifierTransfer
+
+// CompleteOnboardingStepJSONRequestBody defines body for CompleteOnboardingStep for application/json ContentType.
+type CompleteOnboardingStepJSONRequestBody = OnboardingStepCompletion
 
 // CompletePasswordResetJSONRequestBody defines body for CompletePasswordReset for application/json ContentType.
 type CompletePasswordResetJSONRequestBody = PasswordResetCompletion
@@ -7695,7 +7725,7 @@ type ClientInterface interface {
 
 	// GetInstanceBackupStatus Get the protection state of the instance
 	//
-	// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, whether the current master key was acknowledged as saved, the setup reminder and the latest recovery.
+	// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
 	//
 	// Corresponds with GET /instance-backup-statuses (the `GetInstanceBackupStatus` operationId).
 	GetInstanceBackupStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7901,24 +7931,6 @@ type ClientInterface interface {
 	// Corresponds with GET /logical-backups/{backupId}/file (the `DownloadLogicalBackup` operationId).
 	DownloadLogicalBackup(ctx context.Context, backupId BackupId, params *DownloadLogicalBackupParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AcknowledgeMasterKeyWithBody Record that root admin saved the current master key
-	//
-	// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-	AcknowledgeMasterKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AcknowledgeMasterKey Record that root admin saved the current master key
-	//
-	// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-	AcknowledgeMasterKey(ctx context.Context, body AcknowledgeMasterKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
 	// RequestMasterKeyConfirmation Ask root admin's second factor to confirm a master-key export
 	//
 	// Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
@@ -7928,7 +7940,7 @@ type ClientInterface interface {
 
 	// DownloadMasterKey Download the master key once
 	//
-	// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; `acknowledgeMasterKey` does.
+	// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
 	//
 	// Corresponds with GET /master-key-downloads (the `DownloadMasterKey` operationId).
 	DownloadMasterKey(ctx context.Context, params *DownloadMasterKeyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8050,6 +8062,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /notifiers/{notifierId}/transfer (the `TransferNotifier` operationId).
 	TransferNotifier(ctx context.Context, notifierId NotifierId, body TransferNotifierJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteOnboardingStepWithBody Record that root admin completed an onboarding step
+	//
+	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+	CompleteOnboardingStepWithBody(ctx context.Context, onboardingStep OnboardingStep, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteOnboardingStep Record that root admin completed an onboarding step
+	//
+	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+	CompleteOnboardingStep(ctx context.Context, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CompletePasswordResetWithBody Replace the password with a mailed reset code
 	//
@@ -9451,7 +9481,7 @@ func (c *Client) UpdateInstanceBackupSettings(ctx context.Context, body UpdateIn
 
 // GetInstanceBackupStatus Get the protection state of the instance
 //
-// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, whether the current master key was acknowledged as saved, the setup reminder and the latest recovery.
+// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
 //
 // Corresponds with GET /instance-backup-statuses (the `GetInstanceBackupStatus` operationId).
 func (c *Client) GetInstanceBackupStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9917,44 +9947,6 @@ func (c *Client) DownloadLogicalBackup(ctx context.Context, backupId BackupId, p
 	return c.Client.Do(req)
 }
 
-// AcknowledgeMasterKeyWithBody Record that root admin saved the current master key
-//
-// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-func (c *Client) AcknowledgeMasterKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAcknowledgeMasterKeyRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AcknowledgeMasterKey Record that root admin saved the current master key
-//
-// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-func (c *Client) AcknowledgeMasterKey(ctx context.Context, body AcknowledgeMasterKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAcknowledgeMasterKeyRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
 // RequestMasterKeyConfirmation Ask root admin's second factor to confirm a master-key export
 //
 // Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
@@ -9974,7 +9966,7 @@ func (c *Client) RequestMasterKeyConfirmation(ctx context.Context, reqEditors ..
 
 // DownloadMasterKey Download the master key once
 //
-// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; `acknowledgeMasterKey` does.
+// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
 //
 // Corresponds with GET /master-key-downloads (the `DownloadMasterKey` operationId).
 func (c *Client) DownloadMasterKey(ctx context.Context, params *DownloadMasterKeyParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10237,6 +10229,44 @@ func (c *Client) TransferNotifierWithBody(ctx context.Context, notifierId Notifi
 // Corresponds with POST /notifiers/{notifierId}/transfer (the `TransferNotifier` operationId).
 func (c *Client) TransferNotifier(ctx context.Context, notifierId NotifierId, body TransferNotifierJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTransferNotifierRequest(c.Server, notifierId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteOnboardingStepWithBody Record that root admin completed an onboarding step
+//
+// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+func (c *Client) CompleteOnboardingStepWithBody(ctx context.Context, onboardingStep OnboardingStep, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteOnboardingStepRequestWithBody(c.Server, onboardingStep, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteOnboardingStep Record that root admin completed an onboarding step
+//
+// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+func (c *Client) CompleteOnboardingStep(ctx context.Context, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteOnboardingStepRequest(c.Server, onboardingStep, body)
 	if err != nil {
 		return nil, err
 	}
@@ -14021,46 +14051,6 @@ func NewDownloadLogicalBackupRequest(server string, backupId BackupId, params *D
 	return req, nil
 }
 
-// NewAcknowledgeMasterKeyRequest calls the generic AcknowledgeMasterKey builder with application/json body
-func NewAcknowledgeMasterKeyRequest(server string, body AcknowledgeMasterKeyJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewAcknowledgeMasterKeyRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewAcknowledgeMasterKeyRequestWithBody constructs an http.Request for the AcknowledgeMasterKey method, with any body, and a specified content type
-func NewAcknowledgeMasterKeyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/master-key-acknowledgments")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 // NewRequestMasterKeyConfirmationRequest constructs an http.Request for the RequestMasterKeyConfirmation method
 func NewRequestMasterKeyConfirmationRequest(server string) (*http.Request, error) {
 	var err error
@@ -14519,6 +14509,53 @@ func NewTransferNotifierRequestWithBody(server string, notifierId NotifierId, co
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCompleteOnboardingStepRequest calls the generic CompleteOnboardingStep builder with application/json body
+func NewCompleteOnboardingStepRequest(server string, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCompleteOnboardingStepRequestWithBody(server, onboardingStep, "application/json", bodyReader)
+}
+
+// NewCompleteOnboardingStepRequestWithBody constructs an http.Request for the CompleteOnboardingStep method, with any body, and a specified content type
+func NewCompleteOnboardingStepRequestWithBody(server string, onboardingStep OnboardingStep, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "onboardingStep", onboardingStep, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/onboarding-steps/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -17856,7 +17893,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetInstanceBackupStatusWithResponse Get the protection state of the instance
 	//
-	// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, whether the current master key was acknowledged as saved, the setup reminder and the latest recovery.
+	// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -18088,24 +18125,6 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /logical-backups/{backupId}/file (the `DownloadLogicalBackup` operationId).
 	DownloadLogicalBackupWithResponse(ctx context.Context, backupId BackupId, params *DownloadLogicalBackupParams, reqEditors ...RequestEditorFn) (*DownloadLogicalBackupResponse, error)
 
-	// AcknowledgeMasterKeyWithBodyWithResponse Record that root admin saved the current master key
-	//
-	// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-	AcknowledgeMasterKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcknowledgeMasterKeyResponse, error)
-
-	// AcknowledgeMasterKeyWithResponse Record that root admin saved the current master key
-	//
-	// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-	AcknowledgeMasterKeyWithResponse(ctx context.Context, body AcknowledgeMasterKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*AcknowledgeMasterKeyResponse, error)
-
 	// RequestMasterKeyConfirmationWithResponse Ask root admin's second factor to confirm a master-key export
 	//
 	// Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
@@ -18117,7 +18136,7 @@ type ClientWithResponsesInterface interface {
 
 	// DownloadMasterKeyWithResponse Download the master key once
 	//
-	// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; `acknowledgeMasterKey` does.
+	// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -18249,6 +18268,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /notifiers/{notifierId}/transfer (the `TransferNotifier` operationId).
 	TransferNotifierWithResponse(ctx context.Context, notifierId NotifierId, body TransferNotifierJSONRequestBody, reqEditors ...RequestEditorFn) (*TransferNotifierResponse, error)
+
+	// CompleteOnboardingStepWithBodyWithResponse Record that root admin completed an onboarding step
+	//
+	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+	CompleteOnboardingStepWithBodyWithResponse(ctx context.Context, onboardingStep OnboardingStep, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteOnboardingStepResponse, error)
+
+	// CompleteOnboardingStepWithResponse Record that root admin completed an onboarding step
+	//
+	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+	CompleteOnboardingStepWithResponse(ctx context.Context, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteOnboardingStepResponse, error)
 
 	// CompletePasswordResetWithBodyWithResponse Replace the password with a mailed reset code
 	//
@@ -22389,75 +22426,6 @@ func (r DownloadLogicalBackupResponse) ContentType() string {
 	return ""
 }
 
-type AcknowledgeMasterKeyResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *MasterKeyAcknowledgment
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *Problem
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Problem
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AcknowledgeMasterKeyResponse) GetJSON200() *MasterKeyAcknowledgment {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r AcknowledgeMasterKeyResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r AcknowledgeMasterKeyResponse) GetApplicationproblemJSON401() *Problem {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r AcknowledgeMasterKeyResponse) GetApplicationproblemJSON403() *Problem {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r AcknowledgeMasterKeyResponse) GetApplicationproblemJSONDefault() *Problem {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r AcknowledgeMasterKeyResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r AcknowledgeMasterKeyResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r AcknowledgeMasterKeyResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AcknowledgeMasterKeyResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 type RequestMasterKeyConfirmationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -23268,6 +23236,82 @@ func (r TransferNotifierResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r TransferNotifierResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CompleteOnboardingStepResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OnboardingStepCompletion
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CompleteOnboardingStepResponse) GetJSON200() *OnboardingStepCompletion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CompleteOnboardingStepResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CompleteOnboardingStepResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CompleteOnboardingStepResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CompleteOnboardingStepResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CompleteOnboardingStepResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CompleteOnboardingStepResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CompleteOnboardingStepResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompleteOnboardingStepResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CompleteOnboardingStepResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -28655,7 +28699,7 @@ func (c *ClientWithResponses) UpdateInstanceBackupSettingsWithResponse(ctx conte
 
 // GetInstanceBackupStatusWithResponse Get the protection state of the instance
 //
-// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, whether the current master key was acknowledged as saved, the setup reminder and the latest recovery.
+// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -29043,36 +29087,6 @@ func (c *ClientWithResponses) DownloadLogicalBackupWithResponse(ctx context.Cont
 	return ParseDownloadLogicalBackupResponse(rsp)
 }
 
-// AcknowledgeMasterKeyWithBodyWithResponse Record that root admin saved the current master key
-//
-// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-func (c *ClientWithResponses) AcknowledgeMasterKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcknowledgeMasterKeyResponse, error) {
-	rsp, err := c.AcknowledgeMasterKeyWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAcknowledgeMasterKeyResponse(rsp)
-}
-
-// AcknowledgeMasterKeyWithResponse Record that root admin saved the current master key
-//
-// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-func (c *ClientWithResponses) AcknowledgeMasterKeyWithResponse(ctx context.Context, body AcknowledgeMasterKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*AcknowledgeMasterKeyResponse, error) {
-	rsp, err := c.AcknowledgeMasterKey(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAcknowledgeMasterKeyResponse(rsp)
-}
-
 // RequestMasterKeyConfirmationWithResponse Ask root admin's second factor to confirm a master-key export
 //
 // Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
@@ -29090,7 +29104,7 @@ func (c *ClientWithResponses) RequestMasterKeyConfirmationWithResponse(ctx conte
 
 // DownloadMasterKeyWithResponse Download the master key once
 //
-// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; `acknowledgeMasterKey` does.
+// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -29311,6 +29325,36 @@ func (c *ClientWithResponses) TransferNotifierWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseTransferNotifierResponse(rsp)
+}
+
+// CompleteOnboardingStepWithBodyWithResponse Record that root admin completed an onboarding step
+//
+// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+func (c *ClientWithResponses) CompleteOnboardingStepWithBodyWithResponse(ctx context.Context, onboardingStep OnboardingStep, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteOnboardingStepResponse, error) {
+	rsp, err := c.CompleteOnboardingStepWithBody(ctx, onboardingStep, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteOnboardingStepResponse(rsp)
+}
+
+// CompleteOnboardingStepWithResponse Record that root admin completed an onboarding step
+//
+// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+func (c *ClientWithResponses) CompleteOnboardingStepWithResponse(ctx context.Context, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteOnboardingStepResponse, error) {
+	rsp, err := c.CompleteOnboardingStep(ctx, onboardingStep, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteOnboardingStepResponse(rsp)
 }
 
 // CompletePasswordResetWithBodyWithResponse Replace the password with a mailed reset code
@@ -33400,60 +33444,6 @@ func ParseDownloadLogicalBackupResponse(rsp *http.Response) (*DownloadLogicalBac
 	return response, nil
 }
 
-// ParseAcknowledgeMasterKeyResponse parses an HTTP response from a AcknowledgeMasterKeyWithResponse call
-func ParseAcknowledgeMasterKeyResponse(rsp *http.Response) (*AcknowledgeMasterKeyResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &AcknowledgeMasterKeyResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest MasterKeyAcknowledgment
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
 // ParseRequestMasterKeyConfirmationResponse parses an HTTP response from a RequestMasterKeyConfirmationWithResponse call
 func ParseRequestMasterKeyConfirmationResponse(rsp *http.Response) (*RequestMasterKeyConfirmationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -34103,6 +34093,67 @@ func ParseTransferNotifierResponse(rsp *http.Response) (*TransferNotifierRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCompleteOnboardingStepResponse parses an HTTP response from a CompleteOnboardingStepWithResponse call
+func ParseCompleteOnboardingStepResponse(rsp *http.Response) (*CompleteOnboardingStepResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CompleteOnboardingStepResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OnboardingStepCompletion
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest Problem

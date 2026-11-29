@@ -152,15 +152,7 @@ func (s *Service) Download(ctx context.Context, tokenText string) (KeyFile, erro
 	return keyFile, nil
 }
 
-func (s *Service) Acknowledge(ctx context.Context, actor users.Actor, isSaved bool) error {
-	if _, err := s.users.RequireRootAdmin(ctx, actor); err != nil {
-		return err
-	}
-
-	if !isSaved {
-		return ErrAcknowledgmentNotSaved
-	}
-
+func (s *Service) AcknowledgeCurrentKey(ctx context.Context, actor users.Actor) error {
 	return s.configs.AcknowledgeMasterKey(ctx, actor, s.GetMasterKeySha256())
 }
 

@@ -147,6 +147,8 @@ export const es: typeof en = {
     identityProofUnavailable:
       'No se puede enviar un código de confirmación: no hay un servidor de correo ni una dirección que pueda recibirlo.',
     archiveTooLarge: 'El archivo supera el límite de carga configurado.',
+    onboardingStepOutOfOrder:
+      'Termine primero el paso anterior de la configuración inicial. Recargue la página para continuar.',
     instanceUnhealthy: 'La instancia presenta problemas.',
     insufficientDiskSpace:
       'El servidor de Databasus no tiene suficiente espacio libre en disco: {{detail}}',
@@ -2421,21 +2423,74 @@ export const es: typeof en = {
     host: {
       toggle: 'Copiar la clave directamente desde el servidor',
       location:
-        'También puede copiar el archivo de la clave desde el servidor: es <code>databasus-data/secret.key</code> en la carpeta donde está instalado Databasus.',
+        'También puede copiar el archivo de la clave desde el servidor: es <code>databasus-data/secret.key</code> en la carpeta donde instaló Databasus.',
     },
     onboarding: {
       title: 'Guarde la clave maestra',
       close: 'La guardé en un lugar seguro',
       closeIn: 'La guardé en un lugar seguro ({{seconds}})',
+      stepOf: 'Paso {{step}} de {{total}}',
+      next: 'Siguiente',
+      nextIn: 'Siguiente ({{seconds}})',
+      open: 'Abrir Databasus',
+      openIn: 'Abrir Databasus ({{seconds}})',
+      stagesLabel: 'Cómo transcurre la recuperación',
+      language: {
+        title: 'Elija el idioma de la interfaz',
+        label: 'Idiomas de la interfaz',
+      },
+      legend: {
+        databaseBackups: 'Copias de seguridad de la base de datos',
+        databasusBackups: 'Copias de seguridad de Databasus',
+      },
+      scene: {
+        storages: 'S3 / FTP / otros almacenamientos',
+        server: 'Servidor',
+        newServer: 'Servidor nuevo',
+        masterKey: 'Su clave maestra',
+        serverLost: 'Perdido',
+        serverRestored: 'Restaurado',
+        databaseRunning: 'En funcionamiento',
+        databaseRestored: 'Restaurada',
+        cloudLost: 'No disponible',
+        cloud: 'Nube #{{number}}',
+        regions: { america: 'América', europe: 'Europa' },
+        providerExample: 'por ejemplo, {{provider}}',
+      },
+      serverLoss: {
+        title:
+          'Databasus hace copias de seguridad de sí mismo, así que puede restaurarlo en otro servidor',
+        stages: {
+          backups:
+            'Databasus hace copias de seguridad de la base de datos y de sí mismo en los almacenamientos',
+          serverLost: 'El servidor de Databasus cae y la base de datos sigue funcionando',
+          newServer: 'Usted inicia un servidor nuevo',
+          restore:
+            'Databasus se restaura a sí mismo desde su copia de seguridad con su clave maestra',
+          backupsContinue: 'Las copias de seguridad de la base de datos continúan',
+        },
+      },
+      cloudLoss: {
+        title:
+          'Puede hacer copias de seguridad en 2 o más almacenamientos a la vez, para no depender de una sola nube o región',
+        stages: {
+          backups: 'Databasus hace copias de seguridad en ambas nubes',
+          cloudLost: 'La nube #{{number}} cae junto con sus servidores',
+          newServer: 'Usted inicia un servidor nuevo en la nube #{{number}}',
+          databasusRestore:
+            'Databasus se restaura a sí mismo desde su copia de seguridad con su clave maestra',
+          databaseRestore: 'Databasus restaura la base de datos',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Aviso sobre las copias de seguridad de Databasus',
     resuming:
-      'Las copias de seguridad de Databasus se están reanudando. No hay protección hasta que una nueva copia se complete correctamente.',
-    setup: 'No se hacen copias de seguridad del propio Databasus',
+      'Databasus está reanudando sus copias de seguridad. No hay protección hasta que termine una copia nueva.',
+    setup: 'Databasus no hace copias de seguridad de sí mismo',
     setupDescription:
-      'Elija un almacenamiento para las copias de seguridad de Databasus, para poder recuperar la instancia si pierde este servidor',
+      'Elija un almacenamiento para las copias de seguridad de Databasus, para poder restaurarlo si pierde este servidor',
     configure: 'Configurar',
     open: 'Abrir las copias de seguridad de Databasus',
     stale: 'No se pudo actualizar el estado.',
