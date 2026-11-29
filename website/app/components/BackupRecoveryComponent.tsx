@@ -60,7 +60,7 @@ const CLOUDS = [
 // The floating navbar covers the top of the viewport, so the stage counts as visible only below it.
 const NAVBAR_HEIGHT = 80;
 
-const START_DELAY_MS = 1500;
+const START_DELAY_MS = 1000;
 
 // Matches Tailwind's lg breakpoint, where the steps move to the left of the stage.
 const WIDE_SCREEN_QUERY = "(min-width: 1024px)";

@@ -375,37 +375,6 @@ export default function Index() {
         </div>
       </main>
 
-      {/* RECOVERY SECTION */}
-      <section id="recovery" className="pt-14 md:pt-24 pb-16 md:pb-44 px-4 md:px-6 lg:px-0">
-        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
-          <div className="text-center">
-            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
-              <span className="text-sm font-medium">Recuperação de desastres</span>
-            </div>
-
-            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
-              Seus backups podem ser recuperados mesmo que o servidor ou a nuvem inteira sejam destruídos
-            </h2>
-
-            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
-              O Databasus faz backup não só dos seus bancos de dados,{" "}
-              <a
-                href={`${getLocalizedHref("pt", "faq")}#backup-databasus`}
-                className="text-blue-400 hover:text-blue-600"
-              >
-                mas também de si mesmo
-              </a>
-              .{" "}
-              Para sobreviver à perda do servidor com o Databasus, basta um armazenamento fora dele. Se você também guardar cópias em outras nuvens e regiões, sobrevive até mesmo à perda de uma nuvem inteira
-            </p>
-          </div>
-
-          <div className="mt-8 md:mt-12">
-            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
-          </div>
-        </div>
-      </section>
-
       {/* FEATURES OVERVIEW SECTION */}
       <section id="features" className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
@@ -1211,6 +1180,37 @@ export default function Index() {
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
             </a>
+          </div>
+        </div>
+      </section>
+
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">Recuperação de desastres</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              Seus backups podem ser recuperados mesmo que o servidor ou a nuvem inteira sejam destruídos
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              O Databasus faz backup não só dos seus bancos de dados,{" "}
+              <a
+                href={`${getLocalizedHref("pt", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                mas também de si mesmo
+              </a>
+              .{" "}
+              Para sobreviver à perda do servidor com o Databasus, basta um armazenamento fora dele. Se você também guardar cópias em outras nuvens e regiões, sobrevive até mesmo à perda de uma nuvem inteira
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
           </div>
         </div>
       </section>

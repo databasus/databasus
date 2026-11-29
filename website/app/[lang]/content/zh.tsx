@@ -374,36 +374,6 @@ export default function Index() {
         </div>
       </main>
 
-      {/* RECOVERY SECTION */}
-      <section id="recovery" className="pt-14 md:pt-24 pb-16 md:pb-44 px-4 md:px-6 lg:px-0">
-        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
-          <div className="text-center">
-            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
-              <span className="text-sm font-medium">灾难恢复</span>
-            </div>
-
-            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
-              即使服务器或整个云被毁，你的备份依然可以恢复
-            </h2>
-
-            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
-              Databasus 不仅备份你的数据库，
-              <a
-                href={`${getLocalizedHref("zh", "faq")}#backup-databasus`}
-                className="text-blue-400 hover:text-blue-600"
-              >
-                也备份它自己
-              </a>
-              。只要有一个服务器之外的存储，丢失 Databasus 服务器也不怕。如果再把副本存到其他云和区域，即使整个云丢失也能恢复
-            </p>
-          </div>
-
-          <div className="mt-8 md:mt-12">
-            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
-          </div>
-        </div>
-      </section>
-
       {/* FEATURES OVERVIEW SECTION */}
       <section id="features" className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
@@ -1163,6 +1133,36 @@ export default function Index() {
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
             </a>
+          </div>
+        </div>
+      </section>
+
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">灾难恢复</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              即使服务器或整个云被毁，你的备份依然可以恢复
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              Databasus 不仅备份你的数据库，
+              <a
+                href={`${getLocalizedHref("zh", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                也备份它自己
+              </a>
+              。只要有一个服务器之外的存储，丢失 Databasus 服务器也不怕。如果再把副本存到其他云和区域，即使整个云丢失也能恢复
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
           </div>
         </div>
       </section>

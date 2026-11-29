@@ -375,37 +375,6 @@ export default function Index() {
         </div>
       </main>
 
-      {/* RECOVERY SECTION */}
-      <section id="recovery" className="pt-14 md:pt-24 pb-16 md:pb-44 px-4 md:px-6 lg:px-0">
-        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
-          <div className="text-center">
-            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
-              <span className="text-sm font-medium">Аварийное восстановление</span>
-            </div>
-
-            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
-              Резервные копии можно восстановить, даже если уничтожены сервер или целое облако
-            </h2>
-
-            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
-              Databasus бекапит не только ваши базы,{" "}
-              <a
-                href={`${getLocalizedHref("ru", "faq")}#backup-databasus`}
-                className="text-blue-400 hover:text-blue-600"
-              >
-                но и самого себя
-              </a>
-              .{" "}
-              Чтобы пережить потерю сервера с Databasus, хватит одного хранилища вне него. Если хранить копии еще и в других облаках и регионах, не страшна потеря даже целого облака
-            </p>
-          </div>
-
-          <div className="mt-8 md:mt-12">
-            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
-          </div>
-        </div>
-      </section>
-
       {/* FEATURES OVERVIEW SECTION */}
       <section id="features" className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
@@ -1199,6 +1168,37 @@ export default function Index() {
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
             </a>
+          </div>
+        </div>
+      </section>
+
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">Аварийное восстановление</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              Резервные копии можно восстановить, даже если уничтожены сервер или целое облако
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              Databasus бекапит не только ваши базы,{" "}
+              <a
+                href={`${getLocalizedHref("ru", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                но и самого себя
+              </a>
+              .{" "}
+              Чтобы пережить потерю сервера с Databasus, хватит одного хранилища вне него. Если хранить копии еще и в других облаках и регионах, не страшна потеря даже целого облака
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
           </div>
         </div>
       </section>
