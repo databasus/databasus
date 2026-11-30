@@ -85,7 +85,11 @@ Databasus melakukan restore sungguhan untuk memastikan backup bisa dipakai, buka
 
 - **Penyimpanan lokal**: simpan backup di VPS/server kamu
 - **Penyimpanan cloud**: S3, Azure Blob Storage, NAS, FTP, SFTP, Cloudflare R2, Neon Object Storage, dan lainnya
+- **Aturan 3-2-1-1-0**: mendukung tiga salinan di dua media berbeda, satu di luar lokasi, satu tidak dapat diubah (aktifkan Object Lock di sisi penyedia) dan nol error yang dipastikan oleh verifikasi restore
 - **Aman**: semua data tetap dalam kendali kamu
+- **Beberapa penyimpanan sekaligus**: setiap backup disalin ke semua penyimpanan database. Kamu tidak bergantung pada satu cloud atau satu region, dan kehilangan satu penyimpanan tidak membuat kamu kehilangan backup
+
+<img src="../databasus-cloud-independence.gif" alt="How backups to several clouds keep Databasus independent of one cloud or region" width="800" loading="lazy"/>
 
 ### 📱 **Notifikasi** <a href="https://databasus.com/id/notifiers/">(lihat kanal yang didukung)</a>
 
@@ -295,7 +299,13 @@ docker exec -it databasus ./main --create-user --email="ops@example.com" --passw
 
 Databasus dirancang agar tetap bisa dipulihkan meski server-nya sendiri hilang atau rusak. Databasus bisa membackup dirinya sendiri dan membantu kamu menyimpan kunci dengan aman:
 
-**Databasus mem-backup dirinya sendiri secara default.** Databasus menyimpan salinan database internalnya ke penyimpanan yang sama dengan backup database kamu. Instalasi baru sudah terlindungi tanpa perlu diatur. Salinan ini dienkripsi dengan kunci utama, jadi aman disimpan bersama backup lainnya. Untuk tidak memakai beberapa penyimpanan, kecualikan penyimpanan itu di **Databasus settings → Databasus backups**. Untuk memilih penyimpanan sendiri, matikan **Back up to every storage** di sana.
+<img src="../databasus-self-backup.gif" alt="How Databasus restores itself from its own backup" width="800" loading="lazy"/>
+
+**Databasus mem-backup dirinya sendiri secara default.** Instalasi baru sudah terlindungi sejak awal, jadi kamu tidak perlu memikirkan cara mem-backup Databasus secara terpisah.
+
+- **Disimpan di mana:** salinan database internal disimpan ke penyimpanan yang sama dengan backup database kamu.
+- **Kenapa aman:** salinan ini dienkripsi dengan kunci utama, jadi aman disimpan bersama backup lainnya.
+- **Memilih penyimpanan:** untuk tidak memakai beberapa penyimpanan, kecualikan penyimpanan itu di **Databasus settings → Databasus backups**. Untuk memilih penyimpanan sendiri, matikan **Back up to every storage** di sana.
 
 **Simpan kunci utama secara terpisah.** Databasus meminta kamu mengunduhnya pada kunjungan pertama, dan kunci ini juga tersimpan di `./databasus-data/secret.key`. Tanpa kunci ini, backup Databasus maupun backup database tidak bisa didekripsi. Simpan kunci ini seperti kode pemulihan autentikasi dua faktor: di tempat yang aman dan tidak di server Databasus.
 

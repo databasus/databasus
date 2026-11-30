@@ -84,7 +84,11 @@ O Databasus faz uma restauração de verdade para confirmar que os backups serve
 
 - **Armazenamento local**: mantenha os backups no seu VPS ou servidor
 - **Armazenamento na nuvem**: S3, Azure Blob Storage, NAS, FTP, SFTP, Cloudflare R2, Neon Object Storage e outros
+- **Regra 3-2-1-1-0**: suporta três cópias em duas mídias diferentes, uma fora do local, uma imutável (ative o Object Lock no provedor) e zero erros confirmados pela verificação de restauração
 - **Seguro**: todos os dados continuam sob o seu controle
+- **Vários armazenamentos ao mesmo tempo**: cada backup é copiado para todos os armazenamentos do banco de dados. Você não depende de uma única nuvem ou região, e perder um armazenamento não deixa você sem backups
+
+<img src="../databasus-cloud-independence.gif" alt="How backups to several clouds keep Databasus independent of one cloud or region" width="800" loading="lazy"/>
 
 ### 📱 **Notificações** <a href="https://databasus.com/pt/notifiers/">(ver suportados)</a>
 
@@ -294,7 +298,13 @@ docker exec -it databasus ./main --create-user --email="ops@example.com" --passw
 
 O Databasus foi feito para continuar recuperável mesmo que o próprio servidor seja perdido ou corrompido. Ele pode fazer backup de si mesmo e ajuda você a guardar a chave em segurança:
 
-**O Databasus faz backup de si mesmo por padrão.** Ele salva uma cópia do seu banco de dados interno nos mesmos armazenamentos dos backups dos seus bancos de dados. Uma instalação nova fica protegida sem nenhuma configuração. A cópia é criptografada com a chave mestra, então é seguro guardá-la junto aos seus outros backups. Para deixar alguns armazenamentos de fora, exclua-os em **Databasus settings → Databasus backups**. Para escolher os armazenamentos você mesmo, desative lá **Back up to every storage**.
+<img src="../databasus-self-backup.gif" alt="How Databasus restores itself from its own backup" width="800" loading="lazy"/>
+
+**O Databasus faz backup de si mesmo por padrão.** Uma instalação nova já vem protegida, então você não precisa pensar em como fazer backup do Databasus separadamente.
+
+- **Onde fica:** uma cópia do banco de dados interno é salva nos mesmos armazenamentos dos backups dos seus bancos de dados.
+- **Por que é seguro:** a cópia é criptografada com a chave mestra, então pode ficar junto aos seus outros backups.
+- **Escolher armazenamentos:** para deixar alguns armazenamentos de fora, exclua-os em **Databasus settings → Databasus backups**. Para escolher os armazenamentos você mesmo, desative lá **Back up to every storage**.
 
 **Guarde a chave mestra à parte.** O Databasus pede que você a baixe no primeiro acesso, e ela também fica no arquivo `./databasus-data/secret.key`. Sem ela, não dá para descriptografar nem os backups do Databasus nem os backups das suas bases de dados. Guarde-a como os códigos de recuperação da autenticação em dois fatores: em um lugar seguro e fora do servidor do Databasus.
 

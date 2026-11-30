@@ -84,7 +84,11 @@ Databasus effectue une vraie restauration pour confirmer que les sauvegardes son
 
 - **Stockage local** : gardez les sauvegardes sur votre VPS ou votre serveur
 - **Stockage cloud** : S3, Azure Blob Storage, NAS, FTP, SFTP, Cloudflare R2, Neon Object Storage et d'autres
+- **Règle 3-2-1-1-0** : prend en charge trois copies sur deux supports différents, une hors site, une immuable (activez Object Lock chez le fournisseur) et zéro erreur, ce que confirme la vérification de restauration
 - **Sûr** : toutes les données restent sous votre contrôle
+- **Plusieurs stockages à la fois** : chaque sauvegarde est copiée dans tous les stockages de la base. Vous ne dépendez pas d'un seul cloud ni d'une seule région, et la perte d'un stockage ne vous prive pas de vos sauvegardes
+
+<img src="../databasus-cloud-independence.gif" alt="How backups to several clouds keep Databasus independent of one cloud or region" width="800" loading="lazy"/>
 
 ### 📱 **Notifications** <a href="https://databasus.com/fr/notifiers/">(voir les canaux pris en charge)</a>
 
@@ -294,7 +298,13 @@ docker exec -it databasus ./main --create-user --email="ops@example.com" --passw
 
 Databasus est conçu pour rester récupérable même si son propre serveur est perdu ou corrompu. Il sait se sauvegarder lui-même et vous aide à mettre la clé à l'abri :
 
-**Databasus se sauvegarde lui-même par défaut.** Il enregistre une copie de sa base interne dans les mêmes stockages que les sauvegardes de vos bases. Une nouvelle installation est protégée sans aucune configuration. La copie est chiffrée avec la clé maîtresse : vous pouvez donc la conserver sans risque à côté de vos autres sauvegardes. Pour écarter certains stockages, excluez-les dans **Databasus settings → Databasus backups**. Pour choisir vous-même les stockages, désactivez-y **Back up to every storage**.
+<img src="../databasus-self-backup.gif" alt="How Databasus restores itself from its own backup" width="800" loading="lazy"/>
+
+**Databasus se sauvegarde lui-même par défaut.** Une nouvelle installation est protégée d'emblée : vous n'avez pas à réfléchir à la sauvegarde de Databasus lui-même.
+
+- **Où va la copie :** une copie de la base interne est enregistrée dans les mêmes stockages que les sauvegardes de vos bases.
+- **Pourquoi c'est sûr :** la copie est chiffrée avec la clé maîtresse, vous pouvez donc la conserver à côté de vos autres sauvegardes.
+- **Choisir les stockages :** pour écarter certains stockages, excluez-les dans **Databasus settings → Databasus backups**. Pour choisir vous-même les stockages, désactivez-y **Back up to every storage**.
 
 **Conservez la clé maîtresse séparément.** Databasus vous demande de la télécharger lors de votre première visite, et elle est aussi enregistrée dans `./databasus-data/secret.key`. Sans elle, ni les sauvegardes Databasus ni les sauvegardes de vos bases ne peuvent être déchiffrées. Conservez-la comme les codes de récupération de l'authentification à deux facteurs : en lieu sûr, hors du serveur Databasus.
 

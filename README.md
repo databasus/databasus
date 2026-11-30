@@ -84,7 +84,11 @@ Databasus performs a real restore to confirm backups are usable, not just intact
 
 - **Local storage**: Keep backups on your VPS/server
 - **Cloud storage**: S3, Azure Blob Storage, NAS, FTP, SFTP, Cloudflare R2, Neon Object Storage and more
+- **3-2-1-1-0 rule**: supports three copies on two different media, one off-site, one immutable (switch on Object Lock on the provider side) and zero errors confirmed by restore verification
 - **Secure**: All data stays under your control
+- **Several storages at once**: each backup is copied to every storage of the database. You don't depend on a single cloud or region, and losing one storage does not lose your backups
+
+<img src="assets/databasus-cloud-independence.gif" alt="How backups to several clouds keep Databasus independent of one cloud or region" width="800" loading="lazy"/>
 
 ### 📱 **Notifications** <a href="https://databasus.com/notifiers">(view supported)</a>
 
@@ -294,7 +298,13 @@ docker exec -it databasus ./main --create-user --email="ops@example.com" --passw
 
 Databasus is built to stay recoverable even if its own server is lost or corrupted. It can back itself up and helps you keep the key safe:
 
-**Databasus backs itself up by default.** It saves a copy of its internal database to the same storages as your database backups. A fresh installation is protected without any setup. The copy is encrypted with the master key, so it is safe next to your other backups. To leave some storages out, exclude them in **Databasus settings → Databasus backups**. To pick the storages yourself, turn off **Back up to every storage** there.
+<img src="assets/databasus-self-backup.gif" alt="How Databasus restores itself from its own backup" width="800" loading="lazy"/>
+
+**Databasus backs itself up by default.** A fresh installation is protected out of the box, so you don't have to think about how to back up Databasus separately.
+
+- **Where it goes:** a copy of the internal database is saved to the same storages as your database backups.
+- **Why it is safe:** the copy is encrypted with the master key, so it can sit next to your other backups.
+- **Choosing storages:** to leave some storages out, exclude them in **Databasus settings → Databasus backups**. To pick the storages yourself, turn off **Back up to every storage** there.
 
 **Save the master key separately.** Databasus asks you to download it on your first visit, and it is also stored in `./databasus-data/secret.key`. Without it, neither Databasus backups nor your database backups can be decrypted. Keep it like the recovery codes of two-factor authentication: in a safe place away from the Databasus server.
 
