@@ -203,6 +203,35 @@ func (team *walTeam) call(t *testing.T, call apptest.PhysicalRequest, status int
 	}
 }
 
+func (team *walTeam) waitForEveryCopyStoredIn(t *testing.T, storageID uuid.UUID) {
+	t.Helper()
+
+	testwait.Until(t, "every artifact is stored in the storage", func(ctx context.Context) error {
+		if err := team.App.RunJobPassWithContext(ctx, copyDeliveryJobName); err != nil {
+			return err
+		}
+
+		var unstoredCount int
+		team.App.QuerySQL(t, &unstoredCount, `SELECT
+			(SELECT count(*) FROM backups_physical backup
+				WHERE backup.database_id = ? AND backup.status = 'COMPLETED' AND NOT EXISTS (
+					SELECT 1 FROM backups_physical_copies backup_copy
+					WHERE backup_copy.backup_id = backup.id AND backup_copy.storage_id = ?
+						AND backup_copy.status = 'STORED'))
+			+ (SELECT count(*) FROM backups_physical_wal_segments segment
+				WHERE segment.database_id = ? AND segment.committed_at IS NOT NULL AND NOT EXISTS (
+					SELECT 1 FROM backups_physical_wal_segment_copies segment_copy
+					WHERE segment_copy.wal_segment_id = segment.id AND segment_copy.storage_id = ?
+						AND segment_copy.status = 'STORED'))`,
+			team.Database.Id, storageID, team.Database.Id, storageID)
+		if unstoredCount > 0 {
+			return fmt.Errorf("%w: %d artifacts", errCopiesNotStored, unstoredCount)
+		}
+
+		return nil
+	})
+}
+
 type liveReading struct {
 	IsStreamerRunning bool `json:"isStreamerRunning"`
 	Current           *struct {
