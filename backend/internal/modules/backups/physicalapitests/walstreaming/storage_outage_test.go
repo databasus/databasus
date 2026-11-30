@@ -71,7 +71,7 @@ func TestPhysicalBackupStorageOutages(t *testing.T) {
 			outage.completeBackup(t, "FULL")
 			outage.completeBackup(t, "INCREMENTAL")
 			outage.storageA.HoldUploads(t, outage.team.Owner, outage.getWalPrefix())
-			outage.waitForEveryCopyStoredIn(t, outage.storageB.StorageID)
+			outage.team.waitForEveryCopyStoredIn(t, outage.storageB.StorageID)
 			queuedSegments := outage.queueSegments(t, 20)
 
 			outage.team.saveStorages(t, outage.storageB.StorageID)
@@ -92,7 +92,7 @@ func TestPhysicalBackupStorageOutages(t *testing.T) {
 			outage := newWalOutage(t, nil)
 			outage.completeBackup(t, "FULL")
 			parentIncrementalID := outage.completeBackup(t, "INCREMENTAL")
-			outage.waitForEveryCopyStoredIn(t, outage.storageB.StorageID)
+			outage.team.waitForEveryCopyStoredIn(t, outage.storageB.StorageID)
 			outage.storageB.MakeUnavailable(t, outage.team.Owner)
 			segmentsOnlyInA := outage.commitSegments(t, 5)
 			outage.storageA.MakeUnavailable(t, outage.team.Owner)
@@ -417,37 +417,6 @@ func (outage *walOutage) getSegmentCopyStates(
 	}
 
 	return statesByFilename
-}
-
-// waitForEveryCopyStoredIn waits until every committed artifact of the database is stored in the
-// storage: each FULL and INCR with its manifest, each WAL segment and each history file.
-func (outage *walOutage) waitForEveryCopyStoredIn(t *testing.T, storageID uuid.UUID) {
-	t.Helper()
-
-	testwait.Until(t, "every artifact is stored in the storage", func(ctx context.Context) error {
-		if err := outage.team.App.RunJobPassWithContext(ctx, copyDeliveryJobName); err != nil {
-			return err
-		}
-
-		var unstoredCount int
-		outage.team.App.QuerySQL(t, &unstoredCount, `SELECT
-			(SELECT count(*) FROM backups_physical backup
-				WHERE backup.database_id = ? AND backup.status = 'COMPLETED' AND NOT EXISTS (
-					SELECT 1 FROM backups_physical_copies backup_copy
-					WHERE backup_copy.backup_id = backup.id AND backup_copy.storage_id = ?
-						AND backup_copy.status = 'STORED'))
-			+ (SELECT count(*) FROM backups_physical_wal_segments segment
-				WHERE segment.database_id = ? AND segment.committed_at IS NOT NULL AND NOT EXISTS (
-					SELECT 1 FROM backups_physical_wal_segment_copies segment_copy
-					WHERE segment_copy.wal_segment_id = segment.id AND segment_copy.storage_id = ?
-						AND segment_copy.status = 'STORED'))`,
-			outage.team.Database.Id, storageID, outage.team.Database.Id, storageID)
-		if unstoredCount > 0 {
-			return fmt.Errorf("%w: %d artifacts", errCopiesNotStored, unstoredCount)
-		}
-
-		return nil
-	})
 }
 
 func (outage *walOutage) completeBackup(t *testing.T, kind string) uuid.UUID {

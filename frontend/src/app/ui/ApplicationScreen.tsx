@@ -310,6 +310,15 @@ export const ApplicationScreen = () => {
                         selectedDatabaseId={address.databaseId}
                         selectedTab={address.databaseTab}
                         onNavigate={(selection) => {
+                          // The router renders an address in a transition after the browser takes
+                          // it, so a correction from the page of the previous address arriving in
+                          // between must not replace the newer navigation.
+                          if (
+                            selection.shouldReplace &&
+                            window.location.pathname !== location.pathname
+                          )
+                            return;
+
                           const path = getApplicationPath({
                             section: 'databases',
                             workspaceId: selectedWorkspace.id,

@@ -44,6 +44,9 @@ func TestPhysicalHistoryRepublication(t *testing.T) {
 			// secondary storage and only republication can bring the history back.
 			team.saveStorages(t, fixture.secondStorage.StorageID, fixture.firstStorage.StorageID)
 			fixture.waitForStreamingInto(t, fixture.secondStorage.StorageID)
+			// Uploads that started before the switch may commit into A alone. Removing A deletes WAL
+			// without a copy elsewhere, so B must hold every committed artifact before A leaves.
+			team.waitForEveryCopyStoredIn(t, fixture.secondStorage.StorageID)
 			team.App.ExecuteSQL(t, `UPDATE backups_physical_wal_history_file_copies
 				SET status='PENDING', stored_at=NULL WHERE wal_history_file_id=? AND storage_id=?`,
 				removedHistory.ID, fixture.secondStorage.StorageID)
