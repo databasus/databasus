@@ -144,6 +144,7 @@ func TestReassignPhysicalWalStorage(t *testing.T) {
 			team.App.WaitForPhysicalBackups(t)
 			previous := team.listBackups(t)
 			previousFiles := team.listStoredWalFiles(t, team.StorageID)
+			require.NotEmpty(t, previousFiles)
 
 			backupConfig := apptest.GetBackupConfig(t, team.Owner, team.Database.Id)
 			cleared, err := team.Owner.Client.UpdateBackupConfigWithResponse(
@@ -179,9 +180,18 @@ func TestReassignPhysicalWalStorage(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, http.StatusOK, assigned.StatusCode(), "%s", assigned.Body)
 
+			// A WAL range is listed under the ID of its lowest segment, so a segment that commits late
+			// below the range renames it. The WAL history is compared by its stored files instead.
 			listedIDs := getBackupIDs(team.listBackups(t))
 			for _, oldBackup := range previous {
-				assert.Equal(t, isSameStorage, slices.Contains(listedIDs, oldBackup.ID))
+				if oldBackup.Type != "WAL" {
+					assert.Equal(t, isSameStorage, slices.Contains(listedIDs, oldBackup.ID))
+				}
+			}
+
+			retainedFiles := team.listStoredWalFiles(t, team.StorageID)
+			for _, oldFile := range previousFiles {
+				assert.Equal(t, isSameStorage, slices.Contains(retainedFiles, oldFile))
 			}
 
 			rotateWal(t, source)
