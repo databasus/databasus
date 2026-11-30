@@ -323,6 +323,36 @@ describe('Application URL navigation', () => {
     expect(replaceHistory).toHaveBeenCalledWith(expect.anything(), '', `${databasePath}/backups`);
   });
 
+  it('keeps a sidebar navigation when the database list answers before the new section renders', async () => {
+    prepareNavigation();
+    const databaseReads = vi.spyOn(databaseApi, 'listAllDatabases');
+    const heldCollection = createPendingApiResponse();
+    server.use(http.get('*/api/v1/databases', () => heldCollection.response));
+    window.history.replaceState(null, '', `/workspaces/${workspace.id}/databases`);
+    const application = renderApp();
+    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const isActEnvironment = actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+    try {
+      const profileLink = await screen.findByRole('link', { name: 'Profile' });
+      await waitFor(() => expect(databaseReads).toHaveBeenCalledOnce());
+      const listedDatabases = databaseReads.mock.results[0].value as Promise<Database[]>;
+
+      // Outside act the router commits the new address in a scheduler task, while the released
+      // list reaches the screen in microtasks, as in a browser that is slow to render the section.
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+      heldCollection.respond(HttpResponse.json({ items: [database] }));
+      await listedDatabases;
+      profileLink.click();
+
+      expect(await screen.findByRole('textbox', { name: 'Email' })).toBeTruthy();
+      expect(window.location.pathname).toBe('/profile');
+    } finally {
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = isActEnvironment;
+      application.unmount();
+      heldCollection.cancel();
+    }
+  });
+
   it('preserves the addressed database and tab when the viewport crosses the mobile boundary', async () => {
     const otherDatabase = { ...database, id: 'other-id', name: 'Other' };
     prepareNavigation([otherDatabase, database]);
