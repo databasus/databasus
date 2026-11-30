@@ -67,7 +67,7 @@ func TestPhysicalWalPrimaryStorageChange(t *testing.T) {
 			assert.Equal(t, []segmentCopyRow{{StorageID: secondStorage.StorageID.String(), Status: "STORED"}},
 				team.listStoredSegmentCopies(t, walFilename))
 		}
-		team.requireContinuousWal(t)
+		team.requireContinuousWal(t, inFlightSegments)
 
 		rotateWal(t, source)
 		var nextSegment segmentCopyRow
@@ -196,8 +196,11 @@ func (team *walTeam) listStoredSegmentCopies(t *testing.T, walFilename string) [
 	return copies
 }
 
-func (team *walTeam) requireContinuousWal(t *testing.T) {
+// requireContinuousWal checks the committed WAL up to the last of the given segments. Later segments
+// may still be uploading, and concurrent uploads commit out of order.
+func (team *walTeam) requireContinuousWal(t *testing.T, walFilenames []string) {
 	t.Helper()
+	require.NotEmpty(t, walFilenames)
 
 	var segments []struct {
 		StartLSN string `gorm:"column:start_lsn"`
@@ -206,7 +209,7 @@ func (team *walTeam) requireContinuousWal(t *testing.T) {
 	team.App.QuerySQL(t, &segments, `SELECT segment.start_lsn::text AS start_lsn,segment.end_lsn::text AS end_lsn
 		FROM backups_physical_wal_segments segment
 		WHERE segment.database_id=? AND segment.timeline_id=1 AND segment.committed_at IS NOT NULL
-		ORDER BY segment.start_lsn`, team.Database.Id)
+		AND segment.wal_filename<=? ORDER BY segment.start_lsn`, team.Database.Id, slices.Max(walFilenames))
 
 	for index := 1; index < len(segments); index++ {
 		require.Equal(t, segments[index-1].EndLSN, segments[index].StartLSN, "WAL has a gap")

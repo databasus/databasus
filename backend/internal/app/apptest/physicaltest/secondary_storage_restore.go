@@ -20,6 +20,7 @@ func RunSecondaryStorageRestore(t *testing.T, image string) {
 	sourceConn := openConnAt(t, team.Settings.Host, team.Settings.Port)
 
 	targetTime, survivingPhases := team.seedChainAndStreamPastTarget(t, sourceConn)
+	primary.HoldUploads(t, team.Owner, team.Database.Id.String()+"-")
 	team.waitForCopiesInEveryListedStorage(t)
 	primary.MakeUnavailable(t, team.Owner)
 

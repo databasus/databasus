@@ -84,13 +84,14 @@ func StartTruncatingS3(t *testing.T, upstreamURL string) *TruncatingS3 {
 	return truncating
 }
 
-// RouteThroughTruncatingS3 points the storage at a truncating endpoint in front of its bucket. Every
-// request passes whole until the test asks for a cut.
+// RouteThroughTruncatingS3 points the storage at a truncating endpoint in front of its bucket, and
+// returns once every write that started before goes through it or has settled. Every request passes
+// whole until the test asks for a cut.
 func (namespace StorageNamespace) RouteThroughTruncatingS3(t *testing.T, owner Session) *TruncatingS3 {
 	t.Helper()
 
 	truncating := StartTruncatingS3(t, namespace.Client.EndpointURL().String())
-	namespace.SetEndpoint(t, owner, truncating.URL)
+	namespace.switchEndpoint(t, owner, truncating.URL, nil)
 
 	return truncating
 }
