@@ -26,6 +26,9 @@ type HeldStorageUpload struct {
 	Refuse func()
 }
 
+// HoldNextUpload holds the first upload whose file name starts with the prefix until Release or
+// Refuse, and passes every other request on. It returns once every write that started before has
+// settled or is the held one. A later endpoint change of the namespace refuses the held upload.
 func (namespace StorageNamespace) HoldNextUpload(t *testing.T, owner Session, prefix string) HeldStorageUpload {
 	t.Helper()
 	storage, err := owner.Client.GetStorageWithResponse(t.Context(), namespace.StorageID)
@@ -45,6 +48,7 @@ func (namespace StorageNamespace) HoldNextUpload(t *testing.T, owner Session, pr
 	var releaseOnce sync.Once
 	var refuseOnce sync.Once
 	var isHeld atomic.Bool
+	var heldFileName atomic.Pointer[string]
 	release := func() { releaseOnce.Do(func() { close(released) }) }
 	refuse := func() { refuseOnce.Do(func() { close(refused) }) }
 
@@ -59,6 +63,7 @@ func (namespace StorageNamespace) HoldNextUpload(t *testing.T, owner Session, pr
 				return
 			}
 			request.Body = io.NopCloser(bytes.NewReader(body))
+			heldFileName.Store(&fileName)
 			started <- fileName
 			select {
 			case <-released:
@@ -78,7 +83,14 @@ func (namespace StorageNamespace) HoldNextUpload(t *testing.T, owner Session, pr
 	t.Cleanup(server.Close)
 	t.Cleanup(release)
 
-	namespace.SetEndpoint(t, owner, server.URL)
+	namespace.switchEndpoint(t, owner, server.URL, &endpointHold{
+		IsHeld: func(fileName string) bool {
+			held := heldFileName.Load()
+
+			return held != nil && *held == fileName
+		},
+		RefuseHeldUploads: refuse,
+	})
 	return HeldStorageUpload{
 		Started: started, Canceled: canceled, Finished: finished, Release: release, Refuse: refuse,
 	}
@@ -86,7 +98,8 @@ func (namespace StorageNamespace) HoldNextUpload(t *testing.T, owner Session, pr
 
 // HeldStorageUploads holds every upload whose file name starts with the prefix until Release. Started
 // receives the name of each held file. An upload whose uploading side gives up while held never
-// reaches the storage.
+// reaches the storage. HoldUploads returns once every write that started before has settled or is
+// held. A later endpoint change of the namespace refuses every upload it holds.
 type HeldStorageUploads struct {
 	Started <-chan string
 	Release func()
@@ -105,8 +118,12 @@ func (namespace StorageNamespace) HoldUploads(t *testing.T, owner Session, prefi
 	proxy := httputil.NewSingleHostReverseProxy(upstream)
 	started := make(chan string, heldUploadsCapacity)
 	released := make(chan struct{})
+	refused := make(chan struct{})
+	var heldFileNames sync.Map
 	var releaseOnce sync.Once
+	var refuseOnce sync.Once
 	release := func() { releaseOnce.Do(func() { close(released) }) }
+	refuse := func() { refuseOnce.Do(func() { close(refused) }) }
 
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		fileName := path.Base(request.URL.Path)
@@ -117,12 +134,16 @@ func (namespace StorageNamespace) HoldUploads(t *testing.T, owner Session, prefi
 				return
 			}
 			request.Body = io.NopCloser(bytes.NewReader(body))
+			heldFileNames.Store(fileName, true)
 			select {
 			case started <- fileName:
 			default:
 			}
 			select {
 			case <-released:
+			case <-refused:
+				writeAccessDenied(response)
+				return
 			case <-request.Context().Done():
 				return
 			case <-t.Context().Done():
@@ -135,7 +156,14 @@ func (namespace StorageNamespace) HoldUploads(t *testing.T, owner Session, prefi
 	t.Cleanup(server.Close)
 	t.Cleanup(release)
 
-	namespace.SetEndpoint(t, owner, server.URL)
+	namespace.switchEndpoint(t, owner, server.URL, &endpointHold{
+		IsHeld: func(fileName string) bool {
+			_, isHeldFile := heldFileNames.Load(fileName)
+
+			return isHeldFile
+		},
+		RefuseHeldUploads: refuse,
+	})
 	return HeldStorageUploads{Started: started, Release: release}
 }
 

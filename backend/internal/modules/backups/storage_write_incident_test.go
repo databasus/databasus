@@ -348,7 +348,7 @@ func TestStorageWriteIncidents(t *testing.T) {
 		tm := newTeam(t)
 		database, bucketB := newIncidentDatabase(t, tm, server)
 		failedBackup := completeRestorableBackup(t, tm.owner, database.databaseID)
-		bucketB.SetEndpoint(t, tm.owner, apptest.StartRefusingS3(t, leakingProviderMessage))
+		bucketB.MakeUnavailableWithMessage(t, tm.owner, leakingProviderMessage)
 		deliverCopyUntil(t, tm, failedBackup.Id, database.storageBID, apiclient.LogicalBackupCopyStatusFAILING)
 
 		tm.app.Clock.Advance(incidentThreshold)
@@ -371,7 +371,7 @@ func TestStorageWriteIncidents(t *testing.T) {
 			storageAID: bucketA.StorageID,
 			storageBID: tm.createLocalStorage(t),
 		})
-		bucketA.SetEndpoint(t, tm.owner, apptest.StartRefusingS3(t, leakingProviderMessage))
+		bucketA.MakeUnavailableWithMessage(t, tm.owner, leakingProviderMessage)
 		storageAName := getStorageName(t, tm, database.storageAID)
 
 		for failedDumpCount := 1; failedDumpCount <= 3; failedDumpCount++ {

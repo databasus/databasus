@@ -78,7 +78,7 @@ func TestPhysicalStorageWriteIncidents(t *testing.T) {
 		t.Parallel()
 		const storageARefusal = "Bucket of A refuses the request"
 		incident := newWalIncident(t, false)
-		incident.storageA.SetEndpoint(t, incident.team.Owner, apptest.StartRefusingS3(t, storageARefusal))
+		incident.storageA.MakeUnavailableWithMessage(t, incident.team.Owner, storageARefusal)
 
 		failedFull := incident.runBackup(t, "FULL")
 

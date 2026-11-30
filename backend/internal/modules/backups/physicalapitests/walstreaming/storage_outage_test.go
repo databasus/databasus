@@ -31,7 +31,7 @@ var (
 	errCopiesNotStored      = errors.New("the copies are not stored yet")
 	errBackupNotFinished    = errors.New("the backup has not finished yet")
 	errSegmentsNotCommitted = errors.New("the segments are not committed yet")
-	errUploadNotHeld        = errors.New("a claimed segment is uploading past the hold")
+	errSegmentsStillQueued  = errors.New("the local queue still holds the segments")
 )
 
 func TestPhysicalBackupStorageOutages(t *testing.T) {
@@ -50,7 +50,7 @@ func TestPhysicalBackupStorageOutages(t *testing.T) {
 			outage.team.App.RunJobPass(t, walStreamManagerJobName)
 
 			outage.waitForSegmentsStoredIn(t, queuedSegments, outage.storageB.StorageID)
-			outage.team.requireContinuousWal(t)
+			outage.team.requireContinuousWal(t, queuedSegments)
 			for _, walFilename := range queuedSegments {
 				assert.Equal(t,
 					[]segmentCopyRow{{StorageID: outage.storageB.StorageID.String(), Status: "STORED"}},
@@ -70,8 +70,7 @@ func TestPhysicalBackupStorageOutages(t *testing.T) {
 			outage := newWalOutage(t, nil)
 			outage.completeBackup(t, "FULL")
 			outage.completeBackup(t, "INCREMENTAL")
-			heldInA := outage.storageA.HoldUploads(t, outage.team.Owner, outage.getWalPrefix())
-			outage.waitForEveryClaimedSegmentHeld(t, heldInA)
+			outage.storageA.HoldUploads(t, outage.team.Owner, outage.getWalPrefix())
 			outage.waitForEveryCopyStoredIn(t, outage.storageB.StorageID)
 			queuedSegments := outage.queueSegments(t, 20)
 
@@ -79,7 +78,7 @@ func TestPhysicalBackupStorageOutages(t *testing.T) {
 			outage.team.App.RunJobPass(t, walStreamManagerJobName)
 
 			outage.waitForSegmentsStoredIn(t, queuedSegments, outage.storageB.StorageID)
-			outage.team.requireContinuousWal(t)
+			outage.team.requireContinuousWal(t, queuedSegments)
 			parentIncrementalID := outage.getNewestBackupID(t, "INCREMENTAL")
 			nextIncrementalID := outage.completeBackup(t, "INCREMENTAL")
 			assert.Equal(t, parentIncrementalID, outage.getParentBackupID(t, nextIncrementalID))
@@ -134,8 +133,8 @@ func TestPhysicalBackupStorageOutages(t *testing.T) {
 			newFullID := outage.waitForNewCompletedFull(t, previousBackupIDs)
 			assert.Equal(t, []string{outage.storageB.StorageID.String()},
 				outage.listStoredBackupStorageIDs(t, newFullID))
+			outage.waitForQueueDeleted(t, queuedSegments)
 			for _, walFilename := range queuedSegments {
-				assert.False(t, outage.team.isWalQueued(walFilename), "the local queue keeps %s", walFilename)
 				assert.Zero(t, outage.countCatalogSegments(t, walFilename), "%s of the reset history is committed",
 					walFilename)
 			}
@@ -154,7 +153,7 @@ func TestPhysicalBackupStorageOutages(t *testing.T) {
 			outage.storageA.MakeAvailable(t, outage.team.Owner)
 
 			outage.waitForSegmentsStoredIn(t, queuedSegments, outage.storageA.StorageID)
-			outage.team.requireContinuousWal(t)
+			outage.team.requireContinuousWal(t, queuedSegments)
 			outage.waitForSegmentsStoredIn(t, queuedSegments, outage.storageB.StorageID)
 		})
 
@@ -179,7 +178,7 @@ func TestPhysicalBackupStorageOutages(t *testing.T) {
 			outage.storageA.MakeAvailable(t, outage.team.Owner)
 
 			outage.waitForSegmentsStoredIn(t, queuedSegments, outage.storageA.StorageID)
-			outage.team.requireContinuousWal(t)
+			outage.team.requireContinuousWal(t, queuedSegments)
 			outage.waitForSegmentsStoredIn(t, queuedSegments, outage.storageB.StorageID)
 		})
 }
@@ -245,6 +244,22 @@ func (outage *walOutage) queueSegments(t *testing.T, minimum int) []string {
 			return nil
 		})
 	}
+}
+
+// waitForQueueDeleted waits until the stopped streamer of the reset history deletes its local queue.
+// It deletes the queue as it exits, which nothing orders before the next FULL completes.
+func (outage *walOutage) waitForQueueDeleted(t *testing.T, walFilenames []string) {
+	t.Helper()
+
+	testwait.Until(t, "the local queue of the reset history is deleted", func(context.Context) error {
+		for _, walFilename := range walFilenames {
+			if outage.team.isWalQueued(walFilename) {
+				return fmt.Errorf("%w: %s", errSegmentsStillQueued, walFilename)
+			}
+		}
+
+		return nil
+	})
 }
 
 func (outage *walOutage) listUncommittedQueuedSegments(t *testing.T) []string {
@@ -402,31 +417,6 @@ func (outage *walOutage) getSegmentCopyStates(
 	}
 
 	return statesByFilename
-}
-
-// waitForEveryClaimedSegmentHeld waits until every claimed segment that is not committed waits in the
-// held uploads. The hold only redirects the storage endpoint, so an upload that started before it still
-// reaches the storage and commits there.
-func (outage *walOutage) waitForEveryClaimedSegmentHeld(t *testing.T, held apptest.HeldStorageUploads) {
-	t.Helper()
-
-	var heldSegments []string
-	testwait.Until(t, "every claimed segment waits in the held uploads", func(context.Context) error {
-		for _, objectName := range drainHeldUploads(held) {
-			heldSegments = append(heldSegments, outage.team.getWalFilename(objectName))
-		}
-
-		var claimedSegments []string
-		outage.team.App.QuerySQL(t, &claimedSegments, `SELECT wal_filename FROM backups_physical_wal_segments
-			WHERE database_id = ? AND committed_at IS NULL`, outage.team.Database.Id)
-		for _, walFilename := range claimedSegments {
-			if !slices.Contains(heldSegments, walFilename) {
-				return fmt.Errorf("%w: %s", errUploadNotHeld, walFilename)
-			}
-		}
-
-		return nil
-	})
 }
 
 // waitForEveryCopyStoredIn waits until every committed artifact of the database is stored in the

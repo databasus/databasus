@@ -124,9 +124,9 @@ func TestPhysicalBackupNotifications(t *testing.T) {
 		inbox := &webhookInbox{}
 		team.attachWebhook(t, inbox, apiclient.NotificationCategoryBACKUPFAILED)
 		team.setNotifications(t, apiclient.NotificationTriggerBACKUPFAILED)
-		bucket.SetEndpoint(t, team.Owner, apptest.StartRefusingS3(t, "Access denied for "+
+		bucket.MakeUnavailableWithMessage(t, team.Owner, "Access denied for "+
 			"https://bucket.example.com/full?X-Amz-Credential="+accessKey+"%2F20261128&X-Amz-Signature="+signature+
-			" sent with Authorization: AWS4-HMAC-SHA256 Credential="+headerKey+"/20261128/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature=0c4fsignedheader"))
+			" sent with Authorization: AWS4-HMAC-SHA256 Credential="+headerKey+"/20261128/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature=0c4fsignedheader")
 		storage, err := team.Owner.Client.GetStorageWithResponse(t.Context(), bucket.StorageID)
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, storage.StatusCode(), "%s", storage.Body)

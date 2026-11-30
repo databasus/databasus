@@ -221,6 +221,14 @@ func StartPhysicalPostgres(t *testing.T, image string, opts ...PhysicalPostgresO
 	return start(t, physicalPostgresRequest(image, resolvePhysicalPostgresOptions(opts)), postgresPort)
 }
 
+// StartPhysicalPostgresContainer boots the source StartPhysicalPostgres describes and keeps its
+// container, for tests that change the server while it runs.
+func StartPhysicalPostgresContainer(t *testing.T, image string, opts ...PhysicalPostgresOption) ContainerHandle {
+	t.Helper()
+
+	return startContainer(t, physicalPostgresRequest(image, resolvePhysicalPostgresOptions(opts)), postgresPort)
+}
+
 // The database publishes no ports and the bastion does, so a tunnel is the only way in — a direct
 // route would keep the tunnel tests green after the tunnel stopped being used.
 func StartPhysicalPostgresBehindSSHBastion(

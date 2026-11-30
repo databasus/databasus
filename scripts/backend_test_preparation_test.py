@@ -144,6 +144,7 @@ class BackendTestPreparationTest(unittest.TestCase):
                 self.assertEqual(
                     prepared.calls,
                     [
+                        "sudo tee /etc/apt/apt.conf.d/80-retries",
                         "sudo apt-get update -qq",
                         "sudo apt-get install -y -qq postgresql-common",
                         "sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y",

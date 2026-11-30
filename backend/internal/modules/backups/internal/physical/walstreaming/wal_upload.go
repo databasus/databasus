@@ -269,6 +269,10 @@ func (u *WalUploader) uploadAndCommit(
 		Receipts:         []storages.WriteReceipt{receipt},
 	})
 	if err != nil {
+		// The unspent receipt leaves the object to its pending deletion. A commit the stopping streamer
+		// cancelled would otherwise leave a claim no queue ever completes after a history reset.
+		u.releaseClaim(ctx, claim.ID)
+
 		return fmt.Errorf("commit wal segment: %w", err)
 	}
 
