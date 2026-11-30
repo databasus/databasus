@@ -4,15 +4,15 @@ import { useTranslation } from 'react-i18next';
 
 import { formatBackupSize } from '@/pages/databases/lib/formatBackupSize';
 import type { LogicalBackup } from '@/pages/databases/logical-backups/model/logicalBackupContract';
+import { LogicalBackupStatus } from '@/pages/databases/logical-backups/model/LogicalBackupStatus';
 import {
   LogicalBackupActions,
   type LogicalBackupRowActions,
 } from '@/pages/databases/logical-backups/ui/LogicalBackupActions';
-import { LogicalBackupCopyMarks } from '@/pages/databases/logical-backups/ui/LogicalBackupCopyMarks';
 import { LogicalBackupStatusLabel } from '@/pages/databases/logical-backups/ui/LogicalBackupStatusLabel';
+import { BackupCopyMarks } from '@/pages/databases/ui/BackupCopyMarks';
 import { useLocale } from '@/shared/i18n';
 import { formatDuration } from '@/shared/lib';
-import { getUserTimeFormat } from '@/shared/time';
 
 interface Props {
   backups: LogicalBackup[];
@@ -32,7 +32,7 @@ export const LogicalBackupCards = ({
   onShowError,
 }: Props) => {
   const { t } = useTranslation();
-  const { formatNumber, formatRelativeTime } = useLocale();
+  const { formatNumber, formatRelativeTime, formatDateTime } = useLocale();
 
   if (isLoading) {
     return (
@@ -53,17 +53,15 @@ export const LogicalBackupCards = ({
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <div className="text-xs text-muted">{t('backups.list.columns.createdAt')}</div>
-                <div className="text-sm font-medium">
-                  {dayjs.utc(backup.createdAt).local().format(getUserTimeFormat().format)}
-                </div>
+                <div className="text-sm font-medium">{formatDateTime(backup.createdAt)}</div>
                 <div className="text-xs text-muted">
                   ({formatRelativeTime(dayjs.utc(backup.createdAt).local())})
                 </div>
               </div>
               <div>
                 <LogicalBackupStatusLabel backup={backup} onShowError={onShowError} />
-                <LogicalBackupCopyMarks
-                  backup={backup}
+                <BackupCopyMarks
+                  copies={backup.status === LogicalBackupStatus.COMPLETED ? backup.copies : []}
                   configStorageIds={configStorageIds}
                   storageNames={storageNames}
                 />

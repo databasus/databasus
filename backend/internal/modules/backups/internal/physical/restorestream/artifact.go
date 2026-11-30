@@ -19,18 +19,18 @@ import (
 
 // backupArtifact is the per-FULL/INCR data the writer needs, flattened so the
 // FULL and INCR paths share writeBackupDir.
+// ArchiveFiles and ManifestFiles come in the order the stream tries the copies.
 type backupArtifact struct {
-	FileName         string
-	Encryption       catalog.BackupEncryption
-	EncryptionSalt   *string
-	EncryptionIV     *string
-	ManifestFileName *string
-	ManifestSalt     *string
-	ManifestIV       *string
-	RowID            uuid.UUID
-	StorageID        uuid.UUID
-	Compression      catalog.BackupCompression
-	SizeBytes        int64
+	ArchiveFiles   []storages.StoredFileReference
+	Encryption     catalog.BackupEncryption
+	EncryptionSalt *string
+	EncryptionIV   *string
+	ManifestFiles  []storages.StoredFileReference
+	ManifestSalt   *string
+	ManifestIV     *string
+	RowID          uuid.UUID
+	Compression    catalog.BackupCompression
+	SizeBytes      int64
 }
 
 // compressionExtension is the suffix the shipped backup blob carries so the
@@ -62,10 +62,11 @@ func artifactSizeBytes(backupID uuid.UUID, sizeMb *float64) (int64, error) {
 	return int64(math.Round(*sizeMb * 1024 * 1024)), nil
 }
 
-// artifactSource describes how to open one stored object back into plaintext.
-// codec is catalog.BackupCompressionNone for objects stored raw (manifests).
+// artifactSource describes how to open one stored object back into plaintext. files are its copies
+// in the order they are tried. codec is catalog.BackupCompressionNone for objects stored raw
+// (manifests).
 type artifactSource struct {
-	fileName   string
+	files      []storages.StoredFileReference
 	encryption catalog.BackupEncryption
 	salt, iv   *string
 	keyID      uuid.UUID
@@ -76,13 +77,13 @@ type artifactSource struct {
 // caller.
 func openArtifact(
 	ctx context.Context,
-	storageReader storages.StorageReader,
+	readers storages.StorageReaders,
 	masterKey *crypto.MasterKey,
 	src artifactSource,
 ) (io.Reader, func(), error) {
-	base, err := storageReader.OpenFile(ctx, src.fileName)
+	base, err := storages.OpenFirstStoredFile(ctx, readers, src.files)
 	if err != nil {
-		return nil, nil, fmt.Errorf("open %q: %w", src.fileName, err)
+		return nil, nil, err
 	}
 
 	cleanups := []func(){func() { _ = base.Close() }}
@@ -109,7 +110,7 @@ func openArtifact(
 	if err != nil {
 		runCleanup()
 
-		return nil, nil, fmt.Errorf("decompress %q: %w", src.fileName, err)
+		return nil, nil, fmt.Errorf("decompress artifact %s: %w", src.keyID, err)
 	}
 
 	cleanups = append(cleanups, closeDecompressor)
@@ -154,29 +155,21 @@ func newDecryptingReader(
 	src artifactSource,
 ) (io.Reader, error) {
 	if masterKey == nil {
-		return nil, fmt.Errorf("artifact %q is encrypted but no master key was provided", src.fileName)
+		return nil, fmt.Errorf("artifact %s is encrypted but no master key was provided", src.keyID)
 	}
 	if src.salt == nil || src.iv == nil {
-		return nil, fmt.Errorf("artifact %q is encrypted but missing salt/iv", src.fileName)
+		return nil, fmt.Errorf("artifact %s is encrypted but missing salt/iv", src.keyID)
 	}
 
 	salt, err := base64.StdEncoding.DecodeString(*src.salt)
 	if err != nil {
-		return nil, fmt.Errorf("decode salt for %q: %w", src.fileName, err)
+		return nil, fmt.Errorf("decode salt of artifact %s: %w", src.keyID, err)
 	}
 
 	iv, err := base64.StdEncoding.DecodeString(*src.iv)
 	if err != nil {
-		return nil, fmt.Errorf("decode iv for %q: %w", src.fileName, err)
+		return nil, fmt.Errorf("decode iv of artifact %s: %w", src.keyID, err)
 	}
 
 	return crypto.NewDecryptingReader(reader, masterKey, src.keyID, crypto.StreamHeader{Salt: salt, Nonce: iv})
-}
-
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-
-	return *s
 }

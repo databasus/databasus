@@ -1,5 +1,6 @@
 import type { BackupConfig } from '@/entities/backup-configs/model/BackupConfig';
 import type { BackupConfigInput } from '@/entities/backup-configs/model/BackupConfigInput';
+import type { BackupStorageRemovalImpact } from '@/entities/backup-configs/model/BackupStorageRemovalImpact';
 import type { DatabaseTransfer } from '@/entities/backup-configs/model/DatabaseTransfer';
 import type { ReadOptions } from '@/shared/api';
 import { getApiClient, requireData, requireSuccess } from '@/shared/api';
@@ -65,14 +66,12 @@ export const backupConfigApi = {
     databaseId: string,
     storageIds: string[],
     options: ReadOptions = {},
-  ): Promise<number> {
-    const impact = requireData(
+  ): Promise<BackupStorageRemovalImpact> {
+    return requireData(
       await getApiClient(options).GET('/backup-configs/{databaseId}/storage-removal-impacts', {
         params: { path: { databaseId }, query: { storageId: storageIds } },
       }),
     );
-
-    return impact.backupsToDeleteCount;
   },
 
   async transferDatabase(databaseId: string, transfer: DatabaseTransfer): Promise<void> {
@@ -81,26 +80,5 @@ export const backupConfigApi = {
       body: transfer,
     });
     requireSuccess(response);
-  },
-
-  async hasBackupHistory(
-    databaseId: string,
-    isPhysical: boolean,
-    options: ReadOptions = {},
-  ): Promise<boolean> {
-    if (isPhysical) {
-      const page = requireData(
-        await getApiClient(options).GET('/physical-backups', {
-          params: { query: { databaseId, limit: 1 } },
-        }),
-      );
-      return page.items.length > 0;
-    }
-    const page = requireData(
-      await getApiClient(options).GET('/logical-backups', {
-        params: { query: { databaseId, limit: 1 } },
-      }),
-    );
-    return page.items.length > 0;
   },
 };

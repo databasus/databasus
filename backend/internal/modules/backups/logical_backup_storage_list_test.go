@@ -357,6 +357,53 @@ func TestBackupConfigStorageSync(t *testing.T) {
 			StoredBackupCount: 0, PendingBackupCount: 1, FailingBackupCount: 1,
 		}, readConfig.Storages[1].Sync)
 	})
+
+	t.Run("counts the completed full and incremental backups of a physical config by their copy in each storage",
+		func(t *testing.T) {
+			t.Parallel()
+			removal := newPhysicalRemovalImpact(t)
+			chain := removal.seedChainInPrimary(t, 9)
+			removal.list.seedFailedFull(t)
+			removal.addSecondaryStorage(t)
+			storedIDs := []uuid.UUID{
+				chain.FullID,
+				chain.IncrementalIDs[0],
+				chain.IncrementalIDs[1],
+				chain.IncrementalIDs[2],
+			}
+			removal.list.tm.app.ExecuteSQL(t, `UPDATE backups_physical_copies SET status = 'STORED', stored_at = NOW()
+				WHERE storage_id = ? AND backup_id IN ?`, removal.secondaryStorageID, storedIDs)
+			removal.list.tm.app.ExecuteSQL(t, `UPDATE backups_physical_copies SET last_failed_at = NOW()
+				WHERE storage_id = ? AND backup_id = ?`, removal.secondaryStorageID, chain.IncrementalIDs[3])
+
+			readConfig := apptest.GetBackupConfig(t, removal.list.tm.owner, removal.list.DatabaseID)
+
+			require.Len(t, readConfig.Storages, 2)
+			require.NotNil(t, readConfig.CompletedBackupCount)
+			assert.Equal(t, int64(10), *readConfig.CompletedBackupCount)
+			assert.Equal(t, &apiclient.BackupStorageSync{
+				StoredBackupCount: 10, PendingBackupCount: 0, FailingBackupCount: 0,
+			}, readConfig.Storages[0].Sync)
+			assert.Equal(t, &apiclient.BackupStorageSync{
+				StoredBackupCount: 4, PendingBackupCount: 5, FailingBackupCount: 1,
+			}, readConfig.Storages[1].Sync)
+		})
+
+	t.Run("returns 404 without copy counts when the physical database belongs to another workspace",
+		func(t *testing.T) {
+			t.Parallel()
+			removal := newPhysicalRemovalImpact(t)
+			removal.seedChainInPrimary(t, 1)
+			removal.addSecondaryStorage(t)
+			stranger := removal.list.tm.app.CreateNonAdminUser(t, removal.list.tm.admin)
+
+			response, err := stranger.Client.GetBackupConfigWithResponse(t.Context(), removal.list.DatabaseID)
+			require.NoError(t, err)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusNotFound, apiclient.ProblemCodeNotFound)
+			assert.Nil(t, response.JSON200)
+			assert.NotContains(t, string(response.Body), "storedBackupCount")
+		})
 }
 
 func TestStorageRemovalImpact(t *testing.T) {

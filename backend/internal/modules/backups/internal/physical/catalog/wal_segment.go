@@ -8,15 +8,14 @@ import (
 	"databasus-backend/internal/engines/postgresql/physical/walmath"
 )
 
-// file_name = NULL means the row is claimed but bytes are still uploading.
+// A row without CommittedAt is a claim whose bytes are still uploading. Its copies hold where the
+// committed segment is stored.
 type WalSegment struct {
 	ID         uuid.UUID `gorm:"column:id;type:uuid;primaryKey;default:gen_random_uuid()"`
 	DatabaseID uuid.UUID `gorm:"column:database_id;type:uuid;not null"`
-	StorageID  uuid.UUID `gorm:"column:storage_id;type:uuid;not null"`
 
-	TimelineID  int     `gorm:"column:timeline_id;type:int;not null"`
-	FileName    *string `gorm:"column:file_name;type:text"`
-	WalFilename string  `gorm:"column:wal_filename;type:text;not null"`
+	TimelineID  int    `gorm:"column:timeline_id;type:int;not null"`
+	WalFilename string `gorm:"column:wal_filename;type:text;not null"`
 
 	StartLSN walmath.LSN `gorm:"column:start_lsn;type:pg_lsn;not null"`
 	EndLSN   walmath.LSN `gorm:"column:end_lsn;type:pg_lsn;not null"`
@@ -25,6 +24,7 @@ type WalSegment struct {
 
 	ReceivedAt        time.Time  `gorm:"column:received_at"`
 	ClaimedAt         time.Time  `gorm:"column:claimed_at"`
+	CommittedAt       *time.Time `gorm:"column:committed_at"`
 	LastTransactionAt *time.Time `gorm:"column:last_transaction_at"`
 
 	Encryption     BackupEncryption `gorm:"column:encryption;type:text;not null;default:'NONE'"`

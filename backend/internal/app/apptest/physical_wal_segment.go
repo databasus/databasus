@@ -10,10 +10,11 @@ import (
 type PhysicalWalSegmentSeed struct {
 	ID         uuid.UUID `json:"id"         gorm:"column:id;type:uuid;primaryKey;default:gen_random_uuid()"`
 	DatabaseID uuid.UUID `json:"databaseId" gorm:"column:database_id;type:uuid;not null"`
-	StorageID  uuid.UUID `json:"storageId"  gorm:"column:storage_id;type:uuid;not null"`
+	// StorageID and FileName describe the segment's copy. A segment with a FileName is committed.
+	StorageID uuid.UUID `json:"storageId" gorm:"-"`
 
 	TimelineID  int     `json:"timelineId"  gorm:"column:timeline_id;type:int;not null"`
-	FileName    *string `json:"fileName"    gorm:"column:file_name;type:text"`
+	FileName    *string `json:"fileName"    gorm:"-"`
 	WalFilename string  `json:"walFilename" gorm:"column:wal_filename;type:text;not null"`
 
 	StartLSN string `json:"startLsn" gorm:"column:start_lsn;type:pg_lsn;not null"`
@@ -24,6 +25,7 @@ type PhysicalWalSegmentSeed struct {
 	ReceivedAt        time.Time  `json:"receivedAt"        gorm:"column:received_at"`
 	ClaimedAt         time.Time  `json:"claimedAt"         gorm:"column:claimed_at"`
 	LastTransactionAt *time.Time `json:"lastTransactionAt" gorm:"column:last_transaction_at"`
+	CommittedAt       *time.Time `json:"committedAt"       gorm:"column:committed_at"`
 
 	Encryption     string  `json:"encryption" gorm:"column:encryption;type:text;not null;default:'NONE'"`
 	EncryptionSalt *string `json:"-"          gorm:"column:encryption_salt;type:text"`
@@ -44,6 +46,18 @@ func (a *App) InsertPhysicalWalSegment(tb testing.TB, seed PhysicalWalSegmentSee
 	if seed.ClaimedAt.IsZero() {
 		seed.ClaimedAt = seed.ReceivedAt
 	}
+	if seed.FileName != nil && seed.CommittedAt == nil {
+		seed.CommittedAt = new(seed.ReceivedAt)
+	}
+
 	a.insertPhysicalCatalogRow(tb, "backups_physical_wal_segments", &seed)
+	if seed.FileName != nil {
+		a.insertPhysicalCopy(tb, physicalCopySeed{
+			Table: "backups_physical_wal_segment_copies", ArtifactColumn: "wal_segment_id", ArtifactID: seed.ID,
+			DatabaseID: seed.DatabaseID, StorageID: seed.StorageID, FileName: *seed.FileName,
+			ManifestFileName: nil, IsStored: true,
+		})
+	}
+
 	return seed
 }

@@ -286,17 +286,19 @@ func (r *copyRepository) store(
 	return update.RowsAffected > 0, nil
 }
 
-func (r *copyRepository) recordFailure(ctx context.Context, failure copyFailure) error {
-	err := database.Conn(ctx, r.db).Exec(`UPDATE backups_logical_copies
+// recordFailure reports whether the copy's counter accepted the attempt. A superseded attempt counts
+// as no failure.
+func (r *copyRepository) recordFailure(ctx context.Context, failure copyFailure) (bool, error) {
+	update := database.Conn(ctx, r.db).Exec(`UPDATE backups_logical_copies
 		SET status = 'PENDING', last_failed_at = ?, next_attempt_at = ?, last_error = ?
 		WHERE id = ? AND status = 'COPYING' AND attempt_count = ?`,
 		failure.failedAt, failure.nextAttemptAt, failure.lastError,
-		failure.attempt.copyID, failure.attempt.attemptCount).Error
-	if err != nil {
-		return fmt.Errorf("record the failed copy of the logical backup: %w", err)
+		failure.attempt.copyID, failure.attempt.attemptCount)
+	if update.Error != nil {
+		return false, fmt.Errorf("record the failed copy of the logical backup: %w", update.Error)
 	}
 
-	return nil
+	return update.RowsAffected > 0, nil
 }
 
 // The attempt does not count as a failure: the copy's selection went away while it ran.

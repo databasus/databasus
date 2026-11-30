@@ -46,7 +46,7 @@ func TestIncrementalPhysicalBackupAfterWalGap(t *testing.T) {
 				team.App.QuerySQL(
 					t,
 					&segmentIDs,
-					"SELECT id FROM backups_physical_wal_segments WHERE database_id=? AND file_name IS NOT NULL AND end_lsn>?::pg_lsn ORDER BY start_lsn",
+					"SELECT id FROM backups_physical_wal_segments WHERE database_id=? AND committed_at IS NOT NULL AND end_lsn>?::pg_lsn ORDER BY start_lsn",
 					team.Database.Id,
 					full.StopLSN,
 				)
@@ -56,11 +56,13 @@ func TestIncrementalPhysicalBackupAfterWalGap(t *testing.T) {
 				return nil
 			})
 
+			removedSegmentID := segmentIDs[len(segmentIDs)/2]
 			team.App.ExecuteSQL(
 				t,
-				"DELETE FROM backups_physical_wal_segments WHERE id=?",
-				segmentIDs[len(segmentIDs)/2],
+				"DELETE FROM backups_physical_wal_segment_copies WHERE wal_segment_id=?",
+				removedSegmentID,
 			)
+			team.App.ExecuteSQL(t, "DELETE FROM backups_physical_wal_segments WHERE id=?", removedSegmentID)
 
 			var page struct {
 				Backups []struct {

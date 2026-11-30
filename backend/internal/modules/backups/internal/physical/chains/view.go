@@ -17,6 +17,12 @@ type ChainView struct {
 	Line TimelineLine
 }
 
+// IsContinuableIn answers whether an incremental may extend the chain in the given history
+// generation. A chain whose FULL began before a history reset belongs to the old history.
+func (view *ChainView) IsContinuableIn(historyGeneration int64) bool {
+	return view.RootFull.HistoryGeneration == historyGeneration
+}
+
 // GetOwnedSpans returns the part of each timeline the chain owns: its line cut to its span.
 func (view *ChainView) GetOwnedSpans() []catalog.TimelineSpan {
 	return view.Line.getSpans(view.Span)

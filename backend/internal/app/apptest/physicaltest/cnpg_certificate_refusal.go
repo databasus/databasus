@@ -98,7 +98,7 @@ func RunCNPGRefusedCertificate(t *testing.T, spec CNPGManagerSpec, refusal CNPGC
 	team.App.QuerySQL(
 		t,
 		&archivedSegments,
-		"SELECT count(*) FROM backups_physical_wal_segments WHERE database_id=? AND file_name IS NOT NULL",
+		"SELECT count(*) FROM backups_physical_wal_segments WHERE database_id=? AND committed_at IS NOT NULL",
 		team.Database.Id,
 	)
 	require.Zero(t, archivedSegments)

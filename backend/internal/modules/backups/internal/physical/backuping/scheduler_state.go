@@ -96,7 +96,7 @@ func (s *Scheduler) addChainFacts(
 		return state
 	}
 
-	if chain != nil {
+	if chain != nil && chain.IsContinuableIn(evaluation.config.HistoryGeneration) {
 		state.extendableRootID = &chain.RootFull.ID
 		state.incrementalParentID, state.parentError = s.resolveIncrParent(ctx, chain.RootFull.ID)
 		if state.parentError != nil {

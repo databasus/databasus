@@ -14,52 +14,27 @@ import (
 
 func TestChangePhysicalBackupStorage(t *testing.T) {
 	t.Parallel()
-	t.Run(
-		"removes unneeded WAL and history when a running full is removed and a target full survives",
-		func(t *testing.T) {
-			t.Parallel()
+	t.Run("keeps a promoted timeline's wal while its history is pending when a full survives", func(t *testing.T) {
+		t.Parallel()
 
-			catalog := newCatalog(t)
-			running := catalog.insertFull(t, newInProgressFull(inProgressFullSpec{
-				DatabaseID: catalog.DatabaseID, StorageID: catalog.StorageID, TimelineID: 1,
-			}))
-			oldWal := catalog.seedCascadeWal(t, cascadeWalSpec{Segment: 1, TimelineID: 1})
-			oldHistory := catalog.seedHistory(t, 1)
+		catalog := newCatalog(t)
+		secondStorageID := catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
+		full := catalog.seedCascadeFull(t, cascadeFullSpec{Segment: 1, Offset: 0x28})
+		catalog.insertSecondCopies(t, secondStorageID, full.ID)
+		pendingHistoryWal := []*apptest.PhysicalWalSegmentSeed{}
+		for _, segment := range []int{3, 4} {
+			wal := catalog.seedCascadeWal(t, cascadeWalSpec{Segment: segment, TimelineID: 2})
+			catalog.insertSecondWalCopy(t, secondStorageID, wal.ID)
+			pendingHistoryWal = append(pendingHistoryWal, wal)
+		}
 
-			secondStorageID := catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
-			secondCatalog := *catalog
-			secondCatalog.StorageID = secondStorageID
-			surviving := secondCatalog.seedCascadeFull(t, cascadeFullSpec{Segment: 4, TimelineID: 2, Offset: 0x28})
-			unneededTargetWal := secondCatalog.seedCascadeWal(t, cascadeWalSpec{Segment: 2, TimelineID: 2})
-			boundaryWal := secondCatalog.seedCascadeWal(t, cascadeWalSpec{Segment: 4, TimelineID: 2})
-			targetHistory := secondCatalog.seedHistory(t, 2)
+		catalog.saveStorageConfig(t, secondStorageID)
 
-			response := catalog.saveStorageSelection(t, &secondStorageID)
-			require.Equal(t, http.StatusOK, response.StatusCode(), "%s", response.Body)
-			require.NotNil(t, response.JSON200)
-
-			catalog.assertFullGone(t, running.ID)
-			catalog.assertFullPresent(t, surviving.ID)
-			catalog.assertWalGone(t, oldWal.ID)
-			catalog.assertWalGone(t, unneededTargetWal.ID)
-			catalog.assertHistoryPresent(t, oldHistory.ID, false)
-			catalog.assertWalPresent(t, boundaryWal.ID)
-			catalog.assertHistoryPresent(t, targetHistory.ID, true)
-
-			var capturedFiles []string
-			catalog.App.QuerySQL(
-				t,
-				&capturedFiles,
-				`SELECT file_name FROM storages_pending_file_deletions WHERE cleanup_database_id=?`,
-				catalog.DatabaseID,
-			)
-			for _, name := range []string{*oldWal.FileName, *unneededTargetWal.FileName, oldHistory.FileName} {
-				assert.Contains(t, capturedFiles, name)
-			}
-			assert.NotContains(t, capturedFiles, *boundaryWal.FileName)
-			assert.NotContains(t, capturedFiles, targetHistory.FileName)
-		},
-	)
+		catalog.assertFullPresent(t, full.ID)
+		for _, wal := range pendingHistoryWal {
+			catalog.assertWalPresent(t, wal.ID)
+		}
+	})
 
 	t.Run("removes the old chain and schedules its files for deletion when storage changes", func(t *testing.T) {
 		t.Parallel()
@@ -109,36 +84,27 @@ func TestChangePhysicalBackupStorage(t *testing.T) {
 		catalog.assertWalPresent(t, wal.ID)
 		assert.Empty(t, catalog.pendingFiles(t, catalog.StorageID))
 	})
-	t.Run("keeps the config and chain unchanged when recording cleanup fails", func(t *testing.T) {
+	t.Run("keeps the config and chain unchanged when recording cleanup fails and applies the change when it is "+
+		"submitted again", func(t *testing.T) {
 		t.Parallel()
 
 		catalog := newCatalog(t)
 		catalog.saveStorageConfig(t, catalog.StorageID)
 		full, incremental, wal := seedOneOfEachType(t, catalog)
 		targetStorageID := catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
-
-		catalog.App.ExecuteSQL(
-			t,
-			`CREATE FUNCTION refuse_switch_cleanup() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'cleanup refused'; END $$ LANGUAGE plpgsql`,
-		)
-		catalog.App.ExecuteSQL(
-			t,
-			`CREATE TRIGGER refuse_switch_cleanup BEFORE INSERT ON storages_pending_file_deletions FOR EACH ROW EXECUTE FUNCTION refuse_switch_cleanup()`,
-		)
-
+		catalog.App.RefuseStorageFileDeletions(t)
 		backupConfig := apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID)
-		response, err := catalog.Owner.Client.UpdateBackupConfigWithResponse(
-			t.Context(),
-			catalog.DatabaseID,
-			apiclient.BackupConfigInput{
-				IsBackupsEnabled: true,
-				Storages:         apptest.ToStorageInputs(targetStorageID),
-				Encryption:       backupConfig.Encryption,
-				Settings:         backupConfig.Settings,
-			},
-		)
+		switchToTarget := apiclient.BackupConfigInput{
+			IsBackupsEnabled: true,
+			Storages:         apptest.ToStorageInputs(targetStorageID),
+			Encryption:       backupConfig.Encryption,
+			Settings:         backupConfig.Settings,
+		}
+
+		refused, err := catalog.Owner.Client.UpdateBackupConfigWithResponse(t.Context(), catalog.DatabaseID,
+			switchToTarget)
 		require.NoError(t, err)
-		require.Equal(t, http.StatusInternalServerError, response.StatusCode(), "%s", response.Body)
+		require.Equal(t, http.StatusInternalServerError, refused.StatusCode(), "%s", refused.Body)
 
 		assert.Equal(
 			t,
@@ -149,7 +115,39 @@ func TestChangePhysicalBackupStorage(t *testing.T) {
 		catalog.assertIncrementalPresent(t, incremental.ID)
 		catalog.assertWalPresent(t, wal.ID)
 		assert.Empty(t, catalog.pendingFiles(t, catalog.StorageID))
+
+		catalog.App.AcceptStorageFileDeletions(t)
+		retried, err := catalog.Owner.Client.UpdateBackupConfigWithResponse(t.Context(), catalog.DatabaseID,
+			switchToTarget)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, retried.StatusCode(), "%s", retried.Body)
+
+		catalog.assertSwitchedAwayFrom(t, targetStorageID,
+			oldChain{Full: full, Incremental: incremental, Wal: wal})
 	})
+}
+
+// oldChain is the history a storage change leaves only in the old storage.
+type oldChain struct {
+	Full        *apptest.PhysicalFullBackupSeed
+	Incremental *apptest.PhysicalIncrementalBackupSeed
+	Wal         *apptest.PhysicalWalSegmentSeed
+}
+
+// assertSwitchedAwayFrom checks that the target is the whole list, the chain kept only in the old
+// storage left the catalog and its files are requested for deletion from the old storage.
+func (catalog *catalogFixture) assertSwitchedAwayFrom(t *testing.T, targetStorageID uuid.UUID, chain oldChain) {
+	t.Helper()
+
+	assert.Equal(t, []uuid.UUID{targetStorageID},
+		apptest.GetStorageIDs(apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID)))
+	catalog.assertFullGone(t, chain.Full.ID)
+	catalog.assertIncrementalGone(t, chain.Incremental.ID)
+	catalog.assertWalGone(t, chain.Wal.ID)
+	pending := catalog.pendingFiles(t, catalog.StorageID)
+	for _, fileName := range []string{*chain.Full.FileName, *chain.Incremental.FileName, *chain.Wal.FileName} {
+		assert.Contains(t, pending, fileName)
+	}
 }
 
 func (catalog *catalogFixture) saveStorageConfig(t *testing.T, storageID uuid.UUID) {
@@ -161,6 +159,21 @@ func (catalog *catalogFixture) saveStorageConfig(t *testing.T, storageID uuid.UU
 func (catalog *catalogFixture) saveStorageSelection(
 	t *testing.T,
 	storageID *uuid.UUID,
+) *apiclient.UpdateBackupConfigResponse {
+	t.Helper()
+	return catalog.saveStorageInputs(t, apptest.ToOptionalStorageInputs(storageID))
+}
+
+// saveStorageList saves the storages in their order, the first being the primary one.
+func (catalog *catalogFixture) saveStorageList(t *testing.T, storageIDs ...uuid.UUID) {
+	t.Helper()
+	response := catalog.saveStorageInputs(t, apptest.ToStorageInputs(storageIDs...))
+	require.Equal(t, http.StatusOK, response.StatusCode(), "%s", response.Body)
+}
+
+func (catalog *catalogFixture) saveStorageInputs(
+	t *testing.T,
+	storageInputs []apiclient.BackupConfigStorageInput,
 ) *apiclient.UpdateBackupConfigResponse {
 	t.Helper()
 	config := apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID)
@@ -175,7 +188,7 @@ func (catalog *catalogFixture) saveStorageSelection(
 		catalog.DatabaseID,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			Storages:         apptest.ToOptionalStorageInputs(storageID),
+			Storages:         storageInputs,
 			Encryption:       apiclient.BackupEncryptionNONE,
 			Settings:         backupSettings,
 		},
@@ -256,7 +269,8 @@ func (catalog *catalogFixture) pendingFiles(t *testing.T, storageID uuid.UUID) [
 
 func TestRollbackReassignedPhysicalStorage(t *testing.T) {
 	t.Parallel()
-	t.Run("preserves all retained history when reassignment cleanup cannot be saved", func(t *testing.T) {
+	t.Run("preserves all retained history when reassignment cleanup cannot be saved and reassigns it when "+
+		"submitted again", func(t *testing.T) {
 		t.Parallel()
 
 		catalog := newCatalog(t)
@@ -278,16 +292,14 @@ func TestRollbackReassignedPhysicalStorage(t *testing.T) {
 
 		catalog.App.RefuseStorageFileDeletions(t)
 		targetStorageID := catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
-		assigned, err := catalog.Owner.Client.UpdateBackupConfigWithResponse(
-			t.Context(),
-			catalog.DatabaseID,
-			apiclient.BackupConfigInput{
-				IsBackupsEnabled: true,
-				Storages:         apptest.ToStorageInputs(targetStorageID),
-				Encryption:       backupConfig.Encryption,
-				Settings:         backupConfig.Settings,
-			},
-		)
+		assignTarget := apiclient.BackupConfigInput{
+			IsBackupsEnabled: true,
+			Storages:         apptest.ToStorageInputs(targetStorageID),
+			Encryption:       backupConfig.Encryption,
+			Settings:         backupConfig.Settings,
+		}
+		assigned, err := catalog.Owner.Client.UpdateBackupConfigWithResponse(t.Context(), catalog.DatabaseID,
+			assignTarget)
 		require.NoError(t, err)
 		require.Equal(t, http.StatusInternalServerError, assigned.StatusCode(), "%s", assigned.Body)
 
@@ -296,5 +308,14 @@ func TestRollbackReassignedPhysicalStorage(t *testing.T) {
 		catalog.assertIncrementalPresent(t, incremental.ID)
 		catalog.assertWalPresent(t, wal.ID)
 		assert.Empty(t, catalog.pendingFiles(t, catalog.StorageID))
+
+		catalog.App.AcceptStorageFileDeletions(t)
+		retried, err := catalog.Owner.Client.UpdateBackupConfigWithResponse(t.Context(), catalog.DatabaseID,
+			assignTarget)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, retried.StatusCode(), "%s", retried.Body)
+
+		catalog.assertSwitchedAwayFrom(t, targetStorageID,
+			oldChain{Full: full, Incremental: incremental, Wal: wal})
 	})
 }

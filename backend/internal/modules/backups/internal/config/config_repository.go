@@ -35,6 +35,9 @@ type RowLock string
 const (
 	ForUpdateRowLock RowLock = " FOR UPDATE"
 	ForShareRowLock  RowLock = " FOR SHARE"
+	// ForKeyShareRowLock waits only for a save, which locks the row FOR UPDATE, and lets publications
+	// through.
+	ForKeyShareRowLock RowLock = " FOR KEY SHARE"
 )
 
 type configListFilter struct {
@@ -46,7 +49,7 @@ type configListFilter struct {
 }
 
 type backupConfigRow struct {
-	StorageGeneration    int64          `gorm:"column:storage_generation"`
+	HistoryGeneration    int64          `gorm:"column:history_generation"`
 	DatabaseID           uuid.UUID      `gorm:"column:database_id"`
 	Method               Method         `gorm:"column:method"`
 	IsBackupsEnabled     bool           `gorm:"column:is_backups_enabled"`
@@ -97,7 +100,7 @@ type gfsColumns struct {
 
 const (
 	backupConfigColumns = "backups_configs.database_id, backups_configs.method, backups_configs.is_backups_enabled, " +
-		"backups_configs.storage_generation, backups_configs.encryption, backups_configs.notification_triggers"
+		"backups_configs.history_generation, backups_configs.encryption, backups_configs.notification_triggers"
 	logicalConfigQuery = "SELECT " + backupConfigColumns + ", interval_type, time_of_day, weekday, day_of_month, " +
 		"cron_expression, retention_policy_type, retention_time_period, retention_count, retention_gfs_hours, " +
 		"retention_gfs_days, retention_gfs_weeks, retention_gfs_months, retention_gfs_years, is_retry_if_failed, " +
@@ -278,11 +281,11 @@ func (r *Repository) GetLastSelectedStorageID(
 	return *rows[0].LastSelectedStorageID, true, nil
 }
 
-func (r *Repository) IncrementStorageGeneration(ctx context.Context, databaseID uuid.UUID) error {
+func (r *Repository) IncrementHistoryGeneration(ctx context.Context, databaseID uuid.UUID) error {
 	if err := database.Conn(ctx, r.db).
-		Exec("UPDATE backups_configs SET storage_generation=storage_generation+1 WHERE database_id=?", databaseID).
+		Exec("UPDATE backups_configs SET history_generation=history_generation+1 WHERE database_id=?", databaseID).
 		Error; err != nil {
-		return fmt.Errorf("advance storage generation: %w", err)
+		return fmt.Errorf("advance the history generation: %w", err)
 	}
 	return nil
 }
@@ -292,7 +295,7 @@ func (r *Repository) ResetPhysicalRequests(
 	reset PhysicalRequestsReset,
 ) error {
 	if err := database.Conn(ctx, r.db).
-		Exec("UPDATE backups_configs_physical SET force_incremental_requested_at=NULL,force_full_requested_at=? WHERE database_id=?", reset.RequestedAt, reset.DatabaseID).
+		Exec("UPDATE backups_configs_physical SET force_incremental_requested_at=NULL,force_full_requested_at=? WHERE database_id=?", reset.FullRequestedAt, reset.DatabaseID).
 		Error; err != nil {
 		return fmt.Errorf("reset physical backup requests: %w", err)
 	}
@@ -338,16 +341,32 @@ func (r *Repository) list(ctx context.Context, filter configListFilter) ([]backu
 	return rows, nil
 }
 
-// A copy of a logical backup in the storage counts as a use whatever its status.
+// A copy of a logical backup or of a physical artifact in the storage counts as a use whatever its
+// status, so a cleared list still holds the storage.
 func (r *Repository) listDatabaseIDsUsingStorage(ctx context.Context, storageID uuid.UUID) ([]uuid.UUID, error) {
 	var databaseIDs []uuid.UUID
 
 	err := database.Conn(ctx, r.db).
-		Raw(`SELECT database_id FROM backups_config_storages WHERE storage_id = ?
+		Raw(`SELECT database_id FROM backups_config_storages WHERE storage_id = @storageID
 			UNION
 			SELECT backups_logical.database_id FROM backups_logical_copies
 			JOIN backups_logical ON backups_logical.id = backups_logical_copies.backup_id
-			WHERE backups_logical_copies.storage_id = ?`, storageID, storageID).
+			WHERE backups_logical_copies.storage_id = @storageID
+			UNION
+			SELECT backups_physical.database_id FROM backups_physical_copies
+			JOIN backups_physical ON backups_physical.id = backups_physical_copies.backup_id
+			WHERE backups_physical_copies.storage_id = @storageID
+			UNION
+			SELECT backups_physical_wal_segments.database_id FROM backups_physical_wal_segment_copies
+			JOIN backups_physical_wal_segments
+				ON backups_physical_wal_segments.id = backups_physical_wal_segment_copies.wal_segment_id
+			WHERE backups_physical_wal_segment_copies.storage_id = @storageID
+			UNION
+			SELECT backups_physical_wal_history_files.database_id FROM backups_physical_wal_history_file_copies
+			JOIN backups_physical_wal_history_files
+				ON backups_physical_wal_history_files.id = backups_physical_wal_history_file_copies.wal_history_file_id
+			WHERE backups_physical_wal_history_file_copies.storage_id = @storageID`,
+			map[string]any{"storageID": storageID}).
 		Scan(&databaseIDs).Error
 	if err != nil {
 		return nil, fmt.Errorf("list the databases that use the storage: %w", err)
@@ -542,7 +561,7 @@ func (r backupConfigRow) toConfig() BackupConfig {
 	}
 
 	return BackupConfig{
-		StorageGeneration:    r.StorageGeneration,
+		HistoryGeneration:    r.HistoryGeneration,
 		DatabaseID:           r.DatabaseID,
 		IsBackupsEnabled:     r.IsBackupsEnabled,
 		Storages:             []ConfigStorage{},
@@ -633,7 +652,9 @@ func toTriggerColumn(triggers []NotificationTrigger) pq.StringArray {
 	return column
 }
 
+// PhysicalRequestsReset clears the pending requests of a reset history. FullRequestedAt records a
+// request for the FULL that starts the new history, and stays empty while backups are disabled.
 type PhysicalRequestsReset struct {
-	DatabaseID  uuid.UUID
-	RequestedAt time.Time
+	DatabaseID      uuid.UUID
+	FullRequestedAt *time.Time
 }

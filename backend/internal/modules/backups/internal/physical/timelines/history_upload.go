@@ -18,6 +18,7 @@ import (
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/storages"
 )
@@ -30,10 +31,15 @@ type HistoryUploadSpec struct {
 	Transactor  *database.Transactor
 	SourceDB    databases.PostgresqlPhysicalConnectionSettings
 	StorageID   uuid.UUID
-	HistoryRepo *catalog.WalHistoryRepository
-	Encryption  catalog.BackupEncryption
-	MasterKey   *crypto.MasterKey
-	Logger      *slog.Logger
+	// ConfigStorageID is the selection of StorageID in the config's list.
+	ConfigStorageID uuid.UUID
+	HistoryRepo     *catalog.WalHistoryRepository
+	Copies          *catalog.Copies
+	Encryption      catalog.BackupEncryption
+	MasterKey       *crypto.MasterKey
+	// WriteIncidents counts the uploads the storage refuses and accepts.
+	WriteIncidents *storagewriteincidents.Service
+	Logger         *slog.Logger
 }
 
 // Idempotent on (database_id, timeline_id) through the UNIQUE constraint: a
@@ -108,6 +114,11 @@ func UploadHistoryFile(
 
 	artifactReceipt, err := spec.FileStore.WriteFile(ctx, artifactReference, artifactReader)
 	if err != nil {
+		if ctx.Err() == nil {
+			spec.WriteIncidents.RecordWriteFailure(ctx, spec.ConfigStorageID,
+				storagewriteincidents.WriteKindTimelineHistory)
+		}
+
 		return nil, fmt.Errorf("upload history artifact: %w", err)
 	}
 
@@ -116,9 +127,7 @@ func UploadHistoryFile(
 	row := &catalog.WalHistoryFile{
 		ID:               historyFileID,
 		DatabaseID:       databaseID,
-		StorageID:        storageID,
 		TimelineID:       timelineID,
-		FileName:         storageObjectName,
 		HistoryFilename:  historyFilename,
 		ParentTimelineID: &history.Fork.ParentTimelineID,
 		ForkLSN:          &history.Fork.ForkLSN,
@@ -132,8 +141,25 @@ func UploadHistoryFile(
 			return err
 		}
 
-		if insertErr := historyRepo.Insert(ctx, row, spec.Clock.Now()); insertErr != nil {
+		publishedAt := spec.Clock.Now()
+		if insertErr := historyRepo.Insert(ctx, row, publishedAt); insertErr != nil {
 			return insertErr
+		}
+
+		if insertErr := spec.Copies.WalHistoryFiles.Insert(ctx, &catalog.WalHistoryFileCopy{
+			WalHistoryFileID: historyFileID, StorageID: storageID, ConfigStorageID: spec.ConfigStorageID,
+			FileName: storageObjectName, Status: catalog.CopyStatusStored, NextAttemptAt: publishedAt,
+			StoredAt: &publishedAt, CreatedAt: publishedAt,
+		}); insertErr != nil {
+			return insertErr
+		}
+
+		if planErr := spec.Copies.WalHistoryFiles.PlanInListedStorages(
+			ctx,
+			historyFileID,
+			publishedAt,
+		); planErr != nil {
+			return planErr
 		}
 
 		return spec.FileStore.ConfirmFileWrites(ctx, []storages.WriteReceipt{artifactReceipt})
@@ -163,6 +189,8 @@ func UploadHistoryFile(
 	}
 
 	hasPublishedHistory = true
+	spec.Copies.DeliveryWake.Wake()
+	spec.WriteIncidents.RecordWriteSuccess(ctx, spec.ConfigStorageID)
 
 	return row, nil
 }
@@ -278,15 +306,8 @@ func findPublishedHistory(ctx context.Context, spec HistoryUploadSpec) (*catalog
 
 		var err error
 		history, _, err = spec.HistoryRepo.FindByDatabaseTimeline(ctx, spec.SourceDB.DatabaseID, spec.TimelineID)
-		if err != nil {
-			return err
-		}
 
-		if history != nil && history.StorageID != spec.StorageID {
-			return config.ErrStaleStoragePublication
-		}
-
-		return nil
+		return err
 	})
 
 	return history, err

@@ -3,63 +3,44 @@ package physical
 import (
 	"context"
 
-	"databasus-backend/internal/lib/database"
+	"github.com/google/uuid"
+
 	"databasus-backend/internal/modules/backups/internal/config"
 )
 
-func (s *Service) ReactToSavedConfig(
-	ctx context.Context,
-	previous *config.PhysicalBackupConfig,
-	saved config.PhysicalBackupConfig,
-) error {
+// SavedConfigReaction is what a committed save of a physical config stops.
+type SavedConfigReaction struct {
+	PreviousConfig *config.PhysicalBackupConfig
+	SavedConfig    config.PhysicalBackupConfig
+	IsHistoryReset bool
+	// IsPrimaryStorageRemoved restarts the WAL streamer on the new primary storage with its local queue.
+	IsPrimaryStorageRemoved bool
+	RemovedRunningBackupIDs []uuid.UUID
+}
+
+// ReactToSavedConfig runs after the save commits. A history reset, a cleared list and disabled backups
+// stop the running backup and the WAL streamer, whose queue then holds WAL of no current history.
+func (s *Service) ReactToSavedConfig(ctx context.Context, reaction SavedConfigReaction) error {
+	for _, backupID := range reaction.RemovedRunningBackupIDs {
+		s.cancellations.Cancel(backupID)
+	}
+
+	previous, saved := reaction.PreviousConfig, reaction.SavedConfig
 	isStorageCleared := previous != nil && len(previous.Storages) > 0 && len(saved.Storages) == 0
 	isDisabled := previous != nil && previous.IsBackupsEnabled && !saved.IsBackupsEnabled
-	if isStorageCleared || isDisabled {
+	if isStorageCleared || isDisabled || reaction.IsHistoryReset {
 		if err := s.canceller.CancelRunningForDatabase(ctx, saved.DatabaseID); err != nil {
 			return err
 		}
+
 		s.cancellations.Cancel(saved.DatabaseID)
+
+		return nil
 	}
+
+	if reaction.IsPrimaryStorageRemoved {
+		s.streams.RestartStreamer(saved.DatabaseID)
+	}
+
 	return nil
-}
-
-func (s *Service) RemoveBackupsForStorageChange(
-	ctx context.Context,
-	removal config.HistoryRemoval,
-) (config.RemovedBackupHistory, error) {
-	runningBackup, _, err := s.backupRepository.FindRunningByDatabaseID(ctx, removal.DatabaseID)
-	if err != nil {
-		return config.RemovedBackupHistory{}, err
-	}
-
-	pendingFiles, err := s.storages.GetPendingFileReferences(ctx, removal.DatabaseID.String()+"-")
-	if err != nil {
-		return config.RemovedBackupHistory{}, err
-	}
-
-	history, err := s.chains.RemoveBackupsForStorageChange(ctx, removal)
-	if err != nil {
-		return config.RemovedBackupHistory{}, err
-	}
-
-	for _, pending := range pendingFiles {
-		isOldWrite := removal.UnfinishedStorageID != nil && pending.StorageID == *removal.UnfinishedStorageID
-		if isOldWrite {
-			history.References = append(history.References, pending)
-		}
-	}
-
-	cancelOldStreamer := s.streams.GetStreamerCancellation(removal.DatabaseID)
-	if err := database.AfterCommit(ctx, func(context.Context) {
-		if runningBackup != nil {
-			s.cancellations.Cancel(runningBackup.ID)
-		}
-		if cancelOldStreamer != nil {
-			cancelOldStreamer()
-		}
-	}); err != nil {
-		return config.RemovedBackupHistory{}, err
-	}
-
-	return history, nil
 }

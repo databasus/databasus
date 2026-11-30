@@ -68,9 +68,12 @@ var (
 	}
 
 	errEncryptionMetadataMissing = errors.New("the backup is marked as encrypted but has no encryption metadata")
-	errNoStoredSourceCopy        = errors.New("the backup has no stored copy to copy from")
 	errPrimaryCopyMissing        = errors.New("the backup has no primary copy")
 	// errBackupNoLongerRunning fails a publication whose backup another writer ended meanwhile.
 	errBackupNoLongerRunning = errors.New("the backup is no longer running")
 	errWorkspaceNotFound     = errors.New("the workspace of the database does not exist")
+	// errCopySourceRead marks a copy attempt that could not open or read the stored copy it copies
+	// from. It says nothing about the target storage, so it never counts against it.
+	errCopySourceRead  = errors.New("read the source of the logical backup copy")
+	errCopyTargetWrite = errors.New("write the logical backup copy into its storage")
 )

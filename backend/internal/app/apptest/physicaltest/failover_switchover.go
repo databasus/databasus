@@ -94,7 +94,7 @@ func RunFailoverSwitchovers(t *testing.T, manager FailoverManager) {
 		source.Team.App.QuerySQL(
 			t,
 			&orphanFile,
-			"SELECT file_name FROM backups_physical_wal_segments WHERE database_id=? AND timeline_id=? AND end_lsn <= ? AND file_name IS NOT NULL ORDER BY start_lsn LIMIT 1",
+			"SELECT copies.file_name FROM backups_physical_wal_segments segments JOIN backups_physical_wal_segment_copies copies ON copies.wal_segment_id = segments.id WHERE segments.database_id=? AND segments.timeline_id=? AND segments.end_lsn <= ? AND copies.status='STORED' ORDER BY segments.start_lsn LIMIT 1",
 			source.Team.Database.Id,
 			obsoleteFull.TimelineID,
 			firstRetainedFull.StartLSN,
@@ -113,7 +113,7 @@ func RunFailoverSwitchovers(t *testing.T, manager FailoverManager) {
 	source.Team.App.QuerySQL(
 		t,
 		&hasOrphan,
-		"SELECT EXISTS(SELECT 1 FROM backups_physical_wal_segments WHERE database_id=? AND file_name=?)",
+		"SELECT EXISTS(SELECT 1 FROM backups_physical_wal_segments segments JOIN backups_physical_wal_segment_copies copies ON copies.wal_segment_id = segments.id WHERE segments.database_id=? AND copies.file_name=?)",
 		source.Team.Database.Id,
 		orphanFile,
 	)

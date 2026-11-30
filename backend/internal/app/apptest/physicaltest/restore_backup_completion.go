@@ -112,7 +112,7 @@ func (team Team) waitForWalWithoutLaterTransactions(t *testing.T, connection *pg
 		team.App.QuerySQL(
 			t,
 			&archived,
-			"SELECT COUNT(*) AS segment_count, COALESCE(BOOL_OR(last_transaction_at > ?), false) AS has_later_transaction FROM backups_physical_wal_segments WHERE database_id=? AND timeline_id=? AND file_name IS NOT NULL AND end_lsn > ?::pg_lsn",
+			"SELECT COUNT(*) AS segment_count, COALESCE(BOOL_OR(last_transaction_at > ?), false) AS has_later_transaction FROM backups_physical_wal_segments WHERE database_id=? AND timeline_id=? AND committed_at IS NOT NULL AND end_lsn > ?::pg_lsn",
 			completed.CompletedAt,
 			team.Database.Id,
 			completed.TimelineID,

@@ -3,8 +3,6 @@ package chains
 import (
 	"slices"
 
-	"github.com/google/uuid"
-
 	"databasus-backend/internal/engines/postgresql/physical/walmath"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 )
@@ -27,13 +25,13 @@ type TimelineLine struct {
 	IsOffLine bool
 }
 
-// BuildTimelineLine computes the line of a completed FULL from the database's history rows. Only
-// rows in the FULL's storage take part, and a line crosses a fork point only when the child
-// timeline's row records it and was never marked conflicting. A FULL on a timeline newer than the
+// BuildTimelineLine computes the line of a completed FULL from the database's history rows. A line
+// crosses a fork point only when the child timeline's row records it and was never marked
+// conflicting. A FULL on a timeline newer than the
 // newest line, whose history is not published yet, keeps its own timeline and stays usable.
 func BuildTimelineLine(histories []*catalog.WalHistoryFile, full *catalog.Backup) TimelineLine {
 	ownTimeline := TimelineLineRange{TimelineID: full.TimelineID, StartLSN: *full.StartLSN, EndLSN: catalog.LSNMax}
-	newestLine := buildNewestTimelineLine(histories, full.StorageID)
+	newestLine := buildNewestTimelineLine(histories)
 
 	fullRangeIndex := slices.IndexFunc(newestLine, func(lineRange TimelineLineRange) bool {
 		return lineRange.TimelineID == full.TimelineID
@@ -54,14 +52,13 @@ func BuildTimelineLine(histories []*catalog.WalHistoryFile, full *catalog.Backup
 	return TimelineLine{Ranges: ranges, IsOffLine: false}
 }
 
-// buildNewestTimelineLine starts at the highest timeline with a usable history row in the storage
-// and follows usable parent links down to the first timeline whose own link is missing or unusable.
+// buildNewestTimelineLine starts at the highest timeline with a usable history row and follows usable parent links down to the first timeline whose own link is missing or unusable.
 // Without usable rows the newest line is timeline 1.
-func buildNewestTimelineLine(histories []*catalog.WalHistoryFile, storageID uuid.UUID) []TimelineLineRange {
+func buildNewestTimelineLine(histories []*catalog.WalHistoryFile) []TimelineLineRange {
 	usableForks := make(map[int]*catalog.WalHistoryFile)
 	topTimelineID := 1
 	for _, history := range histories {
-		if history.StorageID != storageID || !history.HasUsableFork() {
+		if !history.HasUsableFork() {
 			continue
 		}
 

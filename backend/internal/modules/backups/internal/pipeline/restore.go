@@ -104,7 +104,7 @@ func (t *OpenedRestoreTarget) restore(runCtx context.Context, backup StoredBacku
 	return t.pipeline.restoreFromStorage(runCtx, restoreRun{
 		backup: backup,
 		openFile: func(ctx context.Context) (io.ReadCloser, error) {
-			return t.pipeline.openStoredFile(ctx, backup)
+			return storages.OpenFirstStoredFile(ctx, t.pipeline.storages, backup.Files)
 		},
 		sink:        t.sink,
 		compression: t.compression,

@@ -410,11 +410,12 @@ fi
 #
 # The end-to-end packages make the limit queue the CNPG scenarios: that package took 918 seconds
 # alone under it, against 391 with Go's default, and beside the other suites the Patroni and agent
-# packages take 13 to 15 minutes. The group therefore gets 30 minutes. A test plan can select the
+# packages take 13 to 15 minutes. Beside a full plan run, the Patroni and CNPG packages have run past
+# 30 minutes while every scenario still progressed, so the group gets 60 minutes. A test plan can select the
 # same packages beside the same suites, so a plan run keeps these limits. Running CNPG with the
 # default limit beside the group instead makes Docker cleanups of both packages outlast their
 # deadlines.
-slow_package_limits=(-p=8 -parallel=8 -timeout 30m)
+slow_package_limits=(-p=8 -parallel=8 -timeout 60m)
 other_package_limits=(-p=16 -timeout 15m)
 if ((${#slow_packages[@]} > 0)); then
     start_suite backend-slow run_reported_go_test "$unfiltered_ran_tests_file" env TESTCONTAINERS_RYUK_DISABLED=true \

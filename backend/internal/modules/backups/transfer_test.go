@@ -390,6 +390,124 @@ func TestTransferDatabase(t *testing.T) {
 			assert.Empty(t, listWorkspaceStorageIDs(t, tm.owner, targetWorkspace.Id))
 		})
 
+	t.Run(
+		"returns 409 in_use and moves nothing when the second listed storage holds a pending physical copy of a database with a cleared list",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			targetWorkspace := tm.createWorkspace(t)
+			databaseID := tm.insertLogicalDatabase(t)
+			ownStorageID := tm.createLocalStorage(t)
+			copyHoldingStorageID := tm.createLocalStorage(t)
+			physicalStorageID := tm.createLocalStorage(t)
+			saveStorageList(t, tm, databaseID, apiclient.BackupEncryptionNONE,
+				apptest.ToStorageInputs(ownStorageID, copyHoldingStorageID))
+			physicalDatabaseID := tm.app.InsertPhysicalDatabase(t, tm.workspace.Id)
+			apptest.SaveBackupConfigWithStorages(t, tm.owner, physicalDatabaseID, physicalStorageID)
+			segment := tm.app.InsertPhysicalWalSegment(t, apptest.PhysicalWalSegmentSeed{
+				DatabaseID: physicalDatabaseID, StorageID: physicalStorageID, TimelineID: 1,
+				FileName: new("wal-" + uuid.NewString()), WalFilename: "000000010000000000000001",
+				StartLSN: physicalSegmentLSN(1), EndLSN: physicalSegmentLSN(2),
+			})
+			tm.app.InsertPendingPhysicalWalSegmentCopy(t, apptest.PhysicalArtifactCopySeed{
+				ArtifactID: segment.ID, DatabaseID: physicalDatabaseID, StorageID: copyHoldingStorageID, FileName: "",
+			})
+			clearedConfig := apptest.SaveBackupConfigWithStorages(t, tm.owner, physicalDatabaseID)
+			require.Empty(t, clearedConfig.Storages)
+			require.Equal(t, 1, countRows(t, tm, `SELECT COUNT(*) FROM backups_physical_wal_segment_copies
+				WHERE wal_segment_id = ? AND storage_id = ? AND status = 'PENDING'`, segment.ID, copyHoldingStorageID))
+
+			response := requestDatabaseTransfer(t, tm.owner, databaseID,
+				newDatabaseTransfer(t, targetWorkspace.Id, newStorageMovedWithDatabase(t)))
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			requireListNotTransferred(t, tm, targetWorkspace.Id, databaseID,
+				[]uuid.UUID{ownStorageID, copyHoldingStorageID})
+			assert.Equal(t, 1, countRows(t, tm, `SELECT COUNT(*) FROM backups_physical_wal_segment_copies
+				WHERE wal_segment_id = ? AND storage_id = ? AND status = 'PENDING'`, segment.ID, copyHoldingStorageID))
+		},
+	)
+
+	t.Run("deletes every physical artifact and requests a full in the target storage when switching",
+		func(t *testing.T) {
+			t.Parallel()
+
+			physical := newPhysicalStorageList(t)
+			physical.seedStoredChain(t, 1)
+			targetWorkspace := physical.tm.createWorkspace(t)
+			targetStorageID := physical.tm.app.CreateLocalStorage(t, physical.tm.owner, targetWorkspace.Id)
+
+			response := requestDatabaseTransfer(t, physical.tm.owner, physical.DatabaseID,
+				newDatabaseTransfer(t, targetWorkspace.Id, newStorageSwitchedOnTransfer(t, targetStorageID)))
+
+			require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+			assert.Equal(t, []uuid.UUID{physical.DatabaseID},
+				listWorkspaceDatabaseIDs(t, physical.tm.owner, targetWorkspace.Id))
+			assert.Equal(t, []uuid.UUID{targetStorageID},
+				apptest.GetStorageIDs(apptest.GetBackupConfig(t, physical.tm.owner, physical.DatabaseID)))
+			assert.Zero(t, physical.countArtifacts(t))
+			assert.Zero(t, physical.countAllCopies(t))
+			assert.Equal(t, 1, countRows(t, physical.tm, `SELECT COUNT(*) FROM backups_configs_physical
+				WHERE database_id = ? AND force_full_requested_at IS NOT NULL`, physical.DatabaseID))
+		})
+
+	t.Run("returns 409 in_use and changes nothing when switching while a restore set of the database downloads",
+		func(t *testing.T) {
+			t.Parallel()
+
+			physical := newPhysicalStorageList(t)
+			physical.seedStoredChain(t, 2)
+			physical.holdRestoreStream(t)
+			artifactCount := physical.countArtifacts(t)
+			copyCount := physical.countAllCopies(t)
+			targetWorkspace := physical.tm.createWorkspace(t)
+			targetStorageID := physical.tm.app.CreateLocalStorage(t, physical.tm.owner, targetWorkspace.Id)
+
+			response := requestDatabaseTransfer(t, physical.tm.owner, physical.DatabaseID,
+				newDatabaseTransfer(t, targetWorkspace.Id, newStorageSwitchedOnTransfer(t, targetStorageID)))
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			assert.Equal(t, []uuid.UUID{physical.DatabaseID},
+				listWorkspaceDatabaseIDs(t, physical.tm.owner, physical.tm.workspace.Id))
+			assert.Empty(t, listWorkspaceDatabaseIDs(t, physical.tm.owner, targetWorkspace.Id))
+			assert.Equal(t, []uuid.UUID{physical.StorageID},
+				apptest.GetStorageIDs(apptest.GetBackupConfig(t, physical.tm.owner, physical.DatabaseID)))
+			assert.Equal(t, artifactCount, physical.countArtifacts(t))
+			assert.Equal(t, copyCount, physical.countAllCopies(t))
+		})
+
+	t.Run("returns 409 in_use and changes nothing when switching while a logical backup of the database is restored",
+		func(t *testing.T) {
+			t.Parallel()
+
+			server := startRestoreServer(t, "postgres:17")
+			tm := newTeam(t)
+			database := newBackedUpDatabase(t, tm, server)
+			secondStorageID := tm.createLocalStorage(t)
+			saveStorageList(t, tm, database.databaseID, apiclient.BackupEncryptionNONE,
+				apptest.ToStorageInputs(database.storageID, secondStorageID))
+			startBlockedRestore(t, tm.owner, server, database.backup.Id)
+			backupIDs := listLogicalBackupIDs(t, tm.owner, database.databaseID)
+			storedFiles := listStoredCopyFiles(t, tm, database.backup.Id)
+			targetWorkspace := tm.createWorkspace(t)
+			targetStorageID := tm.app.CreateLocalStorage(t, tm.owner, targetWorkspace.Id)
+
+			response := requestDatabaseTransfer(t, tm.owner, database.databaseID,
+				newDatabaseTransfer(t, targetWorkspace.Id, newStorageSwitchedOnTransfer(t, targetStorageID)))
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			assert.Contains(t, listWorkspaceDatabaseIDs(t, tm.owner, tm.workspace.Id), database.databaseID)
+			assert.Empty(t, listWorkspaceDatabaseIDs(t, tm.owner, targetWorkspace.Id))
+			assert.Equal(t, []uuid.UUID{database.storageID, secondStorageID},
+				apptest.GetStorageIDs(apptest.GetBackupConfig(t, tm.owner, database.databaseID)))
+			assert.Equal(t, backupIDs, listLogicalBackupIDs(t, tm.owner, database.databaseID))
+			assert.Equal(t, storedFiles, listStoredCopyFiles(t, tm, database.backup.Id))
+			assert.Zero(t, countRows(t, tm,
+				"SELECT count(*) FROM storages_pending_file_deletions WHERE cleanup_database_id = ?",
+				database.databaseID))
+		})
+
 	t.Run("returns 400 invalid_request and moves nothing when moving the storage of a config without one",
 		func(t *testing.T) {
 			t.Parallel()

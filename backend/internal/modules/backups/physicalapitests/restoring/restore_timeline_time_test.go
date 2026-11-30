@@ -94,6 +94,8 @@ func TestPhysicalRestoreTimelineTime(t *testing.T) {
 		})
 		require.NotEmpty(t, token.Token)
 
+		catalog.App.ExecuteSQL(t,
+			"DELETE FROM backups_physical_wal_segment_copies WHERE wal_segment_id=?", confirmingSegment.ID)
 		catalog.App.ExecuteSQL(t, "DELETE FROM backups_physical_wal_segments WHERE id=?", confirmingSegment.ID)
 
 		response := catalog.call(t, catalogCall{

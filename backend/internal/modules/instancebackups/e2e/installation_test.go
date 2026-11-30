@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -274,6 +275,9 @@ func (r runningInstance) waitForHealth(t *testing.T) {
 	}
 }
 
+// healthBodyLimit keeps the failed checks of an unhealthy answer in the wait's last state.
+const healthBodyLimit = 8 * 1024
+
 func checkHealth(ctx context.Context, baseURL string) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/api/v1/system/health", nil)
 	if err != nil {
@@ -287,7 +291,9 @@ func checkHealth(ctx context.Context, baseURL string) error {
 	defer func() { _ = response.Body.Close() }()
 
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("the health check answered %d", response.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(response.Body, healthBodyLimit))
+
+		return fmt.Errorf("the health check answered %d: %s", response.StatusCode, body)
 	}
 
 	return nil

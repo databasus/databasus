@@ -139,8 +139,10 @@ func (p *Pipeline) streamDumpToStorage(runCtx context.Context, stream backupStre
 				StorageID: stream.spec.StorageID,
 				FileName:  stream.spec.FileName,
 			},
-			Source:    pipeReader,
-			OnFailure: cancel,
+			Source: pipeReader,
+			OnFailure: func(cause error) {
+				cancel(&StorageWriteError{StorageID: stream.spec.StorageID, Err: cause})
+			},
 		}),
 		err:    nil,
 		isDone: false,
@@ -164,6 +166,7 @@ func (p *Pipeline) streamDumpToStorage(runCtx context.Context, stream backupStre
 		chain:        chain,
 		storagePipe:  storagePipe,
 		storageWrite: storageWrite,
+		storageID:    stream.spec.StorageID,
 	}, dumpErr)
 
 	stopReportingProgress()
@@ -191,6 +194,7 @@ type backupRun struct {
 	chain        *backupWriterChain
 	storagePipe  *storagePipeWriter
 	storageWrite *backgroundWriteResult
+	storageID    uuid.UUID
 }
 
 // finishBackupStream closes the chain and waits for the storage, then picks the error to report.
@@ -225,7 +229,8 @@ func finishBackupStream(run backupRun, dumpErr error) error {
 	case dumpErr != nil:
 		return pickInterruptionOr(run, dumpErr)
 	case saveErr != nil:
-		return pickInterruptionOr(run, fmt.Errorf("save to storage: %w", saveErr))
+		return pickInterruptionOr(run, fmt.Errorf("save to storage: %w",
+			&StorageWriteError{StorageID: run.storageID, Err: saveErr}))
 	default:
 		return nil
 	}

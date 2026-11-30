@@ -100,7 +100,7 @@ func runStream(ctx context.Context, spec streamSpec) (streamOutcome, error) {
 	}
 
 	if saveErr != nil {
-		return outcomeStorageUploadFailed(saveErr), nil
+		return outcomeStorageUploadFailed(p.StorageID, saveErr), nil
 	}
 
 	if streamErr != nil {
@@ -152,13 +152,14 @@ func outcomeNetworkStall(stderr []byte) streamOutcome {
 	}
 }
 
-func outcomeStorageUploadFailed(saveErr error) streamOutcome {
+func outcomeStorageUploadFailed(storageID uuid.UUID, saveErr error) streamOutcome {
 	reason := catalog.BackupErrorStorageUploadFailed
 
 	return streamOutcome{
-		Status:       catalog.BackupStatusError,
-		ErrorReason:  &reason,
-		ErrorMessage: fmt.Sprintf("save to storage: %v", saveErr),
+		Status:         catalog.BackupStatusError,
+		ErrorReason:    &reason,
+		ErrorMessage:   fmt.Sprintf("save to storage: %v", saveErr),
+		StorageFailure: &StorageFailure{StorageIDs: []uuid.UUID{storageID}, Err: saveErr},
 	}
 }
 

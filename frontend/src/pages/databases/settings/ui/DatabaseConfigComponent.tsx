@@ -405,8 +405,10 @@ export const DatabaseConfigComponent = ({
               database={database}
               backupConfig={physicalBackupConfig}
               cleanup={cleanup}
-              cleanupError={progressError}
-              onRetryCleanup={retryProgress}
+              storages={storages}
+              completedBackupCount={completedBackupCount}
+              progressError={progressError}
+              onRetryProgress={retryProgress}
             />
           ) : logicalBackupConfig ? (
             <ShowLogicalBackupConfigComponent

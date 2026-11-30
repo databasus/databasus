@@ -10,9 +10,9 @@ Defines which archived WAL segments a database keeps and which the retention swe
 
 The retention sweep SHALL treat a WAL segment as unreferenced only when no retained, successfully completed physical full backup has the segment on its timeline line and begins before the end of that segment, and the segment is not protected as pending history.
 
-A full backup's line starts on its own timeline at its start LSN. It follows the line of the newest timeline, as the PostgreSQL physical backup failover specification defines it, including the conditions that stop the line at a fork point: history not published, marked conflicting, published without a fork point, or outside the backup's storage. On a timeline the line leaves, the line holds the segments that start before the fork point's LSN. A full backup whose start LSN is at or after the fork point's LSN of every descendant of its timeline is not on the newest line; its own line is its timeline from its start, without an end.
+A full backup's line starts on its own timeline at its start LSN. It follows the line of the newest timeline, as the PostgreSQL physical backup failover specification defines it, including the conditions that stop the line at a fork point: history not published, marked conflicting, or published without a fork point. A history whose last stored copy went away with a storage removed from the list leaves the catalog and counts as unpublished until it is published again. A history SHALL count as published when it has a stored copy in any storage, not only in the full backup's storage. On a timeline the line leaves, the line holds the segments that start before the fork point's LSN. A full backup whose start LSN is at or after the fork point's LSN of every descendant of its timeline is not on the newest line; its own line is its timeline from its start, without an end.
 
-A segment on a timeline above 1 is protected as pending history while that timeline has no published history entry and no completed full backup. This covers the time between the arrival of a promoted timeline's first WAL and the publication of its history.
+A segment on a timeline above 1 is protected as pending history while that timeline has no published history entry and no completed full backup. This covers the time between the arrival of a promoted timeline's first WAL and the publication of its history. It also covers the time until a history that went away with a removed storage is published again.
 
 Recovery positions inside a full backup do not fall on segment boundaries: a backup begins a short distance into the segment that holds it. The segment holding that position therefore begins earlier than the backup does, and it still carries every write recorded after the backup finished. That segment SHALL be retained.
 
@@ -35,7 +35,7 @@ Recovery positions inside a full backup do not fall on segment boundaries: a bac
 
 #### Scenario: WAL of a promoted timeline before its first backup
 
-- **WHEN** the source was promoted to timeline 2, the history of timeline 2 is published in the storage of a retained completed full backup on timeline 1, and no backup on timeline 2 has completed
+- **WHEN** the source was promoted to timeline 2, the history of timeline 2 is published, a completed full backup on timeline 1 is retained, and no backup on timeline 2 has completed
 - **THEN** the retention sweep keeps the timeline 2 WAL from the segment holding the fork point's LSN onward, also while no full backup is running
 - **AND** a restore to a target on timeline 2 from the timeline 1 full backup succeeds
 
@@ -48,7 +48,7 @@ Recovery positions inside a full backup do not fall on segment boundaries: a bac
 #### Scenario: Promoted timeline behind a stopped fork point
 
 - **WHEN** the history of timeline 2 is marked conflicting or was published without a fork point, and no full backup on timeline 2 has completed
-- **THEN** the retention sweep deletes the timeline 2 WAL as unreferenced, as it did before this change
+- **THEN** the retention sweep deletes the timeline 2 WAL as unreferenced
 
 #### Scenario: The former primary's WAL beyond the fork point
 
@@ -61,6 +61,19 @@ Recovery positions inside a full backup do not fall on segment boundaries: a bac
 - **WHEN** a retained completed full backup on timeline 1 started after the fork point's LSN at which timeline 2 leaves timeline 1, for example on the former primary before it was fenced
 - **THEN** its own timeline 1 WAL from its start is kept for as long as it is retained
 - **AND** it stays restorable by its backup identifier
+
+#### Scenario: The promoted timeline's history is stored only in a secondary storage
+
+- **WHEN** a retained completed full backup on timeline 1 is stored only in storage A, the history of timeline 2 is stored only in storage B of the same list, no full backup on timeline 2 has completed, and the retention sweep runs with no full backup running
+- **THEN** the retention sweep keeps the timeline 2 WAL from the segment holding the fork point's LSN onward
+- **AND** a restore to a target on timeline 2 from the timeline 1 full backup succeeds
+
+#### Scenario: The only copy of the promoted timeline's history goes away with its storage
+
+- **WHEN** the list is A, B, the only stored copy of the history of timeline 2 lies in storage B, the timeline 2 WAL has stored copies in A, a completed full backup on timeline 1 is stored in A, no full backup on timeline 2 has completed, and B is removed from the list
+- **THEN** the history of timeline 2 leaves the catalog, while the timeline 2 WAL rows and their copies in A remain after the removal
+- **AND** they also remain after a retention sweep, which keeps them as pending history
+- **AND** once the history is published again, a restore to a target on timeline 2 from the timeline 1 full backup succeeds
 
 ### Requirement: A completed full backup leaves an unbroken recovery chain
 
@@ -85,7 +98,7 @@ Once a physical full backup reports success and WAL streaming stays healthy, the
 
 #### Scenario: Retention runs after a promotion
 
-- **WHEN** the source was promoted after a full backup completed, the promoted timeline's history is published in that backup's storage, and the retention sweep runs before any backup on the promoted timeline completes
+- **WHEN** the source was promoted after a full backup completed, the promoted timeline's history is published, and the retention sweep runs before any backup on the promoted timeline completes
 - **THEN** the archived WAL stays unbroken from the backup's end position through the segment holding the fork point's LSN and on the promoted timeline to its newest archived segment
 
 ### Requirement: WAL archived during an active full backup is protected

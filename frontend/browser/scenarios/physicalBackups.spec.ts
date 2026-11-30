@@ -8,6 +8,11 @@ import { assertAccountReflow } from '../assertAccountReflow';
 import { assertEnlargedTextReflow } from '../assertEnlargedTextReflow';
 import { assertScreenshot } from '../assertScreenshot';
 import { test } from '../browserTest';
+import {
+  listedPhysicalBackupCopies,
+  listedPhysicalConfigStorages,
+  listedStorages,
+} from '../databaseFixtures';
 import { apiResponse } from '../HttpFixture';
 import { openAccount } from '../openAccount';
 import { openWorkspaceScreen } from '../openWorkspaceScreen';
@@ -47,6 +52,7 @@ const buildBackup = (change: Partial<PhysicalBackup>): PhysicalBackup => ({
   startLsn: '0/10000000',
   stopLsn: '0/20000000',
   hasGapBefore: false,
+  copies: [],
   sizeMb: 2048,
   createdAt: '2026-10-18T10:00:00Z',
   completedAt: '2026-10-18T10:05:00Z',
@@ -70,6 +76,40 @@ const listedBackups: PhysicalBackup[] = [
   buildBackup({ id: 'canceled-backup', status: 'CANCELED' }),
 ];
 
+const physicalConfig: components['schemas']['BackupConfig'] = {
+  cleanup: { pendingFileCount: 0, failedFileCount: 0 },
+  databaseId: database.id,
+  isBackupsEnabled: true,
+  storages: [
+    {
+      storageId: 'storage-id',
+      sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+    },
+  ],
+  completedBackupCount: 0,
+  encryption: 'NONE',
+  settings: {
+    type: 'PHYSICAL',
+    fullBackupSchedule: { type: 'HOURLY' },
+    incrementalBackupSchedule: null,
+    retention: {
+      policy: 'FULL_BACKUPS',
+      chainsCount: 0,
+      fullBackups: {
+        policy: 'LAST_N',
+        count: 5,
+        gfsHours: 0,
+        gfsDays: 0,
+        gfsWeeks: 0,
+        gfsMonths: 0,
+        gfsYears: 0,
+      },
+    },
+    walLagThresholdBytes: 0,
+    notificationTriggers: [],
+  },
+};
+
 test.use({
   httpFixtures: [
     [
@@ -90,39 +130,7 @@ test.use({
         method: 'get',
         path: '/backup-configs/{databaseId}',
         status: 200,
-        body: {
-          cleanup: { pendingFileCount: 0, failedFileCount: 0 },
-          databaseId: database.id,
-          isBackupsEnabled: true,
-          storages: [
-            {
-              storageId: 'storage-id',
-              sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
-            },
-          ],
-          completedBackupCount: 0,
-          encryption: 'NONE',
-          settings: {
-            type: 'PHYSICAL',
-            fullBackupSchedule: { type: 'HOURLY' },
-            incrementalBackupSchedule: null,
-            retention: {
-              policy: 'FULL_BACKUPS',
-              chainsCount: 0,
-              fullBackups: {
-                policy: 'LAST_N',
-                count: 5,
-                gfsHours: 0,
-                gfsDays: 0,
-                gfsWeeks: 0,
-                gfsMonths: 0,
-                gfsYears: 0,
-              },
-            },
-            walLagThresholdBytes: 0,
-            notificationTriggers: [],
-          },
-        },
+        body: physicalConfig,
       }),
       apiResponse({
         method: 'get',
@@ -190,6 +198,85 @@ for (const theme of ['light', 'dark']) {
     expect(accessibility.violations).toEqual([]);
   });
 }
+
+// The routes answer before the file's fixtures, so only these scenarios see a list of two storages.
+const serveTwoStorageList = async (page: Page) => {
+  await page.route(/\/api\/v1\/backup-configs\/[^/?]+$/, (route) =>
+    route.fulfill({ json: { ...physicalConfig, storages: listedPhysicalConfigStorages } }),
+  );
+  await page.route(/\/api\/v1\/storages(\?.*)?$/, (route) =>
+    route.fulfill({ json: { items: listedStorages } }),
+  );
+  await page.route(/\/api\/v1\/physical-backups(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        items: listedBackups.map((listedBackup) =>
+          listedBackup.status === 'COMPLETED'
+            ? { ...listedBackup, copies: listedPhysicalBackupCopies }
+            : listedBackup,
+        ),
+        totalUsageMb: 2048,
+      },
+    }),
+  );
+};
+
+const markCopy = dictionary.backups.list.copies;
+const storedMarkName = markCopy.stored.replace('{{storage}}', listedStorages[0].name);
+const failingMarkName = markCopy.failing.replace('{{storage}}', listedStorages[1].name);
+
+for (const theme of ['light', 'dark']) {
+  test(`marks each storage of a two-storage list on completed backups and WAL ranges in the ${theme} theme`, async ({
+    page,
+  }) => {
+    await serveTwoStorageList(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openPhysicalList(page, theme);
+
+    const table = page.getByRole('table');
+    const fullRow = table.locator('tbody').getByRole('row').first();
+    await expect(fullRow.getByRole('img', { name: storedMarkName, exact: true })).toBeVisible();
+    await expect(fullRow.getByRole('img', { name: failingMarkName, exact: true })).toBeVisible();
+    // The full, incremental and WAL rows are completed; running, failed, broken and canceled are not.
+    await expect(table.getByRole('img', { name: storedMarkName, exact: true })).toHaveCount(3);
+    await expect(
+      table
+        .getByRole('row')
+        .filter({
+          has: page.getByText(dictionary.status.physicalBackup.inProgress, { exact: true }),
+        })
+        .getByRole('img'),
+    ).toHaveCount(0);
+
+    await fullRow.getByRole('img', { name: failingMarkName, exact: true }).hover();
+    await expect(page.getByRole('tooltip')).toHaveText(failingMarkName);
+
+    const accessibility = await new AxeBuilder({ page })
+      .disableRules(['color-contrast'])
+      .include('table')
+      .withTags(['wcag2a', 'wcag2aa'])
+      .analyze();
+
+    expect(accessibility.violations).toEqual([]);
+  });
+}
+
+test('shows the copy marks inside the cards of a narrow viewport', async ({ page }) => {
+  await serveTwoStorageList(page);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openPhysicalList(page, 'dark');
+  await page.getByRole('link', { name: /^Orders/ }).click();
+
+  const listTitle = page.getByRole('heading', { name: dictionary.backups.list.title });
+  const listRegion = listTitle.locator('xpath=../..');
+  await expect(page.getByRole('table')).toBeHidden();
+  await expect(
+    listRegion.getByRole('img', { name: failingMarkName, exact: true }).filter({ visible: true }),
+  ).toHaveCount(3);
+  await assertEnlargedTextReflow(page);
+
+  await assertAccountReflow(listRegion);
+});
 
 test('shows the physical backup list as cards that fit a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });

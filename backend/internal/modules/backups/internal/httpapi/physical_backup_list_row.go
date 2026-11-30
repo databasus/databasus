@@ -8,6 +8,12 @@ import (
 func toPhysicalBackupListRow(backup physical.PhysicalBackupListItem) (PhysicalBackupListRow, error) {
 	body := PhysicalBackupListRow{}
 	body.CompletedAt = backup.CompletedAt
+	copies, err := toPhysicalBackupCopies(backup.Copies)
+	if err != nil {
+		return PhysicalBackupListRow{}, err
+	}
+
+	body.Copies = copies
 	body.CreatedAt = backup.CreatedAt
 	body.FailMessage = backup.FailMessage
 	body.FromWalFilename = backup.FromWalFilename
@@ -39,4 +45,22 @@ func toPhysicalBackupListRow(backup physical.PhysicalBackupListItem) (PhysicalBa
 	body.WalSegmentsCount = backup.WalSegmentsCount
 
 	return body, nil
+}
+
+func toPhysicalBackupCopies(listedCopies []catalog.ListedCopy) ([]PhysicalBackupCopy, error) {
+	copies := make([]PhysicalBackupCopy, 0, len(listedCopies))
+	for _, listedCopy := range listedCopies {
+		switch listedCopy.Status {
+		case catalog.ReportedCopyStatusPending, catalog.ReportedCopyStatusStored, catalog.ReportedCopyStatusFailing:
+		default:
+			return nil, errUnknownPhysicalValue
+		}
+
+		copies = append(copies, PhysicalBackupCopy{
+			StorageId: listedCopy.StorageID,
+			Status:    PhysicalBackupCopyStatus(listedCopy.Status),
+		})
+	}
+
+	return copies, nil
 }

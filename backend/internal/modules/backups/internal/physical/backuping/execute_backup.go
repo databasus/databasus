@@ -43,15 +43,16 @@ func executeBackup(ctx context.Context, spec backupExecutionSpec) (executionResu
 		attemptName := buildObjectName(backupObjectName{
 			DatabaseID: spec.SourceDB.DatabaseID, Label: label, AttemptID: uuid.New(),
 		})
-		spec.Backup.FileName = &attemptName
+		spec.AttemptCopy.FileName = attemptName
+		spec.AttemptCopy.ManifestFileName = attemptName + catalog.ManifestSuffix
 
 		if err := spec.Transactor.Transaction(context.WithoutCancel(ctx), func(ctx context.Context) error {
 			if err := spec.Publication.Validate(ctx); err != nil {
 				return err
 			}
-			return spec.BackupRepo.UpdateAttemptFileName(ctx, spec.Backup)
+			return spec.Copies.Backups.UpdateAttemptFileNames(ctx, spec.AttemptCopy)
 		}); err != nil {
-			return "", fmt.Errorf("persist file_name at upload-start: %w", err)
+			return "", fmt.Errorf("persist the attempt's file names at upload-start: %w", err)
 		}
 
 		return attemptName, nil

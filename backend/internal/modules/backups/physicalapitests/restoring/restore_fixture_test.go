@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/klauspost/compress/zstd"
 	"github.com/stretchr/testify/require"
 
@@ -22,18 +23,33 @@ type (
 
 func createStreamableFullBackup(t *testing.T, catalog *catalogFixture) *apptest.PhysicalFullBackupSeed {
 	t.Helper()
-	return catalog.insertStreamableFull(t, map[string]string{"PG_VERSION": "17\n", "base/1/1259": "heap-bytes"})
+	return createStreamableFullBackupIn(t, catalog, catalog.StorageID)
 }
 
+func createStreamableFullBackupIn(
+	t *testing.T,
+	catalog *catalogFixture,
+	storageID uuid.UUID,
+) *apptest.PhysicalFullBackupSeed {
+	t.Helper()
+	return catalog.insertStreamableFull(
+		t,
+		storageID,
+		map[string]string{"PG_VERSION": "17\n", "base/1/1259": "heap-bytes"},
+	)
+}
+
+// insertStreamableFull stores the full only in the storage.
 func (catalog *catalogFixture) insertStreamableFull(
 	t *testing.T,
+	storageID uuid.UUID,
 	files map[string]string,
 ) *apptest.PhysicalFullBackupSeed {
 	t.Helper()
 	full := newFullSeed(
 		fullSeedSpec{
 			DatabaseID: catalog.DatabaseID,
-			StorageID:  catalog.StorageID,
+			StorageID:  storageID,
 			TimelineID: 1,
 			StopLSN:    fixtureLSN(segmentBytes),
 		},
@@ -45,12 +61,12 @@ func (catalog *catalogFixture) insertStreamableFull(
 
 	catalog.App.PublishStorageFile(
 		t,
-		storages.StoredFileReference{StorageID: catalog.StorageID, FileName: *full.FileName},
+		storages.StoredFileReference{StorageID: storageID, FileName: *full.FileName},
 		bytes.NewReader(blob),
 	)
 	catalog.App.PublishStorageFile(
 		t,
-		storages.StoredFileReference{StorageID: catalog.StorageID, FileName: *full.ManifestFileName},
+		storages.StoredFileReference{StorageID: storageID, FileName: *full.ManifestFileName},
 		bytes.NewReader([]byte(`{"PostgreSQL-Backup-Manifest-Version":2}`)),
 	)
 	return catalog.insertFull(t, full)
@@ -62,7 +78,8 @@ func (catalog *catalogFixture) holdRestoreStream(t *testing.T) {
 	_, err := rand.Read(largeHeap)
 	require.NoError(t, err)
 
-	full := catalog.insertStreamableFull(t, map[string]string{"PG_VERSION": "17\n", "base/1/1259": string(largeHeap)})
+	full := catalog.insertStreamableFull(t, catalog.StorageID,
+		map[string]string{"PG_VERSION": "17\n", "base/1/1259": string(largeHeap)})
 	var token restoreTokenResponse
 	catalog.call(
 		t,

@@ -1431,12 +1431,18 @@ export const zh: typeof en = {
     storageSwitch: {
       warning:
         '切换存储会立即移除旧备份历史并启用新存储。旧文件将在后台删除。存储不可访问会延迟清理。明确删除旧存储将停止自动清理，剩余文件需要手动删除。新的物理备份从 FULL 开始。',
-      confirm: '切换存储并移除历史记录',
     },
     storageRemoval: {
       backupsDeleted:
         '已移除存储中的备份副本将被删除。同步尚未完成，仅存在于这些存储中的备份将被彻底删除。将删除的备份：{{count}}。',
       copiesDeleted: '已移除存储中的备份副本将被删除。所有备份仍保留在其余存储中。',
+      physicalLosses:
+        '已移除存储中的备份和 WAL 副本将被删除。同步尚未完成，仅存在于这些存储中的内容将被彻底删除。',
+      fullBackupsDeleted: '将删除的全量备份：{{count}}。',
+      incrementalBackupsDeleted: '将删除的增量备份：{{count}}。',
+      walSegmentsDeleted: '将删除的 WAL 段：{{count}}。',
+      lostWalPeriods: '丢失 WAL 的时间段（从最新开始）：',
+      walPeriod: '{{from}} - {{to}}',
       confirm: '移除存储并保存',
     },
     encryption: {
@@ -1448,6 +1454,11 @@ export const zh: typeof en = {
       encrypted: '加密备份文件',
     },
     list: {
+      copies: {
+        stored: '已保存到 {{storage}}',
+        pending: '等待复制到 {{storage}}',
+        failing: '复制到 {{storage}} 失败，正在重试',
+      },
       totalUsage: '总占用：{{size}}',
       title: '备份',
       scheduledBackupsDisabled: '定时备份已禁用（可以在备份配置中重新启用）',
@@ -1477,7 +1488,6 @@ export const zh: typeof en = {
     config: {
       backupsEnabled: '启用备份',
       storage: '存储',
-      selectStorage: '选择存储',
       createNewStorage: '新建存储',
       addStorageTitle: '添加存储',
       storageList: '存储列表',
@@ -1494,6 +1504,7 @@ export const zh: typeof en = {
       storageDescription: '存储是存放备份的位置（本地磁盘、S3 等）',
       encryption: '加密',
       notifications: '通知',
+      backupFailedHint: '包括写入列表中存储失败的情况。',
       noNotifications: '无',
       gfs: {
         hourly: '每小时：{{count}}',
@@ -1535,11 +1546,6 @@ export const zh: typeof en = {
           '上方：实际存放在存储（本地、S3 等）中的压缩后备份文件大小。下方（灰色）：备份时数据库未压缩的原始大小。备份通常能压缩到原来的五分之一左右。',
         databaseSize: '{{size}}（数据库大小）',
         deleteConfirmation: '确定要删除这个备份吗？',
-        copies: {
-          stored: '已保存到 {{storage}}',
-          pending: '等待复制到 {{storage}}',
-          failing: '复制到 {{storage}} 失败，正在重试',
-        },
         actions: {
           restore: '从备份恢复',
           verifyRestore: '验证恢复：安排代理把这个备份恢复到临时数据库，并报告行数',
@@ -2013,6 +2019,12 @@ export const zh: typeof en = {
             slotMissing: '可访问，但复制槽不存在',
           },
         },
+        storageRestorability: {
+          title: '仅从每个存储可恢复到的时间',
+          upToBehind: '可恢复到 {{moment}}，落后 {{duration}}',
+          upTo: '可恢复到 {{moment}}',
+          notRestorable: '目前还无法仅从此存储恢复数据库',
+        },
         durations: {
           seconds: '{{seconds}} 秒',
           minutes: '{{minutes}} 分钟',
@@ -2414,7 +2426,8 @@ export const zh: typeof en = {
       passwordPlaceholder: '密码',
       remotePathTooltip: '存放备份的远程目录路径（可选）',
       local: {
-        diskSpaceWarning: '注意：使用本地存储可能会耗尽磁盘空间。建议使用 S3 或不限容量的存储',
+        sameMachineWarning:
+          '本地存储会把备份放在运行 Databasus 的同一台机器上。这台机器一旦损坏，备份也会随之丢失，而且备份还可能占满它的磁盘。建议改用 S3 等云存储',
       },
       s3: {
         cloudflareR2Guide: '如何配合 Cloudflare R2 使用？',

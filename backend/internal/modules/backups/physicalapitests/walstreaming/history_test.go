@@ -33,7 +33,10 @@ func (team *walTeam) getPublishedHistory(t *testing.T) []historyRow {
 	team.App.QuerySQL(
 		t,
 		&histories,
-		"SELECT id,storage_id,file_name,history_filename FROM backups_physical_wal_history_files WHERE database_id=? AND timeline_id=2",
+		`SELECT history.id,history_copy.storage_id,history_copy.file_name,history.history_filename
+		FROM backups_physical_wal_history_files history
+		JOIN backups_physical_wal_history_file_copies history_copy ON history_copy.wal_history_file_id=history.id
+		WHERE history.database_id=? AND history.timeline_id=2 AND history_copy.status='STORED'`,
 		team.Database.Id,
 	)
 

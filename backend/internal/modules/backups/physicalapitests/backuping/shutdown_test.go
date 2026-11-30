@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -74,11 +75,10 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 
 				require.NotEmpty(t, runningBackup.ID)
 
-				var copiedBackup apptest.PhysicalFullBackupSeed
-				team.App.QuerySQL(t, &copiedBackup, "SELECT * FROM backups_physical WHERE id=?", runningBackup.ID)
+				copiedFileName := getAttemptFileName(t, team, runningBackup.ID)
 
-				require.NotNil(t, copiedBackup.FileName)
-				require.True(t, team.App.IsLocalStorageFilePresent(t, *copiedBackup.FileName))
+				require.NotEmpty(t, copiedFileName)
+				require.True(t, team.App.IsLocalStorageFilePresent(t, copiedFileName))
 
 				team.App.StopModules()
 				testwait.Until(t, "shutdown cancels the original backup run context", func(context.Context) error {
@@ -105,7 +105,7 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 					team.App.Clock.Advance(3 * time.Second)
 					team.App.RunJobPass(t, "storage_file_deletion")
 
-					assert.Empty(t, team.App.ListLocalStorageFiles(t, *copiedBackup.FileName))
+					assert.Empty(t, team.App.ListLocalStorageFiles(t, copiedFileName))
 
 					team.App.WaitForNotificationDeliveries(t)
 
@@ -157,6 +157,8 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 				team.setNotifications(t, apiclient.NotificationTriggerBACKUPFAILED)
 
 				backup, releaseStorage := startHeldPhysicalStream(t, team, kind)
+				attemptFileName := getAttemptFileName(t, team, backup.ID)
+				require.NotEmpty(t, attemptFileName)
 				team.App.RestartModules(t)
 				releaseStorage()
 
@@ -174,12 +176,7 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 
 				team.App.RunJobPass(t, "storage_file_deletion")
 
-				var fileNames []*string
-				team.App.QuerySQL(t, &fileNames, "SELECT file_name FROM backups_physical WHERE id=?", backup.ID)
-
-				require.Len(t, fileNames, 1)
-				require.NotNil(t, fileNames[0])
-				assert.Empty(t, team.App.ListLocalStorageFiles(t, *fileNames[0]))
+				assert.Empty(t, team.App.ListLocalStorageFiles(t, attemptFileName))
 			},
 		)
 		t.Run("keeps the user cancellation outcome when a user cancels a "+kind+" stream", func(t *testing.T) {
@@ -280,6 +277,15 @@ func startHeldPhysicalStream(t *testing.T, team *backupTeam, kind string) (backu
 	})
 
 	return backup, releaseStorage
+}
+
+func getAttemptFileName(t *testing.T, team *backupTeam, backupID uuid.UUID) string {
+	t.Helper()
+
+	var fileName string
+	team.App.QuerySQL(t, &fileName, "SELECT file_name FROM backups_physical_copies WHERE backup_id=?", backupID)
+
+	return fileName
 }
 
 func cancelPhysicalBackup(t *testing.T, team *backupTeam, backup backupRow) {

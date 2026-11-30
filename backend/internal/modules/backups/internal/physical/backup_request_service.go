@@ -76,23 +76,26 @@ func (s *Service) requestBackupOfKind(
 	case BackupStartFull:
 		return "Physical full backup", s.configs.RequestFullBackup(ctx, backupConfig.DatabaseID)
 	case BackupStartIncremental:
-		return "Physical incremental backup", s.requestIncrementalOnExtendableChain(ctx, backupConfig.DatabaseID)
+		return "Physical incremental backup", s.requestIncrementalOnExtendableChain(ctx, backupConfig)
 	default:
 		return "", errInvalidBackupKind
 	}
 }
 
-func (s *Service) requestIncrementalOnExtendableChain(ctx context.Context, databaseID uuid.UUID) error {
-	extendable, err := s.chains.FindLastExtendableChainByDatabase(ctx, databaseID)
+func (s *Service) requestIncrementalOnExtendableChain(
+	ctx context.Context,
+	backupConfig config.PhysicalBackupConfig,
+) error {
+	extendable, err := s.chains.FindLastExtendableChainByDatabase(ctx, backupConfig.DatabaseID)
 	if err != nil {
 		return err
 	}
 
-	if extendable == nil {
+	if extendable == nil || !extendable.IsContinuableIn(backupConfig.HistoryGeneration) {
 		return ErrNoExtendableChain
 	}
 
-	return s.configs.RequestIncrementalBackup(ctx, databaseID)
+	return s.configs.RequestIncrementalBackup(ctx, backupConfig.DatabaseID)
 }
 
 func (s *Service) requestSchedulerChoice(ctx context.Context, backupConfig config.PhysicalBackupConfig) error {
@@ -105,7 +108,7 @@ func (s *Service) requestSchedulerChoice(ctx context.Context, backupConfig confi
 		return err
 	}
 
-	if extendable == nil {
+	if extendable == nil || !extendable.IsContinuableIn(backupConfig.HistoryGeneration) {
 		return s.configs.RequestFullBackup(ctx, backupConfig.DatabaseID)
 	}
 

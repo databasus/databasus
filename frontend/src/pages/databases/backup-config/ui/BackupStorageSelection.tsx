@@ -12,7 +12,6 @@ import { ResourcePicker, Dialog, LoadFailure } from '@/shared/ui';
 interface Props {
   workspaceId: string;
   storageIds: string[];
-  canListSeveral: boolean;
   canClear: boolean;
   onChange: (storageIds: string[]) => void;
 }
@@ -25,13 +24,7 @@ const moveStorage = (storageIds: string[], from: number, to: number): string[] =
   return reordered;
 };
 
-export function BackupStorageSelection({
-  workspaceId,
-  storageIds,
-  canListSeveral,
-  canClear,
-  onChange,
-}: Props) {
+export function BackupStorageSelection({ workspaceId, storageIds, canClear, onChange }: Props) {
   const collection = useResourceCollection<Storage>({
     queryKey: ['storages', workspaceId],
     read: async (signal) => {
@@ -95,11 +88,6 @@ export function BackupStorageSelection({
   }, [isCreating]);
 
   const chooseStorage = (storageId: string) => {
-    if (!canListSeveral) {
-      onChange([storageId]);
-      return;
-    }
-
     if (!storageIds.includes(storageId)) onChange([...storageIds, storageId]);
   };
 
@@ -107,9 +95,6 @@ export function BackupStorageSelection({
     storages.find((storage) => storage.id === storageId)?.name ??
     (isLoading ? '' : t('backups.config.unknownStorage'));
 
-  const selectedStorage = canListSeveral
-    ? undefined
-    : storages.find((storage) => storage.id === storageIds[0]);
   const canRemoveStorage = canClear || storageIds.length > 1;
 
   return (
@@ -117,7 +102,7 @@ export function BackupStorageSelection({
       {error !== undefined && (
         <LoadFailure className="w-full" error={error} onRetry={() => void load()} />
       )}
-      {canListSeveral && storageIds.length > 0 && (
+      {storageIds.length > 0 && (
         <ol aria-label={t('backups.config.storageList')} className="w-full space-y-1">
           {storageIds.map((storageId, index) => {
             const storage = storages.find((item) => item.id === storageId);
@@ -177,34 +162,20 @@ export function BackupStorageSelection({
       <ResourcePicker
         targetRef={storageSelectRef}
         id={controlId}
-        label={canListSeveral ? t('backups.config.addStorage') : t('backups.config.storage')}
+        label={t('backups.config.addStorage')}
         data={storages
-          .filter((storage) => !canListSeveral || !storageIds.includes(storage.id))
+          .filter((storage) => !storageIds.includes(storage.id))
           .map((storage) => ({ value: storage.id, label: storage.name }))}
-        selectedValues={canListSeveral ? [] : storageIds.slice(0, 1)}
+        selectedValues={[]}
         onSelect={chooseStorage}
         isLoading={isLoading}
         className="max-w-[200px] flex-1"
         isOpen={isDropdownOpen}
         onOpenChange={setIsDropdownOpen}
-        placeholder={
-          canListSeveral ? t('backups.config.addStorage') : t('backups.config.selectStorage')
-        }
+        placeholder={t('backups.config.addStorage')}
         createLabel={t('backups.config.createNewStorage')}
         onCreate={createStorage}
       />
-      {!canListSeveral && canClear && storageIds.length > 0 && (
-        <ActionIcon size="xs" aria-label={t('common.actions.clear')} onClick={() => onChange([])}>
-          <X aria-hidden size={12} />
-        </ActionIcon>
-      )}
-      {selectedStorage && (
-        <img
-          src={getStorageLogoFromType(selectedStorage.settings.type)}
-          alt=""
-          className="h-4 w-4"
-        />
-      )}
       {isCreating && (
         <Dialog
           title={t('backups.config.addStorageTitle')}

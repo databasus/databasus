@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	// math/rand only adds retry jitter here, not anything secret.
 	// nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used
@@ -16,8 +15,10 @@ import (
 
 	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/lib/backoff"
+	io_utils "databasus-backend/internal/lib/iox"
 	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/modules/backups/internal/config"
+	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/storages"
 )
 
@@ -124,12 +125,17 @@ func (s *Service) launchCopy(ctx context.Context, claimed claimedCopy) {
 }
 
 // A failure counts as a failed attempt. A stopped attempt, whose copy was removed or whose list was
-// cleared, or which the shutdown cut, returns the copy to pending without counting a failure.
+// cleared, or which the shutdown cut, returns the copy to pending without counting a failure. Only
+// a refusal of the target storage counts against it as a storage write failure.
 func (s *Service) runCopy(copyCtx context.Context, claimed claimedCopy) {
 	attempt := copyAttempt{copyID: claimed.ID, attemptCount: claimed.AttemptCount}
 
-	err := s.copyFile(copyCtx, claimed, attempt)
+	isStored, err := s.copyFile(copyCtx, claimed, attempt)
 	if err == nil {
+		if isStored {
+			s.writeIncidents.RecordWriteSuccess(copyCtx, claimed.ConfigStorageID)
+		}
+
 		return
 	}
 
@@ -150,11 +156,12 @@ func (s *Service) runCopy(copyCtx context.Context, claimed claimedCopy) {
 	nextAttemptAt := failedAt.Add(getJitteredCopyDelay(policy.GetDelay(claimed.AttemptCount)))
 
 	s.logger.WarnContext(ctx, "logical backup copy failed",
+		slog.Bool("is_source_failure", errors.Is(err, errCopySourceRead)),
 		slog.Int("attempt_count", claimed.AttemptCount),
 		slog.Time("next_attempt_at", nextAttemptAt),
 		slog.Any("error", err))
 
-	recordErr := s.copies.recordFailure(ctx, copyFailure{
+	isCurrentAttempt, recordErr := s.copies.recordFailure(ctx, copyFailure{
 		attempt:       attempt,
 		failedAt:      failedAt,
 		nextAttemptAt: nextAttemptAt,
@@ -162,75 +169,59 @@ func (s *Service) runCopy(copyCtx context.Context, claimed claimedCopy) {
 	})
 	if recordErr != nil {
 		s.logger.ErrorContext(ctx, "failed to record the failed logical backup copy", slog.Any("error", recordErr))
+
+		return
+	}
+
+	if isCurrentAttempt && errors.Is(err, errCopyTargetWrite) {
+		s.writeIncidents.RecordWriteFailure(ctx, claimed.ConfigStorageID, storagewriteincidents.WriteKindBackupCopy)
 	}
 }
 
-func (s *Service) copyFile(copyCtx context.Context, claimed claimedCopy, attempt copyAttempt) error {
+// copyFile reports whether the copy became stored. A source that does not open or breaks off
+// mid-stream is told apart from a target that refuses the bytes.
+func (s *Service) copyFile(copyCtx context.Context, claimed claimedCopy, attempt copyAttempt) (bool, error) {
 	backup, isFound, err := s.repository.get(copyCtx, claimed.BackupID)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	if !isFound {
-		return nil
+		return false, nil
 	}
 
 	backupDatabase, err := s.getDatabase(copyCtx, claimed.DatabaseID)
 	if err != nil {
-		return err
+		return false, err
 	}
 
-	sourceFile, err := s.openCopySource(copyCtx, backup)
+	sourceFile, err := storages.OpenFirstStoredFile(copyCtx, s.storages, backup.getStoredCopyFiles())
 	if err != nil {
-		return err
+		return false, fmt.Errorf("%w: %w", errCopySourceRead, err)
 	}
 	defer func() {
 		_ = sourceFile.Close()
 	}()
 
+	source := io_utils.NewFailureTrackingReader(sourceFile)
 	fileName := newFileName(backupDatabase.Name, uuid.New(), claimed.BackupCreatedAt)
 
 	receipt, err := s.storages.WriteFile(copyCtx, storages.StoredFileReference{
 		StorageID: claimed.StorageID,
 		FileName:  fileName,
-	}, sourceFile)
+	}, source)
+	if err != nil && source.GetFirstReadError() != nil {
+		return false, fmt.Errorf("%w: %w", errCopySourceRead, source.GetFirstReadError())
+	}
+
 	if err != nil {
-		return fmt.Errorf("write the copy: %w", err)
+		return false, fmt.Errorf("%w: %w", errCopyTargetWrite, err)
 	}
 
 	return s.publishCopy(context.WithoutCancel(copyCtx), claimed, attempt, copyPublication{
 		receipt:  receipt,
 		fileName: fileName,
 	})
-}
-
-func (s *Service) openCopySource(ctx context.Context, backup LogicalBackup) (io.ReadCloser, error) {
-	sourceFiles := backup.getStoredCopyFiles()
-	if len(sourceFiles) == 0 {
-		return nil, errNoStoredSourceCopy
-	}
-
-	var openErrors []error
-
-	for _, sourceFile := range sourceFiles {
-		storageReader, err := s.storages.GetStorageReader(ctx, sourceFile.StorageID)
-		if err != nil {
-			openErrors = append(openErrors, fmt.Errorf("open the source storage %s: %w", sourceFile.StorageID, err))
-
-			continue
-		}
-
-		openedFile, err := storageReader.OpenFile(ctx, sourceFile.FileName)
-		if err != nil {
-			openErrors = append(openErrors, fmt.Errorf("open the source file in %s: %w", sourceFile.StorageID, err))
-
-			continue
-		}
-
-		return openedFile, nil
-	}
-
-	return nil, fmt.Errorf("open a source copy: %w", errors.Join(openErrors...))
 }
 
 type copyPublication struct {
@@ -246,8 +237,12 @@ func (s *Service) publishCopy(
 	claimed claimedCopy,
 	attempt copyAttempt,
 	publication copyPublication,
-) error {
-	return s.transactor.Transaction(ctx, func(ctx context.Context) error {
+) (bool, error) {
+	isStored := false
+
+	err := s.transactor.Transaction(ctx, func(ctx context.Context) error {
+		isStored = false
+
 		if _, err := s.configs.LockAndGetLogicalBackupConfig(ctx, claimed.DatabaseID); err != nil {
 			if errors.Is(err, config.ErrDatabaseNotFound) {
 				return nil
@@ -274,10 +269,12 @@ func (s *Service) publishCopy(
 			return err
 		}
 
-		_, err = s.copies.store(ctx, attempt, publication.fileName, s.clock.Now().UTC())
+		isStored, err = s.copies.store(ctx, attempt, publication.fileName, s.clock.Now().UTC())
 
 		return err
 	})
+
+	return isStored, err
 }
 
 func getJitteredCopyDelay(delay time.Duration) time.Duration {

@@ -50,7 +50,7 @@ func TestDatabasesMigration(t *testing.T) {
 		insertOldBackupConfig(t, db, usedDatabaseWithoutRowID, storageID)
 		unknownTypeDatabaseID := insertOldDatabase(t, db, "ORACLE", &workspaceID)
 
-		applyAllMigrations(t, db, databasesMigrationName)
+		applyMigrationsUpToSingleStoragePhysicalCatalog(t, db, databasesMigrationName)
 
 		assert.ElementsMatch(t,
 			[]uuid.UUID{logicalDatabaseID, mysqlDatabaseID, usedDatabaseWithoutRowID},
@@ -77,7 +77,7 @@ func TestDatabasesMigration(t *testing.T) {
 			VALUES (?, ?, ?, 'COMPLETED', 'backup.dump')`, uuid.New(), databaseWithBackupsID, storageID)
 		databaseWithNothingID := insertDatabase(t, db, nil)
 
-		applyAllMigrations(t, db, databasesMigrationName)
+		applyMigrationsUpToSingleStoragePhysicalCatalog(t, db, databasesMigrationName)
 
 		assert.Equal(t, []uuid.UUID{oldestWorkspaceID},
 			listIDs(t, db, "SELECT workspace_id FROM databases WHERE id = '"+databaseWithBackupsID.String()+"'"))
@@ -110,7 +110,7 @@ func TestDatabasesMigration(t *testing.T) {
 			mongodbDatabaseID, rawList)
 		emptyListDatabaseID := insertDatabase(t, db, &workspaceID)
 
-		applyAllMigrations(t, db, databasesMigrationName)
+		applyMigrationsUpToSingleStoragePhysicalCatalog(t, db, databasesMigrationName)
 
 		for _, listColumn := range []struct {
 			table      string
@@ -166,7 +166,7 @@ func TestDatabasesMigration(t *testing.T) {
 			storageID: storageID, status: "COMPLETED", createdAt: fullBackupTime,
 		})
 
-		applyAllMigrations(t, db, databasesMigrationName)
+		applyMigrationsUpToSingleStoragePhysicalCatalog(t, db, databasesMigrationName)
 
 		assert.Equal(t, walSegmentTime, getLastBackupTime(t, db, physicalDatabaseID))
 		assert.Equal(t, fullBackupTime, getLastBackupTime(t, db, databaseWithFullBackupOnlyID))
@@ -183,7 +183,7 @@ func TestDatabasesMigration(t *testing.T) {
 			"SELECT id::text FROM postgresql_physical_databases WHERE database_id = ?", physicalDatabaseID,
 		).Row().Scan(&oldRowID))
 
-		applyAllMigrations(t, db, databasesMigrationName)
+		applyMigrationsUpToSingleStoragePhysicalCatalog(t, db, databasesMigrationName)
 
 		var backupSlotName string
 		require.NoError(t, db.WithContext(t.Context()).Raw(
@@ -198,7 +198,7 @@ func TestDatabasesMigration(t *testing.T) {
 		workspaceID := insertWorkspace(t, db)
 		secretColumns := insertOldDatabaseOfEveryTypeWithSecrets(t, db, workspaceID)
 
-		applyAllMigrations(t, db, databasesMigrationName)
+		applyMigrationsUpToSingleStoragePhysicalCatalog(t, db, databasesMigrationName)
 
 		for _, secretColumn := range secretColumns {
 			assert.Equal(t, []string{secretColumn.value},
@@ -214,7 +214,7 @@ func TestDatabasesMigration(t *testing.T) {
 		db := openDatabaseMigratedBefore(t, databasesMigrationName)
 		workspaceID := insertWorkspace(t, db)
 
-		applyAllMigrations(t, db, databasesMigrationName)
+		applyMigrationsUpToSingleStoragePhysicalCatalog(t, db, databasesMigrationName)
 
 		logicalDatabaseID := insertMigratedDatabase(t, db, &workspaceID)
 
@@ -258,7 +258,7 @@ func TestDatabasesMigration(t *testing.T) {
 		workspaceID := insertWorkspace(t, db)
 		secretColumns := insertOldDatabaseOfEveryTypeWithSecrets(t, db, workspaceID)
 
-		applyAllMigrations(t, db, databasesMigrationName)
+		applyMigrationsUpToSingleStoragePhysicalCatalog(t, db, databasesMigrationName)
 
 		for _, settingsTable := range []string{
 			"databases_postgresql_logical",

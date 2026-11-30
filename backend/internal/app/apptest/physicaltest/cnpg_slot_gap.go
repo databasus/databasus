@@ -59,7 +59,7 @@ func RunCNPGLostSlotGap(t *testing.T, spec CNPGManagerSpec) {
 		source.Team.App.QuerySQL(
 			t,
 			&hasLaterArchive,
-			"SELECT EXISTS(SELECT 1 FROM backups_physical_wal_segments WHERE database_id=? AND timeline_id=? AND file_name IS NOT NULL AND last_transaction_at>?)",
+			"SELECT EXISTS(SELECT 1 FROM backups_physical_wal_segments WHERE database_id=? AND timeline_id=? AND committed_at IS NOT NULL AND last_transaction_at>?)",
 			source.Team.Database.Id,
 			timeline,
 			gap.Target,

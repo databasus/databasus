@@ -65,7 +65,7 @@ func TestWalSourceIdentityMigration(t *testing.T) {
 					Take(&originalSettings).
 					Error,
 			)
-			applyAllMigrations(t, db, migrationName)
+			applyMigrationsUpToSingleStoragePhysicalCatalog(t, db, migrationName)
 			var upgradedSettings map[string]any
 			require.NoError(
 				t,

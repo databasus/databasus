@@ -19,6 +19,7 @@ import (
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/pipeline"
 	"databasus-backend/internal/modules/backups/internal/runcontext"
+	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/backups/internal/usage"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/notifiers"
@@ -47,27 +48,30 @@ type Deps struct {
 	Databases     databases.Module
 	Storages      storages.Module
 	Notifiers     notifiers.Module
-	Restores      runningRestores
+	// WriteIncidents counts the copies a storage of the list refuses and accepts.
+	WriteIncidents *storagewriteincidents.Service
+	Restores       runningRestores
 }
 
 // Service starts, runs, lists, cancels and deletes the logical backups of databases.
 type Service struct {
-	usage         *usage.Service
-	repository    *backupRepository
-	copies        *copyRepository
-	transactor    *database.Transactor
-	logger        *slog.Logger
-	clock         clock.Source
-	configs       *config.Service
-	pipeline      *pipeline.Pipeline
-	runs          *background.Group
-	cancellations *background.CancellationRegistry
-	audit         auditing.Recorder
-	workspaces    workspaces.Module
-	databases     databases.Module
-	storages      storages.Module
-	notifiers     notifiers.Module
-	restores      runningRestores
+	usage          *usage.Service
+	repository     *backupRepository
+	copies         *copyRepository
+	transactor     *database.Transactor
+	logger         *slog.Logger
+	clock          clock.Source
+	configs        *config.Service
+	pipeline       *pipeline.Pipeline
+	runs           *background.Group
+	cancellations  *background.CancellationRegistry
+	audit          auditing.Recorder
+	workspaces     workspaces.Module
+	databases      databases.Module
+	storages       storages.Module
+	notifiers      notifiers.Module
+	writeIncidents *storagewriteincidents.Service
+	restores       runningRestores
 	// appCtx is the application's context that Start keeps; every run derives its own from it.
 	appCtx                  atomic.Pointer[context.Context]
 	copyDeliveryWake        chan struct{}
@@ -109,6 +113,7 @@ func NewService(deps Deps) *Service {
 		databases:               deps.Databases,
 		storages:                deps.Storages,
 		notifiers:               deps.Notifiers,
+		writeIncidents:          deps.WriteIncidents,
 		restores:                deps.Restores,
 		appCtx:                  atomic.Pointer[context.Context]{},
 		copyDeliveryWake:        make(chan struct{}, 1),

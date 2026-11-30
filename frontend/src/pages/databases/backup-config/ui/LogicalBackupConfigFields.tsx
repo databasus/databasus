@@ -74,7 +74,6 @@ export const LogicalBackupConfigFields = ({
           <BackupStorageSelection
             workspaceId={workspaceId}
             storageIds={config.storages.map((storage) => storage.storageId)}
-            canListSeveral
             canClear={canClearStorage}
             onChange={(storageIds) =>
               onChange({ ...config, storages: storageIds.map((storageId) => ({ storageId })) })

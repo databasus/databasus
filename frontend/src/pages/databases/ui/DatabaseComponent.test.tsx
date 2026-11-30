@@ -558,7 +558,6 @@ describe('DatabaseComponent backup configuration answers', () => {
     answer: { status: 200 | 403 },
   ) => {
     const saveCall = vi.spyOn(backupConfigApi, 'updateBackupConfig');
-    const historyCall = vi.spyOn(backupConfigApi, 'hasBackupHistory');
     const save = createPendingApiResponse();
     const showAlert = vi.fn();
     const onDatabaseChanged = vi.fn();
@@ -599,7 +598,6 @@ describe('DatabaseComponent backup configuration answers', () => {
             : HttpResponse.json(buildProblem('permission_denied', 403), { status: 403 }),
         );
         await Promise.allSettled([saveCall.mock.results[0].value]);
-        await Promise.allSettled(historyCall.mock.results.map((call) => call.value));
       });
     };
 

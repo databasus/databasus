@@ -8,6 +8,7 @@ import { assertAccountReflow } from '../assertAccountReflow';
 import { assertEnlargedTextReflow } from '../assertEnlargedTextReflow';
 import { assertScreenshot } from '../assertScreenshot';
 import { test } from '../browserTest';
+import { listedStorages } from '../databaseFixtures';
 import { enlargeText } from '../enlargeText';
 import { apiResponse } from '../HttpFixture';
 import { openAccount } from '../openAccount';
@@ -268,3 +269,49 @@ test('stops the verdict transition only while the reduced motion preference is s
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(readTransitionDuration).toBe('0s');
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`says how far each storage of a two-storage list alone restores in the ${theme} theme`, async ({
+    page,
+  }) => {
+    const copy = DICTIONARIES.en.backups.physical.monitoring.storageRestorability;
+    const [primaryStorage, secondStorage] = listedStorages;
+    await page.route(/\/api\/v1\/wal-streams\/[^/?]+\/statistics(\?.*)?$/, (route) =>
+      route.fulfill({
+        json: {
+          ...statistics,
+          storageRestorability: [
+            {
+              storageId: primaryStorage.id,
+              latestRestorableAt: statistics.latestRestorableAt,
+              secondsBehindLatestRestorable: 0,
+            },
+            {
+              storageId: secondStorage.id,
+              latestRestorableAt: '2026-10-18T11:39:20Z',
+              secondsBehindLatestRestorable: 1200,
+            },
+          ],
+        },
+      }),
+    );
+    await page.route(/\/api\/v1\/storages(\?.*)?$/, (route) =>
+      route.fulfill({ json: { items: listedStorages } }),
+    );
+    await page.setViewportSize({ width: 320, height: 1000 });
+    await openAccount({ page, locale: 'en', theme });
+    await page.getByRole('link', { name: /WAL source/ }).click();
+    await page.getByText(DICTIONARIES.en.databases.tabs.monitoring, { exact: true }).click();
+
+    const section = page.getByText(copy.title, { exact: true }).locator('..');
+    const storageLines = section.getByRole('listitem');
+    await expect(storageLines).toHaveCount(2);
+    await expect(storageLines.nth(0)).toContainText(primaryStorage.name);
+    await expect(storageLines.nth(1)).toContainText(secondStorage.name);
+    await expect(storageLines.nth(1)).toContainText(/Up to 11:39\sAM, 20 min behind/);
+    await expect(section).not.toContainText(/lag/i);
+    await assertEnlargedTextReflow(page);
+
+    await assertAccountReflow(page.getByRole('main'));
+  });
+}

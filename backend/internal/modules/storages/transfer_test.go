@@ -109,6 +109,63 @@ func TestTransferStorage(t *testing.T) {
 			assert.Equal(t, int64(1), tm.app.CountLogicalBackupCopies(t, backupID, copyStorage.Id))
 		})
 
+	t.Run("returns 409 in_use and keeps the storage when it holds a physical copy of a database with a cleared list",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			targetWorkspace := apptest.CreateWorkspace(t, tm.owner, "Target")
+			copyStorage := tm.createLocalStorage(t, "Copy")
+			databaseID := tm.app.InsertPhysicalDatabase(t, tm.workspace.Id)
+			apptest.SaveBackupConfigWithStorages(t, tm.owner, databaseID, copyStorage.Id)
+			segment := insertCommittedWalSegment(t, tm, databaseID, copyStorage.Id)
+			clearedConfig := apptest.SaveBackupConfigWithStorages(t, tm.owner, databaseID)
+			require.Empty(t, clearedConfig.Storages)
+
+			response := transferStorage(t, tm.owner, copyStorage.Id, targetWorkspace.Id)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			assert.Empty(t, listStorages(t, tm.owner, targetWorkspace.Id))
+			assert.Equal(t, []uuid.UUID{copyStorage.Id}, getListedStorageIDs(t, tm.owner, tm.workspace.Id))
+			assert.Equal(t, 1, countRows(t, tm.app,
+				"SELECT COUNT(*) FROM backups_physical_wal_segment_copies WHERE wal_segment_id = ? AND storage_id = ?",
+				segment.ID, copyStorage.Id))
+		})
+
+	t.Run(
+		"returns 409 in_use and keeps the storage when it holds a stored full physical copy of a database with a cleared list",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			targetWorkspace := apptest.CreateWorkspace(t, tm.owner, "Target")
+			copyStorage := tm.createLocalStorage(t, "Copy")
+			databaseID := tm.app.InsertPhysicalDatabase(t, tm.workspace.Id)
+			apptest.SaveBackupConfigWithStorages(t, tm.owner, databaseID, copyStorage.Id)
+			fullBackup := tm.app.InsertPhysicalFullBackup(t, apptest.PhysicalFullBackupSeed{
+				DatabaseID: databaseID,
+				StorageID:  copyStorage.Id,
+				StartLSN:   new("0/1000000"),
+				StopLSN:    new("0/2000000"),
+			})
+			clearedConfig := apptest.SaveBackupConfigWithStorages(t, tm.owner, databaseID)
+			require.Empty(t, clearedConfig.Storages)
+
+			response := transferStorage(t, tm.owner, copyStorage.Id, targetWorkspace.Id)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			assert.Empty(t, listStorages(t, tm.owner, targetWorkspace.Id))
+			assert.Equal(t, []uuid.UUID{copyStorage.Id}, getListedStorageIDs(t, tm.owner, tm.workspace.Id))
+			assert.Equal(t, 1, countRows(
+				t,
+				tm.app,
+				"SELECT COUNT(*) FROM backups_physical_copies WHERE backup_id = ? AND storage_id = ? AND status = 'STORED'",
+				fullBackup.ID,
+				copyStorage.Id,
+			))
+		},
+	)
+
 	t.Run("returns 403 permission_denied and keeps the storage when the user only views the target",
 		func(t *testing.T) {
 			t.Parallel()

@@ -41,6 +41,7 @@ const backup: PhysicalBackupListItem = {
   startLsn: '0/10000000',
   stopLsn: '1/0',
   hasGapBefore: false,
+  copies: [],
   sizeMb: 100,
   createdAt: '2026-10-10T03:00:00Z',
 };

@@ -12,6 +12,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import type { Database } from '@/entities/databases';
+import { storageApi } from '@/entities/storages';
 import { physicalBackupsApi } from '@/pages/databases/physical-backups/api/physicalBackupsApi';
 import { physicalWalStreamStatisticsApi } from '@/pages/databases/wal-monitoring/api/physicalWalStreamStatisticsApi';
 import { getFullBackupAction } from '@/pages/databases/wal-monitoring/lib/fullBackupAction';
@@ -33,11 +34,12 @@ import type { WalStreamRefreshState } from '@/pages/databases/wal-monitoring/mod
 import { WalStreamStatisticsPeriod } from '@/pages/databases/wal-monitoring/model/WalStreamStatisticsPeriod';
 import { MonitoringFiguresComponent } from '@/pages/databases/wal-monitoring/ui/MonitoringFiguresComponent';
 import { RestoreTimelineComponent } from '@/pages/databases/wal-monitoring/ui/RestoreTimelineComponent';
+import { StorageRestorabilityComponent } from '@/pages/databases/wal-monitoring/ui/StorageRestorabilityComponent';
 import { TechnicalDetailsComponent } from '@/pages/databases/wal-monitoring/ui/TechnicalDetailsComponent';
 import { useCurrentTime } from '@/pages/databases/wal-monitoring/ui/useCurrentTime';
 import { VerdictBannerComponent } from '@/pages/databases/wal-monitoring/ui/VerdictBannerComponent';
 import { WalStreamKeepingUpChartComponent } from '@/pages/databases/wal-monitoring/ui/WalStreamChartsComponent';
-import { useSessionMutation } from '@/shared/api';
+import { useSessionMutation, useSessionQuery } from '@/shared/api';
 import { usePrefersReducedMotion } from '@/shared/hooks';
 import { translateApiError } from '@/shared/i18n';
 import { useFeedback } from '@/shared/lib/feedback';
@@ -233,6 +235,15 @@ export const WalStreamMonitoringComponent = ({ database, isCanManageDBs, onOpenC
     ? applyLiveValues(refreshState.statistics, live)
     : null;
 
+  const storagesQuery = useSessionQuery({
+    queryKey: ['wal-monitoring-storages', database.workspaceId],
+    enabled: (statistics?.storageRestorability.length ?? 0) > 1,
+    queryFn: (signal) => storageApi.listAllStorages(database.workspaceId, { signal }),
+  });
+  const storageNames = storagesQuery.data
+    ? new Map(storagesQuery.data.map((storage) => [storage.id, storage.name]))
+    : undefined;
+
   if (!statistics || !refreshState?.lastSuccessfulRefreshAt) {
     return (
       <MonitoringContainerComponent>
@@ -284,6 +295,12 @@ export const WalStreamMonitoringComponent = ({ database, isCanManageDBs, onOpenC
           title={t('backups.physical.monitoring.banner.refreshFailed')}
         />
       )}
+
+      <StorageRestorabilityComponent
+        storageRestorability={statistics.storageRestorability}
+        storageNames={storageNames}
+        now={now}
+      />
 
       {figures && (
         <MonitoringFiguresComponent

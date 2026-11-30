@@ -50,7 +50,7 @@ const (
 // BackupConfig holds what the configs of both methods share.
 type BackupConfig struct {
 	Cleanup           storages.CleanupSummary
-	StorageGeneration int64
+	HistoryGeneration int64
 	DatabaseID        uuid.UUID
 	IsBackupsEnabled  bool
 	// The first storage is the primary one: the dump is written there.
@@ -82,10 +82,6 @@ func (c BackupConfig) GetStorageIDs() []uuid.UUID {
 	}
 
 	return storageIDs
-}
-
-func (c BackupConfig) HasStorage(storageID uuid.UUID) bool {
-	return slices.Contains(c.GetStorageIDs(), storageID)
 }
 
 // AnyBackupConfig is a LogicalBackupConfig or a PhysicalBackupConfig.

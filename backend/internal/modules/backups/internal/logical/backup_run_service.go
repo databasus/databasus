@@ -238,9 +238,10 @@ func (s *Service) failBackup(
 		return
 	}
 
+	notificationMessage := s.describeFailureForNotification(ctx, cause)
 	failedBackup := backup
 	failedBackup.Status = StatusFailed
-	failedBackup.FailMessage = &failMessage
+	failedBackup.FailMessage = &notificationMessage
 
 	s.notifyBackupOutcome(ctx, failedBackup, backupDatabase, *backupConfig, config.NotificationTriggerBackupFailed)
 }

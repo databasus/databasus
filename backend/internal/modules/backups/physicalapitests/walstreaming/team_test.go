@@ -40,6 +40,7 @@ type (
 		IsWithoutLoops bool
 		IsMtls         bool
 		IsBastioned    bool
+		Options        []apptest.Option
 	}
 )
 
@@ -77,7 +78,7 @@ func newWalTeam(t *testing.T, spec walTeamSpec) *walTeam {
 		timings = *spec.Timings
 	}
 
-	options := []apptest.Option{apptest.WithWalStreamTimings(timings)}
+	options := append([]apptest.Option{apptest.WithWalStreamTimings(timings)}, spec.Options...)
 	if spec.LogSink != nil {
 		options = append(options, apptest.WithLogSink(spec.LogSink))
 	}
@@ -130,6 +131,25 @@ func (team *walTeam) enable(t *testing.T) {
 		team.Owner,
 		apptest.StorageUse{DatabaseID: team.Database.Id, StorageID: team.StorageID},
 	)
+}
+
+// saveStorages saves the storage list in its order and keeps backups enabled. The first storage is the
+// primary one.
+func (team *walTeam) saveStorages(t *testing.T, storageIDs ...uuid.UUID) {
+	t.Helper()
+	config := apptest.GetBackupConfig(t, team.Owner, team.Database.Id)
+	response, err := team.Owner.Client.UpdateBackupConfigWithResponse(
+		t.Context(),
+		team.Database.Id,
+		apiclient.BackupConfigInput{
+			IsBackupsEnabled: true,
+			Storages:         apptest.ToStorageInputs(storageIDs...),
+			Encryption:       config.Encryption,
+			Settings:         config.Settings,
+		},
+	)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, response.StatusCode(), "%s", response.Body)
 }
 
 func (team *walTeam) disable(t *testing.T) {

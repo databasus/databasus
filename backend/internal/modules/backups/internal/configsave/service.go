@@ -32,6 +32,12 @@ type Deps struct {
 	Databases       databases.Module
 }
 
+// saveScope is the workspace the locked database belongs to, which owns the save's storages and its
+// cleanup.
+type saveScope struct {
+	WorkspaceID uuid.UUID
+}
+
 type Service struct {
 	repository      *config.Repository
 	configs         *config.Service
@@ -99,7 +105,7 @@ func (s *Service) SaveBackupConfig(
 		}
 
 		backupType, isPhysical := backupTypes[databaseID]
-		scope := storageSwitchScope{WorkspaceID: configDatabase.WorkspaceID}
+		scope := saveScope{WorkspaceID: configDatabase.WorkspaceID}
 
 		switch typedConfig := savedConfig.(type) {
 		case config.LogicalBackupConfig:

@@ -61,6 +61,8 @@ describe('ShowPhysicalBackupConfigComponent', () => {
       <ShowPhysicalBackupConfigComponent
         database={database}
         backupConfig={toPhysicalBackupConfigInput(config)!}
+        storages={config.storages}
+        completedBackupCount={config.completedBackupCount}
       />,
     );
 

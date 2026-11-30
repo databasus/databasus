@@ -31,9 +31,11 @@ import (
 	"databasus-backend/internal/modules/backups/internal/module"
 	"databasus-backend/internal/modules/backups/internal/physical"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/backups/internal/physical/copying"
 	"databasus-backend/internal/modules/backups/internal/physical/walstreaming"
 	"databasus-backend/internal/modules/backups/internal/pipeline"
 	"databasus-backend/internal/modules/backups/internal/restore"
+	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/backups/internal/transfer"
 	"databasus-backend/internal/modules/backups/internal/usage"
 	"databasus-backend/internal/modules/databases"
@@ -127,6 +129,9 @@ type Deps struct {
 	TempDir          string
 	WalQueueDir      string
 	WalStreamTimings WalStreamTimings
+	// StorageWriteIncidentTimings decide when a storage that refuses writes notifies. A test with live
+	// physical loops, whose clock it cannot move, shortens them.
+	StorageWriteIncidentTimings StorageWriteIncidentTimings
 	// Cache holds the user streams, so they expire on their own when a stream dies.
 	Cache      cache.Store
 	Users      users.Module
@@ -155,6 +160,17 @@ func New(deps Deps) Module {
 		Databases:    deps.Databases,
 	})
 
+	writeIncidents := storagewriteincidents.New(storagewriteincidents.Deps{
+		Repositories: storagewriteincidents.NewRepositories(deps.DB),
+		Databases:    deps.Databases,
+		Workspaces:   deps.Workspaces,
+		Storages:     deps.Storages,
+		Notifiers:    deps.Notifiers,
+		Clock:        deps.Clock,
+		Logger:       deps.Logger,
+		Timings:      deps.StorageWriteIncidentTimings,
+	})
+
 	// One group runs the backups, the restores and the download heartbeats, so the shutdown waits for
 	// every terminal write and every released user stream.
 	runs := background.New(background.Deps{Logger: deps.Logger})
@@ -178,21 +194,22 @@ func New(deps Deps) Module {
 	})
 
 	logicalService := logical.NewService(logical.Deps{
-		Usage:         usageService,
-		Repositories:  logical.NewRepositories(deps.DB),
-		Transactor:    deps.Transactor,
-		Logger:        deps.Logger,
-		Clock:         deps.Clock,
-		Configs:       configService,
-		Pipeline:      backupPipeline,
-		Runs:          runs,
-		Cancellations: cancellations,
-		Audit:         recorder,
-		Workspaces:    deps.Workspaces,
-		Databases:     deps.Databases,
-		Storages:      deps.Storages,
-		Notifiers:     deps.Notifiers,
-		Restores:      restoreRepositories,
+		Usage:          usageService,
+		Repositories:   logical.NewRepositories(deps.DB),
+		Transactor:     deps.Transactor,
+		Logger:         deps.Logger,
+		Clock:          deps.Clock,
+		Configs:        configService,
+		Pipeline:       backupPipeline,
+		Runs:           runs,
+		Cancellations:  cancellations,
+		Audit:          recorder,
+		Workspaces:     deps.Workspaces,
+		Databases:      deps.Databases,
+		Storages:       deps.Storages,
+		Notifiers:      deps.Notifiers,
+		WriteIncidents: writeIncidents,
+		Restores:       restoreRepositories,
 	})
 
 	userStreams := download.NewUserStreams(deps.Cache)
@@ -223,6 +240,14 @@ func New(deps Deps) Module {
 		TempDir:        deps.TempDir,
 	})
 
+	physicalCopies := &catalog.Copies{
+		Backups:         catalog.NewBackupCopyRepository(deps.DB),
+		WalSegments:     catalog.NewWalSegmentCopyRepository(deps.DB),
+		WalHistoryFiles: catalog.NewWalHistoryFileCopyRepository(deps.DB),
+		DeliveryWake:    catalog.NewCopyDeliveryWake(),
+		Attempts:        catalog.NewCopyAttempts(),
+	}
+
 	physicalService := physical.New(physical.Deps{
 		Usage:          usageService,
 		ExecutionClock: deps.PhysicalExecutionClock,
@@ -230,6 +255,7 @@ func New(deps Deps) Module {
 		Backups:        catalog.NewBackupRepository(deps.DB),
 		WalSegments:    catalog.NewWalSegmentRepository(deps.DB),
 		WalHistory:     catalog.NewWalHistoryRepository(deps.DB),
+		Copies:         physicalCopies,
 		WalStreamers: catalog.NewWalStreamerRepository(
 			deps.DB,
 		),
@@ -251,6 +277,7 @@ func New(deps Deps) Module {
 		ClientToolsDir:   deps.ClientToolsDir,
 		WalQueueDir:      deps.WalQueueDir,
 		WalStreamTimings: deps.WalStreamTimings,
+		WriteIncidents:   writeIncidents,
 	})
 
 	configSaveService := configsave.NewService(configsave.Deps{
@@ -266,14 +293,28 @@ func New(deps Deps) Module {
 		Databases:       deps.Databases,
 	})
 
-	return module.New(module.Deps{
-		Physical:       physicalService,
+	physicalCopyDelivery := copying.New(copying.Deps{
+		Repositories:   copying.NewRepositories(deps.DB),
+		Copies:         physicalCopies,
 		Configs:        configService,
-		LogicalBackups: logicalService,
-		Downloads:      downloadService,
-		Restores:       restoreService,
-		UserStreams:    userStreams,
+		Storages:       deps.Storages,
+		Transactor:     deps.Transactor,
 		Runs:           runs,
+		WriteIncidents: writeIncidents,
+		Clock:          deps.Clock,
+		Logger:         deps.Logger,
+	})
+
+	return module.New(module.Deps{
+		Physical:             physicalService,
+		PhysicalCopyDelivery: physicalCopyDelivery,
+		WriteIncidents:       writeIncidents,
+		Configs:              configService,
+		LogicalBackups:       logicalService,
+		Downloads:            downloadService,
+		Restores:             restoreService,
+		UserStreams:          userStreams,
+		Runs:                 runs,
 		Handler: backupshttpapi.NewHandler(backupshttpapi.Deps{
 			Usage:           usageService,
 			ConfigSaves:     configSaveService,
@@ -303,6 +344,12 @@ func ProductionWalStreamTimings() WalStreamTimings {
 		ArchiveStalenessThreshold: 30 * time.Minute,
 		LocalQueuePauseBytes:      0,
 	}
+}
+
+type StorageWriteIncidentTimings = storagewriteincidents.Timings
+
+func ProductionStorageWriteIncidentTimings() StorageWriteIncidentTimings {
+	return storagewriteincidents.ProductionTimings()
 }
 
 type PhysicalBackup = catalog.Backup

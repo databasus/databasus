@@ -155,6 +155,25 @@ func Test_RedactMessage_WithBearerHeader_RemovesCredential(t *testing.T) {
 	assert.Contains(t, scrubbed, "Bearer")
 }
 
+func Test_RedactMessage_WithAWSSignatureHeader_RemovesAccessKeyAndSignature(t *testing.T) {
+	scrubbed := redactMessage(
+		"request failed with Authorization: AWS4-HMAC-SHA256 Credential=AKIAHEADERLEAK/20261128/us-east-1/s3/aws4_request, " +
+			"SignedHeaders=host;x-amz-date, Signature=0c4fheadersignature",
+	)
+
+	assert.NotContains(t, scrubbed, "AKIAHEADERLEAK")
+	assert.NotContains(t, scrubbed, "0c4fheadersignature")
+	assert.Contains(t, scrubbed, "AWS4-HMAC-SHA256")
+}
+
+func Test_RedactMessage_WithCommaInPassword_RemovesWholePassword(t *testing.T) {
+	scrubbed := redactMessage("login failed for password=abc,def,ghi")
+
+	assert.NotContains(t, scrubbed, "abc")
+	assert.NotContains(t, scrubbed, "def")
+	assert.NotContains(t, scrubbed, "ghi")
+}
+
 func Test_RedactMessage_WithSchemelessTokenHeader_RemovesCredential(t *testing.T) {
 	assert.NotContains(t, redactMessage("x-api-key: sk-live-abc123"), "sk-live-abc123")
 }

@@ -94,10 +94,11 @@ func TestCancelRunningPhysicalBackup(t *testing.T) {
 		team.App.Clock.Advance(3 * time.Second)
 		team.App.RunJobPass(t, "storage_file_deletion")
 
-		var files []struct{ FileName *string }
-		team.App.QuerySQL(t, &files, "SELECT file_name FROM backups_physical WHERE id=?", backup.ID)
-		if files[0].FileName != nil {
-			assert.False(t, team.App.IsLocalStorageFilePresent(t, *files[0].FileName))
+		var fileNames []string
+		team.App.QuerySQL(t, &fileNames,
+			"SELECT file_name FROM backups_physical_copies WHERE backup_id=? AND file_name<>''", backup.ID)
+		for _, fileName := range fileNames {
+			assert.False(t, team.App.IsLocalStorageFilePresent(t, fileName))
 		}
 	})
 }

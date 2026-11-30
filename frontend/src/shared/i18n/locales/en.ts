@@ -1494,13 +1494,19 @@ export const en = {
     storageSwitch: {
       warning:
         'Switching storage immediately removes the old backup history and activates the new storage. Old files are deleted in the background. Unreachable storage delays cleanup. Explicitly deleting the old storage stops automatic cleanup; any remaining files must be removed manually. New physical backups start with a FULL.',
-      confirm: 'Switch storage and remove history',
     },
     storageRemoval: {
       backupsDeleted:
         'Copies of backups in the removed storages will be deleted. Sync has not finished, so backups stored only in these storages will be deleted completely. Backups to delete: {{count}}.',
       copiesDeleted:
         'Copies of backups in the removed storages will be deleted. Every backup stays in the remaining storages.',
+      physicalLosses:
+        'Copies of backups and WAL in the removed storages will be deleted. Sync has not finished, so whatever is stored only in these storages will be deleted completely.',
+      fullBackupsDeleted: 'Full backups to delete: {{count}}.',
+      incrementalBackupsDeleted: 'Incremental backups to delete: {{count}}.',
+      walSegmentsDeleted: 'WAL segments to delete: {{count}}.',
+      lostWalPeriods: 'Periods of lost WAL, newest first:',
+      walPeriod: '{{from}} - {{to}}',
       confirm: 'Remove storages and save',
     },
     encryption: {
@@ -1512,6 +1518,11 @@ export const en = {
       encrypted: 'Encrypt backup files',
     },
     list: {
+      copies: {
+        stored: 'Stored in {{storage}}',
+        pending: 'Waiting to be copied to {{storage}}',
+        failing: 'Copying to {{storage}} fails and is retried',
+      },
       totalUsage: 'Total usage: {{size}}',
       title: 'Backups',
       scheduledBackupsDisabled:
@@ -1542,7 +1553,6 @@ export const en = {
     config: {
       backupsEnabled: 'Backups enabled',
       storage: 'Storage',
-      selectStorage: 'Select storage',
       createNewStorage: 'Create new storage',
       addStorageTitle: 'Add storage',
       storageList: 'Storages',
@@ -1560,6 +1570,7 @@ export const en = {
         'Storage - is a place where backups will be stored (local disk, S3, etc.)',
       encryption: 'Encryption',
       notifications: 'Notifications',
+      backupFailedHint: 'Includes failed writes to a storage of the list.',
       noNotifications: 'None',
       gfs: {
         hourly: 'Hourly: {{count}}',
@@ -1601,11 +1612,6 @@ export const en = {
           'Top: the compressed backup file size we actually store in the storage (local, S3, etc.). Bottom (grayed): the original uncompressed database size at backup time. Backups are usually compressed ~5x.',
         databaseSize: '{{size}} (DB size)',
         deleteConfirmation: 'Are you sure you want to delete this backup?',
-        copies: {
-          stored: 'Stored in {{storage}}',
-          pending: 'Waiting to be copied to {{storage}}',
-          failing: 'Copying to {{storage}} fails and is retried',
-        },
         actions: {
           restore: 'Restore from backup',
           verifyRestore:
@@ -2120,6 +2126,12 @@ export const en = {
             slotMissing: 'Reachable, replication slot missing',
           },
         },
+        storageRestorability: {
+          title: 'How far each storage alone can restore',
+          upToBehind: 'Up to {{moment}}, {{duration}} behind',
+          upTo: 'Up to {{moment}}',
+          notRestorable: 'The database cannot be restored from this storage alone yet',
+        },
         durations: {
           seconds: '{{seconds}} s',
           minutes: '{{minutes}} min',
@@ -2540,8 +2552,8 @@ export const en = {
       passwordPlaceholder: 'password',
       remotePathTooltip: 'Remote directory path for storing backups (optional)',
       local: {
-        diskSpaceWarning:
-          'Be careful: with local storage you may run out of ROM memory. It is recommended to use S3 or unlimited storages',
+        sameMachineWarning:
+          'Local storage keeps backups on the same machine as Databasus. If that machine fails, the backups are lost with it, and they can also fill up its disk. Use cloud storage such as S3 instead',
       },
       s3: {
         cloudflareR2Guide: 'How to use with Cloudflare R2?',

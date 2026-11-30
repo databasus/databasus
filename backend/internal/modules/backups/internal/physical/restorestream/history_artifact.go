@@ -20,13 +20,14 @@ import (
 // invoked by the caller.
 func openHistoryArtifact(
 	ctx context.Context,
-	storageReader storages.StorageReader,
+	readers storages.StorageReaders,
 	masterKey *crypto.MasterKey,
 	history *catalog.WalHistoryFile,
+	historyFiles []storages.StoredFileReference,
 ) (io.Reader, func(), error) {
-	base, err := storageReader.OpenFile(ctx, history.FileName)
+	base, err := storages.OpenFirstStoredFile(ctx, readers, historyFiles)
 	if err != nil {
-		return nil, nil, fmt.Errorf("open %q: %w", history.FileName, err)
+		return nil, nil, err
 	}
 
 	cleanups := []func(){func() { _ = base.Close() }}
@@ -42,7 +43,7 @@ func openHistoryArtifact(
 	if err != nil && !errors.Is(err, io.EOF) {
 		runCleanup()
 
-		return nil, nil, fmt.Errorf("read the start of %q: %w", history.FileName, err)
+		return nil, nil, fmt.Errorf("read the start of history %s: %w", history.HistoryFilename, err)
 	}
 
 	reader := io.Reader(bufferedReader)
@@ -62,7 +63,7 @@ func openHistoryArtifact(
 	if err != nil {
 		runCleanup()
 
-		return nil, nil, fmt.Errorf("decompress %q: %w", history.FileName, err)
+		return nil, nil, fmt.Errorf("decompress history %s: %w", history.HistoryFilename, err)
 	}
 
 	cleanups = append(cleanups, closeDecompressor)
@@ -76,12 +77,12 @@ func newHistoryDecryptingReader(
 	history *catalog.WalHistoryFile,
 ) (io.Reader, error) {
 	if masterKey == nil {
-		return nil, fmt.Errorf("artifact %q is encrypted but no master key was provided", history.FileName)
+		return nil, fmt.Errorf("history %s is encrypted but no master key was provided", history.HistoryFilename)
 	}
 
 	header, stream, err := crypto.ReadStreamHeader(reader)
 	if err != nil {
-		return nil, fmt.Errorf("read the encryption header of %q: %w", history.FileName, err)
+		return nil, fmt.Errorf("read the encryption header of history %s: %w", history.HistoryFilename, err)
 	}
 
 	return crypto.NewDecryptingReader(stream, masterKey, history.ID, header)

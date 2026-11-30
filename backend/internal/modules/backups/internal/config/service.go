@@ -126,14 +126,7 @@ func (s *Service) LockAndGetLogicalBackupConfig(
 	ctx context.Context,
 	databaseID uuid.UUID,
 ) (LogicalBackupConfig, error) {
-	if err := s.databases.LockDatabaseForBackup(ctx, databaseID); err != nil {
-		return LogicalBackupConfig{}, err
-	}
-	if err := s.repository.LockDatabaseConfig(ctx, databaseID); err != nil {
-		return LogicalBackupConfig{}, err
-	}
-	_, _, err := s.repository.GetBackupConfig(ctx, databaseID, ForShareRowLock)
-	if err != nil {
+	if err := s.LockBackupConfigForPublication(ctx, databaseID); err != nil {
 		return LogicalBackupConfig{}, err
 	}
 

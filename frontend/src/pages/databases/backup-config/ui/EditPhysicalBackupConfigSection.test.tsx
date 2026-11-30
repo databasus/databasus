@@ -125,20 +125,6 @@ const IncrementalSectionWithLanguageSwitch = () => {
 
 const findCadenceGroup = (name: string) => screen.findByRole('group', { name });
 
-const chooseStorage = async (name = 'Archive') => {
-  const storageLabel = await screen.findByText('Storage');
-  const select = storageLabel.parentElement!.querySelector('[role="combobox"]')!;
-
-  fireEvent.click(select);
-  const option = await waitFor(() => {
-    const storageOption = screen.queryByRole('option', { name: `${name}` });
-    expect(storageOption).toBeTruthy();
-    return storageOption!;
-  });
-
-  fireEvent.click(option);
-};
-
 const chooseEncryption = async (optionTitle: string) => {
   const control = await screen.findByRole('combobox', { name: 'Encryption' });
 
@@ -288,6 +274,20 @@ describe('EditPhysicalBackupConfigSection', () => {
       ]);
     });
 
+    it('says that the backup failed trigger includes failed storage writes', async () => {
+      renderIncrementalSection(hourlySchedules);
+
+      expect(
+        await screen.findByRole('checkbox', {
+          name: 'Backup failed',
+          description: 'Includes failed writes to a storage of the list.',
+        }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('checkbox', { name: 'Chain broken' }).getAttribute('aria-describedby'),
+      ).toBeNull();
+    });
+
     it('disables Save again when encryption returns to the saved value', async () => {
       renderIncrementalSection(hourlySchedules);
 
@@ -316,8 +316,8 @@ describe('EditPhysicalBackupConfigSection', () => {
     });
   });
 
-  it('retains the storage selection and configuration draft when nested storage creation is canceled', async () => {
-    const savedConfig = { ...config, storageId: 'old-storage', isBackupsEnabled: false };
+  it('retains the storage list and configuration draft when nested storage creation is canceled', async () => {
+    const savedConfig = { ...config, isBackupsEnabled: false };
     const onSaved = vi.fn();
     mockServer.use(
       mockApi.get('/backup-configs/{databaseId}', 200, {
@@ -339,18 +339,16 @@ describe('EditPhysicalBackupConfigSection', () => {
           },
         ],
       }),
-      mockApi.get('/physical-backups', 200, { items: [], totalUsageMb: 0 }),
       mockApi.put('/backup-configs/{databaseId}', 200, savedConfig),
     );
     const view = renderScreen(
       <EditPhysicalBackupConfigSection database={database} onCancel={() => {}} onSaved={onSaved} />,
     );
-    await within(await screen.findByRole('combobox', { name: 'Storage' })).findByText(
-      'Previous archive',
-    );
+    const storageList = await screen.findByRole('list', { name: 'Storages' });
+    await within(storageList).findByText('Previous archive');
 
     await view.user.click(screen.getByRole('switch'));
-    await view.user.click(await screen.findByRole('combobox', { name: 'Storage' }));
+    await view.user.click(screen.getByRole('combobox', { name: 'Add storage' }));
     await view.user.click(screen.getByRole('button', { name: 'Create new storage' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Add storage' }));
     await view.user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Discarded nested archive');
@@ -358,12 +356,14 @@ describe('EditPhysicalBackupConfigSection', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Storage' })),
+      expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Add storage' })),
     );
     expect(screen.getByRole('switch')).toHaveProperty('checked', false);
     expect(
-      within(screen.getByRole('combobox', { name: 'Storage' })).getByText('Previous archive'),
-    ).toBeTruthy();
+      within(screen.getByRole('list', { name: 'Storages' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Previous archivePrimary']);
     expect(onSaved).not.toHaveBeenCalled();
     expect(mockServer.getRequests().every((request) => request.method === 'GET')).toBe(true);
 
@@ -379,63 +379,133 @@ describe('EditPhysicalBackupConfigSection', () => {
     });
   });
 
-  it('requires confirmation before reassigning cleared storage with retained history', async () => {
-    const submitted: BackupConfigInput[] = [];
-    const onSaved = vi.fn();
-    mockServer.use(
-      mockApi.get('/backup-configs/{databaseId}', 200, config),
-      mockApi.get('/storages', 200, {
-        items: [
-          {
-            id: 'target-storage',
-            workspaceId: database.workspaceId,
-            name: 'Archive',
-            settings: { type: 'LOCAL' },
-          },
-        ],
-      }),
-      mockApi.get('/physical-backups', 200, {
-        items: [
-          {
-            id: 'old-backup',
-            type: 'FULL',
-            status: 'COMPLETED',
-            timelineId: 1,
-            startLsn: '0/1000000',
-            stopLsn: '0/2000000',
-            hasGapBefore: false,
-            sizeMb: 1,
-            createdAt: '2026-10-29T10:00:00Z',
-          },
-        ],
-        totalUsageMb: 1,
-      }),
-      http.put(`*${API_BASE_PATH}/backup-configs/:databaseId`, async ({ request }) => {
-        submitted.push((await request.json()) as BackupConfigInput);
-        return HttpResponse.json({
+  describe('storage list', () => {
+    beforeEach(() => {
+      vi.stubEnv('TZ', 'UTC');
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const workspaceStorages = ['Archive', 'Offsite'].map((name) => ({
+      id: `${name.toLowerCase()}-id`,
+      workspaceId: database.workspaceId,
+      name,
+      settings: { type: 'LOCAL' as const },
+    }));
+    const losslessImpact = {
+      backupsToDeleteCount: 0,
+      fullBackupsToDeleteCount: 0,
+      incrementalBackupsToDeleteCount: 0,
+      lostWalSegmentCount: 0,
+      lostWalTimeRanges: [],
+    };
+
+    const renderEditor = (impact: typeof losslessImpact | Record<string, unknown>) => {
+      const submitted: BackupConfigInput[] = [];
+      const impactRequests: string[][] = [];
+      mockServer.use(
+        mockApi.get('/backup-configs/{databaseId}', 200, {
           ...config,
-          cleanup: { pendingFileCount: 2, failedFileCount: 0 },
-        });
-      }),
-    );
-    renderScreen(
-      <EditPhysicalBackupConfigSection database={database} onCancel={() => {}} onSaved={onSaved} />,
-    );
+          completedBackupCount: 10,
+          storages: workspaceStorages.map((storage) => ({
+            storageId: storage.id,
+            sync: { storedBackupCount: 10, pendingBackupCount: 0, failingBackupCount: 0 },
+          })),
+        }),
+        mockApi.get('/storages', 200, { items: workspaceStorages }),
+        http.get(
+          `*${API_BASE_PATH}/backup-configs/:databaseId/storage-removal-impacts`,
+          ({ request }) => {
+            impactRequests.push(new URL(request.url).searchParams.getAll('storageId'));
 
-    await chooseStorage();
-    fireEvent.click(await screen.findByRole('button', { name: /Save$/ }));
+            return HttpResponse.json(impact);
+          },
+        ),
+        http.put(`*${API_BASE_PATH}/backup-configs/:databaseId`, async ({ request }) => {
+          submitted.push((await request.json()) as BackupConfigInput);
 
-    const warning = await screen.findByText(
-      /Switching storage immediately removes the old backup history/,
-    );
+          return HttpResponse.json(config);
+        }),
+      );
+      const view = renderScreen(
+        <EditPhysicalBackupConfigSection
+          database={database}
+          onCancel={() => {}}
+          onSaved={() => {}}
+        />,
+      );
 
-    expect(warning.textContent).toContain('activates the new storage.');
-    expect(warning.textContent).toContain('Unreachable storage delays cleanup.');
-    expect(submitted).toHaveLength(0);
+      return { ...view, submitted, impactRequests };
+    };
 
-    fireEvent.click(screen.getByRole('button', { name: 'Switch storage and remove history' }));
+    const removeStorage = async (user: ReturnType<typeof renderEditor>['user'], name: string) => {
+      await screen.findByText(name);
+      await user.click(screen.getByRole('button', { name: `Remove ${name}` }));
+      await user.click(await getSaveButton());
 
-    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(submitted).toHaveLength(1);
+      return screen.findByRole('dialog');
+    };
+
+    it('names the lost backups and WAL and says sync has not finished when the primary storage is removed', async () => {
+      const { user, submitted, impactRequests } = renderEditor({
+        backupsToDeleteCount: 2,
+        fullBackupsToDeleteCount: 0,
+        incrementalBackupsToDeleteCount: 2,
+        lostWalSegmentCount: 240,
+        lostWalTimeRanges: [{ from: '2026-10-18T11:00:00Z', to: '2026-10-18T12:00:00Z' }],
+      });
+
+      const confirmation = await removeStorage(user, 'Archive');
+
+      expect(impactRequests).toEqual([['archive-id']]);
+      expect(confirmation.textContent).toContain('Sync has not finished');
+      expect(confirmation.textContent).toContain('Incremental backups to delete: 2.');
+      expect(confirmation.textContent).not.toContain('Full backups to delete');
+      expect(confirmation.textContent).toContain('WAL segments to delete: 240.');
+      const listedLosses = within(confirmation)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+
+      expect(listedLosses[0]).toBe('Incremental backups to delete: 2.');
+      expect(listedLosses[1]).toMatch(/^18 Oct 2026, 11:00 am - 18 Oct 2026, 12:00 pm$/i);
+      expect(listedLosses).toHaveLength(2);
+      expect(submitted).toHaveLength(0);
+    });
+
+    it('confirms the removal of a synced storage without losses and saves the list', async () => {
+      const { user, submitted } = renderEditor(losslessImpact);
+
+      const confirmation = await removeStorage(user, 'Offsite');
+
+      expect(confirmation.textContent).toContain(
+        'Copies of backups in the removed storages will be deleted. Every backup stays in the remaining storages.',
+      );
+      expect(confirmation.textContent).not.toContain('Sync has not finished');
+
+      await user.click(
+        within(confirmation).getByRole('button', { name: 'Remove storages and save' }),
+      );
+
+      await waitFor(() => expect(submitted).toHaveLength(1));
+      expect(submitted[0].storages).toEqual([{ storageId: 'archive-id' }]);
+    });
+
+    it('sends nothing and keeps the entered list when the confirmation is canceled', async () => {
+      const { user, submitted } = renderEditor(losslessImpact);
+
+      const confirmation = await removeStorage(user, 'Offsite');
+      await user.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(submitted).toHaveLength(0);
+      expect(
+        within(screen.getByRole('list', { name: 'Storages' }))
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual(['ArchivePrimary']);
+      expect(await getSaveButton()).toHaveProperty('disabled', false);
+    });
   });
 });

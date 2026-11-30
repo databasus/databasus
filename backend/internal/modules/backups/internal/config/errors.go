@@ -7,8 +7,10 @@ import (
 )
 
 var (
-	ErrStaleStoragePublication = errors.New("physical publication belongs to an inactive storage generation")
-	ErrDatabaseNotFound        = &apierror.Problem{
+	ErrStaleStoragePublication = errors.New(
+		"physical publication belongs to a dropped storage selection or an older history generation",
+	)
+	ErrDatabaseNotFound = &apierror.Problem{
 		Code:   apierror.CodeNotFound,
 		Detail: "the database does not exist",
 		Errors: nil,
@@ -38,6 +40,7 @@ var (
 	ErrNotPhysicalDatabase = errors.New("the database is not backed up physically")
 	errUnknownBackupType   = errors.New("the database has an unknown physical backup type")
 	errMethodRowMissing    = errors.New("a backup config has no row of its method")
+	errUnknownConfigType   = errors.New("unknown backup config type")
 )
 
 func newInvalidFieldError(field, detail string) error {

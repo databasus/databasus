@@ -17,20 +17,19 @@ const storage: Storage = {
   settings: { type: 'LOCAL' },
 };
 
-describe('Composed backup storage creation', () => {
+describe('BackupStorageSelection storage creation', () => {
   it('offers every supported provider when creating storage from backup settings', async () => {
     server.use(mockApi.get('/storages', 200, { items: [] }));
     const { user } = renderScreen(
       <BackupStorageSelection
         workspaceId={storage.workspaceId}
         storageIds={[]}
-        canListSeveral={false}
         canClear
         onChange={() => {}}
       />,
     );
 
-    await user.click(await screen.findByRole('combobox', { name: 'Storage' }));
+    await user.click(await screen.findByRole('combobox', { name: 'Add storage' }));
     await user.click(await screen.findByRole('button', { name: 'Create new storage' }));
     const dialog = within(await screen.findByRole('dialog'));
     await user.click(dialog.getByRole('combobox', { name: 'Type' }));
@@ -64,7 +63,6 @@ describe('Composed backup storage creation', () => {
       <BackupStorageSelection
         workspaceId={storage.workspaceId}
         storageIds={['previous-id']}
-        canListSeveral={false}
         canClear
         onChange={onChange}
       />,
@@ -72,7 +70,7 @@ describe('Composed backup storage creation', () => {
 
     expect(screen.queryByRole('button', { name: 'Create new storage' })).toBeNull();
 
-    await view.user.click(await screen.findByRole('combobox', { name: 'Storage' }));
+    await view.user.click(await screen.findByRole('combobox', { name: 'Add storage' }));
     await view.user.tab();
 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Create new storage' }));
@@ -104,7 +102,7 @@ describe('Composed backup storage creation', () => {
     });
     await view.user.click(saveButton);
 
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith([storage.id]));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(['previous-id', storage.id]));
     expect(
       server
         .getRequests()
@@ -134,14 +132,13 @@ describe('Composed backup storage creation', () => {
         <BackupStorageSelection
           workspaceId={storage.workspaceId}
           storageIds={['previous-id']}
-          canListSeveral={false}
           canClear
           onChange={onChange}
         />,
         { isStrictMode: true },
       );
 
-      fireEvent.click(await screen.findByRole('combobox', { name: 'Storage' }));
+      fireEvent.click(await screen.findByRole('combobox', { name: 'Add storage' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Create new storage' }));
       const dialog = within(await screen.findByRole('dialog'));
 
@@ -161,7 +158,6 @@ describe('Composed backup storage creation', () => {
           <BackupStorageSelection
             workspaceId="second-workspace"
             storageIds={['second-storage']}
-            canListSeveral={false}
             canClear
             onChange={onChange}
           />,
@@ -199,7 +195,6 @@ describe('Composed backup storage creation', () => {
       const props = {
         workspaceId: storage.workspaceId,
         storageIds: [],
-        canListSeveral: false,
         canClear: true,
         onChange,
       };
@@ -211,7 +206,7 @@ describe('Composed backup storage creation', () => {
 
       server.use(mockApi.get('/storages', 200, { items: [existingStorage] }));
 
-      fireEvent.click(await screen.findByRole('combobox', { name: 'Storage' }));
+      fireEvent.click(await screen.findByRole('combobox', { name: 'Add storage' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Create new storage' }));
       const dialog = within(await screen.findByRole('dialog'));
 
@@ -224,7 +219,8 @@ describe('Composed backup storage creation', () => {
       await waitFor(() => expect(onChange).toHaveBeenCalledWith([storage.id]));
 
       view.rerender(<BackupStorageSelection {...props} storageIds={[storage.id]} />);
-      await within(screen.getByRole('combobox', { name: 'Storage' })).findByText(storage.name);
+      const list = screen.getByRole('list', { name: 'Storages' });
+      await within(list).findByText(storage.name);
       await finishCancelledApiResponse(server, '/api/v1/storages', () => {
         initialList.respond(
           hasFailed
@@ -233,23 +229,20 @@ describe('Composed backup storage creation', () => {
         );
       });
 
-      expect(
-        within(screen.getByRole('combobox', { name: 'Storage' })).getByText(storage.name),
-      ).toBeTruthy();
-      expect(screen.getByRole('combobox', { name: 'Storage' })).toBeTruthy();
+      expect(within(list).getByText(storage.name)).toBeTruthy();
       expect(view.container.querySelector('[role="alert"]')).toBeNull();
       expect(onChange).toHaveBeenCalledTimes(1);
 
-      await view.user.click(screen.getByRole('combobox', { name: 'Storage' }));
+      await view.user.click(screen.getByRole('combobox', { name: 'Add storage' }));
       await view.user.click(await screen.findByRole('option', { name: existingStorage.name }));
 
-      expect(onChange).toHaveBeenLastCalledWith([existingStorage.id]);
+      expect(onChange).toHaveBeenLastCalledWith([storage.id, existingStorage.id]);
 
       view.rerender(<BackupStorageSelection {...props} storageIds={[existingStorage.id]} />);
-      await view.user.click(screen.getByRole('combobox', { name: 'Storage' }));
+      await view.user.click(screen.getByRole('combobox', { name: 'Add storage' }));
       await view.user.click(await screen.findByRole('option', { name: storage.name }));
 
-      expect(onChange).toHaveBeenLastCalledWith([storage.id]);
+      expect(onChange).toHaveBeenLastCalledWith([existingStorage.id, storage.id]);
     },
   );
 
@@ -263,13 +256,12 @@ describe('Composed backup storage creation', () => {
     const props = {
       workspaceId: storage.workspaceId,
       storageIds: [],
-      canListSeveral: false,
       canClear: true,
       onChange,
     };
     const view = renderScreen(<BackupStorageSelection {...props} />);
 
-    fireEvent.click(await screen.findByRole('combobox', { name: 'Storage' }));
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Add storage' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Create new storage' }));
     const editor = within(await screen.findByRole('dialog'));
 
@@ -286,9 +278,8 @@ describe('Composed backup storage creation', () => {
     view.rerender(<BackupStorageSelection {...props} storageIds={[storage.id]} />);
     await screen.findByText('An internal server error occurred. Please try again later.');
 
-    expect(
-      within(screen.getByRole('combobox', { name: 'Storage' })).getByText(storage.name),
-    ).toBeTruthy();
+    const list = screen.getByRole('list', { name: 'Storages' });
+    expect(within(list).getByText(storage.name)).toBeTruthy();
 
     const existingStorage = { ...storage, id: 'existing-storage', name: 'Existing archive' };
     server.use(mockApi.get('/storages', 200, { items: [existingStorage] }));
@@ -301,10 +292,11 @@ describe('Composed backup storage creation', () => {
       ).toBeNull(),
     );
 
-    await view.user.click(screen.getByRole('combobox', { name: 'Storage' }));
+    await view.user.click(screen.getByRole('combobox', { name: 'Add storage' }));
     await screen.findByRole('option', { name: existingStorage.name });
 
-    expect(screen.getByRole('option', { name: storage.name })).toBeTruthy();
+    expect(within(list).getByText(storage.name)).toBeTruthy();
+    expect(screen.queryByRole('option', { name: storage.name })).toBeNull();
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
@@ -324,7 +316,6 @@ describe('BackupStorageSelection with a list', () => {
       <BackupStorageSelection
         workspaceId={storage.workspaceId}
         storageIds={storageIds}
-        canListSeveral
         canClear={canClear}
         onChange={onChange}
       />,

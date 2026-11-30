@@ -3,6 +3,7 @@ package backuping
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,7 @@ import (
 
 	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/storages"
 )
 
 func downloadParentManifest(
@@ -25,20 +27,26 @@ func downloadParentManifest(
 
 	cleanupAll := func() { _ = os.RemoveAll(tmpDir) }
 
-	reader, err := spec.StorageReader.OpenFile(ctx, spec.ParentManifest.FileName)
+	opened, openedStorageID, err := openParentManifest(ctx, spec)
 	if err != nil {
 		cleanupAll()
 
-		return "", func() {}, fmt.Errorf("fetch parent manifest: %w", err)
+		return "", func() {}, fmt.Errorf("fetch parent manifest: %w", &parentManifestOpenError{Err: err})
 	}
-	defer func() { _ = reader.Close() }()
+	defer func() { _ = opened.Close() }()
 
+	reader := &storageStreamReader{reader: opened, readErr: nil}
 	decoded := io.Reader(reader)
 
 	if spec.ParentManifest.Encryption == catalog.BackupEncryptionEncrypted {
 		decoded, err = decryptParentManifest(reader, spec)
 		if err != nil {
 			cleanupAll()
+
+			if reader.readErr != nil {
+				return "", func() {}, fmt.Errorf("read parent manifest: %w",
+					&parentManifestStreamError{StorageID: openedStorageID, Err: reader.readErr})
+			}
 
 			return "", func() {}, err
 		}
@@ -57,6 +65,15 @@ func downloadParentManifest(
 		_ = out.Close()
 		cleanupAll()
 
+		if reader.readErr != nil {
+			return "", func() {}, fmt.Errorf("read parent manifest: %w",
+				&parentManifestStreamError{StorageID: openedStorageID, Err: reader.readErr})
+		}
+
+		if spec.ParentManifest.Encryption == catalog.BackupEncryptionEncrypted {
+			return "", func() {}, fmt.Errorf("decrypt parent manifest: %w", &parentManifestUnreadableError{Err: err})
+		}
+
 		return "", func() {}, fmt.Errorf("copy manifest into temp file: %w", err)
 	}
 
@@ -67,6 +84,29 @@ func downloadParentManifest(
 	}
 
 	return manifestPath, cleanupAll, nil
+}
+
+// openParentManifest opens the first stored copy of the manifest that opens, in the order of its
+// references, and says which storage serves it, so a stream that breaks off later names that storage.
+func openParentManifest(ctx context.Context, spec backupExecutionSpec) (io.ReadCloser, uuid.UUID, error) {
+	if len(spec.ParentManifest.Files) == 0 {
+		return nil, uuid.Nil, storages.ErrNoStoredFileReference
+	}
+
+	openErrors := make([]error, 0, len(spec.ParentManifest.Files))
+
+	for _, reference := range spec.ParentManifest.Files {
+		opened, err := storages.OpenFirstStoredFile(ctx, spec.FileStore, []storages.StoredFileReference{reference})
+		if err != nil {
+			openErrors = append(openErrors, err)
+
+			continue
+		}
+
+		return opened, reference.StorageID, nil
+	}
+
+	return nil, uuid.Nil, errors.Join(openErrors...)
 }
 
 func decryptParentManifest(reader io.Reader, spec backupExecutionSpec) (io.Reader, error) {
@@ -88,4 +128,20 @@ func decryptParentManifest(reader io.Reader, spec backupExecutionSpec) (io.Reade
 	}
 
 	return dec, nil
+}
+
+// storageStreamReader keeps the storage's read error apart from a decryption or write error, which
+// the copy reports in its place.
+type storageStreamReader struct {
+	reader  io.Reader
+	readErr error
+}
+
+func (r *storageStreamReader) Read(buffer []byte) (int, error) {
+	readCount, err := r.reader.Read(buffer)
+	if err != nil && !errors.Is(err, io.EOF) {
+		r.readErr = err
+	}
+
+	return readCount, err
 }

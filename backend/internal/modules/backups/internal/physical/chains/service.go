@@ -255,7 +255,7 @@ func (s *Service) cascadeDelete(
 			}
 		}
 
-		if err := s.deleteFullArtifactAndRow(ctx, lockedFull); err != nil {
+		if err := s.deleteBackupArtifactAndRow(ctx, lockedFull); err != nil {
 			return err
 		}
 
@@ -418,16 +418,7 @@ func (s *Service) deleteIncrementalSet(
 	var deletedMB float64
 
 	for _, incremental := range ordered {
-		if incremental.FileName != nil {
-			if err := s.requestFileDeletions(ctx, incremental.StorageID,
-				*incremental.FileName,
-				incremental.GetManifestFileName(),
-			); err != nil {
-				return deleted, deletedMB, err
-			}
-		}
-
-		if err := s.backupRepository.DeleteByID(ctx, incremental.ID); err != nil {
+		if err := s.deleteBackupArtifactAndRow(ctx, incremental); err != nil {
 			return deleted, deletedMB, err
 		}
 
@@ -514,11 +505,7 @@ func (s *Service) deleteOrphanedHistoryFiles(
 	deleted := 0
 
 	for _, historyFile := range historyFiles {
-		if err := s.requestFileDeletions(ctx, historyFile.StorageID, historyFile.FileName); err != nil {
-			return deleted, err
-		}
-
-		if err := s.walHistoryRepository.DeleteByID(ctx, historyFile.ID); err != nil {
+		if err := s.deleteHistoryFile(ctx, historyFile); err != nil {
 			return deleted, err
 		}
 
@@ -566,48 +553,69 @@ func (s *Service) deleteUnreferencedTimelineWal(
 }
 
 func (s *Service) deleteWalSegment(ctx context.Context, segment *catalog.WalSegment) error {
-	if segment.FileName != nil {
-		if err := s.requestFileDeletions(ctx, segment.StorageID, *segment.FileName); err != nil {
-			return err
-		}
+	deletedCopies, err := s.copies.WalSegments.DeleteBySegmentID(ctx, segment.ID)
+	if err != nil {
+		return err
+	}
+
+	err = s.forgetDeletedCopies(
+		ctx,
+		catalog.GetStoredFilesOfCopies(deletedCopies),
+		catalog.GetCopyingIDs(deletedCopies),
+	)
+	if err != nil {
+		return err
 	}
 
 	return s.walSegmentRepository.DeleteByID(ctx, segment.ID)
 }
 
-func (s *Service) deleteFullArtifactAndRow(
-	ctx context.Context,
-	full *catalog.Backup,
-) error {
-	if full.FileName != nil {
-		if err := s.requestFileDeletions(ctx, full.StorageID,
-			*full.FileName,
-			full.GetManifestFileName(),
-		); err != nil {
-			return err
-		}
+func (s *Service) deleteHistoryFile(ctx context.Context, historyFile *catalog.WalHistoryFile) error {
+	deletedCopies, err := s.copies.WalHistoryFiles.DeleteByHistoryFileID(ctx, historyFile.ID)
+	if err != nil {
+		return err
 	}
 
-	return s.backupRepository.DeleteByID(ctx, full.ID)
+	err = s.forgetDeletedCopies(
+		ctx,
+		catalog.GetStoredFilesOfCopies(deletedCopies),
+		catalog.GetCopyingIDs(deletedCopies),
+	)
+	if err != nil {
+		return err
+	}
+
+	return s.walHistoryRepository.DeleteByID(ctx, historyFile.ID)
+}
+
+func (s *Service) deleteBackupArtifactAndRow(ctx context.Context, backup *catalog.Backup) error {
+	deletedCopies, err := s.copies.Backups.DeleteByBackupID(ctx, backup.ID)
+	if err != nil {
+		return err
+	}
+
+	err = s.forgetDeletedCopies(
+		ctx,
+		catalog.GetStoredFilesOfCopies(deletedCopies),
+		catalog.GetCopyingIDs(deletedCopies),
+	)
+	if err != nil {
+		return err
+	}
+
+	return s.backupRepository.DeleteByID(ctx, backup.ID)
 }
 
 // requestFileDeletions records the obligation to remove these files in the transaction
 // the context carries, the one that removes the rows naming them. Nothing reaches the provider
 // here, so a rolled back cascade leaves every object intact and a storage outage
 // does not decide whether a catalog row may go.
-func (s *Service) requestFileDeletions(
-	ctx context.Context,
-	storageID uuid.UUID,
-	fileNames ...string,
-) error {
-	references := make([]storages.StoredFileReference, 0, len(fileNames))
-
-	for _, fileName := range fileNames {
-		references = append(references,
-			storages.StoredFileReference{StorageID: storageID, FileName: fileName})
+func (s *Service) requestFileDeletions(ctx context.Context, references []storages.StoredFileReference) error {
+	if len(references) == 0 {
+		return nil
 	}
 
-	if captured, isCapturing := ctx.Value(storageSwitchFilesKey{}).(*storageSwitchFiles); isCapturing {
+	if captured, isCapturing := ctx.Value(removedFilesKey{}).(*removedFiles); isCapturing {
 		captured.references = append(captured.references, references...)
 		return nil
 	}

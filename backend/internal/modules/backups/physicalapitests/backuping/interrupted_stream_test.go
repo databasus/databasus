@@ -87,7 +87,9 @@ func terminateFullBackupStream(t *testing.T, isHoldingConnectionTerminated bool)
 	team.App.QuerySQL(
 		t,
 		&fileNames,
-		"SELECT file_name FROM backups_physical WHERE database_id=? AND file_name IS NOT NULL",
+		`SELECT backup_copy.file_name FROM backups_physical backup
+		JOIN backups_physical_copies backup_copy ON backup_copy.backup_id=backup.id
+		WHERE backup.database_id=? AND backup_copy.file_name<>''`,
 		team.Database.Id,
 	)
 	require.Len(t, fileNames, 1)

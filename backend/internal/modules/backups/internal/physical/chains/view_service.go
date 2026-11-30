@@ -33,6 +33,21 @@ func (s *Service) FindLastExtendableChainByDatabase(ctx context.Context, databas
 	return newestView, nil
 }
 
+// HasContinuableChain answers whether the next incremental backup may extend a chain of the history
+// generation.
+func (s *Service) HasContinuableChain(
+	ctx context.Context,
+	databaseID uuid.UUID,
+	historyGeneration int64,
+) (bool, error) {
+	chain, err := s.FindLastExtendableChainByDatabase(ctx, databaseID)
+	if err != nil {
+		return false, err
+	}
+
+	return chain != nil && chain.IsContinuableIn(historyGeneration), nil
+}
+
 func (s *Service) FindNonExtendableChainsByDatabase(ctx context.Context, databaseID uuid.UUID) ([]*ChainView, error) {
 	chainCatalog, err := s.loadChainCatalog(ctx, databaseID)
 	if err != nil {

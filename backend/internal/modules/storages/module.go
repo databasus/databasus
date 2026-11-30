@@ -58,6 +58,8 @@ type (
 	WriteReceipt = files.WriteReceipt
 	// StorageReader opens files of one storage.
 	StorageReader = files.StorageReader
+	// StorageReaders opens the storages of the references OpenFirstStoredFile tries.
+	StorageReaders = files.StorageReaders
 	// BackgroundWrite is an upload running beside the producer that feeds it through a pipe.
 	BackgroundWrite = files.BackgroundWrite
 	// BackgroundWriteSpec names the file, the pipe the upload reads and the callback of a failure.
@@ -72,8 +74,22 @@ type (
 	CleanupSummary      = files.CleanupSummary
 )
 
-// ErrStoredFileNotFound is a file its storage no longer holds.
-var ErrStoredFileNotFound = providers.ErrFileNotFound
+var (
+	ErrStoredFileNotFound = providers.ErrFileNotFound
+	// ErrNoStoredFileReference is what OpenFirstStoredFile answers when it gets no reference to try.
+	ErrNoStoredFileReference = files.ErrNoStoredFileReference
+)
+
+// OpenFirstStoredFile opens the first of the ordered references whose storage and file open, so every
+// reader of a file kept in several storages falls back to the next copy the same way. Its error names
+// every reference it tried.
+func OpenFirstStoredFile(
+	ctx context.Context,
+	readers StorageReaders,
+	references []StoredFileReference,
+) (io.ReadCloser, error) {
+	return files.OpenFirstStoredFile(ctx, readers, references)
+}
 
 // ProductionFileTimings is the policy of a running instance; tests pass shorter timings.
 func ProductionFileTimings() FileTimings {

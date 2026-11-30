@@ -180,7 +180,7 @@ func TestWalSourceIdentity(t *testing.T) {
 			team.App.QuerySQL(
 				t,
 				&foreignPublications,
-				"SELECT count(*) FROM backups_physical_wal_segments WHERE database_id=? AND file_name IS NOT NULL",
+				"SELECT count(*) FROM backups_physical_wal_segments WHERE database_id=? AND committed_at IS NOT NULL",
 				team.Database.Id,
 			)
 			if !isReconnect {

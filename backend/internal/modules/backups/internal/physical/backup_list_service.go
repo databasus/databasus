@@ -95,6 +95,7 @@ func rowToListItem(row catalog.BackupListRow) PhysicalBackupListItem {
 		FailMessage:               row.FailMessage,
 		CreatedAt:                 row.CreatedAt,
 		CompletedAt:               row.CompletedAt,
+		Copies:                    row.Copies,
 	}
 }
 

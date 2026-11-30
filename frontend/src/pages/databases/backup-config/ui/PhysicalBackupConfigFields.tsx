@@ -84,7 +84,6 @@ export const PhysicalBackupConfigFields = ({
           <BackupStorageSelection
             workspaceId={workspaceId}
             storageIds={draft.storages.map((storage) => storage.storageId)}
-            canListSeveral={false}
             canClear={canClearStorage}
             onChange={(storageIds) =>
               onChange({

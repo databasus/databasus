@@ -10,6 +10,11 @@ import (
 )
 
 var (
+	ErrStorageRemovalRestoreStreamRunning = &apierror.Problem{
+		Code:   apierror.CodeInUse,
+		Detail: "a restore set of the database is downloading, so no storage holding its copies can leave the list",
+		Errors: nil,
+	}
 	ErrDatabaseNotFound = &apierror.Problem{
 		Code:   apierror.CodeNotFound,
 		Detail: "the database does not exist",

@@ -75,6 +75,7 @@ func New(tb testing.TB, options ...Option) *App {
 		agentBinariesDir:                  "",
 		logSink:                           nil,
 		walStreamTimings:                  nil,
+		storageWriteIncidentTimings:       nil,
 		storageFileTimings:                nil,
 		inspectDisk:                       nil,
 		notificationDeliveryTimeout:       0,
@@ -200,6 +201,10 @@ func New(tb testing.TB, options ...Option) *App {
 
 	if applied.walStreamTimings != nil {
 		environment.WalStreamTimings = *applied.walStreamTimings
+	}
+
+	if applied.storageWriteIncidentTimings != nil {
+		environment.StorageWriteIncidentTimings = *applied.storageWriteIncidentTimings
 	}
 
 	mailRecorder := newMailRecorder(!applied.isMailServerMissing)

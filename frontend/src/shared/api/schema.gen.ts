@@ -1166,7 +1166,7 @@ export interface paths {
         put?: never;
         /**
          * Move a database to another workspace
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups left without a stored copy, and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
          */
         post: operations["transferDatabase"];
         delete?: never;
@@ -1212,7 +1212,7 @@ export interface paths {
         get: operations["getBackupConfig"];
         /**
          * Save the backup config of a database
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace, the same storage listed twice or a physical config with more than one storage gets 400 `invalid_request`. A logical config whose list drops a storage deletes the copies of its backups in that storage and the completed backups left without a stored copy, in the same step; it gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A storage added to the list gets a copy of every completed backup. The first storage of the list is the primary storage, the one the dump is written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
          */
         put: operations["updateBackupConfig"];
         post?: never;
@@ -1234,7 +1234,7 @@ export interface paths {
         };
         /**
          * Count the backups that removing storages from a config's list would delete
-         * @description Needs the role `WORKSPACE_VIEWER` or higher. Counts the completed logical backups of the database whose every stored copy lies in the named storages, the backups a save that drops all of them from the list deletes. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+         * @description Needs the role `WORKSPACE_VIEWER` or higher. Counts what a save that drops all the named storages from the list deletes. For a logical config these are the completed backups whose every stored copy lies in the named storages. For a physical config these are the full and incremental backups without a stored copy in the remaining storages, together with every incremental backup built on them, and the WAL segments without such a copy. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
          */
         get: operations["getBackupConfigStorageRemovalImpact"];
         put?: never;
@@ -4062,7 +4062,7 @@ export interface components {
             storages: components["schemas"]["BackupConfigStorage"][];
             /**
              * Format: int64
-             * @description The number of completed logical backups of the database; 0 for a physical config
+             * @description The number of completed backups of the database: logical backups for a logical config, full and incremental backups for a physical config
              */
             readonly completedBackupCount: number;
             encryption: components["schemas"]["BackupEncryption"];
@@ -4090,7 +4090,7 @@ export interface components {
             storageId: string;
             readonly sync: components["schemas"]["BackupStorageSync"];
         };
-        /** @description How many completed logical backups of the database have a copy in the storage, by copy status; all zero for a physical config */
+        /** @description How many completed backups of the database have a copy in the storage, by copy status: logical backups for a logical config, full and incremental backups for a physical config. WAL segments and timeline history files are not counted. */
         BackupStorageSync: {
             /**
              * Format: int64
@@ -4112,20 +4112,37 @@ export interface components {
         BackupConfigStorageRemovalImpact: {
             /**
              * Format: int64
-             * @description Completed backups whose every stored copy lies in the named storages
+             * @description Completed backups the save deletes: for a logical config those whose every stored copy lies in the named storages, for a physical config the full and incremental backups together
              */
             backupsToDeleteCount: number;
+            /**
+             * Format: int64
+             * @description Completed full physical backups the save deletes; 0 for a logical config
+             */
+            fullBackupsToDeleteCount: number;
+            /**
+             * Format: int64
+             * @description Completed incremental physical backups the save deletes, including those deleted only because a backup they are built on goes; 0 for a logical config
+             */
+            incrementalBackupsToDeleteCount: number;
+            /**
+             * Format: int64
+             * @description WAL segments the save deletes because no other storage holds a stored copy; 0 for a logical config
+             */
+            lostWalSegmentCount: number;
+            /** @description Up to 10 newest runs of lost WAL segments that are continuous on one timeline, newest first, each from the receive time of its first segment to that of its last; empty for a logical config */
+            lostWalTimeRanges: components["schemas"]["WalStreamTimeRange"][];
         };
         /** @description The editable fields of a backup config */
         BackupConfigInput: {
             /** @description Whether backups run on the schedule */
             isBackupsEnabled: boolean;
-            /** @description Storages of the database's workspace in list order, each at most once; the first is the primary storage. Empty to name none. A physical config takes at most one. */
+            /** @description Storages of the database's workspace in list order, each at most once; the first is the primary storage. Empty to name none. */
             storages: components["schemas"]["BackupConfigStorageInput"][];
             encryption: components["schemas"]["BackupEncryption"];
             settings: components["schemas"]["BackupSettings"];
         };
-        /** @description One storage of the list a save sets */
+        /** @description One storage of the list a save sets; the first is the primary storage, and the others receive copies */
         BackupConfigStorageInput: {
             /**
              * Format: uuid
@@ -4254,12 +4271,12 @@ export interface components {
          */
         FullBackupsRetentionPolicy: "LAST_N" | "GFS";
         /**
-         * @description A backup outcome that sends a notification: a failed or a successful backup, a broken chain of incremental backups, or a gap in the streamed WAL
+         * @description A backup outcome that sends a notification: a failed or a successful backup, a broken chain of incremental backups, or a gap in the streamed WAL. `BACKUP_FAILED` also covers a storage of the list that keeps failing writes of copies, WAL or timeline history, and the notice that writes into it work again.
          * @enum {string}
          */
         NotificationTrigger: "BACKUP_FAILED" | "BACKUP_SUCCESS" | "CHAIN_BROKEN" | "WAL_GAP";
         /**
-         * @description A logical backup outcome that sends a notification, a failed or a successful backup
+         * @description A logical backup outcome that sends a notification, a failed or a successful backup. `BACKUP_FAILED` also covers a storage of the list that keeps failing writes of copies, and the notice that writes into it work again.
          * @enum {string}
          */
         LogicalNotificationTrigger: "BACKUP_FAILED" | "BACKUP_SUCCESS";
@@ -4339,6 +4356,8 @@ export interface components {
              */
             id: string;
             type: components["schemas"]["PhysicalBackupListRowType"];
+            /** @description The copies of the row in the order of the config's current list, then the others. A completed full or incremental backup lists its copies; a WAL range lists one entry per storage of the current list, folded over its segments: `FAILING` when a copy of any segment fails, otherwise `PENDING` when any waits, otherwise `STORED`. Running, failed and canceled backups list none. */
+            copies: components["schemas"]["PhysicalBackupCopy"][];
             status: components["schemas"]["PhysicalBackupStatus"];
             /** @description timeline id */
             timelineId: number;
@@ -4382,6 +4401,20 @@ export interface components {
              */
             completedAt?: string;
         };
+        /** @description A physical backup artifact, or a WAL range folded over its segments, in one storage */
+        PhysicalBackupCopy: {
+            /**
+             * Format: uuid
+             * @description The storage that holds or receives the copy
+             */
+            storageId: string;
+            status: components["schemas"]["PhysicalBackupCopyStatus"];
+        };
+        /**
+         * @description `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+         * @enum {string}
+         */
+        PhysicalBackupCopyStatus: "PENDING" | "STORED" | "FAILING";
         /** @description wal stream current */
         WalStreamCurrent: {
             /**
@@ -4793,7 +4826,7 @@ export interface components {
             health: components["schemas"]["WalStreamHealth"];
             /**
              * Format: date-time
-             * @description The newest reachable time. Archive WAL replay above timeline 1 requires published history in the selected storage; without it, this is the newest included completed backup time.
+             * @description The newest reachable time. Archive WAL replay above timeline 1 requires published history; without it, this is the newest included completed backup time.
              */
             latestRestorableAt: string | null;
             /** @description Reachable intervals using the same prerequisites as restore downloads. Without required timeline history, ranges contain only completed backup points; missing history alone is not a WAL gap. */
@@ -4803,6 +4836,26 @@ export interface components {
             current: components["schemas"]["WalStreamCurrent"] | null;
             keepingUp: components["schemas"]["WalStreamKeepingUp"];
             series: components["schemas"]["WalStreamSeries"];
+            /** @description For each storage of the config's current list, in list order, the newest time a restore from that storage alone reaches */
+            storageRestorability: components["schemas"]["WalStreamStorageRestorability"][];
+        };
+        /** @description How far a restore from one storage alone reaches */
+        WalStreamStorageRestorability: {
+            /**
+             * Format: uuid
+             * @description The storage
+             */
+            storageId: string;
+            /**
+             * Format: date-time
+             * @description The newest time reachable from the stored copies in this storage alone; null when this storage alone cannot restore the database
+             */
+            latestRestorableAt: string | null;
+            /**
+             * Format: int64
+             * @description How many seconds `latestRestorableAt` of this storage lies before the overall `latestRestorableAt`; null when this storage alone cannot restore the database
+             */
+            secondsBehindLatestRestorable: number | null;
         };
         /** @description wal stream time range */
         WalStreamTimeRange: {

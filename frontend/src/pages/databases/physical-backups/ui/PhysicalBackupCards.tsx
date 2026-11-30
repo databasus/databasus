@@ -3,6 +3,7 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { formatBackupSize } from '@/pages/databases/lib/formatBackupSize';
+import { getMarkedPhysicalBackupCopies } from '@/pages/databases/physical-backups/lib/getMarkedPhysicalBackupCopies';
 import { getPhysicalBackupDuration } from '@/pages/databases/physical-backups/lib/getPhysicalBackupDuration';
 import { type PhysicalBackupListItem } from '@/pages/databases/physical-backups/model/PhysicalBackupListItem';
 import {
@@ -10,12 +11,15 @@ import {
   type PhysicalBackupRowActions,
 } from '@/pages/databases/physical-backups/ui/PhysicalBackupActions';
 import { PhysicalBackupCreatedAt } from '@/pages/databases/physical-backups/ui/PhysicalBackupCreatedAt';
-import { PhysicalBackupStatusBadge } from '@/pages/databases/physical-backups/ui/PhysicalBackupStatusBadge';
+import { PhysicalBackupStatusLabel } from '@/pages/databases/physical-backups/ui/PhysicalBackupStatusLabel';
 import { PhysicalBackupTypeCellComponent } from '@/pages/databases/physical-backups/ui/PhysicalBackupTypeCellComponent';
+import { BackupCopyMarks } from '@/pages/databases/ui/BackupCopyMarks';
 import { useLocale } from '@/shared/i18n';
 
 interface Props {
   backups: PhysicalBackupListItem[];
+  configStorageIds: string[];
+  storageNames: Map<string, string>;
   isLoading: boolean;
   actions: PhysicalBackupRowActions;
   onShowError: (backup: PhysicalBackupListItem) => void;
@@ -23,6 +27,8 @@ interface Props {
 
 export const PhysicalBackupCards = ({
   backups,
+  configStorageIds,
+  storageNames,
   isLoading,
   actions,
   onShowError,
@@ -54,7 +60,12 @@ export const PhysicalBackupCards = ({
                 </div>
               </div>
               <div>
-                <PhysicalBackupStatusBadge backup={backup} onShowError={onShowError} />
+                <PhysicalBackupStatusLabel backup={backup} onShowError={onShowError} />
+                <BackupCopyMarks
+                  copies={getMarkedPhysicalBackupCopies(backup)}
+                  configStorageIds={configStorageIds}
+                  storageNames={storageNames}
+                />
               </div>
             </div>
 

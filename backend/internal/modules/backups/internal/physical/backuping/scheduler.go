@@ -311,8 +311,11 @@ func (s *Scheduler) claimAndInsert(
 		decision = choice.decision
 
 		backup := &catalog.Backup{
-			ID: backupID, DatabaseID: backupConfig.DatabaseID, StorageID: *backupConfig.GetPrimaryStorageID(),
-			Kind: catalog.BackupKind(decision.kind), CreatedAt: now, StorageGeneration: backupConfig.StorageGeneration,
+			ID: backupID, DatabaseID: backupConfig.DatabaseID,
+			Kind: catalog.BackupKind(decision.kind), CreatedAt: now, HistoryGeneration: backupConfig.HistoryGeneration,
+		}
+		attemptCopy := &catalog.BackupCopy{
+			StorageID: backupConfig.Storages[0].StorageID, ConfigStorageID: backupConfig.Storages[0].ID,
 		}
 		if decision.kind == catalog.BackupTypeIncremental {
 			backup.RootFullBackupID = &decision.incrRootFullBackupID
@@ -322,7 +325,7 @@ func (s *Scheduler) claimAndInsert(
 			}
 		}
 
-		claimed, err = s.lifecycle.Start(ctx, backup)
+		claimed, err = s.lifecycle.Start(ctx, backup, attemptCopy)
 		return err
 	})
 	if txErr != nil {

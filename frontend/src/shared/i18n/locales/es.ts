@@ -1533,13 +1533,19 @@ export const es: typeof en = {
     storageSwitch: {
       warning:
         'Cambiar de almacenamiento elimina inmediatamente el historial de copias anterior y activa el nuevo almacenamiento. Los archivos antiguos se eliminan en segundo plano. Un almacenamiento inaccesible retrasa la limpieza. Eliminar explícitamente el almacenamiento anterior detiene la limpieza automática; los archivos restantes deben eliminarse manualmente. Las nuevas copias físicas comienzan con una FULL.',
-      confirm: 'Cambiar almacenamiento y eliminar historial',
     },
     storageRemoval: {
       backupsDeleted:
         'Se eliminarán los respaldos guardados en los almacenamientos quitados. La sincronización no ha terminado, así que las copias de seguridad que solo están en esos almacenamientos se eliminarán por completo. Copias de seguridad que se eliminarán: {{count}}.',
       copiesDeleted:
         'Se eliminarán los respaldos guardados en los almacenamientos quitados. Todas las copias de seguridad siguen en los demás almacenamientos.',
+      physicalLosses:
+        'Se eliminarán las copias de los respaldos y del WAL guardadas en los almacenamientos quitados. La sincronización no ha terminado, así que lo que solo está en esos almacenamientos se eliminará por completo.',
+      fullBackupsDeleted: 'Copias de seguridad completas que se eliminarán: {{count}}.',
+      incrementalBackupsDeleted: 'Copias de seguridad incrementales que se eliminarán: {{count}}.',
+      walSegmentsDeleted: 'Segmentos de WAL que se eliminarán: {{count}}.',
+      lostWalPeriods: 'Periodos en los que se perderá el WAL, del más reciente al más antiguo:',
+      walPeriod: '{{from}} - {{to}}',
       confirm: 'Quitar almacenamientos y guardar',
     },
     encryption: {
@@ -1551,6 +1557,11 @@ export const es: typeof en = {
       encrypted: 'Cifrar los archivos de las copias de seguridad',
     },
     list: {
+      copies: {
+        stored: 'Guardada en {{storage}}',
+        pending: 'En espera de copiarse a {{storage}}',
+        failing: 'La copia a {{storage}} falla y se reintenta',
+      },
       totalUsage: 'Uso total: {{size}}',
       title: 'Copias de seguridad',
       scheduledBackupsDisabled:
@@ -1581,7 +1592,6 @@ export const es: typeof en = {
     config: {
       backupsEnabled: 'Copias de seguridad activadas',
       storage: 'Almacenamiento',
-      selectStorage: 'Seleccione un almacenamiento',
       createNewStorage: 'Crear almacenamiento',
       addStorageTitle: 'Añadir almacenamiento',
       storageList: 'Almacenamientos',
@@ -1599,6 +1609,7 @@ export const es: typeof en = {
         'Un almacenamiento es el lugar donde se guardan las copias de seguridad (disco local, S3, etc.)',
       encryption: 'Cifrado',
       notifications: 'Notificaciones',
+      backupFailedHint: 'Incluye los fallos de escritura en un almacenamiento de la lista.',
       noNotifications: 'Ninguna',
       gfs: {
         hourly: 'Horarias: {{count}}',
@@ -1640,11 +1651,6 @@ export const es: typeof en = {
           'Arriba: el tamaño del archivo comprimido de la copia de seguridad que realmente se guarda en el almacenamiento (local, S3, etc.). Abajo (en gris): el tamaño original sin comprimir de la base de datos en el momento de la copia. Las copias suelen comprimirse unas 5 veces.',
         databaseSize: '{{size}} (tamaño de la BD)',
         deleteConfirmation: '¿Seguro que desea eliminar esta copia de seguridad?',
-        copies: {
-          stored: 'Guardada en {{storage}}',
-          pending: 'En espera de copiarse a {{storage}}',
-          failing: 'La copia a {{storage}} falla y se reintenta',
-        },
         actions: {
           restore: 'Restaurar desde la copia de seguridad',
           verifyRestore:
@@ -2177,6 +2183,13 @@ export const es: typeof en = {
             slotMissing: 'Accesible, sin slot de replicación',
           },
         },
+        storageRestorability: {
+          title: 'Hasta dónde restaura cada almacenamiento por sí solo',
+          upToBehind: 'Hasta {{moment}}, {{duration}} por detrás',
+          upTo: 'Hasta {{moment}}',
+          notRestorable:
+            'Todavía no se puede restaurar la base de datos solo desde este almacenamiento',
+        },
         durations: {
           seconds: '{{seconds}} s',
           minutes: '{{minutes}} min',
@@ -2612,8 +2625,8 @@ export const es: typeof en = {
       remotePathTooltip:
         'Ruta del directorio remoto en el que se guardan las copias de seguridad (opcional)',
       local: {
-        diskSpaceWarning:
-          'Cuidado: con el almacenamiento local puede quedarse sin espacio en disco. Se recomienda usar S3 u otros almacenamientos sin límite de espacio',
+        sameMachineWarning:
+          'El almacenamiento local guarda las copias de seguridad en la misma máquina que Databasus. Si esa máquina falla, las copias se pierden con ella, y además pueden llenar su disco. Use mejor un almacenamiento en la nube, como S3',
       },
       s3: {
         cloudflareR2Guide: '¿Cómo usarlo con Cloudflare R2?',

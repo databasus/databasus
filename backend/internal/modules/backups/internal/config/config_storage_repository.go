@@ -154,20 +154,29 @@ func (r *Repository) listConfigStorages(
 	return configStorages, nil
 }
 
-// A copy that is not stored counts as failing once an attempt failed.
+// A copy that is not stored counts as failing once an attempt failed. The summary of a physical config
+// counts its completed full and incremental backups.
 func (r *Repository) listStorageSyncs(ctx context.Context, databaseIDs []uuid.UUID) ([]storageSyncRow, error) {
 	var rows []storageSyncRow
 
-	err := database.Conn(ctx, r.db).Raw(`SELECT backups_logical.database_id, backups_logical_copies.storage_id,
-			count(*) FILTER (WHERE backups_logical_copies.status = 'STORED') AS stored_backup_count,
-			count(*) FILTER (WHERE backups_logical_copies.status <> 'STORED'
-				AND backups_logical_copies.last_failed_at IS NULL) AS pending_backup_count,
-			count(*) FILTER (WHERE backups_logical_copies.status <> 'STORED'
-				AND backups_logical_copies.last_failed_at IS NOT NULL) AS failing_backup_count
-		FROM backups_logical_copies
-		JOIN backups_logical ON backups_logical.id = backups_logical_copies.backup_id
-		WHERE backups_logical.database_id IN ? AND backups_logical.status = 'COMPLETED'
-		GROUP BY backups_logical.database_id, backups_logical_copies.storage_id`, databaseIDs,
+	err := database.Conn(ctx, r.db).Raw(`SELECT database_id, storage_id,
+			count(*) FILTER (WHERE status = 'STORED') AS stored_backup_count,
+			count(*) FILTER (WHERE status <> 'STORED' AND last_failed_at IS NULL) AS pending_backup_count,
+			count(*) FILTER (WHERE status <> 'STORED' AND last_failed_at IS NOT NULL) AS failing_backup_count
+		FROM (
+			SELECT backups_logical.database_id, backups_logical_copies.storage_id,
+				backups_logical_copies.status, backups_logical_copies.last_failed_at
+			FROM backups_logical_copies
+			JOIN backups_logical ON backups_logical.id = backups_logical_copies.backup_id
+			WHERE backups_logical.database_id IN @databaseIDs AND backups_logical.status = 'COMPLETED'
+			UNION ALL
+			SELECT backups_physical.database_id, backups_physical_copies.storage_id,
+				backups_physical_copies.status, backups_physical_copies.last_failed_at
+			FROM backups_physical_copies
+			JOIN backups_physical ON backups_physical.id = backups_physical_copies.backup_id
+			WHERE backups_physical.database_id IN @databaseIDs AND backups_physical.status = 'COMPLETED'
+		) AS completed_backup_copies
+		GROUP BY database_id, storage_id`, map[string]any{"databaseIDs": databaseIDs},
 	).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("count the backup copies of each storage: %w", err)
@@ -183,7 +192,12 @@ func (r *Repository) listCompletedBackupCounts(
 	var rows []completedBackupCountRow
 
 	err := database.Conn(ctx, r.db).Raw(`SELECT database_id, count(*) AS completed_backup_count
-		FROM backups_logical WHERE database_id IN ? AND status = 'COMPLETED' GROUP BY database_id`, databaseIDs,
+		FROM (
+			SELECT database_id FROM backups_logical WHERE database_id IN @databaseIDs AND status = 'COMPLETED'
+			UNION ALL
+			SELECT database_id FROM backups_physical WHERE database_id IN @databaseIDs AND status = 'COMPLETED'
+		) AS completed_backups
+		GROUP BY database_id`, map[string]any{"databaseIDs": databaseIDs},
 	).Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("count the completed backups: %w", err)

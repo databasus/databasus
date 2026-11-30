@@ -58,7 +58,7 @@ func getNoticeCodes(notices []healthNotice) []string {
 	return codes
 }
 
-func assertOnlyCodesTimesAndPositionsAreStrings(t *testing.T, fieldName string, value any) {
+func assertOnlyCodesTimesPositionsAndIDsAreStrings(t *testing.T, fieldName string, value any) {
 	t.Helper()
 
 	documentedCodes := map[string][]string{
@@ -95,17 +95,24 @@ func assertOnlyCodesTimesAndPositionsAreStrings(t *testing.T, fieldName string, 
 	switch typedValue := value.(type) {
 	case map[string]any:
 		for nestedFieldName, nestedValue := range typedValue {
-			assertOnlyCodesTimesAndPositionsAreStrings(t, nestedFieldName, nestedValue)
+			assertOnlyCodesTimesPositionsAndIDsAreStrings(t, nestedFieldName, nestedValue)
 		}
 
 	case []any:
 		for _, nestedValue := range typedValue {
-			assertOnlyCodesTimesAndPositionsAreStrings(t, fieldName, nestedValue)
+			assertOnlyCodesTimesPositionsAndIDsAreStrings(t, fieldName, nestedValue)
 		}
 
 	case string:
 		if allowedCodes, isCodeField := documentedCodes[fieldName]; isCodeField {
 			assert.Contains(t, allowedCodes, typedValue, "field %s holds an undocumented code", fieldName)
+
+			return
+		}
+
+		if strings.HasSuffix(fieldName, "Id") {
+			_, err := uuid.Parse(typedValue)
+			assert.NoError(t, err, "field %s holds an identifier", fieldName)
 
 			return
 		}
@@ -117,7 +124,12 @@ func assertOnlyCodesTimesAndPositionsAreStrings(t *testing.T, fieldName string, 
 		}
 
 		_, err := time.Parse(time.RFC3339Nano, typedValue)
-		assert.NoError(t, err, "field %s holds text that is neither a code, a time nor a position", fieldName)
+		assert.NoError(
+			t,
+			err,
+			"field %s holds text that is neither a code, a time, a position nor an identifier",
+			fieldName,
+		)
 	}
 }
 

@@ -40,6 +40,7 @@ type settings struct {
 	notificationDeliveryTimeout time.Duration
 	notifierEndpoints           NotifierEndpoints
 	walStreamTimings            *backups.WalStreamTimings
+	storageWriteIncidentTimings *backups.StorageWriteIncidentTimings
 	storageFileTimings          *storages.FileTimings
 	// inspectDisk is nil for the real free space of the disk.
 	inspectDisk func(path string) (diskusage.Usage, error)
@@ -156,6 +157,14 @@ func WithPhysicalBackupLoops() Option {
 func WithWalStreamTimings(timings backups.WalStreamTimings) Option {
 	return func(applied *settings) {
 		applied.walStreamTimings = &timings
+	}
+}
+
+// WithStorageWriteIncidentTimings shortens when a storage that refuses writes notifies, for a test
+// with live physical loops, whose clock it cannot move.
+func WithStorageWriteIncidentTimings(timings backups.StorageWriteIncidentTimings) Option {
+	return func(applied *settings) {
+		applied.storageWriteIncidentTimings = &timings
 	}
 }
 

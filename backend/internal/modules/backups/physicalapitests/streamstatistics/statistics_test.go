@@ -389,7 +389,7 @@ func TestGetWalStreamStatistics(t *testing.T) {
 
 		var body any
 		require.NoError(t, json.Unmarshal(response.Body, &body))
-		assertOnlyCodesTimesAndPositionsAreStrings(t, "", body)
+		assertOnlyCodesTimesPositionsAndIDsAreStrings(t, "", body)
 	})
 	t.Run("reports when streaming stopped after the newest failed sample", func(t *testing.T) {
 		t.Parallel()
@@ -729,6 +729,12 @@ func TestGetWalStreamStatistics(t *testing.T) {
 		assert.True(t, getWalStreamStatistics(t, catalog, "HOUR").Health.IsFullBackupPending,
 			"a running full backup is pending")
 
+		catalog.App.ExecuteSQL(
+			t,
+			`DELETE FROM backups_physical_copies WHERE backup_id IN
+			(SELECT id FROM backups_physical WHERE status = 'IN_PROGRESS' AND database_id = ?)`,
+			catalog.DatabaseID,
+		)
 		catalog.App.ExecuteSQL(
 			t,
 			"DELETE FROM backups_physical WHERE status = 'IN_PROGRESS' AND database_id = ?",

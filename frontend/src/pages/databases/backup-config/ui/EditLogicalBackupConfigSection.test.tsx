@@ -148,7 +148,13 @@ describe('EditLogicalBackupConfigSection', () => {
           ({ request }) => {
             impactRequests.push(new URL(request.url).searchParams.getAll('storageId'));
 
-            return HttpResponse.json({ backupsToDeleteCount });
+            return HttpResponse.json({
+              backupsToDeleteCount,
+              fullBackupsToDeleteCount: 0,
+              incrementalBackupsToDeleteCount: 0,
+              lostWalSegmentCount: 0,
+              lostWalTimeRanges: [],
+            });
           },
         ),
         http.put(`*${API_BASE_PATH}/backup-configs/:databaseId`, async ({ request }) => {
@@ -381,6 +387,20 @@ describe('EditLogicalBackupConfigSection', () => {
       const submittedSettings = await saveAndGetSubmittedSettings(submitted);
 
       expect(submittedSettings.notificationTriggers).toEqual(['BACKUP_SUCCESS']);
+    });
+
+    it('says that the backup failed trigger includes failed storage writes', async () => {
+      renderConfig({ type: 'HOURLY' });
+
+      expect(
+        await screen.findByRole('checkbox', {
+          name: 'Backup failed',
+          description: 'Includes failed writes to a storage of the list.',
+        }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('checkbox', { name: 'Backup success' }).getAttribute('aria-describedby'),
+      ).toBeNull();
     });
 
     it('disables Save again when encryption returns to the saved value', async () => {

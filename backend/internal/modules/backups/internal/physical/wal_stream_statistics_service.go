@@ -35,7 +35,7 @@ func (s *Service) GetWalStreamStatistics(
 		return nil, err
 	}
 
-	restoreCoverage, err := s.chains.GetRestoreCoverage(ctx, databaseID)
+	restoreCoverage, err := s.chains.GetRestoreCoverage(ctx, databaseID, backupConfig.GetStorageIDs())
 	if err != nil {
 		return nil, err
 	}
@@ -67,6 +67,7 @@ func (s *Service) GetWalStreamStatistics(
 	response := toWalStreamStatisticsResponse(request.Period, bucketDuration, isFullBackupPending, statistics)
 	response.LatestRestorableAt = getTimeInUTC(restoreCoverage.LatestRestorableAt)
 	response.RestorableRanges = toWalStreamTimeRanges(restoreCoverage.RestorableRanges)
+	response.StorageRestorability = toWalStreamStorageRestorability(restoreCoverage)
 
 	return response, nil
 }
@@ -211,4 +212,28 @@ func toWalStreamTimeRanges(timeRanges []chains.TimeRange) []WalStreamTimeRange {
 	}
 
 	return responseRanges
+}
+
+// The lag of a storage is counted from the overall moment, not from the primary storage, which
+// itself lags behind after the primary storage changes.
+func toWalStreamStorageRestorability(coverage *chains.RestoreCoverage) []WalStreamStorageRestorability {
+	storageRestorability := make([]WalStreamStorageRestorability, 0, len(coverage.StorageRestorability))
+
+	for _, storageCoverage := range coverage.StorageRestorability {
+		restorability := WalStreamStorageRestorability{
+			StorageID:                     storageCoverage.StorageID,
+			LatestRestorableAt:            nil,
+			SecondsBehindLatestRestorable: nil,
+		}
+
+		if storageCoverage.LatestRestorableAt != nil && coverage.LatestRestorableAt != nil {
+			restorability.LatestRestorableAt = getTimeInUTC(storageCoverage.LatestRestorableAt)
+			behind := max(0, coverage.LatestRestorableAt.Sub(*storageCoverage.LatestRestorableAt))
+			restorability.SecondsBehindLatestRestorable = new(int64(behind / time.Second))
+		}
+
+		storageRestorability = append(storageRestorability, restorability)
+	}
+
+	return storageRestorability
 }

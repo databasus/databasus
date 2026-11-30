@@ -41,7 +41,12 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 			resume := apptest.SuspendPhysicalBackupProcess(t, backup.ID)
 			releaseStorage()
 			var attemptFiles []string
-			team.App.QuerySQL(t, &attemptFiles, "SELECT file_name FROM backups_physical WHERE id=?", backup.ID)
+			team.App.QuerySQL(
+				t,
+				&attemptFiles,
+				"SELECT file_name FROM backups_physical_copies WHERE backup_id=?",
+				backup.ID,
+			)
 			require.Len(t, attemptFiles, 1)
 			require.NotEmpty(t, attemptFiles[0])
 

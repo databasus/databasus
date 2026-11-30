@@ -38,10 +38,11 @@ func newHistoryUploadSpec(common CommonBackupSpec, timelineID int) timelines.His
 		TimelineID:  timelineID,
 		FileStore:   common.FileStore,
 		SourceDB:    common.SourceDB,
-		StorageID:   common.StorageID,
-		HistoryRepo: common.HistoryRepo, Clock: common.Clock, Transactor: common.Transactor,
-		Encryption: common.Encryption,
-		MasterKey:  common.MasterKey,
-		Logger:     common.Logger,
+		StorageID:   common.StorageID, ConfigStorageID: common.ConfigStorageID,
+		HistoryRepo: common.HistoryRepo, Copies: common.Copies, Clock: common.Clock, Transactor: common.Transactor,
+		Encryption:     common.Encryption,
+		MasterKey:      common.MasterKey,
+		WriteIncidents: common.WriteIncidents,
+		Logger:         common.Logger,
 	}
 }

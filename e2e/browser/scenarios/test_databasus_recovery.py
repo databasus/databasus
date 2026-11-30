@@ -173,7 +173,7 @@ class TestDatabasusRecovery:
 
         replacement = _prepare_replacement(target, source.archive, source.master_key)
         replacement.get_by_role("button", name="Cancel", exact=True).click()
-        expect(replacement).to_be_hidden()
+        expect(replacement).to_be_hidden(timeout=RESTORE_MILLISECONDS)
         target_workspaces = _get_items(call_api(target, "GET", "/api/v1/workspaces?limit=100"))
         assert source.workspace_name not in [item.get("name") for item in target_workspaces]
 

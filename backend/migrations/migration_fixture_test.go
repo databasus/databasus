@@ -70,6 +70,13 @@ func applyMigrationsUpToSingleBackupStorage(t *testing.T, db *gorm.DB, migration
 	applyMigrationsBefore(t, db, logicalBackupCopiesMigrationName)
 }
 
+func applyMigrationsUpToSingleStoragePhysicalCatalog(t *testing.T, db *gorm.DB, migrationName string) {
+	t.Helper()
+
+	require.Less(t, migrationName, physicalBackupCopiesMigrationName)
+	applyMigrationsBefore(t, db, physicalBackupCopiesMigrationName)
+}
+
 func insertWorkspace(t *testing.T, db *gorm.DB) uuid.UUID {
 	t.Helper()
 

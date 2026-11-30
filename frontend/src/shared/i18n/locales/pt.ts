@@ -1520,13 +1520,19 @@ export const pt: typeof en = {
     storageSwitch: {
       warning:
         'A troca de armazenamento remove imediatamente o histórico de backups anterior e ativa o novo armazenamento. Os arquivos antigos são excluídos em segundo plano. Um armazenamento inacessível atrasa a limpeza. Excluir explicitamente o armazenamento anterior interrompe a limpeza automática; os arquivos restantes precisam ser removidos manualmente. Novos backups físicos começam com um FULL.',
-      confirm: 'Trocar armazenamento e remover histórico',
     },
     storageRemoval: {
       backupsDeleted:
         'As cópias dos backups nos armazenamentos removidos serão excluídas. A sincronização não terminou, então os backups que existem apenas nesses armazenamentos serão excluídos por completo. Backups a excluir: {{count}}.',
       copiesDeleted:
         'As cópias dos backups nos armazenamentos removidos serão excluídas. Todos os backups continuam nos demais armazenamentos.',
+      physicalLosses:
+        'As cópias dos backups e do WAL nos armazenamentos removidos serão excluídas. A sincronização não terminou, então o que existe apenas nesses armazenamentos será excluído por completo.',
+      fullBackupsDeleted: 'Backups completos a excluir: {{count}}.',
+      incrementalBackupsDeleted: 'Backups incrementais a excluir: {{count}}.',
+      walSegmentsDeleted: 'Segmentos de WAL a excluir: {{count}}.',
+      lostWalPeriods: 'Períodos de WAL perdido, do mais recente ao mais antigo:',
+      walPeriod: '{{from}} - {{to}}',
       confirm: 'Remover armazenamentos e salvar',
     },
     encryption: {
@@ -1538,6 +1544,11 @@ export const pt: typeof en = {
       encrypted: 'Criptografar os arquivos de backup',
     },
     list: {
+      copies: {
+        stored: 'Salvo em {{storage}}',
+        pending: 'Aguardando cópia para {{storage}}',
+        failing: 'A cópia para {{storage}} falha e é repetida',
+      },
       totalUsage: 'Uso total: {{size}}',
       title: 'Backups',
       scheduledBackupsDisabled:
@@ -1568,7 +1579,6 @@ export const pt: typeof en = {
     config: {
       backupsEnabled: 'Backups ativados',
       storage: 'Armazenamento',
-      selectStorage: 'Selecione o armazenamento',
       createNewStorage: 'Criar armazenamento',
       addStorageTitle: 'Adicionar armazenamento',
       storageList: 'Armazenamentos',
@@ -1586,6 +1596,7 @@ export const pt: typeof en = {
         'Armazenamento é o lugar onde os backups ficam guardados (disco local, S3, etc.)',
       encryption: 'Criptografia',
       notifications: 'Notificações',
+      backupFailedHint: 'Inclui falhas de gravação em um armazenamento da lista.',
       noNotifications: 'Nenhuma',
       gfs: {
         hourly: 'Por hora: {{count}}',
@@ -1627,11 +1638,6 @@ export const pt: typeof en = {
           'Em cima: o tamanho do arquivo de backup compactado que de fato fica no armazenamento (local, S3, etc.). Embaixo, em cinza: o tamanho original do banco de dados, sem compactação, no momento do backup. Os backups costumam ficar cerca de 5 vezes menores.',
         databaseSize: '{{size}} (tamanho do BD)',
         deleteConfirmation: 'Tem certeza de que deseja excluir este backup?',
-        copies: {
-          stored: 'Salvo em {{storage}}',
-          pending: 'Aguardando cópia para {{storage}}',
-          failing: 'A cópia para {{storage}} falha e é repetida',
-        },
         actions: {
           restore: 'Restaurar a partir do backup',
           verifyRestore:
@@ -2163,6 +2169,13 @@ export const pt: typeof en = {
             slotMissing: 'Acessível, sem slot de replicação',
           },
         },
+        storageRestorability: {
+          title: 'Até onde cada armazenamento restaura sozinho',
+          upToBehind: 'Até {{moment}}, {{duration}} atrás',
+          upTo: 'Até {{moment}}',
+          notRestorable:
+            'Ainda não é possível restaurar o banco de dados apenas a partir deste armazenamento',
+        },
         durations: {
           seconds: '{{seconds}} s',
           minutes: '{{minutes}} min',
@@ -2586,8 +2599,8 @@ export const pt: typeof en = {
       passwordPlaceholder: 'senha',
       remotePathTooltip: 'Caminho do diretório remoto onde os backups serão guardados (opcional)',
       local: {
-        diskSpaceWarning:
-          'Cuidado: com o armazenamento local, o espaço em disco pode acabar. Recomendamos usar o S3 ou armazenamentos sem limite de espaço',
+        sameMachineWarning:
+          'O armazenamento local guarda os backups na mesma máquina que o Databasus. Se essa máquina falhar, os backups se perdem com ela, e eles também podem encher o disco. Use um armazenamento em nuvem, como o S3',
       },
       s3: {
         cloudflareR2Guide: 'Como usar com o Cloudflare R2?',

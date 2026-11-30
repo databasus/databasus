@@ -1413,18 +1413,29 @@ export const id: typeof en = {
     storageSwitch: {
       warning:
         'Mengganti penyimpanan langsung menghapus riwayat backup lama dan mengaktifkan penyimpanan baru. File lama dihapus di latar belakang. Penyimpanan yang tidak dapat dijangkau menunda pembersihan. Menghapus penyimpanan lama secara eksplisit menghentikan pembersihan otomatis; file yang tersisa harus dihapus secara manual. Backup fisik baru dimulai dengan backup penuh.',
-      confirm: 'Ganti penyimpanan dan hapus riwayat',
     },
     storageRemoval: {
       backupsDeleted:
         'Salinan backup di penyimpanan yang dihapus dari daftar akan dihapus. Sinkronisasi belum selesai, sehingga backup yang hanya ada di penyimpanan tersebut akan dihapus seluruhnya. Backup yang akan dihapus: {{count}}.',
       copiesDeleted:
         'Salinan backup di penyimpanan yang dihapus dari daftar akan dihapus. Semua backup tetap ada di penyimpanan lainnya.',
+      physicalLosses:
+        'Salinan backup dan WAL di penyimpanan yang dihapus dari daftar akan dihapus. Sinkronisasi belum selesai, sehingga apa pun yang hanya ada di penyimpanan tersebut akan dihapus seluruhnya.',
+      fullBackupsDeleted: 'Backup penuh yang akan dihapus: {{count}}.',
+      incrementalBackupsDeleted: 'Backup inkremental yang akan dihapus: {{count}}.',
+      walSegmentsDeleted: 'Segmen WAL yang akan dihapus: {{count}}.',
+      lostWalPeriods: 'Periode WAL yang hilang, dari yang terbaru:',
+      walPeriod: '{{from}} - {{to}}',
       confirm: 'Hapus penyimpanan dan simpan',
     },
     encryption: { none: 'Tidak ada', encrypted: 'Aktif' },
     encryptionOptions: { none: 'Tidak ada', encrypted: 'Enkripsi file backup' },
     list: {
+      copies: {
+        stored: 'Tersimpan di {{storage}}',
+        pending: 'Menunggu disalin ke {{storage}}',
+        failing: 'Penyalinan ke {{storage}} gagal dan akan dicoba lagi',
+      },
       totalUsage: 'Total penggunaan: {{size}}',
       title: 'Backup',
       scheduledBackupsDisabled:
@@ -1452,7 +1463,6 @@ export const id: typeof en = {
     config: {
       backupsEnabled: 'Backup aktif',
       storage: 'Penyimpanan',
-      selectStorage: 'Pilih penyimpanan',
       createNewStorage: 'Buat penyimpanan baru',
       addStorageTitle: 'Tambah penyimpanan',
       storageList: 'Daftar penyimpanan',
@@ -1469,6 +1479,7 @@ export const id: typeof en = {
       storageDescription: 'Penyimpanan adalah tempat menyimpan backup (disk lokal, S3, dll.)',
       encryption: 'Enkripsi',
       notifications: 'Notifikasi',
+      backupFailedHint: 'Termasuk kegagalan menulis ke penyimpanan dalam daftar.',
       noNotifications: 'Tidak ada',
       gfs: {
         hourly: 'Per jam: {{count}}',
@@ -1507,11 +1518,6 @@ export const id: typeof en = {
           'Atas: ukuran file backup terkompresi yang benar-benar disimpan di penyimpanan (lokal, S3, dll.). Bawah (abu-abu): ukuran asli database tanpa kompresi saat backup dibuat. Backup biasanya dikompresi sekitar 5x.',
         databaseSize: '{{size}} (ukuran database)',
         deleteConfirmation: 'Yakin ingin menghapus backup ini?',
-        copies: {
-          stored: 'Tersimpan di {{storage}}',
-          pending: 'Menunggu disalin ke {{storage}}',
-          failing: 'Penyalinan ke {{storage}} gagal dan akan dicoba lagi',
-        },
         actions: {
           restore: 'Restore dari backup',
           verifyRestore:
@@ -2021,6 +2027,12 @@ export const id: typeof en = {
             slotMissing: 'Dapat dijangkau, slot replikasi tidak ada',
           },
         },
+        storageRestorability: {
+          title: 'Sejauh mana setiap penyimpanan dapat memulihkan sendiri',
+          upToBehind: 'Hingga {{moment}}, tertinggal {{duration}}',
+          upTo: 'Hingga {{moment}}',
+          notRestorable: 'Database belum dapat dipulihkan hanya dari penyimpanan ini',
+        },
         durations: {
           seconds: '{{seconds}} dtk',
           minutes: '{{minutes}} mnt',
@@ -2436,8 +2448,8 @@ export const id: typeof en = {
       passwordPlaceholder: 'kata sandi',
       remotePathTooltip: 'Path direktori remote untuk menyimpan backup (opsional)',
       local: {
-        diskSpaceWarning:
-          'Hati-hati: penyimpanan lokal bisa kehabisan memori ROM. Sebaiknya gunakan S3 atau penyimpanan tanpa batas kapasitas',
+        sameMachineWarning:
+          'Penyimpanan lokal menyimpan backup di mesin yang sama dengan Databasus. Jika mesin itu rusak, backup ikut hilang, dan backup juga bisa memenuhi disknya. Sebaiknya gunakan penyimpanan cloud seperti S3',
       },
       s3: {
         cloudflareR2Guide: 'Bagaimana cara menggunakan Cloudflare R2?',

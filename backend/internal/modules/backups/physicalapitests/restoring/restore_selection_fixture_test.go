@@ -109,7 +109,7 @@ type restoreWalSpec struct {
 	TimelineID int
 	Segment    int
 	ReceivedAt time.Time
-	// StorageID defaults to the catalog's storage. A segment elsewhere is cataloged but not published.
+	// StorageID defaults to the catalog's storage.
 	StorageID uuid.UUID
 }
 
@@ -130,9 +130,11 @@ func (catalog *catalogFixture) seedRestoreWal(t *testing.T, spec restoreWalSpec)
 		},
 	)
 	segment.ReceivedAt = spec.ReceivedAt
-	if storageID == catalog.StorageID {
-		catalog.publish(t, *segment.FileName, []byte("stored WAL "+segment.WalFilename))
-	}
+	catalog.App.PublishStorageFile(
+		t,
+		storages.StoredFileReference{StorageID: storageID, FileName: *segment.FileName},
+		bytes.NewReader([]byte("stored WAL "+segment.WalFilename)),
+	)
 	return catalog.insertWal(t, segment)
 }
 
@@ -217,7 +219,10 @@ func (catalog *catalogFixture) openRestoreStream(t *testing.T, spec restoreReque
 		},
 	)
 
-	response := catalog.App.OpenPhysicalAPI(t, apptest.Session{}, apptest.PhysicalDownloadRequest(token.Token))
+	response, err := apptest.PhysicalDownloadRequest(token.Token)(t.Context(), catalog.App.NewSessionClient(t, ""))
+	if err != nil {
+		return nil, err
+	}
 	defer func() { _ = response.Body.Close() }()
 
 	body, err := io.ReadAll(response.Body)

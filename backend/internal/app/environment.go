@@ -47,6 +47,9 @@ type Environment struct {
 	// shortens them.
 	StorageFileTimings storages.FileTimings
 	WalStreamTimings   backups.WalStreamTimings
+	// StorageWriteIncidentTimings decide when a storage that refuses writes notifies. A test
+	// application with live physical loops shortens them.
+	StorageWriteIncidentTimings backups.StorageWriteIncidentTimings
 	// RebuildRequest is how an accepted recovery asks Serve to stop the application, so the
 	// process publishes the recovery and builds the application again.
 	RebuildRequest *lifecycle.RebuildRequest
@@ -147,6 +150,7 @@ func NewEnvironment(ctx context.Context, loadedConfig config.Config, clockSource
 		NotificationDeliveryTimeout: notificationDeliveryTimeout,
 		StorageFileTimings:          storages.ProductionFileTimings(),
 		WalStreamTimings:            backups.ProductionWalStreamTimings(),
+		StorageWriteIncidentTimings: backups.ProductionStorageWriteIncidentTimings(),
 		RebuildRequest:              lifecycle.NewRebuildRequest(),
 		InspectDisk:                 diskusage.Get,
 	}, nil

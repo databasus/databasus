@@ -9,7 +9,6 @@ import (
 	"gorm.io/gorm"
 
 	"databasus-backend/internal/lib/database"
-	"databasus-backend/internal/lib/testdb"
 )
 
 func TestStorageReferencesMigration(t *testing.T) {
@@ -17,7 +16,7 @@ func TestStorageReferencesMigration(t *testing.T) {
 
 	t.Run("restricts every backup reference and keeps cascading the pending deletions", func(t *testing.T) {
 		t.Parallel()
-		db := openMigratedDatabase(t)
+		db := openDatabaseMigratedBefore(t, physicalBackupCopiesMigrationName)
 
 		var deleteActions []struct {
 			Conname     string
@@ -53,7 +52,7 @@ func TestStorageReferencesMigration(t *testing.T) {
 
 	t.Run("refuses a direct delete of a storage that backups reference", func(t *testing.T) {
 		t.Parallel()
-		db := openMigratedDatabase(t)
+		db := openDatabaseMigratedBefore(t, physicalBackupCopiesMigrationName)
 		workspaceID := insertWorkspace(t, db)
 		databaseID := insertMigratedDatabase(t, db, &workspaceID)
 
@@ -88,22 +87,6 @@ func TestStorageReferencesMigration(t *testing.T) {
 			[]uuid.UUID{configStorageID, logicalBackupStorageID, physicalBackupStorageID},
 			listIDs(t, db, "SELECT id FROM storages"))
 	})
-}
-
-func openMigratedDatabase(t *testing.T) *gorm.DB {
-	t.Helper()
-
-	db, err := database.Open(t.Context(), testdb.Open(t))
-	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		sqlDB, err := db.DB()
-		if err == nil {
-			_ = sqlDB.Close()
-		}
-	})
-
-	return db
 }
 
 func insertStorage(t *testing.T, db *gorm.DB, workspaceID uuid.UUID) uuid.UUID {

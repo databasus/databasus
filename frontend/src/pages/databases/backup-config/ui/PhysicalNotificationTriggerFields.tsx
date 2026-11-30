@@ -5,7 +5,7 @@ import type { PhysicalDatabaseBackupType } from '@/entities/databases';
 import { getShownPhysicalNotificationTriggers } from '@/pages/databases/backup-config/model/getShownPhysicalNotificationTriggers';
 import type { PhysicalBackupConfigDraft } from '@/pages/databases/backup-config/model/PhysicalBackupConfigDraft';
 import {
-  type PhysicalNotificationTrigger,
+  PhysicalNotificationTrigger,
   PHYSICAL_NOTIFICATION_TRIGGER_LABEL_KEYS,
 } from '@/pages/databases/backup-config/model/PhysicalNotificationTrigger';
 
@@ -38,6 +38,11 @@ export const PhysicalNotificationTriggerFields = ({ triggers, backupType, onChan
             checked={triggers.includes(trigger)}
             onChange={(event) => toggleTrigger(trigger, event.target.checked)}
             label={<>{t(PHYSICAL_NOTIFICATION_TRIGGER_LABEL_KEYS[trigger])}</>}
+            description={
+              trigger === PhysicalNotificationTrigger.BACKUP_FAILED
+                ? t('backups.config.backupFailedHint')
+                : undefined
+            }
           />
         ))}
       </div>

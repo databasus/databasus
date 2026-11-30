@@ -16,6 +16,7 @@ import {
   createDefaultDatabaseSettings,
   databaseApi,
 } from '@/entities/databases';
+import { StorageType, getStorageLogoFromType } from '@/entities/storages';
 // @vitest-environment happy-dom
 import { DatabaseConfigComponent } from '@/pages/databases/settings/ui/DatabaseConfigComponent';
 import { API_BASE_PATH, type ApiComponents } from '@/shared/api';
@@ -23,8 +24,6 @@ import { activateSession, invalidateSession } from '@/shared/auth';
 import { useLocale } from '@/shared/i18n';
 import { DICTIONARIES } from '@/shared/i18n/dictionaries';
 import { waitForCondition } from '@/shared/lib/test/conditionWait';
-import { finishApiResponse } from '@/shared/lib/test/finishApiResponse';
-import { finishCancelledApiResponse } from '@/shared/lib/test/finishCancelledApiResponse';
 import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
 import { createPendingApiResponse } from '@/shared/lib/test/pendingApiResponse';
 import { releaseAndSettle } from '@/shared/lib/test/releaseAndSettle';
@@ -1252,44 +1251,11 @@ describe('DatabaseConfigComponent backup configuration', () => {
       kind: 'logical',
       database: logicalDatabase,
       config: buildLogicalConfig(),
-      backupHistory: mockApi.get('/logical-backups', 200, {
-        totalUsageMb: 0,
-        items: [
-          {
-            id: 'old-backup',
-            databaseId: logicalDatabase.id,
-            copies: [{ storageId: 'old-storage', status: 'STORED' }],
-            status: 'COMPLETED',
-            sizeMb: 1,
-            rawDatabaseSizeMb: 1,
-            durationMs: 1,
-            encryption: 'NONE',
-            verificationStatus: 'NOT_VERIFIED',
-            createdAt: '2026-10-29T10:00:00Z',
-          },
-        ],
-      }),
     },
     {
       kind: 'physical',
       database: physicalDatabase,
       config: physicalConfig,
-      backupHistory: mockApi.get('/physical-backups', 200, {
-        items: [
-          {
-            id: 'old-backup',
-            type: 'FULL',
-            status: 'COMPLETED',
-            timelineId: 1,
-            startLsn: '0/1000000',
-            stopLsn: '0/2000000',
-            hasGapBefore: false,
-            sizeMb: 1,
-            createdAt: '2026-10-29T10:00:00Z',
-          },
-        ],
-        totalUsageMb: 1,
-      }),
     },
   ];
 
@@ -1733,152 +1699,119 @@ describe('DatabaseConfigComponent backup configuration', () => {
     expect(screen.getByText('Retry backup if failed')).toBeTruthy();
   });
 
-  describe.each(BACKUP_EDITORS.filter(({ kind }) => kind === 'physical'))(
-    'after a storage was cleared in the $kind section',
-    ({ database, config, backupHistory }) => {
-      const renderConfigWithStoredStorage = (targetStorageId: string) => {
-        let storedConfig: BackupConfig = {
-          ...config,
-          storages: [
-            {
-              storageId: 'old-storage',
-              sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
-            },
-          ],
-        };
-        const submitted: BackupConfigInput[] = [];
-        const buildStorage = ({ id, name }: { id: string; name: string }) => ({
-          id,
-          workspaceId: database.workspaceId,
-          name,
-          settings: { type: 'LOCAL' as const },
-        });
-        renderSavedDatabaseConfig(database, [
-          http.get(`*${API_BASE_PATH}/backup-configs/:databaseId`, () =>
-            HttpResponse.json(storedConfig),
-          ),
-          http.put(`*${API_BASE_PATH}/backup-configs/:databaseId`, async ({ request }) => {
-            const saved = (await request.json()) as BackupConfigInput;
-            submitted.push(saved);
-            storedConfig = {
-              ...storedConfig,
-              storages: saved.storages.map(({ storageId }) => ({
-                storageId,
-                sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
-              })),
-            };
+  describe('of the physical Storage section', () => {
+    const physicalStorages = ['Archive A', 'Archive B'].map((name) => ({
+      id: name.toLowerCase().replace(' ', '-'),
+      workspaceId: physicalDatabase.workspaceId,
+      name,
+      settings: { type: 'LOCAL' as const },
+    }));
 
-            return HttpResponse.json(storedConfig);
-          }),
-          mockApi.get('/storages', 200, {
-            items: [
-              buildStorage({ id: 'old-storage', name: 'Previous archive' }),
-              buildStorage({ id: 'target-storage', name: 'Archive' }),
-            ],
-          }),
-          http.get(`*${API_BASE_PATH}/storages/:storageId`, ({ params }) =>
-            HttpResponse.json(
-              buildStorage({ id: String(params.storageId), name: 'Shown archive' }),
-            ),
-          ),
-          backupHistory,
-        ]);
-
-        return {
-          submitted,
-          targetName: targetStorageId === 'old-storage' ? 'Previous archive' : 'Archive',
-        };
-      };
-
-      it.each(['old-storage', 'target-storage'])(
-        'warns before reassignment to %s when the section opens again',
-        async (storageId) => {
-          const { submitted, targetName } = renderConfigWithStoredStorage(storageId);
-          await screen.findByText('Backups enabled');
-
-          await openBackupSection();
-          const storageField = (await screen.findByText('Storage')).parentElement!;
-          await waitFor(() =>
-            expect(within(storageField).queryByRole('button', { name: 'Clear' })).toBeTruthy(),
-          );
-
-          fireEvent.click(within(storageField).queryByRole('button', { name: 'Clear' })!);
-          fireEvent.click(await screen.findByRole('button', { name: /Save$/ }));
-          await waitFor(() => expect(submitted).toHaveLength(1));
-
-          expect(submitted[0].storages).toEqual([]);
-
-          await waitFor(() => expect(screen.queryByRole('button', { name: /Save$/ })).toBeNull());
-          await screen.findByText('Backups enabled');
-
-          await openBackupSection();
-          const reopenedField = (await screen.findByText('Storage')).parentElement!;
-          fireEvent.click(reopenedField.querySelector('[role="combobox"]')!);
-          const option = await waitFor(() => {
-            const storageOption = screen.queryByRole('option', { name: `${targetName}` });
-            expect(storageOption).toBeTruthy();
-            return storageOption!;
-          });
-          fireEvent.click(option);
-
-          fireEvent.click(await screen.findByRole('button', { name: /Save$/ }));
-
-          expect(
-            await screen.findByText(/Switching storage immediately removes the old backup history/),
-          ).toBeTruthy();
-          expect(submitted).toHaveLength(1);
-
-          fireEvent.click(
-            screen.getByRole('button', { name: 'Switch storage and remove history' }),
-          );
-
-          await waitFor(() => expect(submitted).toHaveLength(2));
-          expect(submitted[1].storages.map((storage) => storage.storageId)).toEqual([storageId]);
+    const buildListedConfig = (
+      secondStorageSync: BackupConfig['storages'][number]['sync'],
+    ): BackupConfig => ({
+      ...physicalConfig,
+      completedBackupCount: 10,
+      storages: [
+        {
+          storageId: 'archive-a',
+          sync: { storedBackupCount: 10, pendingBackupCount: 0, failingBackupCount: 0 },
         },
-      );
-    },
-  );
+        { storageId: 'archive-b', sync: secondStorageSync },
+      ],
+    });
 
-  // Only the physical editor reads the history; the logical one counts backups from the config.
-  it.each(BACKUP_EDITORS.filter(({ kind }) => kind === 'physical'))(
-    'cancels unfinished history after configuration loading fails in the $kind editor',
-    async ({ database, config, kind }) => {
-      renderSavedDatabaseConfig(database, [
-        mockApi.get('/backup-configs/{databaseId}', 200, config),
-        ...declareBackupConfigRequests(),
+    const renderPhysicalStorages = (listedConfig: BackupConfig) => {
+      renderSavedDatabaseConfig(physicalDatabase, [
+        mockApi.get('/backup-configs/{databaseId}', 200, listedConfig),
+        mockApi.get('/storages', 200, { items: physicalStorages }),
       ]);
-      await screen.findByText('Backups enabled');
 
-      const historyPath = kind === 'logical' ? '/logical-backups' : '/physical-backups';
-      const failedConfig = mockApi.pending('get', '/backup-configs/{databaseId}');
-      const obsoleteHistory = mockApi.pending('get', historyPath);
-      mockServer.use(failedConfig.handler, obsoleteHistory.handler);
-      const sectionTitle = screen.getByText(BACKUP_SECTION_TITLE).parentElement!;
+      return screen.findByRole('list', { name: 'Storages' });
+    };
 
-      fireEvent.click(sectionTitle.querySelector(EDIT_ICON_SELECTOR)!.parentElement!);
-      const getHistoryRequests = () =>
-        mockServer
-          .getRequests()
-          .filter((request) => new URL(request.url).pathname === `/api/v1${historyPath}`);
-      await waitFor(() => expect(getHistoryRequests()).toHaveLength(1));
+    const getStorageItemTexts = (storageList: HTMLElement) =>
+      within(storageList)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
 
-      await finishApiResponse(mockServer, `/api/v1/backup-configs/${database.id}`, () =>
-        failedConfig.respond(HttpResponse.json(buildProblem('internal', 500), { status: 500 })),
+    it('marks the primary storage and shows how many backups the other storage holds', async () => {
+      const storageList = await renderPhysicalStorages(
+        buildListedConfig({ storedBackupCount: 7, pendingBackupCount: 3, failingBackupCount: 0 }),
       );
-      await screen.findByRole('button', { name: 'Retry' });
+      await within(storageList).findByText('Archive A');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(getStorageItemTexts(storageList)).toEqual([
+        'Archive APrimary',
+        'Archive BCopied 7 of 10',
+      ]);
 
-      expect(getHistoryRequests()[0].signal.aborted).toBe(true);
+      const primaryStorageItem = within(storageList).getAllByRole('listitem')[0];
 
-      await finishCancelledApiResponse(mockServer, `/api/v1${historyPath}`, () =>
-        obsoleteHistory.respond(HttpResponse.json({ items: [], totalUsageMb: 0 })),
+      expect(primaryStorageItem.querySelector('img')?.getAttribute('src')).toBe(
+        getStorageLogoFromType(StorageType.LOCAL),
+      );
+    });
+
+    it('names the failing copies of the other storage in words', async () => {
+      const storageList = await renderPhysicalStorages(
+        buildListedConfig({ storedBackupCount: 4, pendingBackupCount: 5, failingBackupCount: 1 }),
+      );
+      await within(storageList).findByText('Archive A');
+
+      expect(getStorageItemTexts(storageList)).toEqual([
+        'Archive APrimary',
+        'Archive BCopied 4 of 10Copies failing: 1',
+      ]);
+    });
+
+    it('shows the cleanup of a removed storage beside Storage after the removal is confirmed', async () => {
+      const submitted: BackupConfigInput[] = [];
+      const syncedSync = { storedBackupCount: 10, pendingBackupCount: 0, failingBackupCount: 0 };
+      let currentConfig = buildListedConfig(syncedSync);
+      renderSavedDatabaseConfig(physicalDatabase, [
+        http.get(`*${API_BASE_PATH}/backup-configs/:databaseId`, () =>
+          HttpResponse.json(currentConfig),
+        ),
+        mockApi.get('/backup-configs/{databaseId}/storage-removal-impacts', 200, {
+          backupsToDeleteCount: 0,
+          fullBackupsToDeleteCount: 0,
+          incrementalBackupsToDeleteCount: 0,
+          lostWalSegmentCount: 0,
+          lostWalTimeRanges: [],
+        }),
+        http.put(`*${API_BASE_PATH}/backup-configs/:databaseId`, async ({ request }) => {
+          submitted.push((await request.json()) as BackupConfigInput);
+          currentConfig = {
+            ...currentConfig,
+            storages: [{ storageId: 'archive-a', sync: syncedSync }],
+            cleanup: { pendingFileCount: 3, failedFileCount: 0 },
+          };
+
+          return HttpResponse.json(currentConfig);
+        }),
+        mockApi.get('/storages', 200, { items: physicalStorages }),
+      ]);
+      await screen.findByText('Archive B');
+
+      await openBackupSection();
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove Archive B' }));
+      fireEvent.click(screen.getByRole('button', { name: /Save$/ }));
+      const confirmation = await screen.findByRole('dialog');
+
+      expect(confirmation.textContent).toContain('Every backup stays in the remaining storages.');
+
+      fireEvent.click(
+        within(confirmation).getByRole('button', { name: 'Remove storages and save' }),
       );
 
-      expect(getHistoryRequests()).toHaveLength(1);
-      expect(screen.getByText('Backups enabled')).toBeTruthy();
-    },
-  );
+      expect(await screen.findByText('Deleting old files. Files remaining: 3.')).toBeTruthy();
+      expect(submitted.map((config) => config.storages)).toEqual([[{ storageId: 'archive-a' }]]);
+      expect(getStorageItemTexts(screen.getByRole('list', { name: 'Storages' }))).toEqual([
+        'Archive APrimary',
+      ]);
+    });
+  });
 
   it.each(BACKUP_EDITORS)(
     'shows an accepted storage switch in the $kind configuration view after a save',

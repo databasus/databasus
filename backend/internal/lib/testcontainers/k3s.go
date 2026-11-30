@@ -32,12 +32,12 @@ const (
 	k3sDataDirectory       = "/var/lib/rancher/k3s"
 	k3sRegistriesFile      = "/etc/databasus-registries.yaml"
 	k3sEntrypointFile      = "/etc/databasus-k3s-entrypoint.sh"
-	k3sStartupLimit        = 3 * time.Minute
-	k3sTotalStartLimit     = 5 * time.Minute
+	k3sStartupLimit        = 6 * time.Minute
+	k3sTotalStartLimit     = 10 * time.Minute
 	k3sAddressDialLimit    = 5 * time.Second
 	k3sDiagnosticsLimit    = 8 * 1024
 	k3sPollInterval        = 500 * time.Millisecond
-	k3sTerminateLimit      = 2 * time.Minute
+	k3sTerminateLimit      = 4 * time.Minute
 	k3sServerAuthorityFile = "/var/lib/rancher/k3s/server/tls/server-ca.crt"
 )
 

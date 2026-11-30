@@ -31,12 +31,26 @@ func GetBackupConfig(tb testing.TB, member Session, databaseID uuid.UUID) apicli
 func SaveBackupConfigWithStorage(tb testing.TB, member Session, use StorageUse) apiclient.BackupConfig {
 	tb.Helper()
 
-	readConfig := GetBackupConfig(tb, member, use.DatabaseID)
+	return SaveBackupConfigWithStorages(tb, member, use.DatabaseID, use.StorageID)
+}
 
-	response, err := member.Client.UpdateBackupConfigWithResponse(tb.Context(), use.DatabaseID,
+// SaveBackupConfigWithStorages saves the database's backup config as read, with backups on and the
+// storages listed in order, through the API, and fails the test unless the save succeeds. Without a
+// storage it clears the list.
+func SaveBackupConfigWithStorages(
+	tb testing.TB,
+	member Session,
+	databaseID uuid.UUID,
+	storageIDs ...uuid.UUID,
+) apiclient.BackupConfig {
+	tb.Helper()
+
+	readConfig := GetBackupConfig(tb, member, databaseID)
+
+	response, err := member.Client.UpdateBackupConfigWithResponse(tb.Context(), databaseID,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			Storages:         ToStorageInputs(use.StorageID),
+			Storages:         ToStorageInputs(storageIDs...),
 			Encryption:       readConfig.Encryption,
 			Settings:         readConfig.Settings,
 		})

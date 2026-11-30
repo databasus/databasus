@@ -113,10 +113,6 @@ func getPhysicalNotificationTriggers() []NotificationTrigger {
 }
 
 func (c PhysicalBackupConfig) Validate() error {
-	if len(c.Storages) > 1 {
-		return newInvalidFieldError("storages", "a physical config takes at most one storage")
-	}
-
 	err := validateSchedule("fullBackupSchedule", c.FullBackupSchedule)
 	if err != nil {
 		return err

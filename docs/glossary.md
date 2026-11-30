@@ -12,8 +12,9 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Internal database | The embedded PostgreSQL inside the Databasus container that holds Databasus's own state. |
 | Engine | A kind of database server Databasus supports: PostgreSQL, MySQL, MariaDB or MongoDB. The term also names the code in `internal/engines` that drives it. |
 | Storage | A place where backups are kept: local disk, S3, NAS, Azure Blob, FTP or SFTP. |
-| Primary storage | The first storage of a backup config's list, the one the dump of a logical backup is written to. The other storages of the list receive copies. It is not the PostgreSQL Primary node below. |
-| Backup copy | The file of one logical backup in one storage of its config's list, with its own status: stored, waiting or copying, or failing. Every copy of a backup holds the same bytes. It is not a Databasus backup below. |
+| Primary storage | The first storage of a backup config's list, the one new data is written to: the dump of a logical backup, and every physical backup artifact of a physical one. The other storages of the list receive copies. It is not the PostgreSQL Primary node below. |
+| Backup copy | The file of one logical backup, or the files of one physical backup artifact, in one storage of its config's list, with its own status: stored, waiting or copying, or failing. Every copy holds the same bytes. It is not a Databasus backup below. |
+| Storage write incident | The state of one storage of a database's backup config list in which 15 minutes have passed since the first failed write of that database into that storage, without a successful write since, even if no attempt followed. A write is a backup copy or, for a physical config, a WAL segment or timeline history upload. The incident opens with a notification, repeated daily, and closes with the first successful write. A failed backup is not an incident, because its failed-backup notification reports it. It is not a Databasus backup incident below. |
 | SFTP authentication method | The kind of credential selected for one SFTP storage: a password or a private key. A storage can select both. |
 | Notifier | A channel Databasus sends notifications to: email, Telegram, Slack, Discord, Teams, Mattermost or webhook. |
 | Notification | A message about an event of a database. It has a category, a heading and a text, and Databasus sends it to the notifiers of that database. |
@@ -55,8 +56,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Actor | The user on whose behalf a request runs: user ID and global role. |
 | Audit event | A record of who did what to which object. It is written in the transaction of the action, or right after an action that happens outside the database. |
 | Audit author | The user an audit event names as the one who acted. The event keeps a snapshot of their user ID, email and name. |
-| Backup config | The settings that say how a database is backed up. They cover whether backups run, the storage, the encryption and the notification triggers. They also hold the schedule and retention of its backup method. A database has one backup config, of the method its type implies. |
-| Backup usage | The stored size of the retained completed backups and committed archived WAL of a database or storage, as the catalog records it. It is not the provider's actual consumption. |
+| Backup config | The settings that say how a database is backed up. They cover whether backups run, the ordered list of storages, the encryption and the notification triggers. They also hold the schedule and retention of its backup method. A database has one backup config, of the method its type implies. |
+| Backup usage | The stored size of the retained completed backups and committed archived WAL of a database or storage, as the catalog records it. Every stored copy counts in its own storage. It is not the provider's actual consumption. |
 | Backup method | How a database is backed up: a physical PostgreSQL database physically, every other database logically. |
 | Notification trigger | A backup or verification outcome that makes its config send a notification through the database's notifiers. |
 | Row-level security (RLS) | PostgreSQL policies that restrict which table rows a role can access. |
@@ -66,9 +67,11 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Full backup | A physical backup that contains the whole cluster. |
 | Incremental backup | A physical backup that contains only the blocks changed since its parent backup. |
 | Chain | A full backup with the incremental backups built on it. |
-| WAL segment | One file of PostgreSQL's write-ahead log (WAL), the log of every change to the cluster. It is archived to the storage after it is completed. |
+| WAL segment | One file of PostgreSQL's write-ahead log (WAL), the log of every change to the cluster. It is archived to the primary storage after it is completed. |
 | WAL range | Consecutive archived WAL segments shown as one row in the physical backup list. |
 | Timeline history file | The `.history` file PostgreSQL writes when a timeline starts, archived beside the WAL segments. |
+| Physical backup artifact | One unit of the physical catalog that is stored and copied as a whole: a full or incremental backup with its `.manifest`, a WAL segment or a timeline history file. It stays available while at least one of its copies is stored. |
+| History generation | A counter in a physical backup config that grows only when the physical history resets: when a storage list change leaves no chain to continue, or when a list is assigned after it was cleared while artifacts are stored. Work started before a reset cannot publish, and no incremental backup continues a chain started before it. It differs from the backup type, which says how one backup was taken, and from a timeline, which PostgreSQL creates on promotion. A promotion leaves the history generation unchanged. |
 | Running backup | The one full or incremental backup row that a database may have in progress. |
 | WAL stream sample | A periodic observation of WAL streaming used to compute reported health. |
 | WAL stream | Continuous archiving of a database's WAL segments by `pg_receivewal`. |
@@ -171,7 +174,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Job snapshot | A copied observation of one periodic job’s running state and its latest start and completion. It can be read without waiting for the job. |
 | Permitted pass duration | The monitoring budget for a pass and its completion deadline. When it expires, instance health is affected, but execution is not cancelled. |
 | Background job | Work that `background.Runner` runs on a schedule. Each run of a job is called a pass. |
-| Pending backup request | A request timestamp in a physical database's backup config. A manual start, a WAL slot rebuild or a storage switch writes it. |
+| Pending backup request | A request timestamp in a physical database's backup config. A manual start, a WAL slot rebuild or a physical history reset writes it. |
 | Full scheduler pass | A pass of the physical backup scheduler that evaluates every enabled backup config. |
 | Backup request job | The background job that evaluates only the backup configs with a pending backup request, between full scheduler passes. |
 | File store | The storages module's only way to write, read and delete files in a storage. It records every write so that no file is left without an owner. |

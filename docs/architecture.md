@@ -145,7 +145,7 @@ Each module owns its part of the internal database. Integrity rules live in the 
 - **Ownership.** Each module reads and writes only its own tables, through its repositories. Data of another module comes through its interface, never through a SQL JOIN.
 - **Table names.** The module's main table carries the module name (`storages`), and every other table starts with it (`storages_s3`, `backups_logical`). A `lib` package may own a table named `lib_<name>_*`, such as `lib_audit_events`. Modules use that table only through the package.
 - **References between modules.** A foreign key to another module's table is `ON DELETE RESTRICT`. `CASCADE` is allowed only inside one module.
-  - A copy row of a logical backup, or a physical backup row, describes a file in a storage. A cascade would delete the row without asking for the file's deletion. With `RESTRICT`, a missing cleanup fails loudly and leaves no orphan files. The copies of a logical backup reference the backup with `RESTRICT` for the same reason, although both tables belong to one module.
+  - A copy row describes a file in a storage, for a logical backup and for a physical backup artifact alike. A cascade would delete the row without asking for the file's deletion. With `RESTRICT`, a missing cleanup fails loudly and leaves no orphan files. Copies reference their backup or artifact with `RESTRICT` for the same reason, although both tables belong to one module.
   - The database also refuses to delete a storage, notifier or database that is still referenced. The service answers that refusal with 409 `in_use`.
 - **Invariants live in the schema** when the schema can express them:
   - `NOT NULL` and `DEFAULT`;
@@ -315,16 +315,31 @@ A file in a storage must never lose its owner, even when a backup crashes halfwa
 
 ### Backup copies
 
-A logical backup config holds an ordered list of storages. The dump is streamed into the first one, the primary storage, and the backup completes once that file is published. The publishing transaction also plans a copy in every other storage of the list. Spec `backup-copies` holds the product rules.
+A backup config of either method holds an ordered list of storages. New data is written into the first one, the primary storage. For a logical backup that is the dump. For a physical backup it is every [physical backup artifact](glossary.md#product): a FULL or INCR with its manifest, a WAL segment or a timeline history file. The transaction that publishes the data there also plans a copy in every other storage of the list, and adding a storage plans a copy of every stored backup and artifact in it. Specs `backup-copies` and `physical-backup-copies` hold the product rules.
 
 - **Copy after the write, not during it.** Writing the dump into every storage at once would let the slowest storage hold the source's snapshot open, and one bad storage would decide the backup's outcome. Staging the dump on disk first is ruled out by [Backup data flow](#backup-data-flow). The cost is a second read of each file from a storage that already holds it.
-- **The copy job streams.** `backups_logical_copy_delivery` reads the file from the first stored copy in list order through the storage reader and writes the same bytes through the file store, so the encryption header and the key stay the backup's own. It copies at most one file per target storage at a time and retries a failed attempt with growing backoff, without a limit, while the storage stays in the list.
+- **WAL is copied after its commit too.** Uploading each segment from the local WAL queue into every storage would keep it in the queue until the slowest storage took it. An unavailable secondary storage would then fill the queue and pause WAL reception. The source would retain WAL in its replication slot until the slot had to be rebuilt with a forced FULL, and a failed copy would break the primary chain. A segment therefore leaves the queue once the primary storage holds it. The cost is that copies lag behind, which the Monitoring tab shows as the latest moment each storage alone can restore.
+- **The copy jobs stream.** `backups_logical_copy_delivery` and `backups_physical_copy_delivery` read from the first stored copy in list order through the storage reader. A source that does not open passes the attempt to the next stored copy. They write the same bytes through the file store, so the encryption header and the key stay the backup's own.
+  - A target storage receives at most one logical copy at a time. Beside it, it receives at most one physical FULL or INCR copy and three WAL or history copies, across all databases. Separate slots keep an hours-long FULL copy from holding back WAL.
+  - A failed attempt is retried with growing backoff, without a limit, while the storage stays in the list. A physical target whose last write failed gets one attempt at a time, and its first success makes its waiting copies due at once.
 - **A copy publishes like a backup.** The attempt's write receipt is spent in a transaction that checks the attempt is current and that the copy's selection still exists. A selection is the row of the config's list; removing a storage deletes it, and adding the storage back creates a new one. A copy whose storage left the list therefore never becomes stored there, and its file stays with the deletion queue.
-- **One process.** Databasus runs as one instance, so attempts are fenced by their attempt number instead of a time lease, and every running copy returns to pending at startup.
+- **Physical writes into the primary storage are fenced by selection and history generation.** A physical backup, the WAL streamer and a history upload capture the selection they write under and the config's [history generation](glossary.md#product) when they start. They publish only while that selection still exists and the generation is unchanged.
+  - Reordering the list keeps every selection, so it cancels nothing. A FULL writing into the former primary storage finishes and publishes there, and its copy in the new primary storage is planned like any other.
+  - Removing the storage, clearing the list or resetting the physical history makes such work stale.
+  - A WAL commit the fence refuses keeps its local segment and releases its claim. The streamer of the current primary storage then uploads the segment, so a change of the primary storage loses no WAL.
+- **A storage that stops accepting writes raises an incident.** Every storage of the list must work, and if one does not, the user must know. A [storage write incident](glossary.md#product) covers one database and one storage of its list. Spec `storage-write-incidents` holds the product rules.
+  - A failed write is a failed backup copy, or for a physical config a failed WAL segment or history upload into its storage.
+  - An attempt that was cancelled or fenced out does not count, and neither does a copy whose source failed to open or broke off mid-transfer. An unavailable source raises its own incident from its own writes.
+  - A failed dump, FULL or INCR does not count either, because its failed-backup notification already names the storage. One event never sends two notifications.
+  - `backups_storage_write_incidents` notifies once 15 minutes have passed since the first failure without a successful write since, even if no attempt followed. It repeats the notification once a day. A short outage is common in networks and clouds, and within 15 minutes the copy job retries several times while the local WAL queue absorbs the delay.
+  - Notifications go out under the existing `BACKUP_FAILED` trigger, which configs enable by default. The first successful write closes the incident and sends a recovery notification if the incident was notified.
+  - The incident state lives in the internal database rather than in memory, so a restart neither repeats a notification nor forgets when the failure began. Its row belongs to the selection, so removing the storage from the list or clearing the list closes the incident without a notification.
+- **No automatic failover.** When the primary storage is unavailable, writes do not move to another storage. WAL reception and backups behave as they would with that storage alone, and the incident tells the user. The user recovers by putting another storage first or removing the unavailable one. Automatic switching would leave the storages with different sets of WAL and backups and need a second source of truth about which storage is primary.
+- **One process.** Databasus runs as one instance, so attempts are fenced by their attempt number instead of a time lease, and every running copy of either method returns to pending at startup.
 
 ### Storage switches
 
-A storage switch activates the new storage immediately and cleans up the old files afterwards. Specs `backup-storage-assignment` and `storage-file-cleanup` hold the product rules and limits. The glossary defines the [cleanup queue and scope](glossary.md#code). The following rules keep concurrent writes and cleanup consistent.
+A storage switch changes the list of a backup config. The new list takes effect immediately, and the files of removed storages are cleaned up afterwards. Specs `backup-storage-assignment`, `physical-backup-copies` and `storage-file-cleanup` hold the product rules and limits. The glossary defines the [cleanup queue and scope](glossary.md#code). The following rules keep concurrent writes and cleanup consistent.
 
 - **Protect running writes.** A write holds a session advisory lock for its storage and file name. An advisory lock is a PostgreSQL lock whose meaning the application defines. The write holds it from before pending registration through provider completion and receipt preparation.
   - Uploads share one reserved connection per active file store.
@@ -335,7 +350,9 @@ A storage switch activates the new storage immediately and cleans up the old fil
 - **A switch commits in one transaction:**
   - the target config;
   - the workspace transfer and notifier changes;
-  - the removal of the old backup catalog: for a physical config its whole history, for a logical config only the copies in the storages that left the list and the completed backups left without another stored copy;
+  - the removal of the copies in the storages that left the list, and of every completed backup or physical backup artifact left without another stored copy;
+  - for a physical config, the removal of every INCR built on a removed backup;
+  - the copies planned in added storages;
   - scoped file-deletion requests.
 - **Authorize the current state.** Config saves re-read and authorize the database under database and config locks. The workspace read there decides storage ownership and acceptance scope. Concurrent transfers therefore cannot leave a stale decision.
 - **Keep one queue.** `storages` owns durable deletion obligations until confirmed absence or explicit storage removal.
@@ -348,8 +365,9 @@ A storage switch activates the new storage immediately and cleans up the old fil
   - Explicit abandonment deletes the storage and its queue entries atomically and records a bounded audit snapshot.
   - Neither path contacts the provider.
   - Workspace removal applies the ordinary guard to every storage. On a refusal, it rolls back the whole deletion.
-- **WAL stays consistent after cleanup.** After removing old physical FULLs, the full backups, cleanup reconciles WAL and timeline history against the surviving completed FULLs. This includes WAL and history that ordinary cascade deletion skipped because a FULL was running.
-- **Reject publication into replaced storage.** Physical work validates its captured storage generation and selection in the publishing transaction. This check includes receipt consumption and reuse of existing files. Cleanup must still identify unfinished writes after a config is cleared.
+- **WAL stays consistent after cleanup.** Removing a storage deletes only the physical backup artifacts left without a stored copy, together with the INCRs built on a removed backup. A WAL segment that loses its last copy leaves a WAL gap, which the removal impact names before the save. WAL and timeline history that keep a stored copy stay, even when only a removed chain needed them. Retention removes WAL and history that no retained backup needs, under its own rules, so a removal does not repeat WAL ownership. A history file that loses its last copy is published again, as [Physical backups](#physical-backups) describes.
+- **Protect running restore streams.** A removal that deletes physical copies is refused with 409 `in_use` while a restore set of the database downloads. The stream selects its restore set from the catalog when it starts, so it would otherwise read files the removal deletes. A running backup or WAL streamer does not block the removal: it stops once the save commits. The WAL streamer writes into the primary storage constantly, so refusing the removal while a write runs would make the primary storage of a streaming database impossible to remove.
+- **Reject publication into replaced storage.** Physical work validates the selection and history generation it captured in the publishing transaction, as [Backup copies](#backup-copies) describes. This check includes receipt consumption and reuse of existing files. Cleanup must still identify unfinished writes after a config is cleared.
   - After-commit cancellation drains old work while retaining its busy reservation.
   - Separate WAL claim identities prevent an old exit or heartbeat from affecting a new owner.
 - **Lock order.** Scheduling and physical config changes acquire the physical-history lock before database and config locks. Publication takes database and config locks without waiting for the physical-history lock.
@@ -381,6 +399,13 @@ The specs under `openspec/specs/physical-backups` state them.
   - One lifecycle owner commits each transition with its file obligations.
   - Completion records database success before updating the backup. This preserves the database-before-backup lock order.
   - Cancellation and deletion commit before the process stops. The database remains busy until its old run ends.
+- **An artifact is available while one copy is stored.** The catalog keeps two rules after every commit. Every committed artifact has at least one stored copy. While the list is not empty, every committed artifact has a copy row, in any status, in every storage of the list. Publication creates the primary copy and plans the others together, adding a storage plans its copies in the same save, and removing a storage deletes the artifacts left without a stored copy in the same transaction. The timeline line, restore sets, WAL gaps, PITR coverage, retention and the Monitoring verdict therefore read committed rows without a storage filter. A filter repeated in every query would let one missed query build a restore set with an unavailable artifact.
+  - Restore and the INCR's parent-manifest read take each artifact from its first stored copy in list order, then from stored copies outside the list. They move to the next copy when a storage does not open, as long as no byte of the artifact has been sent.
+  - Per-storage restorability applies the same reachability to the copies stored in one storage, where a segment without a copy there ends the range like a gap.
+- **Reset the history only when no chain remains.** Adding, removing or reordering storages keeps the history while a chain stays available. The history generation grows only on a physical history reset: when a list change leaves no chain to continue, or when a list is assigned after clearing while artifacts are stored. While the list is empty no WAL is archived, so the stored history cannot continue across that gap.
+  - A reset stops running backups and the WAL streamer after commit and deletes the local WAL queue, whose segments belong to the old history.
+  - An INCR continues only a chain whose FULL started under the current generation. A promotion leaves the generation unchanged.
+  - When backups are enabled, the reset records a pending backup request for a FULL.
 - **Reserve each database once.** Full and incremental backups share one table, with restrictive references to their parent and root full backup. A unique constraint permits only one in-progress backup per database. That row reserves the database.
 - **Scheduling and cleanup agree on chain state.** Idle scheduling avoids transactions and unnecessary chain reads. Dispatch rechecks the decision under the history lock shared with orphan WAL cleanup. A backup therefore cannot start against history being removed.
 - **Separate periodic scheduling from requests** (spec `physical-backups/background-load`).
@@ -396,11 +421,12 @@ The specs under `openspec/specs/physical-backups` state them.
   - It needs replication privileges and a temporary WAL sender, not server-file access.
   - Acquisition and cleanup are bounded.
   - Publication validates history while preserving the source bytes. It retains local work until it succeeds.
-  - It follows the same write-receipt and storage-generation rules as other archived files.
+  - It follows the same write-receipt rules and the same selection and history-generation fence as other archived files.
+  - A history file that lost its last stored copy, for example through a storage removal, is published again. On each reconcile pass the WAL stream manager publishes the history of every timeline above 1 that has WAL or backups but no history row, reading it from the source into the current primary storage. If the source no longer knows the timeline, the WAL above it stays protected as awaiting history and the line stops at that fork point.
   - The catalog records each history's parent timeline and fork point. Restore, retention and the INCREMENTAL decision follow the same timeline line. They compute it from catalog rows instead of downloading and parsing history files on every request.
   - A later history for the same timeline with a different fork point marks the row conflicting. The line never crosses that fork point, because the archived WAL could then belong to either branch.
 - **Restore.** The user restores from a downloaded restore set with the recovery script Databasus serves.
-  - A chain replays along its timeline line. First comes its FULL's timeline up to the fork point. Then comes each promoted timeline whose history is published in the FULL's storage.
+  - A chain replays along its timeline line. First comes its FULL's timeline up to the fork point. Then comes each promoted timeline whose history is published, in whichever storage of the list holds it.
   - The fork point is crossed only through published history. A missing, conflicting or foreign history therefore stops the line, and targets beyond it are unreachable.
   - Restore tokens, downloads, coverage and WAL retention share that line.
   - A valid FULL remains completed. Explicit backup recovery needs no separate history, because the backup includes its own WAL.

@@ -96,6 +96,8 @@ func TestPhysicalRestoreHistory(t *testing.T) {
 			},
 		)
 
+		catalog.App.ExecuteSQL(t,
+			"DELETE FROM backups_physical_wal_history_file_copies WHERE wal_history_file_id=?", history.ID)
 		catalog.App.ExecuteSQL(t, "DELETE FROM backups_physical_wal_history_files WHERE id=?", history.ID)
 
 		response := catalog.call(

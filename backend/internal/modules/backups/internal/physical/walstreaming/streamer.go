@@ -22,6 +22,7 @@ import (
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/storages"
 )
@@ -111,16 +112,18 @@ func (e *rapidFailureEscalator) reset() {
 }
 
 type WalStreamSpec struct {
-	ClaimID      uuid.UUID
-	Publication  config.PublicationFence
-	Clock        clock.Source
-	Transactor   *database.Transactor
-	ClientTools  pgshared.ClientTools
-	DatabaseID   uuid.UUID
-	SourceDB     databases.PostgresqlPhysicalConnectionSettings
-	StorageID    uuid.UUID
-	FileStore    storages.Module
-	BackupStatus BackupStatusRecorder
+	ClaimID     uuid.UUID
+	Publication config.PublicationFence
+	Clock       clock.Source
+	Transactor  *database.Transactor
+	ClientTools pgshared.ClientTools
+	DatabaseID  uuid.UUID
+	SourceDB    databases.PostgresqlPhysicalConnectionSettings
+	StorageID   uuid.UUID
+	// ConfigStorageID is the selection of StorageID in the config's list.
+	ConfigStorageID uuid.UUID
+	FileStore       storages.Module
+	BackupStatus    BackupStatusRecorder
 
 	Databases StreamedDatabases
 
@@ -128,6 +131,7 @@ type WalStreamSpec struct {
 	MasterKey      *crypto.MasterKey
 	WalSegmentRepo *catalog.WalSegmentRepository
 	HistoryRepo    *catalog.WalHistoryRepository
+	Copies         *catalog.Copies
 
 	WalStreamSampleRepo *catalog.WalStreamSampleRepository
 
@@ -143,6 +147,9 @@ type WalStreamSpec struct {
 	ArchiveStalenessThreshold time.Duration
 
 	OnGapDetected func(gapStart, gapEnd walmath.LSN)
+
+	// WriteIncidents counts the WAL and history uploads the storage refuses and accepts.
+	WriteIncidents *storagewriteincidents.Service
 
 	OnSlotRebuilt func(ctx context.Context, reason string) error
 
@@ -205,17 +212,20 @@ func NewStreamer(spec WalStreamSpec) *Streamer {
 		Clock:       spec.Clock, Transactor: spec.Transactor,
 		DatabaseID:          spec.DatabaseID,
 		StorageID:           spec.StorageID,
+		ConfigStorageID:     spec.ConfigStorageID,
 		FileStore:           spec.FileStore,
 		BackupStatus:        spec.BackupStatus,
 		Encryption:          spec.Encryption,
 		MasterKey:           spec.MasterKey,
 		WalSegmentRepo:      spec.WalSegmentRepo,
+		Copies:              spec.Copies,
 		WalSegmentSizeBytes: walSegmentSizeBytes(spec.SourceDB),
 		ClientTools:         spec.ClientTools,
 		Version:             spec.SourceDB.Version,
 		Logger:              scopedLogger,
 		WatchDir:            watchDir,
 		OnGapDetected:       spec.OnGapDetected,
+		WriteIncidents:      spec.WriteIncidents,
 	})
 
 	supervisor := &Streamer{

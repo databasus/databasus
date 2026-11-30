@@ -117,7 +117,7 @@ func TestPhysicalTimelineHistoryConcurrency(t *testing.T) {
 				&hasReplay,
 				`SELECT EXISTS(SELECT 1 FROM backups_physical b JOIN backups_physical_wal_segments w
     ON w.database_id=b.database_id AND w.timeline_id=b.timeline_id WHERE b.database_id=? AND b.status='COMPLETED'
-    AND w.start_lsn<=b.stop_lsn AND w.end_lsn>b.stop_lsn AND w.file_name IS NOT NULL)`,
+    AND w.start_lsn<=b.stop_lsn AND w.end_lsn>b.stop_lsn AND w.committed_at IS NOT NULL)`,
 				team.Database.Id,
 			)
 			if !hasReplay {

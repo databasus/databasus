@@ -1,6 +1,7 @@
 package restoring_test
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/app/apptest"
+	"databasus-backend/internal/modules/storages"
 )
 
 // promotionForkLSN lies inside segment 3, so timeline 1 leaves at a fork point in the middle of a
@@ -93,9 +95,11 @@ func (catalog *catalogFixture) publishForkHistory(t *testing.T, spec forkHistory
 	}
 
 	history := catalog.App.InsertPhysicalWalHistoryFile(t, seed)
-	if storageID == catalog.StorageID {
-		catalog.publish(t, history.FileName, zstdBytes(t, []byte(body)))
-	}
+	catalog.App.PublishStorageFile(
+		t,
+		storages.StoredFileReference{StorageID: storageID, FileName: history.FileName},
+		bytes.NewReader(zstdBytes(t, []byte(body))),
+	)
 }
 
 func (catalog *promotedCatalog) publishPromotedHistory(t *testing.T, spec forkHistorySpec) {
@@ -214,28 +218,18 @@ func TestPhysicalRestoreAcrossPromotion(t *testing.T) {
 	})
 
 	for _, scenario := range []struct {
-		name             string
-		history          *forkHistorySpec
-		isInOtherStorage bool
+		name    string
+		history *forkHistorySpec
 	}{
 		{name: "refuses a target after the promotion when timeline 2 history is unpublished"},
 		{name: "refuses a target after the promotion when timeline 2 history conflicts", history: &forkHistorySpec{IsConflicting: true}},
 		{name: "refuses a target after the promotion when timeline 2 history has no fork point", history: &forkHistorySpec{IsLegacy: true}},
-		{
-			name:             "refuses a target after the promotion when timeline 2 history lies in another storage",
-			history:          &forkHistorySpec{},
-			isInOtherStorage: true,
-		},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			t.Parallel()
 			catalog := newSwitchedCatalog(t)
 			if scenario.history != nil {
-				history := *scenario.history
-				if scenario.isInOtherStorage {
-					history.StorageID = catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
-				}
-				catalog.publishPromotedHistory(t, history)
+				catalog.publishPromotedHistory(t, *scenario.history)
 			}
 
 			response := catalog.call(t, catalogCall{
@@ -306,36 +300,6 @@ func TestPhysicalRestoreAcrossPromotionEdges(t *testing.T) {
 			"wal/00000002.history",
 		}, getShippedWal(entries), "timeline 1 ends before the boundary and timeline 2 starts at it")
 		assert.Equal(t, "2\n", entries["RECOVERY_TARGET_TIMELINE"])
-	})
-
-	t.Run("refuses a target whose promoted timeline wal lies only in another storage", func(t *testing.T) {
-		t.Parallel()
-		catalog := newCatalog(t)
-		timeline := newRestoreTimeline()
-		timeline.base = timeline.base.Truncate(time.Microsecond)
-		otherStorageID := catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
-		catalog.seedRestoreFull(
-			t,
-			restoreFullSpec{StartLSN: lsnAt(1), StopLSN: lsnAt(1) + 0x100, CompletedAt: timeline.at(0)},
-		)
-		catalog.seedRestoreWal(t, restoreWalSpec{TimelineID: 1, Segment: 1, ReceivedAt: timeline.at(1)})
-		catalog.seedRestoreWal(t, restoreWalSpec{TimelineID: 1, Segment: 2, ReceivedAt: timeline.at(2)})
-		catalog.seedRestoreWal(
-			t,
-			restoreWalSpec{TimelineID: 2, Segment: 3, ReceivedAt: timeline.at(4), StorageID: otherStorageID},
-		)
-		catalog.seedRestoreWal(
-			t,
-			restoreWalSpec{TimelineID: 2, Segment: 4, ReceivedAt: timeline.at(6), StorageID: otherStorageID},
-		)
-		catalog.publishForkHistory(t, forkHistorySpec{})
-
-		response := catalog.call(t, catalogCall{
-			Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(timeline.at(5))),
-			Authorization: "Bearer " + catalog.Owner.Token, StatusCode: http.StatusConflict,
-		})
-
-		require.Contains(t, string(response.Body), `"code":"target_time_unreachable"`)
 	})
 
 	t.Run("crosses two fork points to a target on timeline 3", func(t *testing.T) {

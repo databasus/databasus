@@ -584,11 +584,16 @@ func TestPhysicalStartupWork(t *testing.T) {
 		testApp := New(t)
 		source := containers.StartPhysicalPostgres(t, "postgres:17")
 		owner, database := enablePhysicalBackupLoops(t, testApp, source)
-		testApp.ExecuteSQL(t, `INSERT INTO backups_physical_wal_segments
-   (database_id, storage_id, timeline_id, wal_filename, start_lsn, end_lsn, file_name, received_at, claimed_at)
-   SELECT database_id, storage_id, 1, '000000010000000000000001', '0/1000000', '0/2000000',
-    'orphan-wal', ?, ? FROM backups_config_storages WHERE database_id = ?`,
-			time.Now().Add(-2*time.Hour), time.Now().Add(-2*time.Hour), database.Id)
+		segmentTime := time.Now().Add(-2 * time.Hour)
+		testApp.ExecuteSQL(t, `WITH segment AS (
+   INSERT INTO backups_physical_wal_segments
+   (database_id, timeline_id, wal_filename, start_lsn, end_lsn, received_at, claimed_at, committed_at)
+   VALUES (?, 1, '000000010000000000000001', '0/1000000', '0/2000000', ?, ?, ?) RETURNING id)
+   INSERT INTO backups_physical_wal_segment_copies
+   (id, wal_segment_id, storage_id, config_storage_id, file_name, status, stored_at)
+   SELECT gen_random_uuid(), segment.id, backups_config_storages.storage_id, backups_config_storages.id,
+    'orphan-wal', 'STORED', ? FROM segment, backups_config_storages WHERE backups_config_storages.database_id = ?`,
+			database.Id, segmentTime, segmentTime, segmentTime, segmentTime, database.Id)
 		require.Len(t, listPhysicalBackups(t, testApp, owner, database.Id), 1)
 
 		testApp.RunJobPass(t, "backups_physical_cleaner")

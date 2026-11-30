@@ -250,7 +250,9 @@ func TestLateHistoryStoragePublication(t *testing.T) {
 			team.App.QuerySQL(
 				t,
 				&publishedHistory,
-				"SELECT count(*) FROM backups_physical_wal_history_files WHERE database_id=? AND storage_id=?",
+				`SELECT count(*) FROM backups_physical_wal_history_files history
+				JOIN backups_physical_wal_history_file_copies history_copy ON history_copy.wal_history_file_id=history.id
+				WHERE history.database_id=? AND history_copy.storage_id=?`,
 				team.Database.Id,
 				oldStorage.StorageID,
 			)

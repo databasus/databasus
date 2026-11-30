@@ -30,13 +30,15 @@ func RunWalGap(t *testing.T, image string) {
 	team.App.QuerySQL(
 		t,
 		&segmentIDs,
-		`SELECT id FROM backups_physical_wal_segments WHERE database_id = ? AND timeline_id = ? AND file_name IS NOT NULL AND end_lsn > ? ORDER BY start_lsn`,
+		`SELECT id FROM backups_physical_wal_segments WHERE database_id = ? AND timeline_id = ? AND committed_at IS NOT NULL AND end_lsn > ? ORDER BY start_lsn`,
 		team.Database.Id,
 		chain[len(chain)-1].TimelineID,
 		chain[len(chain)-1].StopLSN,
 	)
 	require.GreaterOrEqual(t, len(segmentIDs), 3)
-	team.App.ExecuteSQL(t, `DELETE FROM backups_physical_wal_segments WHERE id = ?`, segmentIDs[len(segmentIDs)/2])
+	removedSegmentID := segmentIDs[len(segmentIDs)/2]
+	team.App.ExecuteSQL(t, `DELETE FROM backups_physical_wal_segment_copies WHERE wal_segment_id = ?`, removedSegmentID)
+	team.App.ExecuteSQL(t, `DELETE FROM backups_physical_wal_segments WHERE id = ?`, removedSegmentID)
 
 	testwait.Until(t, "the removed WAL segment appears as a gap", func(context.Context) error {
 		for _, wal := range team.listBackups(t, "WAL") {

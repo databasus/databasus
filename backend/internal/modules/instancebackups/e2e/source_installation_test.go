@@ -242,6 +242,26 @@ func saveDatabasusBackup(
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, updateResponse.StatusCode(), string(updateResponse.Body))
 
+	// The first storage in every-storage mode already started a Databasus backup, whose snapshot may
+	// predate the data written since. Only a backup started now carries all of it.
+	var startedBackupID uuid.UUID
+
+	testwait.Within(backupLimit).Until(t, "a Databasus backup starts after the earlier one ends",
+		func(ctx context.Context) error {
+			response, err := root.Client.StartInstanceBackupWithResponse(ctx)
+			if err != nil {
+				return err
+			}
+
+			if response.StatusCode() != http.StatusAccepted {
+				return fmt.Errorf("the Databasus backup did not start: %d %s", response.StatusCode(), response.Body)
+			}
+
+			startedBackupID = response.JSON202.Id
+
+			return nil
+		})
+
 	var (
 		storedCopy  apiclient.InstanceBackupCopy
 		savedBackup apiclient.InstanceBackup
@@ -249,16 +269,16 @@ func saveDatabasusBackup(
 
 	testwait.Within(backupLimit).Until(t, "the Databasus backup stores one copy and retries the other",
 		func(ctx context.Context) error {
-			response, err := root.Client.ListInstanceBackupsWithResponse(ctx, nil)
+			response, err := root.Client.GetInstanceBackupWithResponse(ctx, startedBackupID)
 			if err != nil {
 				return err
 			}
 
-			if response.StatusCode() != http.StatusOK || len(response.JSON200.Items) == 0 {
-				return fmt.Errorf("no Databasus backup is listed yet: %s", response.Body)
+			if response.StatusCode() != http.StatusOK {
+				return fmt.Errorf("the Databasus backup is not readable: %s", response.Body)
 			}
 
-			savedBackup = response.JSON200.Items[0]
+			savedBackup = *response.JSON200
 
 			return getPartialCopy(savedBackup, remoteStorageID, &storedCopy)
 		})

@@ -114,7 +114,7 @@ func TestRecoverQueuedPhysicalWal(t *testing.T) {
 			team.App.QuerySQL(
 				t,
 				&committed,
-				"SELECT count(*) FROM backups_physical_wal_segments WHERE database_id=? AND file_name IS NOT NULL",
+				"SELECT count(*) FROM backups_physical_wal_segments WHERE database_id=? AND committed_at IS NOT NULL",
 				team.Database.Id,
 			)
 			if committed != 0 {
@@ -123,7 +123,7 @@ func TestRecoverQueuedPhysicalWal(t *testing.T) {
 			team.App.QuerySQL(
 				t,
 				&claimedSegments,
-				"SELECT id, wal_filename FROM backups_physical_wal_segments WHERE database_id=? AND file_name IS NULL LIMIT 1",
+				"SELECT id, wal_filename FROM backups_physical_wal_segments WHERE database_id=? AND committed_at IS NULL LIMIT 1",
 				team.Database.Id,
 			)
 			if len(claimedSegments) == 0 {
@@ -159,7 +159,9 @@ func TestRecoverQueuedPhysicalWal(t *testing.T) {
 		team.App.QuerySQL(
 			t,
 			&files,
-			"SELECT file_name FROM backups_physical_wal_segments WHERE database_id=? AND file_name IS NOT NULL",
+			`SELECT segment_copy.file_name FROM backups_physical_wal_segments segment
+			JOIN backups_physical_wal_segment_copies segment_copy ON segment_copy.wal_segment_id=segment.id
+			WHERE segment.database_id=? AND segment_copy.status='STORED'`,
 			team.Database.Id,
 		)
 		require.NotEmpty(t, files)

@@ -167,7 +167,7 @@ After the ordinary permission check, deletion SHALL first check whether it remov
 
 After a refusal, the interface SHALL explain the reason. For a storage this means: a Databasus backup goes to it, there are no other destinations, and first another destination is needed or root admin must turn off Databasus backups to this storage. In every-storage mode, any new storage becomes another destination. For a workspace this means: its storages hold all Databasus backup destinations, and first root admin must turn off backups to them or add a destination outside this workspace. In both cases root admin gets a direct route to the Databasus backups section.
 
-If the storage being deleted is one of several destinations, the deletion SHALL succeed under the ordinary permissions and with the ordinary deletion confirmation, without a separate confirmation about the Databasus backup and without root admin. The storage leaves the manual selection and the exclusions in the same transaction as the deletion. If the deletion is refused for another reason, the destinations and settings SHALL remain unchanged. When the deletion does not remove the last destination, any of three SHALL give 409 with code `in_use`: the storage is in the storage list of a database's backup config, it holds a logical backup copy in any status (`PENDING`, `STORED` or `FAILING`), or a retained physical backup references it.
+If the storage being deleted is one of several destinations, the deletion SHALL succeed under the ordinary permissions and with the ordinary deletion confirmation, without a separate confirmation about the Databasus backup and without root admin. The storage leaves the manual selection and the exclusions in the same transaction as the deletion. If the deletion is refused for another reason, the destinations and settings SHALL remain unchanged. When the deletion does not remove the last destination, any of three SHALL give 409 with code `in_use`: the storage is in the storage list of a database's backup config, it holds a logical backup copy, or it holds a physical backup artifact copy. Either copy counts in any status (`PENDING`, `STORED` or `FAILING`). A physical backup artifact is a full or incremental backup with its manifest, a WAL segment or a timeline history file.
 
 A deletion SHALL NOT remove the last destination that an already committed settings change or another deletion left. Root admin can still save settings that leave zero destinations: that stops protection under the rules of `databasus-backup-alerts`. Databasus archives in the deleted storage are not erased, and its entries in the Databasus backup history become unavailable. Deleting a storage without other references SHALL follow the cleanup confirmation rules of `storage-file-cleanup`: queued files require explicit abandonment of cleanup, and a successful deletion answers 204. Abandoning cleanup SHALL NOT override either the remaining references or the protection of the last destination.
 
@@ -181,10 +181,20 @@ A deletion SHALL NOT remove the last destination that an already committed setti
 - **WHEN** a member deletes a storage that is in no storage list but still holds a stored copy of a logical backup, and this deletion does not remove the last Databasus backup destination
 - **THEN** the response is 409 with code `in_use`, and the storage and the copy remain
 
+#### Scenario: Storage holds only physical copies
+
+- **WHEN** a member deletes a storage that is in no storage list but still holds a pending copy of a WAL segment of a physical database whose storage list is cleared, and this deletion does not remove the last Databasus backup destination
+- **THEN** the response is 409 with code `in_use`, and the storage and the copy remain
+
 #### Scenario: Unused storage
 
 - **WHEN** a member deletes a storage that nothing references, that has no files in the deletion queue, and this deletion does not remove the last Databasus backup destination
 - **THEN** the response is 204, and the storage is no longer in the list
+
+#### Scenario: Storage is deleted after a storage write incident
+
+- **WHEN** a storage write incident was open for a database and storage B, the user removed B from the database's storage list, B holds neither copies nor files in the deletion queue, and deleting B does not remove the last Databasus backup destination
+- **THEN** the response is 204, because removing B from the list already closed the incident
 
 #### Scenario: Storage is deleted while Databasus backup has no destinations
 
@@ -237,7 +247,7 @@ A deletion SHALL NOT remove the last destination that an already committed setti
 
 ### Requirement: A storage moves to another workspace only with its databases
 
-Transferring a storage SHALL require the right to change content in both the storage's workspace and the target workspace. A transfer SHALL get `409` with `code` `in_use` and SHALL change nothing while the storage is in the storage list of the backup config of a database outside the target workspace, or holds a logical backup copy of such a database in any status. Transferring a database together with its storages SHALL move the database and every storage of its list, and SHALL leave the database's storage list unchanged.
+Transferring a storage SHALL require the right to change content in both the storage's workspace and the target workspace. A transfer SHALL get `409` with `code` `in_use` and SHALL change nothing while the storage is in the storage list of the backup config of a database outside the target workspace, or holds a logical backup copy or a physical backup artifact copy of such a database in any status. Transferring a database together with its storages SHALL move the database and every storage of its list, and SHALL leave the database's storage list unchanged.
 
 #### Scenario: Unused storage to another workspace
 
@@ -252,6 +262,11 @@ Transferring a storage SHALL require the right to change content in both the sto
 #### Scenario: Storage holds only copies of a database
 
 - **WHEN** a member transfers to another workspace a storage that is in no storage list but holds a logical backup copy of a database of its current workspace
+- **THEN** the response is `409` with `code` `in_use`, and the storage and the copy stay in their workspace
+
+#### Scenario: Storage holds only physical copies of a database
+
+- **WHEN** a member transfers to another workspace a storage that is in no storage list but holds a stored copy of a full physical backup of a database of its current workspace whose storage list is cleared
 - **THEN** the response is `409` with `code` `in_use`, and the storage and the copy stay in their workspace
 
 #### Scenario: Target workspace where the user is a viewer

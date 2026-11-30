@@ -1542,13 +1542,19 @@ export const fr: typeof en = {
     storageSwitch: {
       warning:
         'Changer de stockage supprime immédiatement l’ancien historique des sauvegardes et active le nouveau stockage. Les anciens fichiers sont supprimés en arrière-plan. Un stockage inaccessible retarde le nettoyage. La suppression explicite de l’ancien stockage arrête le nettoyage automatique ; les fichiers restants doivent être supprimés manuellement. Les nouvelles sauvegardes physiques commencent par une FULL.',
-      confirm: 'Changer de stockage et supprimer l’historique',
     },
     storageRemoval: {
       backupsDeleted:
         "Les copies des sauvegardes dans les stockages retirés seront supprimées. La synchronisation n'est pas terminée : les sauvegardes présentes uniquement dans ces stockages seront entièrement supprimées. Sauvegardes à supprimer : {{count}}.",
       copiesDeleted:
         'Les copies des sauvegardes dans les stockages retirés seront supprimées. Toutes les sauvegardes restent dans les autres stockages.',
+      physicalLosses:
+        "Les copies des sauvegardes et du WAL dans les stockages retirés seront supprimées. La synchronisation n'est pas terminée : ce qui se trouve uniquement dans ces stockages sera entièrement supprimé.",
+      fullBackupsDeleted: 'Sauvegardes complètes à supprimer : {{count}}.',
+      incrementalBackupsDeleted: 'Sauvegardes incrémentales à supprimer : {{count}}.',
+      walSegmentsDeleted: 'Segments WAL à supprimer : {{count}}.',
+      lostWalPeriods: 'Périodes de WAL perdu, de la plus récente à la plus ancienne :',
+      walPeriod: '{{from}} – {{to}}',
       confirm: 'Retirer les stockages et enregistrer',
     },
     encryption: {
@@ -1560,6 +1566,11 @@ export const fr: typeof en = {
       encrypted: 'Chiffrer les fichiers de sauvegarde',
     },
     list: {
+      copies: {
+        stored: 'Enregistrée dans {{storage}}',
+        pending: 'En attente de copie vers {{storage}}',
+        failing: 'La copie vers {{storage}} échoue et sera réessayée',
+      },
       totalUsage: 'Espace utilisé : {{size}}',
       title: 'Sauvegardes',
       scheduledBackupsDisabled:
@@ -1590,7 +1601,6 @@ export const fr: typeof en = {
     config: {
       backupsEnabled: 'Sauvegardes activées',
       storage: 'Stockage',
-      selectStorage: 'Choisissez un stockage',
       createNewStorage: 'Créer un stockage',
       addStorageTitle: 'Ajouter un stockage',
       storageList: 'Stockages',
@@ -1608,6 +1618,7 @@ export const fr: typeof en = {
         "Un stockage est l'endroit où les sauvegardes sont conservées (disque local, S3, etc.)",
       encryption: 'Chiffrement',
       notifications: 'Notifications',
+      backupFailedHint: "Inclut les échecs d'écriture dans un stockage de la liste.",
       noNotifications: 'Aucune',
       gfs: {
         hourly: 'Horaires : {{count}}',
@@ -1649,11 +1660,6 @@ export const fr: typeof en = {
           "En haut : la taille du fichier de sauvegarde compressé réellement conservé dans le stockage (local, S3, etc.). En bas (en gris) : la taille d'origine de la base de données non compressée au moment de la sauvegarde. Une sauvegarde est en général environ 5 fois plus petite que la base.",
         databaseSize: '{{size}} (taille de la base)',
         deleteConfirmation: 'Voulez-vous vraiment supprimer cette sauvegarde ?',
-        copies: {
-          stored: 'Enregistrée dans {{storage}}',
-          pending: 'En attente de copie vers {{storage}}',
-          failing: 'La copie vers {{storage}} échoue et sera réessayée',
-        },
         actions: {
           restore: 'Restaurer depuis la sauvegarde',
           verifyRestore:
@@ -2192,6 +2198,12 @@ export const fr: typeof en = {
             slotMissing: 'Joignable, slot de réplication absent',
           },
         },
+        storageRestorability: {
+          title: "Jusqu'où chaque stockage seul permet de restaurer",
+          upToBehind: "Jusqu'à {{moment}}, {{duration}} de retard",
+          upTo: "Jusqu'à {{moment}}",
+          notRestorable: 'Ce stockage seul ne permet pas encore de restaurer la base de données',
+        },
         durations: {
           seconds: '{{seconds}} s',
           minutes: '{{minutes}} min',
@@ -2621,8 +2633,8 @@ export const fr: typeof en = {
       passwordPlaceholder: 'mot de passe',
       remotePathTooltip: 'Chemin du répertoire distant où stocker les sauvegardes (facultatif)',
       local: {
-        diskSpaceWarning:
-          "Attention : avec un stockage local, vous risquez de manquer d'espace disque. Il est recommandé d'utiliser S3 ou un stockage sans limite de capacité",
+        sameMachineWarning:
+          'Le stockage local conserve les sauvegardes sur la même machine que Databasus. Si cette machine tombe en panne, les sauvegardes sont perdues avec elle, et elles peuvent aussi remplir son disque. Utilisez plutôt un stockage cloud, comme S3',
       },
       s3: {
         cloudflareR2Guide: 'Comment utiliser Cloudflare R2 ?',

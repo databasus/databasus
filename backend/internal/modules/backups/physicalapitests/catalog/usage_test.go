@@ -29,7 +29,8 @@ func TestPhysicalBackupUsage(t *testing.T) {
 		catalog.App.ExecuteSQL(t, "UPDATE backups_physical SET backup_size_mb = 300 WHERE id = ?", otherFull.ID)
 		catalog.App.ExecuteSQL(
 			t,
-			"UPDATE backups_physical_wal_segments SET compressed_size_mb = 4 WHERE storage_id = ?",
+			`UPDATE backups_physical_wal_segments SET compressed_size_mb = 4 WHERE id IN
+			(SELECT wal_segment_id FROM backups_physical_wal_segment_copies WHERE storage_id = ?)`,
 			catalog.StorageID,
 		)
 
@@ -215,6 +216,89 @@ func TestPhysicalBackupUsage(t *testing.T) {
 			)
 		}
 	}
+	t.Run("counts each stored copy of a full and a wal segment without a pending copy", func(t *testing.T) {
+		t.Parallel()
+		catalog := newCatalog(t)
+		usage := catalog.seedStoredInTwoStorages(t)
+
+		assert.InDelta(t, 432.0, getBackups(t, catalog, "").TotalUsageMb, 0.000001)
+		assertStorageUsage(t, catalog, catalog.StorageID, 216)
+		assertStorageUsage(t, catalog, usage.SecondStorageID, 216)
+		assertStorageUsage(t, catalog, usage.PendingStorageID, 0)
+	})
+
+	t.Run("returns the list total of a full stored in two storages", func(t *testing.T) {
+		t.Parallel()
+		catalog := newCatalog(t)
+		secondStorageID := catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
+		pendingStorageID := catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
+		catalog.saveStorageList(t, catalog.StorageID, secondStorageID, pendingStorageID)
+
+		full := catalog.seedCascadeFull(t, cascadeFullSpec{})
+		catalog.App.InsertPhysicalBackupCopy(t, apptest.PhysicalArtifactCopySeed{
+			ArtifactID: full.ID, DatabaseID: catalog.DatabaseID, StorageID: secondStorageID,
+			FileName: "second-" + uuid.NewString(),
+		})
+		catalog.planPendingCopies(t, backupCopiesOf(full.ID))
+		catalog.App.ExecuteSQL(t, "UPDATE backups_physical SET backup_size_mb = 200 WHERE id = ?", full.ID)
+
+		assert.InDelta(t, 400.0, getBackups(t, catalog, "").TotalUsageMb, 0.000001)
+	})
+
+	t.Run("drops the copies of a storage removed from the list before its files are deleted", func(t *testing.T) {
+		t.Parallel()
+		catalog := newCatalog(t)
+		usage := catalog.seedStoredInTwoStorages(t)
+		assert.InDelta(t, 432.0, getBackups(t, catalog, "").TotalUsageMb, 0.000001)
+
+		catalog.saveStorageList(t, catalog.StorageID, usage.PendingStorageID)
+
+		assert.NotEmpty(t, catalog.pendingFiles(t, usage.SecondStorageID))
+		assert.InDelta(t, 216.0, getBackups(t, catalog, "").TotalUsageMb, 0.000001)
+		assertStorageUsage(t, catalog, catalog.StorageID, 216)
+		assertStorageUsage(t, catalog, usage.SecondStorageID, 0)
+	})
+}
+
+type twoStorageUsage struct {
+	SecondStorageID  uuid.UUID
+	PendingStorageID uuid.UUID
+}
+
+// seedStoredInTwoStorages lists A, B and C and stores a 200 MB FULL and a 16 MB WAL segment in A and B,
+// with their copies in C still pending.
+func (catalog *catalogFixture) seedStoredInTwoStorages(t *testing.T) twoStorageUsage {
+	t.Helper()
+
+	usage := twoStorageUsage{
+		SecondStorageID:  catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID),
+		PendingStorageID: catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID),
+	}
+	catalog.saveStorageList(t, catalog.StorageID, usage.SecondStorageID, usage.PendingStorageID)
+
+	full := catalog.seedCascadeFull(t, cascadeFullSpec{})
+	catalog.App.ExecuteSQL(t, "UPDATE backups_physical SET backup_size_mb = 200 WHERE id = ?", full.ID)
+	wal := catalog.seedCascadeWal(t, cascadeWalSpec{Segment: 2})
+	secondCopy := apptest.PhysicalArtifactCopySeed{
+		ArtifactID: full.ID, DatabaseID: catalog.DatabaseID, StorageID: usage.SecondStorageID,
+		FileName: "second-" + uuid.NewString(),
+	}
+	catalog.App.InsertPhysicalBackupCopy(t, secondCopy)
+	secondCopy.ArtifactID, secondCopy.FileName = wal.ID, "second-"+uuid.NewString()
+	catalog.App.InsertPhysicalWalSegmentCopy(t, secondCopy)
+	catalog.planPendingCopies(t, backupCopiesOf(full.ID))
+	catalog.planPendingCopies(t, walCopiesOf(wal.ID))
+
+	return usage
+}
+
+func assertStorageUsage(t *testing.T, catalog *catalogFixture, storageID uuid.UUID, totalUsageMb float64) {
+	t.Helper()
+
+	storageUsage, err := catalog.Owner.Client.GetStorageBackupUsageWithResponse(t.Context(), storageID)
+	require.NoError(t, err)
+	require.NotNil(t, storageUsage.JSON200, "%s", storageUsage.Body)
+	assert.InDelta(t, totalUsageMb, storageUsage.JSON200.TotalUsageMb, 0.000001)
 }
 
 func assertUsageTotals(t *testing.T, catalog *catalogFixture, totalUsageMb float64) {

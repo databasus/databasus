@@ -80,7 +80,8 @@
       border-color: var(--app-focus);
     }
 
-    &:focus-visible {
+    &:focus-visible,
+    &:has(:global(.mantine-PillsInputField-field):focus-visible) {
       outline: 1px solid var(--app-focus);
       outline-offset: -1px;
     }
@@ -277,5 +278,20 @@
       var(--notifications-container-width),
       calc(100vw - var(--mantine-spacing-md) * 2)
     );
+  }
+
+  .multiSelectPill {
+    --pill-fz-xs: 0.75rem;
+    --pill-height-xs: 1.25rem;
+  }
+
+  .multiSelectField {
+    &:not(:first-child) {
+      min-width: 2ch;
+
+      &::placeholder {
+        color: transparent;
+      }
+    }
   }
 }

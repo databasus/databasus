@@ -81,7 +81,8 @@ body {
 }
 
 @layer components {
-  :focus-visible {
+  /* A pills field sits inside its bordered control, which draws the focus ring for it. */
+  :focus-visible:not(.mantine-PillsInputField-field) {
     outline: 1px solid var(--app-focus);
     outline-offset: 1px;
   }

@@ -109,6 +109,7 @@ for (const kind of ['logical', 'physical', 'storage'] as const) {
       startLsn: '0/1000000',
       stopLsn: '0/2000000',
       hasGapBefore: false,
+      copies: [],
       sizeMb: 10752,
       createdAt: '2026-10-27T10:00:00Z',
       completedAt: '2026-10-27T10:00:03Z',

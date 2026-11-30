@@ -29,7 +29,9 @@ func TestCancelPhysicalWorkAfterConfigSave(t *testing.T) {
 		}))
 
 		fileName := "completed-" + full.ID.String()
-		catalog.App.ExecuteSQL(t, "UPDATE backups_physical SET file_name=? WHERE id=?", fileName, full.ID)
+		catalog.App.ExecuteSQL(t,
+			"UPDATE backups_physical_copies SET file_name=?, manifest_file_name=? WHERE backup_id=?",
+			fileName, fileName+".manifest", full.ID)
 		catalog.publishNames(t, fileName, fileName+".manifest")
 		config := apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID)
 

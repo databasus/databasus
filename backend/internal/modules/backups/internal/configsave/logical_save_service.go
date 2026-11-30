@@ -2,9 +2,6 @@ package configsave
 
 import (
 	"context"
-	"slices"
-
-	"github.com/google/uuid"
 
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/storages"
@@ -15,7 +12,7 @@ import (
 // keeps every copy until the next assignment, which compares itself with the storages holding copies.
 func (s *Service) saveLogicalBackupConfig(
 	ctx context.Context,
-	scope storageSwitchScope,
+	scope saveScope,
 	savedConfig config.LogicalBackupConfig,
 ) (config.AnyBackupConfig, error) {
 	savedConfig.NotificationTriggers = config.NormalizeTriggers(savedConfig.NotificationTriggers)
@@ -61,13 +58,7 @@ func (s *Service) saveLogicalBackupConfig(
 		}
 
 		if len(savedConfig.Storages) == 0 && len(previousConfig.Storages) > 0 {
-			if err := s.logicalBackups.StopCopyingAfterCommit(ctx, savedConfig.DatabaseID); err != nil {
-				return err
-			}
-		}
-
-		if !isSameStorage(previousConfig.GetPrimaryStorageID(), savedConfig.GetPrimaryStorageID()) {
-			return s.repository.IncrementStorageGeneration(ctx, savedConfig.DatabaseID)
+			return s.logicalBackups.StopCopyingAfterCommit(ctx, savedConfig.DatabaseID)
 		}
 
 		return nil
@@ -82,7 +73,7 @@ func (s *Service) saveLogicalBackupConfig(
 // The save never contacts a dropped storage.
 func (s *Service) removeDroppedStorages(
 	ctx context.Context,
-	scope storageSwitchScope,
+	scope saveScope,
 	previousConfig config.BackupConfig,
 	savedConfig config.LogicalBackupConfig,
 ) error {
@@ -100,12 +91,7 @@ func (s *Service) removeDroppedStorages(
 		currentStorageIDs = holdingStorageIDs
 	}
 
-	var droppedStorageIDs []uuid.UUID
-	for _, storageID := range currentStorageIDs {
-		if !savedConfig.HasStorage(storageID) {
-			droppedStorageIDs = append(droppedStorageIDs, storageID)
-		}
-	}
+	droppedStorageIDs := getRemovedStorageIDs(currentStorageIDs, savedConfig.Storages)
 
 	if len(droppedStorageIDs) == 0 {
 		return nil
@@ -120,17 +106,4 @@ func (s *Service) removeDroppedStorages(
 		References: removedFiles,
 		Scope:      &storages.CleanupScope{DatabaseID: savedConfig.DatabaseID, WorkspaceID: scope.WorkspaceID},
 	})
-}
-
-func getAddedStorages(previousStorages, savedStorages []config.ConfigStorage) []config.ConfigStorage {
-	var addedStorages []config.ConfigStorage
-	for _, savedStorage := range savedStorages {
-		if !slices.ContainsFunc(previousStorages, func(previousStorage config.ConfigStorage) bool {
-			return previousStorage.StorageID == savedStorage.StorageID
-		}) {
-			addedStorages = append(addedStorages, savedStorage)
-		}
-	}
-
-	return addedStorages
 }

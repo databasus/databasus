@@ -42,17 +42,8 @@ func TestPhysicalHistoryRestoreCoverage(t *testing.T) {
 			assertRestorableRanges(t, coverage, [][2]time.Time{{clock.at(0), clock.at(5)}})
 			assert.NotContains(t, getReasonCodes(coverage.Health.Reasons), "WAL_CHAIN_BROKEN")
 
-			otherStorage := catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
-			catalog.App.ExecuteSQL(
-				t,
-				"UPDATE backups_physical_wal_history_files SET storage_id=? WHERE id=?",
-				otherStorage,
-				history.ID,
-			)
-			coverage = getRestoreCoverage(t, catalog)
-			assertRestorableRanges(t, coverage, [][2]time.Time{{clock.at(0), clock.at(0)}, {clock.at(3), clock.at(3)}})
-			assert.NotContains(t, getReasonCodes(coverage.Health.Reasons), "WAL_CHAIN_BROKEN")
-
+			catalog.App.ExecuteSQL(t,
+				"DELETE FROM backups_physical_wal_history_file_copies WHERE wal_history_file_id=?", history.ID)
 			catalog.App.ExecuteSQL(t, "DELETE FROM backups_physical_wal_history_files WHERE id=?", history.ID)
 			coverage = getRestoreCoverage(t, catalog)
 			assertRestorableRanges(t, coverage, [][2]time.Time{{clock.at(0), clock.at(0)}, {clock.at(3), clock.at(3)}})

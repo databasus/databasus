@@ -78,17 +78,7 @@ func (s *Streamer) archiveTimelineHistoryFile(ctx context.Context, logger *slog.
 		return
 	}
 
-	if _, err := timelines.UploadHistoryFile(ctx, timelines.HistoryUploadSpec{
-		Publication: s.spec.Publication, Clock: s.spec.Clock, Transactor: s.spec.Transactor,
-		TimelineID:  timelineID,
-		FileStore:   s.spec.FileStore,
-		SourceDB:    s.spec.SourceDB,
-		StorageID:   s.spec.StorageID,
-		HistoryRepo: s.spec.HistoryRepo,
-		Encryption:  s.spec.Encryption,
-		MasterKey:   s.spec.MasterKey,
-		Logger:      logger,
-	}); err != nil {
+	if _, err := timelines.UploadHistoryFile(ctx, s.getHistoryUploadSpec(logger, timelineID)); err != nil {
 		logger.WarnContext(
 			ctx,
 			"history upload failed; will retry next tick",

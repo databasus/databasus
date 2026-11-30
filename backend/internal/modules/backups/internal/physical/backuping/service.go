@@ -13,6 +13,7 @@ import (
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 	"databasus-backend/internal/modules/backups/internal/physical/chains"
+	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/notifiers"
 	"databasus-backend/internal/modules/storages"
@@ -24,6 +25,7 @@ type Deps struct {
 	ExecutionClock clock.Source
 	Backups        *catalog.BackupRepository
 	HistoryFiles   *catalog.WalHistoryRepository
+	Copies         *catalog.Copies
 	Repository     *catalog.Repository
 	Configs        *config.Service
 	Chains         *chains.Service
@@ -38,6 +40,8 @@ type Deps struct {
 	Transactor     *database.Transactor
 	MasterKey      *crypto.MasterKey
 	ClientToolsDir string
+	// WriteIncidents counts the timeline history uploads a backup makes into its storage.
+	WriteIncidents *storagewriteincidents.Service
 }
 
 type Service struct {
@@ -51,11 +55,12 @@ func New(deps Deps) *Service {
 		liveDatabaseIDs: make(map[uuid.UUID]struct{}),
 		lifecycle:       deps.Lifecycle,
 		databases:       deps.Databases, workspaceService: deps.Workspaces,
-		backupRepo: deps.Backups, historyRepo: deps.HistoryFiles,
+		backupRepo: deps.Backups, historyRepo: deps.HistoryFiles, copies: deps.Copies,
 		configs: deps.Configs, storages: deps.Storages, notificationSender: deps.Notifiers,
 		taskCancellationRegistry: deps.Cancellations, masterKey: deps.MasterKey, logger: deps.Logger,
 		clock: deps.Clock, executionClock: deps.ExecutionClock, transactor: deps.Transactor,
 		clientTools: pgshared.ClientTools{Root: deps.ClientToolsDir}, runs: deps.Runs,
+		writeIncidents: deps.WriteIncidents,
 	}
 	scheduler := &Scheduler{
 		lifecycle:  deps.Lifecycle,

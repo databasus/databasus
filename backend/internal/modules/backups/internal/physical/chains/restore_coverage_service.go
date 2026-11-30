@@ -33,6 +33,16 @@ type RestoreCoverage struct {
 	// chain, which the latest restore cannot cross. A gap below that backup is
 	// bridged by it.
 	BlockingGaps []catalog.LSNRange
+
+	// StorageRestorability holds, for each storage asked about and in its order, the moment a
+	// restore from the stored copies in that storage alone reaches.
+	StorageRestorability []StorageRestorability
+}
+
+// StorageRestorability is nil-valued when the storage alone cannot restore the database.
+type StorageRestorability struct {
+	StorageID          uuid.UUID
+	LatestRestorableAt *time.Time
 }
 
 type restoreAnchor struct {
@@ -41,9 +51,47 @@ type restoreAnchor struct {
 }
 
 // GetRestoreCoverage shares the resolution of ResolveRestoreSet, so a screen
-// showing it never promises more than the restore delivers.
-func (s *Service) GetRestoreCoverage(ctx context.Context, databaseID uuid.UUID) (*RestoreCoverage, error) {
-	reach, err := s.resolveRestoreReach(ctx, databaseID, nil)
+// showing it never promises more than the restore delivers. Each of storageIDs
+// is resolved by the same rule from its stored copies only.
+func (s *Service) GetRestoreCoverage(
+	ctx context.Context,
+	databaseID uuid.UUID,
+	storageIDs []uuid.UUID,
+) (*RestoreCoverage, error) {
+	candidates, err := s.orderedRestoreCandidates(ctx, databaseID)
+	if err != nil {
+		return nil, err
+	}
+
+	coverage, err := s.getOverallRestoreCoverage(ctx, restoreReachSpec{
+		DatabaseID: databaseID, Candidates: candidates, TargetTime: nil, Scope: catalog.AnyStoredCopy(),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	coverage.StorageRestorability = make([]StorageRestorability, 0, len(storageIDs))
+	for _, storageID := range storageIDs {
+		storageReach, err := s.resolveRestoreReach(ctx, restoreReachSpec{
+			DatabaseID: databaseID, Candidates: candidates, TargetTime: nil, Scope: catalog.StoredCopyIn(storageID),
+		})
+		if err != nil && !errors.Is(err, ErrNoChainForRestore) {
+			return nil, err
+		}
+
+		restorability := StorageRestorability{StorageID: storageID, LatestRestorableAt: nil}
+		if err == nil {
+			restorability.LatestRestorableAt = &storageReach.reachableTime
+		}
+
+		coverage.StorageRestorability = append(coverage.StorageRestorability, restorability)
+	}
+
+	return coverage, nil
+}
+
+func (s *Service) getOverallRestoreCoverage(ctx context.Context, spec restoreReachSpec) (*RestoreCoverage, error) {
+	reach, err := s.resolveRestoreReach(ctx, spec)
 	if errors.Is(err, ErrNoChainForRestore) {
 		return &RestoreCoverage{RestorableRanges: []TimeRange{}}, nil
 	}
@@ -96,7 +144,7 @@ func findRestorableRanges(
 	committedSegments := make([]*catalog.WalSegment, 0, len(segments))
 
 	for _, segment := range segments {
-		if segment.FileName != nil {
+		if segment.CommittedAt != nil {
 			committedSegments = append(committedSegments, segment)
 		}
 	}

@@ -22,7 +22,7 @@ func (s *Service) SwitchStorage(
 	if err != nil {
 		return err
 	}
-	scope := storageSwitchScope{WorkspaceID: assignment.WorkspaceID, IsTransfer: true}
+	scope := saveScope{WorkspaceID: assignment.WorkspaceID}
 
 	switchedStorages := []config.ConfigStorage{{
 		ID:        uuid.Nil,
@@ -58,12 +58,4 @@ func (s *Service) checkStoragesInWorkspace(ctx context.Context, storageIDs []uui
 	}
 
 	return nil
-}
-
-func isSameStorage(first, second *uuid.UUID) bool {
-	if first == nil || second == nil {
-		return first == second
-	}
-
-	return *first == *second
 }

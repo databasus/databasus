@@ -34,7 +34,7 @@ func TestForeignKeyIndexesMigration(t *testing.T) {
 		}
 		db := openDatabaseMigratedBefore(t, foreignKeyIndexesMigrationName)
 
-		applyAllMigrations(t, db, foreignKeyIndexesMigrationName)
+		applyMigrationsUpToSingleStoragePhysicalCatalog(t, db, foreignKeyIndexesMigrationName)
 
 		for _, foreignKey := range foreignKeyColumns {
 			assert.NotEmpty(t, listIndexesLeadingWithColumn(t, db, foreignKey), foreignKey.table)

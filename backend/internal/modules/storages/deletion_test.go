@@ -117,6 +117,33 @@ func TestDeleteStorage(t *testing.T) {
 		)
 	}
 
+	t.Run(
+		"returns 409 in_use and keeps the storage and its pending copy of a physical wal segment of a database with a cleared list",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			listedStorage := tm.createLocalStorage(t, "Listed")
+			copyStorage := tm.createLocalStorage(t, "Copy")
+			databaseID := tm.app.InsertPhysicalDatabase(t, tm.workspace.Id)
+			apptest.SaveBackupConfigWithStorages(t, tm.owner, databaseID, listedStorage.Id)
+			segment := insertCommittedWalSegment(t, tm, databaseID, listedStorage.Id)
+			tm.app.InsertPendingPhysicalWalSegmentCopy(t, apptest.PhysicalArtifactCopySeed{
+				ArtifactID: segment.ID, DatabaseID: databaseID, StorageID: copyStorage.Id, FileName: "",
+			})
+			clearedConfig := apptest.SaveBackupConfigWithStorages(t, tm.owner, databaseID)
+			require.Empty(t, clearedConfig.Storages)
+
+			response := deleteStorage(t, tm.owner, copyStorage.Id)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			assert.ElementsMatch(t, []uuid.UUID{listedStorage.Id, copyStorage.Id},
+				getListedStorageIDs(t, tm.owner, tm.workspace.Id))
+			assert.Equal(t, 1, countRows(t, tm.app, `SELECT COUNT(*) FROM backups_physical_wal_segment_copies
+				WHERE wal_segment_id = ? AND storage_id = ? AND status = 'PENDING'`, segment.ID, copyStorage.Id))
+		},
+	)
+
 	t.Run("returns 409 in_use and keeps the storage when a physical backup config uses it", func(t *testing.T) {
 		t.Parallel()
 
@@ -739,5 +766,15 @@ func waitForBlockedStorageQuery(t *testing.T, tm team, queryPart string) {
 		}
 
 		return nil
+	})
+}
+
+func insertCommittedWalSegment(t *testing.T, tm team, databaseID, storageID uuid.UUID) apptest.PhysicalWalSegmentSeed {
+	t.Helper()
+
+	return tm.app.InsertPhysicalWalSegment(t, apptest.PhysicalWalSegmentSeed{
+		DatabaseID: databaseID, StorageID: storageID, TimelineID: 1,
+		FileName: new("wal-" + uuid.NewString()), WalFilename: "000000010000000000000001",
+		StartLSN: "0/1000000", EndLSN: "0/2000000",
 	})
 }

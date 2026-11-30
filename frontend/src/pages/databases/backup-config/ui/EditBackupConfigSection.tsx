@@ -7,14 +7,17 @@ import {
   type BackupConfig,
   type BackupConfigInput,
   type BackupConfigStorageInput,
+  type BackupStorageRemovalImpact,
   backupConfigApi,
 } from '@/entities/backup-configs';
 import type { Database } from '@/entities/databases';
 import { storageApi } from '@/entities/storages';
 import { getRemovedStorageIds } from '@/pages/databases/backup-config/model/getRemovedStorageIds';
-import { readConcurrentRequests, useSessionMutation, useSessionQuery } from '@/shared/api';
+import { isStorageRemovalLossy } from '@/pages/databases/backup-config/model/isStorageRemovalLossy';
+import { StorageRemovalDescription } from '@/pages/databases/backup-config/ui/StorageRemovalDescription';
+import { useSessionMutation, useSessionQuery } from '@/shared/api';
 import { useSessionGuard } from '@/shared/auth';
-import { translateApiError, useLocale } from '@/shared/i18n';
+import { translateApiError } from '@/shared/i18n';
 import { ConfirmationComponent, LoadFailure } from '@/shared/ui';
 
 interface BackupConfigSectionDraft {
@@ -22,9 +25,10 @@ interface BackupConfigSectionDraft {
   storages: BackupConfigStorageInput[];
 }
 
-type SaveConfirmation<TDraft> =
-  | { kind: 'storageRemoval'; draft: TDraft; backupsToDeleteCount: number }
-  | { kind: 'storageSwitch'; draft: TDraft };
+interface StorageRemovalConfirmation<TDraft> {
+  draft: TDraft;
+  impact: BackupStorageRemovalImpact | undefined;
+}
 
 interface Props<TDraft extends BackupConfigSectionDraft> {
   database: Database;
@@ -55,35 +59,21 @@ export const EditBackupConfigSection = <TDraft extends BackupConfigSectionDraft>
   });
 
   const { t } = useTranslation();
-  const { formatNumber } = useLocale();
   const isActive = useSessionGuard();
 
   const [acknowledgedDraft, setAcknowledgedDraft] = useState<TDraft>();
   const [draft, setDraft] = useState<TDraft>();
   const query = useSessionQuery({
     queryKey: ['backup-config-editor', database.workspaceId, database.id, isPhysical],
-    queryFn: (signal) =>
-      readConcurrentRequests(signal, async (signal) => {
-        const [config, hasHistory] = await Promise.all([
-          backupConfigApi.getBackupConfig(database.id, { signal }),
-          isPhysical
-            ? backupConfigApi
-                .hasBackupHistory(database.id, isPhysical, { signal })
-                .catch(() => undefined)
-            : undefined,
-        ]);
-
-        return { config, hasHistory };
-      }),
+    queryFn: (signal) => backupConfigApi.getBackupConfig(database.id, { signal }),
   });
-  const hasHistory = query.data?.hasHistory;
-  const completedBackupCount = query.data?.config.completedBackupCount ?? 0;
+  const completedBackupCount = query.data?.completedBackupCount ?? 0;
   const loadError = query.error ?? undefined;
 
   const isSaving = updateBackupConfigMutation.isPending;
   const [saveError, setSaveError] = useState<unknown>();
   const [isPreparingSave, setIsPreparingSave] = useState(false);
-  const [confirmation, setConfirmation] = useState<SaveConfirmation<TDraft>>();
+  const [confirmation, setConfirmation] = useState<StorageRemovalConfirmation<TDraft>>();
 
   const saveDraft = async (savedDraft: TDraft) => {
     setSaveError(undefined);
@@ -115,19 +105,6 @@ export const EditBackupConfigSection = <TDraft extends BackupConfigSectionDraft>
     } finally {
       if (isActive()) setIsPreparingSave(false);
     }
-  };
-
-  const confirmPhysicalStorageSwitchAndSave = (savedDraft: TDraft) => {
-    const savedStorageId = acknowledgedDraft?.storages[0]?.storageId ?? null;
-    const shownStorageId = savedDraft.storages[0]?.storageId;
-    const isStorageSwitched = shownStorageId && shownStorageId !== savedStorageId;
-
-    if (isStorageSwitched && (savedStorageId !== null || hasHistory !== false)) {
-      setConfirmation({ kind: 'storageSwitch', draft: savedDraft });
-      return;
-    }
-
-    void saveDraft(savedDraft);
   };
 
   // An empty list keeps every copy until storages are assigned again; that save then drops the
@@ -163,33 +140,24 @@ export const EditBackupConfigSection = <TDraft extends BackupConfigSectionDraft>
       return;
     }
 
-    const backupsToDeleteCount =
+    const impact =
       completedBackupCount > 0
         ? await backupConfigApi.getStorageRemovalImpact(database.id, droppedStorageIds)
-        : 0;
+        : undefined;
     if (!isActive()) return;
 
     const isReassignedAfterClearing = acknowledgedDraft?.storages.length === 0;
-    if (isReassignedAfterClearing && backupsToDeleteCount === 0) {
+    if (isReassignedAfterClearing && !isStorageRemovalLossy(impact)) {
       void saveDraft(savedDraft);
       return;
     }
 
-    setConfirmation({ kind: 'storageRemoval', draft: savedDraft, backupsToDeleteCount });
-  };
-
-  const confirmAndSaveDraft = (savedDraft: TDraft) => {
-    if (isPhysical) {
-      confirmPhysicalStorageSwitchAndSave(savedDraft);
-      return;
-    }
-
-    void prepareSave(() => confirmStorageRemovalAndSave(savedDraft));
+    setConfirmation({ draft: savedDraft, impact });
   };
 
   const buildLoadedDraft = useEffectEvent((loadedConfig: BackupConfig) => toDraft(loadedConfig));
   useEffect(() => {
-    const loadedDraft = query.data ? buildLoadedDraft(query.data.config) : undefined;
+    const loadedDraft = query.data ? buildLoadedDraft(query.data) : undefined;
     setAcknowledgedDraft(loadedDraft);
     setDraft(loadedDraft);
   }, [query.data]);
@@ -261,7 +229,7 @@ export const EditBackupConfigSection = <TDraft extends BackupConfigSectionDraft>
         <Button
           variant="filled"
           className="mr-5 ml-1"
-          onClick={() => confirmAndSaveDraft(draft)}
+          onClick={() => void prepareSave(() => confirmStorageRemovalAndSave(draft))}
           loading={isSaving || isPreparingSave}
           disabled={!canSave}
           aria-busy={isSaving || isPreparingSave}
@@ -270,7 +238,7 @@ export const EditBackupConfigSection = <TDraft extends BackupConfigSectionDraft>
         </Button>
       </div>
 
-      {confirmation?.kind === 'storageRemoval' && (
+      {confirmation && (
         <ConfirmationComponent
           onConfirm={() => {
             setConfirmation(undefined);
@@ -278,28 +246,10 @@ export const EditBackupConfigSection = <TDraft extends BackupConfigSectionDraft>
           }}
           onDecline={() => setConfirmation(undefined)}
           description={
-            confirmation.backupsToDeleteCount > 0
-              ? t('backups.storageRemoval.backupsDeleted', {
-                  count: formatNumber(confirmation.backupsToDeleteCount),
-                })
-              : t('backups.storageRemoval.copiesDeleted')
+            <StorageRemovalDescription impact={confirmation.impact} isPhysical={isPhysical} />
           }
           isDestructive
           actionText={t('backups.storageRemoval.confirm')}
-          cancelText={t('common.actions.cancel')}
-        />
-      )}
-
-      {confirmation?.kind === 'storageSwitch' && (
-        <ConfirmationComponent
-          onConfirm={() => {
-            setConfirmation(undefined);
-            void saveDraft(confirmation.draft);
-          }}
-          onDecline={() => setConfirmation(undefined)}
-          description={t('backups.storageSwitch.warning')}
-          isDestructive
-          actionText={t('backups.storageSwitch.confirm')}
           cancelText={t('common.actions.cancel')}
         />
       )}

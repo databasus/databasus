@@ -210,23 +210,6 @@ func TestSavePhysicalBackupConfig(t *testing.T) {
 		)
 	})
 
-	t.Run("refuses a list of two storages and keeps the config's storage", func(t *testing.T) {
-		tm := newTeam(t)
-		physicalDatabase := tm.createPhysicalDatabase(t, physicalServer, apiclient.PhysicalBackupTypeFULLINCREMENTAL)
-		storageID := tm.createLocalStorage(t)
-		saveResponse := updateBackupConfig(t, tm.owner, physicalDatabase.Id,
-			newPhysicalBackupConfigInput(t, &storageID, newIncrementalBackupSettings()))
-		require.Equal(t, http.StatusOK, saveResponse.StatusCode(), string(saveResponse.Body))
-		twoStoragesInput := newPhysicalBackupConfigInput(t, &storageID, newIncrementalBackupSettings())
-		twoStoragesInput.Storages = apptest.ToStorageInputs(storageID, tm.createLocalStorage(t))
-
-		response := updateBackupConfig(t, tm.owner, physicalDatabase.Id, twoStoragesInput)
-
-		requireInvalidField(t, response.StatusCode(), response.Body, "storages")
-		assert.Equal(t, []uuid.UUID{storageID},
-			apptest.GetStorageIDs(*getBackupConfig(t, tm.owner, physicalDatabase.Id).JSON200))
-	})
-
 	t.Run("refuses a storage of another workspace and keeps the config's storage", func(t *testing.T) {
 		tm := newTeam(t)
 		physicalDatabase := tm.createPhysicalDatabase(t, physicalServer, apiclient.PhysicalBackupTypeFULLINCREMENTAL)

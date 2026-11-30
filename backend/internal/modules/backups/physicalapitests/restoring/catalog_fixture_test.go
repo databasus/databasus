@@ -25,7 +25,12 @@ type catalogFixture struct {
 
 func newCatalog(t *testing.T) *catalogFixture {
 	t.Helper()
-	testApp := apptest.New(t)
+	return newCatalogWithOptions(t)
+}
+
+func newCatalogWithOptions(t *testing.T, options ...apptest.Option) *catalogFixture {
+	t.Helper()
+	testApp := apptest.New(t, options...)
 	admin := testApp.CreateAdmin(t)
 	owner := testApp.CreateNonAdminUser(t, admin)
 	workspace := apptest.CreateWorkspace(t, owner, "Physical catalog")

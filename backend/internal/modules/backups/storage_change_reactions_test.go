@@ -188,7 +188,9 @@ func TestMovePhysicalBackupConfigToAnotherStorage(t *testing.T) {
 		require.NotNil(t, apptest.GetPrimaryStorageID(savedConfig))
 		assert.Equal(t, nextStorageID, *apptest.GetPrimaryStorageID(savedConfig))
 		assert.Zero(t, countRows(t, tm,
-			"SELECT COUNT(*) FROM backups_physical WHERE database_id = ? AND storage_id = ?",
+			`SELECT COUNT(*) FROM backups_physical
+			JOIN backups_physical_copies ON backups_physical_copies.backup_id = backups_physical.id
+			WHERE backups_physical.database_id = ? AND backups_physical_copies.storage_id = ?`,
 			physicalDatabase.Id, previousStorageID))
 		assert.Equal(t, 1, countRows(t, tm, "SELECT COUNT(*) FROM backups_physical WHERE id = ?",
 			keptBackupID))
@@ -246,10 +248,24 @@ func insertCompletedPhysicalFullBackup(t *testing.T, tm team, databaseID, storag
 	t.Helper()
 
 	backupID := uuid.New()
-	tm.app.ExecuteSQL(t, `INSERT INTO backups_physical
-		(id, database_id, storage_id, timeline_id, status, file_name, start_lsn, stop_lsn, completed_at, kind)
-		VALUES (?, ?, ?, 1, 'COMPLETED', ?, '0/2000028', '0/2000138', NOW(), 'FULL')`,
-		backupID, databaseID, storageID, "full-"+backupID.String())
+	fileName := "full-" + backupID.String()
+	tm.app.ExecuteSQL(t, `WITH backup AS (
+		INSERT INTO backups_physical
+		(id, database_id, timeline_id, status, start_lsn, stop_lsn, completed_at, kind)
+		VALUES (@backupID, @databaseID, 1, 'COMPLETED', '0/2000028', '0/2000138', NOW(), 'FULL')
+		RETURNING id
+	)
+	INSERT INTO backups_physical_copies
+		(backup_id, storage_id, config_storage_id, file_name, manifest_file_name, status, stored_at)
+	SELECT backup.id, @storageID,
+		COALESCE((SELECT id FROM backups_config_storages WHERE database_id = @databaseID AND storage_id = @storageID),
+			gen_random_uuid()),
+		@fileName, @manifestFileName, 'STORED', NOW()
+	FROM backup`,
+		map[string]any{
+			"backupID": backupID, "databaseID": databaseID, "storageID": storageID,
+			"fileName": fileName, "manifestFileName": fileName + ".manifest",
+		})
 
 	return backupID
 }
