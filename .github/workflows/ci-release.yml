@@ -552,6 +552,7 @@ jobs:
           # package at all, and the ABI-identical .so.6 satisfies them via these symlinks.
           # libpq5 comes from the PostgreSQL repository, as in the runtime image: the bundled psql of
           # the newest major calls libpq functions that Ubuntu's older libpq5 lacks.
+          echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-retries > /dev/null
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
@@ -770,10 +771,14 @@ jobs:
           cache: false
           install_args: 'go golangci-lint jq'
 
-      - name: Set up Go cache
+      # The apt cache lets dozens of parallel jobs install the client libraries without reaching
+      # the Ubuntu archive, which times out under that load.
+      - name: Set up Go and apt caches
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
         with:
-          cache: go
+          cache: |
+            go
+            apt
 
       - *install-database-clients
 
