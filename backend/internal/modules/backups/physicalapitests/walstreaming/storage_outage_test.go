@@ -32,6 +32,7 @@ var (
 	errBackupNotFinished    = errors.New("the backup has not finished yet")
 	errSegmentsNotCommitted = errors.New("the segments are not committed yet")
 	errSegmentsStillQueued  = errors.New("the local queue still holds the segments")
+	errSlotBehindSegments   = errors.New("the replication slot has not confirmed the segments")
 )
 
 func TestPhysicalBackupStorageOutages(t *testing.T) {
@@ -122,6 +123,7 @@ func TestPhysicalBackupStorageOutages(t *testing.T) {
 			outage.storageA.MakeUnavailable(t, outage.team.Owner)
 			outage.storageB.MakeAvailable(t, outage.team.Owner)
 			queuedSegments := outage.queueSegments(t, 3)
+			outage.waitForSlotPast(t, queuedSegments)
 			previousBackupIDs := getBackupIDs(outage.team.listBackups(t))
 
 			outage.team.saveStorages(t, outage.storageB.StorageID)
@@ -256,6 +258,38 @@ func (outage *walOutage) waitForQueueDeleted(t *testing.T, walFilenames []string
 			if outage.team.isWalQueued(walFilename) {
 				return fmt.Errorf("%w: %s", errSegmentsStillQueued, walFilename)
 			}
+		}
+
+		return nil
+	})
+}
+
+// waitForSlotPast waits until the replication slot confirms the segments. A receiver started after a
+// history reset streams from the slot's restart position, so the source would send unconfirmed
+// segments again and the new history would archive them.
+func (outage *walOutage) waitForSlotPast(t *testing.T, walFilenames []string) {
+	t.Helper()
+
+	_, lastSegmentNo, err := walmath.ParseWALFilename(slices.Max(walFilenames), walmath.DefaultSegmentSizeBytes)
+	require.NoError(t, err)
+	segmentsEnd := walmath.LSN((lastSegmentNo + 1) * walmath.DefaultSegmentSizeBytes)
+
+	var slotName string
+	outage.team.App.QuerySQL(t, &slotName,
+		"SELECT replication_slot_name FROM databases_postgresql_physical WHERE database_id = ?",
+		outage.team.Database.Id)
+
+	testwait.Until(t, "the replication slot confirms the segments", func(ctx context.Context) error {
+		var isSlotPast bool
+		err := outage.source.QueryRow(ctx,
+			"SELECT restart_lsn >= $2::pg_lsn FROM pg_replication_slots WHERE slot_name = $1",
+			slotName, segmentsEnd.String()).Scan(&isSlotPast)
+		if err != nil {
+			return err
+		}
+
+		if !isSlotPast {
+			return fmt.Errorf("%w: %s", errSlotBehindSegments, segmentsEnd)
 		}
 
 		return nil
