@@ -24,6 +24,8 @@ BUNDLE_PROGRAMS = (
     FAKE_ROOT / "assets/tools/x64/postgresql/postgresql-17/bin/pg_dump",
     FAKE_ROOT / "assets/tools/x64/mariadb/mariadb-12.3/bin/mariadb",
 )
+BROWSERS_DIRECTORY = Path("/home/developer/.cache/ms-playwright")
+CHROMIUM = BROWSERS_DIRECTORY / "chromium-1248/chrome-linux64/chrome"
 CLEAN_LDD_OUTPUT = CommandOutput(
     CommandStatus.COMPLETED,
     stdout="\tlinux-vdso.so.1 (0x00007ffd)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x7f)\n",
@@ -37,6 +39,7 @@ READ_ONLY_COMMANDS = {
     ("findmnt",),
     ("git", "config", "--get-all"),
     ("git", "rev-parse", "--git-path"),
+    (str(CHROMIUM), "--version"),
 }
 
 
@@ -57,6 +60,8 @@ class FakeMachineProbe:
             "/proc/sys/fs/inotify/max_user_watches": "1048576\n",
             "/etc/os-release": 'NAME="Ubuntu"\nID=ubuntu\nID_LIKE=debian\n',
             "/proc/meminfo": get_memory_info(31.3),
+            "/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1\n",
+            "/etc/apparmor.d/playwright-chromium": "profile playwright-chromium {\n  userns,\n}\n",
         }
     )
     commands: dict[tuple[str, ...], CommandOutput] = field(
@@ -86,13 +91,17 @@ class FakeMachineProbe:
             ("git", "rev-parse", "--git-path", "hooks/pre-commit"): completed(
                 ".git/hooks/pre-commit\n"
             ),
+            (str(CHROMIUM), "--version"): completed("Google Chrome for Testing 156.0.8078.4\n"),
         }
     )
     ldd_outputs: dict[Path, CommandOutput] = field(default_factory=dict)
     cpu_count: int | None = 4
     architecture: str = "x86_64"
     executables: dict[Path, list[Path]] = field(
-        default_factory=lambda: {FAKE_ROOT / "assets/tools/x64": list(BUNDLE_PROGRAMS)}
+        default_factory=lambda: {
+            FAKE_ROOT / "assets/tools/x64": list(BUNDLE_PROGRAMS),
+            BROWSERS_DIRECTORY: [BROWSERS_DIRECTORY / "ffmpeg-1013/ffmpeg-linux", CHROMIUM],
+        }
     )
     run_commands: list[list[str]] = field(default_factory=list)
 
@@ -117,6 +126,9 @@ class FakeMachineProbe:
 
     def list_executable_files(self, directory: Path) -> list[Path] | None:
         return self.executables.get(directory)
+
+    def get_playwright_browsers_directory(self) -> Path:
+        return BROWSERS_DIRECTORY
 
 
 def get_result(probe: FakeMachineProbe, name: str) -> PrerequisiteCheckResult:
@@ -145,9 +157,9 @@ class DevelopmentEnvironmentReportTest(unittest.TestCase):
         report = format_report(results)
 
         self.assertEqual(get_exit_code(results), 1)
-        self.assertEqual(len(report.splitlines()), 12)
+        self.assertEqual(len(report.splitlines()), 13)
         self.assertEqual(
-            [result.outcome for result in results], [Outcome.FAILED] + [Outcome.PASSED] * 10
+            [result.outcome for result in results], [Outcome.FAILED] + [Outcome.PASSED] * 11
         )
         self.assertIn(
             "Bridge netfilter: failed, the br_netfilter module is not loaded",
@@ -287,7 +299,7 @@ class DockerCheckTest(unittest.TestCase):
 
         results = run_checks(probe)
 
-        self.assertEqual(len(results), 11)
+        self.assertEqual(len(results), 12)
         self.assertEqual(
             [result.name for result in results if result.outcome is not Outcome.PASSED],
             ["Docker"],
@@ -503,6 +515,61 @@ class CommitHookCheckTest(unittest.TestCase):
         probe.files[str(FAKE_ROOT / ".git/hooks/pre-commit")] = "#!/bin/sh\npre-commit run\n"
 
         self.assertEqual(get_result(probe, "Commit hook").outcome, Outcome.FAILED)
+
+
+class AgentBrowserCheckTest(unittest.TestCase):
+    def test_passes_and_names_the_version_when_chromium_starts_with_its_profile(self) -> None:
+        browser_result = get_result(FakeMachineProbe(), "Agent browser")
+
+        self.assertEqual(browser_result.outcome, Outcome.PASSED)
+        self.assertIn("Google Chrome for Testing 156.0.8078.4", browser_result.detail)
+
+    def test_fails_with_the_installation_command_when_chromium_is_missing(self) -> None:
+        probe = FakeMachineProbe()
+        del probe.executables[BROWSERS_DIRECTORY]
+
+        browser_result = get_result(probe, "Agent browser")
+
+        self.assertEqual(browser_result.outcome, Outcome.FAILED)
+        self.assertIn("playwright install --with-deps --no-shell chromium", browser_result.detail)
+        self.assertEqual(browser_result.guide_section, "browser-for-coding-agents")
+
+    def test_fails_and_shows_the_error_when_chromium_cannot_start(self) -> None:
+        probe = FakeMachineProbe()
+        probe.commands[(str(CHROMIUM), "--version")] = completed(
+            exit_code=127, stderr="error while loading shared libraries: libnss3.so\n"
+        )
+
+        browser_result = get_result(probe, "Agent browser")
+
+        self.assertEqual(browser_result.outcome, Outcome.FAILED)
+        self.assertIn("libnss3.so", browser_result.detail)
+
+    def test_fails_when_ubuntu_forbids_user_namespaces_without_the_profile(self) -> None:
+        probe = FakeMachineProbe()
+        del probe.files["/etc/apparmor.d/playwright-chromium"]
+
+        browser_result = get_result(probe, "Agent browser")
+
+        self.assertEqual(browser_result.outcome, Outcome.FAILED)
+        self.assertIn("/etc/apparmor.d/playwright-chromium", browser_result.detail)
+
+    def test_passes_without_the_profile_when_user_namespaces_are_allowed(self) -> None:
+        probe = FakeMachineProbe()
+        del probe.files["/etc/apparmor.d/playwright-chromium"]
+        probe.files["/proc/sys/kernel/apparmor_restrict_unprivileged_userns"] = "0\n"
+
+        self.assertEqual(get_result(probe, "Agent browser").outcome, Outcome.PASSED)
+
+    def test_starts_the_newest_chromium_revision(self) -> None:
+        probe = FakeMachineProbe()
+        older_chromium = BROWSERS_DIRECTORY / "chromium-999/chrome-linux/chrome"
+        probe.executables[BROWSERS_DIRECTORY] = [CHROMIUM, older_chromium]
+
+        get_result(probe, "Agent browser")
+
+        self.assertIn([str(CHROMIUM), "--version"], probe.run_commands)
+        self.assertNotIn([str(older_chromium), "--version"], probe.run_commands)
 
 
 class ReadOnlyCheckTest(unittest.TestCase):

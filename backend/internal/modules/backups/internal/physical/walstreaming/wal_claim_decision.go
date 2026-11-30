@@ -19,7 +19,7 @@ func decideExistingWalClaim(claim existingWalClaim) walClaimAction {
 	if claim.Segment == nil {
 		return walClaimWait
 	}
-	if claim.Segment.FileName != nil {
+	if claim.Segment.CommittedAt != nil {
 		return walClaimRemoveLocal
 	}
 	if claim.IsRecovering {

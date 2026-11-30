@@ -97,7 +97,7 @@ export function InstanceBackupHistory({ hasDestinations, onStarted }: Props) {
       ) : shownBackups.length === 0 ? (
         <p className="mt-2 text-muted">{t('instanceBackups.history.empty')}</p>
       ) : (
-        <ul className="mt-2 divide-y divide-border rounded border border-border">
+        <ul className="mt-2 divide-y divide-border rounded border border-border sm:grid sm:grid-cols-[minmax(0,max-content)_max-content_max-content_1fr_auto] sm:gap-x-4">
           {shownBackups.map((backup) => (
             <InstanceBackupRow key={backup.id} backup={backup} />
           ))}

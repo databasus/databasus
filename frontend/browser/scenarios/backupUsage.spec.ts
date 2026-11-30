@@ -51,7 +51,13 @@ for (const kind of ['logical', 'physical', 'storage'] as const) {
     const config: components['schemas']['BackupConfig'] = {
       cleanup: { pendingFileCount: 0, failedFileCount: 0 },
       databaseId: database.id,
-      storageId: storage.id,
+      storages: [
+        {
+          storageId: storage.id,
+          sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+        },
+      ],
+      completedBackupCount: 0,
       isBackupsEnabled: true,
       encryption: 'NONE',
       settings:
@@ -86,7 +92,7 @@ for (const kind of ['logical', 'physical', 'storage'] as const) {
     const logicalBackup: components['schemas']['LogicalBackup'] = {
       id: 'logical-backup',
       databaseId: database.id,
-      storageId: storage.id,
+      copies: [{ storageId: storage.id, status: 'STORED' }],
       status: 'COMPLETED',
       sizeMb: 10752,
       rawDatabaseSizeMb: 0,
@@ -103,6 +109,7 @@ for (const kind of ['logical', 'physical', 'storage'] as const) {
       startLsn: '0/1000000',
       stopLsn: '0/2000000',
       hasGapBefore: false,
+      copies: [],
       sizeMb: 10752,
       createdAt: '2026-10-27T10:00:00Z',
       completedAt: '2026-10-27T10:00:03Z',

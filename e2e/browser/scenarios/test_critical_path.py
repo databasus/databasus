@@ -58,7 +58,7 @@ def _add_database_through_the_wizard(page: Page, database: WizardDatabase) -> No
     page.get_by_role("button", name="Skip", exact=True).click()
     page.get_by_role("button", name="Yes, I accept risks", exact=True).click()
 
-    page.get_by_role("dialog").get_by_role("combobox", name="Storage").click()
+    page.get_by_role("dialog").get_by_role("combobox", name="Add storage", exact=True).click()
     page.get_by_role("option", name=database.storage_name, exact=True).click()
     page.get_by_role("button", name="Continue").click()
     page.get_by_role("button", name="Complete").click()

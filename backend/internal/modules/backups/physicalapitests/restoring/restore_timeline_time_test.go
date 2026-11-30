@@ -55,7 +55,6 @@ func TestPhysicalRestoreTimelineTime(t *testing.T) {
 			ParentTimelineID: new(1), ForkLSN: new(lsnAt(2).String()),
 		})
 		catalog.publish(t, history.FileName, zstdBytes(t, []byte("1\t0/2000000\tno recovery target specified\n")))
-		catalog.publish(t, history.FileName+".metadata", []byte(`{"encryption":"NONE"}`))
 
 		for _, shouldCompleteReplacement := range []bool{false, true} {
 			if shouldCompleteReplacement {
@@ -95,6 +94,8 @@ func TestPhysicalRestoreTimelineTime(t *testing.T) {
 		})
 		require.NotEmpty(t, token.Token)
 
+		catalog.App.ExecuteSQL(t,
+			"DELETE FROM backups_physical_wal_segment_copies WHERE wal_segment_id=?", confirmingSegment.ID)
 		catalog.App.ExecuteSQL(t, "DELETE FROM backups_physical_wal_segments WHERE id=?", confirmingSegment.ID)
 
 		response := catalog.call(t, catalogCall{

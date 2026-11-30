@@ -1,9 +1,11 @@
 package backuping_test
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,26 +18,45 @@ const storageChangedFailMessage = "stopped by the storage change"
 func TestStaleStoragePublication(t *testing.T) {
 	t.Parallel()
 
-	t.Run("does not publish the backup when its storage publication went stale", func(t *testing.T) {
-		t.Parallel()
+	for _, testCase := range []struct {
+		name          string
+		storageChange staleStorageChange
+	}{
+		{
+			name:          "does not publish the backup when the history was reset during its execution",
+			storageChange: staleByHistoryReset,
+		},
+		{
+			name:          "does not publish the backup when the storage list was cleared during its execution",
+			storageChange: staleByClearedStorageList,
+		},
+		{
+			name:          "does not publish the backup when its storage left a two-storage list during its execution",
+			storageChange: staleByRemovedPrimaryStorage,
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		finishedRun := finishBackupAfterStorageChange(t, func(*backupTeam, backupRow) {})
+			finishedRun := finishBackupAfterStorageChange(t, testCase.storageChange, func(*backupTeam, backupRow) {})
 
-		runningBackup := findPhysicalBackup(t, finishedRun.team, finishedRun.backup)
-		assert.Equal(t, "IN_PROGRESS", runningBackup.Status)
-		finishedRun.assertUnpublished(t)
+			runningBackup := findPhysicalBackup(t, finishedRun.team, finishedRun.backup)
+			assert.Equal(t, "IN_PROGRESS", runningBackup.Status)
+			finishedRun.assertUnpublished(t)
 
-		cancelPhysicalBackup(t, finishedRun.team, finishedRun.backup)
+			cancelPhysicalBackup(t, finishedRun.team, finishedRun.backup)
 
-		canceledBackup := findPhysicalBackup(t, finishedRun.team, finishedRun.backup)
-		assert.Equal(t, "CANCELED", canceledBackup.Status)
-	})
+			canceledBackup := findPhysicalBackup(t, finishedRun.team, finishedRun.backup)
+			assert.Equal(t, "CANCELED", canceledBackup.Status)
+		})
+	}
 
 	t.Run("keeps a removed backup removed when its storage publication went stale", func(t *testing.T) {
 		t.Parallel()
 
-		finishedRun := finishBackupAfterStorageChange(t, func(team *backupTeam, backup backupRow) {
-			team.App.ExecuteSQL(t, "DELETE FROM backups_physical WHERE id=?", backup.ID)
+		finishedRun := finishBackupAfterStorageChange(t, staleByHistoryReset, func(team *backupTeam, backup backupRow) {
+			status, body := team.App.CallPhysicalAPI(t, team.Owner, apptest.PhysicalDeleteRequest(backup.ID))
+			require.Equal(t, http.StatusNoContent, status, "%s", body)
 		})
 
 		for _, listedBackup := range finishedRun.team.listBackups(t) {
@@ -48,7 +69,7 @@ func TestStaleStoragePublication(t *testing.T) {
 	t.Run("keeps a cancelled backup's message when its storage publication went stale", func(t *testing.T) {
 		t.Parallel()
 
-		finishedRun := finishBackupAfterStorageChange(t, func(team *backupTeam, backup backupRow) {
+		finishedRun := finishBackupAfterStorageChange(t, staleByHistoryReset, func(team *backupTeam, backup backupRow) {
 			team.App.ExecuteSQL(t, "UPDATE backups_physical SET status='CANCELED', fail_message=? WHERE id=?",
 				storageChangedFailMessage, backup.ID)
 		})
@@ -69,11 +90,23 @@ type staleStorageRun struct {
 	successes *webhookInbox
 }
 
-// finishBackupAfterStorageChange holds a full backup at its last write, moves the storage generation
-// by SQL and lets the run finish. A real storage change would also stop the run before it publishes,
-// so that race needs this state. changeBackupRow sets what the storage change did to the row.
+// staleStorageChange is the storage change that lands while the backup holds its last write. A
+// history reset raises the history generation. Clearing the list or removing a storage deletes the
+// backup's list row and keeps the generation, so only the list-row check of the fence catches it.
+type staleStorageChange int
+
+const (
+	staleByHistoryReset staleStorageChange = iota
+	staleByClearedStorageList
+	staleByRemovedPrimaryStorage
+)
+
+// finishBackupAfterStorageChange holds a full backup at its last write, applies storageChange by SQL
+// and lets the run finish. A real storage change would also stop the run before it publishes, so
+// that race needs this state. changeBackupRow sets what the storage change did to the row.
 func finishBackupAfterStorageChange(
 	t *testing.T,
+	storageChange staleStorageChange,
 	changeBackupRow func(team *backupTeam, backup backupRow),
 ) staleStorageRun {
 	t.Helper()
@@ -84,10 +117,16 @@ func finishBackupAfterStorageChange(
 	team.attachWebhook(t, successes, apiclient.NotificationCategoryBACKUPSUCCESS)
 	team.setNotifications(t, apiclient.NotificationTriggerBACKUPFAILED, apiclient.NotificationTriggerBACKUPSUCCESS)
 
-	metadata := holdBackupMetadata(t, team)
+	var keptStorageID uuid.UUID
+	if storageChange == staleByRemovedPrimaryStorage {
+		keptStorageID = team.App.CreateLocalStorage(t, team.Owner, team.Database.WorkspaceId)
+		team.saveStorageList(t, team.StorageID, keptStorageID)
+	}
+
+	manifest := holdBackupManifest(t, team)
 	team.trigger(t, "full")
 	team.App.RunJobPass(t, "backups_physical_scheduler")
-	metadata.Wait(t)
+	manifest.Wait(t)
 
 	var runningBackup backupRow
 	for _, listedBackup := range team.listBackups(t) {
@@ -98,24 +137,43 @@ func finishBackupAfterStorageChange(
 
 	require.NotEmpty(t, runningBackup.ID)
 
-	var copiedBackup apptest.PhysicalFullBackupSeed
-	team.App.QuerySQL(t, &copiedBackup, "SELECT * FROM backups_physical WHERE id=?", runningBackup.ID)
-	require.NotNil(t, copiedBackup.FileName)
+	copiedFileName := getAttemptFileName(t, team, runningBackup.ID)
+	require.NotEmpty(t, copiedFileName)
 
-	team.App.ExecuteSQL(t,
-		"UPDATE backups_configs SET storage_generation=storage_generation+1 WHERE database_id=?",
-		team.Database.Id)
+	team.applyStaleStorageChange(t, storageChange, keptStorageID)
 	changeBackupRow(team, runningBackup)
 
-	metadata.Release(t)
+	manifest.Release(t)
 	team.App.WaitForBackupRuns(t)
 
 	return staleStorageRun{
 		team:      team,
 		backup:    runningBackup,
-		fileName:  *copiedBackup.FileName,
+		fileName:  copiedFileName,
 		failures:  failures,
 		successes: successes,
+	}
+}
+
+func (team *backupTeam) applyStaleStorageChange(
+	t *testing.T,
+	storageChange staleStorageChange,
+	keptStorageID uuid.UUID,
+) {
+	t.Helper()
+
+	switch storageChange {
+	case staleByHistoryReset:
+		team.App.ExecuteSQL(t,
+			"UPDATE backups_configs SET history_generation=history_generation+1 WHERE database_id=?",
+			team.Database.Id)
+	case staleByClearedStorageList:
+		team.App.ExecuteSQL(t, "DELETE FROM backups_config_storages WHERE database_id=?", team.Database.Id)
+	case staleByRemovedPrimaryStorage:
+		team.App.ExecuteSQL(t, "DELETE FROM backups_config_storages WHERE database_id=? AND storage_id=?",
+			team.Database.Id, team.StorageID)
+		team.App.ExecuteSQL(t, "UPDATE backups_config_storages SET position=0 WHERE database_id=? AND storage_id=?",
+			team.Database.Id, keptStorageID)
 	}
 }
 
@@ -137,9 +195,7 @@ func (run staleStorageRun) assertUnpublished(t *testing.T) {
 	run.team.App.Clock.Advance(3 * time.Second)
 	run.team.App.RunJobPass(t, "storage_file_deletion")
 
-	for _, suffix := range []string{"", ".manifest", ".metadata"} {
-		assert.False(t, run.team.App.IsLocalStorageFilePresent(t, run.fileName+suffix), suffix)
-	}
+	assert.Empty(t, run.team.App.ListLocalStorageFiles(t, run.fileName))
 
 	run.team.App.WaitForNotificationDeliveries(t)
 	assert.Empty(t, run.failures.getMessages())

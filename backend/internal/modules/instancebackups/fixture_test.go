@@ -68,7 +68,7 @@ func (o instanceOwner) selectDestinations(t *testing.T, storageIDs ...uuid.UUID)
 	t.Helper()
 
 	settings := o.getSettings(t)
-	settings.StorageIds = append([]uuid.UUID{}, storageIDs...)
+	settings.SelectedStorageIds = append([]uuid.UUID{}, storageIDs...)
 
 	response, err := o.RootAdmin.Client.UpdateInstanceBackupSettingsWithResponse(t.Context(), settings)
 	require.NoError(t, err)

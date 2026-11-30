@@ -137,7 +137,7 @@ export const en = {
       'The requested time cannot be reached with the available backups and WAL.',
     notRunning: 'It is no longer running, so there is nothing to cancel.',
     databasusBackupInUse:
-      'This storage is used for Databasus backups. Remove it from the Databasus backup settings first, or ask the server administrator to do it.',
+      'This is the last storage where Databasus keeps its own backups, so it cannot be deleted. Ask the server administrator to add another storage or to turn off Databasus backups to this one.',
     storageUnavailable: 'The storage cannot provide this file.',
     recoveryIncompatible:
       'This Databasus backup file cannot be recovered by this Databasus release.',
@@ -146,6 +146,8 @@ export const en = {
     identityProofUnavailable:
       'A confirmation code cannot be sent: no mail server or email address can receive it.',
     archiveTooLarge: 'The file is larger than the configured upload limit.',
+    onboardingStepOutOfOrder:
+      'Finish the previous onboarding step first. Reload the page to continue.',
     instanceUnhealthy: 'The instance is unhealthy.',
     insufficientDiskSpace: 'The Databasus server does not have enough free disk space: {{detail}}',
     unknown: 'Something went wrong. Please try again.',
@@ -366,6 +368,7 @@ export const en = {
     },
     card: {
       storage: 'Storage: <storageName/>',
+      storageWithOthers: 'Storage: <storageName/> and {{count}} more',
       lastBackup: 'Last backup {{relativeTime}}',
       hasBackupError: 'Has backup error',
     },
@@ -627,9 +630,10 @@ export const en = {
       selectWorkspace: 'Select workspace',
       storage: {
         title: 'Storage',
-        transferExisting: 'Transfer with existing storage',
+        transferExisting: 'Transfer with existing storages',
         selectFromTarget: 'Select storage from target workspace',
-        blocked: 'Other databases back up into this storage, so it cannot move with this database.',
+        blocked:
+          'Other databases back up into one of these storages, so the storages cannot move with this database.',
         canTransfer: 'Storage can be transferred',
         selectPlaceholder: 'Select storage',
         createNew: 'Create new storage',
@@ -857,6 +861,8 @@ export const en = {
       },
     },
     settings: {
+      databasusBackupInUse:
+        'The storages of this workspace receive every Databasus backup. Ask the server administrator to turn off Databasus backups to them or to add a storage outside this workspace first.',
       title: 'Workspace settings',
       readOnly: "You don't have permission to modify these settings",
       nameRequired: 'Workspace name is required',
@@ -1488,7 +1494,20 @@ export const en = {
     storageSwitch: {
       warning:
         'Switching storage immediately removes the old backup history and activates the new storage. Old files are deleted in the background. Unreachable storage delays cleanup. Explicitly deleting the old storage stops automatic cleanup; any remaining files must be removed manually. New physical backups start with a FULL.',
-      confirm: 'Switch storage and remove history',
+    },
+    storageRemoval: {
+      backupsDeleted:
+        'Copies of backups in the removed storages will be deleted. Sync has not finished, so backups stored only in these storages will be deleted completely. Backups to delete: {{count}}.',
+      copiesDeleted:
+        'Copies of backups in the removed storages will be deleted. Every backup stays in the remaining storages.',
+      physicalLosses:
+        'Copies of backups and WAL in the removed storages will be deleted. Sync has not finished, so whatever is stored only in these storages will be deleted completely.',
+      fullBackupsDeleted: 'Full backups to delete: {{count}}.',
+      incrementalBackupsDeleted: 'Incremental backups to delete: {{count}}.',
+      walSegmentsDeleted: 'WAL segments to delete: {{count}}.',
+      lostWalPeriods: 'Periods of lost WAL, newest first:',
+      walPeriod: '{{from}} - {{to}}',
+      confirm: 'Remove storages and save',
     },
     encryption: {
       none: 'None',
@@ -1499,6 +1518,11 @@ export const en = {
       encrypted: 'Encrypt backup files',
     },
     list: {
+      copies: {
+        stored: 'Stored in {{storage}}',
+        pending: 'Waiting to be copied to {{storage}}',
+        failing: 'Copying to {{storage}} fails and is retried',
+      },
       totalUsage: 'Total usage: {{size}}',
       title: 'Backups',
       scheduledBackupsDisabled:
@@ -1529,13 +1553,24 @@ export const en = {
     config: {
       backupsEnabled: 'Backups enabled',
       storage: 'Storage',
-      selectStorage: 'Select storage',
       createNewStorage: 'Create new storage',
       addStorageTitle: 'Add storage',
+      storageList: 'Storages',
+      addStorage: 'Add storage',
+      primaryStorage: 'Primary',
+      moveStorageUp: 'Move {{storage}} up',
+      moveStorageDown: 'Move {{storage}} down',
+      removeStorage: 'Remove {{storage}}',
+      unknownStorage: 'Unknown storage',
+      noStorages: 'No storage',
+      syncSummary: 'Copied {{stored}} of {{total}}',
+      syncFailing: 'Copies failing: {{count}}',
+      retrySyncStatus: 'Retry status',
       storageDescription:
         'Storage - is a place where backups will be stored (local disk, S3, etc.)',
       encryption: 'Encryption',
       notifications: 'Notifications',
+      backupFailedHint: 'Includes failed writes to a storage of the list.',
       noNotifications: 'None',
       gfs: {
         hourly: 'Hourly: {{count}}',
@@ -2091,6 +2126,12 @@ export const en = {
             slotMissing: 'Reachable, replication slot missing',
           },
         },
+        storageRestorability: {
+          title: 'How far each storage alone can restore',
+          upToBehind: 'Up to {{moment}}, {{duration}} behind',
+          upTo: 'Up to {{moment}}',
+          notRestorable: 'The database cannot be restored from this storage alone yet',
+        },
         durations: {
           seconds: '{{seconds}} s',
           minutes: '{{minutes}} min',
@@ -2136,7 +2177,7 @@ export const en = {
       failed: 'Databasus backups are failing',
       partial: 'Some Databasus backup destinations have no fresh copy',
       overdue: 'A Databasus backup is overdue',
-      stopped: 'Databasus backups are stopped because no destination is selected',
+      stopped: 'Databasus backups are stopped because no storage receives them',
       since: 'Since {{time}}',
       mailFailed: 'The email about this problem could not be sent: {{error}}',
     },
@@ -2153,12 +2194,15 @@ export const en = {
         'Your account has no email address that can receive alerts. Add one in your profile.',
     },
     destinations: {
-      description:
-        'Choose existing storages from any workspace. Each Databasus backup is copied to every selected storage.',
+      everyStorage: 'Back up to every storage',
+      everyStorageDescription:
+        'Including storages that workspace members add later. This is safe: the backup is encrypted with the master key.',
+      excludedPicker: 'Except these storages',
+      excludedPickerPlaceholder: 'Select storages to leave out',
       picker: 'Destination storages',
       pickerPlaceholder: 'Select storages',
       choice: '{{storage}} ({{workspace}}, {{provider}})',
-      none: 'No destination is selected, so Databasus is not backed up.',
+      none: 'No storage receives Databasus backups, so Databasus is not backed up.',
       unknownStorage: 'Unknown storage',
       storageInWorkspace: '<storage/> <details>(workspace: <workspace/>)</details>',
       lastSuccess: 'Last successful copy: {{time}}',
@@ -2184,9 +2228,13 @@ export const en = {
       save: 'Save',
       saved: 'Databasus backup settings saved',
       firstBackupRequested: 'Settings saved. The first Databasus backup has started.',
-      stopped: 'Settings saved. Databasus backups are stopped because no destination is selected.',
+      stopped: 'Settings saved. Databasus backups are stopped because no storage receives them.',
     },
     history: {
+      copies: 'Copies in storages',
+      copyWithError: '{{storage}} ({{workspace}}): {{status}} - {{error}}',
+      copyUnavailable:
+        '{{storage}} ({{workspace}}): the storage was deleted, so the copy is unavailable',
       title: 'Recent backups',
       start: 'Back up now',
       started: 'Databasus backup started',
@@ -2322,20 +2370,69 @@ export const en = {
     host: {
       toggle: 'Copy the key from the server instead',
       location:
-        'You can also copy the key file from the server: it is <code>databasus-data/secret.key</code> in the folder where Databasus is installed.',
+        'You can also copy the key file from the server: it is <code>databasus-data/secret.key</code> in the folder where you installed Databasus.',
     },
     onboarding: {
       title: 'Save the master key',
       close: "I've saved it in a safe place",
       closeIn: "I've saved it in a safe place ({{seconds}})",
+      stepOf: 'Step {{step}} of {{total}}',
+      next: 'Next',
+      nextIn: 'Next ({{seconds}})',
+      open: 'Open Databasus',
+      openIn: 'Open Databasus ({{seconds}})',
+      stagesLabel: 'How recovery goes',
+      language: {
+        title: 'Choose the interface language',
+        label: 'Interface languages',
+      },
+      legend: {
+        databaseBackups: 'Database backups',
+        databasusBackups: 'Databasus backups',
+      },
+      scene: {
+        storages: 'S3 / FTP / other storages',
+        server: 'Server',
+        newServer: 'New server',
+        masterKey: 'Your master key',
+        serverLost: 'Lost',
+        serverRestored: 'Restored',
+        databaseRunning: 'Running',
+        databaseRestored: 'Restored',
+        cloudLost: 'Unavailable',
+        cloud: 'Cloud #{{number}}',
+        regions: { america: 'America', europe: 'Europe' },
+        providerExample: 'for example, {{provider}}',
+      },
+      serverLoss: {
+        title: 'Databasus backs itself up, so you can restore it on another server',
+        stages: {
+          backups: 'Databasus backs up the database and itself to the storages',
+          serverLost: 'The Databasus server goes down, the database keeps running',
+          newServer: 'You start a new server',
+          restore: 'Databasus restores itself from its backup with your master key',
+          backupsContinue: 'Database backups continue',
+        },
+      },
+      cloudLoss: {
+        title:
+          "You can back up to 2 or more storages at once, so you don't depend on one cloud or region",
+        stages: {
+          backups: 'Databasus backs up to both clouds',
+          cloudLost: 'Cloud #{{number}} goes down with its servers',
+          newServer: 'You start a new server in cloud #{{number}}',
+          databasusRestore: 'Databasus restores itself from its backup with your master key',
+          databaseRestore: 'Databasus restores the database',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Databasus backup notice',
-    resuming: 'Databasus backups are resuming. They are not protected until a new copy succeeds.',
-    setup: 'Databasus itself is not backed up',
+    resuming: 'Databasus is resuming its backups. It stays unprotected until a new copy succeeds.',
+    setup: 'Databasus does not back itself up',
     setupDescription:
-      'Choose a storage for Databasus backups, so the instance can be recovered after losing this server',
+      'Choose a storage for Databasus backups, so you can restore Databasus if you lose this server',
     configure: 'Configure',
     open: 'Open Databasus backups',
     stale: 'The status could not be refreshed.',
@@ -2398,7 +2495,7 @@ export const en = {
       removeConfirmation:
         'Are you sure you want to remove this storage? This action cannot be undone.',
       removeBlockedByBackups:
-        'A backup config uses this storage or it still holds backups. Point those backup configs at another storage and delete its backups first.',
+        "A database backs up to this storage or keeps backups in it. Remove the storage from that database's backup settings first.",
       openDatabasusBackups: 'Open Databasus backups',
     },
     actions: {
@@ -2455,8 +2552,8 @@ export const en = {
       passwordPlaceholder: 'password',
       remotePathTooltip: 'Remote directory path for storing backups (optional)',
       local: {
-        diskSpaceWarning:
-          'Be careful: with local storage you may run out of ROM memory. It is recommended to use S3 or unlimited storages',
+        sameMachineWarning:
+          'Local storage keeps backups on the same machine as Databasus. If that machine fails, the backups are lost with it, and they can also fill up its disk. Use cloud storage such as S3 instead',
       },
       s3: {
         cloudflareR2Guide: 'How to use with Cloudflare R2?',

@@ -162,10 +162,14 @@ func insertLogicalBackupHistory(t *testing.T, tm team, history logicalBackupHist
 
 	for position, status := range slices.Backward(history.statuses) {
 		newestBackupID = uuid.New()
-		tm.app.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name, created_at)
-			VALUES (?, ?, ?, ?, ?, ?)`,
-			newestBackupID, history.databaseID, history.storageID, string(status), "history-"+newestBackupID.String(),
-			history.newestBackupTime.Add(-time.Duration(position)*time.Minute))
+		tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+			ID:         newestBackupID,
+			DatabaseID: history.databaseID,
+			StorageID:  history.storageID,
+			Status:     string(status),
+			FileName:   "history-" + newestBackupID.String(),
+			CreatedAt:  history.newestBackupTime.Add(-time.Duration(position) * time.Minute),
+		})
 	}
 
 	return newestBackupID

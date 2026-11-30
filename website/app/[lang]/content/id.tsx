@@ -5,7 +5,38 @@ import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl, getLocalizedHref } 
 import HeroStatsComponent from "@/app/components/HeroStatsComponent";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import LiteYouTubeEmbed from "@/app/components/LiteYouTubeEmbed";
+import BackupRecoveryComponent, {
+  type BackupRecoveryLabels,
+} from "@/app/components/BackupRecoveryComponent";
 import { VIDEO_PLAY_LABELS } from "@/app/components/copyLabels";
+
+const BACKUP_RECOVERY_LABELS: BackupRecoveryLabels = {
+  cloudTitle: "Cloud #{number}",
+  providerExample: "misalnya {provider}",
+  steps: {
+    backupCopy: "Backup masuk ke kedua cloud",
+    outage: "Gangguan: satu cloud mati",
+    namedOutage: "Gangguan: cloud #{number} mati",
+    newServer: "Server baru di cloud lain",
+    namedNewServer: "Server baru di cloud #{number}",
+    databasusRestore: "Databasus di-restore dari backup",
+    databaseRestore: "Databasus me-restore database",
+  },
+  regions: { america: "Amerika", europe: "Eropa" },
+  stage: {
+    backupsIn: "Backup di {storage}",
+    databasusServer: "Server Databasus (VM)",
+    databaseServer: "Server database",
+    yourDatabase: "database kamu",
+    lost: "hilang",
+    newServer: "server baru",
+    databasusIsBack: "Databasus kembali",
+    newDatabase: "database baru",
+    databaseIsBack: "semua data kembali",
+    unavailable: "tidak tersedia",
+    backOnline: "kembali online",
+  },
+};
 
 export const metadata: Metadata = {
   title: "Backup PostgreSQL | Databasus",
@@ -170,7 +201,7 @@ export default function Index() {
                 name: "Bagaimana Databasus menjaga keamanan?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus menerapkan keamanan pada tiga tingkat: (1) Enkripsi data sensitif: semua password, token, dan kredensial dienkripsi dengan AES-256-GCM dan disimpan terpisah dari database; (2) Enkripsi backup: setiap file backup dienkripsi dengan key unik yang diturunkan dari master key, ID backup, dan salt acak, sehingga backup tidak berguna tanpa key enkripsi kamu meskipun seseorang mendapat akses penyimpanan; (3) Akses database read-only: Databasus hanya memerlukan izin SELECT dan melakukan pemeriksaan menyeluruh untuk memastikan tidak ada hak tulis, sehingga mencegah kerusakan data meskipun alat ini disusupi. Login bisa mewajibkan autentikasi dua faktor: kode yang dikirim lewat email atau kode dari aplikasi autentikator (TOTP). Sebelum setiap rilis, pemeriksaan otomatis memindai kode, dependency, secret, dan image container. Pengujian memverifikasi siklus backup dan restore lengkap pada container PostgreSQL, MySQL, MariaDB, dan MongoDB sungguhan. Semua pemeriksaan wajib harus lolos sebelum publikasi. Audit berkala Codex Security dari OpenAI melengkapi pemeriksaan ini dan dilakukan terpisah dari proses rilis. Semua operasi berjalan di container yang kamu kendalikan pada server milik kamu. Karena open source, tim keamanan bisa mengaudit setiap baris kode sebelum deployment.",
+                  text: "Databasus menerapkan keamanan pada tiga tingkat: (1) Enkripsi data sensitif: semua password, token, dan kredensial dienkripsi dengan AES-256-GCM dan disimpan terpisah dari database; (2) Enkripsi backup: setiap file backup dienkripsi dengan key unik yang diturunkan dari master key, ID backup, dan salt acak, sehingga backup tidak berguna tanpa key enkripsi kamu meskipun seseorang mendapat akses penyimpanan; (3) Akses database read-only: Databasus hanya memerlukan izin SELECT dan melakukan pemeriksaan menyeluruh untuk memastikan tidak ada hak tulis, sehingga mencegah kerusakan data meskipun alat ini disusupi. Login bisa mewajibkan autentikasi dua faktor: kode yang dikirim lewat email atau kode dari aplikasi autentikator (TOTP). Sebelum setiap rilis, pemeriksaan otomatis memindai kode, dependency, secret, dan image container. Pengujian memverifikasi siklus backup dan restore lengkap pada container PostgreSQL, MySQL, MariaDB, dan MongoDB sungguhan. Semua pemeriksaan wajib harus lolos sebelum publikasi. Selain itu, Databasus diaudit secara berkala oleh pentester dan alat keamanan berbasis AI, terpisah dari proses rilis. Semua operasi berjalan di container yang kamu kendalikan pada server milik kamu. Karena open source, tim keamanan bisa mengaudit setiap baris kode sebelum deployment.",
                 },
               },
               {
@@ -227,6 +258,14 @@ export default function Index() {
                 acceptedAnswer: {
                   "@type": "Answer",
                   text: "AI membantu kami mengembangkan Databasus dengan proses rekayasa yang jelas. Manusia menentukan arah dan mengambil keputusan akhir. Pengembang membaca setiap baris kode sebelum perubahan digabungkan. Agen independen meninjau kebenaran perilaku, arsitektur, pengujian, dan dokumentasi dalam sesi terpisah dengan akses hanya baca. Pemeriksaan lint yang ketat dan pengujian dengan database sungguhan melengkapi review mereka. Pemeriksaan CI wajib harus lulus sebelum rilis.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Bagaimana Databasus mem-backup dirinya sendiri?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Databasus mem-backup dirinya sendiri secara default. Databasus menyimpan salinan database internalnya (akun, pengaturan, kredensial terenkripsi untuk database, penyimpanan, dan kanal notifikasi, jadwal, serta katalog backup) ke penyimpanan yang sama dengan backup database kamu. Instalasi baru sudah terlindungi tanpa pengaturan apa pun, jadi kamu tidak perlu memikirkan cara mem-backup Databasus secara terpisah. Salinan ini dienkripsi dengan kunci utama, jadi aman disimpan bersama backup lainnya. Simpan kunci utama secara terpisah: Databasus memintamu mengunduhnya saat kunjungan pertama. Jika server Databasus hilang, jalankan server baru, lalu Databasus me-restore dirinya dari backup dengan kunci utama tersebut.",
                 },
               },
             ],
@@ -315,29 +354,9 @@ export default function Index() {
               />
             </div>
           </div>
-          <div className="mt-10 md:mt-15 mb-12 md:mb-20 flex justify-center px-4 md:px-0">
-            <div className="flex flex-col md:flex-row items-center">
-              <img
-                className="h-[45px] md:h-[55px]"
-                src="/images/index/ais.svg"
-                alt="Dukungan program OSS Anthropic dan OpenAI"
-              />
-              <div className="flex justify-center text-base md:text-xl mt-4 md:mt-0 md:ml-10">
-                <div className="max-w-[370px] text-gray-400 text-center md:text-left">
-                  Didukung program open source Anthropic dan OpenAI.{" "}
-                  <a
-                    href={getLocalizedUrl("id", "faq") + "#oss-programs"}
-                    target="_blank"
-                    className="text-blue-500 hover:text-blue-600 font-medium"
-                  >
-                    Selengkapnya&nbsp;→
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       </main>
+
       <section id="features" className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center">
@@ -631,7 +650,7 @@ export default function Index() {
           </div>
         </div>
       </section>
-      <section className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0" id="how-to-use">
+      <section className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0" id="how-to-use">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="flex flex-col lg:flex-row gap-8 lg:gap-16">
             <div className="w-full lg:w-[450px] lg:shrink-0">
@@ -679,8 +698,7 @@ export default function Index() {
           </div>
         </div>
       </section>
-      <div className="border-b border-[#ffffff20] max-w-[calc(100%-2rem)] md:max-w-[calc(100%-3rem)] lg:max-w-[1000px] 2xl:max-w-[1200px] mx-auto" />
-      <section className="pt-12 md:pt-20 px-4 md:px-6 lg:px-0">
+      <section className="px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -809,7 +827,7 @@ export default function Index() {
           </div>
         </div>
       </section>
-      <section className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section className="py-16 md:py-48 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -896,6 +914,9 @@ export default function Index() {
                     Kamu bisa menyimpan file backup secara lokal, di S3, Azure Blob Storage, NAS, FTP,
                     dan layanan lain
                   </p>
+                  <p>
+                    Backup bisa dikirim ke beberapa penyimpanan sekaligus, sehingga aturan 3-2-1-1-0 terpenuhi: tiga salinan di dua media berbeda, satu di luar lokasi, satu tidak dapat diubah, dan nol error yang dipastikan oleh verifikasi restore
+                  </p>
                   <p>Pastikan ruang penyimpanan yang tersedia mencukupi</p>
                 </div>
               </div>
@@ -957,6 +978,36 @@ export default function Index() {
           </div>
         </div>
       </section>
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">Pemulihan bencana</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              Backup tetap bisa di-restore meski server atau seluruh cloud hancur
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              Databasus tidak hanya mem-backup database,{" "}
+              <a
+                href={`${getLocalizedHref("id", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                tetapi juga dirinya sendiri
+              </a>
+              .{" "}
+              Satu penyimpanan di luar server sudah cukup agar kehilangan server Databasus bisa diatasi. Jika salinan juga disimpan di cloud dan region lain, kehilangan seluruh cloud pun bisa diatasi
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
+          </div>
+        </div>
+      </section>
       <section id="installation" className="px-4 md:px-6 lg:px-0">
         <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
           <div className="max-w-[1100px] mx-auto">
@@ -977,7 +1028,7 @@ export default function Index() {
           </div>
         </div>
       </section>
-      <section id="faq" className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-8 md:mb-12">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1031,9 +1082,7 @@ export default function Index() {
                   Sebelum setiap rilis, pemeriksaan otomatis memindai kode, dependency,
                   secret, dan image container. Pengujian memverifikasi siklus backup dan
                   restore lengkap pada container PostgreSQL, MySQL, MariaDB, dan MongoDB
-                  sungguhan. Semua pemeriksaan wajib harus lolos sebelum publikasi. Audit
-                  berkala Codex Security dari OpenAI melengkapi pemeriksaan ini dan dilakukan
-                  terpisah dari proses rilis.
+                  sungguhan. Semua pemeriksaan wajib harus lolos sebelum publikasi. Selain itu, Databasus diaudit secara berkala oleh pentester dan alat keamanan berbasis AI, terpisah dari proses rilis.
                   <br />
                   <br />
                   Lihat{" "}
@@ -1061,22 +1110,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="Bagaimana cara menyiapkan dan menjalankan tugas backup pertama di Databasus?"
+              question="Bagaimana Databasus mem-backup dirinya sendiri?"
               answer={
                 <>
-                  Untuk memulai backup Databasus pertama, login ke dashboard, klik New Backup, lalu
-                  pilih interval: per jam, harian, mingguan, bulanan, atau cron. Tentukan waktu
-                  eksekusi yang tepat (misalnya 02:30 saat traffic rendah).
+                  Databasus mem-backup dirinya sendiri secara default. Databasus menyimpan salinan database internalnya (akun, pengaturan, kredensial terenkripsi untuk database, penyimpanan, dan kanal notifikasi, jadwal, serta katalog backup) ke penyimpanan yang sama dengan backup database kamu. Instalasi baru sudah terlindungi tanpa pengaturan apa pun, jadi kamu tidak perlu memikirkan cara mem-backup Databasus secara terpisah.
                   <br />
                   <br />
-                  Lalu masukkan host PostgreSQL, nomor port, nama database, kredensial, dan pilihan
-                  SSL. Pilih tujuan arsip (path lokal, bucket S3, Azure Blob Storage, FTP, dan
-                  lainnya). <br />
-                  <br />
-                  Jika perlu, tambahkan kanal notifikasi seperti email, Slack, Telegram, atau
-                  webhook, lalu klik Save. Databasus langsung memvalidasi informasi, mengaktifkan
-                  jadwal, menjalankan tugas awal, dan mengirim status secara langsung. Setelah
-                  backup selesai, restore bisa dilakukan dengan sekali tekan.
+                  Salinan ini dienkripsi dengan kunci utama, jadi aman disimpan bersama backup lainnya. Simpan kunci utama secara terpisah: Databasus memintamu mengunduhnya saat kunjungan pertama. Jika server Databasus hilang, jalankan server baru, lalu Databasus me-restore dirinya dari backup dengan kunci utama tersebut.{" "}
+                  Lihat{" "}
+                  <a
+                    href={`${getLocalizedHref("id", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    cara mem-backup dan memulihkan Databasus
+                  </a>
+                  .
                 </>
               }
             />

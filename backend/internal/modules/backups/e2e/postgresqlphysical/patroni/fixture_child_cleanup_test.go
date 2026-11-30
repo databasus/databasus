@@ -16,6 +16,9 @@ import (
 	containers "databasus-backend/internal/lib/testcontainers"
 )
 
+// The Docker daemon serves every suite of a run, so removing a child's containers can take minutes.
+const patroniChildCleanupLimit = 5 * time.Minute
+
 type patroniChildCleanup struct {
 	Docker    *testcontainers.DockerClient
 	FixtureID string
@@ -42,7 +45,7 @@ func newPatroniChildCleanup(t *testing.T) patroniChildCleanup {
 func (cleanup patroniChildCleanup) remove(t *testing.T) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Minute)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), patroniChildCleanupLimit)
 	defer cancel()
 	filters := make(client.Filters)
 	filters.Add("label", containers.LabelPatroniFixture+"="+cleanup.FixtureID)

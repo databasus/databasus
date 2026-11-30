@@ -138,7 +138,7 @@ export const ru: typeof en = {
       'Доступных бэкапов и WAL недостаточно для восстановления на выбранный момент.',
     notRunning: 'Это уже не выполняется, отменять нечего.',
     databasusBackupInUse:
-      'Это хранилище используется для резервных копий Databasus. Сначала уберите его из настроек резервных копий Databasus или попросите администратора сервера сделать это.',
+      'Это последнее хранилище, куда Databasus сохраняет свои бекапы, поэтому удалить его нельзя. Попросите администратора сервера добавить другое хранилище или отключить бекапы Databasus в это.',
     storageUnavailable: 'Хранилище не может отдать этот файл.',
     recoveryIncompatible:
       'Эта версия Databasus не может восстановить этот файл резервной копии Databasus.',
@@ -147,6 +147,8 @@ export const ru: typeof en = {
     identityProofUnavailable:
       'Код подтверждения не отправить: нет почтового сервера или адреса, на который он может прийти.',
     archiveTooLarge: 'Файл больше настроенного лимита загрузки.',
+    onboardingStepOutOfOrder:
+      'Сначала завершите предыдущий шаг онбординга. Обновите страницу, чтобы продолжить.',
     instanceUnhealthy: 'Экземпляр Databasus работает с ошибками.',
     insufficientDiskSpace: 'На сервере Databasus не хватает свободного места на диске: {{detail}}',
     unknown: 'Что-то пошло не так. Попробуйте еще раз.',
@@ -369,6 +371,7 @@ export const ru: typeof en = {
     },
     card: {
       storage: 'Хранилище: <storageName/>',
+      storageWithOthers: 'Хранилище: <storageName/> и ещё {{count}}',
       lastBackup: 'Последний бекап {{relativeTime}}',
       hasBackupError: 'Есть ошибка бекапа',
     },
@@ -628,10 +631,10 @@ export const ru: typeof en = {
       selectWorkspace: 'Выберите рабочее пространство',
       storage: {
         title: 'Хранилище',
-        transferExisting: 'Перенести вместе с текущим хранилищем',
+        transferExisting: 'Перенести вместе с текущими хранилищами',
         selectFromTarget: 'Выбрать хранилище в целевом рабочем пространстве',
         blocked:
-          'Это хранилище используют и другие базы данных, поэтому его нельзя перенести вместе с этой базой.',
+          'В одно из этих хранилищ делают бекапы другие базы, поэтому хранилища нельзя перенести вместе с этой базой.',
         canTransfer: 'Хранилище можно перенести',
         selectPlaceholder: 'Выберите хранилище',
         createNew: 'Создать хранилище',
@@ -863,6 +866,8 @@ export const ru: typeof en = {
       },
     },
     settings: {
+      databasusBackupInUse:
+        'Все бекапы Databasus идут в хранилища этого workspace. Сначала попросите администратора сервера отключить бекапы Databasus в эти хранилища или добавить хранилище вне этого workspace.',
       title: 'Настройки рабочего пространства',
       readOnly: 'У вас нет прав на изменение этих настроек',
       nameRequired: 'Укажите название рабочего пространства',
@@ -1498,7 +1503,20 @@ export const ru: typeof en = {
     storageSwitch: {
       warning:
         'Смена хранилища сразу удалит старую историю резервных копий и активирует новое хранилище. Старые файлы удаляются в фоне. Недоступность хранилища задерживает очистку. Явное удаление старого хранилища остановит автоматическую очистку, и оставшиеся файлы придётся удалить вручную. Новые физические копии начнутся с FULL.',
-      confirm: 'Сменить хранилище и удалить историю',
+    },
+    storageRemoval: {
+      backupsDeleted:
+        'Копии бекапов в убранных хранилищах будут удалены. Синхронизация не закончилась, и бекапы, которые есть только в этих хранилищах, удалятся целиком. Бекапов будет удалено: {{count}}.',
+      copiesDeleted:
+        'Копии бекапов в убранных хранилищах будут удалены. Все бекапы остаются в других хранилищах списка.',
+      physicalLosses:
+        'Копии бекапов и WAL в убранных хранилищах будут удалены. Синхронизация не закончилась, и всё, что есть только в этих хранилищах, удалится целиком.',
+      fullBackupsDeleted: 'Полных бекапов будет удалено: {{count}}.',
+      incrementalBackupsDeleted: 'Инкрементальных бекапов будет удалено: {{count}}.',
+      walSegmentsDeleted: 'WAL-сегментов будет удалено: {{count}}.',
+      lostWalPeriods: 'Периоды, за которые пропадёт WAL, начиная с самых новых:',
+      walPeriod: '{{from}} — {{to}}',
+      confirm: 'Убрать хранилища и сохранить',
     },
     encryption: {
       none: 'Нет',
@@ -1509,6 +1527,11 @@ export const ru: typeof en = {
       encrypted: 'Шифровать файлы бекапов',
     },
     list: {
+      copies: {
+        stored: 'Сохранён в {{storage}}',
+        pending: 'Ждёт копирования в {{storage}}',
+        failing: 'Не удаётся скопировать в {{storage}}, попытки продолжаются',
+      },
       totalUsage: 'Занято всего: {{size}}',
       title: 'Бекапы',
       scheduledBackupsDisabled:
@@ -1539,12 +1562,23 @@ export const ru: typeof en = {
     config: {
       backupsEnabled: 'Бекапы включены',
       storage: 'Хранилище',
-      selectStorage: 'Выберите хранилище',
       createNewStorage: 'Создать хранилище',
       addStorageTitle: 'Добавить хранилище',
+      storageList: 'Хранилища',
+      addStorage: 'Добавить хранилище',
+      primaryStorage: 'Основное',
+      moveStorageUp: 'Поднять {{storage}} выше',
+      moveStorageDown: 'Опустить {{storage}} ниже',
+      removeStorage: 'Убрать {{storage}}',
+      unknownStorage: 'Неизвестное хранилище',
+      noStorages: 'Хранилище не выбрано',
+      syncSummary: 'Скопировано {{stored}} из {{total}}',
+      syncFailing: 'Не удаётся скопировать: {{count}}',
+      retrySyncStatus: 'Обновить статус',
       storageDescription: 'Хранилище — это место, где хранятся бекапы (локальный диск, S3 и т. д.)',
       encryption: 'Шифрование',
       notifications: 'Уведомления',
+      backupFailedHint: 'Включает сбои записи в хранилище из списка.',
       noNotifications: 'Нет',
       gfs: {
         hourly: 'Ежечасных: {{count}}',
@@ -2105,6 +2139,12 @@ export const ru: typeof en = {
             slotMissing: 'Доступен, но слота репликации нет',
           },
         },
+        storageRestorability: {
+          title: 'Насколько можно восстановить базу из одного хранилища',
+          upToBehind: 'До {{moment}}, отстаёт на {{duration}}',
+          upTo: 'До {{moment}}',
+          notRestorable: 'Из одного этого хранилища базу пока восстановить нельзя',
+        },
         durations: {
           seconds: '{{seconds}} с',
           minutes: '{{minutes}} мин',
@@ -2150,7 +2190,7 @@ export const ru: typeof en = {
       failed: 'Бекапы Databasus завершаются с ошибкой',
       partial: 'В некоторых хранилищах нет свежей копии бекапа Databasus',
       overdue: 'Бекап Databasus просрочен',
-      stopped: 'Бекапы Databasus остановлены: не выбрано ни одного хранилища',
+      stopped: 'Бекапы Databasus остановлены: они не идут ни в одно хранилище',
       since: 'Начиная с {{time}}',
       mailFailed: 'Не удалось отправить письмо об этой проблеме: {{error}}',
     },
@@ -2167,12 +2207,15 @@ export const ru: typeof en = {
         'У вашей учетной записи нет адреса почты, на который можно отправлять уведомления. Добавьте его в профиле.',
     },
     destinations: {
-      description:
-        'Выберите существующие хранилища из любых рабочих пространств. Каждый бекап Databasus копируется во все выбранные хранилища.',
+      everyStorage: 'Бекапить во все хранилища',
+      everyStorageDescription:
+        'Включая хранилища, которые участники рабочих пространств добавят позже. Это безопасно: бекап зашифрован мастер-ключом.',
+      excludedPicker: 'Кроме этих хранилищ',
+      excludedPickerPlaceholder: 'Выберите хранилища, которые не нужно бекапить',
       picker: 'Хранилища для копий',
       pickerPlaceholder: 'Выберите хранилища',
       choice: '{{storage}} ({{workspace}}, {{provider}})',
-      none: 'Не выбрано ни одного хранилища, поэтому бекапы Databasus не делаются.',
+      none: 'Бекапы Databasus не идут ни в одно хранилище, поэтому Databasus не забекаплен.',
       unknownStorage: 'Неизвестное хранилище',
       storageInWorkspace: '<storage/> <details>(рабочее пространство: <workspace/>)</details>',
       lastSuccess: 'Последняя успешная копия: {{time}}',
@@ -2198,9 +2241,13 @@ export const ru: typeof en = {
       save: 'Сохранить',
       saved: 'Настройки бекапов Databasus сохранены',
       firstBackupRequested: 'Настройки сохранены. Первый бекап Databasus запущен.',
-      stopped: 'Настройки сохранены. Бекапы Databasus остановлены: не выбрано ни одного хранилища.',
+      stopped:
+        'Настройки сохранены. Бекапы Databasus остановлены: они не идут ни в одно хранилище.',
     },
     history: {
+      copies: 'Копии в хранилищах',
+      copyWithError: '{{storage}} ({{workspace}}): {{status}} — {{error}}',
+      copyUnavailable: '{{storage}} ({{workspace}}): хранилище удалено, копия недоступна',
       title: 'Последние бекапы',
       start: 'Сделать бекап',
       started: 'Бекап Databasus запущен',
@@ -2336,21 +2383,70 @@ export const ru: typeof en = {
     host: {
       toggle: 'Скопировать ключ с сервера вручную',
       location:
-        'Файл ключа можно скопировать и прямо с сервера: это <code>databasus-data/secret.key</code> в папке, где установлен Databasus.',
+        'Файл ключа можно скопировать и прямо с сервера: это <code>databasus-data/secret.key</code> в папке, куда вы установили Databasus.',
     },
     onboarding: {
       title: 'Сохраните мастер-ключ',
       close: 'Я сохранил его в надежном месте',
       closeIn: 'Я сохранил его в надежном месте ({{seconds}})',
+      stepOf: 'Шаг {{step}} из {{total}}',
+      next: 'Далее',
+      nextIn: 'Далее ({{seconds}})',
+      open: 'Открыть Databasus',
+      openIn: 'Открыть Databasus ({{seconds}})',
+      stagesLabel: 'Как проходит восстановление',
+      language: {
+        title: 'Выберите язык интерфейса',
+        label: 'Языки интерфейса',
+      },
+      legend: {
+        databaseBackups: 'Бекапы базы данных',
+        databasusBackups: 'Бекапы Databasus',
+      },
+      scene: {
+        storages: 'S3 / FTP / другие хранилища',
+        server: 'Сервер',
+        newServer: 'Новый сервер',
+        masterKey: 'Ваш мастер-ключ',
+        serverLost: 'Потерян',
+        serverRestored: 'Восстановлен',
+        databaseRunning: 'Работает',
+        databaseRestored: 'Восстановлена',
+        cloudLost: 'Недоступно',
+        cloud: 'Облако #{{number}}',
+        regions: { america: 'Америка', europe: 'Европа' },
+        providerExample: 'например, {{provider}}',
+      },
+      serverLoss: {
+        title: 'Databasus сам себя бекапит, поэтому его можно восстановить на другом сервере',
+        stages: {
+          backups: 'Databasus бекапит базу данных и себя в хранилища',
+          serverLost: 'Сервер Databasus падает, база данных продолжает работать',
+          newServer: 'Вы запускаете новый сервер',
+          restore: 'Databasus восстанавливает себя из бекапа с помощью вашего мастер-ключа',
+          backupsContinue: 'Бекапы базы данных продолжаются',
+        },
+      },
+      cloudLoss: {
+        title:
+          'Вы можете бекапить сразу в 2 и более хранилища, чтобы не зависеть от одного облака или региона',
+        stages: {
+          backups: 'Databasus бекапит в оба облака',
+          cloudLost: 'Облако #{{number}} падает вместе со своими серверами',
+          newServer: 'Вы запускаете новый сервер в облаке #{{number}}',
+          databasusRestore:
+            'Databasus восстанавливает себя из бекапа с помощью вашего мастер-ключа',
+          databaseRestore: 'Databasus восстанавливает базу данных',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Уведомление о бекапах Databasus',
-    resuming:
-      'Бекапы Databasus возобновляются. Защиты нет, пока не будет успешно сделана новая копия.',
-    setup: 'Бекапы самого Databasus не делаются',
+    resuming: 'Databasus снова бекапит себя. Пока новая копия не готова, защиты нет.',
+    setup: 'Databasus не бекапит сам себя',
     setupDescription:
-      'Выберите хранилище для бекапов Databasus, чтобы этот экземпляр можно было восстановить после потери сервера',
+      'Выберите хранилище для бекапов Databasus, чтобы восстановить его, если вы потеряете этот сервер',
     configure: 'Настроить',
     open: 'Открыть бекапы Databasus',
     stale: 'Не удалось обновить статус.',
@@ -2412,7 +2508,7 @@ export const ru: typeof en = {
       settingsTitle: 'Настройки хранилища',
       removeConfirmation: 'Удалить это хранилище? Это действие нельзя отменить.',
       removeBlockedByBackups:
-        'Хранилище указано в настройках бэкапов или в нём ещё лежат бэкапы. Сначала переключите эти настройки на другое хранилище и удалите его бэкапы.',
+        'Какая-то база бэкапится в это хранилище или хранит в нём бэкапы. Сначала уберите хранилище из настроек бэкапа этой базы.',
       openDatabasusBackups: 'Открыть бэкапы Databasus',
     },
     actions: {
@@ -2469,8 +2565,8 @@ export const ru: typeof en = {
       passwordPlaceholder: 'пароль',
       remotePathTooltip: 'Папка на сервере, в которую сохраняются бекапы (необязательно)',
       local: {
-        diskSpaceWarning:
-          'Осторожно: с локальным хранилищем может закончиться место на диске. Лучше использовать S3 или хранилища без ограничений по объему',
+        sameMachineWarning:
+          'Локальное хранилище держит бэкапы на том же компьютере, где работает Databasus. Если он выйдет из строя, бэкапы пропадут вместе с ним. Кроме того, они могут занять весь диск. Лучше используйте облачное хранилище, например S3',
       },
       s3: {
         cloudflareR2Guide: 'Как подключить Cloudflare R2?',

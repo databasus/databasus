@@ -83,9 +83,14 @@ export const PhysicalBackupConfigFields = ({
         <div className="flex w-full min-w-0 items-center">
           <BackupStorageSelection
             workspaceId={workspaceId}
-            selectedStorageId={draft.storageId ?? undefined}
+            storageIds={draft.storages.map((storage) => storage.storageId)}
             canClear={canClearStorage}
-            onSelect={(storageId) => onChange({ ...draft, storageId: storageId ?? null })}
+            onChange={(storageIds) =>
+              onChange({
+                ...draft,
+                storages: storageIds.map((storageId) => ({ storageId })),
+              })
+            }
           />
         </div>
       </div>

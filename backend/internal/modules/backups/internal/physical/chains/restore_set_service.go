@@ -35,6 +35,12 @@ type RestoreSet struct {
 	// TargetTimelineID is the newest timeline the shipped WAL reaches, which recovery must follow.
 	// It is nil when the set ships no WAL.
 	TargetTimelineID *int
+
+	// Every artifact of a committed set has at least one stored copy. The copies of each artifact
+	// come in the order of the config's storage list.
+	BackupCopies         map[uuid.UUID][]catalog.BackupCopy
+	WalSegmentCopies     map[uuid.UUID][]catalog.WalSegmentCopy
+	WalHistoryFileCopies map[uuid.UUID][]catalog.WalHistoryFileCopy
 }
 
 // ResolveRestoreSet selects the artifacts to restore databaseID to targetTime
@@ -46,7 +52,14 @@ type RestoreSet struct {
 func (s *Service) ResolveRestoreSet(ctx context.Context, databaseID uuid.UUID,
 	targetTime *time.Time,
 ) (*RestoreSet, error) {
-	reach, err := s.resolveRestoreReach(ctx, databaseID, targetTime)
+	candidates, err := s.orderedRestoreCandidates(ctx, databaseID)
+	if err != nil {
+		return nil, err
+	}
+
+	reach, err := s.resolveRestoreReach(ctx, restoreReachSpec{
+		DatabaseID: databaseID, Candidates: candidates, TargetTime: targetTime, Scope: catalog.AnyStoredCopy(),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +71,7 @@ func (s *Service) ResolveRestoreSet(ctx context.Context, databaseID uuid.UUID,
 		return nil, WalGapBeforeTargetError{LatestRestorableLSN: reach.reachableLSN}
 	}
 
-	return &RestoreSet{
+	set := &RestoreSet{
 		RootFull:            reach.chain.RootFull,
 		Incrementals:        reach.incrementals,
 		WalSegments:         reach.walRun,
@@ -66,7 +79,41 @@ func (s *Service) ResolveRestoreSet(ctx context.Context, databaseID uuid.UUID,
 		LastIncludedStopLSN: reach.lastStopLSN,
 		MaxReplayableLSN:    reach.reachableLSN,
 		TargetTimelineID:    reach.targetTimelineID,
-	}, nil
+	}
+
+	return s.attachStoredCopies(ctx, set)
+}
+
+func (s *Service) attachStoredCopies(ctx context.Context, set *RestoreSet) (*RestoreSet, error) {
+	backupIDs := []uuid.UUID{set.RootFull.ID}
+	for _, incremental := range set.Incrementals {
+		backupIDs = append(backupIDs, incremental.ID)
+	}
+
+	segmentIDs := make([]uuid.UUID, 0, len(set.WalSegments))
+	for _, segment := range set.WalSegments {
+		segmentIDs = append(segmentIDs, segment.ID)
+	}
+
+	historyFileIDs := make([]uuid.UUID, 0, len(set.HistoryFiles))
+	for _, historyFile := range set.HistoryFiles {
+		historyFileIDs = append(historyFileIDs, historyFile.ID)
+	}
+
+	var err error
+	if set.BackupCopies, err = s.copies.Backups.FindStoredByBackupIDs(ctx, backupIDs); err != nil {
+		return nil, err
+	}
+	if set.WalSegmentCopies, err = s.copies.WalSegments.FindStoredBySegmentIDs(ctx, segmentIDs); err != nil {
+		return nil, err
+	}
+	if set.WalHistoryFileCopies, err = s.copies.WalHistoryFiles.FindStoredByHistoryFileIDs(
+		ctx, historyFileIDs,
+	); err != nil {
+		return nil, err
+	}
+
+	return set, nil
 }
 
 type restoreReach struct {
@@ -82,18 +129,32 @@ type restoreReach struct {
 	targetTimelineID *int
 }
 
-// resolveRestoreReach picks the chain and backups for targetTime (nil ⇒ latest)
-// and walks the WAL after the last of them along the chain's timeline line up
-// to the first gap.
-func (s *Service) resolveRestoreReach(ctx context.Context, databaseID uuid.UUID,
-	targetTime *time.Time,
-) (*restoreReach, error) {
-	candidates, err := s.orderedRestoreCandidates(ctx, databaseID)
+type restoreReachSpec struct {
+	DatabaseID uuid.UUID
+	// Candidates are the chains of the database newest first, from orderedRestoreCandidates.
+	Candidates []*ChainView
+	TargetTime *time.Time
+	Scope      catalog.CopyScope
+}
+
+// resolveRestoreReach picks the chain and backups for the target time (nil ⇒ latest) and walks the
+// WAL after the last of them along the chain's timeline line up to the first gap. Only backups,
+// history and WAL with a stored copy in the scope count, so a segment without one ends the walk like
+// a gap.
+func (s *Service) resolveRestoreReach(ctx context.Context, spec restoreReachSpec) (*restoreReach, error) {
+	databaseID, targetTime := spec.DatabaseID, spec.TargetTime
+
+	histories, err := s.walHistoryRepository.FindStoredByDatabase(ctx, databaseID, spec.Scope)
 	if err != nil {
 		return nil, err
 	}
 
-	chain, err := selectRestoreChain(candidates, targetTime)
+	storedBackupIDs, err := s.copies.Backups.FindStoredBackupIDs(ctx, databaseID, spec.Scope)
+	if err != nil {
+		return nil, err
+	}
+
+	chain, err := selectRestoreChain(scopeRestoreCandidates(spec.Candidates, histories, storedBackupIDs), targetTime)
 	if err != nil {
 		return nil, err
 	}
@@ -104,17 +165,13 @@ func (s *Service) resolveRestoreReach(ctx context.Context, databaseID uuid.UUID,
 
 	incrementals, lastBackup := includedIncrementals(chain, targetTime)
 
-	histories, err := s.walHistoryRepository.FindAllByDatabase(ctx, databaseID)
-	if err != nil {
-		return nil, err
-	}
-
 	restoreWalSegments := make([]*catalog.WalSegment, 0)
 	if hasFirstTimelineHistory(chain, histories) {
 		lineSegments, err := s.walSegmentRepository.FindByTimelineLine(
 			ctx,
 			databaseID,
 			chain.Line.getSpans(catalog.LSNRange{Start: chain.Span.Start, End: catalog.LSNMax}),
+			spec.Scope,
 		)
 		if err != nil {
 			return nil, err
@@ -125,7 +182,6 @@ func (s *Service) resolveRestoreReach(ctx context.Context, databaseID uuid.UUID,
 
 	walk := walkTimelineLine(timelineLineWalkSpec{
 		Line:                 chain.Line,
-		StorageID:            chain.RootFull.StorageID,
 		Segments:             restoreWalSegments,
 		LastStopLSN:          lastBackup.StopLSN,
 		LastBackupTime:       lastBackup.CompletedAt,
@@ -163,19 +219,52 @@ func (s *Service) resolveRestoreReach(ctx context.Context, databaseID uuid.UUID,
 	}, nil
 }
 
+// scopeRestoreCandidates keeps the chains whose FULL has a stored copy in the scope, each with its
+// line built from the history in the scope and its INCRs up to the first completed one without such a
+// copy: every later INCR builds on that one.
+func scopeRestoreCandidates(
+	candidates []*ChainView,
+	histories []*catalog.WalHistoryFile,
+	storedBackupIDs map[uuid.UUID]bool,
+) []*ChainView {
+	scopedCandidates := make([]*ChainView, 0, len(candidates))
+
+	for _, candidate := range candidates {
+		if !storedBackupIDs[candidate.RootFull.ID] {
+			continue
+		}
+
+		incrementals := candidate.Incrementals
+		if missingIndex := slices.IndexFunc(incrementals, func(incremental *catalog.Backup) bool {
+			return incremental.Status == catalog.BackupStatusCompleted && !storedBackupIDs[incremental.ID]
+		}); missingIndex >= 0 {
+			incrementals = incrementals[:missingIndex]
+		}
+
+		scopedCandidates = append(scopedCandidates, &ChainView{
+			RootFull:     candidate.RootFull,
+			Incrementals: incrementals,
+			Span:         candidate.Span,
+			Line:         BuildTimelineLine(histories, candidate.RootFull),
+		})
+	}
+
+	return scopedCandidates
+}
+
 // hasFirstTimelineHistory reports whether WAL of the chain's own timeline may ship: timeline 1 needs
-// no history, and a later timeline needs its published history in the FULL's storage.
+// no history, and a later timeline needs its published history.
 func hasFirstTimelineHistory(chain *ChainView, histories []*catalog.WalHistoryFile) bool {
 	firstTimelineID := chain.Line.Ranges[0].TimelineID
 	if firstTimelineID == 1 {
 		return true
 	}
 
-	return findHistoryInStorage(histories, firstTimelineID, chain.RootFull.StorageID) != nil
+	return findHistory(histories, firstTimelineID) != nil
 }
 
 // getLineHistoryFiles returns the history of every timeline above 1 on the line up to the reached
-// range, in the FULL's storage. Recovery that targets the newest of them reads its ancestry from them.
+// range. Recovery that targets the newest of them reads its ancestry from them.
 func getLineHistoryFiles(
 	chain *ChainView,
 	histories []*catalog.WalHistoryFile,
@@ -188,7 +277,7 @@ func getLineHistoryFiles(
 			continue
 		}
 
-		if history := findHistoryInStorage(histories, lineRange.TimelineID, chain.RootFull.StorageID); history != nil {
+		if history := findHistory(histories, lineRange.TimelineID); history != nil {
 			historyFiles = append(historyFiles, history)
 		}
 	}
@@ -196,13 +285,9 @@ func getLineHistoryFiles(
 	return historyFiles
 }
 
-func findHistoryInStorage(
-	histories []*catalog.WalHistoryFile,
-	timelineID int,
-	storageID uuid.UUID,
-) *catalog.WalHistoryFile {
+func findHistory(histories []*catalog.WalHistoryFile, timelineID int) *catalog.WalHistoryFile {
 	for _, history := range histories {
-		if history.TimelineID == timelineID && history.StorageID == storageID {
+		if history.TimelineID == timelineID {
 			return history
 		}
 	}
@@ -226,11 +311,17 @@ func (s *Service) ResolveRestoreSetForBackup(ctx context.Context, databaseID, ba
 	if !isFound || backup.DatabaseID != databaseID {
 		return nil, ErrNoChainForRestore
 	}
+	var set *RestoreSet
 	if backup.Kind == catalog.BackupKindFull {
-		return restoreSetForFull(backup)
+		set, err = restoreSetForFull(backup)
+	} else {
+		set, err = s.restoreSetForIncremental(ctx, backup)
+	}
+	if err != nil {
+		return nil, err
 	}
 
-	return s.restoreSetForIncremental(ctx, backup)
+	return s.attachStoredCopies(ctx, set)
 }
 
 func restoreSetForFull(full *catalog.Backup) (*RestoreSet, error) {

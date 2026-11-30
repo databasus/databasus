@@ -10,6 +10,7 @@ import (
 	"databasus-backend/internal/engines/clienttools"
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/diskusage"
+	"databasus-backend/internal/modules/instancebackups"
 	"databasus-backend/internal/modules/verification"
 )
 
@@ -19,6 +20,7 @@ type Deps struct {
 	Logger          *slog.Logger
 	DB              *gorm.DB
 	Verification    verification.Module
+	InstanceBackups instancebackups.Module
 	ClientTools     *clienttools.Checker
 	DataDirectory   string
 	BinaryDirectory string
@@ -31,6 +33,7 @@ type Service struct {
 	clock           clock.Source
 	logger          *slog.Logger
 	verification    verification.Module
+	instanceBackups instancebackups.Module
 	clientTools     *clienttools.Checker
 	dataDirectory   string
 	binaryDirectory string
@@ -42,7 +45,7 @@ type Service struct {
 func NewService(deps Deps) *Service {
 	return &Service{
 		version: deps.Version, clock: deps.Clock, logger: deps.Logger,
-		verification: deps.Verification, clientTools: deps.ClientTools,
+		verification: deps.Verification, instanceBackups: deps.InstanceBackups, clientTools: deps.ClientTools,
 		dataDirectory: deps.DataDirectory, binaryDirectory: deps.BinaryDirectory,
 		getJobs: deps.GetJobs, inspectDisk: deps.InspectDisk,
 		connectivity: &connectivityRepository{db: deps.DB},

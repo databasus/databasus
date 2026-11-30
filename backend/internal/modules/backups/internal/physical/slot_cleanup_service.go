@@ -2,6 +2,7 @@ package physical
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -25,6 +26,17 @@ func (s *Service) onDatabaseDeletingDropSlots(ctx context.Context, event databas
 	}
 
 	connectionSettings, err := s.databases.GetPostgresqlPhysicalConnectionSettings(ctx, event.DatabaseID)
+	if errors.Is(err, databases.ErrSecretUnreadable) {
+		s.logger.WarnContext(
+			ctx,
+			"physical slot cleanup: stored credentials do not decrypt, leaving slots orphaned",
+			slog.Any("database_id", event.DatabaseID),
+			slog.Any("error", err),
+		)
+
+		return nil
+	}
+
 	if err != nil {
 		return err
 	}

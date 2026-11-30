@@ -43,50 +43,139 @@ Every archive SHALL be encrypted with the instance's existing master key before 
 
 ### Requirement: Destinations are live references to existing workspace storages
 
-Root admin SHALL select zero or more distinct existing storages from any workspace. Selection SHALL store a reference to the existing storage, not a copy of its provider settings or credentials. Normal storage edit and transfer permissions SHALL remain unchanged. A later backup SHALL use the storage's current settings. The interface SHALL explain that editing shared storage affects these backups and that an owner can restrict workspace membership using existing controls. Unknown or duplicate destination identifiers SHALL be refused without a partial configuration change.
+A Databasus backup destination is a storage that receives a copy on the next run. A destination SHALL be a reference to an existing storage of any workspace, not a copy of its settings or keys. Root admin chooses one of two modes. In every-storage mode, the destinations SHALL be all storages of the installation at the time of the run, except the ones root admin excluded. In manual mode, the destinations SHALL be the storages of the manual selection, zero or more. The manual selection and the exclusions are stored independently, and switching the mode erases neither of them. The ordinary permissions to edit and transfer a storage SHALL remain unchanged. The next backup uses the storage's current settings. The interface SHALL explain that editing a shared storage affects these backups and that an owner can restrict workspace membership with existing controls. An unknown or duplicate storage identifier in the manual selection or in the exclusions SHALL be refused without a partial change of the settings.
 
 #### Scenario: Workspace editor changes a selected destination
 
-- **WHEN** an authorized workspace editor changes the connection of a selected storage
-- **THEN** the change succeeds under the ordinary rules and the next Databasus backup uses the changed connection
+- **WHEN** a workspace editor with the required permissions changes the connection of a storage that is currently a destination
+- **THEN** the change succeeds under the ordinary rules, and the next Databasus backup uses the new connection
 
 #### Scenario: Selected storage moves between workspaces
 
-- **WHEN** an otherwise permitted transfer moves a selected storage to another workspace
-- **THEN** it remains selected by the same identity and the root-admin view reports its current workspace
+- **WHEN** a permitted transfer moves a destination storage to another workspace
+- **THEN** the storage remains a destination under the same identifier, and root admin sees its current workspace
+
+#### Scenario: Root admin switches the mode off and on
+
+- **WHEN** root admin keeps storage A in the manual selection and storage B in the exclusions, then turns every-storage mode off and turns it on again
+- **THEN** while the mode is off, A becomes the only destination
+- **AND** after the mode is turned on again, every storage except B becomes a destination again, and the manual selection still contains A
+
+#### Scenario: An exclusion names an unknown storage
+
+- **WHEN** root admin saves settings with an exclusion that refers to a storage that does not exist
+- **THEN** the response is 400 with code `invalid_request`, and neither the mode, the selection nor the exclusions change
 
 ### Requirement: Scheduling and delivery have independent outcomes per destination
 
-The initial shared schedule SHALL be hourly and retention SHALL default to 30 days. Root admin SHALL be able to change both. Adding the first destination after having none SHALL request an immediate backup. A manual request SHALL return an in-progress operation without waiting for completion. Concurrent starts SHALL NOT create overlapping dumps; a duplicate manual start SHALL get 409 with code `already_running`. With no destinations, a manual start SHALL get 400 with code `invalid_request`.
+The default shared schedule SHALL be hourly, and the default retention 30 days. Root admin can change both. When there were no destinations and the first one appears, Databasus SHALL request a backup without waiting for the schedule. A destination can appear because settings are saved, an exclusion is removed, the mode is turned on, or a storage is created while the mode is on. After settings are saved, the backup is requested in the same request. After a storage is created, it is requested no later than one minute later. A manual start SHALL return an in-progress operation and not wait for it to finish. Concurrent starts SHALL NOT create overlapping dumps. A repeated manual start gets 409 with code `already_running`. A manual start without destinations gets 400 with code `invalid_request`.
 
-One completed encrypted dump SHALL be delivered independently to all destinations selected for that run. A failure at one destination SHALL NOT invalidate a copy already completed elsewhere. Transient delivery failures SHALL be retried with bounded backoff. Removing a destination SHALL stop new attempts for that selection and SHALL NOT delete previously saved archives. A removed and re-added destination SHALL NOT accept late publication from its previous selection.
+One finished encrypted dump SHALL be delivered independently to every destination of that run. The destinations of a run are determined at the moment the dump is ready for delivery. A failure in one destination SHALL NOT cancel a copy already saved in another. Temporary delivery failures are retried with a bounded pause. When a storage stops being a destination, new delivery attempts to it SHALL stop, and archives already saved there SHALL NOT be deleted. A storage can stop being a destination because it is deselected, excluded, the mode is turned off or the storage is deleted. If a storage stopped being a destination and then became one again, it SHALL NOT accept a late publication from the earlier period.
 
 #### Scenario: One of two destinations is unavailable
 
-- **WHEN** the dump succeeds and delivery succeeds to one selected storage but fails to the other
-- **THEN** history reports one successful copy out of two, keeps the successful copy available and retries the unsuccessful delivery independently
+- **WHEN** the dump succeeded, delivery to one destination storage succeeded and delivery to the other did not
+- **THEN** history shows one successful copy out of two, the successful copy stays available, and the failed delivery is retried independently
 
 #### Scenario: No destination was selected and one is added
 
-- **WHEN** root admin saves the first destination
-- **THEN** an immediate backup is requested and the state remains initializing until a copy succeeds
-- **AND** a failed delivery or a first copy missing its 15-minute deadline is reported as failed or overdue instead of initializing, so a first backup that never starts still raises an incident
+- **WHEN** root admin saves the first storage in manual mode
+- **THEN** a backup is requested immediately, and the state stays initializing until a copy is saved
+- **AND** a failed delivery or a first copy that missed its 15-minute deadline is shown as failed or overdue rather than initializing, so a first backup that never started still opens an incident
+
+#### Scenario: A member creates the first storage
+
+- **WHEN** every-storage mode is on, the installation has no storages, and an ordinary workspace member creates a storage
+- **THEN** right after creation, the status shows this storage as a destination waiting for its first copy
+- **AND** no later than one minute later a Databasus backup is requested, and then a copy goes to this storage without waiting for the schedule
+
+#### Scenario: A member creates another storage
+
+- **WHEN** every-storage mode is on, there is one destination, and a member creates a second storage
+- **THEN** the second storage receives a copy on the next scheduled run
+- **AND** until that run and for 15 minutes after it, the storage is shown as waiting for its first copy rather than as overdue
+
+#### Scenario: A destination storage is deleted during publication
+
+- **WHEN** delivery of a copy to one of several destinations finishes at the same time as that storage is deleted
+- **THEN** either the copy is published and then the deletion succeeds and makes its record unavailable, or the deletion succeeds first and the late publication is refused
+- **AND** neither operation hangs or fails because of a deadlock
 
 #### Scenario: A destination is removed during delivery
 
-- **WHEN** root admin deselects a storage while a delivery to it is in progress
-- **THEN** a late completion cannot restore the selection or report that destination as currently protected
+- **WHEN** root admin excludes a storage or deselects it while a delivery to it is in progress
+- **THEN** the late completion does not return the storage to the destinations and does not show it as protected
 
 ### Requirement: Retention and restart preserve usable copies and truthful history
 
-History SHALL report source version, snapshot time, overall result and each destination's last successful copy and sanitized failure. Interrupted operations SHALL cease to appear running after restart. Retention SHALL delete only expired Databasus backup objects owned by this instance, independently per destination, and SHALL keep its newest successful copy until a newer successful copy exists there. It SHALL NOT delete users' database backups. Removing a selection SHALL leave existing archives untouched; explicitly deleting a subsequently unused storage SHALL leave historical entries visibly unavailable rather than claiming their copies remain accessible.
+History SHALL show the source version, the snapshot time, the overall result and, for each destination, the last successful copy and the sanitized error. After a restart, interrupted operations stop appearing to be running. Retention SHALL delete only expired Databasus backup objects of this installation, separately in each current destination. In each destination it keeps the newest successful copy until a newer one appears there. Retention SHALL NOT delete backups of user databases. When a storage stops being a destination, the archives in it SHALL remain untouched, including when the storage itself is deleted. Copies in an existing storage that stopped being a destination remain available for download. After a storage is deleted, its history entries SHALL be shown as unavailable rather than as available copies.
 
 #### Scenario: A failed run follows an older successful copy
 
-- **WHEN** a destination's newest successful copy is older than the retention period and newer deliveries fail
-- **THEN** retention keeps that last successful copy and the interface continues to show the failure and age
+- **WHEN** the newest successful copy in a destination is older than the retention period, and newer deliveries fail
+- **THEN** retention keeps this copy, and the interface continues to show the failure and the age of the copy
 
 #### Scenario: Databasus stops during an upload
 
-- **WHEN** the application restarts after an incomplete upload
-- **THEN** that upload is not shown as successful and its unfinished objects remain eligible for managed cleanup
+- **WHEN** the application restarts after an unfinished upload
+- **THEN** this upload is not shown as successful, and its unfinished objects remain in managed cleanup
+
+#### Scenario: An excluded storage keeps its archives
+
+- **WHEN** root admin excludes a storage that holds Databasus backup copies
+- **THEN** retention no longer touches these copies, and they stay in the storage and available for download
+
+#### Scenario: A destination storage is deleted
+
+- **WHEN** a user deletes one of several destination storages
+- **THEN** the Databasus archives stay in its bucket or folder, and the history entries about copies in it are shown as unavailable
+
+### Requirement: An upgrade chooses the mode by the number of storages
+
+On an upgrade to this version, every-storage mode SHALL be turned on without exclusions if the whole installation has no more than 5 storages. If there are more than 5 storages, the mode SHALL stay off. In both cases the manual selection is kept. For storages that were destinations before the upgrade, the time of the last successful copy, the last error and the deadline of the earliest uncovered run are kept. A new installation SHALL start with the mode on.
+
+#### Scenario: Small installation is upgraded
+
+- **WHEN** the installation has 3 storages, root admin selected one of them, and the installation is upgraded
+- **THEN** every-storage mode is on, all 3 storages are destinations, and there are no exclusions
+- **AND** the previously selected storage keeps the time of its last successful copy
+
+#### Scenario: An unconfigured small installation is upgraded
+
+- **WHEN** the installation has 2 storages, the Databasus backup was never configured, and the installation is upgraded
+- **THEN** right after startup, the status shows both storages as destinations waiting for their first copy
+- **AND** no later than one minute later, protection moves to initializing, and a backup is requested without waiting for the schedule
+
+#### Scenario: A stopped small installation is upgraded
+
+- **WHEN** the installation has 2 storages, root admin earlier removed all destinations, and protection is stopped
+- **THEN** after the upgrade both storages become destinations, protection resumes, and a backup is requested no later than one minute later
+
+#### Scenario: Large installation is upgraded
+
+- **WHEN** the installation has 6 storages, 2 of them are selected, and the installation is upgraded
+- **THEN** every-storage mode is off, and the same 2 storages remain the destinations
+
+#### Scenario: New installation starts
+
+- **WHEN** a new installation without storages starts
+- **THEN** every-storage mode is on, there are no exclusions, and the protection state is not configured
+
+### Requirement: The snapshot reaches any member's storages only encrypted
+
+In every-storage mode, the snapshot of the whole installation SHALL also reach the storages of ordinary members of any workspace, but only encrypted with the master key before it leaves the server. Creating or changing a storage SHALL NOT expose the history, the archive, the download or the master key through the API: these remain available only to root admin. The settings dialog explains this risk to root admin.
+
+#### Scenario: A member reads their own bucket
+
+- **WHEN** a workspace member created a storage, it received a Databasus backup copy, and the member downloaded the file directly from the bucket
+- **THEN** the file is encrypted and cannot be read without the master key
+
+#### Scenario: A member requests the archive through the API
+
+- **WHEN** a workspace member who is not root admin created a storage, it became a destination and already holds a Databasus backup copy, and the member requests the history, a backup download and the master key export
+- **THEN** each of the three requests gets 403, and no information about Databasus backups or the key is returned
+
+#### Scenario: Root admin opens the settings dialog
+
+- **WHEN** root admin opens the settings dialog while every-storage mode is on
+- **THEN** the dialog explains that the copy reaches the storage of any member, and names the exclusions and manual mode as ways to limit this

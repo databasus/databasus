@@ -12,9 +12,10 @@ type streamOutcome struct {
 	// persisted, so it stays a plain flag rather than a PhysicalBackupErrorReason.
 	isCompressionUnsupported bool
 
-	Status       catalog.BackupStatus
-	ErrorReason  *catalog.BackupErrorReason
-	ErrorMessage string
+	Status         catalog.BackupStatus
+	ErrorReason    *catalog.BackupErrorReason
+	ErrorMessage   string
+	StorageFailure *StorageFailure
 
 	TimelineID int
 	StartLSN   walmath.LSN

@@ -158,6 +158,7 @@ func resultFromOutcome(outcome streamOutcome, fileName string) Result {
 		Status:                 outcome.Status,
 		ErrorReason:            outcome.ErrorReason,
 		ErrorMessage:           outcome.ErrorMessage,
+		StorageFailure:         outcome.StorageFailure,
 		Receipts:               outcome.Receipts,
 		FileName:               fileName,
 		TimelineID:             outcome.TimelineID,

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
@@ -18,6 +19,9 @@ type Team struct {
 	enginetest.Team
 	Database apiclient.Database
 	Settings apiclient.PostgresqlPhysicalSettings
+	// StorageList is the physical list the backups are saved into, primary first. An empty list
+	// means the team's local storage alone.
+	StorageList []uuid.UUID
 }
 
 func newTeam(t *testing.T, options ...apptest.Option) Team {
@@ -163,13 +167,20 @@ func (team Team) enableBackups(t *testing.T, isWalStream bool) {
 		team.Database.Id,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &team.StorageID,
+			Storages:         apptest.ToStorageInputs(team.getStorageList()...),
 			Encryption:       apiclient.BackupEncryptionNONE,
 			Settings:         settings,
 		},
 	)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, response.StatusCode(), "%s", response.Body)
+}
+
+func (team Team) getStorageList() []uuid.UUID {
+	if len(team.StorageList) == 0 {
+		return []uuid.UUID{team.StorageID}
+	}
+	return team.StorageList
 }
 
 type physicalResponseSpec struct {

@@ -37,7 +37,13 @@ const STORAGE_ID = 'storage-id';
 const config: BackupConfig = {
   cleanup: { pendingFileCount: 0, failedFileCount: 0 },
   databaseId: database.id,
-  storageId: STORAGE_ID,
+  storages: [
+    {
+      storageId: STORAGE_ID,
+      sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+    },
+  ],
+  completedBackupCount: 0,
   isBackupsEnabled: true,
   encryption: 'NONE',
   settings: {
@@ -77,6 +83,7 @@ const buildBackup = (change: Partial<PhysicalBackupListItem> = {}): PhysicalBack
   startLsn: '0/10000000',
   stopLsn: '1/0',
   hasGapBefore: false,
+  copies: [],
   sizeMb: 111,
   createdAt: '2026-10-27T10:00:00Z',
   ...change,
@@ -346,7 +353,7 @@ describe('PhysicalBackupsComponent', () => {
       },
       {
         condition: 'backups are on and no storage is named',
-        change: { isBackupsEnabled: true, storageId: null },
+        change: { isBackupsEnabled: true, storages: [] },
       },
     ])('disables the start and says what it needs when $condition', async ({ change }) => {
       declareListedBackups();
@@ -973,5 +980,124 @@ describe('PhysicalBackupsComponent usage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitForCondition(() => expect(requestCount).toBe(2));
+  });
+});
+
+describe('PhysicalBackupsComponent copy marks', () => {
+  const listedStorages = [
+    { id: 'archive-id', name: 'Archive' },
+    { id: 'offsite-id', name: 'Offsite' },
+    { id: 'cold-id', name: 'Cold' },
+  ];
+
+  const serveList = (storageIds: string[], items: PhysicalBackupListItem[]) =>
+    server.use(
+      mockApi.get('/backup-configs/{databaseId}', 200, {
+        ...config,
+        storages: storageIds.map((storageId) => ({
+          storageId,
+          sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+        })),
+      }),
+      mockApi.get('/storages', 200, {
+        items: listedStorages.map((storage) => ({
+          ...storage,
+          workspaceId: database.workspaceId,
+          settings: { type: 'LOCAL' as const },
+        })),
+      }),
+      mockApi.get('/physical-backups', 200, { items, totalUsageMb: 0 }),
+    );
+
+  const getMarkNamesOfRow = (rowText: string) =>
+    within(
+      screen
+        .getAllByRole('row')
+        .find((row) => within(row).queryByText(rowText, { exact: false }) !== null)!,
+    )
+      .queryAllByRole('img')
+      .map((mark) => mark.getAttribute('aria-label'));
+
+  it('marks a full backup with one mark per listed storage in list order and names each storage and state', async () => {
+    serveList(
+      ['archive-id', 'offsite-id', 'cold-id'],
+      [
+        buildBackup({
+          copies: [
+            { storageId: 'cold-id', status: 'FAILING' },
+            { storageId: 'archive-id', status: 'STORED' },
+            { storageId: 'offsite-id', status: 'PENDING' },
+          ],
+        }),
+      ],
+    );
+    renderDatabasePage();
+
+    await screen.findAllByRole('img', { name: 'Stored in Archive' });
+
+    expect(getMarkNamesOfRow('111 MB')).toEqual([
+      'Stored in Archive',
+      'Waiting to be copied to Offsite',
+      'Copying to Cold fails and is retried',
+    ]);
+    expect(screen.getAllByRole('img', { name: /Archive|Offsite|Cold/ })).toHaveLength(6);
+  });
+
+  it('marks a WAL range with the folded state of its segments in each listed storage', async () => {
+    serveList(
+      ['archive-id', 'offsite-id'],
+      [
+        buildBackup({
+          id: 'wal-range',
+          type: 'WAL',
+          fromWalFilename: '000000010000000000000010',
+          toWalFilename: '0000000100000000000000FF',
+          walSegmentsCount: 240,
+          copies: [
+            { storageId: 'archive-id', status: 'STORED' },
+            { storageId: 'offsite-id', status: 'PENDING' },
+          ],
+        }),
+      ],
+    );
+    renderDatabasePage();
+
+    await screen.findAllByRole('img', { name: 'Stored in Archive' });
+
+    expect(screen.getAllByRole('img', { name: 'Waiting to be copied to Offsite' })).toHaveLength(2);
+  });
+
+  it('shows no marks on a running full backup', async () => {
+    serveList(
+      ['archive-id', 'offsite-id'],
+      [
+        buildBackup({
+          id: 'running-backup',
+          status: 'IN_PROGRESS',
+          copies: [{ storageId: 'archive-id', status: 'PENDING' }],
+        }),
+        buildBackup({ copies: [{ storageId: 'archive-id', status: 'STORED' }] }),
+      ],
+    );
+    renderDatabasePage();
+
+    await screen.findAllByRole('img', { name: 'Stored in Archive' });
+
+    expect(screen.getAllByRole('img', { name: /Archive|Offsite/ })).toHaveLength(2);
+    expect(screen.queryAllByRole('img', { name: 'Waiting to be copied to Archive' })).toHaveLength(
+      0,
+    );
+  });
+
+  it('shows no marks when the list has one storage', async () => {
+    serveList(
+      ['archive-id'],
+      [buildBackup({ copies: [{ storageId: 'archive-id', status: 'STORED' }] })],
+    );
+    renderDatabasePage();
+
+    await waitFor(() => expect(screen.getAllByText('111 MB')).toHaveLength(2));
+
+    expect(screen.queryAllByRole('img', { name: /^Stored in / })).toHaveLength(0);
   });
 });

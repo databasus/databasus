@@ -82,7 +82,7 @@ for (const context of visualContexts) {
         await assertEnlargedTextReflow(page);
       }
       const storage = page.getByRole('combobox', {
-        name: dictionary.backups.config.storage,
+        name: dictionary.backups.config.addStorage,
         exact: true,
       });
       await storage.focus();
@@ -187,7 +187,7 @@ for (const context of visualContexts) {
       }
     });
 
-    test('preserves the changed storage when its warning is canceled and submits once after confirmation', async ({
+    test('preserves the changed storage list when its removal warning is canceled and submits once after confirmation', async ({
       page,
       httpFixtures,
       boundary,
@@ -214,7 +214,15 @@ for (const context of visualContexts) {
           method: 'put',
           path: '/backup-configs/{databaseId}',
           status: 200,
-          body: { ...backupConfig, storageId: 'replacement-storage' },
+          body: {
+            ...backupConfig,
+            storages: [
+              {
+                storageId: 'replacement-storage',
+                sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+              },
+            ],
+          },
         }),
       );
       await page
@@ -224,19 +232,25 @@ for (const context of visualContexts) {
         })
         .click();
       const storage = page.getByRole('combobox', {
-        name: dictionary.backups.config.storage,
+        name: dictionary.backups.config.addStorage,
         exact: true,
       });
       await storage.focus();
       await storage.press('ArrowDown');
       await page.getByText('Replacement archive', { exact: true }).last().click();
+      await page
+        .getByRole('button', {
+          name: dictionary.backups.config.removeStorage.replace('{{storage}}', 'Archive'),
+          exact: true,
+        })
+        .click();
       const save = page.getByRole('button', { name: dictionary.common.actions.save, exact: true });
       await save.click();
       const warning = page.getByRole('dialog', {
         name: dictionary.common.confirmation.title,
         exact: true,
       });
-      await expect(warning).toContainText(dictionary.backups.storageSwitch.warning);
+      await expect(warning).toContainText(dictionary.backups.storageRemoval.copiesDeleted);
       await assertEnlargedTextReflow(page);
 
       await warning
@@ -251,7 +265,7 @@ for (const context of visualContexts) {
       ).toHaveLength(0);
       await save.click();
       await warning
-        .getByRole('button', { name: dictionary.backups.storageSwitch.confirm, exact: true })
+        .getByRole('button', { name: dictionary.backups.storageRemoval.confirm, exact: true })
         .click();
       await expect(warning).toBeHidden();
       await expect(

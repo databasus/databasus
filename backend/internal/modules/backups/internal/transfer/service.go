@@ -94,7 +94,12 @@ func (s *Service) TransferDatabase(
 		}
 
 		if transfer.TargetStorageID == nil {
-			err = s.moveStorage(ctx, actor, transferredConfig.GetBackupConfig().StorageID, transfer.TargetWorkspaceID)
+			err = s.moveStorages(
+				ctx,
+				actor,
+				transferredConfig.GetBackupConfig().GetStorageIDs(),
+				transfer.TargetWorkspaceID,
+			)
 		} else {
 			err = s.switchStorage(ctx, transfer)
 		}
@@ -119,22 +124,28 @@ func (s *Service) TransferDatabase(
 	return err
 }
 
-// moveStorage is refused with in_use by the configs' transfer check when another database backs up
-// into the storage.
-func (s *Service) moveStorage(
+// The configs' transfer check refuses a storage with in_use when another database lists it or has a copy of a backup in it.
+func (s *Service) moveStorages(
 	ctx context.Context,
 	actor users.Actor,
-	storageID *uuid.UUID,
+	storageIDs []uuid.UUID,
 	targetWorkspaceID uuid.UUID,
 ) error {
-	if storageID == nil {
+	if len(storageIDs) == 0 {
 		return ErrDatabaseHasNoStorage
 	}
 
-	return s.storages.TransferStorage(ctx, actor, storages.StorageTransfer{
-		StorageID:         *storageID,
-		TargetWorkspaceID: targetWorkspaceID,
-	})
+	for _, storageID := range storageIDs {
+		err := s.storages.TransferStorage(ctx, actor, storages.StorageTransfer{
+			StorageID:         storageID,
+			TargetWorkspaceID: targetWorkspaceID,
+		})
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (s *Service) switchStorage(ctx context.Context, transfer DatabaseTransfer) error {

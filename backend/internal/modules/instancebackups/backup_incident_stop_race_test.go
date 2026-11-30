@@ -32,7 +32,7 @@ func TestStopInstanceBackupProtectionDuringIncidentPass(t *testing.T) {
 			owner.waitForLockWaiter(t, "the incident pass reads the workspaces of its destinations",
 				"locktype = 'relation' AND relation = 'workspaces'::regclass")
 
-			settings.StorageIds = []uuid.UUID{}
+			settings.SelectedStorageIds = []uuid.UUID{}
 			removalStatus := make(chan int, 1)
 			go func() { removalStatus <- requestSettingsUpdate(t, owner, settings) }()
 			owner.waitForRemovalOrLockWaiter(t, removalStatus)

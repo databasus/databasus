@@ -9,6 +9,7 @@ import { type Storage, storageApi } from '@/entities/storages';
 import type { Workspace } from '@/entities/workspaces';
 import { CreateDatabaseComponent } from '@/pages/databases/create-wizard/ui/CreateDatabaseComponent';
 import { getDatabaseTab } from '@/pages/databases/lib/getDatabaseTab';
+import type { DatabaseCardStorages } from '@/pages/databases/model/DatabaseCardStorages';
 import type { DatabaseDestination } from '@/pages/databases/model/DatabaseDestination';
 import { useDatabaseNavigation } from '@/pages/databases/model/useDatabaseNavigation';
 import { DatabaseCardComponent } from '@/pages/databases/ui/DatabaseCardComponent';
@@ -31,7 +32,7 @@ interface Props {
 
 interface DatabaseCollection {
   items: Database[];
-  storagesByDatabaseId: Map<string, Storage>;
+  storagesByDatabaseId: Map<string, DatabaseCardStorages>;
   isReady: boolean;
 }
 
@@ -50,13 +51,18 @@ const createEmptyCollection = (): DatabaseCollection => ({
 const mapStoragesByDatabaseId = (
   backupConfigs: BackupConfig[],
   storages: Storage[],
-): Map<string, Storage> => {
+): Map<string, DatabaseCardStorages> => {
   const storagesById = new Map(storages.map((storage) => [storage.id, storage]));
-  const storagesByDatabaseId = new Map<string, Storage>();
+  const storagesByDatabaseId = new Map<string, DatabaseCardStorages>();
 
   for (const backupConfig of backupConfigs) {
-    const storage = backupConfig.storageId ? storagesById.get(backupConfig.storageId) : undefined;
-    if (storage) storagesByDatabaseId.set(backupConfig.databaseId, storage);
+    const [primaryConfigStorage, ...otherConfigStorages] = backupConfig.storages;
+    const primaryStorage = primaryConfigStorage && storagesById.get(primaryConfigStorage.storageId);
+    if (primaryStorage)
+      storagesByDatabaseId.set(backupConfig.databaseId, {
+        primaryStorage,
+        otherStorageCount: otherConfigStorages.length,
+      });
   }
 
   return storagesByDatabaseId;
@@ -371,7 +377,7 @@ export const DatabasesComponent = ({
             <DatabaseCardComponent
               key={database.id}
               database={database}
-              storage={collection.storagesByDatabaseId.get(database.id)}
+              storages={collection.storagesByDatabaseId.get(database.id)}
               selectedDatabaseId={selectedDatabaseId}
               href={getApplicationPath({
                 section: 'databases',

@@ -7,8 +7,10 @@ import (
 )
 
 var (
-	ErrStaleStoragePublication = errors.New("physical publication belongs to an inactive storage generation")
-	ErrDatabaseNotFound        = &apierror.Problem{
+	ErrStaleStoragePublication = errors.New(
+		"physical publication belongs to a dropped storage selection or an older history generation",
+	)
+	ErrDatabaseNotFound = &apierror.Problem{
 		Code:   apierror.CodeNotFound,
 		Detail: "the database does not exist",
 		Errors: nil,
@@ -22,7 +24,7 @@ var (
 		{Field: "settings.type", Detail: "must be the backup method of the database"},
 	})
 	ErrStorageNotInDatabaseWorkspace = apierror.NewInvalidFieldsProblem([]apierror.FieldError{
-		{Field: "storageId", Detail: "must name a storage of the database's workspace"},
+		{Field: "storages", Detail: "must name storages of the database's workspace"},
 	})
 	ErrListFilterRequired = apierror.NewInvalidFieldsProblem([]apierror.FieldError{
 		{Field: "workspaceId", Detail: "exactly one of workspaceId and storageId is required"},
@@ -38,6 +40,7 @@ var (
 	ErrNotPhysicalDatabase = errors.New("the database is not backed up physically")
 	errUnknownBackupType   = errors.New("the database has an unknown physical backup type")
 	errMethodRowMissing    = errors.New("a backup config has no row of its method")
+	errUnknownConfigType   = errors.New("unknown backup config type")
 )
 
 func newInvalidFieldError(field, detail string) error {

@@ -681,11 +681,11 @@ A refresh SHALL keep the previous content on screen until the new content arrive
 
 ### Requirement: The statistics state what the backups can restore
 
-The statistics SHALL state the latest moment to which the database's backups can restore it at the time of the request. That moment SHALL be the latest confirmed explicit PITR target. A latest restore without a target may also apply the final transaction that confirms this boundary. Archived WAL on a timeline above 1 SHALL extend recovery only after that timeline's verified history is published under the current backup storage selection. Timeline 1 needs no history file. Without required history, the latest restorable moment SHALL be the newest completed backup's completion time, and each completed backup opens only its own completion point rather than a stretch through subsequent WAL. These values SHALL use the same prerequisite as restore token issuance and restore downloads.
+The statistics SHALL state the latest moment to which the database's backups can restore it at the time of the request. That moment SHALL be the latest confirmed explicit PITR target. A latest restore without a target may also apply the final transaction that confirms this boundary. Archived WAL on a timeline above 1 SHALL extend recovery only after that timeline's verified history is published and has a stored copy in any storage. Timeline 1 needs no history. Without required history, the latest restorable moment SHALL be the newest completed backup's completion time, and each completed backup opens only its own completion point rather than a stretch through subsequent WAL. These values SHALL use the same prerequisite as restore token issuance and restore set downloads. The statistics SHALL also state the same moment for each storage of the list, computed only from the copies in that storage, by the rule of the requirement "The statistics say how far each storage can restore" in `physical-backup-copies`.
 
-That moment starts from the newest completed backup of the newest chain, full or incremental, and, when the history prerequisite is satisfied, extends through the WAL that follows that backup without a gap. With eligible WAL after that backup, complete COMMIT or ABORT records in the selected timeline's contiguous published run SHALL confirm the upper bound. Because inclusive time recovery stops before a transaction strictly later than the target, this bound SHALL be one microsecond before the latest confirming source timestamp, never earlier than the completed-backup anchor. Receipt or upload time SHALL NOT extend it. A segment without timestamp evidence SHALL preserve the previously confirmed bound. Source time SHALL use the maximum trusted transaction timestamp even when timestamps decrease in WAL order. Without eligible WAL after that backup, it is the backup's completion time. When no full backup has completed, the statistics SHALL state that no moment can be restored yet.
+That moment starts from the newest completed backup of the newest chain, full or incremental, and, when the history prerequisite is satisfied, extends through the WAL that follows that backup without a gap. With eligible WAL after that backup, complete COMMIT or ABORT records in the selected timeline's contiguous published run SHALL confirm the upper bound. Because inclusive time recovery stops before a transaction strictly later than the target, this bound SHALL be one microsecond before the latest confirming source timestamp, never earlier than the completed-backup anchor. Receipt or upload time SHALL NOT extend it. A segment without timestamp evidence SHALL preserve the previously confirmed bound. Source time SHALL use the maximum trusted transaction timestamp even when timestamps decrease in WAL order. Without eligible WAL after that backup, the moment is the backup's completion time. When no full backup has completed, the statistics SHALL state that no moment can be restored yet.
 
-The statistics SHALL also state the stretches of time the newest chain can restore to, oldest first. When the history prerequisite is satisfied, each completed backup of that chain, full or incremental, opens a stretch from its completion time to the moment the WAL after it reaches without a gap, by the same rule as above. Stretches that overlap or touch SHALL be merged. A WAL segment that is still being uploaded SHALL end a stretch like a gap. The last stretch SHALL end at the latest restorable moment. Without a completed full backup, the list SHALL be empty.
+The statistics SHALL also state the stretches of time the newest chain can restore to, oldest first. When the history prerequisite is satisfied, each completed backup of that chain, full or incremental, opens a stretch from its completion time to the moment the WAL after it reaches without a gap, by the same rule as above. Stretches that overlap or touch SHALL be merged. A WAL segment without a `STORED` copy in any storage, including a segment that is still being uploaded, SHALL end a stretch like a gap. The last stretch SHALL end at the latest restorable moment. Without a completed full backup, the list SHALL be empty.
 
 #### Scenario: Streaming without gaps
 
@@ -732,6 +732,21 @@ The statistics SHALL also state the stretches of time the newest chain can resto
 - **THEN** the latest restorable moment is 14:02
 - **AND** restorable stretches do not extend through subsequent WAL
 - **AND** a latest restore reaches 14:02 as well
+
+#### Scenario: A segment stored only in a secondary storage
+
+- **WHEN** the history prerequisite is satisfied, and for the list A, B one segment after the newest backup is `STORED` only in B while the others are `STORED` in A
+- **THEN** the overall stretch does not break at that segment, and the following WAL also confirms the latest restorable moment
+
+#### Scenario: A segment with no stored copy in any storage
+
+- **WHEN** the history prerequisite is satisfied, and one segment after the newest backup has copies in A and B that are `PENDING` or `FAILING`
+- **THEN** the overall stretch ends before that segment, as it does at a gap
+
+#### Scenario: Timeline 2 history stored only in a secondary storage
+
+- **WHEN** the newest backup completed on timeline 2, the history of timeline 2 is `STORED` only in B, and the subsequent WAL is `STORED` in A
+- **THEN** coverage extends through that WAL as if the history were stored in A
 
 #### Scenario: History publication enables existing WAL coverage
 

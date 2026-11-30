@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -33,6 +34,9 @@ func TestDeleteDatabaseWithLogicalBackups(t *testing.T) {
 
 		require.NoError(t, err)
 		require.Equal(t, http.StatusNoContent, deleteResponse.StatusCode(), string(deleteResponse.Body))
+		for _, backupFileName := range backupFileNames {
+			assert.Equal(t, []string{backupFileName}, listPendingFileDeletions(t, tm, backupFileName))
+		}
 
 		for _, backupID := range []apiclient.BackupId{database.backup.Id, secondBackup.Id} {
 			readResponse := requestLogicalBackup(t, tm.owner, backupID)
@@ -52,8 +56,34 @@ func TestDeleteDatabaseWithLogicalBackups(t *testing.T) {
 		tm.app.RunJobPass(t, storageFileDeletionJobName)
 
 		for _, backupFileName := range backupFileNames {
-			assert.False(t, tm.app.IsLocalStorageFilePresent(t, backupFileName))
-			assert.False(t, tm.app.IsLocalStorageFilePresent(t, backupFileName+".metadata"))
+			assert.Empty(t, tm.app.ListLocalStorageFiles(t, backupFileName))
+		}
+	})
+
+	t.Run("deletes the file of every copy of each backup in both storages with the database", func(t *testing.T) {
+		tm := newTeam(t)
+		database := newCopiedDatabase(t, tm, server, apiclient.BackupEncryptionNONE)
+		backupIDs := []uuid.UUID{
+			completeRestorableBackup(t, tm.owner, database.databaseID).Id,
+			completeRestorableBackup(t, tm.owner, database.databaseID).Id,
+		}
+		for _, backupID := range backupIDs {
+			deliverCopyUntil(t, tm, backupID, database.bucket.StorageID, apiclient.LogicalBackupCopyStatusSTORED)
+		}
+
+		copyFiles := listCopyFiles(t, tm, backupIDs...)
+		require.Len(t, copyFiles, 4)
+
+		deleteResponse, err := tm.owner.Client.DeleteDatabaseWithResponse(t.Context(), database.databaseID)
+
+		require.NoError(t, err)
+		require.Equal(t, http.StatusNoContent, deleteResponse.StatusCode(), string(deleteResponse.Body))
+		assert.ElementsMatch(t, copyFiles, listPendingDeletionsOfCopyFiles(t, tm, copyFiles))
+
+		tm.app.RunJobPass(t, storageFileDeletionJobName)
+
+		for _, deletedCopyFile := range copyFiles {
+			assert.False(t, isCopyFilePresent(t, tm, database.bucket, deletedCopyFile), deletedCopyFile.FileName)
 		}
 	})
 }

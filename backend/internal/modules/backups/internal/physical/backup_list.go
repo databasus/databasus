@@ -31,6 +31,10 @@ type PhysicalBackupListItem struct {
 
 	CreatedAt   time.Time
 	CompletedAt *time.Time
+
+	// Copies come in the order of the config's current list, then the others. Only a completed backup and
+	// a WAL range have them.
+	Copies []catalog.ListedCopy
 }
 
 type GetPhysicalBackupsRequest struct {

@@ -23,6 +23,9 @@
 - **Databases:** PostgreSQL 12-19 (physical backups 17-19), MySQL 5.7, 8.0, 8.4, 9 and 26, MariaDB 5.5, 10, 11, 12 and 13, MongoDB 4.2+, 5, 6, 7, 8 and 9. PostgreSQL is the primary focus.
 - **Schedules:** hourly, daily, weekly, monthly or cron, with an exact run time. Weekly schedules take weekdays, and monthly schedules take calendar days.
 - **Storages:** local disk, S3 and S3-compatible services such as Cloudflare R2 and Neon Object Storage, NAS, Azure Blob Storage, FTP and SFTP.
+- **Several storages at once:** each backup is copied to every storage of the database, so you don't depend on a single cloud or region.
+- **3-2-1-1-0 rule:** three copies on two different media, one off-site, one immutable (Object Lock switched on at the storage provider) and zero errors confirmed by restore verification.
+- **Self-backup out of the box:** Databasus backs up its own internal database to the same storages as your database backups, encrypted with the master key. A fresh installation is protected without any setup, so you don't have to plan how to back up Databasus separately. See [how to back up Databasus](https://databasus.com/faq#backup-databasus).
 - **Notifications:** email, Slack, Telegram, Discord, Microsoft Teams, Mattermost and webhooks.
 - **Compression:** balanced compression shrinks dumps 4-8x with about 20% runtime overhead.
 - **Encryption:** AES-256-GCM for backup files, useless to attackers even if the storage is compromised.

@@ -72,16 +72,19 @@ func (i Incident) getMailStatus(isMailEligible bool) MailStatus {
 	}
 }
 
-// getIncidentKind is the incident a health calls for; resuming keeps the stopped incident open until
-// a fresh copy succeeds, so it calls for none of its own.
-func getIncidentKind(health Health) (IncidentKind, bool) {
+// getIncidentKind is the incident the protection calls for; resuming keeps the stopped incident open
+// until a fresh copy succeeds, so it calls for none of its own. A failure, partial protection or
+// lateness calls for an incident only past the alert threshold.
+func getIncidentKind(health Health, destinations []DestinationHealth) (IncidentKind, bool) {
+	isProblem := isAlertThresholdReached(destinations)
+
 	switch health {
 	case HealthFailed:
-		return IncidentKindFailed, true
+		return IncidentKindFailed, isProblem
 	case HealthPartial:
-		return IncidentKindPartial, true
+		return IncidentKindPartial, isProblem
 	case HealthOverdue:
-		return IncidentKindOverdue, true
+		return IncidentKindOverdue, isProblem
 	case HealthStopped:
 		return IncidentKindStopped, true
 	case HealthNotConfigured, HealthInitializing, HealthHealthy, HealthResuming:

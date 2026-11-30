@@ -60,6 +60,6 @@ describe('isLogicalBackupConfigComplete', () => {
   });
 
   it('does not require a storage', () => {
-    expect(isLogicalBackupConfigComplete(buildLogicalBackupConfig({ storageId: null }))).toBe(true);
+    expect(isLogicalBackupConfigComplete(buildLogicalBackupConfig({ storages: [] }))).toBe(true);
   });
 });

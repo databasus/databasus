@@ -67,7 +67,7 @@ func (s *Service) GetBackupConfig(
 		return nil, err
 	}
 
-	configs, err := s.AddCleanupSummaries(ctx, actor, []AnyBackupConfig{readConfig})
+	configs, err := s.AddResponseSummaries(ctx, actor, []AnyBackupConfig{readConfig})
 	if err != nil {
 		return nil, err
 	}
@@ -126,18 +126,15 @@ func (s *Service) LockAndGetLogicalBackupConfig(
 	ctx context.Context,
 	databaseID uuid.UUID,
 ) (LogicalBackupConfig, error) {
-	if err := s.databases.LockDatabaseForBackup(ctx, databaseID); err != nil {
-		return LogicalBackupConfig{}, err
-	}
-	if err := s.repository.LockDatabaseConfig(ctx, databaseID); err != nil {
-		return LogicalBackupConfig{}, err
-	}
-	_, _, err := s.repository.GetBackupConfig(ctx, databaseID, ForShareRowLock)
-	if err != nil {
+	if err := s.LockBackupConfigForPublication(ctx, databaseID); err != nil {
 		return LogicalBackupConfig{}, err
 	}
 
 	return s.GetLogicalBackupConfig(ctx, databaseID)
+}
+
+func (s *Service) IsConfigStorageSelected(ctx context.Context, configStorageID uuid.UUID) (bool, error) {
+	return s.repository.IsConfigStorageSelected(ctx, configStorageID)
 }
 
 func (s *Service) GetPhysicalBackupConfig(ctx context.Context, databaseID uuid.UUID) (PhysicalBackupConfig, error) {
@@ -238,7 +235,7 @@ func (s *Service) ListBackupConfigs(ctx context.Context, actor users.Actor, quer
 		return Page{}, err
 	}
 
-	pageConfigs, err = s.AddCleanupSummaries(ctx, actor, pageConfigs)
+	pageConfigs, err = s.AddResponseSummaries(ctx, actor, pageConfigs)
 	if err != nil {
 		return Page{}, err
 	}

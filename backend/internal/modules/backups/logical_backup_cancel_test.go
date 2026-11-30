@@ -40,11 +40,8 @@ func TestCancelLogicalBackup(t *testing.T) {
 		assert.Zero(t, countRunningLogicalBackups(t, tm.owner, source.databaseID))
 
 		tm.app.RunJobPass(t, storageFileDeletionJobName)
-		assert.False(t, tm.app.IsLocalStorageFilePresent(t, cancelledFileName))
-		assert.False(t, tm.app.IsLocalStorageFilePresent(t, cancelledFileName+".metadata"))
-		assert.Zero(t, countRows(t, tm,
-			"SELECT COUNT(*) FROM storages_pending_file_deletions WHERE file_name IN (?, ?)",
-			cancelledFileName, cancelledFileName+".metadata"))
+		assert.Empty(t, tm.app.ListLocalStorageFiles(t, cancelledFileName))
+		assert.Empty(t, listPendingFileDeletions(t, tm, cancelledFileName))
 	})
 
 	t.Run("keeps the canceled status and size 0 after a cancel while the dump streams", func(t *testing.T) {

@@ -74,6 +74,7 @@ func TestCode(t *testing.T) {
 		{apierror.CodeIdentityProofInvalid, http.StatusBadRequest},
 		{apierror.CodeIdentityProofUnavailable, http.StatusConflict},
 		{apierror.CodeArchiveTooLarge, http.StatusRequestEntityTooLarge},
+		{apierror.CodeOnboardingStepOutOfOrder, http.StatusConflict},
 		{apierror.CodeInternal, http.StatusInternalServerError},
 		{apierror.CodeVerificationGone, http.StatusGone},
 		{apierror.CodeInstanceUnhealthy, http.StatusServiceUnavailable},
@@ -153,6 +154,7 @@ func TestCode(t *testing.T) {
 			apierror.CodeIdentityProofInvalid,
 			apierror.CodeIdentityProofUnavailable,
 			apierror.CodeArchiveTooLarge,
+			apierror.CodeOnboardingStepOutOfOrder,
 		}
 
 		contractCodes := []string{}

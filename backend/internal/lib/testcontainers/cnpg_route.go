@@ -82,7 +82,11 @@ func (cluster *CNPGCluster) readIdentity(ctx context.Context, t *testing.T) (Rou
 		return RouteIdentity{}, err
 	}
 
-	status := cluster.getStatus(ctx, t)
+	status, err := cluster.getStatus(ctx)
+	if err != nil {
+		return RouteIdentity{}, err
+	}
+
 	primaryAddress, err := cluster.getPodAddress(ctx, status.CurrentPrimary)
 	if err != nil {
 		return RouteIdentity{}, err

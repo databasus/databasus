@@ -84,7 +84,11 @@ Databasus ejecuta una restauración real para confirmar que las copias sirven, e
 
 - **Almacenamiento local**: guarde las copias en su VPS o servidor
 - **Almacenamiento en la nube**: S3, Azure Blob Storage, NAS, FTP, SFTP, Cloudflare R2, Neon Object Storage y más
+- **Regla 3-2-1-1-0**: admite tres copias en dos soportes distintos, una fuera de las instalaciones, una inmutable (active Object Lock en el proveedor) y cero errores confirmados por la verificación de restauración
 - **Seguro**: todos los datos quedan bajo su control
+- **Varios almacenamientos a la vez**: cada copia de seguridad se copia en todos los almacenamientos de la base de datos. No depende de una sola nube ni de una sola región, y perder un almacenamiento no le deja sin copias
+
+<img src="../databasus-cloud-independence.gif" alt="How backups to several clouds keep Databasus independent of one cloud or region" width="800" loading="lazy"/>
 
 ### 📱 **Notificaciones** <a href="https://databasus.com/es/notifiers/">(ver compatibles)</a>
 
@@ -294,9 +298,15 @@ docker exec -it databasus ./main --create-user --email="ops@example.com" --passw
 
 Databasus está pensado para poder recuperarse aunque se pierda o se corrompa su propio servidor. Puede respaldarse a sí mismo y le ayuda a guardar la clave a salvo:
 
-**Active las copias de seguridad de Databasus** en **Databasus settings → Databasus backups**. Databasus guardará cada hora una copia cifrada de su base de datos interna en los almacenamientos que elija. Mientras no las active, verá un recordatorio flotante en cuanto se añada la primera base de datos o el primer almacenamiento.
+<img src="../databasus-self-backup.gif" alt="How Databasus restores itself from its own backup" width="800" loading="lazy"/>
 
-**Guarde la clave maestra por separado.** Databasus le pide que la descargue en su primera visita, y también se guarda en `./databasus-data/secret.key`. Sin ella no se puede descifrar ninguna copia: ni las de Databasus ni las de sus bases de datos.
+**Databasus hace copias de sí mismo por defecto.** Una instalación nueva queda protegida desde el primer momento, así que no tiene que pensar en cómo respaldar Databasus por separado.
+
+- **Dónde se guarda:** una copia de la base de datos interna va a los mismos almacenamientos que las copias de sus bases de datos.
+- **Por qué es seguro:** la copia se cifra con la clave maestra, así que puede guardarse junto a sus otras copias.
+- **Elegir almacenamientos:** para dejar fuera algunos almacenamientos, exclúyalos en **Databasus settings → Databasus backups**. Para elegir los almacenamientos usted mismo, desactive allí **Back up to every storage**.
+
+**Guarde la clave maestra por separado.** Databasus le pide que la descargue en su primera visita, y también se guarda en `./databasus-data/secret.key`. Sin ella no se puede descifrar ninguna copia: ni las de Databasus ni las de sus bases de datos. Guárdela como los códigos de recuperación de la autenticación en dos pasos: en un lugar seguro y fuera del servidor de Databasus.
 
 Es preferible un almacenamiento remoto a un disco local del mismo servidor.
 
@@ -314,7 +324,9 @@ Antes de cada versión, Databasus ejecuta comprobaciones automáticas para reduc
 - **Pruebas de restauración:** ejecutan ciclos completos de copia de seguridad y restauración en contenedores reales para cada motor y versión principal compatibles.
 - **Requisitos de publicación:** las pruebas, las compilaciones y las comprobaciones de seguridad deben pasar. Los hallazgos críticos de CodeQL abiertos en el análisis de la versión bloquean su publicación.
 
-Las auditorías periódicas de Codex Security de OpenAI complementan estas comprobaciones. Comunique las vulnerabilidades de forma privada siguiendo [SECURITY.md](https://github.com/databasus/databasus?tab=security-ov-file#readme); estos informes tienen prioridad. Las vulnerabilidades corregidas se publican como avisos, con CVE cuando se asigna, en la [página Security del repositorio](https://github.com/databasus/databasus/security).
+Además de estas comprobaciones, Databasus se somete periódicamente a auditorías de pentesters y de herramientas de seguridad con IA. Comunique las vulnerabilidades de forma privada siguiendo [SECURITY.md](https://github.com/databasus/databasus?tab=security-ov-file#readme); estos informes tienen prioridad.
+
+Las vulnerabilidades corregidas se publican como avisos, con CVE cuando se asigna, en la [página Security del repositorio](https://github.com/databasus/databasus/security). Los avisos publicados muestran un producto fiable, con mantenimiento activo y curtido por el uso real. Cada aviso de esa página es un agujero que se encontró y se cerró antes de que lo encontraran los atacantes. Las herramientas que nadie audita no tienen nada que publicar, lo que no significa que no tengan nada que corregir: simplemente nadie ha buscado todavía.
 
 ---
 

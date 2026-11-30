@@ -14,8 +14,8 @@ import { EditPhysicalBackupConfigSection } from '@/pages/databases/backup-config
 import { ShowLogicalBackupConfigComponent } from '@/pages/databases/backup-config/ui/ShowLogicalBackupConfigComponent';
 import { ShowPhysicalBackupConfigComponent } from '@/pages/databases/backup-config/ui/ShowPhysicalBackupConfigComponent';
 import { StorageCleanupNotice } from '@/pages/databases/backup-config/ui/StorageCleanupNotice';
-import { useBackupCleanup } from '@/pages/databases/backup-config/ui/useBackupCleanup';
 import { useBackupConfigLoad } from '@/pages/databases/backup-config/ui/useBackupConfigLoad';
+import { useBackupStorageProgress } from '@/pages/databases/backup-config/ui/useBackupStorageProgress';
 import {
   EditHealthcheckConfigComponent,
   ShowHealthcheckConfigComponent,
@@ -225,12 +225,13 @@ export const DatabaseConfigComponent = ({
       });
   };
 
-  const { cleanup, cleanupError, retryCleanup } = useBackupCleanup({
-    databaseId: database.id,
-    workspaceId: database.workspaceId,
-    initial: backupConfig?.cleanup,
-    revision: backupConfigRevision,
-  });
+  const { cleanup, storages, completedBackupCount, progressError, retryProgress } =
+    useBackupStorageProgress({
+      databaseId: database.id,
+      workspaceId: database.workspaceId,
+      initial: backupConfig,
+      revision: backupConfigRevision,
+    });
 
   const isPhysicalDatabase = database.settings.type === DatabaseType.POSTGRES_PHYSICAL;
   const isLogicalDatabase = database.settings.type === DatabaseType.POSTGRES_LOGICAL;
@@ -379,8 +380,8 @@ export const DatabaseConfigComponent = ({
                 storageCleanupNotice={
                   <StorageCleanupNotice
                     cleanup={cleanup}
-                    error={cleanupError}
-                    onRetry={retryCleanup}
+                    error={progressError}
+                    onRetry={retryProgress}
                   />
                 }
               />
@@ -393,8 +394,8 @@ export const DatabaseConfigComponent = ({
                 storageCleanupNotice={
                   <StorageCleanupNotice
                     cleanup={cleanup}
-                    error={cleanupError}
-                    onRetry={retryCleanup}
+                    error={progressError}
+                    onRetry={retryProgress}
                   />
                 }
               />
@@ -404,16 +405,20 @@ export const DatabaseConfigComponent = ({
               database={database}
               backupConfig={physicalBackupConfig}
               cleanup={cleanup}
-              cleanupError={cleanupError}
-              onRetryCleanup={retryCleanup}
+              storages={storages}
+              completedBackupCount={completedBackupCount}
+              progressError={progressError}
+              onRetryProgress={retryProgress}
             />
           ) : logicalBackupConfig ? (
             <ShowLogicalBackupConfigComponent
               database={database}
               backupConfig={logicalBackupConfig}
               cleanup={cleanup}
-              cleanupError={cleanupError}
-              onRetryCleanup={retryCleanup}
+              storages={storages}
+              completedBackupCount={completedBackupCount}
+              progressError={progressError}
+              onRetryProgress={retryProgress}
             />
           ) : (
             backupConfigError === undefined && <Loader role="status" />
@@ -545,7 +550,7 @@ export const DatabaseConfigComponent = ({
       {isShowTransferDialog && (
         <DatabaseTransferDialogComponent
           database={database}
-          currentStorageId={backupConfig?.storageId ?? undefined}
+          currentStorageIds={backupConfig?.storages.map((storage) => storage.storageId) ?? []}
           onClose={() => setIsShowTransferDialog(false)}
           onTransferred={() => {
             if (isActive()) setIsShowTransferDialog(false);

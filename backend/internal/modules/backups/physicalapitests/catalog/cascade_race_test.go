@@ -86,11 +86,20 @@ func TestCascadePhysicalBackupDuringClaim(t *testing.T) {
 			activeFullID := uuid.New()
 			transaction.ExecuteSQL(
 				t,
-				"INSERT INTO backups_physical(id,database_id,storage_id,timeline_id,status,created_at,kind) VALUES(?,?,?,1,'IN_PROGRESS',?,'FULL')",
-				activeFullID,
-				catalog.DatabaseID,
-				catalog.StorageID,
-				time.Now().UTC(),
+				`WITH backup AS (
+				INSERT INTO backups_physical(id,database_id,timeline_id,status,created_at,kind)
+				VALUES(@backupID,@databaseID,1,'IN_PROGRESS',@createdAt,'FULL')
+				RETURNING id
+				)
+				INSERT INTO backups_physical_copies(backup_id,storage_id,config_storage_id,file_name,manifest_file_name,status)
+				SELECT backup.id,@storageID,
+				COALESCE((SELECT id FROM backups_config_storages WHERE database_id=@databaseID AND storage_id=@storageID),
+				gen_random_uuid()),'','','PENDING'
+				FROM backup`,
+				map[string]any{
+					"backupID": activeFullID, "databaseID": catalog.DatabaseID,
+					"storageID": catalog.StorageID, "createdAt": time.Now().UTC(),
+				},
 			)
 			transaction.Commit(t)
 
@@ -143,7 +152,7 @@ func (catalog *catalogFixture) configureFullRetention(t *testing.T) {
 		catalog.DatabaseID,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
-			StorageId:        &catalog.StorageID,
+			Storages:         apptest.ToStorageInputs(catalog.StorageID),
 			Encryption:       apiclient.BackupEncryptionNONE,
 			Settings:         backupSettings,
 		},

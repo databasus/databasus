@@ -19,6 +19,7 @@ import (
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/pipeline"
 	"databasus-backend/internal/modules/backups/internal/runcontext"
+	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/backups/internal/usage"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/notifiers"
@@ -47,28 +48,34 @@ type Deps struct {
 	Databases     databases.Module
 	Storages      storages.Module
 	Notifiers     notifiers.Module
-	Restores      runningRestores
+	// WriteIncidents counts the copies a storage of the list refuses and accepts.
+	WriteIncidents *storagewriteincidents.Service
+	Restores       runningRestores
 }
 
 // Service starts, runs, lists, cancels and deletes the logical backups of databases.
 type Service struct {
-	usage         *usage.Service
-	repository    *backupRepository
-	transactor    *database.Transactor
-	logger        *slog.Logger
-	clock         clock.Source
-	configs       *config.Service
-	pipeline      *pipeline.Pipeline
-	runs          *background.Group
-	cancellations *background.CancellationRegistry
-	audit         auditing.Recorder
-	workspaces    workspaces.Module
-	databases     databases.Module
-	storages      storages.Module
-	notifiers     notifiers.Module
-	restores      runningRestores
+	usage          *usage.Service
+	repository     *backupRepository
+	copies         *copyRepository
+	transactor     *database.Transactor
+	logger         *slog.Logger
+	clock          clock.Source
+	configs        *config.Service
+	pipeline       *pipeline.Pipeline
+	runs           *background.Group
+	cancellations  *background.CancellationRegistry
+	audit          auditing.Recorder
+	workspaces     workspaces.Module
+	databases      databases.Module
+	storages       storages.Module
+	notifiers      notifiers.Module
+	writeIncidents *storagewriteincidents.Service
+	restores       runningRestores
 	// appCtx is the application's context that Start keeps; every run derives its own from it.
 	appCtx                  atomic.Pointer[context.Context]
+	copyDeliveryWake        chan struct{}
+	copyDeliveryTargets     *copyDeliveryTargets
 	completedBackupHandlers []BackupCompletedHandler
 	deletingBackupHandlers  []BackupsDeletingHandler
 }
@@ -93,6 +100,7 @@ func NewService(deps Deps) *Service {
 	return &Service{
 		usage:                   deps.Usage,
 		repository:              deps.Repositories.backups,
+		copies:                  deps.Repositories.copies,
 		transactor:              deps.Transactor,
 		logger:                  deps.Logger,
 		clock:                   deps.Clock,
@@ -105,8 +113,11 @@ func NewService(deps Deps) *Service {
 		databases:               deps.Databases,
 		storages:                deps.Storages,
 		notifiers:               deps.Notifiers,
+		writeIncidents:          deps.WriteIncidents,
 		restores:                deps.Restores,
 		appCtx:                  atomic.Pointer[context.Context]{},
+		copyDeliveryWake:        make(chan struct{}, 1),
+		copyDeliveryTargets:     newCopyDeliveryTargets(),
 		completedBackupHandlers: nil,
 		deletingBackupHandlers:  nil,
 	}
@@ -335,9 +346,8 @@ func (s *Service) GetAuthorizedBackup(
 	return backup, backupDatabase, nil
 }
 
-// startBackup inserts the backup under the config's share lock, so a save that moves the config to
-// another storage either commits first and the backup writes to the new storage, or sees this row
-// and refuses. recordAudit runs in the same transaction; the scheduler has no audit event.
+// A save that drops the primary storage either commits first and the backup writes to the new primary
+// storage, or sees this row and refuses. The scheduler has no audit event.
 func (s *Service) startBackup(
 	ctx context.Context,
 	backupDatabase databases.Database,
@@ -351,18 +361,31 @@ func (s *Service) startBackup(
 			return err
 		}
 
-		if backupConfig.StorageID == nil {
+		if len(backupConfig.Storages) == 0 {
 			return ErrNoStorage
 		}
 
 		now := s.clock.Now().UTC()
 		backupID := uuid.New()
+		primaryStorage := backupConfig.Storages[0]
 
 		startedBackup = LogicalBackup{
-			ID:                        backupID,
-			DatabaseID:                backupDatabase.ID,
-			StorageID:                 *backupConfig.StorageID,
-			FileName:                  newFileName(backupDatabase.Name, backupID, now),
+			ID:         backupID,
+			DatabaseID: backupDatabase.ID,
+			Copies: []BackupCopy{{
+				ID:              uuid.New(),
+				BackupID:        backupID,
+				StorageID:       primaryStorage.StorageID,
+				ConfigStorageID: primaryStorage.ID,
+				FileName:        newFileName(backupDatabase.Name, backupID, now),
+				Status:          CopyStatusPending,
+				AttemptCount:    0,
+				NextAttemptAt:   now,
+				LastFailedAt:    nil,
+				LastError:       nil,
+				StoredAt:        nil,
+				CreatedAt:       now,
+			}},
 			Status:                    StatusInProgress,
 			FailMessage:               nil,
 			BackupSizeMb:              0,
@@ -460,8 +483,7 @@ func (s *Service) getDatabase(ctx context.Context, databaseID uuid.UUID) (databa
 	return foundDatabases[0], nil
 }
 
-// deleteBackupsWithFiles removes the rows and requests the deletion of their files in the caller's
-// transaction, so the files go only if the rows do.
+// The deletion is requested in the caller's transaction, so the files go only if the rows do.
 func (s *Service) deleteBackupsWithFiles(ctx context.Context, backupIDs []uuid.UUID) error {
 	removedBackups, err := s.deleteBackupRecords(ctx, backupIDs)
 	if err != nil {
@@ -486,20 +508,51 @@ func (s *Service) deleteBackupRecords(ctx context.Context, backupIDs []uuid.UUID
 		return nil, err
 	}
 
+	var deletedCopies []BackupCopy
+	for _, deletedBackup := range deletedBackups {
+		deletedCopies = append(deletedCopies, deletedBackup.Copies...)
+	}
+
+	if err := s.cancelCopyingAfterCommit(ctx, deletedCopies); err != nil {
+		return nil, err
+	}
+
 	return deletedBackups, nil
 }
 
+// A copy that is not stored has no file of its own: an unfinished attempt's file already belongs to the deletion
+// queue.
 func (s *Service) requestFileDeletions(ctx context.Context, removedBackups []LogicalBackup) error {
-	if len(removedBackups) == 0 {
+	var storedFiles []storages.StoredFileReference
+	for _, removedBackup := range removedBackups {
+		storedFiles = append(storedFiles, removedBackup.getStoredCopyFiles()...)
+	}
+
+	if len(storedFiles) == 0 {
 		return nil
 	}
 
-	storedFiles := make([]storages.StoredFileReference, 0, 2*len(removedBackups))
-	for _, removedBackup := range removedBackups {
-		storedFiles = append(storedFiles, removedBackup.getStoredFiles()...)
+	return s.storages.RequestFileDeletions(ctx, storedFiles)
+}
+
+// An attempt that ends without spending its receipt leaves its file to the deletion queue.
+func (s *Service) cancelCopyingAfterCommit(ctx context.Context, removedCopies []BackupCopy) error {
+	var copyingIDs []uuid.UUID
+	for _, removedCopy := range removedCopies {
+		if removedCopy.Status == CopyStatusCopying {
+			copyingIDs = append(copyingIDs, removedCopy.ID)
+		}
 	}
 
-	return s.storages.RequestFileDeletions(ctx, storedFiles)
+	if len(copyingIDs) == 0 {
+		return nil
+	}
+
+	return database.AfterCommit(ctx, func(context.Context) {
+		for _, copyID := range copyingIDs {
+			s.cancellations.Cancel(copyID)
+		}
+	})
 }
 
 func isNotFound(err error) bool {

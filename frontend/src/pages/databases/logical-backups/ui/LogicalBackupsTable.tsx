@@ -6,19 +6,22 @@ import { useTranslation } from 'react-i18next';
 
 import { formatBackupSize } from '@/pages/databases/lib/formatBackupSize';
 import type { LogicalBackup } from '@/pages/databases/logical-backups/model/logicalBackupContract';
+import { LogicalBackupStatus } from '@/pages/databases/logical-backups/model/LogicalBackupStatus';
 import {
   LogicalBackupActions,
   type LogicalBackupRowActions,
 } from '@/pages/databases/logical-backups/ui/LogicalBackupActions';
 import { LogicalBackupStatusLabel } from '@/pages/databases/logical-backups/ui/LogicalBackupStatusLabel';
+import { BackupCopyMarks } from '@/pages/databases/ui/BackupCopyMarks';
 import { useLocale } from '@/shared/i18n';
 import { formatCompactSizeMb, formatDuration } from '@/shared/lib';
-import { getUserTimeFormat } from '@/shared/time';
 import tableStyles from '@/shared/ui/nativeTable.module.css';
 
 interface Props {
   totalUsageMb: number | undefined;
   backups: LogicalBackup[];
+  configStorageIds: string[];
+  storageNames: Map<string, string>;
   isLoading: boolean;
   actions: LogicalBackupRowActions;
   onShowError: (backup: LogicalBackup) => void;
@@ -27,12 +30,14 @@ interface Props {
 export const LogicalBackupsTable = ({
   totalUsageMb,
   backups,
+  configStorageIds,
+  storageNames,
   isLoading,
   actions,
   onShowError,
 }: Props) => {
   const { t } = useTranslation();
-  const { formatNumber, formatRelativeTime } = useLocale();
+  const { formatNumber, formatRelativeTime, formatDateTime } = useLocale();
 
   const [sortDirection, setSortDirection] = useState<'ascend' | 'descend' | null>('descend');
   const SortIcon =
@@ -102,7 +107,7 @@ export const LogicalBackupsTable = ({
             <tr key={backup.id}>
               <td>
                 <div>
-                  {dayjs.utc(backup.createdAt).local().format(getUserTimeFormat().format)} <br />
+                  {formatDateTime(backup.createdAt)} <br />
                   <span className="text-muted">
                     ({formatRelativeTime(dayjs.utc(backup.createdAt).local())})
                   </span>
@@ -110,6 +115,11 @@ export const LogicalBackupsTable = ({
               </td>
               <td>
                 <LogicalBackupStatusLabel backup={backup} onShowError={onShowError} />
+                <BackupCopyMarks
+                  copies={backup.status === LogicalBackupStatus.COMPLETED ? backup.copies : []}
+                  configStorageIds={configStorageIds}
+                  storageNames={storageNames}
+                />
               </td>
               <td>
                 <div>

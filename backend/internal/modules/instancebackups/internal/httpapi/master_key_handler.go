@@ -70,19 +70,3 @@ func (h *Handler) DownloadMasterKey(
 		ContentLength: int64(len(keyFile.Content)),
 	}, nil
 }
-
-func (h *Handler) AcknowledgeMasterKey(
-	ctx context.Context,
-	request AcknowledgeMasterKeyRequestObject,
-) (AcknowledgeMasterKeyResponseObject, error) {
-	actor, err := users.RequireActor(ctx)
-	if err != nil {
-		return nil, errNoActor
-	}
-
-	if err := h.keyExport.Acknowledge(ctx, actor, request.Body.IsSaved); err != nil {
-		return nil, err
-	}
-
-	return AcknowledgeMasterKey200JSONResponse{IsSaved: true}, nil
-}

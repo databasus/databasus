@@ -29,6 +29,7 @@ import (
 	instancebackupshttpapi "databasus-backend/internal/modules/instancebackups/internal/httpapi"
 	"databasus-backend/internal/modules/instancebackups/internal/keyexport"
 	"databasus-backend/internal/modules/instancebackups/internal/module"
+	"databasus-backend/internal/modules/instancebackups/internal/onboarding"
 	"databasus-backend/internal/modules/instancebackups/internal/recovery"
 	"databasus-backend/internal/modules/instancebackups/internal/snapshot"
 	"databasus-backend/internal/modules/instancebackups/internal/tokens"
@@ -130,8 +131,12 @@ func newStartup(deps StartupDeps) (*recovery.Startup, error) {
 type Module interface {
 	RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks)
 	// OnStorageDeleting refuses with databasus_backup_in_use a storage or workspace deletion that
-	// would delete a selected Databasus backup destination.
+	// would remove the last Databasus backup destination, and otherwise drops the deleted storages
+	// from the Databasus backup settings in the deletion's transaction.
 	OnStorageDeleting(ctx context.Context, event storages.StorageDeleting) error
+	// IsDatabasusBackupFailing tells whether a failed, partial or overdue Databasus backup incident
+	// is open, for the public instance status.
+	IsDatabasusBackupFailing(ctx context.Context) (bool, error)
 	// Start ends the dumps and uploads a stopped process left unfinished, before the jobs run.
 	Start(ctx context.Context) error
 	GetJobs() []background.Job
@@ -213,6 +218,14 @@ func New(deps Deps) (Module, error) {
 		return nil, err
 	}
 
+	onboardingService := onboarding.NewService(onboarding.Deps{
+		Repositories: onboarding.NewRepositories(deps.DB),
+		Transactor:   deps.Transactor,
+		Clock:        deps.Clock,
+		Users:        deps.Users,
+		KeyExport:    keyExportService,
+	})
+
 	healthService = health.NewService(health.Deps{
 		Repositories: health.NewRepositories(deps.DB),
 		Transactor:   deps.Transactor,
@@ -222,6 +235,7 @@ func New(deps Deps) (Module, error) {
 		Users:        deps.Users,
 		Configs:      configService,
 		KeyExport:    keyExportService,
+		Onboarding:   onboardingService,
 		Recoveries:   recoveryService,
 	})
 
@@ -229,6 +243,7 @@ func New(deps Deps) (Module, error) {
 		Handler: instancebackupshttpapi.NewHandler(instancebackupshttpapi.Deps{
 			Configs:         configService,
 			KeyExport:       keyExportService,
+			Onboarding:      onboardingService,
 			Status:          healthService,
 			Recoveries:      recoveryService,
 			RecoveryUploads: uploadService,
@@ -236,6 +251,7 @@ func New(deps Deps) (Module, error) {
 		}),
 		Configs: configService,
 		Catalog: catalogService,
+		Health:  healthService,
 		Jobs: []background.Job{
 			{
 				Name:       recovery.PreparationJobName,

@@ -297,6 +297,30 @@ func (e InstanceRecoveryStatus) Valid() bool {
 	}
 }
 
+// Defines values for OnboardingStep.
+const (
+	OnboardingStepCLOUDLOSS  OnboardingStep = "CLOUD_LOSS"
+	OnboardingStepLANGUAGE   OnboardingStep = "LANGUAGE"
+	OnboardingStepMASTERKEY  OnboardingStep = "MASTER_KEY"
+	OnboardingStepSERVERLOSS OnboardingStep = "SERVER_LOSS"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingStep enum.
+func (e OnboardingStep) Valid() bool {
+	switch e {
+	case OnboardingStepCLOUDLOSS:
+		return true
+	case OnboardingStepLANGUAGE:
+		return true
+	case OnboardingStepMASTERKEY:
+		return true
+	case OnboardingStepSERVERLOSS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemCode.
 const (
 	ProblemCodeAdminEmailMissing           ProblemCode = "admin_email_missing"
@@ -328,6 +352,7 @@ const (
 	ProblemCodeNotRunning                  ProblemCode = "not_running"
 	ProblemCodeOauthFailed                 ProblemCode = "oauth_failed"
 	ProblemCodeOauthNotConfigured          ProblemCode = "oauth_not_configured"
+	ProblemCodeOnboardingStepOutOfOrder    ProblemCode = "onboarding_step_out_of_order"
 	ProblemCodeOwnerRequiresTransfer       ProblemCode = "owner_requires_transfer"
 	ProblemCodePasswordIncorrect           ProblemCode = "password_incorrect"
 	ProblemCodePasswordNotSet              ProblemCode = "password_not_set"
@@ -415,6 +440,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeOauthFailed:
 		return true
 	case ProblemCodeOauthNotConfigured:
+		return true
+	case ProblemCodeOnboardingStepOutOfOrder:
 		return true
 	case ProblemCodeOwnerRequiresTransfer:
 		return true
@@ -617,7 +644,10 @@ type InstanceBackupCopyStatus string
 
 // InstanceBackupDestinationChoice A storage root admin can select as a destination, without its settings
 type InstanceBackupDestinationChoice struct {
-	// IsSelected Whether the storage is a current destination
+	// IsExcluded Whether the storage is excluded from backing up to every storage
+	IsExcluded bool `json:"isExcluded"`
+
+	// IsSelected Whether the storage is in the manual selection
 	IsSelected bool `json:"isSelected"`
 
 	// StorageId The ID of the storage
@@ -636,7 +666,7 @@ type InstanceBackupDestinationChoice struct {
 	WorkspaceName string `json:"workspaceName"`
 }
 
-// InstanceBackupDestinationHealth The protection state of one selected destination
+// InstanceBackupDestinationHealth The protection state of one current destination
 type InstanceBackupDestinationHealth struct {
 	// Health How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
 	Health InstanceBackupHealth `json:"health"`
@@ -740,19 +770,25 @@ type InstanceBackupReminder struct {
 
 // InstanceBackupSettings How and where Databasus backs up its own internal database
 type InstanceBackupSettings struct {
+	// ExcludedStorageIds The storages left out while `shouldBackUpEveryStorage` is on
+	ExcludedStorageIds []openapi_types.UUID `json:"excludedStorageIds"`
+
 	// RetentionDays How many days a stored copy is kept; the newest successful copy of a destination is always kept
 	RetentionDays int `json:"retentionDays"`
 
 	// Schedule When recurring work runs; times of day are in UTC
 	Schedule Schedule `json:"schedule"`
 
-	// StorageIds The selected destinations, as IDs of existing storages of any workspace
-	StorageIds []openapi_types.UUID `json:"storageIds"`
+	// SelectedStorageIds The manual selection, used as the destinations while `shouldBackUpEveryStorage` is off
+	SelectedStorageIds []openapi_types.UUID `json:"selectedStorageIds"`
+
+	// ShouldBackUpEveryStorage Whether every storage of every workspace except the excluded ones is a destination
+	ShouldBackUpEveryStorage bool `json:"shouldBackUpEveryStorage"`
 }
 
 // InstanceBackupStatus The protection state of the instance for root admin
 type InstanceBackupStatus struct {
-	// Destinations Every selected destination
+	// Destinations Every current destination
 	Destinations []InstanceBackupDestinationHealth `json:"destinations"`
 
 	// Health How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
@@ -767,11 +803,11 @@ type InstanceBackupStatus struct {
 	// IsEmailConfigured Whether the operator configured the system mail server
 	IsEmailConfigured bool `json:"isEmailConfigured"`
 
-	// IsMasterKeyAcknowledged Whether root admin confirmed saving the current master key
-	IsMasterKeyAcknowledged bool `json:"isMasterKeyAcknowledged"`
-
 	// IsRootEmailUsable Whether root admin's address can receive mail
 	IsRootEmailUsable bool `json:"isRootEmailUsable"`
+
+	// PendingOnboardingSteps The onboarding steps root admin has not completed, in the order they are completed. Empty once onboarding is finished
+	PendingOnboardingSteps []OnboardingStep `json:"pendingOnboardingSteps"`
 
 	// Recovery The latest recovery of the local journal, null when there was none
 	Recovery *InstanceRecovery `json:"recovery,omitempty"`
@@ -852,12 +888,6 @@ type InstanceRecoveryUpload struct {
 	MasterKey *string `json:"masterKey,omitempty"`
 }
 
-// MasterKeyAcknowledgment Whether root admin saved the current master key
-type MasterKeyAcknowledgment struct {
-	// IsSaved `true` records that the current key is saved outside the server
-	IsSaved bool `json:"isSaved"`
-}
-
 // MasterKeyExport A single-use token that downloads the master key within 60 seconds
 type MasterKeyExport struct {
 	// ExpiresAt When the token stops working
@@ -874,6 +904,15 @@ type MasterKeyExport struct {
 type MasterKeyExportCreate struct {
 	// Code The emailed confirmation code, or root admin's app code or recovery code; required when the instance requires two-factor sign-in
 	Code *string `json:"code,omitempty"`
+}
+
+// OnboardingStep A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+type OnboardingStep string
+
+// OnboardingStepCompletion Whether root admin completed an onboarding step
+type OnboardingStepCompletion struct {
+	// IsCompleted `true` records the step as completed; `false` is refused
+	IsCompleted bool `json:"isCompleted"`
 }
 
 // Problem An error in the RFC 9457 format. The client chooses its text by `code`
@@ -1011,15 +1050,15 @@ type CreateInstanceRecoveryMultipartRequestBody = InstanceRecoveryUpload
 // ApplyInstanceRecoveryJSONRequestBody defines body for ApplyInstanceRecovery for application/json ContentType.
 type ApplyInstanceRecoveryJSONRequestBody = InstanceRecoveryApply
 
-// AcknowledgeMasterKeyJSONRequestBody defines body for AcknowledgeMasterKey for application/json ContentType.
-type AcknowledgeMasterKeyJSONRequestBody = MasterKeyAcknowledgment
-
 // CreateMasterKeyExportJSONRequestBody defines body for CreateMasterKeyExport for application/json ContentType.
 type CreateMasterKeyExportJSONRequestBody = MasterKeyExportCreate
 
+// CompleteOnboardingStepJSONRequestBody defines body for CompleteOnboardingStep for application/json ContentType.
+type CompleteOnboardingStepJSONRequestBody = OnboardingStepCompletion
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// ListInstanceBackupDestinations List the storages root admin can select as destinations
+	// ListInstanceBackupDestinations List the storages root admin can select or exclude as destinations
 	// (GET /instance-backup-destinations)
 	ListInstanceBackupDestinations(c *gin.Context, params ListInstanceBackupDestinationsParams)
 	// DownloadInstanceBackup Download the encrypted file of a Databasus backup copy
@@ -1061,9 +1100,6 @@ type ServerInterface interface {
 	// RequestInstanceRecoveryConfirmation Ask root admin's second factor to confirm applying this recovery
 	// (POST /instance-recoveries/{instanceRecoveryId}/confirmations)
 	RequestInstanceRecoveryConfirmation(c *gin.Context, instanceRecoveryId InstanceRecoveryId)
-	// AcknowledgeMasterKey Record that root admin saved the current master key
-	// (PUT /master-key-acknowledgments)
-	AcknowledgeMasterKey(c *gin.Context)
 	// RequestMasterKeyConfirmation Ask root admin's second factor to confirm a master-key export
 	// (POST /master-key-confirmations)
 	RequestMasterKeyConfirmation(c *gin.Context)
@@ -1073,6 +1109,9 @@ type ServerInterface interface {
 	// CreateMasterKeyExport Get a single-use token that downloads the master key
 	// (POST /master-key-exports)
 	CreateMasterKeyExport(c *gin.Context)
+	// CompleteOnboardingStep Record that root admin completed an onboarding step
+	// (PUT /onboarding-steps/{onboardingStep})
+	CompleteOnboardingStep(c *gin.Context, onboardingStep OnboardingStep)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1404,19 +1443,6 @@ func (siw *ServerInterfaceWrapper) RequestInstanceRecoveryConfirmation(c *gin.Co
 	siw.Handler.RequestInstanceRecoveryConfirmation(c, instanceRecoveryId)
 }
 
-// AcknowledgeMasterKey operation middleware
-func (siw *ServerInterfaceWrapper) AcknowledgeMasterKey(c *gin.Context) {
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.AcknowledgeMasterKey(c)
-}
-
 // RequestMasterKeyConfirmation operation middleware
 func (siw *ServerInterfaceWrapper) RequestMasterKeyConfirmation(c *gin.Context) {
 
@@ -1470,6 +1496,31 @@ func (siw *ServerInterfaceWrapper) CreateMasterKeyExport(c *gin.Context) {
 	siw.Handler.CreateMasterKeyExport(c)
 }
 
+// CompleteOnboardingStep operation middleware
+func (siw *ServerInterfaceWrapper) CompleteOnboardingStep(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "onboardingStep" -------------
+	var onboardingStep OnboardingStep
+
+	err = runtime.BindStyledParameterWithOptions("simple", "onboardingStep", c.Param("onboardingStep"), &onboardingStep, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter onboardingStep: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CompleteOnboardingStep(c, onboardingStep)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -1509,7 +1560,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/master-key-confirmations", wrapper.RequestMasterKeyConfirmation)
 	router.POST(options.BaseURL+"/master-key-exports", wrapper.CreateMasterKeyExport)
 	router.GET(options.BaseURL+"/master-key-downloads", wrapper.DownloadMasterKey)
-	router.PUT(options.BaseURL+"/master-key-acknowledgments", wrapper.AcknowledgeMasterKey)
+	router.PUT(options.BaseURL+"/onboarding-steps/:onboardingStep", wrapper.CompleteOnboardingStep)
 	router.POST(options.BaseURL+"/instance-recoveries", wrapper.CreateInstanceRecovery)
 	router.GET(options.BaseURL+"/instance-recoveries/:instanceRecoveryId", wrapper.GetInstanceRecovery)
 	router.POST(options.BaseURL+"/instance-recoveries/:instanceRecoveryId/confirmations", wrapper.RequestInstanceRecoveryConfirmation)
@@ -2894,89 +2945,6 @@ func (response RequestInstanceRecoveryConfirmationdefaultApplicationProblemPlusJ
 	return err
 }
 
-type AcknowledgeMasterKeyRequestObject struct {
-	Body *AcknowledgeMasterKeyJSONRequestBody
-}
-
-type AcknowledgeMasterKeyResponseObject interface {
-	VisitAcknowledgeMasterKeyResponse(w http.ResponseWriter) error
-}
-
-type AcknowledgeMasterKey200JSONResponse MasterKeyAcknowledgment
-
-func (response AcknowledgeMasterKey200JSONResponse) VisitAcknowledgeMasterKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AcknowledgeMasterKey400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response AcknowledgeMasterKey400ApplicationProblemPlusJSONResponse) VisitAcknowledgeMasterKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AcknowledgeMasterKey401ApplicationProblemPlusJSONResponse Problem
-
-func (response AcknowledgeMasterKey401ApplicationProblemPlusJSONResponse) VisitAcknowledgeMasterKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AcknowledgeMasterKey403ApplicationProblemPlusJSONResponse Problem
-
-func (response AcknowledgeMasterKey403ApplicationProblemPlusJSONResponse) VisitAcknowledgeMasterKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type AcknowledgeMasterKeydefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response AcknowledgeMasterKeydefaultApplicationProblemPlusJSONResponse) VisitAcknowledgeMasterKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type RequestMasterKeyConfirmationRequestObject struct {
 }
 
@@ -3257,9 +3225,107 @@ func (response CreateMasterKeyExportdefaultApplicationProblemPlusJSONResponse) V
 	return err
 }
 
+type CompleteOnboardingStepRequestObject struct {
+	OnboardingStep OnboardingStep `json:"onboardingStep"`
+	Body           *CompleteOnboardingStepJSONRequestBody
+}
+
+type CompleteOnboardingStepResponseObject interface {
+	VisitCompleteOnboardingStepResponse(w http.ResponseWriter) error
+}
+
+type CompleteOnboardingStep200JSONResponse OnboardingStepCompletion
+
+func (response CompleteOnboardingStep200JSONResponse) VisitCompleteOnboardingStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteOnboardingStep400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CompleteOnboardingStep400ApplicationProblemPlusJSONResponse) VisitCompleteOnboardingStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteOnboardingStep401ApplicationProblemPlusJSONResponse Problem
+
+func (response CompleteOnboardingStep401ApplicationProblemPlusJSONResponse) VisitCompleteOnboardingStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteOnboardingStep403ApplicationProblemPlusJSONResponse Problem
+
+func (response CompleteOnboardingStep403ApplicationProblemPlusJSONResponse) VisitCompleteOnboardingStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteOnboardingStep409ApplicationProblemPlusJSONResponse Problem
+
+func (response CompleteOnboardingStep409ApplicationProblemPlusJSONResponse) VisitCompleteOnboardingStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteOnboardingStepdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CompleteOnboardingStepdefaultApplicationProblemPlusJSONResponse) VisitCompleteOnboardingStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// ListInstanceBackupDestinations List the storages root admin can select as destinations
+	// ListInstanceBackupDestinations List the storages root admin can select or exclude as destinations
 	// (GET /instance-backup-destinations)
 	ListInstanceBackupDestinations(ctx context.Context, request ListInstanceBackupDestinationsRequestObject) (ListInstanceBackupDestinationsResponseObject, error)
 	// DownloadInstanceBackup Download the encrypted file of a Databasus backup copy
@@ -3301,9 +3367,6 @@ type StrictServerInterface interface {
 	// RequestInstanceRecoveryConfirmation Ask root admin's second factor to confirm applying this recovery
 	// (POST /instance-recoveries/{instanceRecoveryId}/confirmations)
 	RequestInstanceRecoveryConfirmation(ctx context.Context, request RequestInstanceRecoveryConfirmationRequestObject) (RequestInstanceRecoveryConfirmationResponseObject, error)
-	// AcknowledgeMasterKey Record that root admin saved the current master key
-	// (PUT /master-key-acknowledgments)
-	AcknowledgeMasterKey(ctx context.Context, request AcknowledgeMasterKeyRequestObject) (AcknowledgeMasterKeyResponseObject, error)
 	// RequestMasterKeyConfirmation Ask root admin's second factor to confirm a master-key export
 	// (POST /master-key-confirmations)
 	RequestMasterKeyConfirmation(ctx context.Context, request RequestMasterKeyConfirmationRequestObject) (RequestMasterKeyConfirmationResponseObject, error)
@@ -3313,6 +3376,9 @@ type StrictServerInterface interface {
 	// CreateMasterKeyExport Get a single-use token that downloads the master key
 	// (POST /master-key-exports)
 	CreateMasterKeyExport(ctx context.Context, request CreateMasterKeyExportRequestObject) (CreateMasterKeyExportResponseObject, error)
+	// CompleteOnboardingStep Record that root admin completed an onboarding step
+	// (PUT /onboarding-steps/{onboardingStep})
+	CompleteOnboardingStep(ctx context.Context, request CompleteOnboardingStepRequestObject) (CompleteOnboardingStepResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx *gin.Context, request any) (any, error)
@@ -3754,37 +3820,6 @@ func (sh *strictHandler) RequestInstanceRecoveryConfirmation(ctx *gin.Context, i
 	}
 }
 
-// AcknowledgeMasterKey operation middleware
-func (sh *strictHandler) AcknowledgeMasterKey(ctx *gin.Context) {
-	var request AcknowledgeMasterKeyRequestObject
-
-	var body AcknowledgeMasterKeyJSONRequestBody
-	if err := ctx.ShouldBindJSON(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(ctx, err)
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
-		return sh.ssi.AcknowledgeMasterKey(ctx.Request.Context(), request.(AcknowledgeMasterKeyRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "AcknowledgeMasterKey")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(AcknowledgeMasterKeyResponseObject); ok {
-		if err := validResponse.VisitAcknowledgeMasterKeyResponse(ctx.Writer); err != nil {
-			sh.options.ResponseErrorHandlerFunc(ctx, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // RequestMasterKeyConfirmation operation middleware
 func (sh *strictHandler) RequestMasterKeyConfirmation(ctx *gin.Context) {
 	var request RequestMasterKeyConfirmationRequestObject
@@ -3866,171 +3901,213 @@ func (sh *strictHandler) CreateMasterKeyExport(ctx *gin.Context) {
 	}
 }
 
+// CompleteOnboardingStep operation middleware
+func (sh *strictHandler) CompleteOnboardingStep(ctx *gin.Context, onboardingStep OnboardingStep) {
+	var request CompleteOnboardingStepRequestObject
+
+	request.OnboardingStep = onboardingStep
+
+	var body CompleteOnboardingStepJSONRequestBody
+	if err := ctx.ShouldBindJSON(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.CompleteOnboardingStep(ctx.Request.Context(), request.(CompleteOnboardingStepRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CompleteOnboardingStep")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CompleteOnboardingStepResponseObject); ok {
+		if err := validResponse.VisitCompleteOnboardingStepResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"8/XT1/8eAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

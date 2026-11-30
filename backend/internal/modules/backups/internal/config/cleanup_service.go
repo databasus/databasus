@@ -10,7 +10,20 @@ import (
 	"databasus-backend/internal/modules/workspaces"
 )
 
-func (s *Service) AddCleanupSummaries(
+func (s *Service) AddResponseSummaries(
+	ctx context.Context,
+	actor users.Actor,
+	configs []AnyBackupConfig,
+) ([]AnyBackupConfig, error) {
+	configs, err := s.addCleanupSummaries(ctx, actor, configs)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.addStorageSyncs(ctx, configs)
+}
+
+func (s *Service) addCleanupSummaries(
 	ctx context.Context,
 	actor users.Actor,
 	configs []AnyBackupConfig,

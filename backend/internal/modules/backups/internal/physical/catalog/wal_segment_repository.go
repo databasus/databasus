@@ -19,8 +19,8 @@ type WalSegmentRepository struct{ db *gorm.DB }
 func NewWalSegmentRepository(db *gorm.DB) *WalSegmentRepository { return &WalSegmentRepository{db: db} }
 
 func (r *WalSegmentRepository) Insert(ctx context.Context, segment *WalSegment, now time.Time) error {
-	if segment.DatabaseID == uuid.Nil || segment.StorageID == uuid.Nil {
-		return errors.New("database ID and storage ID are required")
+	if segment.DatabaseID == uuid.Nil {
+		return errors.New("database ID is required")
 	}
 
 	if segment.ID == uuid.Nil {
@@ -57,16 +57,23 @@ func (r *WalSegmentRepository) FindByID(ctx context.Context, id uuid.UUID) (*Wal
 // bytes from the chain's start onward has a file-boundary start_lsn below it. Excluding it would
 // drop the very segment that bridges the FULL's stop_lsn into the next segment, manufacturing a
 // false WAL gap at the start of every restore replay window. On a timeline the line enters at a
-// fork point, the same rule selects the segment holding the fork point's LSN.
+// fork point, the same rule selects the segment holding the fork point's LSN. A committed segment
+// is returned only with a stored copy in the scope. An uploading one is kept, so its live claim never
+// reads as a gap.
 func (r *WalSegmentRepository) FindByTimelineLine(ctx context.Context, databaseID uuid.UUID,
 	spans []TimelineSpan,
+	scope CopyScope,
 ) ([]*WalSegment, error) {
 	var segments []*WalSegment
 
 	for _, span := range spans {
 		var spanSegments []*WalSegment
 
-		if err := whereInChainSpan(database.Conn(ctx, r.db), databaseID, span).
+		storedCondition, storedArgs := scope.getStoredCondition("backups_physical_wal_segments",
+			"backups_physical_wal_segment_copies", "wal_segment_id")
+		storedSegments := database.Conn(ctx, r.db).
+			Where("(backups_physical_wal_segments.committed_at IS NULL OR "+storedCondition+")", storedArgs...)
+		if err := whereInChainSpan(storedSegments, databaseID, span).
 			Order("start_lsn ASC").
 			Find(&spanSegments).Error; err != nil {
 			return nil, err
@@ -130,8 +137,8 @@ func whereInChainSpan(db *gorm.DB, databaseID uuid.UUID, span TimelineSpan) *gor
 	)
 }
 
-// FindOrphanCandidates returns the segments the orphan sweep checks against the timeline lines of
-// the completed FULLs: those no completed FULL on their own timeline anchors, and those that start
+// FindOrphanCandidates returns the committed segments the orphan sweep checks against the timeline
+// lines of the completed FULLs: those no completed FULL on their own timeline anchors, and those that start
 // at or after a recorded fork point of their timeline, which the former primary may have written
 // after the promotion. Every other segment is anchored by a FULL whose line holds it.
 //
@@ -148,6 +155,7 @@ func (r *WalSegmentRepository) FindOrphanCandidates(ctx context.Context, databas
 			SELECT *
 			FROM backups_physical_wal_segments w
 			WHERE w.database_id = ?
+			  AND w.committed_at IS NOT NULL
 			  AND (
 			    NOT EXISTS (
 			      SELECT 1
@@ -180,20 +188,20 @@ func (r *WalSegmentRepository) DeleteByID(ctx context.Context, id uuid.UUID) err
 	return database.Conn(ctx, r.db).Delete(&WalSegment{}, "id = ?", id).Error
 }
 
-// A NULL file_name does not prove the upload wrote nothing: the object is written
-// before the row names it. The bytes such a claim may have left are owned by their
-// own pending deletion, so this only removes the aged-out claim row.
+// A claim without committed_at may still have written its object: the object is written before the
+// commit records it. The bytes such a claim may have left are owned by their own pending deletion, so
+// this only removes the aged-out claim row.
 func (r *WalSegmentRepository) DeleteAbandonedClaims(ctx context.Context, databaseID uuid.UUID,
 	olderThan time.Time,
 ) (int64, error) {
 	result := database.Conn(ctx, r.db).
-		Where("database_id = ? AND file_name IS NULL AND claimed_at < ?", databaseID, olderThan).
+		Where("database_id = ? AND committed_at IS NULL AND claimed_at < ?", databaseID, olderThan).
 		Delete(&WalSegment{})
 
 	return result.RowsAffected, result.Error
 }
 
-// ClaimInsert inserts an upload-claim row (file_name still NULL) for a freshly
+// ClaimInsert inserts an upload-claim row (committed_at still NULL) for a freshly
 // rotated WAL segment, deduplicated on (database_id, timeline_id, start_lsn) via
 // ON CONFLICT DO NOTHING. inserted=true means this caller won the claim and must
 // proceed to upload; inserted=false means another uploader already holds (or
@@ -203,8 +211,8 @@ func (r *WalSegmentRepository) ClaimInsert(
 	segment *WalSegment,
 	now time.Time,
 ) (inserted bool, err error) {
-	if segment.DatabaseID == uuid.Nil || segment.StorageID == uuid.Nil {
-		return false, errors.New("database ID and storage ID are required")
+	if segment.DatabaseID == uuid.Nil {
+		return false, errors.New("database ID is required")
 	}
 
 	if segment.ID == uuid.Nil {
@@ -233,8 +241,8 @@ func (r *WalSegmentRepository) ClaimInsert(
 
 // FindByChainKey returns the row for a specific (database_id, timeline_id,
 // start_lsn) — the uploader's conflict probe after ClaimInsert lost the race,
-// to distinguish a durably-completed segment (file_name NOT NULL) from an
-// active WAL upload (file_name NULL). Returns nil when absent.
+// to distinguish a durably-completed segment (committed_at NOT NULL) from an
+// active WAL upload (committed_at NULL). Returns nil when absent.
 func (r *WalSegmentRepository) FindByChainKey(ctx context.Context, databaseID uuid.UUID,
 	timelineID int,
 	startLSN walmath.LSN,
@@ -258,23 +266,23 @@ func (r *WalSegmentRepository) FindByChainKey(ctx context.Context, databaseID uu
 
 type WalSegmentUpload struct {
 	SegmentID        uuid.UUID
-	FileName         string
+	CommittedAt      time.Time
 	CompressedSizeMb float64
 	EncryptionSalt   *string
 	EncryptionIV     *string
 }
 
-// The file_name IS NULL guard makes this a no-op when a DeleteFull cascade removed
+// The committed_at IS NULL guard makes this a no-op when a DeleteFull cascade removed
 // the claim mid-upload. An updated=false result therefore means nothing published
 // the object, and the caller hands it back through the file store.
-func (r *WalSegmentRepository) MarkUploaded(ctx context.Context,
+func (r *WalSegmentRepository) MarkCommitted(ctx context.Context,
 	upload WalSegmentUpload,
 ) (updated bool, err error) {
 	result := database.Conn(ctx, r.db).
 		Model(&WalSegment{}).
-		Where("id = ? AND file_name IS NULL", upload.SegmentID).
+		Where("id = ? AND committed_at IS NULL", upload.SegmentID).
 		Updates(map[string]any{
-			"file_name":          upload.FileName,
+			"committed_at":       upload.CommittedAt,
 			"compressed_size_mb": upload.CompressedSizeMb,
 			"encryption_salt":    upload.EncryptionSalt,
 			"encryption_iv":      upload.EncryptionIV,
@@ -286,17 +294,17 @@ func (r *WalSegmentRepository) MarkUploaded(ctx context.Context,
 	return result.RowsAffected == 1, nil
 }
 
-// DeleteClaim removes an upload-claim row, guarded by file_name IS NULL so it can
+// DeleteClaim removes an upload-claim row, guarded by committed_at IS NULL so it can
 // never delete a durably-committed segment. Idempotent. Used on SaveFile failure
 // to release the claim so the next uploader tick can re-claim the same segment.
 func (r *WalSegmentRepository) DeleteClaim(ctx context.Context, id uuid.UUID) error {
 	return database.Conn(ctx, r.db).
-		Where("id = ? AND file_name IS NULL", id).
+		Where("id = ? AND committed_at IS NULL", id).
 		Delete(&WalSegment{}).Error
 }
 
 // FindLatestCommittedBefore returns the highest end_lsn among committed
-// (file_name NOT NULL) segments on (database_id, timeline_id) whose start_lsn is
+// (committed_at NOT NULL) segments on (database_id, timeline_id) whose start_lsn is
 // strictly before startLSN — the predecessor the post-upload gap probe compares
 // against. Returns nil when there is no committed predecessor (the just-uploaded
 // segment is the first on its timeline). Active WAL uploads are excluded because
@@ -308,7 +316,7 @@ func (r *WalSegmentRepository) FindLatestCommittedBefore(ctx context.Context, da
 	var segment WalSegment
 
 	err := database.Conn(ctx, r.db).
-		Where("database_id = ? AND timeline_id = ? AND start_lsn < ?::pg_lsn AND file_name IS NOT NULL",
+		Where("database_id = ? AND timeline_id = ? AND start_lsn < ?::pg_lsn AND committed_at IS NOT NULL",
 			databaseID, timelineID, startLSN.String()).
 		Order("start_lsn DESC").
 		First(&segment).Error
@@ -333,7 +341,7 @@ func (r *WalSegmentRepository) FindLatestCommittedSegment(ctx context.Context, d
 	var segment WalSegment
 
 	err := database.Conn(ctx, r.db).
-		Where("database_id = ? AND file_name IS NOT NULL", databaseID).
+		Where("database_id = ? AND committed_at IS NOT NULL", databaseID).
 		Order("timeline_id DESC, start_lsn DESC").
 		First(&segment).Error
 	if err != nil {

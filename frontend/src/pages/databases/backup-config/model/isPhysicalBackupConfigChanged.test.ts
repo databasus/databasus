@@ -19,7 +19,12 @@ describe('isPhysicalBackupConfigChanged', () => {
   });
 
   it.each([
-    { name: 'storage', shown: { config: { storageId: 'storage-id' } } },
+    {
+      name: 'storage',
+      shown: {
+        config: { storages: [{ storageId: 'storage-id' }] },
+      },
+    },
     { name: 'encryption', shown: { config: { encryption: 'ENCRYPTED' as const } } },
     { name: 'backups switch', shown: { config: { isBackupsEnabled: false } } },
     { name: 'retention policy', shown: { retention: { policy: 'CHAINS' as const } } },

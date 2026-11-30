@@ -107,6 +107,7 @@ The rules are in "Stored files" in [`docs/architecture.md`](../docs/architecture
 
 ## Migrations
 
+- Create a migration only with `goose -dir migrations create <name> sql` and never pick its version by hand. The version is the creation time to the second, so migrations that agents write in parallel branches get different versions. goose tells migrations apart by version alone, and a shared version makes it skip one of them. `mise run backend:lint` rejects two migrations with one version.
 - Follow "Data" and "Migrations" in [`docs/architecture.md`](../docs/architecture.md#data): module prefixes, `RESTRICT` between modules, constraints in the schema, upgrade safety.
 - Store enum values as `TEXT` and lists of enum values as `TEXT[]`. Application code validates their allowed values.
 - Do not use PostgreSQL enum types or `CHECK` constraints to restrict enum values. This includes a provider discriminator fixed to one value.

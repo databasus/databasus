@@ -2,7 +2,11 @@ package backuping
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
+
+	"github.com/google/uuid"
 
 	pgphysical "databasus-backend/internal/engines/postgresql/physical"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
@@ -23,11 +27,7 @@ func prepareIncrementalBackup(ctx context.Context, spec backupExecutionSpec) (ba
 
 	manifestPath, cleanup, err := downloadParentManifest(ctx, spec)
 	if err != nil {
-		return backupPreparation{}, Result{
-			Status:       catalog.BackupStatusChainBroken,
-			ErrorReason:  new(catalog.BackupErrorParentManifestMissing),
-			ErrorMessage: fmt.Sprintf("download parent manifest: %v", err),
-		}, false
+		return backupPreparation{}, getParentManifestFailure(spec, err), false
 	}
 
 	preparation.ManifestPath = manifestPath
@@ -113,6 +113,48 @@ func checkLiveTimelineAgainst(
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 
 	return timelines.CheckIncrementalTimelineCompatibility(ctx, conn, spec.SourceDB, expectedTimelineID)
+}
+
+// getParentManifestFailure breaks the chain only when no storage holds the parent's manifest. A
+// storage that failed to return it may come back, so the INCR fails as a backup and names the
+// storages it could not read; the chain continues from a storage that holds the parent.
+func getParentManifestFailure(spec backupExecutionSpec, downloadErr error) Result {
+	if streamErr, isStreamErr := errors.AsType[*parentManifestStreamError](downloadErr); isStreamErr {
+		return Result{
+			Status:         catalog.BackupStatusError,
+			ErrorReason:    new(catalog.BackupErrorStorageReadFailed),
+			ErrorMessage:   fmt.Sprintf("read the parent manifest: %v", streamErr.Err),
+			StorageFailure: &StorageFailure{StorageIDs: []uuid.UUID{streamErr.StorageID}, Err: streamErr.Err},
+		}
+	}
+
+	openErr, isOpenErr := errors.AsType[*parentManifestOpenError](downloadErr)
+	_, isUnreadable := errors.AsType[*parentManifestUnreadableError](downloadErr)
+	if isUnreadable || (isOpenErr && isStoredFileMissingEverywhere(openErr.Err)) {
+		return Result{
+			Status:       catalog.BackupStatusChainBroken,
+			ErrorReason:  new(catalog.BackupErrorParentManifestMissing),
+			ErrorMessage: fmt.Sprintf("download parent manifest: %v", downloadErr),
+		}
+	}
+
+	if !isOpenErr {
+		return errorResult(catalog.BackupErrorPgBasebackupFailed, "prepare the parent manifest", downloadErr)
+	}
+
+	storageIDs := make([]uuid.UUID, 0, len(spec.ParentManifest.Files))
+	for _, reference := range spec.ParentManifest.Files {
+		if !slices.Contains(storageIDs, reference.StorageID) {
+			storageIDs = append(storageIDs, reference.StorageID)
+		}
+	}
+
+	return Result{
+		Status:         catalog.BackupStatusError,
+		ErrorReason:    new(catalog.BackupErrorStorageReadFailed),
+		ErrorMessage:   fmt.Sprintf("read the parent manifest: %v", openErr.Err),
+		StorageFailure: &StorageFailure{StorageIDs: storageIDs, Err: openErr.Err},
+	}
 }
 
 func parentMissingResult(message string) Result {

@@ -28,10 +28,20 @@ type currentBackupConfig struct {
 		PendingFileCount int64 `json:"pendingFileCount"`
 		FailedFileCount  int64 `json:"failedFileCount"`
 	} `json:"cleanup"`
-	IsBackupsEnabled bool           `json:"isBackupsEnabled"`
-	StorageID        *string        `json:"storageId"`
-	Encryption       string         `json:"encryption"`
-	Settings         map[string]any `json:"settings"`
+	IsBackupsEnabled bool `json:"isBackupsEnabled"`
+	Storages         []struct {
+		StorageID string `json:"storageId"`
+	} `json:"storages"`
+	Encryption string         `json:"encryption"`
+	Settings   map[string]any `json:"settings"`
+}
+
+func (c currentBackupConfig) getPrimaryStorageID() *string {
+	if len(c.Storages) == 0 {
+		return nil
+	}
+
+	return &c.Storages[0].StorageID
 }
 
 type currentBackupPage struct {
@@ -42,6 +52,10 @@ type currentBackup struct {
 	ID         string `json:"id"`
 	Status     string `json:"status"`
 	Encryption string `json:"encryption"`
+	Copies     []struct {
+		StorageID string `json:"storageId"`
+		Status    string `json:"status"`
+	} `json:"copies"`
 }
 
 // listDatabaseItems follows the pages of the workspace's databases to the last and lists each with
@@ -144,7 +158,7 @@ func readBackupItems(ctx context.Context, api *apiClient, database currentDataba
 
 	backupConfigValues := map[string]string{
 		"isBackupsEnabled": strconv.FormatBool(backupConfig.IsBackupsEnabled),
-		"storageId":        getOptionalValue(backupConfig.StorageID),
+		"storageId":        getOptionalValue(backupConfig.getPrimaryStorageID()),
 		"encryption":       backupConfig.Encryption,
 	}
 	addFlattenedSettings(backupConfigValues, "settings", backupConfig.Settings)
@@ -154,6 +168,10 @@ func readBackupItems(ctx context.Context, api *apiClient, database currentDataba
 	}
 
 	for _, backup := range backupPage.Items {
+		if err := checkMigratedCopies(database.Name, backup, backupConfig.getPrimaryStorageID()); err != nil {
+			return nil, err
+		}
+
 		backupItems = append(backupItems, upgradecheck.Item{
 			Kind:   "backup",
 			Name:   backup.ID,
@@ -177,4 +195,18 @@ func addFlattenedSettings(values map[string]string, path string, settings map[st
 
 		values[settingPath] = formatSetting(setting)
 	}
+}
+
+func checkMigratedCopies(databaseName string, backup currentBackup, storageID *string) error {
+	if backup.Status != "COMPLETED" {
+		return nil
+	}
+
+	if storageID == nil || len(backup.Copies) != 1 || backup.Copies[0].StorageID != *storageID ||
+		backup.Copies[0].Status != "STORED" {
+		return fmt.Errorf("backup %s of database %q must have one stored copy in its storage, has %+v",
+			backup.ID, databaseName, backup.Copies)
+	}
+
+	return nil
 }

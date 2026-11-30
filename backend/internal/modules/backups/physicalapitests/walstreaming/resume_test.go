@@ -113,7 +113,7 @@ func TestPhysicalWalResumeAfterSlotAdvance(t *testing.T) {
 				team.App.QuerySQL(
 					t,
 					&count,
-					"SELECT count(*) FROM backups_physical_wal_segments WHERE database_id=? AND wal_filename=? AND file_name IS NOT NULL",
+					"SELECT count(*) FROM backups_physical_wal_segments WHERE database_id=? AND wal_filename=? AND committed_at IS NOT NULL",
 					team.Database.Id,
 					queuedWalName,
 				)

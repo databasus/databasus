@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -46,5 +47,26 @@ func TestCheckServerAlive(t *testing.T) {
 		server.Close()
 
 		require.Error(t, checkServerAlive(t.Context(), unreachableURL))
+	})
+
+	t.Run("prints healthcheck ok while the instance status reports failing Databasus backups", func(t *testing.T) {
+		t.Parallel()
+
+		server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			if request.URL.Path == "/api/v1/system/health" {
+				writer.WriteHeader(http.StatusServiceUnavailable)
+
+				return
+			}
+
+			writer.WriteHeader(http.StatusOK)
+		}))
+		t.Cleanup(server.Close)
+		var standardOutput, errorOutput bytes.Buffer
+
+		exitCode := runHealthcheckAgainst(t.Context(), server.URL, &standardOutput, &errorOutput)
+
+		assert.Equal(t, 0, exitCode, errorOutput.String())
+		assert.Contains(t, standardOutput.String(), "healthcheck ok")
 	})
 }

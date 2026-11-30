@@ -104,7 +104,7 @@ for (const theme of ['light', 'dark']) {
       if (retainedField) await retainedField.fill('retained-provider-input');
       else
         await expect(
-          dialog.getByText(dictionary.storages.edit.local.diskSpaceWarning, { exact: true }),
+          dialog.getByText(dictionary.storages.edit.local.sameMachineWarning, { exact: true }),
         ).toBeVisible();
 
       await dialog
@@ -136,7 +136,7 @@ for (const theme of ['light', 'dark']) {
       if (retainedField) await expect(retainedField).toHaveValue('retained-provider-input');
       else
         await expect(
-          dialog.getByText(dictionary.storages.edit.local.diskSpaceWarning, { exact: true }),
+          dialog.getByText(dictionary.storages.edit.local.sameMachineWarning, { exact: true }),
         ).toBeVisible();
 
       await page.keyboard.press('Escape');

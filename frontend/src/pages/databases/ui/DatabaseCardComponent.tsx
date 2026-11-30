@@ -3,19 +3,20 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { type Database, HEALTH_STATUS_LABEL_KEYS, HealthStatus } from '@/entities/databases';
-import { type Storage, getStorageLogoFromType } from '@/entities/storages';
+import { getStorageLogoFromType } from '@/entities/storages';
+import type { DatabaseCardStorages } from '@/pages/databases/model/DatabaseCardStorages';
 import { useLocale } from '@/shared/i18n';
 
 interface Props {
   database: Database;
-  storage?: Storage;
+  storages?: DatabaseCardStorages;
   selectedDatabaseId?: string;
   href: string;
 }
 
-export const DatabaseCardComponent = ({ database, storage, selectedDatabaseId, href }: Props) => {
+export const DatabaseCardComponent = ({ database, storages, selectedDatabaseId, href }: Props) => {
   const { t } = useTranslation();
-  const { formatRelativeTime } = useLocale();
+  const { formatNumber, formatRelativeTime } = useLocale();
 
   return (
     <Link
@@ -51,16 +52,21 @@ export const DatabaseCardComponent = ({ database, storage, selectedDatabaseId, h
         )}
       </div>
 
-      {storage && (
+      {storages && (
         <div className="text-sm text-muted">
           <Trans
-            i18nKey="databases.card.storage"
+            i18nKey={
+              storages.otherStorageCount > 0
+                ? 'databases.card.storageWithOthers'
+                : 'databases.card.storage'
+            }
+            values={{ count: formatNumber(storages.otherStorageCount) }}
             components={{
               storageName: (
                 <span className="inline-flex items-center">
-                  {storage.name}{' '}
+                  {storages.primaryStorage.name}{' '}
                   <img
-                    src={getStorageLogoFromType(storage.settings.type)}
+                    src={getStorageLogoFromType(storages.primaryStorage.settings.type)}
                     alt=""
                     className="ml-1 h-4 w-4"
                   />

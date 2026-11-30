@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -14,7 +15,7 @@ import (
 	containers "databasus-backend/internal/lib/testcontainers"
 )
 
-func TestDeleteSelectedDestinationStorage(t *testing.T) {
+func TestDeleteDestinationStorage(t *testing.T) {
 	t.Parallel()
 
 	t.Run("refuses with databasus_backup_in_use before database backup references and cleanup", func(t *testing.T) {
@@ -82,7 +83,7 @@ func TestDeleteSelectedDestinationStorage(t *testing.T) {
 
 			assert.Equal(t, http.StatusOK, updateResponse.StatusCode(), string(updateResponse.Body))
 			assert.Equal(t, http.StatusNoContent, transferResponse.StatusCode(), string(transferResponse.Body))
-			assert.Equal(t, []uuid.UUID{storageID}, owner.getSettings(t).StorageIds)
+			assert.Equal(t, []uuid.UUID{storageID}, owner.getSettings(t).SelectedStorageIds)
 		},
 	)
 
@@ -110,6 +111,341 @@ func TestDeleteSelectedDestinationStorage(t *testing.T) {
 			selectedNamespace.RequireFileAbsent(t, storedFileName)
 		})
 
+	t.Run("deletes one of several destinations for a workspace member without root admin", func(t *testing.T) {
+		t.Parallel()
+		owner := newEveryStorageOwner(t)
+		workspace := apptest.CreateWorkspace(t, owner.RootAdmin, "Team")
+		member := owner.addWorkspaceMember(t, workspace.Id)
+		memberStorageID := owner.App.CreateLocalStorage(t, member, workspace.Id)
+		firstStorageID := owner.createLocalStorage(t, "First")
+		secondStorageID := owner.createLocalStorage(t, "Second")
+
+		response := deleteStorage(t, member, memberStorageID, false)
+
+		assert.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+		assert.ElementsMatch(t, []uuid.UUID{firstStorageID, secondStorageID},
+			getDestinationIDs(getStatus(t, owner.RootAdmin)))
+	})
+
+	t.Run("returns cleanup_pending and keeps a non-last destination with queued cleanup", func(t *testing.T) {
+		t.Parallel()
+		owner := newEveryStorageOwner(t)
+		pendingStorageID := owner.createLocalStorage(t, "Pending")
+		otherStorageID := owner.createLocalStorage(t, "Other")
+		owner.App.RunJobPass(t, productionJob)
+		pendingFileName := "pending-" + uuid.NewString()
+		owner.App.WriteUnpublishedFile(t, pendingStorageID, pendingFileName)
+
+		response := deleteStorage(t, owner.RootAdmin, pendingStorageID, false)
+
+		requireProblemCode(t, response.StatusCode(), response.Body,
+			http.StatusConflict, apiclient.ProblemCodeCleanupPending)
+		assert.Equal(t, http.StatusOK, getStorageStatus(t, owner.RootAdmin, pendingStorageID))
+		assert.ElementsMatch(t, []uuid.UUID{pendingStorageID, otherStorageID},
+			getDestinationIDs(getStatus(t, owner.RootAdmin)))
+		assert.Equal(t, 1, countPendingFileDeletions(t, owner, pendingFileName))
+		assert.True(t, owner.App.IsLocalStorageFilePresent(t, pendingFileName))
+		owner.App.RunJobPass(t, productionJob)
+		owner.App.RunJobPass(t, deliveryJob)
+		assert.Equal(t, apiclient.InstanceBackupCopyStatusSTORED,
+			getCopy(t, owner.getLatestBackup(t), pendingStorageID).Status)
+	})
+
+	t.Run("returns in_use and keeps a non-last destination that database backups use", func(t *testing.T) {
+		t.Parallel()
+		owner := newEveryStorageOwner(t)
+		workspace := apptest.CreateWorkspace(t, owner.RootAdmin, "Shared")
+		usedStorageID := owner.App.CreateLocalStorage(t, owner.RootAdmin, workspace.Id)
+		otherStorageID := owner.createLocalStorage(t, "Other")
+		databaseID := owner.App.InsertDatabase(t, workspace.Id)
+		owner.App.InsertBackupConfigUsingStorage(
+			t,
+			apptest.StorageUse{DatabaseID: databaseID, StorageID: usedStorageID},
+		)
+		insertRetainedDatabaseBackup(t, owner, databaseID, usedStorageID)
+		backup := owner.backUp(t)
+		pendingFileName := "pending-" + uuid.NewString()
+		owner.App.WriteUnpublishedFile(t, usedStorageID, pendingFileName)
+
+		keptResponse := deleteStorage(t, owner.RootAdmin, usedStorageID, false)
+		abandoningResponse := deleteStorage(t, owner.RootAdmin, usedStorageID, true)
+
+		requireProblemCode(t, keptResponse.StatusCode(), keptResponse.Body,
+			http.StatusConflict, apiclient.ProblemCodeInUse)
+		requireProblemCode(t, abandoningResponse.StatusCode(), abandoningResponse.Body,
+			http.StatusConflict, apiclient.ProblemCodeInUse)
+		assert.ElementsMatch(t, []uuid.UUID{usedStorageID, otherStorageID},
+			getDestinationIDs(getStatus(t, owner.RootAdmin)))
+		keptCopy := getCopy(t, owner.getBackup(t, backup.Id), usedStorageID)
+		assert.True(t, keptCopy.IsDownloadable)
+		assert.Equal(t, 1, countPendingFileDeletions(t, owner, pendingFileName))
+		assert.True(t, owner.App.IsLocalStorageFilePresent(t, pendingFileName))
+	})
+
+	t.Run("returns in_use and keeps a manually selected destination that database backups use", func(t *testing.T) {
+		t.Parallel()
+		owner := newInstanceOwner(t)
+		workspace := apptest.CreateWorkspace(t, owner.RootAdmin, "Shared")
+		usedStorageID := owner.App.CreateLocalStorage(t, owner.RootAdmin, workspace.Id)
+		otherStorageID := owner.createLocalStorage(t, "Other")
+		databaseID := owner.App.InsertDatabase(t, workspace.Id)
+		owner.App.InsertBackupConfigUsingStorage(
+			t,
+			apptest.StorageUse{DatabaseID: databaseID, StorageID: usedStorageID},
+		)
+		owner.selectDestinations(t, usedStorageID, otherStorageID)
+
+		response := deleteStorage(t, owner.RootAdmin, usedStorageID, false)
+
+		requireProblemCode(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+		assert.ElementsMatch(t, []uuid.UUID{usedStorageID, otherStorageID}, owner.getSettings(t).SelectedStorageIds)
+		assert.ElementsMatch(t, []uuid.UUID{usedStorageID, otherStorageID},
+			getDestinationIDs(getStatus(t, owner.RootAdmin)))
+	})
+
+	t.Run("refuses with databasus_backup_in_use when the only storage is the last destination", func(t *testing.T) {
+		t.Parallel()
+		owner := newEveryStorageOwner(t)
+		storageID := owner.createLocalStorage(t, "Archive")
+
+		response := deleteStorage(t, owner.RootAdmin, storageID, false)
+
+		requireProblemCode(t, response.StatusCode(), response.Body,
+			http.StatusConflict, apiclient.ProblemCodeDatabasusBackupInUse)
+		assert.Equal(t, http.StatusOK, getStorageStatus(t, owner.RootAdmin, storageID))
+	})
+
+	t.Run("deletes a storage when Databasus backup has no destination", func(t *testing.T) {
+		t.Parallel()
+		owner := newInstanceOwner(t)
+		storageID := owner.createLocalStorage(t, "Archive")
+
+		response := deleteStorage(t, owner.RootAdmin, storageID, false)
+
+		assert.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+	})
+
+	t.Run("drops an excluded storage from the exclusions when it is deleted", func(t *testing.T) {
+		t.Parallel()
+		owner := newEveryStorageOwner(t)
+		owner.createLocalStorage(t, "Kept")
+		excludedStorageID := owner.createLocalStorage(t, "Excluded")
+		owner.excludeStorages(t, excludedStorageID)
+
+		response := deleteStorage(t, owner.RootAdmin, excludedStorageID, false)
+
+		assert.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+		assert.Empty(t, owner.getSettings(t).ExcludedStorageIds)
+	})
+
+	t.Run("deletes only one of the last two destinations when both are deleted at once", func(t *testing.T) {
+		t.Parallel()
+		owner := newEveryStorageOwner(t)
+		firstStorageID := owner.createLocalStorage(t, "First")
+		secondStorageID := owner.createLocalStorage(t, "Second")
+		owner.App.RunJobPass(t, productionJob)
+
+		var firstResponse, secondResponse *apiclient.DeleteStorageResponse
+		var waitGroup sync.WaitGroup
+		waitGroup.Go(func() { firstResponse = deleteStorage(t, owner.RootAdmin, firstStorageID, false) })
+		waitGroup.Go(func() { secondResponse = deleteStorage(t, owner.RootAdmin, secondStorageID, false) })
+		waitGroup.Wait()
+
+		refusedResponse := secondResponse
+		if firstResponse.StatusCode() != http.StatusNoContent {
+			refusedResponse = firstResponse
+		}
+		assert.ElementsMatch(t, []int{http.StatusNoContent, http.StatusConflict},
+			[]int{firstResponse.StatusCode(), secondResponse.StatusCode()})
+		requireProblemCode(t, refusedResponse.StatusCode(), refusedResponse.Body,
+			http.StatusConflict, apiclient.ProblemCodeDatabasusBackupInUse)
+		assert.Len(t, getStatus(t, owner.RootAdmin).Destinations, 1)
+	})
+
+	t.Run("deletes both tracked destinations at once while a storage without delivery state remains",
+		func(t *testing.T) {
+			t.Parallel()
+			owner := newEveryStorageOwner(t)
+			firstStorageID := owner.createLocalStorage(t, "First")
+			secondStorageID := owner.createLocalStorage(t, "Second")
+			owner.App.RunJobPass(t, productionJob)
+			untrackedStorageID := owner.createLocalStorage(t, "Untracked")
+
+			var firstStatus, secondStatus int
+			var waitGroup sync.WaitGroup
+			waitGroup.Go(func() { firstStatus = deleteStorage(t, owner.RootAdmin, firstStorageID, false).StatusCode() })
+			waitGroup.Go(
+				func() { secondStatus = deleteStorage(t, owner.RootAdmin, secondStorageID, false).StatusCode() },
+			)
+			waitGroup.Wait()
+
+			assert.Equal(t, http.StatusNoContent, firstStatus)
+			assert.Equal(t, http.StatusNoContent, secondStatus)
+			assert.Equal(t, []uuid.UUID{untrackedStorageID}, getDestinationIDs(getStatus(t, owner.RootAdmin)))
+		})
+
+	t.Run("refuses deleting the last destination an exclusion saved first left", func(t *testing.T) {
+		t.Parallel()
+		owner := newEveryStorageOwner(t)
+		excludedStorageID := owner.createLocalStorage(t, "Excluded")
+		remainingStorageID := owner.createLocalStorage(t, "Remaining")
+		owner.backUp(t)
+
+		owner.excludeStorages(t, excludedStorageID)
+		response := deleteStorage(t, owner.RootAdmin, remainingStorageID, false)
+
+		requireProblemCode(t, response.StatusCode(), response.Body,
+			http.StatusConflict, apiclient.ProblemCodeDatabasusBackupInUse)
+		assert.Equal(t, []uuid.UUID{remainingStorageID}, getDestinationIDs(getStatus(t, owner.RootAdmin)))
+	})
+
+	t.Run("stops protection when an exclusion follows the deletion of the other destination", func(t *testing.T) {
+		t.Parallel()
+		owner := newEveryStorageOwner(t)
+		excludedStorageID := owner.createLocalStorage(t, "Excluded")
+		deletedStorageID := owner.createLocalStorage(t, "Deleted")
+		owner.backUp(t)
+
+		response := deleteStorage(t, owner.RootAdmin, deletedStorageID, false)
+		owner.excludeStorages(t, excludedStorageID)
+		status := getStatus(t, owner.RootAdmin)
+
+		assert.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+		assert.Equal(t, apiclient.InstanceBackupHealthSTOPPED, status.Health)
+		require.NotNil(t, status.Incident)
+		assert.Equal(t, apiclient.InstanceBackupIncidentKindSTOPPED, status.Incident.Kind)
+	})
+
+	t.Run("rejects a late upload after its destination storage was deleted", func(t *testing.T) {
+		t.Parallel()
+		owner := newInstanceOwner(t)
+		localStorageID := owner.createLocalStorage(t, "Local")
+		namespace := apptest.CreateStorageNamespace(t, owner.RootAdmin,
+			apptest.CreateWorkspace(t, owner.RootAdmin, "Remote").Id)
+		owner.selectDestinations(t, localStorageID, namespace.StorageID)
+		owner.App.RunJobPass(t, productionJob)
+		heldUpload := namespace.HoldNextUpload(t, owner.RootAdmin, "databasus-backups-")
+		deliveryDone := owner.runDeliveryInBackground(t.Context(), t)
+		<-heldUpload.Started
+
+		response := deleteStorage(t, owner.RootAdmin, namespace.StorageID, true)
+		heldUpload.Release()
+		require.NoError(t, <-deliveryDone)
+
+		assert.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+		backup := owner.getLatestBackup(t)
+		detachedCopyCount := 0
+		for _, backupCopy := range backup.Copies {
+			if backupCopy.StorageId == nil {
+				detachedCopyCount++
+				assert.NotEqual(t, apiclient.InstanceBackupCopyStatusSTORED, backupCopy.Status)
+				assert.False(t, backupCopy.IsDownloadable)
+			}
+		}
+		assert.Equal(t, 1, detachedCopyCount)
+		assert.Equal(t, apiclient.InstanceBackupCopyStatusSTORED, getCopy(t, backup, localStorageID).Status)
+	})
+
+	t.Run("ends a retrying copy without a deadlock after its destination storage was deleted", func(t *testing.T) {
+		t.Parallel()
+		owner := newInstanceOwner(t)
+		localStorageID := owner.createLocalStorage(t, "Local")
+		namespace := apptest.CreateStorageNamespace(t, owner.RootAdmin,
+			apptest.CreateWorkspace(t, owner.RootAdmin, "Remote").Id)
+		namespace.MakeUnavailable(t, owner.RootAdmin)
+		owner.selectDestinations(t, localStorageID, namespace.StorageID)
+		owner.backUp(t)
+
+		response := deleteStorage(t, owner.RootAdmin, namespace.StorageID, true)
+		owner.App.Clock.Advance(time.Hour)
+		owner.App.RunJobPass(t, deliveryJob)
+
+		assert.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+		backup := owner.getLatestBackup(t)
+		assert.Equal(t, apiclient.InstanceBackupStatusValuePARTIAL, backup.Status)
+		assert.Equal(t, []uuid.UUID{localStorageID}, getDestinationIDs(getStatus(t, owner.RootAdmin)))
+	})
+
+	t.Run("detaches a published copy when its destination storage is deleted after publication",
+		func(t *testing.T) {
+			t.Parallel()
+			owner := newInstanceOwner(t)
+			keptStorageID := owner.createLocalStorage(t, "Kept")
+			deletedStorageID := owner.createLocalStorage(t, "Deleted")
+			owner.selectDestinations(t, keptStorageID, deletedStorageID)
+			publishedBackup := owner.backUp(t)
+
+			response := deleteStorage(t, owner.RootAdmin, deletedStorageID, true)
+
+			require.Equal(t, apiclient.InstanceBackupCopyStatusSTORED,
+				getCopy(t, publishedBackup, deletedStorageID).Status)
+			assert.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+			backup := owner.getBackup(t, publishedBackup.Id)
+			requireOneDetachedCopy(t, backup)
+			assert.Equal(t, apiclient.InstanceBackupCopyStatusSTORED, getCopy(t, backup, keptStorageID).Status)
+		})
+
+	t.Run("either publishes or refuses a copy when its destination storage is deleted during delivery",
+		func(t *testing.T) {
+			t.Parallel()
+
+			for range 5 {
+				owner := newInstanceOwner(t)
+				keptStorageID := owner.createLocalStorage(t, "Kept")
+				deletedStorageID := owner.createLocalStorage(t, "Deleted")
+				owner.selectDestinations(t, keptStorageID, deletedStorageID)
+				owner.App.RunJobPass(t, productionJob)
+				var deliveryErr error
+				var deletionStatus int
+				var waitGroup sync.WaitGroup
+
+				waitGroup.Go(func() { deliveryErr = owner.App.RunJobPassWithContext(t.Context(), deliveryJob) })
+				waitGroup.Go(func() {
+					deletionStatus = deleteStorage(t, owner.RootAdmin, deletedStorageID, true).StatusCode()
+				})
+				waitGroup.Wait()
+
+				require.NoError(t, deliveryErr)
+				assert.Equal(t, http.StatusNoContent, deletionStatus)
+				backup := owner.getLatestBackup(t)
+				requireOneDetachedCopy(t, backup)
+				assert.Equal(t, apiclient.InstanceBackupCopyStatusSTORED, getCopy(t, backup, keptStorageID).Status)
+				assert.Equal(t, []uuid.UUID{keptStorageID}, getDestinationIDs(getStatus(t, owner.RootAdmin)))
+			}
+		})
+
+	t.Run("either keeps the last destination or stops protection when exclusion and deletion race",
+		func(t *testing.T) {
+			t.Parallel()
+
+			for range 5 {
+				owner := newEveryStorageOwner(t)
+				excludedStorageID := owner.createLocalStorage(t, "Excluded")
+				deletedStorageID := owner.createLocalStorage(t, "Deleted")
+				owner.backUp(t)
+				var exclusionStatus int
+				var deletionResponse *apiclient.DeleteStorageResponse
+				var waitGroup sync.WaitGroup
+
+				waitGroup.Go(func() { exclusionStatus = requestExclusion(t, owner, excludedStorageID) })
+				waitGroup.Go(func() { deletionResponse = deleteStorage(t, owner.RootAdmin, deletedStorageID, false) })
+				waitGroup.Wait()
+				status := getStatus(t, owner.RootAdmin)
+
+				assert.Equal(t, http.StatusOK, exclusionStatus)
+				if deletionResponse.StatusCode() == http.StatusConflict {
+					requireProblemCode(t, deletionResponse.StatusCode(), deletionResponse.Body,
+						http.StatusConflict, apiclient.ProblemCodeDatabasusBackupInUse)
+					assert.Equal(t, []uuid.UUID{deletedStorageID}, getDestinationIDs(status))
+				} else {
+					assert.Equal(t, http.StatusNoContent, deletionResponse.StatusCode(), string(deletionResponse.Body))
+					assert.Empty(t, getDestinationIDs(status))
+					require.NotNil(t, status.Incident)
+					assert.Equal(t, apiclient.InstanceBackupIncidentKindSTOPPED, status.Incident.Kind)
+				}
+			}
+		})
+
 	t.Run("either selects or deletes a storage when both race, never both", func(t *testing.T) {
 		t.Parallel()
 		owner := newInstanceOwner(t)
@@ -123,7 +459,7 @@ func TestDeleteSelectedDestinationStorage(t *testing.T) {
 			waitGroup.Go(func() { deletionStatus = deleteStorage(t, owner.RootAdmin, storageID, false).StatusCode() })
 			waitGroup.Wait()
 
-			isSelected := len(owner.getSettings(t).StorageIds) == 1
+			isSelected := len(owner.getSettings(t).SelectedStorageIds) == 1
 			isDeleted := getStorageStatus(t, owner.RootAdmin, storageID) == http.StatusNotFound
 			assert.NotEqual(t, isSelected, isDeleted)
 			if isSelected {
@@ -138,7 +474,7 @@ func TestDeleteSelectedDestinationStorage(t *testing.T) {
 	})
 }
 
-func TestDeleteWorkspaceWithSelectedDestination(t *testing.T) {
+func TestDeleteWorkspaceWithDestination(t *testing.T) {
 	t.Parallel()
 
 	t.Run("refuses in the order of databases, destinations, references and cleanup", func(t *testing.T) {
@@ -160,7 +496,7 @@ func TestDeleteWorkspaceWithSelectedDestination(t *testing.T) {
 		withDatabaseResponse := deleteWorkspace(t, owner.RootAdmin, workspace.Id)
 		deleteDatabase(t, owner.RootAdmin, ownDatabaseID)
 		selectedResponse := deleteWorkspace(t, owner.RootAdmin, workspace.Id)
-		owner.selectDestinations(t)
+		owner.selectDestinations(t, selectedStorageID, owner.createLocalStorage(t, "Outside"))
 		referencedResponse := deleteWorkspace(t, owner.RootAdmin, workspace.Id)
 		deleteDatabase(t, owner.RootAdmin, otherDatabaseID)
 		pendingResponse := deleteWorkspace(t, owner.RootAdmin, workspace.Id)
@@ -177,6 +513,55 @@ func TestDeleteWorkspaceWithSelectedDestination(t *testing.T) {
 			http.StatusConflict, apiclient.ProblemCodeCleanupPending)
 		assert.Equal(t, http.StatusNoContent, deletedResponse.StatusCode(), string(deletedResponse.Body))
 	})
+
+	t.Run("deletes a workspace holding one of several destinations and drops its storages", func(t *testing.T) {
+		t.Parallel()
+		owner := newEveryStorageOwner(t)
+		workspace := apptest.CreateWorkspace(t, owner.RootAdmin, "Leaving")
+		leavingStorageID := owner.App.CreateLocalStorage(t, owner.RootAdmin, workspace.Id)
+		firstStorageID := owner.createLocalStorage(t, "First")
+		secondStorageID := owner.createLocalStorage(t, "Second")
+
+		response := deleteWorkspace(t, owner.RootAdmin, workspace.Id)
+
+		assert.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+		assert.Equal(t, http.StatusNotFound, getStorageStatus(t, owner.RootAdmin, leavingStorageID))
+		assert.ElementsMatch(t, []uuid.UUID{firstStorageID, secondStorageID},
+			getDestinationIDs(getStatus(t, owner.RootAdmin)))
+	})
+
+	t.Run("deletes a workspace when Databasus backup has no destination", func(t *testing.T) {
+		t.Parallel()
+		owner := newEveryStorageOwner(t)
+		workspace := apptest.CreateWorkspace(t, owner.RootAdmin, "Leaving")
+		storageID := owner.App.CreateLocalStorage(t, owner.RootAdmin, workspace.Id)
+		owner.excludeStorages(t, storageID)
+
+		response := deleteWorkspace(t, owner.RootAdmin, workspace.Id)
+
+		assert.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+	})
+
+	t.Run("drops the storages of a deleted workspace from the inactive selection and exclusions",
+		func(t *testing.T) {
+			t.Parallel()
+			owner := newEveryStorageOwner(t)
+			owner.createLocalStorage(t, "Kept")
+			workspace := apptest.CreateWorkspace(t, owner.RootAdmin, "Leaving")
+			selectedStorageID := owner.App.CreateLocalStorage(t, owner.RootAdmin, workspace.Id)
+			excludedStorageID := owner.App.CreateLocalStorage(t, owner.RootAdmin, workspace.Id)
+			settings := owner.getSettings(t)
+			settings.SelectedStorageIds = []uuid.UUID{selectedStorageID}
+			settings.ExcludedStorageIds = []uuid.UUID{excludedStorageID}
+			owner.saveSettings(t, settings)
+
+			response := deleteWorkspace(t, owner.RootAdmin, workspace.Id)
+
+			assert.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+			persistedSettings := owner.getSettings(t)
+			assert.Empty(t, persistedSettings.SelectedStorageIds)
+			assert.Empty(t, persistedSettings.ExcludedStorageIds)
+		})
 
 	t.Run("keeps every storage of the workspace when a selected destination refuses", func(t *testing.T) {
 		t.Parallel()
@@ -251,12 +636,38 @@ func requestSelection(t *testing.T, owner instanceOwner, storageID uuid.UUID) in
 	t.Helper()
 
 	settings := owner.getSettings(t)
-	settings.StorageIds = []uuid.UUID{storageID}
+	settings.SelectedStorageIds = []uuid.UUID{storageID}
 
 	response, err := owner.RootAdmin.Client.UpdateInstanceBackupSettingsWithResponse(t.Context(), settings)
 	require.NoError(t, err)
 
 	return response.StatusCode()
+}
+
+func requestExclusion(t *testing.T, owner instanceOwner, storageID uuid.UUID) int {
+	t.Helper()
+
+	settings := owner.getSettings(t)
+	settings.ExcludedStorageIds = []uuid.UUID{storageID}
+
+	response, err := owner.RootAdmin.Client.UpdateInstanceBackupSettingsWithResponse(t.Context(), settings)
+	require.NoError(t, err)
+
+	return response.StatusCode()
+}
+
+func requireOneDetachedCopy(t *testing.T, backup apiclient.InstanceBackup) {
+	t.Helper()
+
+	detachedCopyCount := 0
+	for _, backupCopy := range backup.Copies {
+		if backupCopy.StorageId == nil {
+			detachedCopyCount++
+			assert.False(t, backupCopy.IsDownloadable)
+		}
+	}
+
+	require.Equal(t, 1, detachedCopyCount)
 }
 
 func newLocalStorageSettings(t *testing.T) apiclient.StorageSettings {
@@ -276,8 +687,13 @@ func insertRetainedDatabaseBackup(t *testing.T, owner instanceOwner, databaseID,
 	t.Helper()
 
 	backupID := uuid.New()
-	owner.App.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name)
-		VALUES (?, ?, ?, 'COMPLETED', ?)`, backupID, databaseID, storageID, "backup-"+backupID.String())
+	owner.App.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+		ID:         backupID,
+		DatabaseID: databaseID,
+		StorageID:  storageID,
+		Status:     "COMPLETED",
+		FileName:   "backup-" + backupID.String(),
+	})
 }
 
 // readStorageRecords reads every record that refers to the storage, which the API does not return
@@ -288,8 +704,9 @@ func readStorageRecords(t *testing.T, owner instanceOwner, storageID uuid.UUID) 
 	var records string
 	owner.App.QuerySQL(t, &records, `SELECT json_build_array(
 		(SELECT row_to_json(storage) FROM storages storage WHERE id = ?),
-		(SELECT json_agg(backup ORDER BY id) FROM backups_logical backup WHERE storage_id = ?),
-		(SELECT json_agg(config ORDER BY database_id) FROM backups_configs config WHERE storage_id = ?),
+		(SELECT json_agg(backup_copy ORDER BY id) FROM backups_logical_copies backup_copy WHERE storage_id = ?),
+		(SELECT json_agg(config_storage ORDER BY id) FROM backups_config_storages config_storage
+			WHERE storage_id = ?),
 		(SELECT json_agg(pending ORDER BY id) FROM storages_pending_file_deletions pending WHERE storage_id = ?)
 	)::text`, storageID, storageID, storageID, storageID)
 

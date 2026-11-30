@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"databasus-backend/internal/app/apptest"
 	"databasus-backend/internal/modules/storages"
 )
 
@@ -90,9 +89,10 @@ func TestPhysicalBackupFailures(t *testing.T) {
 		team.assertTerminalDetails(t, backup, "SUMMARIZER_OFF")
 		team.assertNoRunningBackup(t)
 
-		var incremental apptest.PhysicalIncrementalBackupSeed
-		team.App.QuerySQL(t, &incremental, "SELECT * FROM backups_physical WHERE id=?", backup.ID)
-		assert.Nil(t, incremental.FileName)
+		var namedCopies int
+		team.App.QuerySQL(t, &namedCopies,
+			"SELECT count(*) FROM backups_physical_copies WHERE backup_id=? AND file_name<>''", backup.ID)
+		assert.Zero(t, namedCopies)
 	})
 	t.Run("breaks the full chain when the saved system identifier belongs to another cluster", func(t *testing.T) {
 		t.Parallel()
@@ -110,6 +110,23 @@ func TestPhysicalBackupFailures(t *testing.T) {
 		team.assertTerminalDetails(t, backup, "SYSTEM_IDENTIFIER_MISMATCH")
 		team.assertNoRunningBackup(t)
 	})
+	t.Run("records a failed full when the backup has no copy to write", func(t *testing.T) {
+		t.Parallel()
+
+		team := newBackupTeam(t, backupTeamSpec{})
+		team.App.ExecuteSQL(t, `CREATE FUNCTION skip_backup_copy() RETURNS trigger AS $$
+			BEGIN RETURN NULL; END $$ LANGUAGE plpgsql`)
+		team.App.ExecuteSQL(t, `CREATE TRIGGER skip_backup_copy BEFORE INSERT ON backups_physical_copies
+			FOR EACH ROW EXECUTE FUNCTION skip_backup_copy()`)
+
+		backup := team.runBackup(t, "full")
+
+		require.Equal(t, "ERROR", backup.Status)
+		require.NotNil(t, backup.FailMessage)
+		assert.Equal(t, "the backup has no copy to write", *backup.FailMessage)
+		team.assertTerminalDetails(t, backup, "STORAGE_UPLOAD_FAILED")
+		team.assertNoRunningBackup(t)
+	})
 	t.Run("breaks an incremental before running the tool when its parent manifest is missing", func(t *testing.T) {
 		t.Parallel()
 
@@ -117,7 +134,7 @@ func TestPhysicalBackupFailures(t *testing.T) {
 		full := team.runBackup(t, "full")
 		require.Equal(t, "COMPLETED", full.Status)
 
-		team.App.ExecuteSQL(t, "UPDATE backups_physical SET manifest_file_name=NULL WHERE id=?", full.ID)
+		team.App.ExecuteSQL(t, "UPDATE backups_physical_copies SET manifest_file_name='' WHERE backup_id=?", full.ID)
 		backup := team.runBackup(t, "incremental")
 		require.Equal(t, "CHAIN_BROKEN", backup.Status)
 		team.assertTerminalDetails(t, backup, "PARENT_MANIFEST_MISSING")
@@ -131,7 +148,8 @@ func TestPhysicalBackupFailures(t *testing.T) {
 		require.Equal(t, "COMPLETED", full.Status)
 
 		var manifest string
-		team.App.QuerySQL(t, &manifest, "SELECT manifest_file_name FROM backups_physical WHERE id=?", full.ID)
+		team.App.QuerySQL(t, &manifest,
+			"SELECT manifest_file_name FROM backups_physical_copies WHERE backup_id=? AND status='STORED'", full.ID)
 		team.App.PublishStorageFile(
 			t,
 			storages.StoredFileReference{StorageID: team.StorageID, FileName: manifest},

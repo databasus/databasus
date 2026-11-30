@@ -5,6 +5,37 @@ import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl, getLocalizedHref } 
 import HeroStatsComponent from "@/app/components/HeroStatsComponent";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import LiteYouTubeEmbed from "@/app/components/LiteYouTubeEmbed";
+import BackupRecoveryComponent, {
+  type BackupRecoveryLabels,
+} from "@/app/components/BackupRecoveryComponent";
+
+const BACKUP_RECOVERY_LABELS: BackupRecoveryLabels = {
+  cloudTitle: "Облако #{number}",
+  providerExample: "например, {provider}",
+  steps: {
+    backupCopy: "Бекапы уходят в оба облака",
+    outage: "Сбой: облако упало",
+    namedOutage: "Сбой: облако #{number} недоступно",
+    newServer: "Новый сервер в другом облаке",
+    namedNewServer: "Новый сервер в облаке #{number}",
+    databasusRestore: "Databasus восстанавливается из бекапа",
+    databaseRestore: "Databasus восстанавливает базу",
+  },
+  regions: { america: "Америка", europe: "Европа" },
+  stage: {
+    backupsIn: "Бекапы в {storage}",
+    databasusServer: "Сервер Databasus (VM)",
+    databaseServer: "Сервер базы данных",
+    yourDatabase: "ваша база",
+    lost: "потеряно",
+    newServer: "новый сервер",
+    databasusIsBack: "Databasus вернулся",
+    newDatabase: "новая база",
+    databaseIsBack: "все данные на месте",
+    unavailable: "недоступно",
+    backOnline: "снова работает",
+  },
+};
 
 export const metadata: Metadata = {
   title: "Резервное копирование PostgreSQL | Databasus",
@@ -179,7 +210,7 @@ export default function Index() {
                 name: "Как Databasus обеспечивает безопасность?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus обеспечивает безопасность на трех уровнях: (1) шифрование чувствительных данных — все пароли, токены и учетные данные шифруются AES-256-GCM и хранятся отдельно от базы данных; (2) шифрование бекапов — каждый файл бекапа шифруется уникальным ключом, выведенным из мастер-ключа, ID бекапа и случайной соли, так что без вашего ключа бекапы бесполезны, даже если кто-то получит доступ к хранилищу; (3) доступ к базе только на чтение — Databasus требует лишь права SELECT и тщательно проверяет отсутствие прав на запись, что защищает данные от порчи даже при компрометации инструмента. Для входа можно включить двухфакторную аутентификацию: код из письма или код из приложения-аутентификатора (TOTP). Перед каждым релизом автоматические проверки сканируют код, зависимости, секреты и образы контейнеров. Тесты проходят полный цикл создания бекапа и восстановления на настоящих контейнерах PostgreSQL, MySQL, MariaDB и MongoDB. Публикация начинается только после успешных обязательных проверок. Их дополняют регулярные аудиты Codex Security от OpenAI, которые проводятся отдельно от проверок релиза. Все операции выполняются в контейнерах под вашим контролем на ваших серверах, и поскольку это open source, ваша команда безопасности может проверить каждую строку кода до развертывания.",
+                  text: "Databasus обеспечивает безопасность на трех уровнях: (1) шифрование чувствительных данных — все пароли, токены и учетные данные шифруются AES-256-GCM и хранятся отдельно от базы данных; (2) шифрование бекапов — каждый файл бекапа шифруется уникальным ключом, выведенным из мастер-ключа, ID бекапа и случайной соли, так что без вашего ключа бекапы бесполезны, даже если кто-то получит доступ к хранилищу; (3) доступ к базе только на чтение — Databasus требует лишь права SELECT и тщательно проверяет отсутствие прав на запись, что защищает данные от порчи даже при компрометации инструмента. Для входа можно включить двухфакторную аутентификацию: код из письма или код из приложения-аутентификатора (TOTP). Перед каждым релизом автоматические проверки сканируют код, зависимости, секреты и образы контейнеров. Тесты проходят полный цикл создания бекапа и восстановления на настоящих контейнерах PostgreSQL, MySQL, MariaDB и MongoDB. Публикация начинается только после успешных обязательных проверок. Кроме того, Databasus регулярно проверяется пентестерами и AI-инструментами безопасности отдельно от проверок релиза. Все операции выполняются в контейнерах под вашим контролем на ваших серверах, и поскольку это open source, ваша команда безопасности может проверить каждую строку кода до развертывания.",
                 },
               },
               {
@@ -236,6 +267,14 @@ export default function Index() {
                 acceptedAnswer: {
                   "@type": "Answer",
                   text: "AI помогает нам разрабатывать Databasus по установленным инженерным правилам. Люди задают направление и принимают окончательные решения. Перед включением изменений человек читает каждую строку кода. Независимые агенты проверяют корректность, архитектуру, тесты и документацию в отдельных сессиях с доступом только для чтения. Их работу дополняют строгий линтинг и тесты с настоящими базами данных. Обязательные проверки CI должны пройти до релиза.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Как бекапится сам Databasus?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Databasus бекапит себя из коробки. Он сохраняет копию своей внутренней базы (аккаунты, настройки, зашифрованные доступы к вашим базам, хранилищам и каналам уведомлений, расписания и каталог бекапов) в те же хранилища, что и бекапы ваших баз. Новая инсталляция защищена без всякой настройки, так что думать, как отдельно бекапить сам Databasus, не придется. Копия зашифрована мастер-ключом, поэтому ее безопасно хранить рядом с остальными бекапами. Сам мастер-ключ сохраните отдельно: Databasus предложит скачать его при первом входе. Если сервер с Databasus пропадет, поднимите новый, и Databasus восстановится из своего бекапа с вашим мастер-ключом.",
                 },
               },
             ],
@@ -339,29 +378,6 @@ export default function Index() {
                 loading="eager"
                 fetchPriority="high"
               />
-            </div>
-          </div>
-
-          <div className="mt-10 md:mt-15 mb-12 md:mb-20 flex justify-center px-4 md:px-0">
-            <div className="flex flex-col md:flex-row items-center">
-              <img
-                className="h-[45px] md:h-[55px]"
-                src="/images/index/ais.svg"
-                alt="Поддержка open source программ Anthropic и OpenAI"
-              />
-
-              <div className="flex justify-center text-base md:text-xl mt-4 md:mt-0 md:ml-10">
-                <div className="max-w-[370px] text-gray-400 text-center md:text-left">
-                  Проект поддержан open source программами Anthropic и OpenAI.{" "}
-                  <a
-                    href="/ru/faq#oss-programs"
-                    target="_blank"
-                    className="text-blue-500 hover:text-blue-600 font-medium"
-                  >
-                    Подробнее&nbsp;→
-                  </a>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -770,7 +786,7 @@ export default function Index() {
       </section>
 
       {/* VIDEO SECTION */}
-      <section className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0" id="how-to-use">
+      <section className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0" id="how-to-use">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="flex flex-col lg:flex-row gap-8 lg:gap-16">
             {/* Left side: Info */}
@@ -824,10 +840,8 @@ export default function Index() {
         </div>
       </section>
 
-      <div className="border-b border-[#ffffff20] max-w-[calc(100%-2rem)] md:max-w-[calc(100%-3rem)] lg:max-w-[1000px] 2xl:max-w-[1200px] mx-auto" />
-
       {/* Databases section */}
-      <section className="pt-12 md:pt-20 px-4 md:px-6 lg:px-0">
+      <section className="px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -982,7 +996,7 @@ export default function Index() {
       </section>
 
       {/* PROCESS SECTION */}
-      <section className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section className="py-16 md:py-48 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1091,6 +1105,9 @@ export default function Index() {
                     NAS, FTP и других сервисах
                   </p>
                   <p>
+                    Бекапы можно отправлять сразу в несколько хранилищ и соблюдать правило 3-2-1-1-0: три копии на двух разных носителях, одна вне площадки, одна неизменяемая и ноль ошибок, что подтверждает проверка восстановления
+                  </p>
+                  <p>
                     Учитывайте, что в хранилище должно быть достаточно места
                   </p>
                 </div>
@@ -1166,6 +1183,37 @@ export default function Index() {
         </div>
       </section>
 
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">Аварийное восстановление</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              Резервные копии можно восстановить, даже если уничтожены сервер или целое облако
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              Databasus бекапит не только ваши базы,{" "}
+              <a
+                href={`${getLocalizedHref("ru", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                но и самого себя
+              </a>
+              .{" "}
+              Чтобы пережить потерю сервера с Databasus, хватит одного хранилища вне него. Если хранить копии еще и в других облаках и регионах, не страшна потеря даже целого облака
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
+          </div>
+        </div>
+      </section>
+
       {/* INSTALLATION SECTION */}
       <section id="installation" className="px-4 md:px-6 lg:px-0">
         <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
@@ -1193,7 +1241,7 @@ export default function Index() {
       </section>
 
       {/* FAQ SECTION */}
-      <section id="faq" className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-8 md:mb-12">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1254,8 +1302,7 @@ export default function Index() {
                   секреты и образы контейнеров. Тесты проходят полный цикл создания бекапа и
                   восстановления на настоящих контейнерах PostgreSQL, MySQL, MariaDB и
                   MongoDB. Публикация начинается только после успешных обязательных проверок.
-                  Их дополняют регулярные аудиты Codex Security от OpenAI, которые проводятся
-                  отдельно от проверок релиза.
+                  Кроме того, Databasus регулярно проверяется пентестерами и AI-инструментами безопасности отдельно от проверок релиза.
                   <br />
                   <br />
                   Весь конвейер описан в разделе{" "}
@@ -1285,25 +1332,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="Как настроить и запустить первый бекап в Databasus?"
+              question="Как бекапится сам Databasus?"
               answer={
                 <>
-                  Чтобы сделать первый бекап, войдите в панель, нажмите New
-                  Backup и выберите интервал — каждый час, день, неделю, месяц
-                  или cron. Затем укажите точное время запуска (например, 02:30
-                  — часы минимальной нагрузки).
+                  Databasus бекапит себя из коробки. Он сохраняет копию своей внутренней базы (аккаунты, настройки, зашифрованные доступы к вашим базам, хранилищам и каналам уведомлений, расписания и каталог бекапов) в те же хранилища, что и бекапы ваших баз. Новая инсталляция защищена без всякой настройки, так что думать, как отдельно бекапить сам Databasus, не придется.
                   <br />
                   <br />
-                  Дальше введите хост PostgreSQL, порт, имя базы, учетные данные
-                  и настройки SSL. Выберите, куда отправлять архив (локальный
-                  путь, бакет S3, Azure Blob Storage, FTP и так далее).{" "}
-                  <br />
-                  <br />
-                  При необходимости добавьте каналы уведомлений — почту, Slack,
-                  Telegram или вебхук — и нажмите Save. Databasus сразу проверит
-                  подключение, включит расписание, сделает первый бекап и
-                  пришлет статус. Из готового бекапа восстановиться можно в один
-                  клик.
+                  Копия зашифрована мастер-ключом, поэтому ее безопасно хранить рядом с остальными бекапами. Сам мастер-ключ сохраните отдельно: Databasus предложит скачать его при первом входе. Если сервер с Databasus пропадет, поднимите новый, и Databasus восстановится из своего бекапа с вашим мастер-ключом.{" "}
+                  Подробнее:{" "}
+                  <a
+                    href={`${getLocalizedHref("ru", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    как бекапить и восстанавливать Databasus
+                  </a>
+                  .
                 </>
               }
             />

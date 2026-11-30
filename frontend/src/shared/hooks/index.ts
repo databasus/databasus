@@ -7,3 +7,4 @@ export { useScopedSelection } from '@/shared/hooks/useScopedSelection';
 export { useLatestRef } from '@/shared/hooks/useLatestRef';
 export { useRequestRevision } from '@/shared/hooks/useRequestRevision';
 export { useResourceCollection } from '@/shared/hooks/useResourceCollection';
+export { usePrefersReducedMotion } from '@/shared/hooks/usePrefersReducedMotion';

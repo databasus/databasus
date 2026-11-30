@@ -77,16 +77,14 @@ func (r *BackupRepository) FindNewestFullAnyStatusByDatabase(ctx context.Context
 	return backups, nil
 }
 
-func (r *BackupRepository) FindAllFullByDatabaseOutsideStorage(ctx context.Context, databaseID uuid.UUID,
-	storageID uuid.UUID,
-) ([]*Backup, error) {
+func (r *BackupRepository) FindAllByDatabase(ctx context.Context, databaseID uuid.UUID) ([]*Backup, error) {
 	var backups []*Backup
 
 	if err := database.Conn(ctx, r.db).
-		Where("kind = 'FULL' AND database_id = ? AND storage_id <> ?", databaseID, storageID).
+		Where("database_id = ?", databaseID).
 		Order("created_at ASC").
 		Find(&backups).Error; err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the physical backups of the database: %w", err)
 	}
 
 	return backups, nil
@@ -102,14 +100,6 @@ func (r *BackupRepository) FindByIDForUpdate(ctx context.Context, id uuid.UUID) 
 		return nil, false, err
 	}
 	return &backup, true, nil
-}
-
-func (r *BackupRepository) UpdateAttemptFileName(ctx context.Context, backup *Backup) error {
-	return database.Conn(ctx, r.db).
-		Model(&Backup{}).
-		Where("id = ?", backup.ID).
-		Update("file_name", backup.FileName).
-		Error
 }
 
 func (r *BackupRepository) FindLatestCompletedByRootFull(ctx context.Context, rootFullBackupID uuid.UUID,
@@ -185,7 +175,6 @@ func (r *BackupRepository) InsertRunning(ctx context.Context, backup *Backup) (b
 
 func (r *BackupRepository) MarkCompleted(ctx context.Context, backup *Backup) (bool, error) {
 	return r.markTerminal(ctx, backup, BackupStatusCompleted, map[string]any{
-		"file_name":                backup.FileName,
 		"timeline_id":              backup.TimelineID,
 		"start_lsn":                backup.StartLSN,
 		"stop_lsn":                 backup.StopLSN,
@@ -196,7 +185,6 @@ func (r *BackupRepository) MarkCompleted(ctx context.Context, backup *Backup) (b
 		"encryption_salt":          backup.EncryptionSalt,
 		"encryption_iv":            backup.EncryptionIV,
 		"compression":              backup.Compression,
-		"manifest_file_name":       backup.ManifestFileName,
 		"manifest_encryption_salt": backup.ManifestEncryptionSalt,
 		"manifest_encryption_iv":   backup.ManifestEncryptionIV,
 	})

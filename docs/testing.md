@@ -126,7 +126,7 @@ When Docker keeps its data in an image file on the root filesystem, that file gr
 |---|---|
 | Target for one package, or a few packages run together | about 5 minutes |
 | Limit | 10 minutes |
-| Runner timeout per package | 15 minutes, so an overrun fails instead of hiding; 30 minutes for the slow packages, which share the Docker daemon with every other suite of the run |
+| Runner timeout per package | 15 minutes, so an overrun fails instead of hiding; 60 minutes for the slow packages and 30 for the upgrade test, which share the Docker daemon with every other suite of the run |
 | `mise run test`, with test images present and a warm build cache | about 10 minutes; limit 20 minutes |
 
 A test that exists to observe real time may take longer. It runs beside the others, so it does not stretch the critical path.

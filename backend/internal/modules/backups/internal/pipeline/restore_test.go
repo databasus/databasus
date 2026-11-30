@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"io"
 	"log/slog"
 	"path/filepath"
 	"testing"
@@ -281,8 +282,7 @@ func TestBackupRoundTrip(t *testing.T) {
 
 		err = roundTripPipeline.restoreFromStorage(t.Context(), newStubRestoreRun(StoredBackup{
 			BackupID:         spec.BackupID,
-			StorageID:        spec.StorageID,
-			FileName:         spec.FileName,
+			Files:            []storages.StoredFileReference{{StorageID: spec.StorageID, FileName: spec.FileName}},
 			EncryptionHeader: backupResult.EncryptionHeader,
 		}, storageReader, sink, getStoredCompressionNone()))
 
@@ -298,11 +298,13 @@ func newStubRestoreRun(
 	compression storedCompression,
 ) restoreRun {
 	return restoreRun{
-		backup:        backup,
-		storageReader: storageReader,
-		sink:          sink,
-		compression:   compression,
-		logger:        slog.New(slog.DiscardHandler),
+		backup: backup,
+		openFile: func(ctx context.Context) (io.ReadCloser, error) {
+			return storageReader.OpenFile(ctx, backup.Files[0].FileName)
+		},
+		sink:        sink,
+		compression: compression,
+		logger:      slog.New(slog.DiscardHandler),
 	}
 }
 
@@ -344,9 +346,10 @@ func newUnencryptedStoredBackup() StoredBackup {
 	backupID := uuid.New()
 
 	return StoredBackup{
-		BackupID:         backupID,
-		StorageID:        uuid.New(),
-		FileName:         "test-backup-" + backupID.String(),
+		BackupID: backupID,
+		Files: []storages.StoredFileReference{
+			{StorageID: uuid.New(), FileName: "test-backup-" + backupID.String()},
+		},
 		EncryptionHeader: nil,
 	}
 }

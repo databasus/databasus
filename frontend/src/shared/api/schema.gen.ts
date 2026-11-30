@@ -544,7 +544,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a workspace with its notifiers, storages and members
-         * @description Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a storage of the workspace selected as a Databasus backup destination gets 409 `databasus_backup_in_use`. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+         * @description Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
          */
         delete: operations["deleteWorkspace"];
         options?: never;
@@ -814,7 +814,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a storage
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. A storage selected as a Databasus backup destination gets 409 `databasus_backup_in_use` until root admin deselects it, even when database backups also use it. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
          */
         delete: operations["deleteStorage"];
         options?: never;
@@ -834,7 +834,7 @@ export interface paths {
         };
         /**
          * Get the recorded backup usage of a storage
-         * @description Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads, metadata sidecars and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
+         * @description Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
          */
         get: operations["getStorageBackupUsage"];
         put?: never;
@@ -1166,7 +1166,7 @@ export interface paths {
         put?: never;
         /**
          * Move a database to another workspace
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
          */
         post: operations["transferDatabase"];
         delete?: never;
@@ -1212,9 +1212,32 @@ export interface paths {
         get: operations["getBackupConfig"];
         /**
          * Save the backup config of a database
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
          */
         put: operations["updateBackupConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backup-configs/{databaseId}/storage-removal-impacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the database the config belongs to. A database has exactly one config, which has no ID of its own, so the database's ID is the key of the config. */
+                databaseId: components["parameters"]["BackupConfigDatabaseId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Count the backups that removing storages from a config's list would delete
+         * @description Needs the role `WORKSPACE_VIEWER` or higher. Counts what a save that drops all the named storages from the list deletes. For a logical config these are the completed backups whose every stored copy lies in the named storages. For a physical config these are the full and incremental backups without a stored copy in the remaining storages, together with every incremental backup built on them, and the WAL segments without such a copy. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+         */
+        get: operations["getBackupConfigStorageRemovalImpact"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1441,7 +1464,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a logical backup and its file
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of its file and its metadata file in one step. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
          */
         delete: operations["deleteLogicalBackup"];
         options?: never;
@@ -1789,12 +1812,12 @@ export interface paths {
         };
         /**
          * Get the Databasus backup settings
-         * @description Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation has no destinations, an hourly schedule and 30-day retention.
+         * @description Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
          */
         get: operations["getInstanceBackupSettings"];
         /**
          * Replace the Databasus backup settings
-         * @description Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+         * @description Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
          */
         put: operations["updateInstanceBackupSettings"];
         post?: never;
@@ -1813,7 +1836,7 @@ export interface paths {
         };
         /**
          * Get the protection state of the instance
-         * @description Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, whether the current master key was acknowledged as saved, the setup reminder and the latest recovery.
+         * @description Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
          */
         get: operations["getInstanceBackupStatus"];
         put?: never;
@@ -1832,7 +1855,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the storages root admin can select as destinations
+         * List the storages root admin can select or exclude as destinations
          * @description Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
          */
         get: operations["listInstanceBackupDestinations"];
@@ -1983,7 +2006,7 @@ export interface paths {
         };
         /**
          * Download the master key once
-         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; `acknowledgeMasterKey` does.
+         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
          */
         get: operations["downloadMasterKey"];
         put?: never;
@@ -1994,7 +2017,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/master-key-acknowledgments": {
+    "/onboarding-steps/{onboardingStep}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2003,10 +2026,10 @@ export interface paths {
         };
         get?: never;
         /**
-         * Record that root admin saved the current master key
-         * @description Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
+         * Record that root admin completed an onboarding step
+         * @description Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
          */
-        put: operations["acknowledgeMasterKey"];
+        put: operations["completeOnboardingStep"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3563,7 +3586,7 @@ export interface components {
              * @description The dependency being checked
              * @enum {string}
              */
-            name: "DISK" | "INTERNAL_DATABASE" | "CLIENT_TOOLS" | "VERIFICATION_AGENTS";
+            name: "DISK" | "INTERNAL_DATABASE" | "CLIENT_TOOLS" | "VERIFICATION_AGENTS" | "DATABASUS_BACKUPS";
             /**
              * @description Whether the dependency meets its monitoring check
              * @enum {string}
@@ -3573,7 +3596,7 @@ export interface components {
              * @description A safe reason for the failure
              * @enum {string}
              */
-            failureCode?: "INSPECTION_FAILED" | "DISK_FULL" | "CONNECTION_FAILED" | "TOOLS_UNUSABLE" | "AGENTS_STALE" | "QUERY_FAILED";
+            failureCode?: "INSPECTION_FAILED" | "DISK_FULL" | "CONNECTION_FAILED" | "TOOLS_UNUSABLE" | "AGENTS_STALE" | "QUERY_FAILED" | "DESTINATIONS_FAILING";
             /** @description The number of active agents older than five minutes */
             staleAgentCount?: number;
         };
@@ -3640,15 +3663,19 @@ export interface components {
             schedule: components["schemas"]["Schedule"];
             /** @description How many days a stored copy is kept; the newest successful copy of a destination is always kept */
             retentionDays: number;
-            /** @description The selected destinations, as IDs of existing storages of any workspace */
-            storageIds: string[];
+            /** @description Whether every storage of every workspace except the excluded ones is a destination */
+            shouldBackUpEveryStorage: boolean;
+            /** @description The manual selection, used as the destinations while `shouldBackUpEveryStorage` is off */
+            selectedStorageIds: string[];
+            /** @description The storages left out while `shouldBackUpEveryStorage` is on */
+            excludedStorageIds: string[];
         };
         /**
          * @description How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
          * @enum {string}
          */
         InstanceBackupHealth: "NOT_CONFIGURED" | "INITIALIZING" | "HEALTHY" | "PARTIAL" | "FAILED" | "OVERDUE" | "STOPPED" | "RESUMING";
-        /** @description The protection state of one selected destination */
+        /** @description The protection state of one current destination */
         InstanceBackupDestinationHealth: {
             /**
              * Format: uuid
@@ -3719,7 +3746,7 @@ export interface components {
         /** @description The protection state of the instance for root admin */
         InstanceBackupStatus: {
             health: components["schemas"]["InstanceBackupHealth"];
-            /** @description Every selected destination */
+            /** @description Every current destination */
             destinations: components["schemas"]["InstanceBackupDestinationHealth"][];
             /** @description The open incident, null when protection has no problem */
             incident?: components["schemas"]["InstanceBackupIncident"] | null;
@@ -3727,8 +3754,8 @@ export interface components {
             isEmailConfigured: boolean;
             /** @description Whether root admin's address can receive mail */
             isRootEmailUsable: boolean;
-            /** @description Whether root admin confirmed saving the current master key */
-            isMasterKeyAcknowledged: boolean;
+            /** @description The onboarding steps root admin has not completed, in the order they are completed. Empty once onboarding is finished */
+            pendingOnboardingSteps: components["schemas"]["OnboardingStep"][];
             /** @description Whether a master-key export and a recovery apply need a confirmation by root admin's second factor, because the instance requires two-factor sign-in */
             isConfirmationCodeRequired: boolean;
             reminder: components["schemas"]["InstanceBackupReminder"];
@@ -3752,8 +3779,10 @@ export interface components {
             workspaceId: string;
             /** @description The name of that workspace */
             workspaceName: string;
-            /** @description Whether the storage is a current destination */
+            /** @description Whether the storage is in the manual selection */
             isSelected: boolean;
+            /** @description Whether the storage is excluded from backing up to every storage */
+            isExcluded: boolean;
         };
         /** @description One page of destination choices, ordered by workspace name, storage name and ID */
         InstanceBackupDestinationPage: {
@@ -3899,10 +3928,15 @@ export interface components {
              */
             expiresAt: string;
         };
-        /** @description Whether root admin saved the current master key */
-        MasterKeyAcknowledgment: {
-            /** @description `true` records that the current key is saved outside the server */
-            isSaved: boolean;
+        /**
+         * @description A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+         * @enum {string}
+         */
+        OnboardingStep: "LANGUAGE" | "MASTER_KEY" | "SERVER_LOSS" | "CLOUD_LOSS";
+        /** @description Whether root admin completed an onboarding step */
+        OnboardingStepCompletion: {
+            /** @description `true` records the step as completed; `false` is refused */
+            isCompleted: boolean;
         };
         /**
          * @description Where a recovery is. `VALIDATING` while the upload is checked and staged, `READY` when it can be applied, `APPLYING` once apply was accepted, `COMPLETED` once the recovered installation is published
@@ -3999,7 +4033,7 @@ export interface components {
          * @description The cause of the error for programs; a value never changes its meaning
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "registration_incomplete" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "database_connection_failed" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "internal";
+        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "registration_incomplete" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "database_connection_failed" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
         /** @description A field of the request that breaks the contract or a validation rule */
         FieldError: {
             /** @description The path of the field in the request, such as `name` or `settings.bucket` */
@@ -4024,11 +4058,13 @@ export interface components {
             databaseId: string;
             /** @description Whether backups run on the schedule */
             isBackupsEnabled: boolean;
+            /** @description The storages the backups are kept in, in list order; the first is the primary storage the dump is written to, and the others receive copies. Empty while the config names none. */
+            storages: components["schemas"]["BackupConfigStorage"][];
             /**
-             * Format: uuid
-             * @description The storage the backups are written to, null while the config names none
+             * Format: int64
+             * @description The number of completed backups of the database: logical backups for a logical config, full and incremental backups for a physical config
              */
-            storageId: string | null;
+            readonly completedBackupCount: number;
             encryption: components["schemas"]["BackupEncryption"];
             settings: components["schemas"]["BackupSettings"];
         };
@@ -4045,17 +4081,74 @@ export interface components {
              */
             failedFileCount: number;
         };
+        /** @description One storage of a config's list with the sync state of its copies */
+        BackupConfigStorage: {
+            /**
+             * Format: uuid
+             * @description The storage
+             */
+            storageId: string;
+            readonly sync: components["schemas"]["BackupStorageSync"];
+        };
+        /** @description How many completed backups of the database have a copy in the storage, by copy status: logical backups for a logical config, full and incremental backups for a physical config. WAL segments and timeline history files are not counted. */
+        BackupStorageSync: {
+            /**
+             * Format: int64
+             * @description Backups whose copy in the storage is stored
+             */
+            storedBackupCount: number;
+            /**
+             * Format: int64
+             * @description Backups whose copy waits or is being copied and has not failed yet
+             */
+            pendingBackupCount: number;
+            /**
+             * Format: int64
+             * @description Backups whose copy failed and has not been stored since
+             */
+            failingBackupCount: number;
+        };
+        /** @description What a save that drops the named storages from the list would delete */
+        BackupConfigStorageRemovalImpact: {
+            /**
+             * Format: int64
+             * @description Completed backups the save deletes: for a logical config those whose every stored copy lies in the named storages, for a physical config the full and incremental backups together
+             */
+            backupsToDeleteCount: number;
+            /**
+             * Format: int64
+             * @description Completed full physical backups the save deletes; 0 for a logical config
+             */
+            fullBackupsToDeleteCount: number;
+            /**
+             * Format: int64
+             * @description Completed incremental physical backups the save deletes, including those deleted only because a backup they are built on goes; 0 for a logical config
+             */
+            incrementalBackupsToDeleteCount: number;
+            /**
+             * Format: int64
+             * @description WAL segments the save deletes because no other storage holds a stored copy; 0 for a logical config
+             */
+            lostWalSegmentCount: number;
+            /** @description Up to 10 newest runs of lost WAL segments that are continuous on one timeline, newest first, each from the receive time of its first segment to that of its last; empty for a logical config */
+            lostWalTimeRanges: components["schemas"]["WalStreamTimeRange"][];
+        };
         /** @description The editable fields of a backup config */
         BackupConfigInput: {
             /** @description Whether backups run on the schedule */
             isBackupsEnabled: boolean;
-            /**
-             * Format: uuid
-             * @description A storage of the database's workspace, or null to name none
-             */
-            storageId: string | null;
+            /** @description Storages of the database's workspace in list order, each at most once; the first is the primary storage. Empty to name none. */
+            storages: components["schemas"]["BackupConfigStorageInput"][];
             encryption: components["schemas"]["BackupEncryption"];
             settings: components["schemas"]["BackupSettings"];
+        };
+        /** @description One storage of the list a save sets; the first is the primary storage, and the others receive copies */
+        BackupConfigStorageInput: {
+            /**
+             * Format: uuid
+             * @description A storage of the database's workspace
+             */
+            storageId: string;
         };
         /**
          * @description Whether the backup files are encrypted with the instance's master key
@@ -4178,12 +4271,12 @@ export interface components {
          */
         FullBackupsRetentionPolicy: "LAST_N" | "GFS";
         /**
-         * @description A backup outcome that sends a notification: a failed or a successful backup, a broken chain of incremental backups, or a gap in the streamed WAL
+         * @description A backup outcome that sends a notification: a failed or a successful backup, a broken chain of incremental backups, or a gap in the streamed WAL. `BACKUP_FAILED` also covers a storage of the list that keeps failing writes of copies, WAL or timeline history, and the notice that writes into it work again.
          * @enum {string}
          */
         NotificationTrigger: "BACKUP_FAILED" | "BACKUP_SUCCESS" | "CHAIN_BROKEN" | "WAL_GAP";
         /**
-         * @description A logical backup outcome that sends a notification, a failed or a successful backup
+         * @description A logical backup outcome that sends a notification, a failed or a successful backup. `BACKUP_FAILED` also covers a storage of the list that keeps failing writes of copies, and the notice that writes into it work again.
          * @enum {string}
          */
         LogicalNotificationTrigger: "BACKUP_FAILED" | "BACKUP_SUCCESS";
@@ -4200,9 +4293,9 @@ export interface components {
             /** @description Notifiers of the target workspace that replace the database's notifiers */
             targetNotifierIds?: string[];
         };
-        /** @description What happens to the database's storage; `type` tells the options apart */
+        /** @description What happens to the database's storages; `type` tells the options apart */
         DatabaseTransferStorage: components["schemas"]["StorageMovedWithDatabase"] | components["schemas"]["StorageSwitchedOnTransfer"];
-        /** @description The database's storage moves to the target workspace too; no other database may back up into it */
+        /** @description Every storage of the database's list moves to the target workspace too; no other database may list one of them or have a copy of its backup in one of them */
         StorageMovedWithDatabase: {
             /**
              * @description Always `MOVE_WITH_DATABASE` (enum property replaced by openapi-typescript)
@@ -4210,7 +4303,7 @@ export interface components {
              */
             type: "MOVE_WITH_DATABASE";
         };
-        /** @description The database switches to a storage of the target workspace; the backups in its previous storage are removed from the catalog and their files are deleted in the background */
+        /** @description The database's storage list is replaced by one storage of the target workspace; the copies in the previous storages and the backups left without a stored copy are removed from the catalog, and their files are deleted in the background */
         StorageSwitchedOnTransfer: {
             /**
              * @description Always `SWITCH_TO_STORAGE` (enum property replaced by openapi-typescript)
@@ -4263,6 +4356,8 @@ export interface components {
              */
             id: string;
             type: components["schemas"]["PhysicalBackupListRowType"];
+            /** @description The copies of the row in the order of the config's current list, then the others. A completed full or incremental backup lists its copies; a WAL range lists one entry per storage of the current list, folded over its segments: `FAILING` when a copy of any segment fails, otherwise `PENDING` when any waits, otherwise `STORED`. Running, failed and canceled backups list none. */
+            copies: components["schemas"]["PhysicalBackupCopy"][];
             status: components["schemas"]["PhysicalBackupStatus"];
             /** @description timeline id */
             timelineId: number;
@@ -4306,6 +4401,20 @@ export interface components {
              */
             completedAt?: string;
         };
+        /** @description A physical backup artifact, or a WAL range folded over its segments, in one storage */
+        PhysicalBackupCopy: {
+            /**
+             * Format: uuid
+             * @description The storage that holds or receives the copy
+             */
+            storageId: string;
+            status: components["schemas"]["PhysicalBackupCopyStatus"];
+        };
+        /**
+         * @description `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+         * @enum {string}
+         */
+        PhysicalBackupCopyStatus: "PENDING" | "STORED" | "FAILING";
         /** @description wal stream current */
         WalStreamCurrent: {
             /**
@@ -4717,7 +4826,7 @@ export interface components {
             health: components["schemas"]["WalStreamHealth"];
             /**
              * Format: date-time
-             * @description The newest reachable time. Archive WAL replay above timeline 1 requires published history in the selected storage; without it, this is the newest included completed backup time.
+             * @description The newest reachable time. Archive WAL replay above timeline 1 requires published history; without it, this is the newest included completed backup time.
              */
             latestRestorableAt: string | null;
             /** @description Reachable intervals using the same prerequisites as restore downloads. Without required timeline history, ranges contain only completed backup points; missing history alone is not a WAL gap. */
@@ -4727,6 +4836,26 @@ export interface components {
             current: components["schemas"]["WalStreamCurrent"] | null;
             keepingUp: components["schemas"]["WalStreamKeepingUp"];
             series: components["schemas"]["WalStreamSeries"];
+            /** @description For each storage of the config's current list, in list order, the newest time a restore from that storage alone reaches */
+            storageRestorability: components["schemas"]["WalStreamStorageRestorability"][];
+        };
+        /** @description How far a restore from one storage alone reaches */
+        WalStreamStorageRestorability: {
+            /**
+             * Format: uuid
+             * @description The storage
+             */
+            storageId: string;
+            /**
+             * Format: date-time
+             * @description The newest time reachable from the stored copies in this storage alone; null when this storage alone cannot restore the database
+             */
+            latestRestorableAt: string | null;
+            /**
+             * Format: int64
+             * @description How many seconds `latestRestorableAt` of this storage lies before the overall `latestRestorableAt`; null when this storage alone cannot restore the database
+             */
+            secondsBehindLatestRestorable: number | null;
         };
         /** @description wal stream time range */
         WalStreamTimeRange: {
@@ -4810,11 +4939,8 @@ export interface components {
              * @description The database the backup was taken of
              */
             databaseId: string;
-            /**
-             * Format: uuid
-             * @description The storage that holds the backup's file
-             */
-            storageId: string;
+            /** @description The copies of the backup's file, in the order of the config's current list, then the others; a running backup lists only its primary copy, and a completed backup has a copy in every storage of the list. */
+            copies: components["schemas"]["LogicalBackupCopy"][];
             status: components["schemas"]["LogicalBackupStatus"];
             /** @description Why the backup failed, absent unless it failed */
             failMessage?: string;
@@ -4841,6 +4967,20 @@ export interface components {
              */
             createdAt: string;
         };
+        /** @description The file of a backup in one storage */
+        LogicalBackupCopy: {
+            /**
+             * Format: uuid
+             * @description The storage that holds or receives the copy
+             */
+            storageId: string;
+            status: components["schemas"]["LogicalBackupCopyStatus"];
+        };
+        /**
+         * @description `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+         * @enum {string}
+         */
+        LogicalBackupCopyStatus: "PENDING" | "STORED" | "FAILING";
         /** @description One page of logical backups, newest first */
         LogicalBackupPage: {
             /**
@@ -7097,7 +7237,7 @@ export interface operations {
             query?: {
                 /** @description The workspace whose databases' configs to list */
                 workspaceId?: string;
-                /** @description The storage whose configs to list, the ones that back up into it */
+                /** @description The storage whose configs to list, the ones whose storage list holds it */
                 storageId?: string;
                 /** @description The largest number of configs on the page */
                 limit?: number;
@@ -7183,6 +7323,36 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBackupConfigStorageRemovalImpact: {
+        parameters: {
+            query: {
+                /** @description A storage the save would drop from the list; repeat it to name several */
+                storageId: string[];
+            };
+            header?: never;
+            path: {
+                /** @description The ID of the database the config belongs to. A database has exactly one config, which has no ID of its own, so the database's ID is the key of the config. */
+                databaseId: components["parameters"]["BackupConfigDatabaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The number of backups the removal would delete */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupConfigStorageRemovalImpact"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8529,32 +8699,36 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    acknowledgeMasterKey: {
+    completeOnboardingStep: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description The step to complete */
+                onboardingStep: components["schemas"]["OnboardingStep"];
+            };
             cookie?: never;
         };
-        /** @description The acknowledgment. */
+        /** @description The completion. */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MasterKeyAcknowledgment"];
+                "application/json": components["schemas"]["OnboardingStepCompletion"];
             };
         };
         responses: {
-            /** @description The acknowledgment as stored */
+            /** @description The completion as stored */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MasterKeyAcknowledgment"];
+                    "application/json": components["schemas"]["OnboardingStepCompletion"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

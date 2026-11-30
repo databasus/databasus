@@ -2,17 +2,24 @@ package logical
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/google/uuid"
 
+	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/modules/backups/internal/config"
+	"databasus-backend/internal/modules/backups/internal/pipeline"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/notifiers"
 )
 
-const megabytesInGigabyte = 1024
+const (
+	megabytesInGigabyte = 1024
+	// notificationErrorMaxRunes keeps the error of a notification to the size notifiers show.
+	notificationErrorMaxRunes = 2000
+)
 
 // notifyBackupOutcome sends the notification of a completed or failed backup to the database's
 // notifiers when the config names the trigger.
@@ -39,6 +46,29 @@ func (s *Service) notifyBackupOutcome(
 		backupDatabase.NotifierIDs,
 		buildBackupNotification(backup, backupDatabase.Name, workspaceName),
 	)
+}
+
+// describeFailureForNotification names the storage that refused the dump together with its error.
+// Every error passes redaction first, so no credential, signed URL or request header reaches a
+// notifier.
+func (s *Service) describeFailureForNotification(ctx context.Context, cause error) string {
+	var storageWriteErr *pipeline.StorageWriteError
+	if !errors.As(cause, &storageWriteErr) {
+		return logging.RedactError(cause, notificationErrorMaxRunes)
+	}
+
+	storageName := storageWriteErr.StorageID.String()
+	foundStorages, err := s.storages.GetStorages(ctx, []uuid.UUID{storageWriteErr.StorageID})
+	if err != nil {
+		s.logger.ErrorContext(ctx, "failed to read the storage for the backup notification", slog.Any("error", err))
+	}
+
+	if len(foundStorages) > 0 {
+		storageName = foundStorages[0].Name
+	}
+
+	return fmt.Sprintf("Storage \"%s\" did not accept the backup: %s",
+		storageName, logging.RedactError(storageWriteErr.Err, notificationErrorMaxRunes))
 }
 
 func (s *Service) getWorkspaceName(ctx context.Context, workspaceID uuid.UUID) (string, error) {

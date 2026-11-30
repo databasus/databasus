@@ -8,7 +8,11 @@ import { StarButtonComponent } from '@/shared/ui/StarButtonComponent';
 // eslint-disable-next-line i18next/no-literal-string -- product name
 const PRODUCT_NAME = 'Databasus';
 
-export function BrandNavbar() {
+interface Props {
+  shouldHideControlsOnMobile?: boolean;
+}
+
+export function BrandNavbar({ shouldHideControlsOnMobile = false }: Props) {
   const { t } = useTranslation();
   const { locale } = useLocale();
 
@@ -28,7 +32,9 @@ export function BrandNavbar() {
         </div>
       </div>
 
-      <div className="mr-3 ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-5 gap-y-2">
+      <div
+        className={`mr-3 ml-auto max-w-full min-w-0 flex-wrap items-center justify-end gap-x-5 gap-y-2 ${shouldHideControlsOnMobile ? 'hidden min-[769px]:flex' : 'flex'}`}
+      >
         <a
           className="font-normal !text-content"
           href={getWebsitePageUrl('installation', locale)}

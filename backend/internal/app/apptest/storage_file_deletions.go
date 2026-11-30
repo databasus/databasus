@@ -25,3 +25,10 @@ func (a *App) RefuseStorageFileDeletions(t *testing.T) {
 		`CREATE TRIGGER refuse_file_deletion BEFORE INSERT ON storages_pending_file_deletions FOR EACH ROW EXECUTE FUNCTION refuse_file_deletion()`,
 	)
 }
+
+func (a *App) AcceptStorageFileDeletions(t *testing.T) {
+	t.Helper()
+
+	a.ExecuteSQL(t, `DROP TRIGGER refuse_file_deletion ON storages_pending_file_deletions`)
+	a.ExecuteSQL(t, `DROP FUNCTION refuse_file_deletion()`)
+}

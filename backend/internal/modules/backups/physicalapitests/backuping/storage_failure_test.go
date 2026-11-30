@@ -60,4 +60,46 @@ func TestPhysicalBackupStorageFailure(t *testing.T) {
 		team.assertNoRunningBackup(t)
 		assert.NotNil(t, backup.FailMessage)
 	})
+
+	t.Run(
+		"fails an INCR with a storage read failure naming A when A breaks off its parent manifest",
+		func(t *testing.T) {
+			t.Parallel()
+
+			team := newBackupTeam(t, backupTeamSpec{})
+			bucket := apptest.CreateStorageNamespace(t, team.Owner, team.Database.WorkspaceId)
+			team.StorageID = bucket.StorageID
+			apptest.SaveBackupConfigWithStorage(t, team.Owner,
+				apptest.StorageUse{DatabaseID: team.Database.Id, StorageID: team.StorageID})
+
+			inbox := &webhookInbox{}
+			team.attachWebhook(t, inbox, apiclient.NotificationCategoryBACKUPFAILED)
+			team.setNotifications(
+				t,
+				apiclient.NotificationTriggerBACKUPFAILED,
+				apiclient.NotificationTriggerCHAINBROKEN,
+			)
+
+			storage, err := team.Owner.Client.GetStorageWithResponse(t.Context(), bucket.StorageID)
+			require.NoError(t, err)
+			require.Equal(t, http.StatusOK, storage.StatusCode(), "%s", storage.Body)
+
+			full := team.runBackup(t, "full")
+			require.Equal(t, "COMPLETED", full.Status)
+
+			truncating := bucket.RouteThroughTruncatingS3(t, team.Owner)
+			truncating.TruncateNextRead(64)
+
+			incremental := team.runBackup(t, "incremental")
+
+			require.True(t, truncating.HasCut())
+			require.Equal(t, "ERROR", incremental.Status)
+			team.assertTerminalDetails(t, incremental, "STORAGE_READ_FAILED")
+
+			team.App.WaitForNotificationDeliveries(t)
+			require.Len(t, inbox.getMessages(), 1)
+			assert.Contains(t, inbox.getMessages()[0], "INCR failed")
+			assert.Contains(t, inbox.getMessages()[0], storage.JSON200.Name)
+		},
+	)
 }

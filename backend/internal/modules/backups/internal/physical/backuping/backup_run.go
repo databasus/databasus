@@ -15,6 +15,7 @@ import (
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 	"databasus-backend/internal/modules/backups/internal/physical/timelines"
+	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/storages"
 )
@@ -30,13 +31,18 @@ type CommonBackupSpec struct {
 	SourceDB       databases.PostgresqlPhysicalConnectionSettings
 	DatabaseName   string
 	StorageID      uuid.UUID
-	FileStore      storages.Module
-	Encryption     catalog.BackupEncryption
-	MasterKey      *crypto.MasterKey
-	BackupRepo     *catalog.BackupRepository
-	HistoryRepo    *catalog.WalHistoryRepository
-	Logger         *slog.Logger
-	timelineProbe  timelineIdentityProbe
+	// ConfigStorageID is the selection of StorageID in the config's list, under which the attempt
+	// publishes what it writes.
+	ConfigStorageID uuid.UUID
+	FileStore       storages.Module
+	Encryption      catalog.BackupEncryption
+	MasterKey       *crypto.MasterKey
+	BackupRepo      *catalog.BackupRepository
+	HistoryRepo     *catalog.WalHistoryRepository
+	Copies          *catalog.Copies
+	WriteIncidents  *storagewriteincidents.Service
+	Logger          *slog.Logger
+	timelineProbe   timelineIdentityProbe
 
 	// ProgressListener, when set, receives the streamed size and elapsed time
 	// periodically during the backup so the row's size grows in near-real-time.
@@ -47,8 +53,8 @@ type CommonBackupSpec struct {
 type backupExecutionSpec struct {
 	CommonBackupSpec
 	Backup             *catalog.Backup
+	AttemptCopy        *catalog.BackupCopy
 	ParentManifest     ParentManifestRef
-	StorageReader      storages.StorageReader
 	IncrementalCadence time.Duration
 }
 
@@ -56,6 +62,8 @@ type Result struct {
 	Status       catalog.BackupStatus
 	ErrorReason  *catalog.BackupErrorReason
 	ErrorMessage string
+	// StorageFailure is set when a storage caused the failure, so its notification names it.
+	StorageFailure *StorageFailure
 
 	// Receipts are spent by the transaction that publishes the backup. A result
 	// that carries none leaves every file the attempt wrote for cleanup.
@@ -87,8 +95,9 @@ type Result struct {
 // reconstructed manifest sidecar to fetch+decrypt, plus the parent's stop_lsn
 // (the lower bound the WAL summarizer must cover before this INCR can run).
 type ParentManifestRef struct {
-	BackupID   uuid.UUID
-	FileName   string
+	BackupID uuid.UUID
+	// Files are the manifests of the parent's stored copies in the order the INCR tries them.
+	Files      []storages.StoredFileReference
 	Encryption catalog.BackupEncryption
 	Salt       string
 	IV         string

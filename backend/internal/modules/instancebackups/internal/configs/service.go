@@ -19,8 +19,8 @@ import (
 	"databasus-backend/internal/modules/workspaces"
 )
 
-// maxDestinations bounds a selection, so one run never fans out to an unbounded number of uploads.
-const maxDestinations = 50
+// maxListedStorages bounds the manual selection and the exclusions, so a request stays small.
+const maxListedStorages = 50
 
 type Deps struct {
 	Repositories Repositories
@@ -33,50 +33,52 @@ type Deps struct {
 	Databases    databases.Module
 	// OnSettingsCommitted runs after a settings update committed, so the work it wakes sees the change.
 	OnSettingsCommitted func(change SettingsChange)
-	// OnLastDestinationRemoved runs in the transaction of the settings update that removed the last
-	// destination, so the stopped protection is recorded exactly when the removal commits.
+	// OnLastDestinationRemoved runs in the transaction of the settings update that left no
+	// destination, so the stopped protection is recorded exactly when the change commits.
 	OnLastDestinationRemoved func(ctx context.Context) error
 }
 
 type Service struct {
-	configs      *configRepository
-	destinations *destinationRepository
-	transactor   *database.Transactor
-	clock        clock.Source
-	auditLog     *audit.Log
-	users        users.Module
-	storages     storages.Module
-	workspaces   workspaces.Module
-	databases    databases.Module
-	onCommitted  func(change SettingsChange)
-	onStopped    func(ctx context.Context) error
+	configs          *configRepository
+	destinations     *destinationRepository
+	selectedStorages *storageListRepository
+	excludedStorages *storageListRepository
+	transactor       *database.Transactor
+	clock            clock.Source
+	auditLog         *audit.Log
+	users            users.Module
+	storages         storages.Module
+	workspaces       workspaces.Module
+	databases        databases.Module
+	onCommitted      func(change SettingsChange)
+	onStopped        func(ctx context.Context) error
 }
 
 func NewService(deps Deps) *Service {
 	return &Service{
-		configs:      deps.Repositories.configs,
-		destinations: deps.Repositories.destinations,
-		transactor:   deps.Transactor,
-		clock:        deps.Clock,
-		auditLog:     deps.AuditLog,
-		users:        deps.Users,
-		storages:     deps.Storages,
-		workspaces:   deps.Workspaces,
-		databases:    deps.Databases,
-		onCommitted:  deps.OnSettingsCommitted,
-		onStopped:    deps.OnLastDestinationRemoved,
+		configs:          deps.Repositories.configs,
+		destinations:     deps.Repositories.destinations,
+		selectedStorages: deps.Repositories.selectedStorages,
+		excludedStorages: deps.Repositories.excludedStorages,
+		transactor:       deps.Transactor,
+		clock:            deps.Clock,
+		auditLog:         deps.AuditLog,
+		users:            deps.Users,
+		storages:         deps.Storages,
+		workspaces:       deps.Workspaces,
+		databases:        deps.Databases,
+		onCommitted:      deps.OnSettingsCommitted,
+		onStopped:        deps.OnLastDestinationRemoved,
 	}
 }
 
-// SettingsChange tells what a committed settings update did to the selection, so the caller can
+// SettingsChange tells what a committed settings update did to the destinations, so the caller can
 // request a run or report stopped protection.
 type SettingsChange struct {
-	Settings             Settings
-	AddedStorageIDs      []uuid.UUID
-	RemovedStorageIDs    []uuid.UUID
-	IsFirstSelection     bool
-	IsLastRemoval        bool
-	PreviousDestinations []Destination
+	Settings          Settings
+	AddedStorageIDs   []uuid.UUID
+	RemovedStorageIDs []uuid.UUID
+	IsLastRemoval     bool
 }
 
 func (s *Service) GetSettings(ctx context.Context, actor users.Actor) (Settings, error) {
@@ -91,12 +93,15 @@ func (s *Service) GetConfig(ctx context.Context) (Config, error) {
 	return s.configs.get(ctx)
 }
 
+// GetDestinations returns the delivery state of the destinations Databasus last reconciled. A
+// storage that became a destination since then has no state yet.
 func (s *Service) GetDestinations(ctx context.Context) ([]Destination, error) {
 	return s.destinations.list(ctx)
 }
 
-// UpdateSettings replaces the schedule, the retention and the selection in one transaction. It
-// locks the settings row before the storages, in ID order, so it serializes with storage deletion.
+// UpdateSettings replaces the schedule, the retention, the mode and both storage lists in one
+// transaction. It locks the storages before the settings row, the order every change of the
+// destinations follows, so it never deadlocks with a storage deletion.
 func (s *Service) UpdateSettings(ctx context.Context, actor users.Actor, settings Settings) (Settings, error) {
 	rootAdmin, err := s.users.RequireRootAdmin(ctx, actor)
 	if err != nil {
@@ -136,22 +141,6 @@ func (s *Service) UpdateSettings(ctx context.Context, actor users.Actor, setting
 	return change.Settings, nil
 }
 
-// OnStorageDeleting refuses deleting a selected destination. The deletion holds the storages' rows,
-// which a selection also locks, so a selection either committed before this check or waits and
-// then finds the storage gone.
-func (s *Service) OnStorageDeleting(ctx context.Context, storageIDs []uuid.UUID) error {
-	isSelected, err := s.destinations.hasAnyOf(ctx, storageIDs)
-	if err != nil {
-		return err
-	}
-
-	if isSelected {
-		return ErrDatabasusBackupInUse
-	}
-
-	return nil
-}
-
 // MarkProtected records the first successful copy after a selection or a stop.
 func (s *Service) MarkProtected(ctx context.Context) error {
 	return s.transactor.Transaction(ctx, func(txCtx context.Context) error {
@@ -188,11 +177,17 @@ func (s *Service) RecordOutstanding(ctx context.Context, now time.Time) error {
 	return s.recordOutstanding(ctx, config.GetSchedule(), now)
 }
 
-// RecordDelivery runs in the caller's transaction, which publishes the copy. It reports false and
-// records nothing when the destination was deselected or selected again since the copy was planned,
-// so a late upload never marks a destination protected.
+// RecordDelivery runs in the caller's transaction, which publishes the copy or schedules its retry,
+// before that transaction changes the copy. It reports false and records nothing when the storage
+// stopped being a destination, or became one again, since the copy was planned, so a late upload
+// never marks a destination protected. It locks the settings row before the destination, the order
+// a storage deletion follows.
 func (s *Service) RecordDelivery(ctx context.Context, outcome DeliveryOutcome) (bool, error) {
-	_, isCurrent, err := s.destinations.getCurrentForUpdate(ctx, outcome.StorageID, outcome.SelectionGeneration)
+	if _, err := s.configs.getForUpdate(ctx); err != nil {
+		return false, err
+	}
+
+	_, isCurrent, err := s.destinations.getCurrentForUpdate(ctx, outcome.StorageID, outcome.DestinationGeneration)
 	if err != nil || !isCurrent {
 		return false, err
 	}
@@ -206,6 +201,18 @@ func (s *Service) RecordDelivery(ctx context.Context, outcome DeliveryOutcome) (
 	}
 
 	return true, s.MarkProtected(ctx)
+}
+
+// RecordDumpFailure records a failed dump as the latest attempt of every current destination. It
+// locks the settings row before the destinations, the order a storage deletion follows.
+func (s *Service) RecordDumpFailure(ctx context.Context, failureReason string) error {
+	return s.transactor.Transaction(ctx, func(txCtx context.Context) error {
+		if _, err := s.configs.getForUpdate(txCtx); err != nil {
+			return err
+		}
+
+		return s.destinations.recordFailureOfAll(txCtx, failureReason)
+	})
 }
 
 // TakeRunRequest clears a pending run request and reports whether there was one.
@@ -227,80 +234,6 @@ func (s *Service) TakeRunRequest(ctx context.Context) (bool, error) {
 	})
 
 	return isRequested, err
-}
-
-func validateSettings(settings Settings) error {
-	if err := settings.Schedule.Validate(); err != nil {
-		return newInvalidScheduleProblem(err.Error())
-	}
-
-	if settings.RetentionDays < 1 || settings.RetentionDays > 3650 {
-		return newInvalidRetentionProblem()
-	}
-
-	if len(settings.StorageIDs) > maxDestinations {
-		return newInvalidStorageIDsProblem(fmt.Sprintf("at most %d storages can be selected", maxDestinations))
-	}
-
-	sortedIDs := slices.Clone(settings.StorageIDs)
-	slices.SortFunc(sortedIDs, compareIDs)
-
-	if len(slices.Compact(sortedIDs)) != len(settings.StorageIDs) {
-		return newInvalidStorageIDsProblem("a storage is selected more than once")
-	}
-
-	return nil
-}
-
-func diffSelection(current []Destination, selected []uuid.UUID) ([]uuid.UUID, []uuid.UUID) {
-	currentIDs := make([]uuid.UUID, 0, len(current))
-	for _, destination := range current {
-		currentIDs = append(currentIDs, destination.StorageID)
-	}
-
-	addedIDs := []uuid.UUID{}
-	for _, storageID := range selected {
-		if !slices.Contains(currentIDs, storageID) {
-			addedIDs = append(addedIDs, storageID)
-		}
-	}
-
-	removedIDs := []uuid.UUID{}
-	for _, storageID := range currentIDs {
-		if !slices.Contains(selected, storageID) {
-			removedIDs = append(removedIDs, storageID)
-		}
-	}
-
-	slices.SortFunc(addedIDs, compareIDs)
-	slices.SortFunc(removedIDs, compareIDs)
-
-	return addedIDs, removedIDs
-}
-
-func toSettings(config Config, destinations []Destination) Settings {
-	storageIDs := make([]uuid.UUID, 0, len(destinations))
-	for _, destination := range destinations {
-		storageIDs = append(storageIDs, destination.StorageID)
-	}
-
-	return Settings{Schedule: config.GetSchedule(), RetentionDays: config.RetentionDays, StorageIDs: storageIDs}
-}
-
-func describeChange(change SettingsChange) string {
-	switch {
-	case change.IsLastRemoval:
-		return "Databasus backups stopped: the last destination was removed"
-	case len(change.AddedStorageIDs) > 0 || len(change.RemovedStorageIDs) > 0:
-		return fmt.Sprintf("Databasus backup destinations changed: %d added, %d removed",
-			len(change.AddedStorageIDs), len(change.RemovedStorageIDs))
-	default:
-		return "Databasus backup schedule and retention updated"
-	}
-}
-
-func compareIDs(left, right uuid.UUID) int {
-	return strings.Compare(left.String(), right.String())
 }
 
 // AcknowledgeMasterKey records that root admin saved the key whose digest is masterKeySha256.
@@ -355,37 +288,66 @@ func (s *Service) readSettings(ctx context.Context) (Settings, error) {
 		return Settings{}, err
 	}
 
-	destinations, err := s.destinations.list(ctx)
+	selectedStorageIDs, err := s.selectedStorages.list(ctx)
 	if err != nil {
 		return Settings{}, err
 	}
 
-	return toSettings(config, destinations), nil
+	excludedStorageIDs, err := s.excludedStorages.list(ctx)
+	if err != nil {
+		return Settings{}, err
+	}
+
+	return Settings{
+		Schedule:                 config.GetSchedule(),
+		RetentionDays:            config.RetentionDays,
+		ShouldBackUpEveryStorage: config.ShouldBackUpEveryStorage,
+		SelectedStorageIDs:       selectedStorageIDs,
+		ExcludedStorageIDs:       excludedStorageIDs,
+	}, nil
 }
 
+// replaceSettings locks every storage the settings name or make a destination before the settings
+// row. A listed storage deleted before its lock is refused; a storage of every-storage mode deleted
+// meanwhile simply is no destination.
 func (s *Service) replaceSettings(ctx context.Context, settings Settings) (SettingsChange, error) {
+	allStorages, err := s.storages.GetAllStorages(ctx)
+	if err != nil {
+		return SettingsChange{}, err
+	}
+
+	destinationIDs := getDestinationIDs(destinationRule{
+		ShouldBackUpEveryStorage: settings.ShouldBackUpEveryStorage,
+		AllStorageIDs:            getStorageIDs(allStorages),
+		SelectedStorageIDs:       settings.SelectedStorageIDs,
+		ExcludedStorageIDs:       settings.ExcludedStorageIDs,
+	})
+
+	lockedStorages, err := s.storages.GetStoragesBlockingChanges(
+		ctx, uniqueIDs(slices.Concat(destinationIDs, settings.SelectedStorageIDs, settings.ExcludedStorageIDs)),
+	)
+	if err != nil {
+		return SettingsChange{}, err
+	}
+
+	lockedIDs := getStorageIDs(lockedStorages)
+
+	if !isSubset(settings.SelectedStorageIDs, lockedIDs) {
+		return SettingsChange{}, newInvalidStorageIDsProblem(
+			selectedStorageIDsField,
+			"a selected storage does not exist",
+		)
+	}
+
+	if !isSubset(settings.ExcludedStorageIDs, lockedIDs) {
+		return SettingsChange{}, newInvalidStorageIDsProblem(
+			excludedStorageIDsField,
+			"an excluded storage does not exist",
+		)
+	}
+
 	config, err := s.configs.getForUpdate(ctx)
 	if err != nil {
-		return SettingsChange{}, err
-	}
-
-	lockedStorages, err := s.storages.GetStoragesBlockingChanges(ctx, settings.StorageIDs)
-	if err != nil {
-		return SettingsChange{}, err
-	}
-
-	if len(lockedStorages) != len(settings.StorageIDs) {
-		return SettingsChange{}, newInvalidStorageIDsProblem("a selected storage does not exist")
-	}
-
-	currentDestinations, err := s.destinations.list(ctx)
-	if err != nil {
-		return SettingsChange{}, err
-	}
-
-	addedStorageIDs, removedStorageIDs := diffSelection(currentDestinations, settings.StorageIDs)
-
-	if err := s.destinations.deleteByStorageIDs(ctx, removedStorageIDs); err != nil {
 		return SettingsChange{}, err
 	}
 
@@ -396,26 +358,25 @@ func (s *Service) replaceSettings(ctx context.Context, settings Settings) (Setti
 	if err := s.recordOutstanding(ctx, config.GetSchedule(), now); err != nil {
 		return SettingsChange{}, err
 	}
-	nextGeneration := config.NextSelectionGeneration
 
-	for _, storageID := range addedStorageIDs {
-		err := s.destinations.insert(ctx, Destination{
-			StorageID:                storageID,
-			SelectionGeneration:      nextGeneration,
-			SelectedAt:               now,
-			OutstandingDueAt:         &now,
-			LastSuccessfulSnapshotAt: nil,
-			LastError:                nil,
-		})
-		if err != nil {
-			return SettingsChange{}, err
-		}
-
-		nextGeneration++
+	if err := s.selectedStorages.replace(ctx, settings.SelectedStorageIDs, now); err != nil {
+		return SettingsChange{}, err
 	}
 
-	if err := s.configs.updateNextSelectionGeneration(ctx, nextGeneration); err != nil {
+	if err := s.excludedStorages.replace(ctx, settings.ExcludedStorageIDs, now); err != nil {
 		return SettingsChange{}, err
+	}
+
+	reconciliation, err := s.reconcileDestinations(ctx, config, intersectIDs(destinationIDs, lockedIDs), now)
+	if err != nil {
+		return SettingsChange{}, err
+	}
+
+	// A destination root admin adds owes a copy at once, and the run requested below makes it.
+	for _, storageID := range reconciliation.AddedStorageIDs {
+		if err := s.destinations.markOutstanding(ctx, storageID, now); err != nil {
+			return SettingsChange{}, err
+		}
 	}
 
 	config.ScheduleType = settings.Schedule.Type
@@ -429,23 +390,25 @@ func (s *Service) replaceSettings(ctx context.Context, settings Settings) (Setti
 		return SettingsChange{}, err
 	}
 
-	change := SettingsChange{
-		Settings:             Settings{},
-		AddedStorageIDs:      addedStorageIDs,
-		RemovedStorageIDs:    removedStorageIDs,
-		IsFirstSelection:     len(currentDestinations) == 0 && len(settings.StorageIDs) > 0,
-		IsLastRemoval:        len(currentDestinations) > 0 && len(settings.StorageIDs) == 0,
-		PreviousDestinations: currentDestinations,
-	}
-
-	if err := s.applyProtectionTransition(ctx, config, change); err != nil {
+	if err := s.configs.updateShouldBackUpEveryStorage(ctx, settings.ShouldBackUpEveryStorage); err != nil {
 		return SettingsChange{}, err
 	}
 
-	if len(addedStorageIDs) > 0 {
+	if err := s.applyProtectionTransition(ctx, config, reconciliation); err != nil {
+		return SettingsChange{}, err
+	}
+
+	if len(reconciliation.AddedStorageIDs) > 0 {
 		if err := s.configs.updateIsRunRequested(ctx, true); err != nil {
 			return SettingsChange{}, err
 		}
+	}
+
+	change := SettingsChange{
+		Settings:          Settings{},
+		AddedStorageIDs:   reconciliation.AddedStorageIDs,
+		RemovedStorageIDs: reconciliation.RemovedStorageIDs,
+		IsLastRemoval:     reconciliation.isLastRemoval(),
 	}
 
 	change.Settings, err = s.readSettings(ctx)
@@ -456,15 +419,21 @@ func (s *Service) replaceSettings(ctx context.Context, settings Settings) (Setti
 	return change, nil
 }
 
-func (s *Service) applyProtectionTransition(ctx context.Context, config Config, change SettingsChange) error {
+// applyProtectionTransition starts protection when the first destination appears and stops it when
+// the last one goes. Protection that already runs keeps its state.
+func (s *Service) applyProtectionTransition(
+	ctx context.Context,
+	config Config,
+	reconciliation destinationReconciliation,
+) error {
 	nextState := config.ProtectionState
 
 	switch {
-	case change.IsLastRemoval:
+	case reconciliation.isLastRemoval():
 		nextState = ProtectionStateStopped
-	case change.IsFirstSelection && config.ProtectionState == ProtectionStateStopped:
+	case reconciliation.isFirstAppearance() && config.ProtectionState == ProtectionStateStopped:
 		nextState = ProtectionStateResuming
-	case change.IsFirstSelection:
+	case reconciliation.isFirstAppearance() && config.ProtectionState == ProtectionStateNotConfigured:
 		nextState = ProtectionStateInitializing
 	}
 
@@ -473,4 +442,53 @@ func (s *Service) applyProtectionTransition(ctx context.Context, config Config, 
 	}
 
 	return s.configs.updateProtectionState(ctx, nextState)
+}
+
+func validateSettings(settings Settings) error {
+	if err := settings.Schedule.Validate(); err != nil {
+		return newInvalidScheduleProblem(err.Error())
+	}
+
+	if settings.RetentionDays < 1 || settings.RetentionDays > 3650 {
+		return newInvalidRetentionProblem()
+	}
+
+	if err := validateStorageList(selectedStorageIDsField, settings.SelectedStorageIDs); err != nil {
+		return err
+	}
+
+	return validateStorageList(excludedStorageIDsField, settings.ExcludedStorageIDs)
+}
+
+func validateStorageList(field string, storageIDs []uuid.UUID) error {
+	if len(storageIDs) > maxListedStorages {
+		return newInvalidStorageIDsProblem(field, fmt.Sprintf("at most %d storages can be listed", maxListedStorages))
+	}
+
+	if len(uniqueIDs(storageIDs)) != len(storageIDs) {
+		return newInvalidStorageIDsProblem(field, "a storage is listed more than once")
+	}
+
+	return nil
+}
+
+func describeChange(change SettingsChange) string {
+	mode := "manual selection"
+	if change.Settings.ShouldBackUpEveryStorage {
+		mode = fmt.Sprintf("every storage, %d excluded", len(change.Settings.ExcludedStorageIDs))
+	}
+
+	switch {
+	case change.IsLastRemoval:
+		return "Databasus backups stopped: no destination is left (" + mode + ")"
+	case len(change.AddedStorageIDs) > 0 || len(change.RemovedStorageIDs) > 0:
+		return fmt.Sprintf("Databasus backup destinations changed (%s): %d added, %d removed",
+			mode, len(change.AddedStorageIDs), len(change.RemovedStorageIDs))
+	default:
+		return "Databasus backup settings updated (" + mode + ")"
+	}
+}
+
+func compareIDs(left, right uuid.UUID) int {
+	return strings.Compare(left.String(), right.String())
 }

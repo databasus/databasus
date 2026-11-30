@@ -20,6 +20,7 @@ import { WalStreamReasonLevel } from '@/pages/databases/wal-monitoring/model/Wal
 import { ChangesPathComponent } from '@/pages/databases/wal-monitoring/ui/ChangesPathComponent';
 import { MonitoringFiguresComponent } from '@/pages/databases/wal-monitoring/ui/MonitoringFiguresComponent';
 import { RestoreTimelineComponent } from '@/pages/databases/wal-monitoring/ui/RestoreTimelineComponent';
+import { StorageRestorabilityComponent } from '@/pages/databases/wal-monitoring/ui/StorageRestorabilityComponent';
 import { TechnicalDetailsComponent } from '@/pages/databases/wal-monitoring/ui/TechnicalDetailsComponent';
 import { VerdictBannerComponent } from '@/pages/databases/wal-monitoring/ui/VerdictBannerComponent';
 import { ChartAvailabilityComponent } from '@/pages/databases/wal-monitoring/ui/WalStreamChartsComponent';
@@ -390,5 +391,71 @@ describe('the Monitoring tab sections', () => {
     expect(markup).toMatch(
       /<span class="block text-muted @2xl:hidden" aria-hidden="true"><svg[^>]*aria-hidden="true"/,
     );
+  });
+
+  describe('restore from each storage', () => {
+    const storageNames = new Map([
+      ['archive-a', 'Archive A'],
+      ['archive-b', 'Archive B'],
+      ['archive-c', 'Archive C'],
+    ]);
+
+    const renderStorageRestorability = (
+      storageRestorability: WalStreamStatistics['storageRestorability'],
+    ) =>
+      renderWithLocale(
+        <StorageRestorabilityComponent
+          storageRestorability={storageRestorability}
+          storageNames={storageNames}
+          now={now}
+        />,
+      );
+
+    it('says up to which moment a storage that falls behind restores and by how much, without the word lag', () => {
+      const markup = renderStorageRestorability([
+        {
+          storageId: 'archive-a',
+          latestRestorableAt: '2026-10-18T12:00:00Z',
+          secondsBehindLatestRestorable: 0,
+        },
+        {
+          storageId: 'archive-b',
+          latestRestorableAt: '2026-10-18T11:40:00Z',
+          secondsBehindLatestRestorable: 1200,
+        },
+      ]);
+
+      expect(markup).toContain('How far each storage alone can restore');
+      expect(markup).toMatch(/Archive A<\/span><span[^>]*>Up to 12:00 PM<\/span>/);
+      expect(markup).toMatch(/Archive B<\/span><span[^>]*>Up to 11:40 AM, 20 min behind<\/span>/);
+      expect(markup.toLowerCase()).not.toContain('lag');
+    });
+
+    it('says that a storage without a restorable moment cannot restore the database alone yet', () => {
+      const markup = renderStorageRestorability([
+        {
+          storageId: 'archive-a',
+          latestRestorableAt: '2026-10-18T12:00:00Z',
+          secondsBehindLatestRestorable: 0,
+        },
+        { storageId: 'archive-c', latestRestorableAt: null, secondsBehindLatestRestorable: null },
+      ]);
+
+      expect(markup).toMatch(
+        /Archive C<\/span><span[^>]*>The database cannot be restored from this storage alone yet<\/span>/,
+      );
+    });
+
+    it('shows no values per storage with a list of one storage', () => {
+      const markup = renderStorageRestorability([
+        {
+          storageId: 'archive-a',
+          latestRestorableAt: '2026-10-18T12:00:00Z',
+          secondsBehindLatestRestorable: 0,
+        },
+      ]);
+
+      expect(markup).toBe('');
+    });
   });
 });

@@ -258,10 +258,6 @@ export default function SecurityPage() {
                 级问题会生成警告。
               </p>
 
-              <p>
-                OpenAI 的 Codex Security 还会定期开展更深入的审计。这些审计有助于发现专项扫描可能遗漏的架构问题，与自动发布检查分开进行。
-              </p>
-
               <h3 id="dependency-management">依赖管理</h3>
 
               <p>
@@ -312,6 +308,24 @@ export default function SecurityPage() {
               <p>
                 发布检查还包括 lint、类型检查、浏览器测试、镜像冒烟测试，以及在 amd64 和 arm64
                 上进行的原生构建与测试。只有所有必需任务通过后才会发布，其中也包括上述安全检查。
+              </p>
+
+              <h3 id="audits-and-advisories">审计与已发布的安全公告</h3>
+
+              <p>
+                Databasus 会定期接受渗透测试人员和 AI 安全工具更深入的审计。这些审计有助于发现专项扫描可能遗漏的架构问题，与自动发布检查分开进行。
+              </p>
+
+              <p>
+                已修复的漏洞会以安全公告的形式发布在
+                <a
+                  href="https://github.com/databasus/databasus/security"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  仓库的 Security 页面
+                </a>
+                ，已分配 CVE 的会附上编号。已发布的安全公告说明这个产品可靠、有人持续维护，并且经受过真实使用的考验。那个页面上的每一条公告，都是在攻击者发现之前就已找到并修复的漏洞。从未经过审计的工具没有什么可公布的，但这并不代表它们没有需要修复的问题，只是还没有人去找。
               </p>
 
               <h3 id="reporting-a-vulnerability">报告漏洞</h3>

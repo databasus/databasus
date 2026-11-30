@@ -430,7 +430,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               <p>
                 Mengembalikan <code>200</code> jika sehat, atau <code>503</code> beserta alasannya
                 jika ada yang perlu diperhatikan: database internal, penggunaan disk (di atas 95%),
-                alat client database, proses latar belakang, dan keaktifan agen verifikasi. Tidak
+                alat client database, proses latar belakang, dan keaktifan agen verifikasi. Endpoint ini juga mengembalikan <code>503</code> jika paling banyak sepertiga penyimpanan memiliki backup Databasus yang baru. Tidak
                 memerlukan autentikasi, dan CORS terbuka untuk alat pemantauan berbasis browser.
               </p>
               <p>

@@ -25,9 +25,11 @@ if [[ -z "${DATABASUS_IMAGE:-}" ]]; then
 fi
 export DATABASUS_PREVIOUS_IMAGE="databasus/databasus:${previous_release}"
 echo "upgrading ${DATABASUS_PREVIOUS_IMAGE} to ${DATABASUS_IMAGE}"
-# The race detector slows the test in CI, and this limit has not been measured with it.
-package_timeout=15m
+# Beside the other suites of a run, the Docker cleanups of the flow alone have taken minutes, so a
+# local run gets 30 minutes. The race detector slows the test in CI, and its limit has not been
+# measured with it.
+package_timeout=30m
 if [[ -n "${CI:-}" ]]; then
-    package_timeout=30m
+    package_timeout=45m
 fi
 go test ${CI:+-race} -count=1 -timeout "$package_timeout" ./e2e/upgrade/...

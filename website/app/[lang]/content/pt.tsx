@@ -5,6 +5,37 @@ import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl, getLocalizedHref } 
 import HeroStatsComponent from "@/app/components/HeroStatsComponent";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import LiteYouTubeEmbed from "@/app/components/LiteYouTubeEmbed";
+import BackupRecoveryComponent, {
+  type BackupRecoveryLabels,
+} from "@/app/components/BackupRecoveryComponent";
+
+const BACKUP_RECOVERY_LABELS: BackupRecoveryLabels = {
+  cloudTitle: "Nuvem #{number}",
+  providerExample: "por exemplo, {provider}",
+  steps: {
+    backupCopy: "Os backups vão para as duas nuvens",
+    outage: "Falha: uma nuvem cai",
+    namedOutage: "Falha: nuvem #{number} fora do ar",
+    newServer: "Servidor novo na outra nuvem",
+    namedNewServer: "Servidor novo na nuvem #{number}",
+    databasusRestore: "O Databasus é restaurado a partir de um backup",
+    databaseRestore: "O Databasus restaura o banco de dados",
+  },
+  regions: { america: "América", europe: "Europa" },
+  stage: {
+    backupsIn: "Backups em {storage}",
+    databasusServer: "Servidor do Databasus (VM)",
+    databaseServer: "Servidor do banco de dados",
+    yourDatabase: "seu banco de dados",
+    lost: "perdido",
+    newServer: "servidor novo",
+    databasusIsBack: "o Databasus voltou",
+    newDatabase: "banco de dados novo",
+    databaseIsBack: "todos os dados de volta",
+    unavailable: "indisponível",
+    backOnline: "de volta ao ar",
+  },
+};
 
 export const metadata: Metadata = {
   title: "Backup PostgreSQL | Databasus",
@@ -179,7 +210,7 @@ export default function Index() {
                 name: "Como o Databasus garante a segurança?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "O Databasus aplica segurança em três níveis: (1) Criptografia de dados sensíveis — todas as senhas, tokens e credenciais são criptografados com AES-256-GCM e guardados separadamente da base de dados; (2) Criptografia de backups — cada arquivo de backup é criptografado com uma chave única derivada de uma chave mestra, do ID do backup e de um salt aleatório, tornando os backups inúteis sem a sua chave de criptografia mesmo que alguém obtenha acesso ao armazenamento; (3) Acesso somente leitura à base de dados — o Databasus exige apenas permissões SELECT e faz verificações completas para garantir que não existem privilégios de escrita, evitando corrupção de dados mesmo que a ferramenta seja comprometida. O login pode exigir autenticação de dois fatores: um código enviado por e-mail ou um código de um aplicativo autenticador (TOTP). Antes de cada versão, verificações automáticas analisam código, dependências, segredos e imagens de contêineres. Os testes verificam ciclos completos de backup e restauração em contêineres reais de PostgreSQL, MySQL, MariaDB e MongoDB. As verificações obrigatórias precisam passar antes da publicação. Auditorias periódicas do Codex Security da OpenAI complementam essas verificações e são independentes do processo de publicação. Todas as operações rodam em contêineres sob o seu controle, em servidores seus, e como o código é aberto, a sua equipe de segurança pode auditar cada linha antes da implantação.",
+                  text: "O Databasus aplica segurança em três níveis: (1) Criptografia de dados sensíveis — todas as senhas, tokens e credenciais são criptografados com AES-256-GCM e guardados separadamente da base de dados; (2) Criptografia de backups — cada arquivo de backup é criptografado com uma chave única derivada de uma chave mestra, do ID do backup e de um salt aleatório, tornando os backups inúteis sem a sua chave de criptografia mesmo que alguém obtenha acesso ao armazenamento; (3) Acesso somente leitura à base de dados — o Databasus exige apenas permissões SELECT e faz verificações completas para garantir que não existem privilégios de escrita, evitando corrupção de dados mesmo que a ferramenta seja comprometida. O login pode exigir autenticação de dois fatores: um código enviado por e-mail ou um código de um aplicativo autenticador (TOTP). Antes de cada versão, verificações automáticas analisam código, dependências, segredos e imagens de contêineres. Os testes verificam ciclos completos de backup e restauração em contêineres reais de PostgreSQL, MySQL, MariaDB e MongoDB. As verificações obrigatórias precisam passar antes da publicação. Além disso, o Databasus é auditado periodicamente por pentesters e por ferramentas de segurança com IA, de forma independente do processo de publicação. Todas as operações rodam em contêineres sob o seu controle, em servidores seus, e como o código é aberto, a sua equipe de segurança pode auditar cada linha antes da implantação.",
                 },
               },
               {
@@ -236,6 +267,14 @@ export default function Index() {
                 acceptedAnswer: {
                   "@type": "Answer",
                   text: "A IA nos ajuda a desenvolver o Databasus seguindo um processo de engenharia definido. As pessoas definem o rumo e tomam as decisões finais. Uma pessoa lê cada linha de código antes de integrar uma mudança. Agentes independentes revisam a correção, a arquitetura, os testes e a documentação em sessões separadas, somente para leitura. A análise estática rigorosa e os testes com bancos reais complementam suas revisões. As verificações obrigatórias de CI precisam passar antes da publicação.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Como é feito o backup do próprio Databasus?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "O Databasus faz backup de si mesmo logo de cara. Ele salva uma cópia do seu banco de dados interno (contas, configurações, credenciais criptografadas dos seus bancos de dados, armazenamentos e canais de notificação, agendamentos e o catálogo de backups) nos mesmos armazenamentos dos backups dos seus bancos de dados. Uma instalação nova já vem protegida, sem nenhuma configuração, então você não precisa pensar em como fazer backup do Databasus separadamente. A cópia é criptografada com a chave mestra, então é seguro guardá-la junto aos seus outros backups. Guarde a chave mestra separadamente: o Databasus pede para você baixá-la no primeiro acesso. Se o servidor do Databasus for perdido, suba um novo, e o Databasus se restaura a partir do próprio backup com a sua chave mestra.",
                 },
               },
             ],
@@ -339,30 +378,6 @@ export default function Index() {
                 loading="eager"
                 fetchPriority="high"
               />
-            </div>
-          </div>
-
-          <div className="mt-10 md:mt-15 mb-12 md:mb-20 flex justify-center px-4 md:px-0">
-            <div className="flex flex-col md:flex-row items-center">
-              <img
-                className="h-[45px] md:h-[55px]"
-                src="/images/index/ais.svg"
-                alt="Apoio da Anthropic e da OpenAI OSS"
-              />
-
-              <div className="flex justify-center text-base md:text-xl mt-4 md:mt-0 md:ml-10">
-                <div className="max-w-[370px] text-gray-400 text-center md:text-left">
-                  Apoiado pelos programas de código aberto da Anthropic e da
-                  OpenAI.{" "}
-                  <a
-                    href="/pt/faq#oss-programs"
-                    target="_blank"
-                    className="text-blue-500 hover:text-blue-600 font-medium"
-                  >
-                    Saiba&nbsp;mais&nbsp;→
-                  </a>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -773,7 +788,7 @@ export default function Index() {
       </section>
 
       {/* VIDEO SECTION */}
-      <section className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0" id="how-to-use">
+      <section className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0" id="how-to-use">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="flex flex-col lg:flex-row gap-8 lg:gap-16">
             {/* Left side: Info */}
@@ -831,10 +846,8 @@ export default function Index() {
         </div>
       </section>
 
-      <div className="border-b border-[#ffffff20] max-w-[calc(100%-2rem)] md:max-w-[calc(100%-3rem)] lg:max-w-[1000px] 2xl:max-w-[1200px] mx-auto" />
-
       {/* Databases section */}
-      <section className="pt-12 md:pt-20 px-4 md:px-6 lg:px-0">
+      <section className="px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -991,7 +1004,7 @@ export default function Index() {
       </section>
 
       {/* PROCESS SECTION */}
-      <section className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section className="py-16 md:py-48 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1103,6 +1116,9 @@ export default function Index() {
                     no Azure Blob Storage, em NAS, no FTP e em outros serviços
                   </p>
                   <p>
+                    Você pode enviar os backups para vários armazenamentos ao mesmo tempo e seguir a regra 3-2-1-1-0: três cópias em duas mídias diferentes, uma fora do local, uma imutável e zero erros confirmados pela verificação de restauração
+                  </p>
+                  <p>
                     Lembre-se de que é preciso ter espaço suficiente no
                     armazenamento
                   </p>
@@ -1179,6 +1195,37 @@ export default function Index() {
         </div>
       </section>
 
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">Recuperação de desastres</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              Seus backups podem ser recuperados mesmo que o servidor ou a nuvem inteira sejam destruídos
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              O Databasus faz backup não só dos seus bancos de dados,{" "}
+              <a
+                href={`${getLocalizedHref("pt", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                mas também de si mesmo
+              </a>
+              .{" "}
+              Para sobreviver à perda do servidor com o Databasus, basta um armazenamento fora dele. Se você também guardar cópias em outras nuvens e regiões, sobrevive até mesmo à perda de uma nuvem inteira
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
+          </div>
+        </div>
+      </section>
+
       {/* INSTALLATION SECTION */}
       <section id="installation" className="px-4 md:px-6 lg:px-0">
         <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
@@ -1206,7 +1253,7 @@ export default function Index() {
       </section>
 
       {/* FAQ SECTION */}
-      <section id="faq" className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-8 md:mb-12">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1269,8 +1316,7 @@ export default function Index() {
                   dependências, segredos e imagens de contêineres. Os testes verificam ciclos
                   completos de backup e restauração em contêineres reais de PostgreSQL, MySQL,
                   MariaDB e MongoDB. As verificações obrigatórias precisam passar antes da
-                  publicação. Auditorias periódicas do Codex Security da OpenAI complementam
-                  essas verificações e são independentes do processo de publicação.
+                  publicação. Além disso, o Databasus é auditado periodicamente por pentesters e por ferramentas de segurança com IA, de forma independente do processo de publicação.
                   <br />
                   <br />
                   Veja{" "}
@@ -1300,26 +1346,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="Como configuro e executo o meu primeiro backup no Databasus?"
+              question="Como é feito o backup do próprio Databasus?"
               answer={
                 <>
-                  Para o seu primeiro backup no Databasus, basta entrar no
-                  painel, clicar em New Backup e escolher um intervalo: de hora
-                  em hora, diário, semanal, mensal ou cron. Depois defina o
-                  horário exato da execução (por exemplo, 02:30, fora do horário
-                  de pico).
+                  O Databasus faz backup de si mesmo logo de cara. Ele salva uma cópia do seu banco de dados interno (contas, configurações, credenciais criptografadas dos seus bancos de dados, armazenamentos e canais de notificação, agendamentos e o catálogo de backups) nos mesmos armazenamentos dos backups dos seus bancos de dados. Uma instalação nova já vem protegida, sem nenhuma configuração, então você não precisa pensar em como fazer backup do Databasus separadamente.
                   <br />
                   <br />
-                  Em seguida, informe o host do PostgreSQL, a porta, o nome da
-                  base, as credenciais e a preferência de SSL. Escolha para onde
-                  o arquivo deve ser enviado (caminho local, bucket S3, pasta do
-                  Azure Blob Storage, FTP, etc.). <br />
-                  <br />
-                  Se quiser, adicione canais de notificação como e-mail, Slack,
-                  Telegram ou um webhook e clique em Save. O Databasus valida os
-                  dados na hora, ativa o agendamento, executa a primeira tarefa
-                  e envia o status em tempo real. Assim, você pode restaurar com
-                  um toque quando o backup estiver concluído.
+                  A cópia é criptografada com a chave mestra, então é seguro guardá-la junto aos seus outros backups. Guarde a chave mestra separadamente: o Databasus pede para você baixá-la no primeiro acesso. Se o servidor do Databasus for perdido, suba um novo, e o Databasus se restaura a partir do próprio backup com a sua chave mestra.{" "}
+                  Veja{" "}
+                  <a
+                    href={`${getLocalizedHref("pt", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    como fazer backup e recuperar o Databasus
+                  </a>
+                  .
                 </>
               }
             />

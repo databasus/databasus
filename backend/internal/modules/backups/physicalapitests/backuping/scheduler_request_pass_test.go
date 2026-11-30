@@ -7,9 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	"databasus-backend/internal/lib/testwait"
 )
@@ -291,7 +293,7 @@ func TestPhysicalBackupRequestPass(t *testing.T) {
 		assert.Zero(t, pendingRequests)
 	})
 
-	t.Run("starts a full backup in the new storage when a storage switch recorded the request", func(t *testing.T) {
+	t.Run("starts a full backup in the new storage after a list change without a remaining chain", func(t *testing.T) {
 		t.Parallel()
 
 		team := newBackupState(t)
@@ -302,6 +304,14 @@ func TestPhysicalBackupRequestPass(t *testing.T) {
 		switched := team.saveStorage(t, storageConfigSave{StorageID: &targetStorageID, IsEnabled: true})
 		require.Equal(t, http.StatusOK, switched.StatusCode(), "%s", switched.Body)
 
+		// The seeded database has no reachable source, so the backup fails and its copy leaves the
+		// catalog. The trigger keeps the storage its start chose.
+		team.App.ExecuteSQL(t, "CREATE TABLE started_physical_copies (backup_id UUID, storage_id UUID)")
+		team.App.ExecuteSQL(t, `CREATE FUNCTION record_started_physical_copy() RETURNS trigger AS $$ BEGIN
+			INSERT INTO started_physical_copies VALUES (NEW.backup_id, NEW.storage_id); RETURN NEW;
+			END $$ LANGUAGE plpgsql`)
+		team.App.ExecuteSQL(t, `CREATE TRIGGER record_started_physical_copy AFTER INSERT ON backups_physical_copies
+			FOR EACH ROW EXECUTE FUNCTION record_started_physical_copy()`)
 		listedBefore := team.listBackups(t)
 
 		team.App.RunJobPass(t, backupRequestJob)
@@ -311,8 +321,73 @@ func TestPhysicalBackupRequestPass(t *testing.T) {
 		assert.Equal(t, "FULL", startedBackups[0].Type)
 
 		var storageID string
-		team.App.QuerySQL(t, &storageID, "SELECT storage_id FROM backups_physical WHERE id=?", startedBackups[0].ID)
+		team.App.QuerySQL(t, &storageID,
+			"SELECT storage_id FROM started_physical_copies WHERE backup_id=?", startedBackups[0].ID)
 		assert.Equal(t, targetStorageID.String(), storageID)
+	})
+
+	t.Run("records no full request and starts nothing after a list change that keeps a chain", func(t *testing.T) {
+		t.Parallel()
+
+		team := newBackupState(t)
+		full := team.seedFull(t, schedulerFullSpec{Age: time.Minute})
+		team.setSchedules(t, false)
+		targetStorageID := team.App.CreateLocalStorage(t, team.Owner, team.Database.WorkspaceId)
+		team.App.InsertPhysicalBackupCopy(t, apptest.PhysicalArtifactCopySeed{
+			ArtifactID: full.ID, DatabaseID: team.Database.Id, StorageID: targetStorageID,
+			FileName: "copy-" + uuid.NewString(),
+		})
+		team.saveStorageList(t, targetStorageID)
+		listedBefore := team.listBackups(t)
+
+		team.App.RunJobPass(t, backupRequestJob)
+
+		assert.False(t, team.hasFullBackupRequest(t))
+		assert.Empty(t, team.listNewBackups(t, listedBefore))
+		assert.Len(t, listedBefore, 1)
+	})
+
+	t.Run(
+		"reports no pending full and starts nothing after removing the secondary storage while the chain stays in the primary",
+		func(t *testing.T) {
+			t.Parallel()
+
+			team := newBackupState(t)
+			team.seedFull(t, schedulerFullSpec{Age: time.Minute})
+			team.setSchedules(t, false)
+			secondaryStorageID := team.App.CreateLocalStorage(t, team.Owner, team.Database.WorkspaceId)
+			team.saveStorageList(t, team.StorageID, secondaryStorageID)
+			team.saveStorageList(t, team.StorageID)
+			listedBefore := team.listBackups(t)
+			require.Len(t, listedBefore, 1)
+
+			team.App.RunJobPass(t, backupRequestJob)
+
+			assert.Empty(t, team.listNewBackups(t, listedBefore))
+			assert.False(t, team.isFullBackupPending(t))
+			assert.Equal(t, []uuid.UUID{team.StorageID},
+				apptest.GetStorageIDs(apptest.GetBackupConfig(t, team.Owner, team.Database.Id)))
+		},
+	)
+
+	t.Run("starts a full backup in the assigned storage after an assignment after clearing", func(t *testing.T) {
+		t.Parallel()
+
+		team := newBackupState(t)
+		team.seedFull(t, schedulerFullSpec{Age: time.Minute})
+		team.setSchedules(t, false)
+		cleared := team.saveStorage(t, storageConfigSave{StorageID: nil, IsEnabled: true})
+		require.Equal(t, http.StatusOK, cleared.StatusCode(), "%s", cleared.Body)
+		team.saveStorageList(t, team.StorageID)
+		require.True(t, team.hasFullBackupRequest(t))
+		listedBefore := team.listBackups(t)
+		require.Len(t, listedBefore, 1)
+
+		team.App.RunJobPass(t, backupRequestJob)
+
+		startedBackups := team.listNewBackups(t, listedBefore)
+		require.Len(t, startedBackups, 1)
+		assert.Equal(t, "FULL", startedBackups[0].Type)
 	})
 
 	t.Run("starts a full backup when a WAL slot rebuild recorded the request", func(t *testing.T) {
@@ -356,7 +431,7 @@ func TestPhysicalBackupRequestPass(t *testing.T) {
 
 		team := newBackupState(t)
 		team.trigger(t, "full")
-		team.App.ExecuteSQL(t, "UPDATE backups_configs SET storage_id=NULL WHERE database_id=?", team.Database.Id)
+		team.App.ExecuteSQL(t, "DELETE FROM backups_config_storages WHERE database_id=?", team.Database.Id)
 
 		team.App.RunJobPass(t, backupRequestJob)
 

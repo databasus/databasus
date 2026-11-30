@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
+
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/backups/internal/config"
@@ -14,6 +16,7 @@ import (
 type BackupLifecycleDeps struct {
 	Configs    *config.Service
 	Backups    *BackupRepository
+	Copies     *Copies
 	Databases  databases.Module
 	Storages   storages.Module
 	Transactor *database.Transactor
@@ -23,6 +26,7 @@ type BackupLifecycleDeps struct {
 type BackupLifecycle struct {
 	configs    *config.Service
 	backups    *BackupRepository
+	copies     *Copies
 	databases  databases.Module
 	storages   storages.Module
 	transactor *database.Transactor
@@ -31,20 +35,23 @@ type BackupLifecycle struct {
 
 func NewBackupLifecycle(deps BackupLifecycleDeps) *BackupLifecycle {
 	return &BackupLifecycle{
-		configs: deps.Configs, backups: deps.Backups, databases: deps.Databases, storages: deps.Storages,
+		configs: deps.Configs, backups: deps.Backups, copies: deps.Copies, databases: deps.Databases,
+		storages:   deps.Storages,
 		transactor: deps.Transactor, clock: deps.Clock,
 	}
 }
 
-func (s *BackupLifecycle) Start(ctx context.Context, backup *Backup) (bool, error) {
+// Start inserts the running backup with the copy its attempt writes, in the storage that is primary
+// when it starts.
+func (s *BackupLifecycle) Start(ctx context.Context, backup *Backup, attemptCopy *BackupCopy) (bool, error) {
 	var isInserted bool
 	err := s.transactor.Transaction(ctx, func(ctx context.Context) error {
 		if err := s.configs.CheckStoragePublication(
 			ctx,
 			config.StoragePublication{
-				DatabaseID: backup.DatabaseID,
-				StorageID:  backup.StorageID,
-				Generation: backup.StorageGeneration,
+				DatabaseID:      backup.DatabaseID,
+				ConfigStorageID: attemptCopy.ConfigStorageID,
+				Generation:      backup.HistoryGeneration,
 			},
 		); err != nil {
 			return err
@@ -53,11 +60,22 @@ func (s *BackupLifecycle) Start(ctx context.Context, backup *Backup) (bool, erro
 		backup.Status = BackupStatusInProgress
 		var err error
 		isInserted, err = s.backups.InsertRunning(ctx, backup)
-		return err
+		if err != nil || !isInserted {
+			return err
+		}
+
+		attemptCopy.BackupID = backup.ID
+		attemptCopy.Status = CopyStatusPending
+		attemptCopy.NextAttemptAt = backup.CreatedAt
+		attemptCopy.CreatedAt = backup.CreatedAt
+
+		return s.copies.Backups.Insert(ctx, attemptCopy)
 	})
 	return isInserted, err
 }
 
+// Complete publishes the backup. An incremental whose parent is gone ends canceled instead and
+// returns ErrIncrementalParentDeleted.
 func (s *BackupLifecycle) Complete(
 	ctx context.Context,
 	backup *Backup,
@@ -106,48 +124,23 @@ type backupTransition struct {
 }
 
 func (s *BackupLifecycle) transition(ctx context.Context, spec backupTransition) (bool, error) {
-	var isChanged bool
+	var isChanged, isPublished, isParentDeleted bool
 	err := s.transactor.Transaction(ctx, func(ctx context.Context) error {
 		var err error
 		switch spec.Status {
 		case BackupStatusCompleted:
 			err = s.transactor.Transaction(ctx, func(ctx context.Context) error {
-				if err := s.configs.CheckStoragePublication(
-					ctx,
-					config.StoragePublication{
-						DatabaseID: spec.Backup.DatabaseID,
-						StorageID:  spec.Backup.StorageID,
-						Generation: spec.Backup.StorageGeneration,
-					},
-				); err != nil {
-					return err
-				}
-
-				if err := s.databases.RecordBackupSuccess(
-					ctx,
-					spec.Backup.DatabaseID,
-					spec.Backup.CreatedAt,
-				); err != nil {
-					return err
-				}
-
-				var err error
-				isChanged, err = s.backups.MarkCompleted(ctx, spec.Backup)
-				if err != nil {
-					return err
-				}
-
-				if !isChanged {
-					return errBackupSuperseded
-				}
-
-				return s.storages.ConfirmFileWrites(ctx, spec.Receipts)
+				return s.publish(ctx, spec)
 			})
 			if err == nil {
+				isChanged, isPublished = true, true
 				return nil
 			}
 
-			if !isBackupUnpublishable(err) {
+			if errors.Is(err, ErrIncrementalParentDeleted) {
+				isParentDeleted = true
+				isChanged, err = s.cancelWithoutParent(ctx, spec.Backup)
+			} else if !isBackupUnpublishable(err) {
 				return err
 			}
 		case BackupStatusError:
@@ -164,17 +157,122 @@ func (s *BackupLifecycle) transition(ctx context.Context, spec backupTransition)
 			return err
 		}
 
-		return s.storages.RequestFileDeletions(ctx, backupFileReferences(spec.Backup))
+		references, err := s.deleteCopies(ctx, spec.Backup.ID)
+		if err != nil {
+			return err
+		}
+
+		return s.storages.RequestFileDeletions(ctx, references)
 	})
+	if err == nil && isPublished {
+		s.copies.DeliveryWake.Wake()
+	}
+
+	if err == nil && isParentDeleted {
+		return isChanged, ErrIncrementalParentDeleted
+	}
+
 	return isChanged, err
+}
+
+func (s *BackupLifecycle) cancelWithoutParent(ctx context.Context, backup *Backup) (bool, error) {
+	backup.Status = BackupStatusCanceled
+	backup.ErrorReason = new(BackupErrorCanceledByUser)
+	backup.FailMessage = new("the parent backup was deleted before the incremental backup finished")
+
+	return s.backups.MarkCanceled(ctx, backup)
+}
+
+func (s *BackupLifecycle) publish(ctx context.Context, spec backupTransition) error {
+	attemptCopy, isFound, err := s.copies.Backups.FindAttemptByBackupID(ctx, spec.Backup.ID)
+	if err != nil {
+		return err
+	}
+
+	if !isFound {
+		return errBackupSuperseded
+	}
+
+	if err := s.configs.CheckStoragePublication(
+		ctx,
+		config.StoragePublication{
+			DatabaseID:      spec.Backup.DatabaseID,
+			ConfigStorageID: attemptCopy.ConfigStorageID,
+			Generation:      spec.Backup.HistoryGeneration,
+		},
+	); err != nil {
+		return err
+	}
+
+	if err := s.requireParent(ctx, spec.Backup); err != nil {
+		return err
+	}
+
+	if err := s.databases.RecordBackupSuccess(ctx, spec.Backup.DatabaseID, spec.Backup.CreatedAt); err != nil {
+		return err
+	}
+
+	isCompleted, err := s.backups.MarkCompleted(ctx, spec.Backup)
+	if err != nil {
+		return err
+	}
+
+	if !isCompleted {
+		return errBackupSuperseded
+	}
+
+	attemptCopy.StoredAt = spec.Backup.CompletedAt
+	isStored, err := s.copies.Backups.MarkStored(ctx, attemptCopy)
+	if err != nil {
+		return err
+	}
+
+	if !isStored {
+		return errBackupSuperseded
+	}
+
+	if err := s.copies.Backups.PlanInListedStorages(ctx, spec.Backup.ID, s.clock.Now()); err != nil {
+		return err
+	}
+
+	return s.storages.ConfirmFileWrites(ctx, spec.Receipts)
+}
+
+// requireParent runs under the fence's locks, which a storage list change also takes, so the
+// parent cannot leave between this check and the publication.
+func (s *BackupLifecycle) requireParent(ctx context.Context, backup *Backup) error {
+	if backup.ParentBackupID == nil {
+		return nil
+	}
+
+	parent, isFound, err := s.backups.FindByID(ctx, *backup.ParentBackupID)
+	if err != nil {
+		return err
+	}
+
+	if !isFound || parent.Status != BackupStatusCompleted {
+		return ErrIncrementalParentDeleted
+	}
+
+	return nil
+}
+
+// deleteCopies removes the copies of a backup that ends without being published and returns their
+// files for deletion.
+func (s *BackupLifecycle) deleteCopies(
+	ctx context.Context,
+	backupID uuid.UUID,
+) ([]storages.StoredFileReference, error) {
+	deletedCopies, err := s.copies.Backups.DeleteByBackupID(ctx, backupID)
+	if err != nil {
+		return nil, err
+	}
+
+	return GetStoredFilesOfCopies(deletedCopies), nil
 }
 
 // isBackupUnpublishable answers true when the backup can no longer become completed: another
 // transition ended its row, or its storage changed. Its files then only wait for deletion.
 func isBackupUnpublishable(err error) bool {
 	return errors.Is(err, errBackupSuperseded) || errors.Is(err, config.ErrStaleStoragePublication)
-}
-
-func backupFileReferences(backup *Backup) []storages.StoredFileReference {
-	return artifactReferences(backup.StorageID, getFileName(backup.FileName), backup.GetManifestFileName())
 }

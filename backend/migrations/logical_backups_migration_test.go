@@ -22,7 +22,7 @@ func TestLogicalBackupsMigration(t *testing.T) {
 		backupID := insertOldLogicalBackup(t, db, fixture, oldLogicalBackup{status: "PAUSED", encryption: "NONE"})
 		restoreID := insertOldRestore(t, db, backupID, "WAITING")
 
-		applyAllMigrations(t, db, logicalBackupsMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, logicalBackupsMigrationName)
 
 		assert.Equal(t,
 			statusRow{Status: "FAILED", FailMessage: new("The upgrade replaced the unknown status PAUSED")},
@@ -53,7 +53,7 @@ func TestLogicalBackupsMigration(t *testing.T) {
 			verificationStatus: "MAYBE",
 		})
 
-		applyAllMigrations(t, db, logicalBackupsMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, logicalBackupsMigrationName)
 
 		assert.Equal(t, []string{"NONE"},
 			listStrings(t, db, "SELECT encryption FROM backups_logical WHERE id = ?", plainBackupID))
@@ -82,7 +82,7 @@ func TestLogicalBackupsMigration(t *testing.T) {
 		execute(t, db, "UPDATE restores SET created_at = '2026-01-02' WHERE id = ?", olderRestoreID)
 		execute(t, db, "UPDATE restores SET created_at = '2026-01-03' WHERE id = ?", newerRestoreID)
 
-		applyAllMigrations(t, db, logicalBackupsMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, logicalBackupsMigrationName)
 
 		assert.Equal(t,
 			statusRow{Status: "FAILED", FailMessage: new("Backup failed due to application restart")},
@@ -105,7 +105,7 @@ func TestLogicalBackupsMigration(t *testing.T) {
 		usedTokenID := insertOldDownloadToken(t, db, backupID, fixture.userID, true)
 		unusedTokenID := insertOldDownloadToken(t, db, backupID, fixture.userID, false)
 
-		applyAllMigrations(t, db, logicalBackupsMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, logicalBackupsMigrationName)
 
 		assert.Equal(t, []uuid.UUID{fixture.databaseID},
 			listIDs(t, db, "SELECT database_id FROM backups_restores WHERE id = '"+restoreID.String()+"'"))
@@ -124,7 +124,7 @@ func TestLogicalBackupsMigration(t *testing.T) {
 		insertOldDownloadToken(t, db, backupID, fixture.userID, false)
 		otherDatabaseID := insertMigratedDatabase(t, db, &fixture.workspaceID)
 
-		applyAllMigrations(t, db, logicalBackupsMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, logicalBackupsMigrationName)
 
 		refusedStatements := []struct {
 			name      string

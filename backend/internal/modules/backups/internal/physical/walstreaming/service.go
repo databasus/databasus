@@ -12,6 +12,7 @@ import (
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/notifiers"
 	"databasus-backend/internal/modules/storages"
@@ -26,6 +27,7 @@ type Timings struct {
 type Deps struct {
 	WalSegments    *catalog.WalSegmentRepository
 	HistoryFiles   *catalog.WalHistoryRepository
+	Copies         *catalog.Copies
 	Streamers      *catalog.WalStreamerRepository
 	Samples        *catalog.WalStreamSampleRepository
 	Configs        *config.Service
@@ -41,6 +43,8 @@ type Deps struct {
 	ClientToolsDir string
 	WalQueueDir    string
 	Timings        Timings
+	// WriteIncidents counts the WAL and history uploads the primary storage refuses and accepts.
+	WriteIncidents *storagewriteincidents.Service
 }
 
 func New(deps Deps) *Manager {
@@ -50,6 +54,7 @@ func New(deps Deps) *Manager {
 		storages:                 deps.Storages,
 		walSegmentRepo:           deps.WalSegments,
 		historyRepo:              deps.HistoryFiles,
+		copies:                   deps.Copies,
 		walStreamerRepo:          deps.Streamers,
 		walStreamSampleRepo:      deps.Samples,
 		notificationSender:       deps.Notifiers,
@@ -63,6 +68,7 @@ func New(deps Deps) *Manager {
 		walQueueDir:              deps.WalQueueDir,
 		chainAlertMinInterval:    defaultChainAlertMinInterval,
 		timings:                  deps.Timings,
+		writeIncidents:           deps.WriteIncidents,
 		running:                  make(map[uuid.UUID]*runningStreamer),
 		lastChainAlertAt:         make(chainAlertThrottle),
 	}

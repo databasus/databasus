@@ -118,7 +118,7 @@ export const id: typeof en = {
       'Waktu yang diminta tidak dapat dicapai dengan backup dan WAL yang tersedia.',
     notRunning: 'Proses sudah berhenti sehingga tidak ada yang bisa dibatalkan.',
     databasusBackupInUse:
-      'Penyimpanan ini dipakai untuk cadangan Databasus. Hapus dulu dari pengaturan cadangan Databasus, atau minta administrator server untuk melakukannya.',
+      'Ini adalah penyimpanan terakhir tempat Databasus menyimpan backup-nya sendiri, jadi penyimpanan ini tidak bisa dihapus. Minta administrator server menambahkan penyimpanan lain atau mematikan backup Databasus ke penyimpanan ini.',
     storageUnavailable: 'Penyimpanan tidak dapat menyediakan file ini.',
     recoveryIncompatible: 'Rilis Databasus ini tidak dapat memulihkan file cadangan Databasus ini.',
     recoveryNotReady:
@@ -127,6 +127,8 @@ export const id: typeof en = {
     identityProofUnavailable:
       'Kode konfirmasi tidak dapat dikirim: tidak ada server email atau alamat email yang dapat menerimanya.',
     archiveTooLarge: 'File melebihi batas unggahan yang dikonfigurasi.',
+    onboardingStepOutOfOrder:
+      'Selesaikan dulu langkah orientasi sebelumnya. Muat ulang halaman untuk melanjutkan.',
     instanceUnhealthy: 'Instance sedang bermasalah.',
     insufficientDiskSpace: 'Ruang disk kosong di server Databasus tidak cukup: {{detail}}',
     unknown: 'Terjadi kesalahan. Coba lagi.',
@@ -334,6 +336,7 @@ export const id: typeof en = {
     },
     card: {
       storage: 'Penyimpanan: <storageName/>',
+      storageWithOthers: 'Penyimpanan: <storageName/> dan {{count}} lainnya',
       lastBackup: 'Backup terakhir {{relativeTime}}',
       hasBackupError: 'Ada error backup',
     },
@@ -587,7 +590,7 @@ export const id: typeof en = {
         transferExisting: 'Pindahkan bersama penyimpanan saat ini',
         selectFromTarget: 'Pilih penyimpanan dari ruang kerja tujuan',
         blocked:
-          'Database lain menyimpan backup ke penyimpanan ini sehingga penyimpanan tidak bisa dipindahkan bersama database ini.',
+          'Database lain mem-backup ke salah satu penyimpanan ini, jadi penyimpanan tersebut tidak bisa dipindahkan bersama database ini.',
         canTransfer: 'Penyimpanan bisa dipindahkan',
         selectPlaceholder: 'Pilih penyimpanan',
         createNew: 'Buat penyimpanan baru',
@@ -812,6 +815,8 @@ export const id: typeof en = {
       },
     },
     settings: {
+      databasusBackupInUse:
+        'Penyimpanan di workspace ini menerima semua backup Databasus. Minta dulu administrator server mematikan backup Databasus ke penyimpanan tersebut atau menambahkan penyimpanan di luar workspace ini.',
       title: 'Pengaturan ruang kerja',
       readOnly: 'Kamu tidak memiliki izin untuk mengubah pengaturan ini',
       nameRequired: 'Nama ruang kerja wajib diisi',
@@ -1408,11 +1413,29 @@ export const id: typeof en = {
     storageSwitch: {
       warning:
         'Mengganti penyimpanan langsung menghapus riwayat backup lama dan mengaktifkan penyimpanan baru. File lama dihapus di latar belakang. Penyimpanan yang tidak dapat dijangkau menunda pembersihan. Menghapus penyimpanan lama secara eksplisit menghentikan pembersihan otomatis; file yang tersisa harus dihapus secara manual. Backup fisik baru dimulai dengan backup penuh.',
-      confirm: 'Ganti penyimpanan dan hapus riwayat',
+    },
+    storageRemoval: {
+      backupsDeleted:
+        'Salinan backup di penyimpanan yang dihapus dari daftar akan dihapus. Sinkronisasi belum selesai, sehingga backup yang hanya ada di penyimpanan tersebut akan dihapus seluruhnya. Backup yang akan dihapus: {{count}}.',
+      copiesDeleted:
+        'Salinan backup di penyimpanan yang dihapus dari daftar akan dihapus. Semua backup tetap ada di penyimpanan lainnya.',
+      physicalLosses:
+        'Salinan backup dan WAL di penyimpanan yang dihapus dari daftar akan dihapus. Sinkronisasi belum selesai, sehingga apa pun yang hanya ada di penyimpanan tersebut akan dihapus seluruhnya.',
+      fullBackupsDeleted: 'Backup penuh yang akan dihapus: {{count}}.',
+      incrementalBackupsDeleted: 'Backup inkremental yang akan dihapus: {{count}}.',
+      walSegmentsDeleted: 'Segmen WAL yang akan dihapus: {{count}}.',
+      lostWalPeriods: 'Periode WAL yang hilang, dari yang terbaru:',
+      walPeriod: '{{from}} - {{to}}',
+      confirm: 'Hapus penyimpanan dan simpan',
     },
     encryption: { none: 'Tidak ada', encrypted: 'Aktif' },
     encryptionOptions: { none: 'Tidak ada', encrypted: 'Enkripsi file backup' },
     list: {
+      copies: {
+        stored: 'Tersimpan di {{storage}}',
+        pending: 'Menunggu disalin ke {{storage}}',
+        failing: 'Penyalinan ke {{storage}} gagal dan akan dicoba lagi',
+      },
       totalUsage: 'Total penggunaan: {{size}}',
       title: 'Backup',
       scheduledBackupsDisabled:
@@ -1440,12 +1463,23 @@ export const id: typeof en = {
     config: {
       backupsEnabled: 'Backup aktif',
       storage: 'Penyimpanan',
-      selectStorage: 'Pilih penyimpanan',
       createNewStorage: 'Buat penyimpanan baru',
       addStorageTitle: 'Tambah penyimpanan',
+      storageList: 'Daftar penyimpanan',
+      addStorage: 'Tambah penyimpanan',
+      primaryStorage: 'Utama',
+      moveStorageUp: 'Naikkan {{storage}}',
+      moveStorageDown: 'Turunkan {{storage}}',
+      removeStorage: 'Hapus {{storage}} dari daftar',
+      unknownStorage: 'Penyimpanan tidak dikenal',
+      noStorages: 'Tidak ada penyimpanan',
+      syncSummary: 'Disalin {{stored}} dari {{total}}',
+      syncFailing: 'Salinan gagal: {{count}}',
+      retrySyncStatus: 'Perbarui status',
       storageDescription: 'Penyimpanan adalah tempat menyimpan backup (disk lokal, S3, dll.)',
       encryption: 'Enkripsi',
       notifications: 'Notifikasi',
+      backupFailedHint: 'Termasuk kegagalan menulis ke penyimpanan dalam daftar.',
       noNotifications: 'Tidak ada',
       gfs: {
         hourly: 'Per jam: {{count}}',
@@ -1993,6 +2027,12 @@ export const id: typeof en = {
             slotMissing: 'Dapat dijangkau, slot replikasi tidak ada',
           },
         },
+        storageRestorability: {
+          title: 'Sejauh mana setiap penyimpanan dapat memulihkan sendiri',
+          upToBehind: 'Hingga {{moment}}, tertinggal {{duration}}',
+          upTo: 'Hingga {{moment}}',
+          notRestorable: 'Database belum dapat dipulihkan hanya dari penyimpanan ini',
+        },
         durations: {
           seconds: '{{seconds}} dtk',
           minutes: '{{minutes}} mnt',
@@ -2038,7 +2078,7 @@ export const id: typeof en = {
       failed: 'Backup Databasus terus gagal',
       partial: 'Beberapa tujuan backup Databasus tidak memiliki salinan terbaru',
       overdue: 'Backup Databasus terlambat',
-      stopped: 'Backup Databasus dihentikan karena tidak ada tujuan yang dipilih',
+      stopped: 'Backup Databasus dihentikan karena tidak ada penyimpanan yang menerimanya',
       since: 'Sejak {{time}}',
       mailFailed: 'Email tentang masalah ini tidak dapat dikirim: {{error}}',
     },
@@ -2055,12 +2095,15 @@ export const id: typeof en = {
         'Akun ini tidak memiliki alamat email yang bisa menerima peringatan. Tambahkan alamat email di profil.',
     },
     destinations: {
-      description:
-        'Pilih penyimpanan yang sudah ada dari ruang kerja mana pun. Setiap backup Databasus disalin ke semua penyimpanan yang dipilih.',
+      everyStorage: 'Backup ke semua penyimpanan',
+      everyStorageDescription:
+        'Termasuk penyimpanan yang nanti ditambahkan anggota workspace. Ini aman: backup dienkripsi dengan kunci master.',
+      excludedPicker: 'Kecuali penyimpanan ini',
+      excludedPickerPlaceholder: 'Pilih penyimpanan yang dikecualikan',
       picker: 'Penyimpanan tujuan',
       pickerPlaceholder: 'Pilih penyimpanan',
       choice: '{{storage}} ({{workspace}}, {{provider}})',
-      none: 'Tidak ada tujuan yang dipilih, jadi Databasus tidak di-backup.',
+      none: 'Tidak ada penyimpanan yang menerima backup Databasus, jadi Databasus tidak di-backup.',
       unknownStorage: 'Penyimpanan tidak dikenal',
       storageInWorkspace: '<storage/> <details>(ruang kerja: <workspace/>)</details>',
       lastSuccess: 'Salinan terakhir yang berhasil: {{time}}',
@@ -2086,9 +2129,13 @@ export const id: typeof en = {
       saved: 'Pengaturan backup Databasus disimpan',
       firstBackupRequested: 'Pengaturan disimpan. Backup Databasus pertama sudah dimulai.',
       stopped:
-        'Pengaturan disimpan. Backup Databasus dihentikan karena tidak ada tujuan yang dipilih.',
+        'Pengaturan disimpan. Backup Databasus dihentikan karena tidak ada penyimpanan yang menerimanya.',
     },
     history: {
+      copies: 'Salinan di penyimpanan',
+      copyWithError: '{{storage}} ({{workspace}}): {{status}} - {{error}}',
+      copyUnavailable:
+        '{{storage}} ({{workspace}}): penyimpanan sudah dihapus, jadi salinan tidak tersedia',
       title: 'Backup terbaru',
       start: 'Backup sekarang',
       started: 'Backup Databasus dimulai',
@@ -2223,21 +2270,70 @@ export const id: typeof en = {
     host: {
       toggle: 'Salin kunci langsung dari server',
       location:
-        'File kunci juga bisa disalin langsung dari server: yaitu <code>databasus-data/secret.key</code> di folder tempat Databasus dipasang.',
+        'Anda juga bisa menyalin file kunci langsung dari server: yaitu <code>databasus-data/secret.key</code> di folder tempat Anda memasang Databasus.',
     },
     onboarding: {
       title: 'Simpan kunci master',
       close: 'Sudah saya simpan di tempat aman',
       closeIn: 'Sudah saya simpan di tempat aman ({{seconds}})',
+      stepOf: 'Langkah {{step}} dari {{total}}',
+      next: 'Berikutnya',
+      nextIn: 'Berikutnya ({{seconds}})',
+      open: 'Buka Databasus',
+      openIn: 'Buka Databasus ({{seconds}})',
+      stagesLabel: 'Alur pemulihan',
+      language: {
+        title: 'Pilih bahasa antarmuka',
+        label: 'Bahasa antarmuka',
+      },
+      legend: {
+        databaseBackups: 'Backup database',
+        databasusBackups: 'Backup Databasus',
+      },
+      scene: {
+        storages: 'S3 / FTP / penyimpanan lain',
+        server: 'Server',
+        newServer: 'Server baru',
+        masterKey: 'Kunci master Anda',
+        serverLost: 'Hilang',
+        serverRestored: 'Dipulihkan',
+        databaseRunning: 'Berjalan',
+        databaseRestored: 'Dipulihkan',
+        cloudLost: 'Tidak tersedia',
+        cloud: 'Cloud #{{number}}',
+        regions: { america: 'Amerika', europe: 'Eropa' },
+        providerExample: 'misalnya {{provider}}',
+      },
+      serverLoss: {
+        title: 'Databasus mem-backup dirinya sendiri, jadi Anda bisa memulihkannya di server lain',
+        stages: {
+          backups: 'Databasus mem-backup database dan dirinya sendiri ke penyimpanan',
+          serverLost: 'Server Databasus mati, database tetap berjalan',
+          newServer: 'Anda menjalankan server baru',
+          restore: 'Databasus memulihkan dirinya dari backup-nya dengan kunci master Anda',
+          backupsContinue: 'Backup database berlanjut',
+        },
+      },
+      cloudLoss: {
+        title:
+          'Anda bisa mem-backup ke 2 penyimpanan atau lebih sekaligus, agar tidak bergantung pada satu cloud atau region saja',
+        stages: {
+          backups: 'Databasus mem-backup ke kedua cloud',
+          cloudLost: 'Cloud #{{number}} mati bersama servernya',
+          newServer: 'Anda menjalankan server baru di cloud #{{number}}',
+          databasusRestore: 'Databasus memulihkan dirinya dari backup-nya dengan kunci master Anda',
+          databaseRestore: 'Databasus memulihkan database',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Pemberitahuan backup Databasus',
     resuming:
-      'Backup Databasus sedang dilanjutkan. Databasus belum terlindungi sampai salinan baru berhasil dibuat.',
-    setup: 'Databasus sendiri belum di-backup',
+      'Databasus melanjutkan backup-nya. Databasus belum punya perlindungan sampai salinan baru selesai.',
+    setup: 'Databasus belum mem-backup dirinya sendiri',
     setupDescription:
-      'Pilih penyimpanan untuk backup Databasus agar instance ini bisa dipulihkan jika server ini hilang',
+      'Pilih penyimpanan untuk backup Databasus agar Anda bisa memulihkannya jika server ini hilang',
     configure: 'Konfigurasikan',
     open: 'Buka backup Databasus',
     stale: 'Status tidak dapat diperbarui.',
@@ -2297,7 +2393,7 @@ export const id: typeof en = {
       removeConfirmation:
         'Yakin ingin menghapus penyimpanan ini? Tindakan ini tidak bisa dibatalkan.',
       removeBlockedByBackups:
-        'Konfigurasi backup menggunakan penyimpanan ini atau masih ada backup di dalamnya. Arahkan konfigurasi backup tersebut ke penyimpanan lain dan hapus backup di penyimpanan ini terlebih dahulu.',
+        'Sebuah database di-backup ke penyimpanan ini atau masih menyimpan backup di dalamnya. Hapus dulu penyimpanan ini dari pengaturan backup database tersebut.',
       openDatabasusBackups: 'Buka backup Databasus',
     },
     actions: { testConnection: 'Uji koneksi' },
@@ -2352,8 +2448,8 @@ export const id: typeof en = {
       passwordPlaceholder: 'kata sandi',
       remotePathTooltip: 'Path direktori remote untuk menyimpan backup (opsional)',
       local: {
-        diskSpaceWarning:
-          'Hati-hati: penyimpanan lokal bisa kehabisan memori ROM. Sebaiknya gunakan S3 atau penyimpanan tanpa batas kapasitas',
+        sameMachineWarning:
+          'Penyimpanan lokal menyimpan backup di mesin yang sama dengan Databasus. Jika mesin itu rusak, backup ikut hilang, dan backup juga bisa memenuhi disknya. Sebaiknya gunakan penyimpanan cloud seperti S3',
       },
       s3: {
         cloudflareR2Guide: 'Bagaimana cara menggunakan Cloudflare R2?',

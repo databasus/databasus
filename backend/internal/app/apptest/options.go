@@ -26,6 +26,10 @@ type settings struct {
 	isGitHubEnabled     bool
 	isGoogleEnabled     bool
 	isRecoveryPublished bool
+	// isEveryStorageDatabasusBackupKept keeps the product default of backing Databasus up to every
+	// storage. Without it the application starts in the manual mode with nothing selected, so a test
+	// of another module can delete its only storage and gets no Databasus backup uploads.
+	isEveryStorageDatabasusBackupKept bool
 	// recoveryMaxArchiveBytes is zero for the configured limit.
 	recoveryMaxArchiveBytes int64
 	publicURL               string
@@ -36,6 +40,7 @@ type settings struct {
 	notificationDeliveryTimeout time.Duration
 	notifierEndpoints           NotifierEndpoints
 	walStreamTimings            *backups.WalStreamTimings
+	storageWriteIncidentTimings *backups.StorageWriteIncidentTimings
 	storageFileTimings          *storages.FileTimings
 	// inspectDisk is nil for the real free space of the disk.
 	inspectDisk func(path string) (diskusage.Usage, error)
@@ -52,6 +57,14 @@ type NotifierEndpoints struct {
 func WithInstanceMailServer(mailServer mailer.Settings) Option {
 	return func(applied *settings) {
 		applied.instanceMailServer = &mailServer
+	}
+}
+
+// WithEveryStorageDatabasusBackups keeps the product default, where Databasus backs itself up to
+// every storage of every workspace.
+func WithEveryStorageDatabasusBackups() Option {
+	return func(applied *settings) {
+		applied.isEveryStorageDatabasusBackupKept = true
 	}
 }
 
@@ -144,6 +157,14 @@ func WithPhysicalBackupLoops() Option {
 func WithWalStreamTimings(timings backups.WalStreamTimings) Option {
 	return func(applied *settings) {
 		applied.walStreamTimings = &timings
+	}
+}
+
+// WithStorageWriteIncidentTimings shortens when a storage that refuses writes notifies, for a test
+// with live physical loops, whose clock it cannot move.
+func WithStorageWriteIncidentTimings(timings backups.StorageWriteIncidentTimings) Option {
+	return func(applied *settings) {
+		applied.storageWriteIncidentTimings = &timings
 	}
 }
 

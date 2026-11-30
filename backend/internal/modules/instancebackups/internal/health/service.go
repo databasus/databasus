@@ -11,6 +11,7 @@ import (
 	"databasus-backend/internal/lib/mailer"
 	"databasus-backend/internal/modules/instancebackups/internal/configs"
 	"databasus-backend/internal/modules/instancebackups/internal/keyexport"
+	"databasus-backend/internal/modules/instancebackups/internal/onboarding"
 	"databasus-backend/internal/modules/instancebackups/internal/recovery"
 	"databasus-backend/internal/modules/users"
 )
@@ -27,6 +28,7 @@ type Deps struct {
 	Users        users.Module
 	Configs      *configs.Service
 	KeyExport    *keyexport.Service
+	Onboarding   *onboarding.Service
 	Recoveries   *recovery.Service
 }
 
@@ -39,6 +41,7 @@ type Service struct {
 	users      users.Module
 	configs    *configs.Service
 	keyExport  *keyexport.Service
+	onboarding *onboarding.Service
 	recoveries *recovery.Service
 }
 
@@ -52,6 +55,7 @@ func NewService(deps Deps) *Service {
 		users:      deps.Users,
 		configs:    deps.Configs,
 		keyExport:  deps.KeyExport,
+		onboarding: deps.Onboarding,
 		recoveries: deps.Recoveries,
 	}
 }
@@ -74,9 +78,16 @@ func (s *Service) assess(ctx context.Context, now time.Time) (assessment, error)
 		return assessment{}, err
 	}
 
+	// A storage that became the first destination is waiting for its first copy at once, before
+	// the next production pass records that protection started.
+	protectionState := config.ProtectionState
+	if protectionState == configs.ProtectionStateNotConfigured && len(destinations) > 0 {
+		protectionState = configs.ProtectionStateInitializing
+	}
+
 	return assessment{
 		Config:       config,
-		Health:       combineHealth(config.ProtectionState, destinations),
+		Health:       combineHealth(protectionState, destinations),
 		Destinations: destinations,
 	}, nil
 }
@@ -99,6 +110,20 @@ func (s *Service) describeDestinations(
 	described := make([]DestinationHealth, 0, len(summaries))
 
 	for _, summary := range summaries {
+		destinationHealth := DestinationHealth{
+			StorageID:                summary.StorageID,
+			StorageName:              summary.StorageName,
+			StorageType:              summary.StorageType,
+			WorkspaceID:              summary.WorkspaceID,
+			WorkspaceName:            summary.WorkspaceName,
+			Health:                   HealthInitializing,
+			LastSuccessfulSnapshotAt: nil,
+			OverdueAt:                nil,
+			LastError:                nil,
+		}
+
+		// A storage without a delivery state became a destination after the last reconciliation and
+		// owes no copy yet.
 		for _, destination := range destinations {
 			if destination.StorageID != summary.StorageID {
 				continue
@@ -106,18 +131,13 @@ func (s *Service) describeDestinations(
 
 			overdueAt := getOverdueAt(destination.GetOutstandingDueAt(config.GetSchedule(), now))
 
-			described = append(described, DestinationHealth{
-				StorageID:                summary.StorageID,
-				StorageName:              summary.StorageName,
-				StorageType:              summary.StorageType,
-				WorkspaceID:              summary.WorkspaceID,
-				WorkspaceName:            summary.WorkspaceName,
-				Health:                   assessDestination(destination, overdueAt, now),
-				LastSuccessfulSnapshotAt: destination.LastSuccessfulSnapshotAt,
-				OverdueAt:                overdueAt,
-				LastError:                destination.LastError,
-			})
+			destinationHealth.Health = assessDestination(destination, overdueAt, now)
+			destinationHealth.LastSuccessfulSnapshotAt = destination.LastSuccessfulSnapshotAt
+			destinationHealth.OverdueAt = overdueAt
+			destinationHealth.LastError = destination.LastError
 		}
+
+		described = append(described, destinationHealth)
 	}
 
 	return described, nil

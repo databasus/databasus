@@ -62,7 +62,7 @@ func TestStoragesMigration(t *testing.T) {
 				(storage_id, s3_bucket, s3_region, s3_access_key, s3_secret_key, s3_storage_class)
 				VALUES (?, 'backups', 'us-east-1', 'enc:access', 'enc:secret', ?)`, storageID, storageClass)
 
-			applyAllMigrations(t, db, storagesMigrationName)
+			applyMigrationsUpToSingleBackupStorage(t, db, storagesMigrationName)
 
 			var savedClass string
 			require.NoError(t, db.WithContext(t.Context()).Raw(
@@ -88,7 +88,7 @@ func TestStoragesMigration(t *testing.T) {
 		usedStorageWithoutRowID := insertOldStorage(t, db, "SFTP", &workspaceID)
 		insertOldBackupConfig(t, db, databaseID, usedStorageWithoutRowID)
 
-		applyAllMigrations(t, db, storagesMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, storagesMigrationName)
 
 		assert.ElementsMatch(t,
 			[]uuid.UUID{retypedStorageID, usedStorageWithoutRowID},
@@ -117,7 +117,7 @@ func TestStoragesMigration(t *testing.T) {
 			unusedStorageID := insertOldStorage(t, db, "LOCAL", nil)
 			execute(t, db, "INSERT INTO local_storages (storage_id) VALUES (?)", unusedStorageID)
 
-			applyAllMigrations(t, db, storagesMigrationName)
+			applyMigrationsUpToSingleBackupStorage(t, db, storagesMigrationName)
 
 			assert.Equal(t, databaseWorkspaceID, getStorageWorkspaceID(t, db, usedStorageID))
 			assert.Equal(t, oldestWorkspaceID, getStorageWorkspaceID(t, db, unusedStorageID))
@@ -128,7 +128,7 @@ func TestStoragesMigration(t *testing.T) {
 		db := openDatabaseMigratedBefore(t, storagesMigrationName)
 		workspaceID := insertWorkspace(t, db)
 
-		applyAllMigrations(t, db, storagesMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, storagesMigrationName)
 
 		localStorageID := uuid.New()
 		execute(t, db, "INSERT INTO storages (id, type, name, workspace_id) VALUES (?, 'LOCAL', 'local', ?)",
@@ -175,7 +175,7 @@ func TestStoragesMigration(t *testing.T) {
 		workspaceID := insertWorkspace(t, db)
 		secretColumns := insertOldStorageOfEveryTypeWithSecrets(t, db, workspaceID)
 
-		applyAllMigrations(t, db, storagesMigrationName)
+		applyMigrationsUpToSingleBackupStorage(t, db, storagesMigrationName)
 
 		for _, secretColumn := range secretColumns {
 			var storedValues []string

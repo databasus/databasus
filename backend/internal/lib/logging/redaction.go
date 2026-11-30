@@ -32,14 +32,16 @@ var (
 	signedURLSecretPattern = regexp.MustCompile(
 		`(?i)([?&](?:amp;)?(?:sig|signature|awsaccesskeyid|googleaccessid|x-amz-(?:signature|credential|security-token)|x-goog-(?:signature|credential))=)[^&\s"'<>]*`,
 	)
+	// AWS Signature Version 4 puts the access key and the signature after the scheme as
+	// "Credential=..." and "Signature=..." pairs of an Authorization header.
 	keyValueSecretPattern = regexp.MustCompile(
-		`(?i)\b(password|passwd|secret|token|api[_-]?key|authorization)\s*=\s*\S+`,
+		`(?i)\b(password|passwd|secret|token|api[_-]?key|authorization|credential|signature)\s*=\s*\S+`,
 	)
 	// Header-shaped secrets use a colon, not "=", so the key=value pattern never sees them. The auth
 	// scheme is kept because knowing which one was sent is diagnostic; the credential is not.
 	headerSecretPattern = regexp.MustCompile(
 		`(?i)\b(password|passwd|secret|token|api[_-]?key|authorization)(\s*:\s*)` +
-			`((?:bearer|basic|digest|token)\s+)?(\S+)`,
+			`((?:bearer|basic|digest|token|aws4-hmac-sha256)\s+)?(\S+)`,
 	)
 	emailPattern = regexp.MustCompile(`[\w.+-]+@[\w-]+(?:\.[\w-]+)+`)
 )

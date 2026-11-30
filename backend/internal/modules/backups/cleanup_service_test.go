@@ -30,7 +30,7 @@ func TestBackupCleanupSummary(t *testing.T) {
 				tm,
 				logicalStorageSwitchSpec{DatabaseID: databaseID, StorageID: storageB},
 			)
-			require.EqualValues(t, 2, accepted.Cleanup.PendingFileCount)
+			require.EqualValues(t, 1, accepted.Cleanup.PendingFileCount)
 			tm.app.ExecuteSQL(
 				t,
 				"UPDATE storages_pending_file_deletions SET last_error='provider unavailable', not_before=not_before+interval '48 hours' WHERE cleanup_database_id=?",
@@ -43,8 +43,8 @@ func TestBackupCleanupSummary(t *testing.T) {
 				response := updateBackupConfigWithBody(t, tm.owner, databaseID, body)
 				require.Equal(t, http.StatusOK, response.StatusCode(), "%s", response.Body)
 				require.NotNil(t, response.JSON200.Cleanup)
-				assert.EqualValues(t, 2, response.JSON200.Cleanup.PendingFileCount)
-				assert.EqualValues(t, 2, response.JSON200.Cleanup.FailedFileCount)
+				assert.EqualValues(t, 1, response.JSON200.Cleanup.PendingFileCount)
+				assert.EqualValues(t, 1, response.JSON200.Cleanup.FailedFileCount)
 				read := apptest.GetBackupConfig(t, tm.owner, databaseID)
 				assert.Equal(t, response.JSON200.Cleanup, read.Cleanup)
 			}
@@ -56,8 +56,8 @@ func TestBackupCleanupSummary(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, listed.JSON200)
 			require.Len(t, listed.JSON200.Items, 1)
-			assert.EqualValues(t, 2, listed.JSON200.Items[0].Cleanup.PendingFileCount)
-			assert.EqualValues(t, 2, listed.JSON200.Items[0].Cleanup.FailedFileCount)
+			assert.EqualValues(t, 1, listed.JSON200.Items[0].Cleanup.PendingFileCount)
+			assert.EqualValues(t, 1, listed.JSON200.Items[0].Cleanup.FailedFileCount)
 		},
 	)
 

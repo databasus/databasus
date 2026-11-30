@@ -138,7 +138,7 @@ export const fr: typeof en = {
       'Les backups et le WAL disponibles ne permettent pas de restaurer à l’instant demandé.',
     notRunning: "Ce n'est plus en cours : il n'y a rien à annuler.",
     databasusBackupInUse:
-      'Ce stockage sert aux sauvegardes Databasus. Retirez-le d’abord des paramètres de sauvegarde Databasus ou demandez à l’administrateur du serveur de le faire.',
+      "C'est le dernier stockage où Databasus garde ses propres sauvegardes, il ne peut donc pas être supprimé. Demandez à l'administrateur du serveur d'ajouter un autre stockage ou de désactiver les sauvegardes Databasus vers celui-ci.",
     storageUnavailable: 'Le stockage ne peut pas fournir ce fichier.',
     recoveryIncompatible:
       'Cette version de Databasus ne peut pas restaurer ce fichier de sauvegarde Databasus.',
@@ -147,6 +147,8 @@ export const fr: typeof en = {
     identityProofUnavailable:
       'Impossible d’envoyer un code de confirmation : aucun serveur de messagerie ni aucune adresse ne peut le recevoir.',
     archiveTooLarge: 'Le fichier dépasse la limite d’envoi configurée.',
+    onboardingStepOutOfOrder:
+      "Terminez d'abord l'étape précédente de la prise en main. Rechargez la page pour continuer.",
     instanceUnhealthy: 'L’instance présente des problèmes.',
     insufficientDiskSpace: "Le serveur Databasus n'a pas assez d'espace disque libre : {{detail}}",
     unknown: "Une erreur s'est produite. Réessayez.",
@@ -376,6 +378,7 @@ export const fr: typeof en = {
     },
     card: {
       storage: 'Stockage : <storageName/>',
+      storageWithOthers: 'Stockage : <storageName/> (+{{count}})',
       lastBackup: 'Dernière sauvegarde {{relativeTime}}',
       hasBackupError: 'Erreur de sauvegarde',
     },
@@ -641,10 +644,10 @@ export const fr: typeof en = {
       selectWorkspace: 'Choisissez un espace de travail',
       storage: {
         title: 'Stockage',
-        transferExisting: 'Transférer avec le stockage actuel',
+        transferExisting: 'Transférer avec les stockages actuels',
         selectFromTarget: "Choisir un stockage de l'espace de travail cible",
         blocked:
-          "D'autres bases de données sauvegardent dans ce stockage : il ne peut donc pas être transféré avec cette base de données.",
+          "D'autres bases de données sauvegardent dans l'un de ces stockages, ils ne peuvent donc pas être transférés avec cette base de données.",
         canTransfer: 'Le stockage peut être transféré',
         selectPlaceholder: 'Choisissez un stockage',
         createNew: 'Créer un stockage',
@@ -890,6 +893,8 @@ export const fr: typeof en = {
       },
     },
     settings: {
+      databasusBackupInUse:
+        "Les stockages de cet espace de travail reçoivent toutes les sauvegardes Databasus. Demandez d'abord à l'administrateur du serveur de désactiver les sauvegardes Databasus vers ces stockages ou d'ajouter un stockage hors de cet espace de travail.",
       title: "Paramètres de l'espace de travail",
       readOnly: "Vous n'avez pas le droit de modifier ces paramètres",
       nameRequired: "Le nom de l'espace de travail est obligatoire",
@@ -1537,7 +1542,20 @@ export const fr: typeof en = {
     storageSwitch: {
       warning:
         'Changer de stockage supprime immédiatement l’ancien historique des sauvegardes et active le nouveau stockage. Les anciens fichiers sont supprimés en arrière-plan. Un stockage inaccessible retarde le nettoyage. La suppression explicite de l’ancien stockage arrête le nettoyage automatique ; les fichiers restants doivent être supprimés manuellement. Les nouvelles sauvegardes physiques commencent par une FULL.',
-      confirm: 'Changer de stockage et supprimer l’historique',
+    },
+    storageRemoval: {
+      backupsDeleted:
+        "Les copies des sauvegardes dans les stockages retirés seront supprimées. La synchronisation n'est pas terminée : les sauvegardes présentes uniquement dans ces stockages seront entièrement supprimées. Sauvegardes à supprimer : {{count}}.",
+      copiesDeleted:
+        'Les copies des sauvegardes dans les stockages retirés seront supprimées. Toutes les sauvegardes restent dans les autres stockages.',
+      physicalLosses:
+        "Les copies des sauvegardes et du WAL dans les stockages retirés seront supprimées. La synchronisation n'est pas terminée : ce qui se trouve uniquement dans ces stockages sera entièrement supprimé.",
+      fullBackupsDeleted: 'Sauvegardes complètes à supprimer : {{count}}.',
+      incrementalBackupsDeleted: 'Sauvegardes incrémentales à supprimer : {{count}}.',
+      walSegmentsDeleted: 'Segments WAL à supprimer : {{count}}.',
+      lostWalPeriods: 'Périodes de WAL perdu, de la plus récente à la plus ancienne :',
+      walPeriod: '{{from}} – {{to}}',
+      confirm: 'Retirer les stockages et enregistrer',
     },
     encryption: {
       none: 'Aucun',
@@ -1548,6 +1566,11 @@ export const fr: typeof en = {
       encrypted: 'Chiffrer les fichiers de sauvegarde',
     },
     list: {
+      copies: {
+        stored: 'Enregistrée dans {{storage}}',
+        pending: 'En attente de copie vers {{storage}}',
+        failing: 'La copie vers {{storage}} échoue et sera réessayée',
+      },
       totalUsage: 'Espace utilisé : {{size}}',
       title: 'Sauvegardes',
       scheduledBackupsDisabled:
@@ -1578,13 +1601,24 @@ export const fr: typeof en = {
     config: {
       backupsEnabled: 'Sauvegardes activées',
       storage: 'Stockage',
-      selectStorage: 'Choisissez un stockage',
       createNewStorage: 'Créer un stockage',
       addStorageTitle: 'Ajouter un stockage',
+      storageList: 'Stockages',
+      addStorage: 'Ajouter un stockage',
+      primaryStorage: 'Principal',
+      moveStorageUp: 'Monter {{storage}}',
+      moveStorageDown: 'Descendre {{storage}}',
+      removeStorage: 'Retirer {{storage}}',
+      unknownStorage: 'Stockage inconnu',
+      noStorages: 'Aucun stockage',
+      syncSummary: '{{stored}} copiées sur {{total}}',
+      syncFailing: 'Copies en échec : {{count}}',
+      retrySyncStatus: 'Actualiser le statut',
       storageDescription:
         "Un stockage est l'endroit où les sauvegardes sont conservées (disque local, S3, etc.)",
       encryption: 'Chiffrement',
       notifications: 'Notifications',
+      backupFailedHint: "Inclut les échecs d'écriture dans un stockage de la liste.",
       noNotifications: 'Aucune',
       gfs: {
         hourly: 'Horaires : {{count}}',
@@ -2164,6 +2198,12 @@ export const fr: typeof en = {
             slotMissing: 'Joignable, slot de réplication absent',
           },
         },
+        storageRestorability: {
+          title: "Jusqu'où chaque stockage seul permet de restaurer",
+          upToBehind: "Jusqu'à {{moment}}, {{duration}} de retard",
+          upTo: "Jusqu'à {{moment}}",
+          notRestorable: 'Ce stockage seul ne permet pas encore de restaurer la base de données',
+        },
         durations: {
           seconds: '{{seconds}} s',
           minutes: '{{minutes}} min',
@@ -2210,7 +2250,7 @@ export const fr: typeof en = {
       failed: 'Les sauvegardes Databasus échouent',
       partial: "Certaines destinations des sauvegardes Databasus n'ont pas de copie récente",
       overdue: 'Une sauvegarde Databasus est en retard',
-      stopped: "Les sauvegardes Databasus sont arrêtées, car aucune destination n'est sélectionnée",
+      stopped: 'Les sauvegardes Databasus sont arrêtées, car aucun stockage ne les reçoit',
       since: 'Depuis {{time}}',
       mailFailed: "Impossible d'envoyer l'e-mail concernant ce problème : {{error}}",
     },
@@ -2227,12 +2267,15 @@ export const fr: typeof en = {
         "Votre compte n'a pas d'adresse e-mail capable de recevoir des alertes. Ajoutez-en une dans votre profil.",
     },
     destinations: {
-      description:
-        "Choisissez des stockages existants dans n'importe quel espace de travail. Chaque sauvegarde Databasus est copiée vers tous les stockages sélectionnés.",
+      everyStorage: 'Sauvegarder vers tous les stockages',
+      everyStorageDescription:
+        "Y compris les stockages que les membres des espaces de travail ajouteront plus tard. C'est sûr : la sauvegarde est chiffrée avec la clé maître.",
+      excludedPicker: 'Sauf ces stockages',
+      excludedPickerPlaceholder: 'Sélectionnez les stockages à laisser de côté',
       picker: 'Stockages de destination',
       pickerPlaceholder: 'Sélectionnez des stockages',
       choice: '{{storage}} ({{workspace}}, {{provider}})',
-      none: "Aucune destination n'est sélectionnée, Databasus n'est donc pas sauvegardé.",
+      none: "Aucun stockage ne reçoit les sauvegardes Databasus, Databasus n'est donc pas sauvegardé.",
       unknownStorage: 'Stockage inconnu',
       storageInWorkspace: '<storage/> <details>(espace de travail : <workspace/>)</details>',
       lastSuccess: 'Dernière copie réussie : {{time}}',
@@ -2259,9 +2302,13 @@ export const fr: typeof en = {
       saved: 'Paramètres des sauvegardes Databasus enregistrés',
       firstBackupRequested: 'Paramètres enregistrés. La première sauvegarde Databasus a démarré.',
       stopped:
-        "Paramètres enregistrés. Les sauvegardes Databasus sont arrêtées, car aucune destination n'est sélectionnée.",
+        'Paramètres enregistrés. Les sauvegardes Databasus sont arrêtées, car aucun stockage ne les reçoit.',
     },
     history: {
+      copies: 'Copies dans les stockages',
+      copyWithError: '{{storage}} ({{workspace}}) : {{status}} - {{error}}',
+      copyUnavailable:
+        "{{storage}} ({{workspace}}) : le stockage a été supprimé, la copie n'est donc plus disponible",
       title: 'Sauvegardes récentes',
       start: 'Sauvegarder maintenant',
       started: 'Sauvegarde Databasus démarrée',
@@ -2401,21 +2448,71 @@ export const fr: typeof en = {
     host: {
       toggle: 'Copier plutôt la clé depuis le serveur',
       location:
-        'Vous pouvez aussi copier le fichier de la clé depuis le serveur : c’est <code>databasus-data/secret.key</code> dans le dossier où Databasus est installé.',
+        'Vous pouvez aussi copier le fichier de la clé depuis le serveur : c’est <code>databasus-data/secret.key</code> dans le dossier où vous avez installé Databasus.',
     },
     onboarding: {
       title: 'Enregistrez la clé maîtresse',
       close: "Je l'ai mise en lieu sûr",
       closeIn: "Je l'ai mise en lieu sûr ({{seconds}})",
+      stepOf: 'Étape {{step}} sur {{total}}',
+      next: 'Suivant',
+      nextIn: 'Suivant ({{seconds}})',
+      open: 'Ouvrir Databasus',
+      openIn: 'Ouvrir Databasus ({{seconds}})',
+      stagesLabel: 'Déroulement de la restauration',
+      language: {
+        title: "Choisissez la langue de l'interface",
+        label: "Langues de l'interface",
+      },
+      legend: {
+        databaseBackups: 'Sauvegardes de la base de données',
+        databasusBackups: 'Sauvegardes de Databasus',
+      },
+      scene: {
+        storages: 'S3 / FTP / autres stockages',
+        server: 'Serveur',
+        newServer: 'Nouveau serveur',
+        masterKey: 'Votre clé maîtresse',
+        serverLost: 'Perdu',
+        serverRestored: 'Restauré',
+        databaseRunning: 'En service',
+        databaseRestored: 'Restaurée',
+        cloudLost: 'Indisponible',
+        cloud: 'Cloud #{{number}}',
+        regions: { america: 'Amérique', europe: 'Europe' },
+        providerExample: 'par exemple, {{provider}}',
+      },
+      serverLoss: {
+        title:
+          'Databasus se sauvegarde lui-même, vous pouvez donc le restaurer sur un autre serveur',
+        stages: {
+          backups: 'Databasus sauvegarde la base de données et lui-même dans les stockages',
+          serverLost: 'Le serveur Databasus tombe, la base de données continue de fonctionner',
+          newServer: 'Vous démarrez un nouveau serveur',
+          restore: 'Databasus se restaure depuis sa sauvegarde avec votre clé maîtresse',
+          backupsContinue: 'Les sauvegardes de la base de données continuent',
+        },
+      },
+      cloudLoss: {
+        title:
+          "Vous pouvez sauvegarder vers 2 stockages ou plus à la fois, pour ne pas dépendre d'un seul cloud ou d'une seule région",
+        stages: {
+          backups: 'Databasus sauvegarde vers les deux clouds',
+          cloudLost: 'Le cloud #{{number}} tombe avec ses serveurs',
+          newServer: 'Vous démarrez un nouveau serveur dans le cloud #{{number}}',
+          databasusRestore: 'Databasus se restaure depuis sa sauvegarde avec votre clé maîtresse',
+          databaseRestore: 'Databasus restaure la base de données',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Avis sur les sauvegardes Databasus',
     resuming:
-      "Les sauvegardes Databasus reprennent. Databasus n'est pas protégé tant qu'une nouvelle copie n'a pas réussi.",
-    setup: "Databasus lui-même n'est pas sauvegardé",
+      "Databasus reprend ses sauvegardes. Rien ne le protège tant qu'une nouvelle copie n'a pas réussi.",
+    setup: 'Databasus ne se sauvegarde pas lui-même',
     setupDescription:
-      "Choisissez un stockage pour les sauvegardes de Databasus, afin de pouvoir restaurer l'instance après la perte de ce serveur",
+      'Choisissez un stockage pour les sauvegardes de Databasus, afin de pouvoir le restaurer si vous perdez ce serveur',
     configure: 'Configurer',
     open: 'Ouvrir les sauvegardes Databasus',
     stale: "Impossible d'actualiser le statut.",
@@ -2479,7 +2576,7 @@ export const fr: typeof en = {
       removeConfirmation:
         'Voulez-vous vraiment supprimer ce stockage ? Cette action est irréversible.',
       removeBlockedByBackups:
-        "Une configuration de sauvegarde utilise ce stockage ou il contient encore des sauvegardes. Associez d'abord ces configurations à un autre stockage et supprimez ses sauvegardes.",
+        "Une base de données est sauvegardée dans ce stockage ou y conserve des sauvegardes. Retirez d'abord ce stockage des paramètres de sauvegarde de cette base de données.",
       openDatabasusBackups: 'Ouvrir les sauvegardes Databasus',
     },
     actions: {
@@ -2536,8 +2633,8 @@ export const fr: typeof en = {
       passwordPlaceholder: 'mot de passe',
       remotePathTooltip: 'Chemin du répertoire distant où stocker les sauvegardes (facultatif)',
       local: {
-        diskSpaceWarning:
-          "Attention : avec un stockage local, vous risquez de manquer d'espace disque. Il est recommandé d'utiliser S3 ou un stockage sans limite de capacité",
+        sameMachineWarning:
+          'Le stockage local conserve les sauvegardes sur la même machine que Databasus. Si cette machine tombe en panne, les sauvegardes sont perdues avec elle, et elles peuvent aussi remplir son disque. Utilisez plutôt un stockage cloud, comme S3',
       },
       s3: {
         cloudflareR2Guide: 'Comment utiliser Cloudflare R2 ?',

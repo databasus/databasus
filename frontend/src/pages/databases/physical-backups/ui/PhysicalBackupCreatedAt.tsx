@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { type PhysicalBackupListItem } from '@/pages/databases/physical-backups/model/PhysicalBackupListItem';
 import { PhysicalBackupType } from '@/pages/databases/physical-backups/model/PhysicalBackupType';
 import { useLocale } from '@/shared/i18n';
-import { getUserTimeFormat } from '@/shared/time';
 
 interface Props {
   backup: PhysicalBackupListItem;
@@ -13,9 +12,8 @@ interface Props {
 
 export const PhysicalBackupCreatedAt = ({ backup }: Props): JSX.Element => {
   const { t } = useTranslation();
-  const { formatRelativeTime } = useLocale();
+  const { formatRelativeTime, formatDateTime } = useLocale();
 
-  const timeFormat = getUserTimeFormat().format;
   const createdAt = dayjs.utc(backup.createdAt).local();
 
   if (backup.type === PhysicalBackupType.WAL && backup.completedAt) {
@@ -25,13 +23,13 @@ export const PhysicalBackupCreatedAt = ({ backup }: Props): JSX.Element => {
       <div className="grid grid-cols-[auto_1fr] gap-x-2">
         <span className="text-muted">{t('backups.physical.list.walRange.from')}</span>
         <span>
-          {createdAt.format(timeFormat)}{' '}
+          {formatDateTime(backup.createdAt)}{' '}
           <span className="text-muted">({formatRelativeTime(createdAt)})</span>
         </span>
 
         <span className="text-muted">{t('backups.physical.list.walRange.to')}</span>
         <span>
-          {lastReceivedAt.format(timeFormat)}{' '}
+          {formatDateTime(backup.completedAt)}{' '}
           <span className="text-muted">({formatRelativeTime(lastReceivedAt)})</span>
         </span>
 
@@ -43,7 +41,7 @@ export const PhysicalBackupCreatedAt = ({ backup }: Props): JSX.Element => {
 
   return (
     <div>
-      {createdAt.format(timeFormat)}
+      {formatDateTime(backup.createdAt)}
       <div className="text-muted">({formatRelativeTime(createdAt)})</div>
     </div>
   );

@@ -13,6 +13,7 @@ export const s3Choice: InstanceBackupDestinationChoice = {
   workspaceId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   workspaceName: 'Production',
   isSelected: false,
+  isExcluded: false,
 };
 
 export const localChoice: InstanceBackupDestinationChoice = {
@@ -22,6 +23,7 @@ export const localChoice: InstanceBackupDestinationChoice = {
   workspaceId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   workspaceName: 'Staging',
   isSelected: false,
+  isExcluded: false,
 };
 
 export const buildSettings = (
@@ -29,7 +31,9 @@ export const buildSettings = (
 ): InstanceBackupSettings => ({
   schedule: { type: 'HOURLY' },
   retentionDays: 30,
-  storageIds: [],
+  shouldBackUpEveryStorage: false,
+  selectedStorageIds: [],
+  excludedStorageIds: [],
   ...settings,
 });
 
@@ -39,7 +43,7 @@ export const buildStatus = (status: Partial<InstanceBackupStatus> = {}): Instanc
   incident: null,
   isEmailConfigured: true,
   isRootEmailUsable: true,
-  isMasterKeyAcknowledged: true,
+  pendingOnboardingSteps: [],
   isConfirmationCodeRequired: false,
   reminder: { isEligible: false },
   recovery: null,

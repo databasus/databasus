@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -39,11 +38,6 @@ func TestDeleteDatabase(t *testing.T) {
 			storageID:  storageID,
 			status:     "COMPLETED",
 		})
-		backupFiles := []string{storedBackup.fileName, storedBackup.fileName + ".metadata"}
-		tm.app.PublishStorageFile(t, storages.StoredFileReference{
-			StorageID: storageID,
-			FileName:  backupFiles[1],
-		}, strings.NewReader("backup metadata"))
 		runner := tm.app.StartJobRunner(t, []string{storageFileDeletionJob})
 		testwait.Until(t, "initial file cleanup pass completes", func(context.Context) error {
 			for _, snapshot := range runner.GetSnapshots() {
@@ -61,10 +55,8 @@ func TestDeleteDatabase(t *testing.T) {
 
 		testwait.Within(5*time.Second).
 			Until(t, "local backup files are removed without the periodic tick", func(context.Context) error {
-				for _, fileName := range backupFiles {
-					if tm.app.IsLocalStorageFilePresent(t, fileName) {
-						return fmt.Errorf("backup file %s still exists", fileName)
-					}
+				if remainingFiles := tm.app.ListLocalStorageFiles(t, storedBackup.fileName); len(remainingFiles) != 0 {
+					return fmt.Errorf("backup files %v still exist", remainingFiles)
 				}
 
 				if tm.countRows(
@@ -257,8 +249,13 @@ func insertPublishedLogicalBackup(t *testing.T, tm team, spec logicalBackupSpec)
 	tm.app.ExecuteSQL(t, "DELETE FROM storages_pending_file_deletions WHERE storage_id = ? AND file_name = ?",
 		spec.storageID, storedBackup.fileName)
 	tm.app.InsertBackupConfigUsingStorage(t, apptest.StorageUse{DatabaseID: spec.databaseID, StorageID: spec.storageID})
-	tm.app.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name)
-		VALUES (?, ?, ?, ?, ?)`, storedBackup.id, spec.databaseID, spec.storageID, spec.status, storedBackup.fileName)
+	tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+		ID:         storedBackup.id,
+		DatabaseID: spec.databaseID,
+		StorageID:  spec.storageID,
+		Status:     spec.status,
+		FileName:   storedBackup.fileName,
+	})
 
 	return storedBackup
 }

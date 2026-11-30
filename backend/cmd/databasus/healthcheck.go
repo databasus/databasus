@@ -15,7 +15,13 @@ const (
 
 // runHealthcheck only asks the running server for its version, so it needs no setting.
 func runHealthcheck(ctx context.Context, standardOutput, errorOutput io.Writer) int {
-	err := checkServerAlive(ctx, "http://localhost"+serverAddress)
+	return runHealthcheckAgainst(ctx, "http://localhost"+serverAddress, standardOutput, errorOutput)
+}
+
+// runHealthcheckAgainst reports whether the server at baseURL is alive. It ignores the instance
+// status, so a failing dependency such as Databasus backups never makes Docker restart the container.
+func runHealthcheckAgainst(ctx context.Context, baseURL string, standardOutput, errorOutput io.Writer) int {
+	err := checkServerAlive(ctx, baseURL)
 	if err != nil {
 		_, _ = fmt.Fprintf(errorOutput, "healthcheck failed: %v\n", err)
 

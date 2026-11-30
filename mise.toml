@@ -130,6 +130,11 @@ description = "Scan redacted findings in git history for secrets"
 run = 'gitleaks git --redact --verbose --exit-code 1 --log-opts="${SCANNED_HISTORY:---all}" .'
 hide = true
 
+[tasks."security:staged-secrets"]
+description = "Scan the staged changes for secrets before they are committed"
+run = "gitleaks git --pre-commit --staged --redact --verbose --exit-code 1 ."
+hide = true
+
 [tasks."security:semgrep"]
 description = "Scan source and workflows with Semgrep security rules"
 run = "semgrep scan --error --metrics=off --config p/default --config p/github-actions --config p/dockerfile --exclude-rule generic.secrets.security.detected-private-key.detected-private-key"

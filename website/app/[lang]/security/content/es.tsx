@@ -311,13 +311,6 @@ export default function SecurityPage() {
                 <strong>HIGH</strong> generan advertencias.
               </p>
 
-              <p>
-                Codex Security de OpenAI también realiza auditorías periódicas más
-                profundas. Pueden detectar problemas de arquitectura que los análisis más
-                específicos pasen por alto. Se realizan por separado de las comprobaciones
-                automáticas de publicación.
-              </p>
-
               <h3 id="dependency-management">Gestión de dependencias</h3>
 
               <p>
@@ -400,6 +393,24 @@ export default function SecurityPage() {
                 pruebas nativas en amd64 y arm64. La publicación espera a que pasen todas
                 las tareas obligatorias, incluidas las comprobaciones de seguridad descritas
                 arriba.
+              </p>
+
+              <h3 id="audits-and-advisories">Auditorías y avisos publicados</h3>
+
+              <p>
+                Databasus se somete periódicamente a auditorías más profundas de pentesters y de herramientas de seguridad con IA. Pueden detectar problemas de arquitectura que los análisis más específicos pasen por alto. Se realizan por separado de las comprobaciones automáticas de publicación.
+              </p>
+
+              <p>
+                Las vulnerabilidades corregidas se publican como avisos, con CVE cuando se asigna, en la{" "}
+                <a
+                  href="https://github.com/databasus/databasus/security"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  página Security del repositorio
+                </a>
+                . Los avisos publicados muestran un producto fiable, con mantenimiento activo y curtido por el uso real. Cada aviso de esa página es un agujero que se encontró y se cerró antes de que lo encontraran los atacantes. Las herramientas que nadie audita no tienen nada que publicar, lo que no significa que no tengan nada que corregir: simplemente nadie ha buscado todavía.
               </p>
 
               <h3 id="reporting-a-vulnerability">Cómo comunicar una vulnerabilidad</h3>

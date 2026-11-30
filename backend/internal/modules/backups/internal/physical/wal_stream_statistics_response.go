@@ -3,6 +3,8 @@ package physical
 import (
 	"time"
 
+	"github.com/google/uuid"
+
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 	"databasus-backend/internal/modules/backups/internal/physical/streamhealth"
 )
@@ -39,6 +41,9 @@ type GetWalStreamStatisticsResponse struct {
 
 	RestorableRanges []WalStreamTimeRange
 
+	// StorageRestorability follows the order of the config's current list.
+	StorageRestorability []WalStreamStorageRestorability
+
 	Streamer  WalStreamStreamer
 	Current   *WalStreamCurrent
 	KeepingUp streamhealth.KeepingUp
@@ -48,6 +53,13 @@ type GetWalStreamStatisticsResponse struct {
 type WalStreamTimeRange struct {
 	From time.Time
 	To   time.Time
+}
+
+// WalStreamStorageRestorability has nil values when the storage alone cannot restore the database.
+type WalStreamStorageRestorability struct {
+	StorageID                     uuid.UUID
+	LatestRestorableAt            *time.Time
+	SecondsBehindLatestRestorable *int64
 }
 
 type WalStreamHealth struct {

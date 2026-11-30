@@ -298,12 +298,6 @@ export default function SecurityPage() {
                 publication. <strong>HIGH</strong> findings produce warnings.
               </p>
 
-              <p>
-                OpenAI&#x27;s Codex Security also provides regular, deeper audits. These can
-                find architectural issues that narrower scans may miss. They are separate
-                from the automated release checks.
-              </p>
-
               <h3 id="dependency-management">Dependency management</h3>
 
               <p>
@@ -377,6 +371,24 @@ export default function SecurityPage() {
                 Release checks also include lint, type checks, browser tests, image smoke
                 tests and native amd64 and arm64 builds and tests. Publication waits for all
                 required jobs to pass, including the security checks described above.
+              </p>
+
+              <h3 id="audits-and-advisories">Audits and published advisories</h3>
+
+              <p>
+                Databasus is regularly audited in more depth by penetration testers and AI security tools. These audits can find architectural issues that narrower scans may miss. They are separate from the automated release checks.
+              </p>
+
+              <p>
+                Fixed vulnerabilities are published as advisories, with CVEs where assigned, on the{" "}
+                <a
+                  href="https://github.com/databasus/databasus/security"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  repository&#x27;s Security page
+                </a>
+                . A public advisory history shows a reliable product that is actively maintained and hardened by real-world use. Every advisory on that page is a hole that was found and closed before attackers got to it. Unaudited tools have nothing to publish, which does not mean they have nothing to fix: nobody has looked yet.
               </p>
 
               <h3 id="reporting-a-vulnerability">Reporting a vulnerability</h3>

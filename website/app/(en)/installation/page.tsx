@@ -530,7 +530,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 Returns <code>200</code> when healthy, or <code>503</code> with
                 a reason when something needs attention: internal database,
                 disk usage (above 95%), database client tools, background jobs
-                and verification-agent liveness. No authentication, and CORS is
+                and verification-agent liveness. It also answers <code>503</code> when at most a third of the storages hold a fresh Databasus backup. No authentication, and CORS is
                 open for browser-based monitors.
               </p>
 

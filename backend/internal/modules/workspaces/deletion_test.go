@@ -75,8 +75,13 @@ func TestDeleteWorkspace(t *testing.T) {
 			otherWorkspace := apptest.CreateWorkspace(t, tm.owner, "Moved database")
 			otherDatabaseID := tm.app.InsertDatabase(t, otherWorkspace.Id)
 			backupID := uuid.New()
-			tm.app.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name)
-				VALUES (?, ?, ?, 'COMPLETED', 'backup.dump')`, backupID, otherDatabaseID, storageID)
+			tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+				ID:         backupID,
+				DatabaseID: otherDatabaseID,
+				StorageID:  storageID,
+				Status:     "COMPLETED",
+				FileName:   "backup.dump",
+			})
 
 			response := deleteWorkspace(t, tm.owner, tm.workspace.Id)
 
@@ -89,6 +94,142 @@ func TestDeleteWorkspace(t *testing.T) {
 			assert.Equal(t, []uuid.UUID{backupID}, listBackupIDs(t, tm.owner, otherDatabaseID))
 		})
 
+	t.Run("returns 409 and keeps everything when its storage holds a pending copy of another workspace's backup",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER)
+			createWebhookNotifier(t, tm.owner, tm.workspace.Id)
+			copyStorageID := tm.app.CreateLocalStorage(t, tm.owner, tm.workspace.Id)
+			otherWorkspace := apptest.CreateWorkspace(t, tm.owner, "Other")
+			primaryStorageID := tm.app.CreateLocalStorage(t, tm.owner, otherWorkspace.Id)
+			otherDatabaseID := tm.app.InsertDatabase(t, otherWorkspace.Id)
+			backupID := uuid.New()
+			tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+				ID:         backupID,
+				DatabaseID: otherDatabaseID,
+				StorageID:  primaryStorageID,
+				Status:     "COMPLETED",
+				FileName:   "backup.dump",
+			})
+			tm.app.InsertLogicalBackupCopy(t, apptest.LogicalBackupCopyRow{
+				BackupID:  backupID,
+				StorageID: copyStorageID,
+				Status:    apiclient.LogicalBackupCopyStatusPENDING,
+			})
+
+			response := deleteWorkspace(t, tm.owner, tm.workspace.Id)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			requireWorkspaceMembersAndContentListed(
+				t,
+				tm,
+				workspaceContent{databaseCount: 0, notifierCount: 1, storageCount: 1},
+			)
+			assert.ElementsMatch(t, []uuid.UUID{primaryStorageID, copyStorageID},
+				listCopyStorageIDs(t, tm.owner, otherDatabaseID, backupID))
+		})
+
+	t.Run("returns 409 and keeps everything when its storage holds a pending copy of another workspace's wal segment",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER)
+			createWebhookNotifier(t, tm.owner, tm.workspace.Id)
+			copyStorageID := tm.app.CreateLocalStorage(t, tm.owner, tm.workspace.Id)
+			otherWorkspace := apptest.CreateWorkspace(t, tm.owner, "Other")
+			primaryStorageID := tm.app.CreateLocalStorage(t, tm.owner, otherWorkspace.Id)
+			otherDatabaseID := tm.app.InsertPhysicalDatabase(t, otherWorkspace.Id)
+			segment := tm.app.InsertPhysicalWalSegment(t, apptest.PhysicalWalSegmentSeed{
+				DatabaseID: otherDatabaseID, StorageID: primaryStorageID, TimelineID: 1,
+				FileName: new("wal-" + uuid.NewString()), WalFilename: "000000010000000000000001",
+				StartLSN: "0/1000000", EndLSN: "0/2000000",
+			})
+			tm.app.InsertPendingPhysicalWalSegmentCopy(t, apptest.PhysicalArtifactCopySeed{
+				ArtifactID: segment.ID, DatabaseID: otherDatabaseID, StorageID: copyStorageID, FileName: "",
+			})
+
+			response := deleteWorkspace(t, tm.owner, tm.workspace.Id)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			requireWorkspaceMembersAndContentListed(
+				t,
+				tm,
+				workspaceContent{databaseCount: 0, notifierCount: 1, storageCount: 1},
+			)
+			// A WAL range lists only the storages of the current list, and a storage of another workspace is
+			// never on it, so the API shows no point for this copy.
+			assert.Equal(t, 1, countRows(t, tm.app, `SELECT COUNT(*) FROM backups_physical_wal_segment_copies
+				WHERE wal_segment_id = ? AND storage_id = ? AND status = 'PENDING'`, segment.ID, copyStorageID))
+			listedWalRange, isListed := findPhysicalBackupRow(t, tm.owner, otherDatabaseID, segment.ID)
+			require.True(t, isListed)
+			assert.Equal(t, apiclient.PhysicalBackupListRowTypeWAL, listedWalRange.Type)
+		})
+
+	t.Run("returns 409 and keeps everything when its storage holds a stored copy of another workspace's full backup",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER)
+			createWebhookNotifier(t, tm.owner, tm.workspace.Id)
+			copyStorageID := tm.app.CreateLocalStorage(t, tm.owner, tm.workspace.Id)
+			otherWorkspace := apptest.CreateWorkspace(t, tm.owner, "Other")
+			primaryStorageID := tm.app.CreateLocalStorage(t, tm.owner, otherWorkspace.Id)
+			otherDatabaseID := tm.app.InsertPhysicalDatabase(t, otherWorkspace.Id)
+			full := tm.app.InsertPhysicalFullBackup(t, apptest.PhysicalFullBackupSeed{
+				DatabaseID: otherDatabaseID, StorageID: primaryStorageID, TimelineID: 1, Status: "COMPLETED",
+				FileName: new("full-" + uuid.NewString()), StartLSN: new("0/1000000"), StopLSN: new("0/2000000"),
+			})
+			tm.app.InsertPhysicalBackupCopy(t, apptest.PhysicalArtifactCopySeed{
+				ArtifactID: full.ID, DatabaseID: otherDatabaseID, StorageID: copyStorageID,
+				FileName: "copy-" + uuid.NewString(),
+			})
+
+			response := deleteWorkspace(t, tm.owner, tm.workspace.Id)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			requireWorkspaceMembersAndContentListed(
+				t,
+				tm,
+				workspaceContent{databaseCount: 0, notifierCount: 1, storageCount: 1},
+			)
+			assert.Contains(t, listPhysicalCopies(t, tm.owner, otherDatabaseID, full.ID), apiclient.PhysicalBackupCopy{
+				StorageId: copyStorageID, Status: apiclient.PhysicalBackupCopyStatusSTORED,
+			})
+		})
+
+	t.Run("returns 409 and keeps everything when its storage is second in another workspace's config list",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER)
+			createWebhookNotifier(t, tm.owner, tm.workspace.Id)
+			listedStorageID := tm.app.CreateLocalStorage(t, tm.owner, tm.workspace.Id)
+			otherWorkspace := apptest.CreateWorkspace(t, tm.owner, "Other")
+			otherDatabaseID := tm.app.InsertDatabase(t, otherWorkspace.Id)
+			tm.app.InsertBackupConfigUsingStorage(t, apptest.StorageUse{
+				DatabaseID: otherDatabaseID,
+				StorageID:  tm.app.CreateLocalStorage(t, tm.owner, otherWorkspace.Id),
+			})
+			tm.app.AppendStorageToBackupConfig(t, apptest.StorageUse{
+				DatabaseID: otherDatabaseID,
+				StorageID:  listedStorageID,
+			})
+
+			response := deleteWorkspace(t, tm.owner, tm.workspace.Id)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			requireWorkspaceMembersAndContentListed(
+				t,
+				tm,
+				workspaceContent{databaseCount: 0, notifierCount: 1, storageCount: 1},
+			)
+		})
+
 	t.Run("returns 409 workspace_not_empty when it has a database and its storage holds backups",
 		func(t *testing.T) {
 			t.Parallel()
@@ -97,8 +238,13 @@ func TestDeleteWorkspace(t *testing.T) {
 			tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER)
 			storageID := tm.app.CreateLocalStorage(t, tm.owner, tm.workspace.Id)
 			databaseID := tm.app.InsertDatabase(t, tm.workspace.Id)
-			tm.app.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name)
-				VALUES (?, ?, ?, 'COMPLETED', 'backup.dump')`, uuid.New(), databaseID, storageID)
+			tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+				ID:         uuid.New(),
+				DatabaseID: databaseID,
+				StorageID:  storageID,
+				Status:     "COMPLETED",
+				FileName:   "backup.dump",
+			})
 
 			response := deleteWorkspace(t, tm.owner, tm.workspace.Id)
 
@@ -196,8 +342,13 @@ func TestDeleteWorkspace(t *testing.T) {
 			tm.app.WriteUnpublishedFile(t, pendingStorageID, "pending.dump")
 			externalWorkspace := apptest.CreateWorkspace(t, tm.owner, "External database")
 			externalDatabaseID := tm.app.InsertDatabase(t, externalWorkspace.Id)
-			tm.app.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name)
-			VALUES (?, ?, ?, 'COMPLETED', 'retained.dump')`, uuid.New(), externalDatabaseID, referencedStorageID)
+			tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+				ID:         uuid.New(),
+				DatabaseID: externalDatabaseID,
+				StorageID:  referencedStorageID,
+				Status:     "COMPLETED",
+				FileName:   "retained.dump",
+			})
 
 			response := deleteWorkspace(t, tm.owner, tm.workspace.Id)
 
@@ -391,6 +542,19 @@ func requireWorkspaceMembersAndContentListed(t *testing.T, tm team, expectedCont
 func listBackupIDs(t *testing.T, session apptest.Session, databaseID uuid.UUID) []uuid.UUID {
 	t.Helper()
 
+	listedBackups := listLogicalBackups(t, session, databaseID)
+
+	backupIDs := make([]uuid.UUID, 0, len(listedBackups))
+	for _, listedBackup := range listedBackups {
+		backupIDs = append(backupIDs, listedBackup.Id)
+	}
+
+	return backupIDs
+}
+
+func listLogicalBackups(t *testing.T, session apptest.Session, databaseID uuid.UUID) []apiclient.LogicalBackup {
+	t.Helper()
+
 	response, err := session.Client.ListLogicalBackupsWithResponse(t.Context(), &apiclient.ListLogicalBackupsParams{
 		DatabaseId:    databaseID,
 		Status:        nil,
@@ -401,12 +565,59 @@ func listBackupIDs(t *testing.T, session apptest.Session, databaseID uuid.UUID) 
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 
-	backupIDs := make([]uuid.UUID, 0, len(response.JSON200.Items))
-	for _, listedBackup := range response.JSON200.Items {
-		backupIDs = append(backupIDs, listedBackup.Id)
+	return response.JSON200.Items
+}
+
+func listCopyStorageIDs(t *testing.T, session apptest.Session, databaseID, backupID uuid.UUID) []uuid.UUID {
+	t.Helper()
+
+	storageIDs := []uuid.UUID{}
+	for _, listedBackup := range listLogicalBackups(t, session, databaseID) {
+		if listedBackup.Id != backupID {
+			continue
+		}
+
+		for _, listedCopy := range listedBackup.Copies {
+			storageIDs = append(storageIDs, listedCopy.StorageId)
+		}
 	}
 
-	return backupIDs
+	return storageIDs
+}
+
+func listPhysicalCopies(
+	t *testing.T,
+	session apptest.Session,
+	databaseID, backupID uuid.UUID,
+) []apiclient.PhysicalBackupCopy {
+	t.Helper()
+
+	listedBackup, _ := findPhysicalBackupRow(t, session, databaseID, backupID)
+
+	return listedBackup.Copies
+}
+
+// A WAL range row takes the ID of its lowest segment.
+func findPhysicalBackupRow(
+	t *testing.T,
+	session apptest.Session,
+	databaseID, rowID uuid.UUID,
+) (apiclient.PhysicalBackupListRow, bool) {
+	t.Helper()
+
+	response, err := session.Client.ListPhysicalBackupsWithResponse(t.Context(), &apiclient.ListPhysicalBackupsParams{
+		DatabaseId: databaseID, Type: nil, Status: nil, CreatedBefore: nil, Limit: new(1000), After: nil,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, response.JSON200, "%s", response.Body)
+
+	for _, listedRow := range response.JSON200.Items {
+		if listedRow.Id == rowID {
+			return listedRow, true
+		}
+	}
+
+	return apiclient.PhysicalBackupListRow{}, false
 }
 
 // The API does not list the content of a workspace that no longer exists.

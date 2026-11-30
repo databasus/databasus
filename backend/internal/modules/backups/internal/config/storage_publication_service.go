@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"slices"
 
 	"databasus-backend/internal/lib/database"
 )
@@ -23,9 +24,16 @@ func (s *Service) CheckStoragePublication(ctx context.Context, publication Stora
 		return err
 	}
 
-	if !isFound || current.StorageGeneration != publication.Generation || current.StorageID == nil ||
-		*current.StorageID != publication.StorageID {
+	if !isFound || current.HistoryGeneration != publication.Generation {
 		return ErrStaleStoragePublication
 	}
+
+	isSelected := slices.ContainsFunc(current.Storages, func(configStorage ConfigStorage) bool {
+		return configStorage.ID == publication.ConfigStorageID
+	})
+	if !isSelected {
+		return ErrStaleStoragePublication
+	}
+
 	return nil
 }

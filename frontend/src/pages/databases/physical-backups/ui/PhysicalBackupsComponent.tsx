@@ -4,6 +4,7 @@ import { type JSX, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { type Database, DatabaseType, PhysicalDatabaseBackupType } from '@/entities/databases';
+import { storageApi } from '@/entities/storages';
 import { BackupConfigNotice } from '@/pages/databases/backup-config/ui/BackupConfigNotice';
 import { useBackupConfigLoad } from '@/pages/databases/backup-config/ui/useBackupConfigLoad';
 import { physicalBackupsApi } from '@/pages/databases/physical-backups/api/physicalBackupsApi';
@@ -16,6 +17,7 @@ import { PhysicalBackupsFiltersPanelComponent } from '@/pages/databases/physical
 import { PhysicalBackupsTable } from '@/pages/databases/physical-backups/ui/PhysicalBackupsTable';
 import { PhysicalRestoreComponent } from '@/pages/databases/physical-backups/ui/PhysicalRestoreComponent';
 import { usePhysicalBackupActions } from '@/pages/databases/physical-backups/ui/usePhysicalBackupActions';
+import { useSessionQuery } from '@/shared/api';
 import { usePersistentState, usePolledPagedList } from '@/shared/hooks';
 import { translateApiError, useLocale } from '@/shared/i18n';
 import { formatCompactSizeMb } from '@/shared/lib';
@@ -89,6 +91,17 @@ export const PhysicalBackupsComponent = ({
 
   const { backupConfig, isBackupConfigLoading, backupConfigError, reloadBackupConfig } =
     useBackupConfigLoad({ databaseId: database.id, workspaceId: database.workspaceId });
+  const configStorageIds = backupConfig?.storages.map((storage) => storage.storageId) ?? [];
+
+  // The marks name their storages; without the names a mark still tells its state.
+  const storagesQuery = useSessionQuery({
+    queryKey: ['physical-backup-copy-storages', database.workspaceId],
+    enabled: configStorageIds.length > 1,
+    queryFn: (signal) => storageApi.listAllStorages(database.workspaceId, { signal }),
+  });
+  const storageNames = new Map(
+    (storagesQuery.data ?? []).map((storage) => [storage.id, storage.name]),
+  );
 
   const backupActions = usePhysicalBackupActions({
     databaseId: database.id,
@@ -114,7 +127,8 @@ export const PhysicalBackupsComponent = ({
   };
 
   const isStartRefusedByConfig =
-    backupConfig !== undefined && (!backupConfig.isBackupsEnabled || !backupConfig.storageId);
+    backupConfig !== undefined &&
+    (!backupConfig.isBackupsEnabled || backupConfig.storages.length === 0);
 
   if (isBackupConfigLoading) {
     return (
@@ -215,7 +229,7 @@ export const PhysicalBackupsComponent = ({
         <div className="mt-2 text-sm text-muted">{t('backups.physical.list.startRequirement')}</div>
       )}
 
-      <div className="mt-5 w-full md:max-w-[890px]">
+      <div className="mt-5 w-full md:max-w-[1040px]">
         {firstLoadError !== undefined ? (
           <LoadFailure error={firstLoadError} onRetry={() => void reloadBackups()} />
         ) : (
@@ -229,6 +243,8 @@ export const PhysicalBackupsComponent = ({
                 </div>
               )}
               <PhysicalBackupCards
+                configStorageIds={configStorageIds}
+                storageNames={storageNames}
                 backups={backups}
                 isLoading={isBackupsLoading}
                 actions={rowActions}
@@ -252,6 +268,8 @@ export const PhysicalBackupsComponent = ({
 
             <div className="hidden md:block">
               <PhysicalBackupsTable
+                configStorageIds={configStorageIds}
+                storageNames={storageNames}
                 totalUsageMb={totalUsageMb}
                 backups={backups}
                 isLoading={isBackupsLoading}

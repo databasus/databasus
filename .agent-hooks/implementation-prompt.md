@@ -10,6 +10,7 @@ This review answers with a `findings` list instead of the `ok` and `reason` from
 - `spec_mismatch`: the code differs from a requirement, a scenario or a decision in `design.md`;
 - `missing_test`: a scenario has no test, or the test passes without the described behavior;
 - `architecture`: the code breaks `docs/architecture.md` or the architecture rules of the module docs, or an edit of `backend/api/agent.yaml` breaks the `api-design` skill;
+- `comment`: a comment the change added breaks the comment rules of `AGENTS.md` or a module doc;
 - `docs`: a task is not fully done, documentation disagrees with the code or with other documents, or an edit to agent instructions breaks the section "Documentation consistency" in `AGENTS.md`;
 - `minor`: a detail that does not stop the change from being accepted.
 
@@ -56,3 +57,14 @@ The previous review of this change blocked the turn, and the agent fixed the fin
 - For every previous finding, check that it is fixed or that the agent rejected it with a sound reason in the response. Return an unfixed finding without such a reason again.
 - Check that the edits after the previous review broke nothing.
 - Do not review the whole change again.
+
+### Role: comments
+
+Read the sections "Comments are a last resort" and "No issue numbers in production code" of the root `AGENTS.md`, the rule on comments in its section "No "how it was" comments, no unrequested backward compatibility", and the comment rules of the module doc for each area of the listed paths. Below is every whole-line comment the change added or edited in code, with its `path:line` and, after `>`, the line of code below it. Read the surrounding code when a comment needs it.
+
+- A comment that restates what the code or a name already says is a `comment` finding. That includes a doc comment that paraphrases the function, type, field, variable or test it sits on. Name the comment and say to delete it, or name the unit to rename and suggest the name that makes the comment redundant.
+- A comment that carries only a why the code cannot carry stays: a business rule, a hidden cross-system constraint, a non-obvious algorithm or a reference to `docs/architecture.md` or a spec. A comment that mixes both is a `comment` finding that says which part to keep.
+- A comment that names an issue number outside a test pinning that issue, or that describes how the code used to work, is a `comment` finding.
+- A comment a linter or a tool requires, such as a `nolint` or `nosemgrep` marker with its reason, is not a finding.
+
+Report every offending comment as its own finding. Do not check anything except comments.

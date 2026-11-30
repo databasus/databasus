@@ -97,7 +97,7 @@ export default function FAQPage() {
                 name: "How to backup Databasus itself?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus is built to stay recoverable even if its own server is lost or corrupted. It can back up its own internal database: accounts, settings, the encrypted credentials of databases, storages and notifiers, schedules and the backup catalog. Turn it on in Databasus settings → Databasus backups by selecting one or more existing storages; by default a Databasus backup runs every hour and is kept for 30 days. The file is encrypted with the master key and contains neither the key nor the backup files of your databases, so save the master key separately: Databasus asks you to download it, and it is also . /databasus-data/secret. key on the host. Recovery needs the backup file, its master key and exactly the same Databasus version, patch included. Either put both files into the mounted data directory and start Databasus with RECOVERY_DUMP_PATH and RECOVERY_MASTER_KEY_PATH on a server without accounts or changed settings, or upload the file and paste the key in Databasus settings → Databasus backups, which replaces the current installation. Stop the old installation before you recover. A recovered installation starts its backups, notifications and storage writes at once, so two running installations would write to the same storages and databases.",
+                  text: "Databasus is built to stay recoverable even if its own server is lost or corrupted. It can back up its own internal database: accounts, settings, the encrypted credentials of databases, storages and notifiers, schedules and the backup catalog. This backup is on by default. A copy encrypted with the master key goes to the same storages as your database backups, so nothing needs setting up. To leave some storages out, exclude them in Databasus settings → Databasus backups. To pick the storages yourself, turn off “Back up to every storage” there. A Databasus backup contains neither the master key nor the backup files of your databases, so save the master key separately: Databasus asks you to download it. It is also . /databasus-data/secret. key on the host. Keep it like the recovery codes of two-factor authentication: in a safe place away from the Databasus server. Recovery needs the backup file, its master key and exactly the same Databasus version, patch included. One way is to put both files into the mounted data directory and start Databasus with RECOVERY_DUMP_PATH and RECOVERY_MASTER_KEY_PATH on a server without accounts or changed settings. The other is to upload the file and paste the key in Databasus settings → Databasus backups, which replaces the current installation. Stop the old installation before you recover. A recovered installation starts its backups, notifications and storage writes at once, so two running installations would write to the same storages and databases.",
                 },
               },
               {
@@ -545,21 +545,23 @@ export default function FAQPage() {
                 Databasus is built to stay recoverable even if its own server is lost or corrupted.
                 It can back up its own internal database: accounts,
                 settings, the encrypted credentials of your databases, storages
-                and notifiers, schedules and the backup catalog. Turn it on in{" "}
-                <strong>Databasus settings → Databasus backups</strong> by
-                selecting one or more existing storages. By default a Databasus
-                backup runs every hour and is kept for 30 days. Each file is
-                encrypted with the master key.
+                and notifiers, schedules and the backup catalog. This backup is on by default.
+              </p>
+
+              <p>
+                A copy encrypted with the master key goes to the same storages as your database backups, so nothing needs setting up. To leave some storages out, exclude them in{" "}
+                <strong>Databasus settings → Databasus backups</strong>
+                . To pick the storages yourself, turn off “Back up to every storage” there.
               </p>
 
               <p>
                 A Databasus backup does not contain the master key or the
                 backup files of your databases, which stay in their own
                 storages. <strong>Save the master key separately.</strong>{" "}
-                Databasus asks you to download it on the first visit,
-                and the key is also
-                the <code>./databasus-data/secret.key</code>{" "}
-                file on the host.
+                Databasus asks you to download it on the first visit.
+                The key is also stored on the host in{" "}
+                <code>./databasus-data/secret.key</code>.
+                Keep it like the recovery codes of two-factor authentication: in a safe place away from the Databasus server.
               </p>
 
               <ul>
@@ -584,10 +586,10 @@ export default function FAQPage() {
               </h3>
 
               <p>
-                You need two things: a Databasus backup file with the{" "}
-                <code>.dbbackup</code> extension, downloaded from the history or
-                taken directly from the storage, and the master key of the
-                installation that made it.{" "}
+                You need two things. The first is a Databasus backup file with
+                the <code>.dbbackup</code> extension, downloaded from the history
+                or taken directly from the storage. The second is the master key
+                of the installation that made it.{" "}
                 <strong>
                 Recovery works only on exactly the same Databasus version, patch
                 included.
@@ -605,8 +607,7 @@ export default function FAQPage() {
 
               <p>
                 <strong>Option 1: files at startup.</strong> Use it for a new
-                server. Put both files into the mounted data directory, for
-                example <code>./databasus-data/recovery/</code>, and start the
+                server. Put both files into the mounted data directory, for example <code>./databasus-data/recovery/</code>. Then start the
                 image of the version that made the backup with two extra
                 settings. Replace <code>&lt;version&gt;</code> with that
                 version:
@@ -633,9 +634,8 @@ export default function FAQPage() {
                   account, even a single one, with other user data or with
                   changed settings. In that case Databasus does not start. Its
                   log says that recovery did not run, why, that the current
-                  installation is unchanged and what to do next. To start the
-                  current installation, remove the two settings, or use the
-                  upload in the interface instead.
+                  installation is unchanged and what to do next. To start the current installation, remove the two settings. To
+                  replace it, use the upload in the interface instead.
                 </li>
                 <li>
                   After a successful recovery, the files and settings may stay.

@@ -37,7 +37,7 @@ func TestMailInstanceBackupIncident(t *testing.T) {
 		messagesAfterDay := owner.App.Mail.GetMessagesTo(owner.RootAdmin.Email)
 
 		require.Len(t, messagesWithinDay, 1)
-		assert.Contains(t, messagesWithinDay[0].Subject, "the last destination was removed")
+		assert.Contains(t, messagesWithinDay[0].Subject, "no destination is left")
 		assert.Len(t, messagesAfterDay, 2)
 		status := getStatus(t, owner.RootAdmin)
 		require.NotNil(t, status.Incident)
@@ -50,12 +50,17 @@ func TestMailInstanceBackupIncident(t *testing.T) {
 			owner := newInstanceOwner(t)
 			failingNamespace := apptest.CreateStorageNamespace(t, owner.RootAdmin,
 				apptest.CreateWorkspace(t, owner.RootAdmin, "Failing").Id)
+			secondFailingNamespace := apptest.CreateStorageNamespace(t, owner.RootAdmin,
+				apptest.CreateWorkspace(t, owner.RootAdmin, "Second failing").Id)
 			recoveringNamespace := apptest.CreateStorageNamespace(t, owner.RootAdmin,
 				apptest.CreateWorkspace(t, owner.RootAdmin, "Recovering").Id)
 			failingNamespace.MakeUnavailable(t, owner.RootAdmin)
+			secondFailingNamespace.MakeUnavailable(t, owner.RootAdmin)
 			recoveringNamespace.MakeUnavailable(t, owner.RootAdmin)
-			owner.selectDestinations(t, failingNamespace.StorageID, recoveringNamespace.StorageID)
+			owner.selectDestinations(t,
+				failingNamespace.StorageID, secondFailingNamespace.StorageID, recoveringNamespace.StorageID)
 			owner.backUp(t)
+			owner.App.Clock.Advance(overdueGrace + time.Minute)
 			owner.App.RunJobPass(t, incidentJob)
 			failedStatus := getStatus(t, owner.RootAdmin)
 
@@ -74,7 +79,7 @@ func TestMailInstanceBackupIncident(t *testing.T) {
 			restartedStatus := getStatus(t, owner.RootAdmin)
 
 			require.NotNil(t, failedStatus.Incident)
-			assert.Equal(t, apiclient.InstanceBackupIncidentKindFAILED, failedStatus.Incident.Kind)
+			assert.Equal(t, apiclient.InstanceBackupIncidentKindOVERDUE, failedStatus.Incident.Kind)
 			require.NotNil(t, partialStatus.Incident)
 			assert.Equal(t, apiclient.InstanceBackupIncidentKindPARTIAL, partialStatus.Incident.Kind)
 			assert.Equal(t, failedStatus.Incident.Id, partialStatus.Incident.Id)
@@ -82,7 +87,7 @@ func TestMailInstanceBackupIncident(t *testing.T) {
 			assert.Equal(t, failedStatus.Incident.Id, restartedStatus.Incident.Id)
 			messages := owner.App.Mail.GetMessagesTo(owner.RootAdmin.Email)
 			require.Len(t, messages, 1)
-			assert.Contains(t, messages[0].Subject, "no destination received the latest Databasus backup")
+			assert.Contains(t, messages[0].Subject, "more than 15 minutes late")
 		})
 
 	t.Run("keeps the stored copy successful and the incident visible when the mail server refuses", func(t *testing.T) {
@@ -93,10 +98,17 @@ func TestMailInstanceBackupIncident(t *testing.T) {
 			owner.RootAdmin,
 			apptest.CreateWorkspace(t, owner.RootAdmin, "Remote").Id,
 		)
+		secondNamespace := apptest.CreateStorageNamespace(
+			t,
+			owner.RootAdmin,
+			apptest.CreateWorkspace(t, owner.RootAdmin, "Second remote").Id,
+		)
 		namespace.MakeUnavailable(t, owner.RootAdmin)
+		secondNamespace.MakeUnavailable(t, owner.RootAdmin)
 		owner.App.Mail.RefuseSends()
-		owner.selectDestinations(t, localStorageID, namespace.StorageID)
+		owner.selectDestinations(t, localStorageID, namespace.StorageID, secondNamespace.StorageID)
 		backup := owner.backUp(t)
+		owner.App.Clock.Advance(overdueGrace + time.Minute)
 
 		owner.App.RunJobPass(t, incidentJob)
 		status := getStatus(t, owner.RootAdmin)
@@ -159,7 +171,7 @@ func TestMailInstanceBackupIncident(t *testing.T) {
 		messages, err := mailpitClient.FetchMessages(t.Context())
 		require.NoError(t, err)
 		require.Len(t, messages, 1)
-		assert.Contains(t, messages[0].Subject, "the last destination was removed")
+		assert.Contains(t, messages[0].Subject, "no destination is left")
 		require.Len(t, messages[0].To, 1)
 		assert.Equal(t, owner.RootAdmin.Email, messages[0].To[0].Address)
 		assert.Equal(t, apiclient.InstanceBackupMailStatusSENT, getStatus(t, owner.RootAdmin).Incident.MailStatus)
@@ -175,12 +187,13 @@ func TestMailInstanceBackupIncident(t *testing.T) {
 		namespace.MakeUnavailable(t, owner.RootAdmin)
 		owner.selectDestinations(t, namespace.StorageID)
 		backup := owner.backUp(t)
+		owner.App.Clock.Advance(overdueGrace + time.Minute)
 
 		owner.App.RunJobPass(t, incidentJob)
 
 		messages := owner.App.Mail.GetMessagesTo(owner.RootAdmin.Email)
 		require.Len(t, messages, 1)
-		assert.Contains(t, messages[0].Subject, "no destination received the latest Databasus backup")
+		assert.Contains(t, messages[0].Subject, "more than 15 minutes late")
 		assert.Contains(t, messages[0].HTMLBody, getCopy(t, backup, namespace.StorageID).StorageName)
 		assert.Contains(t, messages[0].HTMLBody, "Remote")
 		assert.NotContains(t, messages[0].HTMLBody, namespace.Bucket)

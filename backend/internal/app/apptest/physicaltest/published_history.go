@@ -1,15 +1,15 @@
 package physicaltest
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/klauspost/compress/zstd"
 	"github.com/stretchr/testify/require"
+
+	"databasus-backend/internal/app/apptest"
 )
 
 func (team Team) requirePublishedTimelineHistory(t *testing.T, source *pgx.Conn) {
@@ -18,24 +18,29 @@ func (team Team) requirePublishedTimelineHistory(t *testing.T, source *pgx.Conn)
 	timelineID := getLiveTimeline(t, source)
 	historyFilename := fmt.Sprintf("%08X.history", timelineID)
 
+	configuration, err := team.Owner.Client.GetBackupConfigWithResponse(t.Context(), team.Database.Id)
+	require.NoError(t, err)
+	require.NotNil(t, configuration.JSON200)
+	primaryStorageID := apptest.GetPrimaryStorageID(*configuration.JSON200)
+	require.NotNil(t, primaryStorageID)
+
 	var histories []struct {
-		ID        uuid.UUID
-		FileName  string
-		StorageID uuid.UUID
+		FileName        string
+		HistoryFilename string
 	}
 	team.App.QuerySQL(
 		t,
 		&histories,
-		"SELECT id,file_name,storage_id FROM backups_physical_wal_history_files WHERE database_id=? AND timeline_id=?",
+		`SELECT copies.file_name, histories.history_filename
+		FROM backups_physical_wal_history_files histories
+		JOIN backups_physical_wal_history_file_copies copies ON copies.wal_history_file_id = histories.id
+		WHERE histories.database_id=? AND histories.timeline_id=? AND copies.storage_id=? AND copies.status='STORED'`,
 		team.Database.Id,
 		timelineID,
+		*primaryStorageID,
 	)
-	require.Len(t, histories, 1)
-	configuration, err := team.Owner.Client.GetBackupConfigWithResponse(t.Context(), team.Database.Id)
-	require.NoError(t, err)
-	require.NotNil(t, configuration.JSON200)
-	require.NotNil(t, configuration.JSON200.StorageId)
-	require.Equal(t, *configuration.JSON200.StorageId, histories[0].StorageID)
+	require.Len(t, histories, 1, "the history of timeline %d needs a stored copy in the primary storage", timelineID)
+	require.Equal(t, historyFilename, histories[0].HistoryFilename)
 
 	var sourceHistory []byte
 	require.NoError(
@@ -55,19 +60,4 @@ func (team Team) requirePublishedTimelineHistory(t *testing.T, source *pgx.Conn)
 	body, err := decoder.DecodeAll(compressed, nil)
 	require.NoError(t, err)
 	require.Equal(t, sourceHistory, body)
-
-	metadataBytes, err := os.ReadFile(team.App.GetLocalStorageFilePath(histories[0].FileName + ".metadata"))
-	require.NoError(t, err)
-	var metadata struct {
-		WalHistoryFileID uuid.UUID `json:"walHistoryFileId"`
-		DatabaseID       uuid.UUID `json:"databaseId"`
-		TimelineID       int       `json:"timelineId"`
-		HistoryFilename  string    `json:"historyFilename"`
-	}
-	require.NoError(t, json.Unmarshal(metadataBytes, &metadata))
-
-	require.Equal(t, histories[0].ID, metadata.WalHistoryFileID)
-	require.Equal(t, team.Database.Id, metadata.DatabaseID)
-	require.Equal(t, timelineID, metadata.TimelineID)
-	require.Equal(t, historyFilename, metadata.HistoryFilename)
 }

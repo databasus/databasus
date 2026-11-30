@@ -65,7 +65,7 @@ func TestMergePhysicalBackupsMigration(t *testing.T) {
 		execute(t, db, `INSERT INTO backups_physical_in_flight (database_id, backup_type, backup_id)
    VALUES (?, 'INCREMENTAL', ?)`, databaseID, newerRunningID)
 
-		applyAllMigrations(t, db, mergePhysicalBackupsMigrationName)
+		applyMigrationsUpToSingleStoragePhysicalCatalog(t, db, mergePhysicalBackupsMigrationName)
 
 		assert.ElementsMatch(t, []uuid.UUID{
 			fullID, secondFullID, firstIncrementalID, secondIncrementalID, otherIncrementalID,

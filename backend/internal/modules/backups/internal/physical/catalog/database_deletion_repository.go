@@ -10,79 +10,80 @@ import (
 	"databasus-backend/internal/modules/storages"
 )
 
-func (r *Repository) DeleteDatabaseRows(ctx context.Context, databaseID uuid.UUID) error {
+// DeleteDatabaseRows answers the copies of the deleted artifacts that an attempt was copying, so the
+// caller cancels those attempts once the deletion commits.
+func (r *Repository) DeleteDatabaseRows(ctx context.Context, databaseID uuid.UUID) ([]uuid.UUID, error) {
+	var copyingIDs []uuid.UUID
+
+	for _, copyTable := range []struct{ table, artifactTable, artifactColumn string }{
+		{table: "backups_physical_copies", artifactTable: "backups_physical", artifactColumn: "backup_id"},
+		{
+			table:          "backups_physical_wal_segment_copies",
+			artifactTable:  "backups_physical_wal_segments",
+			artifactColumn: "wal_segment_id",
+		},
+		{
+			table:          "backups_physical_wal_history_file_copies",
+			artifactTable:  "backups_physical_wal_history_files",
+			artifactColumn: "wal_history_file_id",
+		},
+	} {
+		var tableCopyingIDs []uuid.UUID
+		if err := database.Conn(ctx, r.db).
+			Raw("WITH deleted AS (DELETE FROM "+copyTable.table+" USING "+copyTable.artifactTable+
+				" WHERE "+copyTable.artifactTable+".id = "+copyTable.table+"."+copyTable.artifactColumn+
+				" AND "+copyTable.artifactTable+".database_id = ? RETURNING "+copyTable.table+".id, "+
+				copyTable.table+".status) SELECT id FROM deleted WHERE status = ?", databaseID, CopyStatusCopying).
+			Scan(&tableCopyingIDs).Error; err != nil {
+			return nil, fmt.Errorf("delete physical copies from %s: %w", copyTable.table, err)
+		}
+
+		copyingIDs = append(copyingIDs, tableCopyingIDs...)
+	}
+
 	for _, table := range []string{"backups_physical_wal_stream_samples", "backups_physical_wal_streamers", "backups_physical_wal_segments", "backups_physical_wal_history_files", "backups_physical"} {
 		if err := database.Conn(ctx, r.db).
 			Exec("DELETE FROM "+table+" WHERE database_id = ?", databaseID).
 			Error; err != nil {
-			return fmt.Errorf("delete physical records from %s: %w", table, err)
+			return nil, fmt.Errorf("delete physical records from %s: %w", table, err)
 		}
 	}
-	return nil
+
+	return copyingIDs, nil
 }
 
 func (r *Repository) GetDatabaseFileReferences(
 	ctx context.Context,
 	databaseID uuid.UUID,
 ) ([]storages.StoredFileReference, error) {
-	references := make([]storages.StoredFileReference, 0)
-
-	var backups []Backup
-	if err := database.Conn(ctx, r.db).Where("database_id = ?", databaseID).Find(&backups).Error; err != nil {
-		return nil, fmt.Errorf("list physical backups of a database: %w", err)
-	}
-	for _, backup := range backups {
-		references = append(references, backupFileReferences(&backup)...)
+	var backupCopies []BackupCopy
+	if err := database.Conn(ctx, r.db).Raw("SELECT "+backupCopyColumns+` FROM backups_physical_copies
+		JOIN backups_physical ON backups_physical.id = backups_physical_copies.backup_id
+		WHERE backups_physical.database_id = ?`, databaseID).Scan(&backupCopies).Error; err != nil {
+		return nil, fmt.Errorf("list copies of the physical backups of a database: %w", err)
 	}
 
-	var segments []WalSegment
-	if err := database.Conn(ctx, r.db).Where("database_id = ?", databaseID).Find(&segments).Error; err != nil {
-		return nil, fmt.Errorf("list wal segments of a database: %w", err)
+	var segmentCopies []WalSegmentCopy
+	if err := database.Conn(ctx, r.db).Raw("SELECT "+walSegmentCopyColumns+` FROM backups_physical_wal_segment_copies
+		JOIN backups_physical_wal_segments
+			ON backups_physical_wal_segments.id = backups_physical_wal_segment_copies.wal_segment_id
+		WHERE backups_physical_wal_segments.database_id = ?`, databaseID).Scan(&segmentCopies).Error; err != nil {
+		return nil, fmt.Errorf("list copies of the wal segments of a database: %w", err)
 	}
 
-	for _, segment := range segments {
-		references = append(references, artifactReferences(
-			segment.StorageID, getFileName(segment.FileName), "",
-		)...)
+	var historyCopies []WalHistoryFileCopy
+	if err := database.Conn(ctx, r.db).Raw("SELECT "+walHistoryFileCopyColumns+
+		` FROM backups_physical_wal_history_file_copies
+		JOIN backups_physical_wal_history_files
+			ON backups_physical_wal_history_files.id = backups_physical_wal_history_file_copies.wal_history_file_id
+		WHERE backups_physical_wal_history_files.database_id = ?`, databaseID).Scan(&historyCopies).Error; err != nil {
+		return nil, fmt.Errorf("list copies of the history files of a database: %w", err)
 	}
 
-	var historyFiles []WalHistoryFile
-	if err := database.Conn(ctx, r.db).Where("database_id = ?", databaseID).Find(&historyFiles).Error; err != nil {
-		return nil, fmt.Errorf("list history files of a database: %w", err)
-	}
+	references := GetStoredFilesOfCopies(backupCopies)
+	references = append(references, GetStoredFilesOfCopies(segmentCopies)...)
 
-	for _, historyFile := range historyFiles {
-		references = append(references, artifactReferences(
-			historyFile.StorageID, historyFile.FileName, "",
-		)...)
-	}
-
-	return references, nil
-}
-
-func artifactReferences(
-	storageID uuid.UUID,
-	fileName, manifestFileName string,
-) []storages.StoredFileReference {
-	references := make([]storages.StoredFileReference, 0, 3)
-
-	for _, name := range []string{fileName, fileName + MetadataSuffix, manifestFileName} {
-		if name == "" || name == MetadataSuffix {
-			continue
-		}
-
-		references = append(references,
-			storages.StoredFileReference{StorageID: storageID, FileName: name})
-	}
-
-	return references
-}
-
-func getFileName(name *string) string {
-	if name == nil {
-		return ""
-	}
-	return *name
+	return append(references, GetStoredFilesOfCopies(historyCopies)...), nil
 }
 
 func (r *Repository) HasDatabaseHistory(ctx context.Context, databaseID uuid.UUID) (bool, error) {

@@ -1,6 +1,6 @@
 import type { InstanceBackupSettings } from '@/entities/instance-backups';
 import { isScheduleChanged } from '@/entities/schedules';
-import { haveSameDestinations } from '@/pages/instance-settings/model/haveSameDestinations';
+import { haveSameStorages } from '@/pages/instance-settings/model/haveSameStorages';
 
 interface SettingsComparison {
   acknowledged: InstanceBackupSettings;
@@ -13,4 +13,6 @@ export const isInstanceBackupSettingsChanged = ({
 }: SettingsComparison): boolean =>
   isScheduleChanged({ acknowledged: acknowledged.schedule, shown: shown.schedule }) ||
   acknowledged.retentionDays !== shown.retentionDays ||
-  !haveSameDestinations(acknowledged.storageIds, shown.storageIds);
+  acknowledged.shouldBackUpEveryStorage !== shown.shouldBackUpEveryStorage ||
+  !haveSameStorages(acknowledged.selectedStorageIds, shown.selectedStorageIds) ||
+  !haveSameStorages(acknowledged.excludedStorageIds, shown.excludedStorageIds);

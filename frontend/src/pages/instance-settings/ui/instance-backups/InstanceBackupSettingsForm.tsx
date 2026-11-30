@@ -1,5 +1,5 @@
-import { Alert, Button, Loader, NumberInput } from '@mantine/core';
-import { CircleAlert } from 'lucide-react';
+import { Alert, Button, Loader, NumberInput, Switch } from '@mantine/core';
+import { CircleAlert, KeyRound } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,6 +13,7 @@ import { ScheduleEditor, isScheduleComplete } from '@/entities/schedules';
 import { STORAGE_TYPE_LABEL_KEYS, type Storage } from '@/entities/storages';
 import type { Workspace } from '@/entities/workspaces';
 import { acknowledgeInstanceBackupSettings } from '@/pages/instance-settings/model/acknowledgeInstanceBackupSettings';
+import { getEffectiveDestinationChoices } from '@/pages/instance-settings/model/getEffectiveDestinationChoices';
 import { isInstanceBackupSettingsChanged } from '@/pages/instance-settings/model/isInstanceBackupSettingsChanged';
 import { CreateDestinationDialog } from '@/pages/instance-settings/ui/instance-backups/CreateDestinationDialog';
 import { InstanceBackupDestinationList } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupDestinationList';
@@ -28,25 +29,31 @@ const MAX_RETENTION_DAYS = 3650;
 
 interface Props {
   destinationHealth: InstanceBackupDestinationHealth[];
+  // A change the owner already asked for outside the form, such as leaving every-storage mode.
+  initialChange?: Partial<InstanceBackupSettings>;
   workspaces: Workspace[];
   onWorkspaceCreated: (workspace: Workspace) => void;
   onSaved: (settings: InstanceBackupSettings) => Promise<void>;
+  onStorageCreated: () => void;
   onClose: () => void;
 }
 
 export function InstanceBackupSettingsForm({
   destinationHealth,
+  initialChange,
   workspaces,
   onWorkspaceCreated,
   onSaved,
+  onStorageCreated,
   onClose,
 }: Props) {
   const { t, i18n } = useTranslation();
   const notify = useFeedback();
   const isCurrent = useSessionGuard();
   const pickerId = useId();
+  const everyStorageId = useId();
+  const everyStorageDescriptionId = useId();
   const retentionId = useId();
-  const storagesHeadingId = useId();
 
   const settingsQuery = useSessionQuery({
     queryKey: ['instance-backup-settings'],
@@ -101,14 +108,21 @@ export function InstanceBackupSettingsForm({
         workspaceId: workspace.id,
         workspaceName: workspace.name,
         isSelected: false,
+        isExcluded: false,
       },
     ]);
+    // In every-storage mode a new storage is a destination already; only the manual selection needs it.
     setDraft((current) =>
-      current && !current.storageIds.includes(storage.id)
-        ? { ...current, storageIds: [...current.storageIds, storage.id] }
+      current &&
+      !current.shouldBackUpEveryStorage &&
+      !current.selectedStorageIds.includes(storage.id)
+        ? { ...current, selectedStorageIds: [...current.selectedStorageIds, storage.id] }
         : current,
     );
     void choicesQuery.refetch();
+    // In every-storage mode the storage is a destination already, so the status changes even if
+    // the form is cancelled.
+    onStorageCreated();
   };
 
   useEffect(() => {
@@ -119,28 +133,34 @@ export function InstanceBackupSettingsForm({
     // The form is opened for one edit, so the first read is its baseline. Later cache updates, such
     // as the owner storing a saved result, must not overwrite an edit made while saving.
     setAcknowledged((current) => current ?? loadedSettings);
-    setDraft((current) => current ?? loadedSettings);
-  }, [settingsQuery.data]);
+    setDraft((current) => current ?? { ...loadedSettings, ...initialChange });
+  }, [settingsQuery.data, initialChange]);
 
   const updateDraft = (change: Partial<InstanceBackupSettings>) =>
     setDraft((current) => (current ? { ...current, ...change } : current));
 
-  const toggleDestination = (storageId: string) =>
-    setDraft((current) =>
-      current
-        ? {
-            ...current,
-            storageIds: current.storageIds.includes(storageId)
-              ? current.storageIds.filter((id) => id !== storageId)
-              : [...current.storageIds, storageId],
-          }
-        : current,
-    );
+  // The picker edits the exclusions in every-storage mode and the manual selection otherwise.
+  const toggleListedStorage = (storageId: string) =>
+    setDraft((current) => {
+      if (!current) return current;
 
-  const removeDestination = (storageId: string) =>
+      const listedIds = getListedStorageIds(current);
+
+      return withListedStorageIds(
+        current,
+        listedIds.includes(storageId)
+          ? listedIds.filter((id) => id !== storageId)
+          : [...listedIds, storageId],
+      );
+    });
+
+  const removeListedStorage = (storageId: string) =>
     setDraft((current) =>
       current
-        ? { ...current, storageIds: current.storageIds.filter((id) => id !== storageId) }
+        ? withListedStorageIds(
+            current,
+            getListedStorageIds(current).filter((id) => id !== storageId),
+          )
         : current,
     );
 
@@ -148,7 +168,12 @@ export function InstanceBackupSettingsForm({
     if (!draft || !acknowledged || isSaving) return;
 
     const submitted = draft;
-    const wasProtected = acknowledged.storageIds.length > 0;
+    // Storages created in this form were no destinations when it opened, so they do not count.
+    const choicesBeforeCreation = choices.filter(
+      (choice) => !createdChoices.some((created) => created.storageId === choice.storageId),
+    );
+    const wasProtected =
+      getEffectiveDestinationChoices(acknowledged, choicesBeforeCreation).length > 0;
     setSaveError(undefined);
 
     try {
@@ -165,9 +190,10 @@ export function InstanceBackupSettingsForm({
       setAcknowledged(saved);
       setDraft(nextDraft);
 
-      if (wasProtected && saved.storageIds.length === 0) {
+      const isProtected = getEffectiveDestinationChoices(saved, choices).length > 0;
+      if (wasProtected && !isProtected) {
         notify({ kind: 'warning', title: i18n.t('instanceBackups.settings.stopped') });
-      } else if (!wasProtected && saved.storageIds.length > 0) {
+      } else if (!wasProtected && isProtected) {
         notify({ kind: 'success', title: i18n.t('instanceBackups.settings.firstBackupRequested') });
       } else {
         notify({ kind: 'success', title: i18n.t('instanceBackups.settings.saved') });
@@ -205,17 +231,36 @@ export function InstanceBackupSettingsForm({
     Number.isInteger(draft.retentionDays) &&
     draft.retentionDays >= MIN_RETENTION_DAYS &&
     draft.retentionDays <= MAX_RETENTION_DAYS;
+  const listedStorageIds = getListedStorageIds(draft);
+  const pickerLabel = draft.shouldBackUpEveryStorage
+    ? t('instanceBackups.destinations.excludedPicker')
+    : t('instanceBackups.destinations.picker');
 
   return (
     <div>
-      <p className="text-muted">{t('instanceBackups.retainSeparately')}</p>
+      <div>
+        <Switch
+          id={everyStorageId}
+          size="sm"
+          label={t('instanceBackups.destinations.everyStorage')}
+          aria-describedby={draft.shouldBackUpEveryStorage ? everyStorageDescriptionId : undefined}
+          checked={draft.shouldBackUpEveryStorage}
+          disabled={isSaving}
+          onChange={(event) =>
+            ((shouldBackUpEveryStorage) => updateDraft({ shouldBackUpEveryStorage }))(
+              event.currentTarget.checked,
+            )
+          }
+        />
+        {draft.shouldBackUpEveryStorage && (
+          <p id={everyStorageDescriptionId} className="mt-1 pl-[46px] text-xs text-muted">
+            {t('instanceBackups.destinations.everyStorageDescription')}
+          </p>
+        )}
 
-      <section className="mt-5" aria-labelledby={storagesHeadingId}>
-        <h3 id={storagesHeadingId} className="font-medium">
-          {t('instanceBackups.settings.storages')}
-        </h3>
-        <p className="mt-0.5 text-xs text-muted">{t('instanceBackups.destinations.description')}</p>
-
+        <label htmlFor={pickerId} className="mt-4 mb-1 block">
+          {pickerLabel}
+        </label>
         {choicesQuery.error ? (
           <LoadFailure
             className="mt-2"
@@ -225,10 +270,13 @@ export function InstanceBackupSettingsForm({
         ) : (
           <ResourcePicker
             id={pickerId}
-            className="mt-2"
             size="sm"
-            label={t('instanceBackups.destinations.picker')}
-            placeholder={t('instanceBackups.destinations.pickerPlaceholder')}
+            label={pickerLabel}
+            placeholder={
+              draft.shouldBackUpEveryStorage
+                ? t('instanceBackups.destinations.excludedPickerPlaceholder')
+                : t('instanceBackups.destinations.pickerPlaceholder')
+            }
             searchPlaceholder={t('storages.list.searchPlaceholder')}
             data={choices.map((choice) => ({
               value: choice.storageId,
@@ -238,9 +286,9 @@ export function InstanceBackupSettingsForm({
                 provider: t(STORAGE_TYPE_LABEL_KEYS[choice.storageType]),
               }),
             }))}
-            selectedValues={draft.storageIds}
-            onSelect={toggleDestination}
-            onRemove={removeDestination}
+            selectedValues={listedStorageIds}
+            onSelect={toggleListedStorage}
+            onRemove={removeListedStorage}
             isMultiple
             isSearchable
             isLoading={choicesQuery.isLoading}
@@ -255,14 +303,27 @@ export function InstanceBackupSettingsForm({
           />
         )}
 
-        <InstanceBackupDestinationList
-          storageIds={draft.storageIds}
-          choices={choices}
-          destinationHealth={destinationHealth}
-          isDisabled={isSaving}
-          onRemove={removeDestination}
-        />
-      </section>
+        {draft.shouldBackUpEveryStorage ? (
+          listedStorageIds.length > 0 && (
+            <InstanceBackupDestinationList
+              storageIds={listedStorageIds}
+              choices={choices}
+              destinationHealth={[]}
+              isExclusionList
+              isDisabled={isSaving}
+              onRemove={removeListedStorage}
+            />
+          )
+        ) : (
+          <InstanceBackupDestinationList
+            storageIds={listedStorageIds}
+            choices={choices}
+            destinationHealth={destinationHealth}
+            isDisabled={isSaving}
+            onRemove={removeListedStorage}
+          />
+        )}
+      </div>
 
       {isCreatingDestination && (
         <CreateDestinationDialog
@@ -304,6 +365,11 @@ export function InstanceBackupSettingsForm({
         </div>
       </section>
 
+      <p className="mt-5 flex items-start gap-2 text-xs text-muted">
+        <KeyRound aria-hidden size={14} className="mt-px shrink-0" />
+        <span>{t('instanceBackups.retainSeparately')}</span>
+      </p>
+
       {saveError !== undefined && (
         <Alert
           className="mt-3"
@@ -336,3 +402,14 @@ export function InstanceBackupSettingsForm({
     </div>
   );
 }
+
+const getListedStorageIds = (settings: InstanceBackupSettings): string[] =>
+  settings.shouldBackUpEveryStorage ? settings.excludedStorageIds : settings.selectedStorageIds;
+
+const withListedStorageIds = (
+  settings: InstanceBackupSettings,
+  storageIds: string[],
+): InstanceBackupSettings =>
+  settings.shouldBackUpEveryStorage
+    ? { ...settings, excludedStorageIds: storageIds }
+    : { ...settings, selectedStorageIds: storageIds };

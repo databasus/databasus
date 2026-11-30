@@ -12,6 +12,7 @@ import (
 
 	"databasus-backend/internal/lib/backoff"
 	"databasus-backend/internal/lib/logging"
+	"databasus-backend/internal/modules/instancebackups/internal/configs"
 )
 
 const (
@@ -52,7 +53,7 @@ func (s *Service) RunIncidentPass(ctx context.Context, now time.Time) error {
 			return err
 		}
 
-		incident, isOpen, err = s.updateIncident(txCtx, protection.Health, now)
+		incident, isOpen, err = s.updateIncident(txCtx, protection, now)
 
 		return err
 	})
@@ -75,13 +76,13 @@ func (s *Service) OpenStoppedIncident(ctx context.Context) error {
 	return s.openIncident(ctx, IncidentKindStopped, s.clock.Now())
 }
 
-func (s *Service) updateIncident(ctx context.Context, health Health, now time.Time) (Incident, bool, error) {
+func (s *Service) updateIncident(ctx context.Context, protection assessment, now time.Time) (Incident, bool, error) {
 	openIncident, isOpen, err := s.incidents.getOpen(ctx)
 	if err != nil {
 		return Incident{}, false, err
 	}
 
-	kind, isProblem := getIncidentKind(health)
+	kind, isProblem := getIncidentKind(protection.Health, protection.Destinations)
 
 	switch {
 	case isProblem:
@@ -90,7 +91,7 @@ func (s *Service) updateIncident(ctx context.Context, health Health, now time.Ti
 		}
 
 		return s.incidents.getOpen(ctx)
-	case isOpen && health != HealthResuming:
+	case isOpen && !isResumingAfterStop(openIncident, protection):
 		s.logger.InfoContext(
 			ctx,
 			"databasus backup incident resolved",
@@ -215,7 +216,7 @@ func describeIncident(kind IncidentKind) string {
 	case IncidentKindOverdue:
 		return "a scheduled Databasus backup is more than 15 minutes late"
 	case IncidentKindStopped:
-		return "Databasus backups stopped because the last destination was removed"
+		return "Databasus backups stopped because no destination is left"
 	}
 
 	return "Databasus backups have a problem"
@@ -234,4 +235,32 @@ func describeDestinationHealth(health Health) string {
 	}
 
 	return "unknown"
+}
+
+// IsDatabasusBackupFailing tells whether a failed, partial or overdue Databasus backup incident is
+// open, which the public instance status reports. It reads the incident the incident pass records,
+// so the status and the email never disagree.
+func (s *Service) IsDatabasusBackupFailing(ctx context.Context) (bool, error) {
+	openIncident, isOpen, err := s.incidents.getOpen(ctx)
+	if err != nil || !isOpen {
+		return false, err
+	}
+
+	switch openIncident.Kind {
+	case IncidentKindFailed, IncidentKindPartial, IncidentKindOverdue:
+		return true, nil
+	case IncidentKindStopped:
+		return false, nil
+	}
+
+	return false, nil
+}
+
+// isResumingAfterStop keeps the stopped incident open until a new copy succeeds. A failed first
+// attempt of a returned destination waits for its deadline instead of counting, so the combined
+// health alone cannot tell that protection is still resuming.
+func isResumingAfterStop(openIncident Incident, protection assessment) bool {
+	return protection.Health == HealthResuming ||
+		(openIncident.Kind == IncidentKindStopped &&
+			protection.Config.ProtectionState == configs.ProtectionStateResuming)
 }

@@ -745,7 +745,7 @@ class TestScriptTestCase(unittest.TestCase):
 
                 self.assertEqual(self.get_selected_packages().count(package), 1)
                 self.assertIn("databasus-backend/internal/lib/slow", selection)
-                self.assertEqual(selection[selection.index("-timeout") + 1], "30m")
+                self.assertEqual(selection[selection.index("-timeout") + 1], "60m")
 
     def test_full_run_keeps_15_minutes_for_the_other_packages(self) -> None:
         exit_status, _, stderr = self.finish_script(self.start_script())
@@ -754,11 +754,11 @@ class TestScriptTestCase(unittest.TestCase):
         other_selection = self.get_selection_of("databasus-backend/internal/lib/ordinary")
         self.assertEqual(other_selection[other_selection.index("-timeout") + 1], "15m")
 
-    def test_the_upgrade_test_has_a_timeout_of_15_minutes_and_30_in_ci(self) -> None:
+    def test_the_upgrade_test_has_a_timeout_of_30_minutes_and_45_in_ci(self) -> None:
         upgrade_task = (REPOSITORY_ROOT / "mise-tasks/backend/test-upgrade").read_text()
 
-        self.assertIn("package_timeout=15m\n", upgrade_task)
-        self.assertIn('if [[ -n "${CI:-}" ]]; then\n    package_timeout=30m\n', upgrade_task)
+        self.assertIn("package_timeout=30m\n", upgrade_task)
+        self.assertIn('if [[ -n "${CI:-}" ]]; then\n    package_timeout=45m\n', upgrade_task)
         self.assertIn('-timeout "$package_timeout" ./e2e/upgrade/...', upgrade_task)
 
     def test_a_failure_does_not_stop_the_tests_of_a_package(self) -> None:
@@ -1104,7 +1104,7 @@ class TestScriptTestCase(unittest.TestCase):
         other_selection = self.get_selection_of("databasus-backend/internal/lib/ordinary")
         self.assertNotIn("databasus-backend/internal/lib/ordinary", slow_selection)
         self.assertIn("-parallel=8", slow_selection)
-        self.assertEqual(slow_selection[slow_selection.index("-timeout") + 1], "30m")
+        self.assertEqual(slow_selection[slow_selection.index("-timeout") + 1], "60m")
         self.assertLess(get_package_limit(slow_selection), get_package_limit(other_selection))
         self.assertEqual(other_selection[other_selection.index("-timeout") + 1], "15m")
         self.assertIn("-json", other_selection)

@@ -16,10 +16,20 @@ func toBackupConfig(databaseID uuid.UUID, body BackupConfigInput) (config.AnyBac
 		return nil, errUnknownSettingsValue
 	}
 
+	configStorages := make([]config.ConfigStorage, 0, len(body.Storages))
+	for _, storageBody := range body.Storages {
+		configStorages = append(configStorages, config.ConfigStorage{
+			ID:        uuid.Nil,
+			StorageID: storageBody.StorageId,
+			Sync:      config.StorageSync{},
+		})
+	}
+
 	sharedConfig := config.BackupConfig{
 		DatabaseID:           databaseID,
 		IsBackupsEnabled:     body.IsBackupsEnabled,
-		StorageID:            body.StorageId,
+		Storages:             configStorages,
+		CompletedBackupCount: 0,
 		Encryption:           config.Encryption(body.Encryption),
 		NotificationTriggers: nil,
 	}
@@ -59,16 +69,31 @@ func toBackupConfigBody(savedConfig config.AnyBackupConfig) (BackupConfig, error
 
 	sharedConfig := savedConfig.GetBackupConfig()
 
+	storageBodies := make([]BackupConfigStorage, 0, len(sharedConfig.Storages))
+	for _, configStorage := range sharedConfig.Storages {
+		storageBodies = append(storageBodies, BackupConfigStorage{
+			StorageId: configStorage.StorageID,
+			Sync: &BackupStorageSync{
+				StoredBackupCount:  configStorage.Sync.StoredBackupCount,
+				PendingBackupCount: configStorage.Sync.PendingBackupCount,
+				FailingBackupCount: configStorage.Sync.FailingBackupCount,
+			},
+		})
+	}
+
+	completedBackupCount := sharedConfig.CompletedBackupCount
+
 	return BackupConfig{
 		Cleanup: &BackupCleanup{
 			PendingFileCount: sharedConfig.Cleanup.PendingFileCount,
 			FailedFileCount:  sharedConfig.Cleanup.FailedFileCount,
 		},
-		DatabaseId:       sharedConfig.DatabaseID,
-		IsBackupsEnabled: sharedConfig.IsBackupsEnabled,
-		StorageId:        sharedConfig.StorageID,
-		Encryption:       BackupEncryption(sharedConfig.Encryption),
-		Settings:         settings,
+		DatabaseId:           sharedConfig.DatabaseID,
+		IsBackupsEnabled:     sharedConfig.IsBackupsEnabled,
+		Storages:             storageBodies,
+		CompletedBackupCount: &completedBackupCount,
+		Encryption:           BackupEncryption(sharedConfig.Encryption),
+		Settings:             settings,
 	}, nil
 }
 

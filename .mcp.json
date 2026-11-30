@@ -3,6 +3,10 @@
     "chrome-devtools": {
       "command": "bash",
       "args": ["-c", "exec \"$(git rev-parse --show-toplevel)/scripts/browser-mcp.sh\""]
+    },
+    "host-browser": {
+      "command": "bash",
+      "args": ["-c", "exec \"$(git rev-parse --show-toplevel)/scripts/browser-mcp.sh\" host"]
     }
   }
 }

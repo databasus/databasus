@@ -96,7 +96,7 @@ func (c PhysicalBackupConfig) GetMethod() Method {
 // IsWalStreamingExpected is true exactly for the configs the WAL stream supervisor runs a streamer
 // for; the WAL stream statistics call every other config "not streaming".
 func (c PhysicalBackupConfig) IsWalStreamingExpected() bool {
-	if !c.IsBackupsEnabled || c.StorageID == nil {
+	if !c.IsBackupsEnabled || len(c.Storages) == 0 {
 		return false
 	}
 

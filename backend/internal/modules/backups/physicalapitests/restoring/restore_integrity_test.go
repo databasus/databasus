@@ -60,7 +60,6 @@ func TestPhysicalRestoreIntegrity(t *testing.T) {
 				},
 			)
 			catalog.publish(t, history.FileName, zstdBytes(t, []byte(historyBody)))
-			catalog.publish(t, history.FileName+".metadata", []byte(`{"encryption":"NONE"}`))
 
 			entries := catalog.downloadRestore(t, restoreRequest{})
 

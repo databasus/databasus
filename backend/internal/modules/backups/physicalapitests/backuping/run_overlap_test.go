@@ -41,7 +41,12 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 			resume := apptest.SuspendPhysicalBackupProcess(t, backup.ID)
 			releaseStorage()
 			var attemptFiles []string
-			team.App.QuerySQL(t, &attemptFiles, "SELECT file_name FROM backups_physical WHERE id=?", backup.ID)
+			team.App.QuerySQL(
+				t,
+				&attemptFiles,
+				"SELECT file_name FROM backups_physical_copies WHERE backup_id=?",
+				backup.ID,
+			)
 			require.Len(t, attemptFiles, 1)
 			require.NotEmpty(t, attemptFiles[0])
 
@@ -55,7 +60,10 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 				if action == "delete then clear then switch" {
 					cleared := team.saveStorage(t, storageConfigSave{IsEnabled: true})
 					require.Equal(t, http.StatusOK, cleared.StatusCode(), "%s", cleared.Body)
-					require.Nil(t, apptest.GetBackupConfig(t, team.Owner, team.Database.Id).StorageId)
+					require.Nil(
+						t,
+						apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, team.Owner, team.Database.Id)),
+					)
 				}
 
 				operation := apptest.TransferToStorage(
@@ -73,7 +81,11 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 				require.NoError(t, err)
 				require.NotNil(t, moved.JSON200)
 				assert.Equal(t, targetWorkspace.Id, moved.JSON200.WorkspaceId)
-				assert.Equal(t, &target.StorageID, apptest.GetBackupConfig(t, team.Owner, team.Database.Id).StorageId)
+				assert.Equal(
+					t,
+					&target.StorageID,
+					apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, team.Owner, team.Database.Id)),
+				)
 
 				team.StorageID = target.StorageID
 				require.Empty(t, team.listBackups(t))
@@ -82,13 +94,12 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 				team.App.QuerySQL(
 					t,
 					&capturedFiles,
-					`SELECT file_name FROM storages_pending_file_deletions WHERE cleanup_database_id=?`,
-					team.Database.Id,
+					`SELECT file_name FROM storages_pending_file_deletions
+					WHERE cleanup_database_id=? AND starts_with(file_name, ?)`,
+					team.Database.Id, attemptFiles[0],
 				)
 
-				for _, suffix := range []string{"", ".metadata", ".manifest"} {
-					assert.Contains(t, capturedFiles, attemptFiles[0]+suffix)
-				}
+				assert.ElementsMatch(t, []string{attemptFiles[0], attemptFiles[0] + ".manifest"}, capturedFiles)
 			case "cancel":
 				cancelPhysicalBackup(t, team, backup)
 				assert.Equal(t, "CANCELED", findPhysicalBackup(t, team, backup).Status)
@@ -148,12 +159,11 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 			team.App.QuerySQL(
 				t,
 				&pendingFiles,
-				"SELECT file_name FROM storages_pending_file_deletions WHERE storage_id=?",
+				"SELECT file_name FROM storages_pending_file_deletions WHERE storage_id=? AND starts_with(file_name, ?)",
 				sourceStorageID,
+				attemptFiles[0],
 			)
-			for _, suffix := range []string{"", ".metadata", ".manifest"} {
-				assert.Contains(t, pendingFiles, attemptFiles[0]+suffix)
-			}
+			assert.ElementsMatch(t, []string{attemptFiles[0], attemptFiles[0] + ".manifest"}, pendingFiles)
 		})
 	}
 }
@@ -163,7 +173,7 @@ func setBackupsEnabled(t *testing.T, team *backupTeam, isEnabled bool) {
 	config := apptest.GetBackupConfig(t, team.Owner, team.Database.Id)
 	response, err := team.Owner.Client.UpdateBackupConfigWithResponse(t.Context(), team.Database.Id,
 		apiclient.BackupConfigInput{
-			IsBackupsEnabled: isEnabled, StorageId: config.StorageId,
+			IsBackupsEnabled: isEnabled, Storages: apptest.GetStorageInputs(config),
 			Encryption: config.Encryption, Settings: config.Settings,
 		})
 	require.NoError(t, err)

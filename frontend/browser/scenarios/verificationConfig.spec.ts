@@ -93,7 +93,8 @@ const serveDatabaseConfigScreenRoutes = async (page: Page) => {
       json: {
         cleanup: { pendingFileCount: 0, failedFileCount: 0 },
         databaseId: database.id,
-        storageId: null,
+        storages: [],
+        completedBackupCount: 0,
         isBackupsEnabled: false,
         encryption: 'NONE',
         settings: {

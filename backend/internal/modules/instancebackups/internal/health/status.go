@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"databasus-backend/internal/modules/instancebackups/internal/configs"
+	"databasus-backend/internal/modules/instancebackups/internal/onboarding"
 	"databasus-backend/internal/modules/instancebackups/internal/recovery"
 	"databasus-backend/internal/modules/storages"
 )
@@ -26,7 +27,7 @@ const (
 	HealthResuming      Health = "RESUMING"
 )
 
-// DestinationHealth is the protection of one selected destination.
+// DestinationHealth is the protection of one current destination.
 type DestinationHealth struct {
 	StorageID                uuid.UUID
 	StorageName              string
@@ -44,10 +45,10 @@ type Status struct {
 	Health       Health
 	Destinations []DestinationHealth
 	// Incident is the open incident, nil when protection has no problem.
-	Incident                *IncidentView
-	IsEmailConfigured       bool
-	IsRootEmailUsable       bool
-	IsMasterKeyAcknowledged bool
+	Incident               *IncidentView
+	IsEmailConfigured      bool
+	IsRootEmailUsable      bool
+	PendingOnboardingSteps []onboarding.Step
 	// IsConfirmationCodeRequired is true while the instance requires two-factor sign-in, so a
 	// master-key export and a recovery apply need a code emailed to root admin.
 	IsConfirmationCodeRequired bool

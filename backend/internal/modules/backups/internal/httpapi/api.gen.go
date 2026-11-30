@@ -54,6 +54,27 @@ func (e FullBackupsRetentionPolicy) Valid() bool {
 	}
 }
 
+// Defines values for LogicalBackupCopyStatus.
+const (
+	LogicalBackupCopyStatusFAILING LogicalBackupCopyStatus = "FAILING"
+	LogicalBackupCopyStatusPENDING LogicalBackupCopyStatus = "PENDING"
+	LogicalBackupCopyStatusSTORED  LogicalBackupCopyStatus = "STORED"
+)
+
+// Valid indicates whether the value is a known member of the LogicalBackupCopyStatus enum.
+func (e LogicalBackupCopyStatus) Valid() bool {
+	switch e {
+	case LogicalBackupCopyStatusFAILING:
+		return true
+	case LogicalBackupCopyStatusPENDING:
+		return true
+	case LogicalBackupCopyStatusSTORED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LogicalBackupSettingsType.
 const (
 	LogicalBackupSettingsTypeLOGICAL LogicalBackupSettingsType = "LOGICAL"
@@ -216,6 +237,27 @@ func (e NotificationTrigger) Valid() bool {
 	case NotificationTriggerCHAINBROKEN:
 		return true
 	case NotificationTriggerWALGAP:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhysicalBackupCopyStatus.
+const (
+	PhysicalBackupCopyStatusFAILING PhysicalBackupCopyStatus = "FAILING"
+	PhysicalBackupCopyStatusPENDING PhysicalBackupCopyStatus = "PENDING"
+	PhysicalBackupCopyStatusSTORED  PhysicalBackupCopyStatus = "STORED"
+)
+
+// Valid indicates whether the value is a known member of the PhysicalBackupCopyStatus enum.
+func (e PhysicalBackupCopyStatus) Valid() bool {
+	switch e {
+	case PhysicalBackupCopyStatusFAILING:
+		return true
+	case PhysicalBackupCopyStatusPENDING:
+		return true
+	case PhysicalBackupCopyStatusSTORED:
 		return true
 	default:
 		return false
@@ -427,6 +469,7 @@ const (
 	ProblemCodeNotRunning                  ProblemCode = "not_running"
 	ProblemCodeOauthFailed                 ProblemCode = "oauth_failed"
 	ProblemCodeOauthNotConfigured          ProblemCode = "oauth_not_configured"
+	ProblemCodeOnboardingStepOutOfOrder    ProblemCode = "onboarding_step_out_of_order"
 	ProblemCodeOwnerRequiresTransfer       ProblemCode = "owner_requires_transfer"
 	ProblemCodePasswordIncorrect           ProblemCode = "password_incorrect"
 	ProblemCodePasswordNotSet              ProblemCode = "password_not_set"
@@ -514,6 +557,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeOauthFailed:
 		return true
 	case ProblemCodeOauthNotConfigured:
+		return true
+	case ProblemCodeOnboardingStepOutOfOrder:
 		return true
 	case ProblemCodeOwnerRequiresTransfer:
 		return true
@@ -940,6 +985,9 @@ type BackupCleanup struct {
 type BackupConfig struct {
 	Cleanup *BackupCleanup `json:"cleanup,omitempty"`
 
+	// CompletedBackupCount The number of completed backups of the database: logical backups for a logical config, full and incremental backups for a physical config
+	CompletedBackupCount *int64 `json:"completedBackupCount,omitempty"`
+
 	// DatabaseId The database the config belongs to
 	DatabaseId openapi_types.UUID `json:"databaseId"`
 
@@ -952,8 +1000,8 @@ type BackupConfig struct {
 	// Settings The settings of the database's backup method; `type` tells the methods apart
 	Settings BackupSettings `json:"settings"`
 
-	// StorageId The storage the backups are written to, null while the config names none
-	StorageId *openapi_types.UUID `json:"storageId"`
+	// Storages The storages the backups are kept in, in list order; the first is the primary storage the dump is written to, and the others receive copies. Empty while the config names none.
+	Storages []BackupConfigStorage `json:"storages"`
 }
 
 // BackupConfigInput The editable fields of a backup config
@@ -967,8 +1015,8 @@ type BackupConfigInput struct {
 	// Settings The settings of the database's backup method; `type` tells the methods apart
 	Settings BackupSettings `json:"settings"`
 
-	// StorageId A storage of the database's workspace, or null to name none
-	StorageId *openapi_types.UUID `json:"storageId"`
+	// Storages Storages of the database's workspace in list order, each at most once; the first is the primary storage. Empty to name none.
+	Storages []BackupConfigStorageInput `json:"storages"`
 }
 
 // BackupConfigPage One page of backup configs, ordered by database ID
@@ -980,6 +1028,37 @@ type BackupConfigPage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
+// BackupConfigStorage One storage of a config's list with the sync state of its copies
+type BackupConfigStorage struct {
+	// StorageId The storage
+	StorageId openapi_types.UUID `json:"storageId"`
+	Sync      *BackupStorageSync `json:"sync,omitempty"`
+}
+
+// BackupConfigStorageInput One storage of the list a save sets; the first is the primary storage, and the others receive copies
+type BackupConfigStorageInput struct {
+	// StorageId A storage of the database's workspace
+	StorageId openapi_types.UUID `json:"storageId"`
+}
+
+// BackupConfigStorageRemovalImpact What a save that drops the named storages from the list would delete
+type BackupConfigStorageRemovalImpact struct {
+	// BackupsToDeleteCount Completed backups the save deletes: for a logical config those whose every stored copy lies in the named storages, for a physical config the full and incremental backups together
+	BackupsToDeleteCount int64 `json:"backupsToDeleteCount"`
+
+	// FullBackupsToDeleteCount Completed full physical backups the save deletes; 0 for a logical config
+	FullBackupsToDeleteCount int64 `json:"fullBackupsToDeleteCount"`
+
+	// IncrementalBackupsToDeleteCount Completed incremental physical backups the save deletes, including those deleted only because a backup they are built on goes; 0 for a logical config
+	IncrementalBackupsToDeleteCount int64 `json:"incrementalBackupsToDeleteCount"`
+
+	// LostWalSegmentCount WAL segments the save deletes because no other storage holds a stored copy; 0 for a logical config
+	LostWalSegmentCount int64 `json:"lostWalSegmentCount"`
+
+	// LostWalTimeRanges Up to 10 newest runs of lost WAL segments that are continuous on one timeline, newest first, each from the receive time of its first segment to that of its last; empty for a logical config
+	LostWalTimeRanges []WalStreamTimeRange `json:"lostWalTimeRanges"`
+}
+
 // BackupEncryption Whether the backup files are encrypted with the instance's master key
 type BackupEncryption string
 
@@ -988,12 +1067,24 @@ type BackupSettings struct {
 	union json.RawMessage
 }
 
+// BackupStorageSync How many completed backups of the database have a copy in the storage, by copy status: logical backups for a logical config, full and incremental backups for a physical config. WAL segments and timeline history files are not counted.
+type BackupStorageSync struct {
+	// FailingBackupCount Backups whose copy failed and has not been stored since
+	FailingBackupCount int64 `json:"failingBackupCount"`
+
+	// PendingBackupCount Backups whose copy waits or is being copied and has not failed yet
+	PendingBackupCount int64 `json:"pendingBackupCount"`
+
+	// StoredBackupCount Backups whose copy in the storage is stored
+	StoredBackupCount int64 `json:"storedBackupCount"`
+}
+
 // DatabaseTransfer The workspace a database moves to, and what happens to its storage and notifiers
 type DatabaseTransfer struct {
 	// IsMovingNotifiers Whether the database's notifiers move along; a notifier another database uses stays in its workspace
 	IsMovingNotifiers bool `json:"isMovingNotifiers"`
 
-	// Storage What happens to the database's storage; `type` tells the options apart
+	// Storage What happens to the database's storages; `type` tells the options apart
 	Storage DatabaseTransferStorage `json:"storage"`
 
 	// TargetNotifierIds Notifiers of the target workspace that replace the database's notifiers
@@ -1003,7 +1094,7 @@ type DatabaseTransfer struct {
 	TargetWorkspaceId openapi_types.UUID `json:"targetWorkspaceId"`
 }
 
-// DatabaseTransferStorage What happens to the database's storage; `type` tells the options apart
+// DatabaseTransferStorage What happens to the database's storages; `type` tells the options apart
 type DatabaseTransferStorage struct {
 	union json.RawMessage
 }
@@ -1064,6 +1155,9 @@ type FullBackupsRetentionPolicy string
 
 // LogicalBackup One logical backup of a database
 type LogicalBackup struct {
+	// Copies The copies of the backup's file, in the order of the config's current list, then the others; a running backup lists only its primary copy, and a completed backup has a copy in every storage of the list.
+	Copies []LogicalBackupCopy `json:"copies"`
+
 	// CreatedAt When the backup started
 	CreatedAt time.Time `json:"createdAt"`
 
@@ -1091,12 +1185,21 @@ type LogicalBackup struct {
 	// Status Where a logical backup is in its life
 	Status LogicalBackupStatus `json:"status"`
 
-	// StorageId The storage that holds the backup's file
-	StorageId openapi_types.UUID `json:"storageId"`
-
 	// VerificationStatus The outcome of the last restore verification of the backup
 	VerificationStatus LogicalBackupVerificationStatus `json:"verificationStatus"`
 }
+
+// LogicalBackupCopy The file of a backup in one storage
+type LogicalBackupCopy struct {
+	// Status `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+	Status LogicalBackupCopyStatus `json:"status"`
+
+	// StorageId The storage that holds or receives the copy
+	StorageId openapi_types.UUID `json:"storageId"`
+}
+
+// LogicalBackupCopyStatus `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+type LogicalBackupCopyStatus string
 
 // LogicalBackupPage One page of logical backups, newest first
 type LogicalBackupPage struct {
@@ -1146,7 +1249,7 @@ type LogicalBackupStatus string
 // LogicalBackupVerificationStatus The outcome of the last restore verification of the backup
 type LogicalBackupVerificationStatus string
 
-// LogicalNotificationTrigger A logical backup outcome that sends a notification, a failed or a successful backup
+// LogicalNotificationTrigger A logical backup outcome that sends a notification, a failed or a successful backup. `BACKUP_FAILED` also covers a storage of the list that keeps failing writes of copies, and the notice that writes into it work again.
 type LogicalNotificationTrigger string
 
 // LogicalRetention Which logical backups are kept. `policy` picks the rule; the fields of the other rules keep their saved values. GFS selects successful backups using UTC calendar periods anchored to the creation time of the newest successful backup. Weeks start on Monday. Hourly and daily counts include the current period; weekly, monthly and yearly counts reserve completed periods and also protect the current period's newest successful candidate. A backup can represent several levels without duplicate files. A zero count disables its level and candidate. Empty periods are not filled with older backups.
@@ -1284,13 +1387,28 @@ type MysqlRestoreTarget struct {
 // MysqlRestoreTargetType Always `MYSQL`
 type MysqlRestoreTargetType string
 
-// NotificationTrigger A backup outcome that sends a notification: a failed or a successful backup, a broken chain of incremental backups, or a gap in the streamed WAL
+// NotificationTrigger A backup outcome that sends a notification: a failed or a successful backup, a broken chain of incremental backups, or a gap in the streamed WAL. `BACKUP_FAILED` also covers a storage of the list that keeps failing writes of copies, WAL or timeline history, and the notice that writes into it work again.
 type NotificationTrigger string
+
+// PhysicalBackupCopy A physical backup artifact, or a WAL range folded over its segments, in one storage
+type PhysicalBackupCopy struct {
+	// Status `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+	Status PhysicalBackupCopyStatus `json:"status"`
+
+	// StorageId The storage that holds or receives the copy
+	StorageId openapi_types.UUID `json:"storageId"`
+}
+
+// PhysicalBackupCopyStatus `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+type PhysicalBackupCopyStatus string
 
 // PhysicalBackupListRow physical backup list row
 type PhysicalBackupListRow struct {
 	// CompletedAt completed at
 	CompletedAt *time.Time `json:"completedAt,omitempty"`
+
+	// Copies The copies of the row in the order of the config's current list, then the others. A completed full or incremental backup lists its copies; a WAL range lists one entry per storage of the current list, folded over its segments: `FAILING` when a copy of any segment fails, otherwise `PENDING` when any waits, otherwise `STORED`. Running, failed and canceled backups list none.
+	Copies []PhysicalBackupCopy `json:"copies"`
 
 	// CreatedAt created at
 	CreatedAt time.Time `json:"createdAt"`
@@ -1633,7 +1751,7 @@ type StorageBackupUsage struct {
 	TotalUsageMb float64 `json:"totalUsageMb"`
 }
 
-// StorageMovedWithDatabase The database's storage moves to the target workspace too; no other database may back up into it
+// StorageMovedWithDatabase Every storage of the database's list moves to the target workspace too; no other database may list one of them or have a copy of its backup in one of them
 type StorageMovedWithDatabase struct {
 	// Type Always `MOVE_WITH_DATABASE`
 	Type StorageMovedWithDatabaseType `json:"type"`
@@ -1642,7 +1760,7 @@ type StorageMovedWithDatabase struct {
 // StorageMovedWithDatabaseType Always `MOVE_WITH_DATABASE`
 type StorageMovedWithDatabaseType string
 
-// StorageSwitchedOnTransfer The database switches to a storage of the target workspace; the backups in its previous storage are removed from the catalog and their files are deleted in the background
+// StorageSwitchedOnTransfer The database's storage list is replaced by one storage of the target workspace; the copies in the previous storages and the backups left without a stored copy are removed from the catalog, and their files are deleted in the background
 type StorageSwitchedOnTransfer struct {
 	// StorageId The storage of the target workspace
 	StorageId openapi_types.UUID `json:"storageId"`
@@ -1968,7 +2086,7 @@ type WalStreamStatistics struct {
 	// KeepingUp wal stream keeping up
 	KeepingUp WalStreamKeepingUp `json:"keepingUp"`
 
-	// LatestRestorableAt The newest reachable time. Archive WAL replay above timeline 1 requires published history in the selected storage; without it, this is the newest included completed backup time.
+	// LatestRestorableAt The newest reachable time. Archive WAL replay above timeline 1 requires published history; without it, this is the newest included completed backup time.
 	LatestRestorableAt *time.Time `json:"latestRestorableAt"`
 
 	// RestorableRanges Reachable intervals using the same prerequisites as restore downloads. Without required timeline history, ranges contain only completed backup points; missing history alone is not a WAL gap.
@@ -1977,12 +2095,27 @@ type WalStreamStatistics struct {
 	// Series wal stream series
 	Series WalStreamSeries `json:"series"`
 
+	// StorageRestorability For each storage of the config's current list, in list order, the newest time a restore from that storage alone reaches
+	StorageRestorability []WalStreamStorageRestorability `json:"storageRestorability"`
+
 	// Streamer wal stream streamer
 	Streamer WalStreamStreamer `json:"streamer"`
 }
 
 // WalStreamStatisticsPeriod wal stream statistics period
 type WalStreamStatisticsPeriod string
+
+// WalStreamStorageRestorability How far a restore from one storage alone reaches
+type WalStreamStorageRestorability struct {
+	// LatestRestorableAt The newest time reachable from the stored copies in this storage alone; null when this storage alone cannot restore the database
+	LatestRestorableAt *time.Time `json:"latestRestorableAt"`
+
+	// SecondsBehindLatestRestorable How many seconds `latestRestorableAt` of this storage lies before the overall `latestRestorableAt`; null when this storage alone cannot restore the database
+	SecondsBehindLatestRestorable *int64 `json:"secondsBehindLatestRestorable"`
+
+	// StorageId The storage
+	StorageId openapi_types.UUID `json:"storageId"`
+}
 
 // WalStreamStreamer wal stream streamer
 type WalStreamStreamer struct {
@@ -2058,7 +2191,7 @@ type ListBackupConfigsParams struct {
 	// WorkspaceId The workspace whose databases' configs to list
 	WorkspaceId *openapi_types.UUID `form:"workspaceId,omitempty" json:"workspaceId,omitempty"`
 
-	// StorageId The storage whose configs to list, the ones that back up into it
+	// StorageId The storage whose configs to list, the ones whose storage list holds it
 	StorageId *openapi_types.UUID `form:"storageId,omitempty" json:"storageId,omitempty"`
 
 	// Limit The largest number of configs on the page
@@ -2066,6 +2199,12 @@ type ListBackupConfigsParams struct {
 
 	// After The `nextCursor` of the previous page
 	After *string `form:"after,omitempty" json:"after,omitempty"`
+}
+
+// GetBackupConfigStorageRemovalImpactParams defines parameters for GetBackupConfigStorageRemovalImpact.
+type GetBackupConfigStorageRemovalImpactParams struct {
+	// StorageId A storage the save would drop from the list; repeat it to name several
+	StorageId []openapi_types.UUID `form:"storageId" json:"storageId"`
 }
 
 // ListLogicalBackupsParams defines parameters for ListLogicalBackups.
@@ -2645,6 +2784,9 @@ type ServerInterface interface {
 	// UpdateBackupConfig Save the backup config of a database
 	// (PUT /backup-configs/{databaseId})
 	UpdateBackupConfig(c *gin.Context, databaseId BackupConfigDatabaseId)
+	// GetBackupConfigStorageRemovalImpact Count the backups that removing storages from a config's list would delete
+	// (GET /backup-configs/{databaseId}/storage-removal-impacts)
+	GetBackupConfigStorageRemovalImpact(c *gin.Context, databaseId BackupConfigDatabaseId, params GetBackupConfigStorageRemovalImpactParams)
 	// TransferDatabase Move a database to another workspace
 	// (POST /databases/{databaseId}/transfer)
 	TransferDatabase(c *gin.Context, databaseId DatabaseId)
@@ -2821,6 +2963,42 @@ func (siw *ServerInterfaceWrapper) UpdateBackupConfig(c *gin.Context) {
 	}
 
 	siw.Handler.UpdateBackupConfig(c, databaseId)
+}
+
+// GetBackupConfigStorageRemovalImpact operation middleware
+func (siw *ServerInterfaceWrapper) GetBackupConfigStorageRemovalImpact(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "databaseId" -------------
+	var databaseId BackupConfigDatabaseId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "databaseId", c.Param("databaseId"), &databaseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter databaseId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetBackupConfigStorageRemovalImpactParams
+
+	// ------------- Required query parameter "storageId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "storageId", c.Request.URL.Query(), &params.StorageId, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter storageId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetBackupConfigStorageRemovalImpact(c, databaseId, params)
 }
 
 // TransferDatabase operation middleware
@@ -3451,6 +3629,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/backup-configs", wrapper.ListBackupConfigs)
 	router.GET(options.BaseURL+"/backup-configs/:databaseId", wrapper.GetBackupConfig)
 	router.PUT(options.BaseURL+"/backup-configs/:databaseId", wrapper.UpdateBackupConfig)
+	router.GET(options.BaseURL+"/backup-configs/:databaseId/storage-removal-impacts", wrapper.GetBackupConfigStorageRemovalImpact)
 	router.GET(options.BaseURL+"/physical-backups", wrapper.ListPhysicalBackups)
 	router.POST(options.BaseURL+"/physical-backups", wrapper.StartPhysicalBackup)
 	router.DELETE(options.BaseURL+"/physical-backups/:backupId", wrapper.DeletePhysicalBackup)
@@ -3742,6 +3921,90 @@ type UpdateBackupConfigdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateBackupConfigdefaultApplicationProblemPlusJSONResponse) VisitUpdateBackupConfigResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupConfigStorageRemovalImpactRequestObject struct {
+	DatabaseId BackupConfigDatabaseId `json:"databaseId"`
+	Params     GetBackupConfigStorageRemovalImpactParams
+}
+
+type GetBackupConfigStorageRemovalImpactResponseObject interface {
+	VisitGetBackupConfigStorageRemovalImpactResponse(w http.ResponseWriter) error
+}
+
+type GetBackupConfigStorageRemovalImpact200JSONResponse BackupConfigStorageRemovalImpact
+
+func (response GetBackupConfigStorageRemovalImpact200JSONResponse) VisitGetBackupConfigStorageRemovalImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupConfigStorageRemovalImpact400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetBackupConfigStorageRemovalImpact400ApplicationProblemPlusJSONResponse) VisitGetBackupConfigStorageRemovalImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupConfigStorageRemovalImpact401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBackupConfigStorageRemovalImpact401ApplicationProblemPlusJSONResponse) VisitGetBackupConfigStorageRemovalImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupConfigStorageRemovalImpact404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBackupConfigStorageRemovalImpact404ApplicationProblemPlusJSONResponse) VisitGetBackupConfigStorageRemovalImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupConfigStorageRemovalImpactdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetBackupConfigStorageRemovalImpactdefaultApplicationProblemPlusJSONResponse) VisitGetBackupConfigStorageRemovalImpactResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -5902,6 +6165,9 @@ type StrictServerInterface interface {
 	// UpdateBackupConfig Save the backup config of a database
 	// (PUT /backup-configs/{databaseId})
 	UpdateBackupConfig(ctx context.Context, request UpdateBackupConfigRequestObject) (UpdateBackupConfigResponseObject, error)
+	// GetBackupConfigStorageRemovalImpact Count the backups that removing storages from a config's list would delete
+	// (GET /backup-configs/{databaseId}/storage-removal-impacts)
+	GetBackupConfigStorageRemovalImpact(ctx context.Context, request GetBackupConfigStorageRemovalImpactRequestObject) (GetBackupConfigStorageRemovalImpactResponseObject, error)
 	// TransferDatabase Move a database to another workspace
 	// (POST /databases/{databaseId}/transfer)
 	TransferDatabase(ctx context.Context, request TransferDatabaseRequestObject) (TransferDatabaseResponseObject, error)
@@ -6105,6 +6371,33 @@ func (sh *strictHandler) UpdateBackupConfig(ctx *gin.Context, databaseId BackupC
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(UpdateBackupConfigResponseObject); ok {
 		if err := validResponse.VisitUpdateBackupConfigResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBackupConfigStorageRemovalImpact operation middleware
+func (sh *strictHandler) GetBackupConfigStorageRemovalImpact(ctx *gin.Context, databaseId BackupConfigDatabaseId, params GetBackupConfigStorageRemovalImpactParams) {
+	var request GetBackupConfigStorageRemovalImpactRequestObject
+
+	request.DatabaseId = databaseId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBackupConfigStorageRemovalImpact(ctx.Request.Context(), request.(GetBackupConfigStorageRemovalImpactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBackupConfigStorageRemovalImpact")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetBackupConfigStorageRemovalImpactResponseObject); ok {
+		if err := validResponse.VisitGetBackupConfigStorageRemovalImpactResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

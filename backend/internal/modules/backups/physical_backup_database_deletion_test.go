@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
 )
@@ -19,7 +20,7 @@ func TestDeleteDatabaseWithPhysicalBackups(t *testing.T) {
 	physicalServer := containers.StartPhysicalPostgres(t, "postgres:17")
 
 	t.Run(
-		"removes every physical record and requests its file deletion when the database has a chain and WAL",
+		"removes every physical record and requests the deletion of each copy's files when the database has a chain and WAL in two storages",
 		func(t *testing.T) {
 			tm := newTeam(t)
 			physicalDatabase := tm.createPhysicalDatabase(
@@ -29,35 +30,55 @@ func TestDeleteDatabaseWithPhysicalBackups(t *testing.T) {
 			)
 
 			storageID := tm.createLocalStorage(t)
+			secondStorageID := tm.createLocalStorage(t)
+			var secondFileNames []string
+			insertSecondCopy := func(insert func(testing.TB, apptest.PhysicalArtifactCopySeed), artifactID uuid.UUID) string {
+				fileName := "second-" + uuid.NewString()
+				insert(t, apptest.PhysicalArtifactCopySeed{
+					ArtifactID: artifactID,
+					DatabaseID: physicalDatabase.Id,
+					StorageID:  secondStorageID,
+					FileName:   fileName,
+				})
+				secondFileNames = append(secondFileNames, fileName)
+				return fileName
+			}
+			insertSecondBackupCopy := func(backupID uuid.UUID) {
+				fileName := insertSecondCopy(tm.app.InsertPhysicalBackupCopy, backupID)
+				secondFileNames = append(secondFileNames, fileName+".manifest")
+			}
 			fullID := insertCompletedPhysicalFullBackup(t, tm, physicalDatabase.Id, storageID)
 			fullFileName := "full-" + fullID.String()
 			fileNames := []string{fullFileName, "full-manifest"}
-			artifactFileNames := []string{fullFileName, "wal-first", "wal-second", "timeline-history"}
 
 			tm.app.ExecuteSQL(
 				t,
-				"UPDATE backups_physical SET manifest_file_name = ? WHERE id = ?",
+				"UPDATE backups_physical_copies SET manifest_file_name = ? WHERE backup_id = ?",
 				"full-manifest",
 				fullID,
 			)
+			insertSecondBackupCopy(fullID)
 
 			parentIncrementalID := &fullID
 			for range 2 {
 				incrementalID := uuid.New()
 				fileName := "incremental-" + incrementalID.String()
 				manifestName := fileName + "-manifest"
-				tm.app.ExecuteSQL(t, `INSERT INTO backups_physical
-    (id, database_id, storage_id, timeline_id, status, root_full_backup_id, parent_backup_id, file_name, manifest_file_name, kind, start_lsn, stop_lsn, completed_at)
-    VALUES (?, ?, ?, 1, 'COMPLETED', ?, ?, ?, ?, 'INCREMENTAL', '0/2000138', '0/3000028', NOW())`, incrementalID, physicalDatabase.Id, storageID, fullID, parentIncrementalID, fileName, manifestName)
+				tm.app.InsertPhysicalIncrementalBackup(t, apptest.PhysicalIncrementalBackupSeed{
+					ID: incrementalID, DatabaseID: physicalDatabase.Id, StorageID: storageID,
+					RootFullBackupID: fullID, ParentIncrementalBackupID: parentIncrementalID,
+					Status: "COMPLETED", FileName: &fileName, ManifestFileName: &manifestName,
+					StartLSN: new("0/2000138"), StopLSN: new("0/3000028"),
+				})
 				fileNames = append(fileNames, fileName, manifestName)
-				artifactFileNames = append(artifactFileNames, fileName)
+				insertSecondBackupCopy(incrementalID)
 				parentIncrementalID = &incrementalID
 			}
 
-			tm.app.ExecuteSQL(t, `INSERT INTO backups_physical
-				(id,database_id,storage_id,timeline_id,kind,status,root_full_backup_id,parent_backup_id)
-				VALUES (?,?,?,1,'INCREMENTAL','IN_PROGRESS',?,?)`,
-				uuid.New(), physicalDatabase.Id, storageID, fullID, parentIncrementalID)
+			tm.app.InsertPhysicalIncrementalBackup(t, apptest.PhysicalIncrementalBackupSeed{
+				DatabaseID: physicalDatabase.Id, StorageID: storageID,
+				RootFullBackupID: fullID, ParentIncrementalBackupID: parentIncrementalID, Status: "IN_PROGRESS",
+			})
 
 			for _, segment := range []struct {
 				fileName string
@@ -66,16 +87,20 @@ func TestDeleteDatabaseWithPhysicalBackups(t *testing.T) {
 			}{
 				{"wal-first", "0/1000000", "0/2000000"}, {"wal-second", "0/2000000", "0/3000000"},
 			} {
-				tm.app.ExecuteSQL(t, `INSERT INTO backups_physical_wal_segments
-    (database_id, storage_id, timeline_id, wal_filename, file_name, start_lsn, end_lsn)
-    VALUES (?, ?, 1, ?, ?, ?::pg_lsn, ?::pg_lsn)`, physicalDatabase.Id, storageID, segment.fileName, segment.fileName, segment.startLSN, segment.endLSN)
+				walSegment := tm.app.InsertPhysicalWalSegment(t, apptest.PhysicalWalSegmentSeed{
+					DatabaseID: physicalDatabase.Id, StorageID: storageID, FileName: &segment.fileName,
+					WalFilename: segment.fileName, StartLSN: segment.startLSN, EndLSN: segment.endLSN,
+				})
 				fileNames = append(fileNames, segment.fileName)
+				insertSecondCopy(tm.app.InsertPhysicalWalSegmentCopy, walSegment.ID)
 			}
 
-			tm.app.ExecuteSQL(t, `INSERT INTO backups_physical_wal_history_files
-   (database_id, storage_id, timeline_id, file_name, history_filename)
-   VALUES (?, ?, 2, 'timeline-history', '00000002.history')`, physicalDatabase.Id, storageID)
+			historyFile := tm.app.InsertPhysicalWalHistoryFile(t, apptest.PhysicalWalHistoryFileSeed{
+				DatabaseID: physicalDatabase.Id, StorageID: storageID, TimelineID: 2,
+				FileName: "timeline-history", HistoryFilename: "00000002.history",
+			})
 			fileNames = append(fileNames, "timeline-history")
+			insertSecondCopy(tm.app.InsertPhysicalWalHistoryFileCopy, historyFile.ID)
 
 			tm.app.ExecuteSQL(
 				t,
@@ -101,34 +126,41 @@ func TestDeleteDatabaseWithPhysicalBackups(t *testing.T) {
 					table,
 				)
 			}
-			for _, fileName := range fileNames {
-				assert.Equal(
-					t,
-					1,
-					countRows(
-						t,
-						tm,
-						"SELECT COUNT(*) FROM storages_pending_file_deletions WHERE storage_id = ? AND file_name = ?",
-						storageID,
-						fileName,
-					),
-					fileName,
-				)
+			for _, copyTable := range []string{"backups_physical_copies", "backups_physical_wal_segment_copies", "backups_physical_wal_history_file_copies"} {
+				assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM "+copyTable+" WHERE storage_id IN (?, ?)",
+					storageID, secondStorageID), copyTable)
 			}
-			for _, fileName := range artifactFileNames {
-				assert.Equal(
-					t,
-					1,
-					countRows(
-						t,
-						tm,
-						"SELECT COUNT(*) FROM storages_pending_file_deletions WHERE storage_id = ? AND file_name = ?",
-						storageID,
-						fileName+".metadata",
-					),
-					fileName,
-				)
+			for pendingStorageID, storedFileNames := range map[uuid.UUID][]string{
+				storageID: fileNames, secondStorageID: secondFileNames,
+			} {
+				var pendingFileNames []string
+				tm.app.QuerySQL(t, &pendingFileNames,
+					"SELECT file_name FROM storages_pending_file_deletions WHERE storage_id = ?", pendingStorageID)
+				assert.ElementsMatch(t, storedFileNames, pendingFileNames)
 			}
 		},
 	)
+
+	t.Run("deletes the database when its stored password does not decrypt", func(t *testing.T) {
+		tm := newTeam(t)
+		physicalDatabase := tm.createPhysicalDatabase(
+			t,
+			physicalServer,
+			apiclient.PhysicalBackupTypeFULLINCREMENTALWALSTREAM,
+		)
+
+		passwordEncryptedUnderAnotherKey := "enc:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+		tm.app.ExecuteSQL(
+			t,
+			"UPDATE databases_postgresql_physical SET password = ? WHERE database_id = ?",
+			passwordEncryptedUnderAnotherKey,
+			physicalDatabase.Id,
+		)
+
+		response, err := tm.owner.Client.DeleteDatabaseWithResponse(t.Context(), physicalDatabase.Id)
+
+		require.NoError(t, err)
+		require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+		assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM databases WHERE id = ?", physicalDatabase.Id))
+	})
 }

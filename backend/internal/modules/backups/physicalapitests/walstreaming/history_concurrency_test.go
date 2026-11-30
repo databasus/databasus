@@ -4,7 +4,6 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +20,7 @@ import (
 	"databasus-backend/internal/app/apptest"
 	"databasus-backend/internal/app/apptest/enginetest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/crypto"
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/lib/testwait"
 )
@@ -55,7 +55,7 @@ func TestPhysicalTimelineHistoryConcurrency(t *testing.T) {
 		registration.QuerySQL(t, &lockOwner, "SELECT pg_backend_pid()")
 		team.App.ExecuteSQL(t, "CREATE TABLE history_upload_attempts(file_name text NOT NULL)")
 		team.App.ExecuteSQL(t, fmt.Sprintf(`CREATE FUNCTION hold_concurrent_history() RETURNS trigger AS $$ BEGIN
-   IF NEW.file_name LIKE '%s-HIST-%%' AND right(NEW.file_name,9)<>'.metadata' AND NEW.not_before>NEW.created_at THEN
+   IF NEW.file_name LIKE '%s-HIST-%%' AND NEW.not_before>NEW.created_at THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('%s',0));
     INSERT INTO history_upload_attempts VALUES (NEW.file_name);
    END IF; RETURN NEW; END $$ LANGUAGE plpgsql`, team.Database.Id, lockKey))
@@ -104,18 +104,9 @@ func TestPhysicalTimelineHistoryConcurrency(t *testing.T) {
 		require.Len(t, attempts, 2)
 		assert.Contains(t, attempts, histories[0].FileName)
 
-		metadataBody, err := os.ReadFile(team.App.GetLocalStorageFilePath(histories[0].FileName + ".metadata"))
+		storedHistory, err := os.ReadFile(team.App.GetLocalStorageFilePath(histories[0].FileName))
 		require.NoError(t, err)
-		var metadata struct {
-			Encryption     string `json:"encryption"`
-			EncryptionSalt string `json:"encryptionSalt"`
-			EncryptionIV   string `json:"encryptionIv"`
-		}
-		require.NoError(t, json.Unmarshal(metadataBody, &metadata))
-
-		assert.Equal(t, "ENCRYPTED", metadata.Encryption)
-		assert.NotEmpty(t, metadata.EncryptionSalt)
-		assert.NotEmpty(t, metadata.EncryptionIV)
+		assert.True(t, crypto.IsEncryptedStreamStart(storedHistory))
 
 		rotateWal(t, source)
 		rotateWal(t, source)
@@ -126,7 +117,7 @@ func TestPhysicalTimelineHistoryConcurrency(t *testing.T) {
 				&hasReplay,
 				`SELECT EXISTS(SELECT 1 FROM backups_physical b JOIN backups_physical_wal_segments w
     ON w.database_id=b.database_id AND w.timeline_id=b.timeline_id WHERE b.database_id=? AND b.status='COMPLETED'
-    AND w.start_lsn<=b.stop_lsn AND w.end_lsn>b.stop_lsn AND w.file_name IS NOT NULL)`,
+    AND w.start_lsn<=b.stop_lsn AND w.end_lsn>b.stop_lsn AND w.committed_at IS NOT NULL)`,
 				team.Database.Id,
 			)
 			if !hasReplay {
@@ -175,20 +166,18 @@ func TestPhysicalTimelineHistoryConcurrency(t *testing.T) {
 				continue
 			}
 
-			testwait.Until(t, "cleanup removes the losing history artifact and metadata", func(context.Context) error {
+			testwait.Until(t, "cleanup removes the losing history artifact", func(context.Context) error {
 				team.App.RunJobPass(t, "storage_file_deletion")
 
-				for _, fileName := range []string{attempt, attempt + ".metadata"} {
-					if _, err := os.Stat(team.App.GetLocalStorageFilePath(fileName)); !os.IsNotExist(err) {
-						return fmt.Errorf("losing file remains: %s", fileName)
-					}
+				if _, err := os.Stat(team.App.GetLocalStorageFilePath(attempt)); !os.IsNotExist(err) {
+					return fmt.Errorf("losing file remains: %s", attempt)
 				}
 
 				return nil
 			})
 		}
 
-		require.FileExists(t, team.App.GetLocalStorageFilePath(histories[0].FileName))
-		require.FileExists(t, team.App.GetLocalStorageFilePath(histories[0].FileName+".metadata"))
+		assert.Equal(t, []string{histories[0].FileName},
+			team.App.ListLocalStorageFiles(t, team.Database.Id.String()+"-HIST-"))
 	})
 }

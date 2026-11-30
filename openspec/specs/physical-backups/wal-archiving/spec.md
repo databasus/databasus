@@ -45,22 +45,13 @@ Databasus SHALL NOT start a second upload of a segment while an upload of that s
 
 ### Requirement: Storage accepts overlapping segment writes
 
-For a storage of type S3-compatible, Azure Blob, SFTP, FTP, SMB or local, four writers SHALL be able to consume independent upload streams while all four writes remain unfinished. Each writer SHALL store a 16 MiB segment-sized file followed by its 1 KiB metadata file without mixing, truncating or overwriting another writer's content. Completion SHALL NOT depend on meeting an elapsed-time or transfer-rate threshold.
+For a storage of type S3-compatible, Azure Blob, SFTP, FTP, SMB or local, four writers SHALL be able to consume independent upload streams while all four writes remain unfinished. Each writer SHALL store a 16 MiB segment-sized file without mixing, truncating or overwriting another writer's content. Completion SHALL NOT depend on meeting an elapsed-time or transfer-rate threshold.
 
 #### Scenario: Four uploads overlap
 
 - **WHEN** four writers start independent segment uploads and each upload source is held before providing its content
 - **THEN** all four writes request content before any source is released
-- **AND** after the sources are released, every segment and metadata file can be read back with its original content
-
-### Requirement: Consecutive writes reuse storage connections
-
-For a storage of type S3-compatible, Azure Blob, SFTP, FTP or SMB, consecutive successful writes using unchanged settings SHALL reuse healthy connections. FTP data connections are separate from its reusable control connection.
-
-#### Scenario: Metadata files follow a successful write
-
-- **WHEN** a write establishes a healthy connection and ten metadata files are then written sequentially with unchanged settings
-- **THEN** no additional storage session or HTTP connection is opened for those writes
+- **AND** after the sources are released, every segment file can be read back with its original content
 
 ### Requirement: SFTP streams keep blocks in flight
 
@@ -177,7 +168,7 @@ Databasus SHALL track the archive progress point: the WAL position up to which e
 For each streaming database, the periodic archiving log entry SHALL report the following for the interval since the previous entry:
 
 - the number of segments archived and their size;
-- the average and the longest time of each upload step: claiming the segment, writing the segment, writing its metadata and committing;
+- the average and the longest time of each upload step: claiming the segment, writing the segment and committing;
 - the highest number of uploads that ran at the same time.
 
 It SHALL keep reporting how many bytes the archive is behind the source.
@@ -203,7 +194,7 @@ Before publishing new timeline history, Databasus SHALL verify that it was obtai
 
 - **WHEN** the source address reaches another cluster with a history file bearing the requested name
 - **THEN** Databasus rejects the history
-- **AND** no artifact, metadata or catalog entry is published for it
+- **AND** no artifact or catalog entry is published for it
 
 #### Scenario: Invalid history response
 
@@ -218,24 +209,40 @@ Before publishing new timeline history, Databasus SHALL verify that it was obtai
 
 ### Requirement: Timeline history publication is atomic and repeatable
 
-Databasus SHALL publish a timeline history artifact, its metadata and its catalog entry as one recoverable result. Repeated or concurrent processing of one database's timeline SHALL retain one published history entry and one matching artifact/metadata pair. Unpublished attempts SHALL remain eligible for cleanup. History publication SHALL obey the current backup storage selection and its generation, including when reusing an existing entry.
+Databasus SHALL publish a timeline history artifact and its catalog entry as one recoverable result. Repeated or concurrent processing of one database's timeline SHALL retain one published history entry and one matching artifact. Unpublished attempts SHALL remain eligible for cleanup. A new history publication attempt SHALL write to the current primary storage. An attempt SHALL publish into the storage that was primary when it started, under that storage's list row. It SHALL publish only while that list row exists and no physical history reset has happened since the attempt started. The same check SHALL apply when an attempt reuses an existing entry. An existing entry SHALL be reused wherever its stored copies lie.
 
 #### Scenario: The receiver and a FULL process the same history
 
 - **WHEN** WAL reception and FULL completion concurrently process the same timeline
 - **THEN** both resolve to the same published history entry
-- **AND** any losing attempt's files are scheduled for cleanup without deleting the winning pair
+- **AND** any losing attempt's file is scheduled for cleanup without deleting the winning artifact
 
 #### Scenario: Storage changes during a history upload
 
-- **WHEN** the selected backup storage changes before an in-flight history upload publishes
-- **THEN** the old upload cannot publish into the replaced storage
-- **AND** its artifact and metadata remain covered by the existing cleanup rules
-- **AND** the current generation can acquire and publish the required history again
+- **WHEN** the storage an in-flight history upload writes to is removed from the list before the upload publishes
+- **THEN** the old upload cannot publish into the removed storage
+- **AND** its artifact remains covered by the existing cleanup rules
+- **AND** while the WAL stream runs, the history of that timeline is published in the current primary storage within a minute, as "Lost timeline history is published again from the source database" in `physical-backup-copies` requires
+
+#### Scenario: The list is reordered during a history upload
+
+- **WHEN** the list A, B becomes B, A before an in-flight history upload to A publishes
+- **THEN** the upload publishes into A, and the history entry has a `STORED` copy in A and a `PENDING` copy in B
+
+#### Scenario: An existing entry in a secondary storage
+
+- **WHEN** the history of timeline 2 is stored only in B, and a FULL on timeline 2 processes that history while the primary storage is A
+- **THEN** the FULL reuses the existing entry and publishes no second history for timeline 2
+
+#### Scenario: The physical history resets during a history upload
+
+- **WHEN** a history upload to A is in flight, and a list change leaves no available chain, so the physical history resets
+- **THEN** the old upload publishes no history entry, and its artifact is scheduled for cleanup
+- **AND** an old attempt that finds an existing entry for its timeline gets the same refusal and does not reuse it
 
 #### Scenario: Acquisition or storage write fails
 
-- **WHEN** acquiring history or writing its artifact or metadata fails
+- **WHEN** acquiring history or writing its artifact fails
 - **THEN** no successful history entry is published
 - **AND** a locally pending history notification remains available for a later attempt
 - **AND** cancellation stops the acquisition without an unbounded wait
@@ -350,3 +357,12 @@ Matching cluster identity SHALL NOT establish that two histories describe the sa
 - **WHEN** an entry for timeline 2 was published by an earlier Databasus version without a fork point and the source reports history for timeline 2
 - **THEN** the entry is reused unchanged, no new entry is published and the entry is not marked conflicting
 - **AND** a restore target that would require crossing into timeline 2 from an earlier timeline is refused with `409` and code `target_time_unreachable`
+
+### Requirement: Storage connections are reused across consecutive writes
+
+For a storage of type S3-compatible, Azure Blob, SFTP, FTP or SMB, consecutive successful writes using unchanged settings SHALL reuse healthy connections. FTP data connections are separate from its reusable control connection.
+
+#### Scenario: Small files follow a successful write
+
+- **WHEN** a write establishes a healthy connection and ten 1 KiB files are then written sequentially with unchanged settings
+- **THEN** no additional storage session or HTTP connection is opened for those writes

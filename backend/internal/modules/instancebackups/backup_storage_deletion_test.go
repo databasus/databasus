@@ -44,6 +44,31 @@ func TestDeleteStorageWithInstanceBackupCopies(t *testing.T) {
 		assert.Zero(t, countPendingFileDeletions(t, owner, storedFileName))
 	})
 
+	t.Run("deletes one of several destinations at once and keeps its archive in the storage", func(t *testing.T) {
+		t.Parallel()
+		owner := newEveryStorageOwner(t)
+		deletedStorageID := owner.createLocalStorage(t, "Deleted")
+		owner.createLocalStorage(t, "Kept")
+		backup := owner.backUp(t)
+		storedFileName := owner.getStoredFileName(t, backup, deletedStorageID)
+
+		deletion := deleteStorage(t, owner.RootAdmin, deletedStorageID, false)
+		detachedBackup := owner.getBackup(t, backup.Id)
+
+		assert.Equal(t, http.StatusNoContent, deletion.StatusCode(), string(deletion.Body))
+		detachedCopyCount := 0
+		for _, backupCopy := range detachedBackup.Copies {
+			if backupCopy.StorageId == nil {
+				detachedCopyCount++
+				assert.False(t, backupCopy.IsDownloadable)
+			}
+		}
+		assert.Len(t, detachedBackup.Copies, 2)
+		assert.Equal(t, 1, detachedCopyCount)
+		assert.True(t, owner.App.IsLocalStorageFilePresent(t, storedFileName))
+		assert.Zero(t, countPendingFileDeletions(t, owner, storedFileName))
+	})
+
 	t.Run("deletes a workspace whose deselected storage holds copies", func(t *testing.T) {
 		t.Parallel()
 		owner := newInstanceOwner(t)

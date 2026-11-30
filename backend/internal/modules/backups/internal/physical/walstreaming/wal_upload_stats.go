@@ -26,7 +26,6 @@ func (t *uploadStepTiming) record(duration time.Duration) {
 type segmentUploadTimings struct {
 	Claim        time.Duration
 	SegmentWrite time.Duration
-	SidecarWrite time.Duration
 	Commit       time.Duration
 }
 
@@ -36,7 +35,6 @@ type ArchivingSnapshot struct {
 
 	Claim        uploadStepTiming
 	SegmentWrite uploadStepTiming
-	SidecarWrite uploadStepTiming
 	Commit       uploadStepTiming
 
 	HighestConcurrentUploads int
@@ -55,7 +53,6 @@ func (s *archivingStats) recordArchived(compressedSizeBytes int64, timings segme
 	s.snapshot.ArchivedBytes += compressedSizeBytes
 	s.snapshot.Claim.record(timings.Claim)
 	s.snapshot.SegmentWrite.record(timings.SegmentWrite)
-	s.snapshot.SidecarWrite.record(timings.SidecarWrite)
 	s.snapshot.Commit.record(timings.Commit)
 }
 

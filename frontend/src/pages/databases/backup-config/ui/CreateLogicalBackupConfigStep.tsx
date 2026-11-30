@@ -23,7 +23,7 @@ export const CreateLogicalBackupConfigStep = ({
   const { t } = useTranslation();
   const [draft, setDraft] = useState(() => initialConfig ?? createDefaultLogicalBackupConfig());
 
-  const canContinue = isLogicalBackupConfigComplete(draft) && Boolean(draft.storageId);
+  const canContinue = isLogicalBackupConfigComplete(draft) && draft.storages.length > 0;
 
   return (
     <div>

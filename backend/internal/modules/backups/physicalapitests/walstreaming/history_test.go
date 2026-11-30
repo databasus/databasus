@@ -2,13 +2,10 @@ package walstreaming_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
-	"net/http"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -36,7 +33,10 @@ func (team *walTeam) getPublishedHistory(t *testing.T) []historyRow {
 	team.App.QuerySQL(
 		t,
 		&histories,
-		"SELECT id,storage_id,file_name,history_filename FROM backups_physical_wal_history_files WHERE database_id=? AND timeline_id=2",
+		`SELECT history.id,history_copy.storage_id,history_copy.file_name,history.history_filename
+		FROM backups_physical_wal_history_files history
+		JOIN backups_physical_wal_history_file_copies history_copy ON history_copy.wal_history_file_id=history.id
+		WHERE history.database_id=? AND history.timeline_id=2 AND history_copy.status='STORED'`,
 		team.Database.Id,
 	)
 
@@ -46,7 +46,7 @@ func (team *walTeam) getPublishedHistory(t *testing.T) []historyRow {
 func TestPhysicalTimelineHistory(t *testing.T) {
 	t.Parallel()
 
-	for _, failure := range []string{"login", "storage", "metadata", "cluster"} {
+	for _, failure := range []string{"login", "storage", "catalog", "cluster"} {
 		t.Run(
 			"retains the notification and publishes once after a "+failure+" failure is repaired",
 			func(t *testing.T) {
@@ -65,7 +65,7 @@ func TestPhysicalTimelineHistory(t *testing.T) {
 				team := newWalTeam(t, walTeamSpec{SourceEndpoint: &sourceEndpoint, LogSink: observer})
 				team.Source = standby
 				var namespace *apptest.StorageNamespace
-				if failure == "storage" || failure == "metadata" {
+				if failure == "storage" {
 					storage := apptest.CreateStorageNamespace(t, team.Owner, team.Workspace.Id)
 					namespace = &storage
 					team.StorageID = storage.StorageID
@@ -112,9 +112,8 @@ func TestPhysicalTimelineHistory(t *testing.T) {
 					namespace.MakeUnavailable(t, team.Owner)
 				}
 
-				var metadataFailure apptest.StorageMetadataFailure
-				if failure == "metadata" {
-					metadataFailure = namespace.FailMetadataUploads(t, team.Owner, team.Database.Id.String()+"-HIST-")
+				if failure == "catalog" {
+					refuseHistoryCatalogInsert(t, team)
 				}
 
 				var isPromoted bool
@@ -130,62 +129,36 @@ func TestPhysicalTimelineHistory(t *testing.T) {
 				historyPath := team.App.GetWalQueueFilePath(team.Database.Id, "00000002.history")
 				require.NoError(t, os.WriteFile(historyPath, []byte("untrusted local bytes\n"), 0o600))
 
-				var abandonedArtifact string
-				if failure == "metadata" {
-					testwait.Until(
-						t,
-						"metadata upload starts after the artifact is stored",
-						func(context.Context) error {
-							select {
-							case fileName := <-metadataFailure.Started:
-								abandonedArtifact = strings.TrimSuffix(fileName, ".metadata")
-
-								return nil
-							default:
-								return fmt.Errorf("no metadata upload yet")
-							}
-						},
-					)
-					namespace.RequireFile(t, abandonedArtifact)
-					namespace.RequireFileAbsent(t, abandonedArtifact+".metadata")
-					require.Empty(t, team.getPublishedHistory(t))
-					require.FileExists(t, historyPath)
-
-					metadataFailure.Fail()
-				}
-
 				observer.Wait(t, "history upload failed; will retry next tick")
 				require.FileExists(t, historyPath)
 				require.Empty(t, team.getPublishedHistory(t))
 
-				if failure == "metadata" {
+				var abandonedArtifacts []string
+				if failure == "catalog" {
+					abandonedArtifacts = team.App.ListLocalStorageFiles(t, team.Database.Id.String()+"-HIST-")
+					require.NotEmpty(t, abandonedArtifacts)
+					team.App.ExecuteSQL(
+						t,
+						"DROP TRIGGER refuse_history_catalog_insert ON backups_physical_wal_history_files",
+					)
+
 					testwait.Until(
 						t,
-						"the abandoned history artifact is deleted before retry succeeds",
-						func(ctx context.Context) error {
+						"cleanup deletes the history artifacts of the failed attempts",
+						func(context.Context) error {
 							team.App.RunJobPass(t, "storage_file_deletion")
-							_, err := namespace.Client.StatObject(
-								ctx,
-								namespace.Bucket,
-								abandonedArtifact,
-								minio.StatObjectOptions{},
-							)
-							if err == nil {
-								return fmt.Errorf("abandoned artifact still exists")
-							}
-
-							if minio.ToErrorResponse(err).StatusCode != http.StatusNotFound {
-								return fmt.Errorf("check abandoned artifact: %w", err)
+							for _, abandonedArtifact := range abandonedArtifacts {
+								if team.App.IsLocalStorageFilePresent(t, abandonedArtifact) {
+									return fmt.Errorf(
+										"the abandoned history artifact %s still exists",
+										abandonedArtifact,
+									)
+								}
 							}
 
 							return nil
 						},
 					)
-					namespace.RequireFileAbsent(t, abandonedArtifact+".metadata")
-					require.Empty(t, team.getPublishedHistory(t))
-					require.FileExists(t, historyPath)
-
-					metadataFailure.Repair()
 				}
 
 				if failure == "login" {
@@ -217,12 +190,8 @@ func TestPhysicalTimelineHistory(t *testing.T) {
 				require.Len(t, histories, 1)
 				require.Equal(t, team.StorageID, histories[0].StorageID)
 				require.Equal(t, "00000002.history", histories[0].HistoryFilename)
-
-				if failure == "metadata" {
-					require.NotEqual(t, abandonedArtifact, histories[0].FileName)
-					namespace.RequireFile(t, histories[0].FileName)
-					namespace.RequireFile(t, histories[0].FileName+".metadata")
-					namespace.RequireFileAbsent(t, abandonedArtifact)
+				if failure == "catalog" {
+					require.NotContains(t, abandonedArtifacts, histories[0].FileName)
 				}
 
 				var sourceHistory []byte
@@ -259,18 +228,6 @@ func TestPhysicalTimelineHistory(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, sourceHistory, body)
 
-				var metadata struct {
-					WalHistoryFileID uuid.UUID `json:"walHistoryFileId"`
-					DatabaseID       uuid.UUID `json:"databaseId"`
-					TimelineID       int       `json:"timelineId"`
-					HistoryFilename  string    `json:"historyFilename"`
-				}
-				require.NoError(t, json.Unmarshal(readArtifact(histories[0].FileName+".metadata"), &metadata))
-				assert.Equal(t, histories[0].ID, metadata.WalHistoryFileID)
-				assert.Equal(t, team.Database.Id, metadata.DatabaseID)
-				assert.Equal(t, 2, metadata.TimelineID)
-				assert.Equal(t, "00000002.history", metadata.HistoryFilename)
-
 				require.NoError(t, os.WriteFile(historyPath, []byte("different notification bytes\n"), 0o600))
 				observer.Wait(t, "timeline switch observed via .history")
 				assert.Equal(t, histories, team.getPublishedHistory(t))
@@ -294,7 +251,44 @@ func TestPhysicalTimelineHistory(t *testing.T) {
 						return nil
 					},
 				)
+				assert.Equal(t, []string{histories[0].FileName}, listStoredHistoryFiles(t, team, namespace))
 			},
 		)
 	}
+}
+
+// refuseHistoryCatalogInsert makes the catalog commit of the database's history fail after its file
+// is written, a failure the API cannot cause.
+func refuseHistoryCatalogInsert(t *testing.T, team *walTeam) {
+	t.Helper()
+
+	team.App.ExecuteSQL(t, fmt.Sprintf(`CREATE FUNCTION refuse_history_catalog_insert() RETURNS trigger AS $$ BEGIN
+		IF NEW.database_id = '%s' THEN RAISE EXCEPTION 'history catalog insert refused by the test'; END IF;
+		RETURN NEW; END $$ LANGUAGE plpgsql`, team.Database.Id))
+	team.App.ExecuteSQL(
+		t,
+		`CREATE TRIGGER refuse_history_catalog_insert BEFORE INSERT ON backups_physical_wal_history_files
+		FOR EACH ROW EXECUTE FUNCTION refuse_history_catalog_insert()`,
+	)
+}
+
+// listStoredHistoryFiles lists the history files of the team's database in its storage, a local one
+// when namespace is nil.
+func listStoredHistoryFiles(t *testing.T, team *walTeam, namespace *apptest.StorageNamespace) []string {
+	t.Helper()
+
+	historyPrefix := team.Database.Id.String() + "-HIST-"
+	if namespace == nil {
+		return team.App.ListLocalStorageFiles(t, historyPrefix)
+	}
+
+	fileNames := []string{}
+	for storedObject := range namespace.Client.ListObjects(
+		t.Context(), namespace.Bucket, minio.ListObjectsOptions{Prefix: historyPrefix, Recursive: true},
+	) {
+		require.NoError(t, storedObject.Err)
+		fileNames = append(fileNames, storedObject.Key)
+	}
+
+	return fileNames
 }

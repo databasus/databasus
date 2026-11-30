@@ -12,6 +12,8 @@ var (
 	// so the caller must not publish it.
 	ErrFileTakenForDeletion = errors.New("file was taken for deletion during the write")
 
+	ErrNoStoredFileReference = errors.New("there is no stored file to open")
+
 	ErrReceiptNoLongerValid = errors.New("write receipt no longer matches its pending deletion")
 
 	ErrTransactionRequired = errors.New("publication and deletion requests need the caller's transaction")

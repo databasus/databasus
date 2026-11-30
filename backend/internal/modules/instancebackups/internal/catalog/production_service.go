@@ -49,6 +49,10 @@ func (s *Service) RunProductionPass(ctx context.Context, now time.Time) error {
 // takeDueTrigger reports why a backup is due now. A due scheduled occurrence is recorded as owed by
 // the destinations, so health measures lateness from it even when the dump fails.
 func (s *Service) takeDueTrigger(ctx context.Context, now time.Time) (Trigger, bool, error) {
+	if err := s.configs.ReconcileDestinationsAndProtection(ctx); err != nil {
+		return "", false, err
+	}
+
 	destinations, err := s.configs.GetDestinations(ctx)
 	if err != nil {
 		return "", false, err
@@ -111,12 +115,17 @@ func (s *Service) produce(ctx context.Context, backup Backup) error {
 	return nil
 }
 
-// planCopies records the dump and one waiting copy for every current destination. It reports false
+// planCopies records the dump and one waiting copy for every current destination. It reconciles the
+// destinations first, so a storage that became one during the dump gets its copy. It reports false
 // when no destination remained, which ends the backup as failed.
 func (s *Service) planCopies(ctx context.Context, backup Backup, spooled snapshot.SpooledArchive) (bool, error) {
 	isPlanned := false
 
 	err := s.transactor.Transaction(ctx, func(txCtx context.Context) error {
+		if err := s.configs.ReconcileDestinationsAndProtection(txCtx); err != nil {
+			return err
+		}
+
 		destinations, err := s.configs.GetDestinations(txCtx)
 		if err != nil {
 			return err
@@ -126,7 +135,7 @@ func (s *Service) planCopies(ctx context.Context, backup Backup, spooled snapsho
 			return s.backups.endDump(txCtx, backup.ID, dumpEnd{
 				DumpStatus:    DumpStatusSucceeded,
 				Status:        StatusFailed,
-				FailureReason: "no destination was selected when the dump finished",
+				FailureReason: "no destination was left when the dump finished",
 				CompletedAt:   s.clock.Now(),
 			})
 		}
@@ -164,11 +173,21 @@ func (s *Service) planCopies(ctx context.Context, backup Backup, spooled snapsho
 func (s *Service) failDump(ctx context.Context, backup Backup, dumpErr error) error {
 	s.logger.ErrorContext(ctx, "databasus backup dump failed", slog.Any("error", dumpErr))
 
-	return s.backups.endDump(ctx, backup.ID, dumpEnd{
-		DumpStatus:    DumpStatusFailed,
-		Status:        StatusFailed,
-		FailureReason: logging.RedactError(dumpErr, maxPersistedErrorRunes),
-		CompletedAt:   s.clock.Now(),
+	failureReason := logging.RedactError(dumpErr, maxPersistedErrorRunes)
+
+	// Every destination missed this attempt, so each shows the failure at once; the alert threshold
+	// still waits for its deadline, since the next run may succeed.
+	return s.transactor.Transaction(ctx, func(txCtx context.Context) error {
+		if err := s.configs.RecordDumpFailure(txCtx, failureReason); err != nil {
+			return err
+		}
+
+		return s.backups.endDump(txCtx, backup.ID, dumpEnd{
+			DumpStatus:    DumpStatusFailed,
+			Status:        StatusFailed,
+			FailureReason: failureReason,
+			CompletedAt:   s.clock.Now(),
+		})
 	})
 }
 
@@ -184,18 +203,18 @@ func (s *Service) newCopy(backup Backup, destination configs.Destination, summar
 	}
 
 	return Copy{
-		ID:                  uuid.New(),
-		BackupID:            backup.ID,
-		StorageID:           &storageID,
-		SelectionGeneration: destination.SelectionGeneration,
-		StorageName:         storageName,
-		WorkspaceName:       workspaceName,
-		Status:              CopyStatusPending,
-		AttemptCount:        0,
-		NextAttemptAt:       &now,
-		FileName:            nil,
-		StoredAt:            nil,
-		LastError:           nil,
+		ID:                    uuid.New(),
+		BackupID:              backup.ID,
+		StorageID:             &storageID,
+		DestinationGeneration: destination.DestinationGeneration,
+		StorageName:           storageName,
+		WorkspaceName:         workspaceName,
+		Status:                CopyStatusPending,
+		AttemptCount:          0,
+		NextAttemptAt:         &now,
+		FileName:              nil,
+		StoredAt:              nil,
+		LastError:             nil,
 	}
 }
 

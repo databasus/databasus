@@ -552,13 +552,11 @@ func Test_ReportArchivingProgress_AfterBusyInterval_LogsCountsStepTimingsAndConc
 	supervisor.uploader.stats.recordArchived(3*1024*1024, segmentUploadTimings{
 		Claim:        4 * time.Millisecond,
 		SegmentWrite: 300 * time.Millisecond,
-		SidecarWrite: 60 * time.Millisecond,
 		Commit:       8 * time.Millisecond,
 	})
 	supervisor.uploader.stats.recordArchived(1024*1024, segmentUploadTimings{
 		Claim:        2 * time.Millisecond,
 		SegmentWrite: 100 * time.Millisecond,
-		SidecarWrite: 40 * time.Millisecond,
 		Commit:       4 * time.Millisecond,
 	})
 	supervisor.uploader.RecordConcurrentUploads(4)
@@ -577,7 +575,6 @@ func Test_ReportArchivingProgress_AfterBusyInterval_LogsCountsStepTimingsAndConc
 	require.Contains(t, logLine, "highest_concurrent_uploads=4")
 	require.Contains(t, logLine, `claim_timing="avg 3ms max 4ms"`)
 	require.Contains(t, logLine, `segment_write_timing="avg 200ms max 300ms"`)
-	require.Contains(t, logLine, `sidecar_write_timing="avg 50ms max 60ms"`)
 	require.Contains(t, logLine, `commit_timing="avg 6ms max 8ms"`)
 	require.Contains(t, logLine, "lag_bytes=2048")
 }

@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"databasus-backend/internal/app/apptest"
+	apiclient "databasus-backend/internal/lib/apiclient"
 )
 
 func TestGetInstanceBackupSetupReminder(t *testing.T) {
@@ -46,5 +47,19 @@ func TestGetInstanceBackupSetupReminder(t *testing.T) {
 
 		assert.False(t, statusBeforeDatabase.Reminder.IsEligible)
 		assert.True(t, statusAfterDatabase.Reminder.IsEligible)
+	})
+
+	t.Run("suggests setup when every storage is excluded before any destination existed", func(t *testing.T) {
+		t.Parallel()
+		owner := newInstanceOwner(t)
+		storageID := owner.createLocalStorage(t, "Archive")
+
+		owner.excludeStorages(t, storageID)
+		status := getStatus(t, owner.RootAdmin)
+
+		assert.True(t, status.Reminder.IsEligible)
+		assert.Empty(t, status.Destinations)
+		assert.Equal(t, apiclient.InstanceBackupHealthNOTCONFIGURED, status.Health)
+		assert.Nil(t, status.Incident)
 	})
 }

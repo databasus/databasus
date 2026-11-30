@@ -50,17 +50,38 @@ const (
 // BackupConfig holds what the configs of both methods share.
 type BackupConfig struct {
 	Cleanup           storages.CleanupSummary
-	StorageGeneration int64
+	HistoryGeneration int64
 	DatabaseID        uuid.UUID
 	IsBackupsEnabled  bool
-	// StorageID is nil while the config names no storage.
-	StorageID            *uuid.UUID
+	// The first storage is the primary one: the dump is written there.
+	Storages []ConfigStorage
+	// Reads fill it and saves ignore it.
+	CompletedBackupCount int64
 	Encryption           Encryption
 	NotificationTriggers []NotificationTrigger
 }
 
 func (c BackupConfig) IsNotifyingOn(trigger NotificationTrigger) bool {
 	return slices.Contains(c.NotificationTriggers, trigger)
+}
+
+func (c BackupConfig) GetPrimaryStorageID() *uuid.UUID {
+	if len(c.Storages) == 0 {
+		return nil
+	}
+
+	primaryStorageID := c.Storages[0].StorageID
+
+	return &primaryStorageID
+}
+
+func (c BackupConfig) GetStorageIDs() []uuid.UUID {
+	storageIDs := make([]uuid.UUID, 0, len(c.Storages))
+	for _, configStorage := range c.Storages {
+		storageIDs = append(storageIDs, configStorage.StorageID)
+	}
+
+	return storageIDs
 }
 
 // AnyBackupConfig is a LogicalBackupConfig or a PhysicalBackupConfig.
@@ -88,6 +109,13 @@ func (r GfsRetention) IsZero() bool {
 func validateCommonFields(config BackupConfig, allowedTriggers []NotificationTrigger) error {
 	if !config.Encryption.isValid() {
 		return newInvalidFieldError("encryption", "must be NONE or ENCRYPTED")
+	}
+
+	storageIDs := config.GetStorageIDs()
+	for index, storageID := range storageIDs {
+		if slices.Contains(storageIDs[:index], storageID) {
+			return newInvalidFieldError("storages", "holds the same storage twice")
+		}
 	}
 
 	for _, trigger := range config.NotificationTriggers {

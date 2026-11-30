@@ -46,22 +46,18 @@ func hasOnlyStaleAgents(report *apiclient.HealthProblem) bool {
 		return false
 	}
 
-	checksByName := make(map[apiclient.HealthCheckName]apiclient.HealthCheck, len(report.Checks))
+	var agents *apiclient.HealthCheck
 	for _, check := range report.Checks {
-		checksByName[check.Name] = check
-	}
-	if len(report.Checks) != 4 || len(checksByName) != 4 {
-		return false
-	}
-	for _, name := range []apiclient.HealthCheckName{
-		apiclient.HealthCheckNameDISK, apiclient.HealthCheckNameINTERNALDATABASE, apiclient.HealthCheckNameCLIENTTOOLS,
-	} {
-		if checksByName[name].Outcome != apiclient.HealthCheckOutcomePASSED {
+		if check.Name == apiclient.HealthCheckNameVERIFICATIONAGENTS {
+			agents = &check
+		} else if check.Outcome != apiclient.HealthCheckOutcomePASSED {
 			return false
 		}
 	}
 
-	agents := checksByName[apiclient.HealthCheckNameVERIFICATIONAGENTS]
+	if agents == nil {
+		return false
+	}
 	if agents.Outcome != apiclient.HealthCheckOutcomeFAILED || agents.FailureCode == nil ||
 		*agents.FailureCode != apiclient.HealthCheckFailureCodeAGENTSSTALE ||
 		agents.StaleAgentCount == nil || *agents.StaleAgentCount <= 0 {

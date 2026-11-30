@@ -72,16 +72,25 @@ func TestSchedulePhysicalBackupDuringOrphanCleanup(t *testing.T) {
 				}
 				transaction.ExecuteSQL(
 					t,
-					`INSERT INTO backups_physical
-				(id,database_id,storage_id,timeline_id,kind,status,error_reason,file_name,start_lsn,stop_lsn,created_at,completed_at)
-				VALUES (?,?,?,1,'FULL',?,?,'concurrent-full','0/1000000','0/2000000',?,?)`,
-					concurrentFullID,
-					team.Database.Id,
-					team.StorageID,
-					status,
-					reason,
-					team.App.Clock.Now(),
-					team.App.Clock.Now(),
+					`WITH backup AS (
+				INSERT INTO backups_physical
+				(id,database_id,timeline_id,kind,status,error_reason,start_lsn,stop_lsn,created_at,completed_at)
+				VALUES (@backupID,@databaseID,1,'FULL',@status,@reason,'0/1000000','0/2000000',@now,@now)
+				RETURNING id,status
+				)
+				INSERT INTO backups_physical_copies
+				(backup_id,storage_id,config_storage_id,file_name,manifest_file_name,status,stored_at)
+				SELECT backup.id,@storageID,
+				COALESCE((SELECT id FROM backups_config_storages WHERE database_id=@databaseID AND storage_id=@storageID),
+				gen_random_uuid()),
+				'concurrent-full','concurrent-full.manifest',
+				CASE WHEN backup.status='COMPLETED' THEN 'STORED' ELSE 'PENDING' END,
+				CASE WHEN backup.status='COMPLETED' THEN CAST(@now AS timestamptz) END
+				FROM backup`,
+					map[string]any{
+						"backupID": concurrentFullID, "databaseID": team.Database.Id, "storageID": team.StorageID,
+						"status": status, "reason": reason, "now": team.App.Clock.Now(),
+					},
 				)
 			}
 

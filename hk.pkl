@@ -4,6 +4,10 @@ amends "package://github.com/jdx/hk/releases/download/v2.13.0/hk@2.13.0#/Config.
 // rewrite or hide another agent's unstaged edits. mise run format is the only writer.
 
 steps {
+    ["secrets"] {
+        glob = "**"
+        check = "mise run security:staged-secrets"
+    }
     ["semgrep"] {
         glob = "**"
         check = "mise run security:semgrep"

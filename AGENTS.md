@@ -130,6 +130,8 @@ When you design or change an HTTP operation, load the [api-design skill](.agents
 
 When you start the app or look at its pages, load the [run-app skill](.agents/skills/run-app/SKILL.md) first. It says when to reuse, start and stop the app and how to sign in.
 
+Check your own work through the `chrome-devtools` MCP server. Use `host-browser`, the user's own browser, only when the user asks.
+
 ---
 
 ## Language in code

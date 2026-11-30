@@ -96,7 +96,7 @@ func newRecoverySource(t *testing.T) recoverySource {
 	require.NoError(t, err)
 	require.NotNil(t, settings.JSON200)
 	selection := *settings.JSON200
-	selection.StorageIds = []uuid.UUID{storageID}
+	selection.SelectedStorageIds = []uuid.UUID{storageID}
 	updated, err := rootAdmin.Client.UpdateInstanceBackupSettingsWithResponse(t.Context(), selection)
 	require.NoError(t, err)
 	require.NotNil(t, updated.JSON200, string(updated.Body))

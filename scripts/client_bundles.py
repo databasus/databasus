@@ -146,7 +146,9 @@ def verify_client_bundles(root: Path) -> None:
             if path.is_symlink() or not path.is_file() or get_file_sha256(path) != file.sha256:
                 raise ValueError(f"{file.path}: missing client file or SHA256 mismatch")
 
-            if path.stat().st_mode & 0o777 != file.mode:
+            # Git keeps only the executable bit; group and other bits follow the local umask.
+            is_executable = bool(path.stat().st_mode & 0o100)
+            if is_executable != (file.mode == 0o755):
                 raise ValueError(f"{file.path}: client file permissions differ from the record")
 
             if file.mode == 0o755 and indexed_modes.get(file.path, b"100755") != b"100755":

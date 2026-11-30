@@ -7,6 +7,10 @@ from output_masking import OutputMask
 
 HOST_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 COMMAND_LIMIT_SECONDS = 300
+# pg_ctl waits 60 seconds for a start by default. A recovered cluster first syncs its data directory,
+# and beside the other suites of a run that alone can take longer, so a page's start command gets
+# most of the command limit.
+PG_CTL_START_LIMIT_SECONDS = 240
 
 
 @dataclass(frozen=True)
@@ -83,6 +87,8 @@ def start_page_command(command: PageCommand) -> RecoveryCommand:
             "/restore-work",
             "--env",
             f"PATH={HOST_PATH}",
+            "--env",
+            f"PGCTLTIMEOUT={PG_CTL_START_LIMIT_SECONDS}",
             get_recovery_container(),
             "sh",
             "-c",

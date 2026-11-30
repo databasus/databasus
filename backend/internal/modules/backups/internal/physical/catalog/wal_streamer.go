@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Sidecar row for the long-running WAL streamer. The PK is
+// Row for the long-running WAL streamer. The PK is
 // database_id (one streamer per database). Heartbeat > 90 s means the row is
 // stale and a later manager pass reclaims it; heartbeat alone answers
 // liveness, and runtime PG-slot semantics (active_pid != ours ⇒ refuse)

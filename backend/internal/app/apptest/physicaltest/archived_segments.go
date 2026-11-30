@@ -15,7 +15,7 @@ func (team Team) hasArchivedSegment(t *testing.T, segment string) bool {
 	team.App.QuerySQL(
 		t,
 		&hasArchived,
-		"SELECT EXISTS(SELECT 1 FROM backups_physical_wal_segments WHERE database_id=? AND wal_filename=? AND file_name IS NOT NULL)",
+		"SELECT EXISTS(SELECT 1 FROM backups_physical_wal_segments WHERE database_id=? AND wal_filename=? AND committed_at IS NOT NULL)",
 		team.Database.Id,
 		segment,
 	)

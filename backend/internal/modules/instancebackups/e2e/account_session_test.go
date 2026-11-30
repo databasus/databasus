@@ -96,6 +96,15 @@ func (s accountSession) getInstanceBackupStatus(t *testing.T) apiclient.Instance
 	return *response.JSON200
 }
 
+func (s accountSession) completeOnboardingStep(t *testing.T, step apiclient.OnboardingStep) {
+	t.Helper()
+
+	response, err := s.Client.CompleteOnboardingStepWithResponse(t.Context(), step,
+		apiclient.OnboardingStepCompletion{IsCompleted: true})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
+}
+
 func (s accountSession) listWorkspaceNames(t *testing.T) []string {
 	t.Helper()
 

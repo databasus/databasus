@@ -11,10 +11,8 @@ import (
 type WalHistoryFile struct {
 	ID         uuid.UUID `gorm:"column:id;type:uuid;primaryKey;default:gen_random_uuid()"`
 	DatabaseID uuid.UUID `gorm:"column:database_id;type:uuid;not null"`
-	StorageID  uuid.UUID `gorm:"column:storage_id;type:uuid;not null"`
 
 	TimelineID      int    `gorm:"column:timeline_id;type:int;not null"`
-	FileName        string `gorm:"column:file_name;type:text;not null"`
 	HistoryFilename string `gorm:"column:history_filename;type:text;not null"`
 
 	// ParentTimelineID and ForkLSN are both empty on rows published before fork points were recorded.

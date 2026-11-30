@@ -3,15 +3,12 @@ package chains
 import (
 	"time"
 
-	"github.com/google/uuid"
-
 	"databasus-backend/internal/engines/postgresql/physical/walmath"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 )
 
 type timelineLineWalkSpec struct {
-	Line      TimelineLine
-	StorageID uuid.UUID
+	Line TimelineLine
 	// Segments are the line's segments, range by range and by position within a range, with no time
 	// evidence on a former timeline's copy of a fork segment (withoutForkSegmentEvidence).
 	Segments []*catalog.WalSegment
@@ -34,7 +31,7 @@ type timelineLineWalk struct {
 // the line and up to the first gap. It starts on the timeline of that backup, so a backup already
 // on a promoted timeline ships no WAL of the former one. A fork point is crossed only when the
 // former timeline's WAL reaches the segment holding the fork point's LSN and the next timeline has
-// that segment in the FULL's storage. Replay reads the promoted timeline's copy of that segment,
+// that segment. Replay reads the promoted timeline's copy of that segment,
 // which carries the former timeline's WAL up to the fork point, so the former copy is optional.
 func walkTimelineLine(spec timelineLineWalkSpec) timelineLineWalk {
 	startRangeIndex := spec.Line.getRangeIndexHoldingStop(spec.LastBackupTimelineID, spec.LastStopLSN)
@@ -58,7 +55,6 @@ func walkTimelineLine(spec timelineLineWalkSpec) timelineLineWalk {
 		segments := segmentsByTimeline[lineRange.TimelineID]
 
 		if rangeIndex > startRangeIndex {
-			segments = keepSegmentsInStorage(segments, spec.StorageID)
 			if !canCrossFork(segments, lineRange.StartLSN, walk.ReachableLSN) {
 				return walk
 			}
@@ -138,22 +134,10 @@ func groupCommittedSegmentsByTimeline(segments []*catalog.WalSegment) map[int][]
 	segmentsByTimeline := make(map[int][]*catalog.WalSegment)
 
 	for _, segment := range segments {
-		if segment.FileName != nil {
+		if segment.CommittedAt != nil {
 			segmentsByTimeline[segment.TimelineID] = append(segmentsByTimeline[segment.TimelineID], segment)
 		}
 	}
 
 	return segmentsByTimeline
-}
-
-func keepSegmentsInStorage(segments []*catalog.WalSegment, storageID uuid.UUID) []*catalog.WalSegment {
-	kept := make([]*catalog.WalSegment, 0, len(segments))
-
-	for _, segment := range segments {
-		if segment.StorageID == storageID {
-			kept = append(kept, segment)
-		}
-	}
-
-	return kept
 }

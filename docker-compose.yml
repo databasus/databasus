@@ -112,6 +112,10 @@ services:
       - max_replication_slots=10
       - -c
       - wal_keep_size=512MB
+      # The loader writes WAL nonstop, so a slot that no dev backend reads any more would hold all of it
+      # and fill the disk. Past 1GB the slot is invalidated, and Databasus rebuilds it with a new FULL.
+      - -c
+      - max_slot_wal_keep_size=1GB
     container_name: wal-backup-postgres-18
     healthcheck:
       # references the container's own POSTGRES_* env, so it follows the vars automatically

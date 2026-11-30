@@ -16,6 +16,11 @@ func RunFailoverPrimaryLoss(t *testing.T, manager FailoverManager) {
 	source.Team.enableBackups(t, true)
 	chain := source.Team.waitForChain(t, 0)
 	source.applySchemaChanges(t, connection)
+	// Databasus's slot does not survive on the promoted node, so reception resumes at the new slot
+	// there. Complete segments Databasus has not received before the loss stay out of the chain.
+	throughLSN := currentLSN(t, connection)
+	forceWalRotation(t, connection)
+	source.Team.waitForReplayableThroughLSN(t, chain, throughLSN)
 	previous := source.Cluster.GetIdentity(t)
 
 	promoted := source.Cluster.KillPrimary(t)

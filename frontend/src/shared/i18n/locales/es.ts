@@ -138,7 +138,7 @@ export const es: typeof en = {
       'Los backups y el WAL disponibles no permiten restaurar al momento solicitado.',
     notRunning: 'Ya no está en curso, así que no hay nada que cancelar.',
     databasusBackupInUse:
-      'Este almacenamiento se usa para las copias de seguridad de Databasus. Quítelo primero de la configuración de copias de seguridad de Databasus o pida al administrador del servidor que lo haga.',
+      'Este es el último almacenamiento donde Databasus guarda sus propias copias de seguridad, así que no se puede eliminar. Pida al administrador del servidor que añada otro almacenamiento o que desactive las copias de seguridad de Databasus en este.',
     storageUnavailable: 'El almacenamiento no puede proporcionar este archivo.',
     recoveryIncompatible:
       'Esta versión de Databasus no puede recuperar este archivo de copia de seguridad de Databasus.',
@@ -147,6 +147,8 @@ export const es: typeof en = {
     identityProofUnavailable:
       'No se puede enviar un código de confirmación: no hay un servidor de correo ni una dirección que pueda recibirlo.',
     archiveTooLarge: 'El archivo supera el límite de carga configurado.',
+    onboardingStepOutOfOrder:
+      'Termine primero el paso anterior de la configuración inicial. Recargue la página para continuar.',
     instanceUnhealthy: 'La instancia presenta problemas.',
     insufficientDiskSpace:
       'El servidor de Databasus no tiene suficiente espacio libre en disco: {{detail}}',
@@ -377,6 +379,7 @@ export const es: typeof en = {
     },
     card: {
       storage: 'Almacenamiento: <storageName/>',
+      storageWithOthers: 'Almacenamiento: <storageName/> y {{count}} más',
       lastBackup: 'Última copia de seguridad {{relativeTime}}',
       hasBackupError: 'Error en la copia de seguridad',
     },
@@ -642,10 +645,10 @@ export const es: typeof en = {
       selectWorkspace: 'Seleccione un espacio de trabajo',
       storage: {
         title: 'Almacenamiento',
-        transferExisting: 'Transferir con el almacenamiento actual',
+        transferExisting: 'Transferir con los almacenamientos actuales',
         selectFromTarget: 'Elegir un almacenamiento del espacio de trabajo de destino',
         blocked:
-          'Otras bases de datos guardan sus copias de seguridad en este almacenamiento, así que no puede transferirse junto con esta base de datos.',
+          'Otras bases de datos guardan copias de seguridad en uno de estos almacenamientos, por lo que no pueden transferirse con esta base de datos.',
         canTransfer: 'El almacenamiento se puede transferir',
         selectPlaceholder: 'Seleccione un almacenamiento',
         createNew: 'Crear almacenamiento',
@@ -887,6 +890,8 @@ export const es: typeof en = {
       },
     },
     settings: {
+      databasusBackupInUse:
+        'Los almacenamientos de este espacio de trabajo reciben todas las copias de seguridad de Databasus. Pida antes al administrador del servidor que desactive las copias de seguridad de Databasus en ellos o que añada un almacenamiento fuera de este espacio de trabajo.',
       title: 'Ajustes del espacio de trabajo',
       readOnly: 'No tiene permiso para modificar estos ajustes',
       nameRequired: 'El nombre del espacio de trabajo es obligatorio',
@@ -1528,7 +1533,20 @@ export const es: typeof en = {
     storageSwitch: {
       warning:
         'Cambiar de almacenamiento elimina inmediatamente el historial de copias anterior y activa el nuevo almacenamiento. Los archivos antiguos se eliminan en segundo plano. Un almacenamiento inaccesible retrasa la limpieza. Eliminar explícitamente el almacenamiento anterior detiene la limpieza automática; los archivos restantes deben eliminarse manualmente. Las nuevas copias físicas comienzan con una FULL.',
-      confirm: 'Cambiar almacenamiento y eliminar historial',
+    },
+    storageRemoval: {
+      backupsDeleted:
+        'Se eliminarán los respaldos guardados en los almacenamientos quitados. La sincronización no ha terminado, así que las copias de seguridad que solo están en esos almacenamientos se eliminarán por completo. Copias de seguridad que se eliminarán: {{count}}.',
+      copiesDeleted:
+        'Se eliminarán los respaldos guardados en los almacenamientos quitados. Todas las copias de seguridad siguen en los demás almacenamientos.',
+      physicalLosses:
+        'Se eliminarán las copias de los respaldos y del WAL guardadas en los almacenamientos quitados. La sincronización no ha terminado, así que lo que solo está en esos almacenamientos se eliminará por completo.',
+      fullBackupsDeleted: 'Copias de seguridad completas que se eliminarán: {{count}}.',
+      incrementalBackupsDeleted: 'Copias de seguridad incrementales que se eliminarán: {{count}}.',
+      walSegmentsDeleted: 'Segmentos de WAL que se eliminarán: {{count}}.',
+      lostWalPeriods: 'Periodos en los que se perderá el WAL, del más reciente al más antiguo:',
+      walPeriod: '{{from}} - {{to}}',
+      confirm: 'Quitar almacenamientos y guardar',
     },
     encryption: {
       none: 'Ninguno',
@@ -1539,6 +1557,11 @@ export const es: typeof en = {
       encrypted: 'Cifrar los archivos de las copias de seguridad',
     },
     list: {
+      copies: {
+        stored: 'Guardada en {{storage}}',
+        pending: 'En espera de copiarse a {{storage}}',
+        failing: 'La copia a {{storage}} falla y se reintenta',
+      },
       totalUsage: 'Uso total: {{size}}',
       title: 'Copias de seguridad',
       scheduledBackupsDisabled:
@@ -1569,13 +1592,24 @@ export const es: typeof en = {
     config: {
       backupsEnabled: 'Copias de seguridad activadas',
       storage: 'Almacenamiento',
-      selectStorage: 'Seleccione un almacenamiento',
       createNewStorage: 'Crear almacenamiento',
       addStorageTitle: 'Añadir almacenamiento',
+      storageList: 'Almacenamientos',
+      addStorage: 'Añadir almacenamiento',
+      primaryStorage: 'Principal',
+      moveStorageUp: 'Subir {{storage}}',
+      moveStorageDown: 'Bajar {{storage}}',
+      removeStorage: 'Quitar {{storage}}',
+      unknownStorage: 'Almacenamiento desconocido',
+      noStorages: 'Sin almacenamiento',
+      syncSummary: 'Copiadas {{stored}} de {{total}}',
+      syncFailing: 'Copias con error: {{count}}',
+      retrySyncStatus: 'Actualizar estado',
       storageDescription:
         'Un almacenamiento es el lugar donde se guardan las copias de seguridad (disco local, S3, etc.)',
       encryption: 'Cifrado',
       notifications: 'Notificaciones',
+      backupFailedHint: 'Incluye los fallos de escritura en un almacenamiento de la lista.',
       noNotifications: 'Ninguna',
       gfs: {
         hourly: 'Horarias: {{count}}',
@@ -2149,6 +2183,13 @@ export const es: typeof en = {
             slotMissing: 'Accesible, sin slot de replicación',
           },
         },
+        storageRestorability: {
+          title: 'Hasta dónde restaura cada almacenamiento por sí solo',
+          upToBehind: 'Hasta {{moment}}, {{duration}} por detrás',
+          upTo: 'Hasta {{moment}}',
+          notRestorable:
+            'Todavía no se puede restaurar la base de datos solo desde este almacenamiento',
+        },
         durations: {
           seconds: '{{seconds}} s',
           minutes: '{{minutes}} min',
@@ -2196,7 +2237,7 @@ export const es: typeof en = {
         'Algunos destinos de las copias de seguridad de Databasus no tienen una copia reciente',
       overdue: 'Una copia de seguridad de Databasus está atrasada',
       stopped:
-        'Las copias de seguridad de Databasus están detenidas porque no hay ningún destino seleccionado',
+        'Las copias de seguridad de Databasus están detenidas porque ningún almacenamiento las recibe',
       since: 'Desde {{time}}',
       mailFailed: 'No se pudo enviar el correo sobre este problema: {{error}}',
     },
@@ -2213,12 +2254,15 @@ export const es: typeof en = {
         'Su cuenta no tiene una dirección de correo que pueda recibir alertas. Añádala en su perfil.',
     },
     destinations: {
-      description:
-        'Elija almacenamientos existentes de cualquier espacio de trabajo. Cada copia de seguridad de Databasus se guarda en todos los almacenamientos seleccionados.',
+      everyStorage: 'Hacer copias en todos los almacenamientos',
+      everyStorageDescription:
+        'Incluidos los almacenamientos que los miembros de los espacios de trabajo añadan después. Es seguro: la copia de seguridad está cifrada con la clave maestra.',
+      excludedPicker: 'Excepto estos almacenamientos',
+      excludedPickerPlaceholder: 'Seleccione los almacenamientos que quedan fuera',
       picker: 'Almacenamientos de destino',
       pickerPlaceholder: 'Seleccione almacenamientos',
       choice: '{{storage}} ({{workspace}}, {{provider}})',
-      none: 'No hay ningún destino seleccionado, así que no se hacen copias de seguridad de Databasus.',
+      none: 'Ningún almacenamiento recibe las copias de seguridad de Databasus, así que no se hacen copias de seguridad de Databasus.',
       unknownStorage: 'Almacenamiento desconocido',
       storageInWorkspace: '<storage/> <details>(espacio de trabajo: <workspace/>)</details>',
       lastSuccess: 'Última copia correcta: {{time}}',
@@ -2246,9 +2290,13 @@ export const es: typeof en = {
       firstBackupRequested:
         'Configuración guardada. Ha comenzado la primera copia de seguridad de Databasus.',
       stopped:
-        'Configuración guardada. Las copias de seguridad de Databasus están detenidas porque no hay ningún destino seleccionado.',
+        'Configuración guardada. Las copias de seguridad de Databasus están detenidas porque ningún almacenamiento las recibe.',
     },
     history: {
+      copies: 'Copias en los almacenamientos',
+      copyWithError: '{{storage}} ({{workspace}}): {{status}} - {{error}}',
+      copyUnavailable:
+        '{{storage}} ({{workspace}}): el almacenamiento se eliminó, así que la copia no está disponible',
       title: 'Copias de seguridad recientes',
       start: 'Hacer copia ahora',
       started: 'Copia de seguridad de Databasus iniciada',
@@ -2388,21 +2436,74 @@ export const es: typeof en = {
     host: {
       toggle: 'Copiar la clave directamente desde el servidor',
       location:
-        'También puede copiar el archivo de la clave desde el servidor: es <code>databasus-data/secret.key</code> en la carpeta donde está instalado Databasus.',
+        'También puede copiar el archivo de la clave desde el servidor: es <code>databasus-data/secret.key</code> en la carpeta donde instaló Databasus.',
     },
     onboarding: {
       title: 'Guarde la clave maestra',
       close: 'La guardé en un lugar seguro',
       closeIn: 'La guardé en un lugar seguro ({{seconds}})',
+      stepOf: 'Paso {{step}} de {{total}}',
+      next: 'Siguiente',
+      nextIn: 'Siguiente ({{seconds}})',
+      open: 'Abrir Databasus',
+      openIn: 'Abrir Databasus ({{seconds}})',
+      stagesLabel: 'Cómo transcurre la recuperación',
+      language: {
+        title: 'Elija el idioma de la interfaz',
+        label: 'Idiomas de la interfaz',
+      },
+      legend: {
+        databaseBackups: 'Copias de seguridad de la base de datos',
+        databasusBackups: 'Copias de seguridad de Databasus',
+      },
+      scene: {
+        storages: 'S3 / FTP / otros almacenamientos',
+        server: 'Servidor',
+        newServer: 'Servidor nuevo',
+        masterKey: 'Su clave maestra',
+        serverLost: 'Perdido',
+        serverRestored: 'Restaurado',
+        databaseRunning: 'En funcionamiento',
+        databaseRestored: 'Restaurada',
+        cloudLost: 'No disponible',
+        cloud: 'Nube #{{number}}',
+        regions: { america: 'América', europe: 'Europa' },
+        providerExample: 'por ejemplo, {{provider}}',
+      },
+      serverLoss: {
+        title:
+          'Databasus hace copias de seguridad de sí mismo, así que puede restaurarlo en otro servidor',
+        stages: {
+          backups:
+            'Databasus hace copias de seguridad de la base de datos y de sí mismo en los almacenamientos',
+          serverLost: 'El servidor de Databasus cae y la base de datos sigue funcionando',
+          newServer: 'Usted inicia un servidor nuevo',
+          restore:
+            'Databasus se restaura a sí mismo desde su copia de seguridad con su clave maestra',
+          backupsContinue: 'Las copias de seguridad de la base de datos continúan',
+        },
+      },
+      cloudLoss: {
+        title:
+          'Puede hacer copias de seguridad en 2 o más almacenamientos a la vez, para no depender de una sola nube o región',
+        stages: {
+          backups: 'Databasus hace copias de seguridad en ambas nubes',
+          cloudLost: 'La nube #{{number}} cae junto con sus servidores',
+          newServer: 'Usted inicia un servidor nuevo en la nube #{{number}}',
+          databasusRestore:
+            'Databasus se restaura a sí mismo desde su copia de seguridad con su clave maestra',
+          databaseRestore: 'Databasus restaura la base de datos',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Aviso sobre las copias de seguridad de Databasus',
     resuming:
-      'Las copias de seguridad de Databasus se están reanudando. No hay protección hasta que una nueva copia se complete correctamente.',
-    setup: 'No se hacen copias de seguridad del propio Databasus',
+      'Databasus está reanudando sus copias de seguridad. No hay protección hasta que termine una copia nueva.',
+    setup: 'Databasus no hace copias de seguridad de sí mismo',
     setupDescription:
-      'Elija un almacenamiento para las copias de seguridad de Databasus, para poder recuperar la instancia si pierde este servidor',
+      'Elija un almacenamiento para las copias de seguridad de Databasus, para poder restaurarlo si pierde este servidor',
     configure: 'Configurar',
     open: 'Abrir las copias de seguridad de Databasus',
     stale: 'No se pudo actualizar el estado.',
@@ -2466,7 +2567,7 @@ export const es: typeof en = {
       removeConfirmation:
         '¿Seguro que desea eliminar este almacenamiento? Esta acción no se puede deshacer.',
       removeBlockedByBackups:
-        'Una configuración de copias de seguridad usa este almacenamiento o aún contiene copias de seguridad. Primero asigne otro almacenamiento a esas configuraciones y elimine sus copias de seguridad.',
+        'Una base de datos hace copias de seguridad en este almacenamiento o guarda copias en él. Primero quite el almacenamiento de la configuración de copias de seguridad de esa base de datos.',
       openDatabasusBackups: 'Abrir las copias de seguridad de Databasus',
     },
     actions: {
@@ -2524,8 +2625,8 @@ export const es: typeof en = {
       remotePathTooltip:
         'Ruta del directorio remoto en el que se guardan las copias de seguridad (opcional)',
       local: {
-        diskSpaceWarning:
-          'Cuidado: con el almacenamiento local puede quedarse sin espacio en disco. Se recomienda usar S3 u otros almacenamientos sin límite de espacio',
+        sameMachineWarning:
+          'El almacenamiento local guarda las copias de seguridad en la misma máquina que Databasus. Si esa máquina falla, las copias se pierden con ella, y además pueden llenar su disco. Use mejor un almacenamiento en la nube, como S3',
       },
       s3: {
         cloudflareR2Guide: '¿Cómo usarlo con Cloudflare R2?',

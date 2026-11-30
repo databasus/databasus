@@ -17,6 +17,7 @@ export const createTestWalStreamStatistics = (
   },
   latestRestorableAt: '2026-10-18T11:59:20Z',
   restorableRanges: [{ from: '2026-10-17T03:00:00Z', to: '2026-10-18T11:59:20Z' }],
+  storageRestorability: [],
   streamer: {
     state: 'RUNNING',
     sessionStartedAt: '2026-10-18T10:00:00Z',

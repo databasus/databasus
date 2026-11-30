@@ -4,7 +4,7 @@ import "context"
 
 // Reminder is the initial setup reminder. It becomes eligible once the instance holds a user
 // database or a storage, so a fresh installation is not nagged before it protects anything.
-// It cannot be deferred: it shows while no destination is selected.
+// It cannot be deferred: it shows while there is no destination.
 type Reminder struct {
 	IsEligible bool
 }

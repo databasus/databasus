@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -82,7 +84,9 @@ func TestTransferPhysicalWalStorage(t *testing.T) {
 			team.App.QuerySQL(
 				t,
 				&oldSegments,
-				"SELECT count(*) FROM backups_physical_wal_segments WHERE database_id=? AND storage_id=?",
+				`SELECT count(*) FROM backups_physical_wal_segments segment
+				JOIN backups_physical_wal_segment_copies segment_copy ON segment_copy.wal_segment_id=segment.id
+				WHERE segment.database_id=? AND segment_copy.storage_id=?`,
 				team.Database.Id,
 				team.StorageID,
 			)
@@ -94,7 +98,9 @@ func TestTransferPhysicalWalStorage(t *testing.T) {
 				team.App.QuerySQL(
 					t,
 					&fileNames,
-					"SELECT file_name FROM backups_physical_wal_segments WHERE database_id=? AND storage_id=? AND file_name IS NOT NULL",
+					`SELECT segment_copy.file_name FROM backups_physical_wal_segments segment
+				JOIN backups_physical_wal_segment_copies segment_copy ON segment_copy.wal_segment_id=segment.id
+				WHERE segment.database_id=? AND segment_copy.storage_id=? AND segment_copy.status='STORED'`,
 					team.Database.Id,
 					target.StorageID,
 				)
@@ -122,9 +128,9 @@ func TestTransferPhysicalWalStorage(t *testing.T) {
 func TestReassignPhysicalWalStorage(t *testing.T) {
 	t.Parallel()
 	for _, isSameStorage := range []bool{false, true} {
-		scenario := "starts fresh WAL and a full in another namespace after clearing storage"
+		scenario := "removes the history and starts fresh WAL and a full in another namespace after clearing storage"
 		if isSameStorage {
-			scenario = "starts fresh WAL and a full after reassigning the historical storage"
+			scenario = "keeps the history and starts fresh WAL and a full after reassigning the historical storage"
 		}
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
@@ -137,6 +143,7 @@ func TestReassignPhysicalWalStorage(t *testing.T) {
 			team.waitForWal(t, 1)
 			team.App.WaitForPhysicalBackups(t)
 			previous := team.listBackups(t)
+			previousFiles := team.listStoredWalFiles(t, team.StorageID)
 
 			backupConfig := apptest.GetBackupConfig(t, team.Owner, team.Database.Id)
 			cleared, err := team.Owner.Client.UpdateBackupConfigWithResponse(
@@ -164,7 +171,7 @@ func TestReassignPhysicalWalStorage(t *testing.T) {
 				team.Database.Id,
 				apiclient.BackupConfigInput{
 					IsBackupsEnabled: true,
-					StorageId:        &targetStorageID,
+					Storages:         apptest.ToStorageInputs(targetStorageID),
 					Encryption:       backupConfig.Encryption,
 					Settings:         backupConfig.Settings,
 				},
@@ -172,27 +179,26 @@ func TestReassignPhysicalWalStorage(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, http.StatusOK, assigned.StatusCode(), "%s", assigned.Body)
 
+			listedIDs := getBackupIDs(team.listBackups(t))
+			for _, oldBackup := range previous {
+				assert.Equal(t, isSameStorage, slices.Contains(listedIDs, oldBackup.ID))
+			}
+
 			rotateWal(t, source)
 			var files []string
 			testwait.Until(t, "fresh FULL and WAL appear after reassignment", func(context.Context) error {
-				rows := team.listBackups(t)
-				hasFull := false
-				for _, backup := range rows {
-					if backup.Type == "FULL" && backup.Status == "COMPLETED" {
-						hasFull = true
-						for _, oldBackup := range previous {
-							assert.NotEqual(t, oldBackup.ID, backup.ID)
-						}
-					}
-				}
-				team.App.QuerySQL(
-					t,
-					&files,
-					"SELECT file_name FROM backups_physical_wal_segments WHERE database_id=? AND storage_id=? AND file_name IS NOT NULL",
-					team.Database.Id,
-					targetStorageID,
-				)
-				if !hasFull || len(files) == 0 {
+				hasFreshFull := slices.ContainsFunc(team.listBackups(t), func(backup backupRow) bool {
+					return backup.Type == "FULL" && backup.Status == "COMPLETED" &&
+						!slices.ContainsFunc(
+							previous,
+							func(oldBackup backupRow) bool { return oldBackup.ID == backup.ID },
+						)
+				})
+				files = team.listStoredWalFiles(t, targetStorageID)
+				hasFreshWal := slices.ContainsFunc(files, func(file string) bool {
+					return !slices.Contains(previousFiles, file)
+				})
+				if !hasFreshFull || !hasFreshWal {
 					return fmt.Errorf("fresh full or WAL is missing")
 				}
 				return nil
@@ -205,4 +211,25 @@ func TestReassignPhysicalWalStorage(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (team *walTeam) listStoredWalFiles(t *testing.T, storageID uuid.UUID) []string {
+	t.Helper()
+
+	var files []string
+	team.App.QuerySQL(t, &files, `SELECT segment_copy.file_name FROM backups_physical_wal_segments segment
+		JOIN backups_physical_wal_segment_copies segment_copy ON segment_copy.wal_segment_id=segment.id
+		WHERE segment.database_id=? AND segment_copy.storage_id=? AND segment_copy.status='STORED'`,
+		team.Database.Id, storageID)
+
+	return files
+}
+
+func getBackupIDs(backups []backupRow) []uuid.UUID {
+	backupIDs := make([]uuid.UUID, 0, len(backups))
+	for _, backup := range backups {
+		backupIDs = append(backupIDs, backup.ID)
+	}
+
+	return backupIDs
 }

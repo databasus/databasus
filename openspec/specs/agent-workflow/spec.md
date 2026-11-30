@@ -95,7 +95,12 @@ Every skill of the repository, including the generated `openspec-*` skills, SHAL
 
 ### Requirement: The agent can see and drive the local app
 
-The repository SHALL register one browser automation server for Claude Code and Codex. With it, an agent opens pages of the local app and reads what the page shows, including a screenshot, the page structure, console messages and network requests. It also clicks, types and navigates. Both clients SHALL start the server from the repository configuration with the same command. The server SHALL drive the Chrome browser installed on the host. Each agent session SHALL get its own temporary browser profile, which is discarded when the session's browser closes, so that two sessions running at once do not block each other and no sign-in carries over between sessions.
+The repository SHALL register two browser automation servers for Claude Code and Codex. With either, an agent opens pages and reads what the page shows, including a screenshot, the page structure, console messages and network requests. It also clicks, types and navigates. Both clients SHALL start each server from the repository configuration with the same command.
+
+- `chrome-devtools` is the agent's own browser. It SHALL drive the Chromium build that Playwright installs inside the development machine for the Playwright version the frontend pins. When several builds are installed, it SHALL use the newest. When none is installed, the server SHALL not start and SHALL print the command that installs it. Each agent session SHALL get its own temporary browser profile, which is discarded when the session's browser closes, so that two sessions running at once do not block each other and no sign-in carries over between sessions.
+- `host-browser` is the developer's own Chrome on the host. It SHALL attach to that browser through port 9222 forwarded from the host into the development machine. It SHALL start even while the port is unreachable and report the failed connection only when a tool is used.
+
+The agent SHALL check its own work through `chrome-devtools`. It SHALL use `host-browser` only when the user asks for it.
 
 The repository SHALL hold a skill that tells the agent how to check the app in the browser:
 
@@ -103,6 +108,7 @@ The repository SHALL hold a skill that tells the agent how to check the app in t
 - When they answer from another worktree, the agent leaves that app running, does not run the browser check, and tells the user the check was skipped because the running app serves another worktree's code.
 - When only one of the two ports answers, the agent does not start `mise run run` and does not run the browser check. It tells the user which port is held and that the check was skipped.
 - When neither port answers, the agent starts `mise run run` without its interactive window and stops it before it finishes the task, leaving neither port held.
+- When the agent's own browser is not installed, the agent installs it with the commands of the VM setup guide. When that needs an administrator password, it skips the browser check and tells the user.
 - The agent signs in with the seeded dev account.
 - When the app of the agent's own worktree lacks the dev account or a seeded database, the agent reruns the seed command against it instead of creating the items by hand.
 
@@ -144,11 +150,32 @@ A browser check SHALL add to the tests a task names and SHALL NOT replace them.
 #### Scenario: Codex opens a page
 
 - **WHEN** Codex is started in the repository
-- **THEN** it lists the same browser server Claude Code uses, started by the same command
+- **THEN** it lists the same browser servers Claude Code uses, each started by the same command
+
+#### Scenario: Agent checks its own work
+
+- **WHEN** an agent checks a page it changed and the user has not asked for their browser
+- **THEN** the agent opens the page in the Chromium that Playwright installed in the development machine
+- **AND** no tab opens in the developer's Chrome
+
+#### Scenario: The user asks the agent to use their browser
+
+- **WHEN** remote debugging is on in the developer's Chrome, port 9222 is forwarded into the development machine, and the user asks the agent to use their browser
+- **THEN** the agent opens its page in a new tab of the developer's Chrome through `host-browser`
+
+#### Scenario: The developer's browser is not reachable
+
+- **WHEN** port 9222 is not forwarded and the agent uses `host-browser`
+- **THEN** the agent client still lists `host-browser`, and its tool reports that it cannot connect to Chrome
+
+#### Scenario: The agent's browser is not installed
+
+- **WHEN** no Playwright Chromium is installed in the development machine and the agent client starts `chrome-devtools`
+- **THEN** the server does not start, and its error names the command that installs the browser
 
 ### Requirement: The developer chooses a visible or headless browser
 
-The browser the agent drives SHALL run headless unless the developer asks otherwise. The `BROWSER_HEADLESS` setting in the developer's `.env` file SHALL choose headless when `true` and a visible window when `false`. A value set in the environment the agent client starts from SHALL take precedence over the file. When neither sets it, the browser SHALL run headless. Any value other than `true` or `false` SHALL keep the browser server from starting, with an error that names `BROWSER_HEADLESS`. The example environment file SHALL contain the setting with its default value. The choice SHALL take effect the next time the agent client starts the browser server.
+The agent's own browser SHALL run headless unless the developer asks otherwise. The `BROWSER_HEADLESS` setting in the developer's `.env` file SHALL choose headless when `true` and a visible window when `false`. A value set in the environment the agent client starts from SHALL take precedence over the file. When neither sets it, the browser SHALL run headless. Any value other than `true` or `false` SHALL keep the browser server from starting, with an error that names `BROWSER_HEADLESS`. The example environment file SHALL contain the setting with its default value. The choice SHALL take effect the next time the agent client starts the browser server.
 
 #### Scenario: Default setting
 

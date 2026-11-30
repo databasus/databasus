@@ -5,6 +5,7 @@ import (
 	"databasus-backend/internal/modules/instancebackups/internal/configs"
 	"databasus-backend/internal/modules/instancebackups/internal/health"
 	"databasus-backend/internal/modules/instancebackups/internal/keyexport"
+	"databasus-backend/internal/modules/instancebackups/internal/onboarding"
 	"databasus-backend/internal/modules/instancebackups/internal/recovery"
 )
 
@@ -14,6 +15,7 @@ type (
 	Deps struct {
 		Configs         *configs.Service
 		KeyExport       *keyexport.Service
+		Onboarding      *onboarding.Service
 		Status          *health.Service
 		Recoveries      *recovery.Service
 		RecoveryUploads *recovery.UploadService
@@ -22,6 +24,7 @@ type (
 	Handler struct {
 		configs         *configs.Service
 		keyExport       *keyexport.Service
+		onboarding      *onboarding.Service
 		status          *health.Service
 		recoveries      *recovery.Service
 		recoveryUploads *recovery.UploadService
@@ -33,6 +36,7 @@ func NewHandler(deps Deps) *Handler {
 	return &Handler{
 		configs:         deps.Configs,
 		keyExport:       deps.KeyExport,
+		onboarding:      deps.Onboarding,
 		status:          deps.Status,
 		recoveries:      deps.Recoveries,
 		recoveryUploads: deps.RecoveryUploads,

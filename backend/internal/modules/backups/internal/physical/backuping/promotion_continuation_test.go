@@ -23,8 +23,7 @@ const (
 func TestDecideContinuationAcrossPromotion(t *testing.T) {
 	t.Parallel()
 
-	storageID := uuid.New()
-	rootFull := newChainBackup(storageID, 1, 0x1000100)
+	rootFull := newChainBackup(1, 0x1000100)
 
 	scenarios := []struct {
 		name             string
@@ -35,55 +34,49 @@ func TestDecideContinuationAcrossPromotion(t *testing.T) {
 	}{
 		{
 			name:             "continues a chain whose newest backup stopped before the fork point",
-			histories:        []*catalog.WalHistoryFile{newPublishedFork(storageID, 2, 1, firstForkLSN)},
-			newestBackup:     newChainBackup(storageID, 1, 0x2000100),
+			histories:        []*catalog.WalHistoryFile{newPublishedFork(2, 1, firstForkLSN)},
+			newestBackup:     newChainBackup(1, 0x2000100),
 			liveTimelineID:   2,
 			isChainContinued: true,
 		},
 		{
 			name:             "continues a chain whose newest backup stopped exactly at the fork point",
-			histories:        []*catalog.WalHistoryFile{newPublishedFork(storageID, 2, 1, firstForkLSN)},
-			newestBackup:     newChainBackup(storageID, 1, firstForkLSN),
+			histories:        []*catalog.WalHistoryFile{newPublishedFork(2, 1, firstForkLSN)},
+			newestBackup:     newChainBackup(1, firstForkLSN),
 			liveTimelineID:   2,
 			isChainContinued: true,
 		},
 		{
 			name: "continues across two promotions",
 			histories: []*catalog.WalHistoryFile{
-				newPublishedFork(storageID, 2, 1, firstForkLSN),
-				newPublishedFork(storageID, 3, 2, secondForkLSN),
+				newPublishedFork(2, 1, firstForkLSN),
+				newPublishedFork(3, 2, secondForkLSN),
 			},
-			newestBackup:     newChainBackup(storageID, 1, 0x2000100),
+			newestBackup:     newChainBackup(1, 0x2000100),
 			liveTimelineID:   3,
 			isChainContinued: true,
 		},
 		{
 			name:           "breaks a chain whose newest backup stopped past the fork point",
-			histories:      []*catalog.WalHistoryFile{newPublishedFork(storageID, 2, 1, firstForkLSN)},
-			newestBackup:   newChainBackup(storageID, 1, 0x4000100),
+			histories:      []*catalog.WalHistoryFile{newPublishedFork(2, 1, firstForkLSN)},
+			newestBackup:   newChainBackup(1, 0x4000100),
 			liveTimelineID: 2,
 		},
 		{
 			name: "breaks a chain when the live timeline does not descend from the chain's timeline",
 			histories: []*catalog.WalHistoryFile{
-				newPublishedFork(storageID, 2, 1, firstForkLSN),
-				newPublishedFork(storageID, 3, 1, secondForkLSN),
+				newPublishedFork(2, 1, firstForkLSN),
+				newPublishedFork(3, 1, secondForkLSN),
 			},
-			newestBackup:   newChainBackup(storageID, 2, 0x4000100),
+			newestBackup:   newChainBackup(2, 0x4000100),
 			liveTimelineID: 3,
 		},
 		{
 			name: "breaks a chain when the live timeline's history conflicts",
 			histories: []*catalog.WalHistoryFile{
-				withConflictingFork(newPublishedFork(storageID, 2, 1, firstForkLSN)),
+				withConflictingFork(newPublishedFork(2, 1, firstForkLSN)),
 			},
-			newestBackup:   newChainBackup(storageID, 1, 0x2000100),
-			liveTimelineID: 2,
-		},
-		{
-			name:           "breaks a chain when the live timeline's history lies in another storage",
-			histories:      []*catalog.WalHistoryFile{newPublishedFork(uuid.New(), 2, 1, firstForkLSN)},
-			newestBackup:   newChainBackup(storageID, 1, 0x2000100),
+			newestBackup:   newChainBackup(1, 0x2000100),
 			liveTimelineID: 2,
 		},
 	}
@@ -114,16 +107,15 @@ func TestDecideContinuationAcrossPromotion(t *testing.T) {
 func TestContinueAcrossPromotion(t *testing.T) {
 	t.Parallel()
 
-	storageID := uuid.New()
 	extension := chains.ChainExtension{
-		RootFull:       newChainBackup(storageID, 1, 0x1000100),
-		NewestBackup:   newChainBackup(storageID, 1, 0x2000100),
+		RootFull:       newChainBackup(1, 0x1000100),
+		NewestBackup:   newChainBackup(1, 0x2000100),
 		LiveTimelineID: 2,
 	}
 	detected := &timelines.TimelineDecision{
 		Kind: timelines.TimelineFailoverDetected, ExpectedTimelineID: 1, LiveTimelineID: 2,
 	}
-	publishedFork := newPublishedFork(storageID, 2, 1, firstForkLSN)
+	publishedFork := newPublishedFork(2, 1, firstForkLSN)
 
 	t.Run("breaks the chain when history publication fails", func(t *testing.T) {
 		t.Parallel()
@@ -175,13 +167,11 @@ func TestContinueAcrossPromotion(t *testing.T) {
 func TestPublishLineHistories(t *testing.T) {
 	t.Parallel()
 
-	storageID := uuid.New()
-
 	t.Run("publishes every timeline from the live one down to the newest backup's", func(t *testing.T) {
 		t.Parallel()
 		publishedForks := map[int]*catalog.WalHistoryFile{
-			2: newPublishedFork(storageID, 2, 1, firstForkLSN),
-			3: newPublishedFork(storageID, 3, 2, secondForkLSN),
+			2: newPublishedFork(2, 1, firstForkLSN),
+			3: newPublishedFork(3, 2, secondForkLSN),
 		}
 		publishedTimelines := []int{}
 
@@ -209,7 +199,7 @@ func TestPublishLineHistories(t *testing.T) {
 			func(_ context.Context, timelineID int) (*catalog.WalHistoryFile, error) {
 				publishedTimelines = append(publishedTimelines, timelineID)
 
-				return withConflictingFork(newPublishedFork(storageID, timelineID, timelineID-1, secondForkLSN)), nil
+				return withConflictingFork(newPublishedFork(timelineID, timelineID-1, secondForkLSN)), nil
 			},
 			1,
 			3,
@@ -231,14 +221,13 @@ func TestPublishLineHistories(t *testing.T) {
 	})
 }
 
-func newChainBackup(storageID uuid.UUID, timelineID int, stopLSN walmath.LSN) *catalog.Backup {
+func newChainBackup(timelineID int, stopLSN walmath.LSN) *catalog.Backup {
 	startLSN := stopLSN - 0x100
 
 	return &catalog.Backup{
 		ID:         uuid.New(),
 		Kind:       catalog.BackupKindFull,
 		Status:     catalog.BackupStatusCompleted,
-		StorageID:  storageID,
 		TimelineID: timelineID,
 		StartLSN:   &startLSN,
 		StopLSN:    &stopLSN,
@@ -246,14 +235,12 @@ func newChainBackup(storageID uuid.UUID, timelineID int, stopLSN walmath.LSN) *c
 }
 
 func newPublishedFork(
-	storageID uuid.UUID,
 	timelineID int,
 	parentTimelineID int,
 	forkLSN walmath.LSN,
 ) *catalog.WalHistoryFile {
 	return &catalog.WalHistoryFile{
 		ID:               uuid.New(),
-		StorageID:        storageID,
 		TimelineID:       timelineID,
 		HistoryFilename:  walmath.FormatHistoryFilename(uint32(timelineID)),
 		ParentTimelineID: &parentTimelineID,

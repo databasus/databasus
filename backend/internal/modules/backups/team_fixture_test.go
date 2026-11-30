@@ -222,7 +222,7 @@ func newLogicalBackupConfigInput(
 
 	return apiclient.BackupConfigInput{
 		IsBackupsEnabled: true,
-		StorageId:        storageID,
+		Storages:         apptest.ToOptionalStorageInputs(storageID),
 		Encryption:       apiclient.BackupEncryptionNONE,
 		Settings:         fromLogicalBackupSettings(t, logical),
 	}

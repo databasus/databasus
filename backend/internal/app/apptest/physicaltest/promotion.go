@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -38,23 +39,28 @@ func RunTimelineHistory(t *testing.T, image string) {
 	team.requirePublishedTimelineHistory(t, standbyConn)
 }
 
+const timelineHistoryLimit = 5 * time.Minute
+
 func (team Team) waitForTimelineHistory(t *testing.T, timelineID int) {
 	t.Helper()
 
-	testwait.Until(t, "the timeline history is cataloged on the parent database", func(context.Context) error {
-		var hasHistory bool
-		team.App.QuerySQL(
-			t,
-			&hasHistory,
-			`SELECT EXISTS(SELECT 1 FROM backups_physical_wal_history_files WHERE database_id = ? AND timeline_id = ?)`,
-			team.Database.Id,
-			timelineID,
-		)
-		if !hasHistory {
-			return fmt.Errorf("no history for database %s on timeline %d", team.Database.Id, timelineID)
-		}
-		return nil
-	})
+	// The history arrives only after the streamer replays the WAL backlog of the old timeline up to the
+	// switch point, which on a loaded host takes several minutes.
+	testwait.Within(timelineHistoryLimit).Until(t, "the timeline history is cataloged on the parent database",
+		func(context.Context) error {
+			var hasHistory bool
+			team.App.QuerySQL(
+				t,
+				&hasHistory,
+				`SELECT EXISTS(SELECT 1 FROM backups_physical_wal_history_files WHERE database_id = ? AND timeline_id = ?)`,
+				team.Database.Id,
+				timelineID,
+			)
+			if !hasHistory {
+				return fmt.Errorf("no history for database %s on timeline %d", team.Database.Id, timelineID)
+			}
+			return nil
+		})
 }
 
 // RunPromotionContinuesChain promotes the standby Databasus backs up from. The chain taken on

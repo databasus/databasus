@@ -22,8 +22,9 @@ type Service struct {
 	store   *store
 	streams *download.UserStreams
 	*Writer
-	logger *slog.Logger
-	clock  clock.Source
+	runningStreams *RunningStreams
+	logger         *slog.Logger
+	clock          clock.Source
 }
 
 type Deps struct {
@@ -36,11 +37,12 @@ type Deps struct {
 
 func New(deps Deps) *Service {
 	return &Service{
-		store:   newStore(deps.Cache),
-		streams: deps.Streams,
-		Writer:  &Writer{storages: deps.Storages},
-		logger:  deps.Logger,
-		clock:   deps.Clock,
+		store:          newStore(deps.Cache),
+		streams:        deps.Streams,
+		Writer:         &Writer{storages: deps.Storages},
+		runningStreams: NewRunningStreams(),
+		logger:         deps.Logger,
+		clock:          deps.Clock,
 	}
 }
 
@@ -105,6 +107,14 @@ func (s *Service) ValidateAndConsumeRestoreToken(
 	)
 
 	return restoreToken, userStream, nil
+}
+
+func (s *Service) RegisterRunningStream(databaseID uuid.UUID) func() {
+	return s.runningStreams.Register(databaseID)
+}
+
+func (s *Service) IsStreamRunning(databaseID uuid.UUID) bool {
+	return s.runningStreams.IsRunning(databaseID)
 }
 
 func (s *Service) refuseWhileStreamHeld(ctx context.Context, userID uuid.UUID) error {

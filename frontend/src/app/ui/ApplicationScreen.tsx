@@ -210,12 +210,13 @@ export const ApplicationScreen = () => {
     },
   ].map((tab) => ({ ...tab, href: getTabPath(tab.name as MainTab) })) as SidebarTab[];
 
-  if (isRootAdmin && backupStatusQuery.data && !backupStatusQuery.data.isMasterKeyAcknowledged)
+  if (
+    isRootAdmin &&
+    backupStatusQuery.data &&
+    backupStatusQuery.data.pendingOnboardingSteps.length > 0
+  )
     return (
-      <MasterKeyOnboardingPage
-        status={backupStatusQuery.data}
-        onAcknowledged={refreshBackupStatus}
-      />
+      <MasterKeyOnboardingPage status={backupStatusQuery.data} onCompleted={refreshBackupStatus} />
     );
 
   return (
@@ -345,6 +346,7 @@ export const ApplicationScreen = () => {
                         onUnavailable={startup.reconcileUnavailableWorkspace}
                         selectedWorkspace={selectedWorkspace}
                         user={user}
+                        onOpenDatabasusBackups={user.isRootAdmin ? openBackupSection : undefined}
                       />
                     )}
                   </Fragment>

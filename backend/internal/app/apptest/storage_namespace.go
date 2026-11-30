@@ -64,15 +64,15 @@ func (namespace StorageNamespace) RequireFileAbsent(t *testing.T, fileName strin
 
 func (namespace StorageNamespace) MakeUnavailable(t *testing.T, owner Session) {
 	t.Helper()
-	namespace.setEndpoint(t, owner, StartDenyingS3(t))
+	namespace.SetEndpoint(t, owner, StartDenyingS3(t))
 }
 
 func (namespace StorageNamespace) MakeAvailable(t *testing.T, owner Session) {
 	t.Helper()
-	namespace.setEndpoint(t, owner, namespace.Client.EndpointURL().String())
+	namespace.SetEndpoint(t, owner, namespace.Client.EndpointURL().String())
 }
 
-func (namespace StorageNamespace) setEndpoint(t *testing.T, owner Session, endpoint string) {
+func (namespace StorageNamespace) SetEndpoint(t *testing.T, owner Session, endpoint string) {
 	t.Helper()
 
 	response, err := owner.Client.GetStorageWithResponse(t.Context(), namespace.StorageID)

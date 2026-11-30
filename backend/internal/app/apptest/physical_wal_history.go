@@ -10,10 +10,11 @@ import (
 type PhysicalWalHistoryFileSeed struct {
 	ID         uuid.UUID `json:"id"         gorm:"column:id;type:uuid;primaryKey;default:gen_random_uuid()"`
 	DatabaseID uuid.UUID `json:"databaseId" gorm:"column:database_id;type:uuid;not null"`
-	StorageID  uuid.UUID `json:"storageId"  gorm:"column:storage_id;type:uuid;not null"`
+	// StorageID and FileName describe the history file's stored copy.
+	StorageID uuid.UUID `json:"storageId" gorm:"-"`
 
 	TimelineID      int    `json:"timelineId"      gorm:"column:timeline_id;type:int;not null"`
-	FileName        string `json:"fileName"        gorm:"column:file_name;type:text;not null"`
+	FileName        string `json:"fileName"        gorm:"-"`
 	HistoryFilename string `json:"historyFilename" gorm:"column:history_filename;type:text;not null"`
 
 	ParentTimelineID *int    `json:"parentTimelineId" gorm:"column:parent_timeline_id;type:int"`
@@ -37,5 +38,11 @@ func (a *App) InsertPhysicalWalHistoryFile(tb testing.TB, seed PhysicalWalHistor
 		seed.CreatedAt = time.Now().UTC()
 	}
 	a.insertPhysicalCatalogRow(tb, "backups_physical_wal_history_files", &seed)
+	a.insertPhysicalCopy(tb, physicalCopySeed{
+		Table: "backups_physical_wal_history_file_copies", ArtifactColumn: "wal_history_file_id", ArtifactID: seed.ID,
+		DatabaseID: seed.DatabaseID, StorageID: seed.StorageID, FileName: seed.FileName,
+		ManifestFileName: nil, IsStored: true,
+	})
+
 	return seed
 }

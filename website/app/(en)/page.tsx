@@ -5,6 +5,37 @@ import { getLanguageAlternates, getLocalizedHref } from "@/app/i18n";
 import HeroStatsComponent from "@/app/components/HeroStatsComponent";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import LiteYouTubeEmbed from "@/app/components/LiteYouTubeEmbed";
+import BackupRecoveryComponent, {
+  type BackupRecoveryLabels,
+} from "@/app/components/BackupRecoveryComponent";
+
+const BACKUP_RECOVERY_LABELS: BackupRecoveryLabels = {
+  cloudTitle: "Cloud #{number}",
+  providerExample: "for example, {provider}",
+  steps: {
+    backupCopy: "Backups go to both clouds",
+    outage: "Outage: a cloud goes down",
+    namedOutage: "Outage: cloud #{number} is down",
+    newServer: "New server in the other cloud",
+    namedNewServer: "New server in cloud #{number}",
+    databasusRestore: "Databasus is restored from a backup",
+    databaseRestore: "Databasus restores the database",
+  },
+  regions: { america: "America", europe: "Europe" },
+  stage: {
+    backupsIn: "Backups in {storage}",
+    databasusServer: "Databasus server (VM)",
+    databaseServer: "Database server",
+    yourDatabase: "your database",
+    lost: "lost",
+    newServer: "new server",
+    databasusIsBack: "Databasus is back",
+    newDatabase: "new database",
+    databaseIsBack: "all data is back",
+    unavailable: "unavailable",
+    backOnline: "back online",
+  },
+};
 
 export const metadata: Metadata = {
   title: "PostgreSQL backup | Databasus",
@@ -179,7 +210,7 @@ export default function Index() {
                 name: "How does Databasus ensure security?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus enforces security on three levels: (1) Sensitive data encryption — all passwords, tokens and credentials are encrypted with AES-256-GCM and stored separately from the database; (2) Backup encryption — each backup file is encrypted with a unique key derived from a master key, backup ID and random salt, making backups useless without your encryption key even if someone gains storage access; (3) Read-only database access — Databasus only requires SELECT permissions and performs comprehensive checks to ensure no write privileges exist, preventing data corruption even if the tool is compromised. Sign-in can require two-factor authentication: a code sent by email or a code from an authenticator app (TOTP). Before each release, automated checks scan code, dependencies, secrets and container images. Tests verify full backup-and-restore cycles against real PostgreSQL, MySQL, MariaDB and MongoDB containers. Required checks must pass before publication. Regular Codex Security audits from OpenAI complement these checks and are separate from the release pipeline. All operations run in containers you control on servers you own, and because it's open source, your security team can audit every line of code before deployment.",
+                  text: "Databasus enforces security on three levels: (1) Sensitive data encryption — all passwords, tokens and credentials are encrypted with AES-256-GCM and stored separately from the database; (2) Backup encryption — each backup file is encrypted with a unique key derived from a master key, backup ID and random salt, making backups useless without your encryption key even if someone gains storage access; (3) Read-only database access — Databasus only requires SELECT permissions and performs comprehensive checks to ensure no write privileges exist, preventing data corruption even if the tool is compromised. Sign-in can require two-factor authentication: a code sent by email or a code from an authenticator app (TOTP). Before each release, automated checks scan code, dependencies, secrets and container images. Tests verify full backup-and-restore cycles against real PostgreSQL, MySQL, MariaDB and MongoDB containers. Required checks must pass before publication. Databasus is also regularly audited by penetration testers and AI security tools, separately from the release pipeline. All operations run in containers you control on servers you own, and because it's open source, your security team can audit every line of code before deployment.",
                 },
               },
               {
@@ -236,6 +267,14 @@ export default function Index() {
                 acceptedAnswer: {
                   "@type": "Answer",
                   text: "AI helps us develop Databasus within a defined engineering process. People set the direction and make the final decision. A human reads every line before a change is merged. Independent agents review correctness, architecture, tests and documentation in separate, read-only sessions. Strict linting and tests with real databases support their reviews. Required CI checks must pass before release.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "How is Databasus itself backed up?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Databasus backs itself up out of the box. It saves a copy of its internal database (accounts, settings, the encrypted credentials of your databases, storages and notifiers, schedules and the backup catalog) to the same storages as your database backups. A fresh installation is protected without any setup, so you don't have to think about how to back up Databasus separately. The copy is encrypted with the master key, so it is safe to keep next to your other backups. Save the master key separately: Databasus asks you to download it on the first visit. If the Databasus server is lost, you start a new one, and Databasus restores itself from its backup with your master key.",
                 },
               },
             ],
@@ -336,29 +375,6 @@ export default function Index() {
                 loading="eager"
                 fetchPriority="high"
               />
-            </div>
-          </div>
-
-          <div className="mt-10 md:mt-15 mb-12 md:mb-20 flex justify-center px-4 md:px-0">
-            <div className="flex flex-col md:flex-row items-center">
-              <img
-                className="h-[45px] md:h-[55px]"
-                src="/images/index/ais.svg"
-                alt="Support by Anthropic and OpenAI OSS"
-              />
-
-              <div className="flex justify-center text-base md:text-xl mt-4 md:mt-0 md:ml-10">
-                <div className="max-w-[370px] text-gray-400 text-center md:text-left">
-                  Supported by both Anthropic and OpenAI open source programs.{" "}
-                  <a
-                    href="/faq#oss-programs"
-                    target="_blank"
-                    className="text-blue-500 hover:text-blue-600 font-medium"
-                  >
-                    Learn&nbsp;more&nbsp;→
-                  </a>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -764,7 +780,7 @@ export default function Index() {
       </section>
 
       {/* VIDEO SECTION */}
-      <section className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0" id="how-to-use">
+      <section className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0" id="how-to-use">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="flex flex-col lg:flex-row gap-8 lg:gap-16">
             {/* Left side: Info */}
@@ -820,10 +836,8 @@ export default function Index() {
         </div>
       </section>
 
-      <div className="border-b border-[#ffffff20] max-w-[calc(100%-2rem)] md:max-w-[calc(100%-3rem)] lg:max-w-[1000px] 2xl:max-w-[1200px] mx-auto" />
-
       {/* Databases section */}
-      <section className="pt-12 md:pt-20 px-4 md:px-6 lg:px-0">
+      <section className="px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -978,7 +992,7 @@ export default function Index() {
       </section>
 
       {/* PROCESS SECTION */}
-      <section className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section className="py-16 md:py-48 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1086,6 +1100,9 @@ export default function Index() {
                     You can keep files with backups locally, in S3, in Azure Blob Storage, NAS, FTP and other services
                   </p>
                   <p>
+                    Backups can go to several storages at once, so the 3-2-1-1-0 rule is supported: three copies on two different media, one off-site, one immutable and zero errors confirmed by restore verification
+                  </p>
+                  <p>
                     Please keep in mind that you need to have enough space on
                     the storage
                   </p>
@@ -1162,6 +1179,37 @@ export default function Index() {
         </div>
       </section>
 
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">Disaster recovery</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              Your backups are recoverable even if the server or the entire cloud is destroyed
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              Databasus backs up not only your databases,{" "}
+              <a
+                href={`${getLocalizedHref("en", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                but also itself
+              </a>
+              .{" "}
+              One storage outside the server is enough to survive the loss of the server with Databasus. If you also keep copies in other clouds and regions, you survive the loss of an entire cloud
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
+          </div>
+        </div>
+      </section>
+
       {/* INSTALLATION SECTION */}
       <section id="installation" className="px-4 md:px-6 lg:px-0">
         <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
@@ -1189,7 +1237,7 @@ export default function Index() {
       </section>
 
       {/* FAQ SECTION */}
-      <section id="faq" className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-8 md:mb-12">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1250,8 +1298,7 @@ export default function Index() {
                   Before each release, automated checks scan code, dependencies, secrets and
                   container images. Tests verify full backup-and-restore cycles against real
                   PostgreSQL, MySQL, MariaDB and MongoDB containers. Required checks must pass
-                  before publication. Regular Codex Security audits from OpenAI complement
-                  these checks and are separate from the release pipeline.
+                  before publication. Databasus is also regularly audited by penetration testers and AI security tools, separately from the release pipeline.
                   <br />
                   <br />
                   See{" "}
@@ -1280,25 +1327,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="How do I set up and run my first backup job in Databasus?"
+              question="How is Databasus itself backed up?"
               answer={
                 <>
-                  To start your very first Databasus backup, simply log in to
-                  the dashboard, click on New Backup, select an interval —
-                  hourly, daily, weekly, monthly or cron. Then specify the exact
-                  run time (e.g., 02:30 for off-peak hours).
+                  Databasus backs itself up out of the box. It saves a copy of its internal database (accounts, settings, the encrypted credentials of your databases, storages and notifiers, schedules and the backup catalog) to the same storages as your database backups. A fresh installation is protected without any setup, so you don&apos;t have to think about how to back up Databasus separately.
                   <br />
                   <br />
-                  Then input your PostgreSQL host, port number, database name,
-                  credentials and SSL preference. Choose where the archive
-                  should be sent (local path, S3 bucket, Azure Blob Storage,
-                  FTP, etc.). <br />
-                  <br />
-                  If you need, add notification channels such as email, Slack,
-                  Telegram or a webhook and click Save. Databasus instantly
-                  validates the info, starts the schedule, runs the initial job
-                  and sends live status. So you may restore with one touch when
-                  the backup is complete.
+                  The copy is encrypted with the master key, so it is safe to keep next to your other backups. Save the master key separately: Databasus asks you to download it on the first visit. If the Databasus server is lost, you start a new one, and Databasus restores itself from its backup with your master key.{" "}
+                  See{" "}
+                  <a
+                    href={`${getLocalizedHref("en", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    how to back up and recover Databasus
+                  </a>
+                  .
                 </>
               }
             />

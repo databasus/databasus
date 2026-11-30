@@ -39,7 +39,12 @@ func TestRecoverPhysicalBackupAfterRestart(t *testing.T) {
 
 			fileName := "interrupted-" + full.ID.String()
 			if testCase.hasArtifact {
-				team.App.ExecuteSQL(t, "UPDATE backups_physical SET file_name=? WHERE id=?", fileName, full.ID)
+				team.App.ExecuteSQL(
+					t,
+					"UPDATE backups_physical_copies SET file_name=? WHERE backup_id=?",
+					fileName,
+					full.ID,
+				)
 				team.App.PublishStorageFile(
 					t,
 					storages.StoredFileReference{StorageID: team.StorageID, FileName: fileName},
@@ -59,12 +64,8 @@ func TestRecoverPhysicalBackupAfterRestart(t *testing.T) {
 			require.NotNil(t, stored.FailMessage)
 
 			if testCase.hasArtifact {
-				require.NotNil(t, stored.FileName)
-				assert.Equal(t, fileName, *stored.FileName)
 				team.App.RunJobPass(t, "storage_file_deletion")
 				assert.False(t, team.App.IsLocalStorageFilePresent(t, fileName))
-			} else {
-				assert.Nil(t, stored.FileName)
 			}
 
 			nextFull := team.runBackup(t, "full")

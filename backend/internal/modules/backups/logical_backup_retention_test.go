@@ -2,6 +2,7 @@ package backups_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/testwait"
 )
 
 const logicalBackupRetentionJobName = "backups_logical_retention"
@@ -75,8 +77,11 @@ func TestLogicalBackupRetention(t *testing.T) {
 					listLogicalBackupIDs(t, tm.owner, source.databaseID),
 				)
 				for _, keptDate := range []string{"2026-11-05", "2026-11-04", "2026-11-01", "2026-10-31"} {
-					assert.True(t, tm.app.IsLocalStorageFilePresent(t, backupFiles[keptDate]))
-					assert.True(t, tm.app.IsLocalStorageFilePresent(t, backupFiles[keptDate]+".metadata"))
+					assert.Equal(
+						t,
+						[]string{backupFiles[keptDate]},
+						tm.app.ListLocalStorageFiles(t, backupFiles[keptDate]),
+					)
 				}
 			}
 		}
@@ -91,10 +96,8 @@ func TestLogicalBackupRetention(t *testing.T) {
 			},
 			listLogicalBackupIDs(t, tm.owner, source.databaseID),
 		)
-		assert.False(t, tm.app.IsLocalStorageFilePresent(t, backupFiles["2026-10-31"]))
-		assert.False(t, tm.app.IsLocalStorageFilePresent(t, backupFiles["2026-10-31"]+".metadata"))
-		assert.True(t, tm.app.IsLocalStorageFilePresent(t, backupFiles["2026-11-30"]))
-		assert.True(t, tm.app.IsLocalStorageFilePresent(t, backupFiles["2026-11-30"]+".metadata"))
+		assert.Empty(t, tm.app.ListLocalStorageFiles(t, backupFiles["2026-10-31"]))
+		assert.Equal(t, []string{backupFiles["2026-11-30"]}, tm.app.ListLocalStorageFiles(t, backupFiles["2026-11-30"]))
 	})
 
 	t.Run("keeps the successful GFS candidate after newer cancelled and failed attempts", func(t *testing.T) {
@@ -152,39 +155,104 @@ func TestLogicalBackupRetention(t *testing.T) {
 		)
 	})
 
-	t.Run("removes the two oldest of seven backups and deletes their files when the config keeps five",
+	t.Run("removes the two oldest of seven backups and deletes the file of each copy when the config keeps five",
 		func(t *testing.T) {
 			tm := newTeam(t)
-			source := newBackupSourceDatabase(t, tm, server)
-			keepingFiveSettings := newLogicalBackupSettings()
-			keepingFiveSettings.Retention.Policy = apiclient.LogicalRetentionPolicyCOUNT
-			keepingFiveSettings.Retention.Count = 5
-			saveLogicalBackupSettings(t, tm.owner, source.databaseID, source.storageID, keepingFiveSettings,
-				apiclient.BackupEncryptionNONE)
+			database := newCopiedDatabase(t, tm, server, apiclient.BackupEncryptionNONE)
+			keepingFive := newLogicalBackupSettings().Retention
+			keepingFive.Policy = apiclient.LogicalRetentionPolicyCOUNT
+			keepingFive.Count = 5
+			saveRetainedStorageList(t, tm, database.databaseID, keepingFive, database.listInputs())
 
 			backupIDs := make([]uuid.UUID, 0, 7)
 			for range 7 {
-				backupIDs = append(backupIDs, completeRestorableBackup(t, tm.owner, source.databaseID).Id)
+				completedBackup := completeRestorableBackup(t, tm.owner, database.databaseID)
+				deliverCopyUntil(t, tm, completedBackup.Id, database.bucket.StorageID,
+					apiclient.LogicalBackupCopyStatusSTORED)
+				backupIDs = append(backupIDs, completedBackup.Id)
 				tm.app.Clock.Advance(time.Hour)
 			}
 
-			removedFileNames := []string{getBackupFileName(t, tm, backupIDs[0]), getBackupFileName(t, tm, backupIDs[1])}
-			keptFileName := getBackupFileName(t, tm, backupIDs[2])
+			removedCopyFiles := listCopyFiles(t, tm, backupIDs[0], backupIDs[1])
+			keptCopyFiles := listCopyFiles(t, tm, backupIDs[2])
+			require.Len(t, removedCopyFiles, 4)
+			require.Len(t, keptCopyFiles, 2)
 
 			tm.app.RunJobPass(t, logicalBackupRetentionJobName)
 
 			assert.Equal(t, []uuid.UUID{backupIDs[6], backupIDs[5], backupIDs[4], backupIDs[3], backupIDs[2]},
-				listLogicalBackupIDs(t, tm.owner, source.databaseID))
+				listLogicalBackupIDs(t, tm.owner, database.databaseID))
+			assert.ElementsMatch(t, removedCopyFiles, listPendingDeletionsOfCopyFiles(t, tm, removedCopyFiles))
 
 			tm.app.RunJobPass(t, storageFileDeletionJobName)
 
-			for _, removedFileName := range removedFileNames {
-				assert.False(t, tm.app.IsLocalStorageFilePresent(t, removedFileName))
-				assert.False(t, tm.app.IsLocalStorageFilePresent(t, removedFileName+".metadata"))
+			for _, removedCopyFile := range removedCopyFiles {
+				assert.False(t, isCopyFilePresent(t, tm, database.bucket, removedCopyFile), removedCopyFile.FileName)
 			}
 
-			assert.True(t, tm.app.IsLocalStorageFilePresent(t, keptFileName))
+			for _, keptCopyFile := range keptCopyFiles {
+				assert.True(t, isCopyFilePresent(t, tm, database.bucket, keptCopyFile), keptCopyFile.FileName)
+			}
 		})
+
+	t.Run("removes an expired backup stored in three storages and deletes the file of each copy", func(t *testing.T) {
+		tm := newTeam(t)
+		database := newCopiedDatabase(t, tm, server, apiclient.BackupEncryptionNONE)
+		thirdBucket := apptest.CreateStorageNamespace(t, tm.owner, tm.workspace.Id)
+		saveRetainedStorageList(t, tm, database.databaseID, keepingOneDayRetention(),
+			append(database.listInputs(), apptest.ToStorageInputs(thirdBucket.StorageID)...))
+		expiredBackup := completeRestorableBackup(t, tm.owner, database.databaseID)
+		deliverCopyUntil(t, tm, expiredBackup.Id, database.bucket.StorageID, apiclient.LogicalBackupCopyStatusSTORED)
+		deliverCopyUntil(t, tm, expiredBackup.Id, thirdBucket.StorageID, apiclient.LogicalBackupCopyStatusSTORED)
+		copyFiles := listCopyFiles(t, tm, expiredBackup.Id)
+		require.Len(t, copyFiles, 3)
+		tm.app.Clock.Advance(25 * time.Hour)
+
+		tm.app.RunJobPass(t, logicalBackupRetentionJobName)
+
+		assert.Empty(t, listLogicalBackupIDs(t, tm.owner, database.databaseID))
+		assert.ElementsMatch(t, copyFiles, listPendingDeletionsOfCopyFiles(t, tm, copyFiles))
+
+		tm.app.RunJobPass(t, storageFileDeletionJobName)
+
+		assert.Empty(
+			t,
+			tm.app.ListLocalStorageFiles(t, getCopyFileIn(t, copyFiles, database.primaryStorageID).FileName),
+		)
+		assert.Empty(t, listBucketObjects(t, database.bucket))
+		assert.Empty(t, listBucketObjects(t, thirdBucket))
+	})
+
+	t.Run("removes an expired backup while its copy is written and leaves its file in no storage", func(t *testing.T) {
+		tm := newTeam(t)
+		database := newCopiedDatabase(t, tm, server, apiclient.BackupEncryptionNONE)
+		saveRetainedStorageList(t, tm, database.databaseID, keepingOneDayRetention(), database.listInputs())
+		expiredBackup := completeRestorableBackup(t, tm.owner, database.databaseID)
+		primaryFileName := getStoredCopyFileName(t, tm, expiredBackup.Id, database.primaryStorageID)
+		heldUpload := database.bucket.HoldNextUpload(t, tm.owner, "")
+		tm.app.RunJobPass(t, logicalBackupCopyDeliveryJobName)
+		<-heldUpload.Started
+		tm.app.Clock.Advance(25 * time.Hour)
+
+		tm.app.RunJobPass(t, logicalBackupRetentionJobName)
+		waitUntilUploadCanceled(t, heldUpload)
+		<-heldUpload.Finished
+
+		assert.Empty(t, listLogicalBackupIDs(t, tm.owner, database.databaseID))
+		assert.Zero(t, countCopyRows(t, tm, expiredBackup.Id))
+		testwait.Until(t, "the files of the expired backup are deleted", func(ctx context.Context) error {
+			if err := tm.app.RunJobPassWithContext(ctx, storageFileDeletionJobName); err != nil {
+				return err
+			}
+
+			if objectNames := listBucketObjects(t, database.bucket); len(objectNames) > 0 {
+				return fmt.Errorf("%w: %v", errCopyFileKept, objectNames)
+			}
+
+			return nil
+		})
+		assert.Empty(t, tm.app.ListLocalStorageFiles(t, primaryFileName))
+	})
 
 	t.Run("removes the other expired backups when one removal fails", func(t *testing.T) {
 		logSink := &errorLogSink{}
@@ -275,6 +343,91 @@ func TestLogicalBackupRetention(t *testing.T) {
 			listLogicalBackupIDs(t, tm.owner, source.databaseID),
 		)
 	})
+}
+
+var errCopyFileKept = errors.New("a storage still keeps the file of a copy")
+
+type copyFile struct {
+	StorageID uuid.UUID `gorm:"column:storage_id"`
+	FileName  string    `gorm:"column:file_name"`
+}
+
+func keepingOneDayRetention() apiclient.LogicalRetention {
+	retention := newLogicalBackupSettings().Retention
+	retention.Policy = apiclient.LogicalRetentionPolicyTIMEPERIOD
+	retention.Period = apiclient.RetentionPeriodDAY
+
+	return retention
+}
+
+func saveRetainedStorageList(
+	t *testing.T,
+	tm team,
+	databaseID uuid.UUID,
+	retention apiclient.LogicalRetention,
+	storageInputs []apiclient.BackupConfigStorageInput,
+) {
+	t.Helper()
+
+	settings := newLogicalBackupSettings()
+	settings.Retention = retention
+
+	response := updateBackupConfig(t, tm.owner, databaseID, apiclient.BackupConfigInput{
+		IsBackupsEnabled: true,
+		Storages:         storageInputs,
+		Encryption:       apiclient.BackupEncryptionNONE,
+		Settings:         fromLogicalBackupSettings(t, settings),
+	})
+	require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
+}
+
+// The API never returns the file names of copies.
+func listCopyFiles(t *testing.T, tm team, backupIDs ...uuid.UUID) []copyFile {
+	t.Helper()
+
+	var copyFiles []copyFile
+	tm.app.QuerySQL(t, &copyFiles,
+		"SELECT storage_id, file_name FROM backups_logical_copies WHERE backup_id IN ? AND status = 'STORED'",
+		backupIDs)
+
+	return copyFiles
+}
+
+// One row per requested deletion, so a file queued twice is listed twice.
+func listPendingDeletionsOfCopyFiles(t *testing.T, tm team, copyFiles []copyFile) []copyFile {
+	t.Helper()
+
+	fileNames := make([]string, 0, len(copyFiles))
+	for _, listedCopyFile := range copyFiles {
+		fileNames = append(fileNames, listedCopyFile.FileName)
+	}
+
+	var pendingDeletions []copyFile
+	tm.app.QuerySQL(t, &pendingDeletions,
+		"SELECT storage_id, file_name FROM storages_pending_file_deletions WHERE file_name IN ?", fileNames)
+
+	return pendingDeletions
+}
+
+func getCopyFileIn(t *testing.T, copyFiles []copyFile, storageID uuid.UUID) copyFile {
+	t.Helper()
+
+	index := slices.IndexFunc(copyFiles, func(listedCopyFile copyFile) bool {
+		return listedCopyFile.StorageID == storageID
+	})
+	require.NotEqual(t, -1, index, "a copy is stored in %s", storageID)
+
+	return copyFiles[index]
+}
+
+func isCopyFilePresent(t *testing.T, tm team, bucket apptest.StorageNamespace, file copyFile) bool {
+	t.Helper()
+
+	if file.StorageID == bucket.StorageID {
+		return slices.Contains(listBucketObjects(t, bucket), file.FileName)
+	}
+
+	return tm.app.IsLocalStorageFilePresent(t, file.FileName)
 }
 
 // errorLogSink keeps the attributes of the error records the application logged.

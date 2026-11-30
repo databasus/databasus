@@ -15,6 +15,8 @@ interface Props {
   storageIds: string[];
   choices: InstanceBackupDestinationChoice[];
   destinationHealth: InstanceBackupDestinationHealth[];
+  // Excluded storages are no destinations, so they show neither health nor the local warning.
+  isExclusionList?: boolean;
   isDisabled?: boolean;
   onRemove?: (storageId: string) => void;
 }
@@ -23,6 +25,7 @@ export function InstanceBackupDestinationList({
   storageIds,
   choices,
   destinationHealth,
+  isExclusionList = false,
   isDisabled = false,
   onRemove,
 }: Props) {
@@ -104,7 +107,7 @@ export function InstanceBackupDestinationList({
             {health?.lastError && (
               <div className="mt-1 pl-6 text-xs break-words text-danger">{health.lastError}</div>
             )}
-            {storageType === StorageType.LOCAL && (
+            {storageType === StorageType.LOCAL && !isExclusionList && (
               <div className="mt-1 flex items-start gap-1.5 pl-6 text-xs text-muted">
                 <TriangleAlert aria-hidden size={13} className="mt-px shrink-0 text-warning" />
                 <span>{t('instanceBackups.destinations.localWarning')}</span>

@@ -258,12 +258,13 @@ func (e FullBackupsRetentionPolicy) Valid() bool {
 
 // Defines values for HealthCheckFailureCode.
 const (
-	HealthCheckFailureCodeAGENTSSTALE      HealthCheckFailureCode = "AGENTS_STALE"
-	HealthCheckFailureCodeCONNECTIONFAILED HealthCheckFailureCode = "CONNECTION_FAILED"
-	HealthCheckFailureCodeDISKFULL         HealthCheckFailureCode = "DISK_FULL"
-	HealthCheckFailureCodeINSPECTIONFAILED HealthCheckFailureCode = "INSPECTION_FAILED"
-	HealthCheckFailureCodeQUERYFAILED      HealthCheckFailureCode = "QUERY_FAILED"
-	HealthCheckFailureCodeTOOLSUNUSABLE    HealthCheckFailureCode = "TOOLS_UNUSABLE"
+	HealthCheckFailureCodeAGENTSSTALE         HealthCheckFailureCode = "AGENTS_STALE"
+	HealthCheckFailureCodeCONNECTIONFAILED    HealthCheckFailureCode = "CONNECTION_FAILED"
+	HealthCheckFailureCodeDESTINATIONSFAILING HealthCheckFailureCode = "DESTINATIONS_FAILING"
+	HealthCheckFailureCodeDISKFULL            HealthCheckFailureCode = "DISK_FULL"
+	HealthCheckFailureCodeINSPECTIONFAILED    HealthCheckFailureCode = "INSPECTION_FAILED"
+	HealthCheckFailureCodeQUERYFAILED         HealthCheckFailureCode = "QUERY_FAILED"
+	HealthCheckFailureCodeTOOLSUNUSABLE       HealthCheckFailureCode = "TOOLS_UNUSABLE"
 )
 
 // Valid indicates whether the value is a known member of the HealthCheckFailureCode enum.
@@ -272,6 +273,8 @@ func (e HealthCheckFailureCode) Valid() bool {
 	case HealthCheckFailureCodeAGENTSSTALE:
 		return true
 	case HealthCheckFailureCodeCONNECTIONFAILED:
+		return true
+	case HealthCheckFailureCodeDESTINATIONSFAILING:
 		return true
 	case HealthCheckFailureCodeDISKFULL:
 		return true
@@ -289,6 +292,7 @@ func (e HealthCheckFailureCode) Valid() bool {
 // Defines values for HealthCheckName.
 const (
 	HealthCheckNameCLIENTTOOLS        HealthCheckName = "CLIENT_TOOLS"
+	HealthCheckNameDATABASUSBACKUPS   HealthCheckName = "DATABASUS_BACKUPS"
 	HealthCheckNameDISK               HealthCheckName = "DISK"
 	HealthCheckNameINTERNALDATABASE   HealthCheckName = "INTERNAL_DATABASE"
 	HealthCheckNameVERIFICATIONAGENTS HealthCheckName = "VERIFICATION_AGENTS"
@@ -298,6 +302,8 @@ const (
 func (e HealthCheckName) Valid() bool {
 	switch e {
 	case HealthCheckNameCLIENTTOOLS:
+		return true
+	case HealthCheckNameDATABASUSBACKUPS:
 		return true
 	case HealthCheckNameDISK:
 		return true
@@ -649,6 +655,27 @@ const (
 func (e LocalStorageSettingsType) Valid() bool {
 	switch e {
 	case LocalStorageSettingsTypeLOCAL:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LogicalBackupCopyStatus.
+const (
+	LogicalBackupCopyStatusFAILING LogicalBackupCopyStatus = "FAILING"
+	LogicalBackupCopyStatusPENDING LogicalBackupCopyStatus = "PENDING"
+	LogicalBackupCopyStatusSTORED  LogicalBackupCopyStatus = "STORED"
+)
+
+// Valid indicates whether the value is a known member of the LogicalBackupCopyStatus enum.
+func (e LogicalBackupCopyStatus) Valid() bool {
+	switch e {
+	case LogicalBackupCopyStatusFAILING:
+		return true
+	case LogicalBackupCopyStatusPENDING:
+		return true
+	case LogicalBackupCopyStatusSTORED:
 		return true
 	default:
 		return false
@@ -1054,6 +1081,51 @@ func (e NotificationTrigger) Valid() bool {
 	}
 }
 
+// Defines values for OnboardingStep.
+const (
+	OnboardingStepCLOUDLOSS  OnboardingStep = "CLOUD_LOSS"
+	OnboardingStepLANGUAGE   OnboardingStep = "LANGUAGE"
+	OnboardingStepMASTERKEY  OnboardingStep = "MASTER_KEY"
+	OnboardingStepSERVERLOSS OnboardingStep = "SERVER_LOSS"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingStep enum.
+func (e OnboardingStep) Valid() bool {
+	switch e {
+	case OnboardingStepCLOUDLOSS:
+		return true
+	case OnboardingStepLANGUAGE:
+		return true
+	case OnboardingStepMASTERKEY:
+		return true
+	case OnboardingStepSERVERLOSS:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PhysicalBackupCopyStatus.
+const (
+	PhysicalBackupCopyStatusFAILING PhysicalBackupCopyStatus = "FAILING"
+	PhysicalBackupCopyStatusPENDING PhysicalBackupCopyStatus = "PENDING"
+	PhysicalBackupCopyStatusSTORED  PhysicalBackupCopyStatus = "STORED"
+)
+
+// Valid indicates whether the value is a known member of the PhysicalBackupCopyStatus enum.
+func (e PhysicalBackupCopyStatus) Valid() bool {
+	switch e {
+	case PhysicalBackupCopyStatusFAILING:
+		return true
+	case PhysicalBackupCopyStatusPENDING:
+		return true
+	case PhysicalBackupCopyStatusSTORED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PhysicalBackupListRowType.
 const (
 	PhysicalBackupListRowTypeFULL        PhysicalBackupListRowType = "FULL"
@@ -1346,6 +1418,7 @@ const (
 	ProblemCodeNotRunning                  ProblemCode = "not_running"
 	ProblemCodeOauthFailed                 ProblemCode = "oauth_failed"
 	ProblemCodeOauthNotConfigured          ProblemCode = "oauth_not_configured"
+	ProblemCodeOnboardingStepOutOfOrder    ProblemCode = "onboarding_step_out_of_order"
 	ProblemCodeOwnerRequiresTransfer       ProblemCode = "owner_requires_transfer"
 	ProblemCodePasswordIncorrect           ProblemCode = "password_incorrect"
 	ProblemCodePasswordNotSet              ProblemCode = "password_not_set"
@@ -1433,6 +1506,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeOauthFailed:
 		return true
 	case ProblemCodeOauthNotConfigured:
+		return true
+	case ProblemCodeOnboardingStepOutOfOrder:
 		return true
 	case ProblemCodeOwnerRequiresTransfer:
 		return true
@@ -2420,6 +2495,9 @@ type BackupCleanup struct {
 type BackupConfig struct {
 	Cleanup *BackupCleanup `json:"cleanup,omitempty"`
 
+	// CompletedBackupCount The number of completed backups of the database: logical backups for a logical config, full and incremental backups for a physical config
+	CompletedBackupCount *int64 `json:"completedBackupCount,omitempty"`
+
 	// DatabaseId The database the config belongs to
 	DatabaseId openapi_types.UUID `json:"databaseId"`
 
@@ -2432,8 +2510,8 @@ type BackupConfig struct {
 	// Settings The settings of the database's backup method; `type` tells the methods apart
 	Settings BackupSettings `json:"settings"`
 
-	// StorageId The storage the backups are written to, null while the config names none
-	StorageId *openapi_types.UUID `json:"storageId"`
+	// Storages The storages the backups are kept in, in list order; the first is the primary storage the dump is written to, and the others receive copies. Empty while the config names none.
+	Storages []BackupConfigStorage `json:"storages"`
 }
 
 // BackupConfigInput The editable fields of a backup config
@@ -2447,8 +2525,8 @@ type BackupConfigInput struct {
 	// Settings The settings of the database's backup method; `type` tells the methods apart
 	Settings BackupSettings `json:"settings"`
 
-	// StorageId A storage of the database's workspace, or null to name none
-	StorageId *openapi_types.UUID `json:"storageId"`
+	// Storages Storages of the database's workspace in list order, each at most once; the first is the primary storage. Empty to name none.
+	Storages []BackupConfigStorageInput `json:"storages"`
 }
 
 // BackupConfigPage One page of backup configs, ordered by database ID
@@ -2460,12 +2538,55 @@ type BackupConfigPage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
+// BackupConfigStorage One storage of a config's list with the sync state of its copies
+type BackupConfigStorage struct {
+	// StorageId The storage
+	StorageId openapi_types.UUID `json:"storageId"`
+	Sync      *BackupStorageSync `json:"sync,omitempty"`
+}
+
+// BackupConfigStorageInput One storage of the list a save sets; the first is the primary storage, and the others receive copies
+type BackupConfigStorageInput struct {
+	// StorageId A storage of the database's workspace
+	StorageId openapi_types.UUID `json:"storageId"`
+}
+
+// BackupConfigStorageRemovalImpact What a save that drops the named storages from the list would delete
+type BackupConfigStorageRemovalImpact struct {
+	// BackupsToDeleteCount Completed backups the save deletes: for a logical config those whose every stored copy lies in the named storages, for a physical config the full and incremental backups together
+	BackupsToDeleteCount int64 `json:"backupsToDeleteCount"`
+
+	// FullBackupsToDeleteCount Completed full physical backups the save deletes; 0 for a logical config
+	FullBackupsToDeleteCount int64 `json:"fullBackupsToDeleteCount"`
+
+	// IncrementalBackupsToDeleteCount Completed incremental physical backups the save deletes, including those deleted only because a backup they are built on goes; 0 for a logical config
+	IncrementalBackupsToDeleteCount int64 `json:"incrementalBackupsToDeleteCount"`
+
+	// LostWalSegmentCount WAL segments the save deletes because no other storage holds a stored copy; 0 for a logical config
+	LostWalSegmentCount int64 `json:"lostWalSegmentCount"`
+
+	// LostWalTimeRanges Up to 10 newest runs of lost WAL segments that are continuous on one timeline, newest first, each from the receive time of its first segment to that of its last; empty for a logical config
+	LostWalTimeRanges []WalStreamTimeRange `json:"lostWalTimeRanges"`
+}
+
 // BackupEncryption Whether the backup files are encrypted with the instance's master key
 type BackupEncryption string
 
 // BackupSettings The settings of the database's backup method; `type` tells the methods apart
 type BackupSettings struct {
 	union json.RawMessage
+}
+
+// BackupStorageSync How many completed backups of the database have a copy in the storage, by copy status: logical backups for a logical config, full and incremental backups for a physical config. WAL segments and timeline history files are not counted.
+type BackupStorageSync struct {
+	// FailingBackupCount Backups whose copy failed and has not been stored since
+	FailingBackupCount int64 `json:"failingBackupCount"`
+
+	// PendingBackupCount Backups whose copy waits or is being copied and has not failed yet
+	PendingBackupCount int64 `json:"pendingBackupCount"`
+
+	// StoredBackupCount Backups whose copy in the storage is stored
+	StoredBackupCount int64 `json:"storedBackupCount"`
 }
 
 // CreatedVerificationAgent Created Verification Agent
@@ -2566,7 +2687,7 @@ type DatabaseTransfer struct {
 	// IsMovingNotifiers Whether the database's notifiers move along; a notifier another database uses stays in its workspace
 	IsMovingNotifiers bool `json:"isMovingNotifiers"`
 
-	// Storage What happens to the database's storage; `type` tells the options apart
+	// Storage What happens to the database's storages; `type` tells the options apart
 	Storage DatabaseTransferStorage `json:"storage"`
 
 	// TargetNotifierIds Notifiers of the target workspace that replace the database's notifiers
@@ -2576,7 +2697,7 @@ type DatabaseTransfer struct {
 	TargetWorkspaceId openapi_types.UUID `json:"targetWorkspaceId"`
 }
 
-// DatabaseTransferStorage What happens to the database's storage; `type` tells the options apart
+// DatabaseTransferStorage What happens to the database's storages; `type` tells the options apart
 type DatabaseTransferStorage struct {
 	union json.RawMessage
 }
@@ -2948,7 +3069,10 @@ type InstanceBackupCopyStatus string
 
 // InstanceBackupDestinationChoice A storage root admin can select as a destination, without its settings
 type InstanceBackupDestinationChoice struct {
-	// IsSelected Whether the storage is a current destination
+	// IsExcluded Whether the storage is excluded from backing up to every storage
+	IsExcluded bool `json:"isExcluded"`
+
+	// IsSelected Whether the storage is in the manual selection
 	IsSelected bool `json:"isSelected"`
 
 	// StorageId The ID of the storage
@@ -2967,7 +3091,7 @@ type InstanceBackupDestinationChoice struct {
 	WorkspaceName string `json:"workspaceName"`
 }
 
-// InstanceBackupDestinationHealth The protection state of one selected destination
+// InstanceBackupDestinationHealth The protection state of one current destination
 type InstanceBackupDestinationHealth struct {
 	// Health How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
 	Health InstanceBackupHealth `json:"health"`
@@ -3071,19 +3195,25 @@ type InstanceBackupReminder struct {
 
 // InstanceBackupSettings How and where Databasus backs up its own internal database
 type InstanceBackupSettings struct {
+	// ExcludedStorageIds The storages left out while `shouldBackUpEveryStorage` is on
+	ExcludedStorageIds []openapi_types.UUID `json:"excludedStorageIds"`
+
 	// RetentionDays How many days a stored copy is kept; the newest successful copy of a destination is always kept
 	RetentionDays int `json:"retentionDays"`
 
 	// Schedule When recurring work runs; times of day are in UTC
 	Schedule Schedule `json:"schedule"`
 
-	// StorageIds The selected destinations, as IDs of existing storages of any workspace
-	StorageIds []openapi_types.UUID `json:"storageIds"`
+	// SelectedStorageIds The manual selection, used as the destinations while `shouldBackUpEveryStorage` is off
+	SelectedStorageIds []openapi_types.UUID `json:"selectedStorageIds"`
+
+	// ShouldBackUpEveryStorage Whether every storage of every workspace except the excluded ones is a destination
+	ShouldBackUpEveryStorage bool `json:"shouldBackUpEveryStorage"`
 }
 
 // InstanceBackupStatus The protection state of the instance for root admin
 type InstanceBackupStatus struct {
-	// Destinations Every selected destination
+	// Destinations Every current destination
 	Destinations []InstanceBackupDestinationHealth `json:"destinations"`
 
 	// Health How well the instance is protected. `NOT_CONFIGURED` before any destination was selected, `INITIALIZING` until the first copy succeeds, `RESUMING` after destinations return following `STOPPED`, `PARTIAL` when some current destinations lack a fresh copy, `FAILED` when none has one, `OVERDUE` when a scheduled copy is more than 15 minutes late
@@ -3098,11 +3228,11 @@ type InstanceBackupStatus struct {
 	// IsEmailConfigured Whether the operator configured the system mail server
 	IsEmailConfigured bool `json:"isEmailConfigured"`
 
-	// IsMasterKeyAcknowledged Whether root admin confirmed saving the current master key
-	IsMasterKeyAcknowledged bool `json:"isMasterKeyAcknowledged"`
-
 	// IsRootEmailUsable Whether root admin's address can receive mail
 	IsRootEmailUsable bool `json:"isRootEmailUsable"`
+
+	// PendingOnboardingSteps The onboarding steps root admin has not completed, in the order they are completed. Empty once onboarding is finished
+	PendingOnboardingSteps []OnboardingStep `json:"pendingOnboardingSteps"`
 
 	// Recovery The latest recovery of the local journal, null when there was none
 	Recovery *InstanceRecovery `json:"recovery,omitempty"`
@@ -3281,6 +3411,9 @@ type LocalStorageSettingsType string
 
 // LogicalBackup One logical backup of a database
 type LogicalBackup struct {
+	// Copies The copies of the backup's file, in the order of the config's current list, then the others; a running backup lists only its primary copy, and a completed backup has a copy in every storage of the list.
+	Copies []LogicalBackupCopy `json:"copies"`
+
 	// CreatedAt When the backup started
 	CreatedAt time.Time `json:"createdAt"`
 
@@ -3308,12 +3441,21 @@ type LogicalBackup struct {
 	// Status Where a logical backup is in its life
 	Status LogicalBackupStatus `json:"status"`
 
-	// StorageId The storage that holds the backup's file
-	StorageId openapi_types.UUID `json:"storageId"`
-
 	// VerificationStatus The outcome of the last restore verification of the backup
 	VerificationStatus LogicalBackupVerificationStatus `json:"verificationStatus"`
 }
+
+// LogicalBackupCopy The file of a backup in one storage
+type LogicalBackupCopy struct {
+	// Status `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+	Status LogicalBackupCopyStatus `json:"status"`
+
+	// StorageId The storage that holds or receives the copy
+	StorageId openapi_types.UUID `json:"storageId"`
+}
+
+// LogicalBackupCopyStatus `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+type LogicalBackupCopyStatus string
 
 // LogicalBackupPage One page of logical backups, newest first
 type LogicalBackupPage struct {
@@ -3363,7 +3505,7 @@ type LogicalBackupStatus string
 // LogicalBackupVerificationStatus The outcome of the last restore verification of the backup
 type LogicalBackupVerificationStatus string
 
-// LogicalNotificationTrigger A logical backup outcome that sends a notification, a failed or a successful backup
+// LogicalNotificationTrigger A logical backup outcome that sends a notification, a failed or a successful backup. `BACKUP_FAILED` also covers a storage of the list that keeps failing writes of copies, and the notice that writes into it work again.
 type LogicalNotificationTrigger string
 
 // LogicalRetention Which logical backups are kept. `policy` picks the rule; the fields of the other rules keep their saved values. GFS selects successful backups using UTC calendar periods anchored to the creation time of the newest successful backup. Weeks start on Monday. Hourly and daily counts include the current period; weekly, monthly and yearly counts reserve completed periods and also protect the current period's newest successful candidate. A backup can represent several levels without duplicate files. A zero count disables its level and candidate. Empty periods are not filled with older backups.
@@ -3476,12 +3618,6 @@ type MariadbSettingsType string
 
 // MariadbVersion The version the server reported at the last save
 type MariadbVersion string
-
-// MasterKeyAcknowledgment Whether root admin saved the current master key
-type MasterKeyAcknowledgment struct {
-	// IsSaved `true` records that the current key is saved outside the server
-	IsSaved bool `json:"isSaved"`
-}
 
 // MasterKeyExport A single-use token that downloads the master key within 60 seconds
 type MasterKeyExport struct {
@@ -3741,7 +3877,7 @@ type NasStorageSettingsType string
 // NotificationCategory What a notification is about
 type NotificationCategory string
 
-// NotificationTrigger A backup outcome that sends a notification: a failed or a successful backup, a broken chain of incremental backups, or a gap in the streamed WAL
+// NotificationTrigger A backup outcome that sends a notification: a failed or a successful backup, a broken chain of incremental backups, or a gap in the streamed WAL. `BACKUP_FAILED` also covers a storage of the list that keeps failing writes of copies, WAL or timeline history, and the notice that writes into it work again.
 type NotificationTrigger string
 
 // Notifier A notification channel of a workspace, without its secrets
@@ -3833,6 +3969,15 @@ type OAuthSignInRequest struct {
 	RedirectUri string `json:"redirectUri"`
 }
 
+// OnboardingStep A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+type OnboardingStep string
+
+// OnboardingStepCompletion Whether root admin completed an onboarding step
+type OnboardingStepCompletion struct {
+	// IsCompleted `true` records the step as completed; `false` is refused
+	IsCompleted bool `json:"isCompleted"`
+}
+
 // OwnershipTransfer The member who becomes the owner of the workspace
 type OwnershipTransfer struct {
 	// NewOwnerMemberId The member ID of the new owner, a member of the same workspace
@@ -3875,10 +4020,25 @@ type PendingSignIn struct {
 	PendingSignInId openapi_types.UUID `json:"pendingSignInId"`
 }
 
+// PhysicalBackupCopy A physical backup artifact, or a WAL range folded over its segments, in one storage
+type PhysicalBackupCopy struct {
+	// Status `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+	Status PhysicalBackupCopyStatus `json:"status"`
+
+	// StorageId The storage that holds or receives the copy
+	StorageId openapi_types.UUID `json:"storageId"`
+}
+
+// PhysicalBackupCopyStatus `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
+type PhysicalBackupCopyStatus string
+
 // PhysicalBackupListRow physical backup list row
 type PhysicalBackupListRow struct {
 	// CompletedAt completed at
 	CompletedAt *time.Time `json:"completedAt,omitempty"`
+
+	// Copies The copies of the row in the order of the config's current list, then the others. A completed full or incremental backup lists its copies; a WAL range lists one entry per storage of the current list, folded over its segments: `FAILING` when a copy of any segment fails, otherwise `PENDING` when any waits, otherwise `STORED`. Running, failed and canceled backups list none.
+	Copies []PhysicalBackupCopy `json:"copies"`
 
 	// CreatedAt created at
 	CreatedAt time.Time `json:"createdAt"`
@@ -4591,7 +4751,7 @@ type StorageCreate struct {
 	WorkspaceId openapi_types.UUID `json:"workspaceId"`
 }
 
-// StorageMovedWithDatabase The database's storage moves to the target workspace too; no other database may back up into it
+// StorageMovedWithDatabase Every storage of the database's list moves to the target workspace too; no other database may list one of them or have a copy of its backup in one of them
 type StorageMovedWithDatabase struct {
 	// Type Always `MOVE_WITH_DATABASE`
 	Type StorageMovedWithDatabaseType `json:"type"`
@@ -4626,7 +4786,7 @@ type StorageSettingsTest struct {
 	WorkspaceId openapi_types.UUID `json:"workspaceId"`
 }
 
-// StorageSwitchedOnTransfer The database switches to a storage of the target workspace; the backups in its previous storage are removed from the catalog and their files are deleted in the background
+// StorageSwitchedOnTransfer The database's storage list is replaced by one storage of the target workspace; the copies in the previous storages and the backups left without a stored copy are removed from the catalog, and their files are deleted in the background
 type StorageSwitchedOnTransfer struct {
 	// StorageId The storage of the target workspace
 	StorageId openapi_types.UUID `json:"storageId"`
@@ -5253,7 +5413,7 @@ type WalStreamStatistics struct {
 	// KeepingUp wal stream keeping up
 	KeepingUp WalStreamKeepingUp `json:"keepingUp"`
 
-	// LatestRestorableAt The newest reachable time. Archive WAL replay above timeline 1 requires published history in the selected storage; without it, this is the newest included completed backup time.
+	// LatestRestorableAt The newest reachable time. Archive WAL replay above timeline 1 requires published history; without it, this is the newest included completed backup time.
 	LatestRestorableAt *time.Time `json:"latestRestorableAt"`
 
 	// RestorableRanges Reachable intervals using the same prerequisites as restore downloads. Without required timeline history, ranges contain only completed backup points; missing history alone is not a WAL gap.
@@ -5262,12 +5422,27 @@ type WalStreamStatistics struct {
 	// Series wal stream series
 	Series WalStreamSeries `json:"series"`
 
+	// StorageRestorability For each storage of the config's current list, in list order, the newest time a restore from that storage alone reaches
+	StorageRestorability []WalStreamStorageRestorability `json:"storageRestorability"`
+
 	// Streamer wal stream streamer
 	Streamer WalStreamStreamer `json:"streamer"`
 }
 
 // WalStreamStatisticsPeriod wal stream statistics period
 type WalStreamStatisticsPeriod string
+
+// WalStreamStorageRestorability How far a restore from one storage alone reaches
+type WalStreamStorageRestorability struct {
+	// LatestRestorableAt The newest time reachable from the stored copies in this storage alone; null when this storage alone cannot restore the database
+	LatestRestorableAt *time.Time `json:"latestRestorableAt"`
+
+	// SecondsBehindLatestRestorable How many seconds `latestRestorableAt` of this storage lies before the overall `latestRestorableAt`; null when this storage alone cannot restore the database
+	SecondsBehindLatestRestorable *int64 `json:"secondsBehindLatestRestorable"`
+
+	// StorageId The storage
+	StorageId openapi_types.UUID `json:"storageId"`
+}
 
 // WalStreamStreamer wal stream streamer
 type WalStreamStreamer struct {
@@ -5487,7 +5662,7 @@ type ListBackupConfigsParams struct {
 	// WorkspaceId The workspace whose databases' configs to list
 	WorkspaceId *openapi_types.UUID `form:"workspaceId,omitempty" json:"workspaceId,omitempty"`
 
-	// StorageId The storage whose configs to list, the ones that back up into it
+	// StorageId The storage whose configs to list, the ones whose storage list holds it
 	StorageId *openapi_types.UUID `form:"storageId,omitempty" json:"storageId,omitempty"`
 
 	// Limit The largest number of configs on the page
@@ -5495,6 +5670,12 @@ type ListBackupConfigsParams struct {
 
 	// After The `nextCursor` of the previous page
 	After *string `form:"after,omitempty" json:"after,omitempty"`
+}
+
+// GetBackupConfigStorageRemovalImpactParams defines parameters for GetBackupConfigStorageRemovalImpact.
+type GetBackupConfigStorageRemovalImpactParams struct {
+	// StorageId A storage the save would drop from the list; repeat it to name several
+	StorageId []openapi_types.UUID `form:"storageId" json:"storageId"`
 }
 
 // ListDatabasesParams defines parameters for ListDatabases.
@@ -5770,9 +5951,6 @@ type CreateLimitedUserJSONRequestBody = DatabaseSettingsTarget
 // StartLogicalBackupJSONRequestBody defines body for StartLogicalBackup for application/json ContentType.
 type StartLogicalBackupJSONRequestBody = LogicalBackupStart
 
-// AcknowledgeMasterKeyJSONRequestBody defines body for AcknowledgeMasterKey for application/json ContentType.
-type AcknowledgeMasterKeyJSONRequestBody = MasterKeyAcknowledgment
-
 // CreateMasterKeyExportJSONRequestBody defines body for CreateMasterKeyExport for application/json ContentType.
 type CreateMasterKeyExportJSONRequestBody = MasterKeyExportCreate
 
@@ -5787,6 +5965,9 @@ type UpdateNotifierJSONRequestBody = NotifierUpdate
 
 // TransferNotifierJSONRequestBody defines body for TransferNotifier for application/json ContentType.
 type TransferNotifierJSONRequestBody = NotifierTransfer
+
+// CompleteOnboardingStepJSONRequestBody defines body for CompleteOnboardingStep for application/json ContentType.
+type CompleteOnboardingStepJSONRequestBody = OnboardingStepCompletion
 
 // CompletePasswordResetJSONRequestBody defines body for CompletePasswordReset for application/json ContentType.
 type CompletePasswordResetJSONRequestBody = PasswordResetCompletion
@@ -7356,7 +7537,7 @@ type ClientInterface interface {
 
 	// UpdateBackupConfigWithBody Save the backup config of a database
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -7365,12 +7546,19 @@ type ClientInterface interface {
 
 	// UpdateBackupConfig Save the backup config of a database
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /backup-configs/{databaseId} (the `UpdateBackupConfig` operationId).
 	UpdateBackupConfig(ctx context.Context, databaseId BackupConfigDatabaseId, body UpdateBackupConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetBackupConfigStorageRemovalImpact Count the backups that removing storages from a config's list would delete
+	//
+	// Needs the role `WORKSPACE_VIEWER` or higher. Counts what a save that drops all the named storages from the list deletes. For a logical config these are the completed backups whose every stored copy lies in the named storages. For a physical config these are the full and incremental backups without a stored copy in the remaining storages, together with every incremental backup built on them, and the WAL segments without such a copy. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+	//
+	// Corresponds with GET /backup-configs/{databaseId}/storage-removal-impacts (the `GetBackupConfigStorageRemovalImpact` operationId).
+	GetBackupConfigStorageRemovalImpact(ctx context.Context, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TestDatabaseSettingsWithBody Test the connection with settings that are not saved
 	//
@@ -7463,7 +7651,7 @@ type ClientInterface interface {
 
 	// TransferDatabaseWithBody Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -7472,7 +7660,7 @@ type ClientInterface interface {
 
 	// TransferDatabase Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -7559,7 +7747,7 @@ type ClientInterface interface {
 	// Corresponds with PUT /healthcheck-configs/{databaseId} (the `UpdateHealthcheckConfig` operationId).
 	UpdateHealthcheckConfig(ctx context.Context, databaseId openapi_types.UUID, body UpdateHealthcheckConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListInstanceBackupDestinations List the storages root admin can select as destinations
+	// ListInstanceBackupDestinations List the storages root admin can select or exclude as destinations
 	//
 	// Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
 	//
@@ -7575,14 +7763,14 @@ type ClientInterface interface {
 
 	// GetInstanceBackupSettings Get the Databasus backup settings
 	//
-	// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation has no destinations, an hourly schedule and 30-day retention.
+	// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
 	//
 	// Corresponds with GET /instance-backup-settings (the `GetInstanceBackupSettings` operationId).
 	GetInstanceBackupSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateInstanceBackupSettingsWithBody Replace the Databasus backup settings
 	//
-	// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -7591,7 +7779,7 @@ type ClientInterface interface {
 
 	// UpdateInstanceBackupSettings Replace the Databasus backup settings
 	//
-	// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -7600,7 +7788,7 @@ type ClientInterface interface {
 
 	// GetInstanceBackupStatus Get the protection state of the instance
 	//
-	// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, whether the current master key was acknowledged as saved, the setup reminder and the latest recovery.
+	// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
 	//
 	// Corresponds with GET /instance-backup-statuses (the `GetInstanceBackupStatus` operationId).
 	GetInstanceBackupStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7780,7 +7968,7 @@ type ClientInterface interface {
 
 	// DeleteLogicalBackup Delete a logical backup and its file
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of its file and its metadata file in one step. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
 	//
 	// Corresponds with DELETE /logical-backups/{backupId} (the `DeleteLogicalBackup` operationId).
 	DeleteLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7806,24 +7994,6 @@ type ClientInterface interface {
 	// Corresponds with GET /logical-backups/{backupId}/file (the `DownloadLogicalBackup` operationId).
 	DownloadLogicalBackup(ctx context.Context, backupId BackupId, params *DownloadLogicalBackupParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AcknowledgeMasterKeyWithBody Record that root admin saved the current master key
-	//
-	// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-	AcknowledgeMasterKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AcknowledgeMasterKey Record that root admin saved the current master key
-	//
-	// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-	AcknowledgeMasterKey(ctx context.Context, body AcknowledgeMasterKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
 	// RequestMasterKeyConfirmation Ask root admin's second factor to confirm a master-key export
 	//
 	// Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
@@ -7833,7 +8003,7 @@ type ClientInterface interface {
 
 	// DownloadMasterKey Download the master key once
 	//
-	// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; `acknowledgeMasterKey` does.
+	// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
 	//
 	// Corresponds with GET /master-key-downloads (the `DownloadMasterKey` operationId).
 	DownloadMasterKey(ctx context.Context, params *DownloadMasterKeyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7955,6 +8125,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /notifiers/{notifierId}/transfer (the `TransferNotifier` operationId).
 	TransferNotifier(ctx context.Context, notifierId NotifierId, body TransferNotifierJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteOnboardingStepWithBody Record that root admin completed an onboarding step
+	//
+	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+	CompleteOnboardingStepWithBody(ctx context.Context, onboardingStep OnboardingStep, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteOnboardingStep Record that root admin completed an onboarding step
+	//
+	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+	CompleteOnboardingStep(ctx context.Context, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CompletePasswordResetWithBody Replace the password with a mailed reset code
 	//
@@ -8226,7 +8414,7 @@ type ClientInterface interface {
 
 	// DeleteStorage Delete a storage
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A storage selected as a Databasus backup destination gets 409 `databasus_backup_in_use` until root admin deselects it, even when database backups also use it. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+	// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
 	//
 	// Corresponds with DELETE /storages/{storageId} (the `DeleteStorage` operationId).
 	DeleteStorage(ctx context.Context, storageId StorageId, params *DeleteStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8258,7 +8446,7 @@ type ClientInterface interface {
 
 	// GetStorageBackupUsage Get the recorded backup usage of a storage
 	//
-	// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads, metadata sidecars and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
+	// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
 	//
 	// Corresponds with GET /storages/{storageId}/backup-usage (the `GetStorageBackupUsage` operationId).
 	GetStorageBackupUsage(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8693,7 +8881,7 @@ type ClientInterface interface {
 
 	// DeleteWorkspace Delete a workspace with its notifiers, storages and members
 	//
-	// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a storage of the workspace selected as a Databasus backup destination gets 409 `databasus_backup_in_use`. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+	// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
 	//
 	// Corresponds with DELETE /workspaces/{workspaceId} (the `DeleteWorkspace` operationId).
 	DeleteWorkspace(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8795,7 +8983,7 @@ func (c *Client) GetBackupConfig(ctx context.Context, databaseId BackupConfigDat
 
 // UpdateBackupConfigWithBody Save the backup config of a database
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8814,13 +9002,30 @@ func (c *Client) UpdateBackupConfigWithBody(ctx context.Context, databaseId Back
 
 // UpdateBackupConfig Save the backup config of a database
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with PUT /backup-configs/{databaseId} (the `UpdateBackupConfig` operationId).
 func (c *Client) UpdateBackupConfig(ctx context.Context, databaseId BackupConfigDatabaseId, body UpdateBackupConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateBackupConfigRequest(c.Server, databaseId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetBackupConfigStorageRemovalImpact Count the backups that removing storages from a config's list would delete
+//
+// Needs the role `WORKSPACE_VIEWER` or higher. Counts what a save that drops all the named storages from the list deletes. For a logical config these are the completed backups whose every stored copy lies in the named storages. For a physical config these are the full and incremental backups without a stored copy in the remaining storages, together with every incremental backup built on them, and the WAL segments without such a copy. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+//
+// Corresponds with GET /backup-configs/{databaseId}/storage-removal-impacts (the `GetBackupConfigStorageRemovalImpact` operationId).
+func (c *Client) GetBackupConfigStorageRemovalImpact(ctx context.Context, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetBackupConfigStorageRemovalImpactRequest(c.Server, databaseId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -9032,7 +9237,7 @@ func (c *Client) TestDatabase(ctx context.Context, databaseId DatabaseId, reqEdi
 
 // TransferDatabaseWithBody Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9051,7 +9256,7 @@ func (c *Client) TransferDatabaseWithBody(ctx context.Context, databaseId Databa
 
 // TransferDatabase Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9248,7 +9453,7 @@ func (c *Client) UpdateHealthcheckConfig(ctx context.Context, databaseId openapi
 	return c.Client.Do(req)
 }
 
-// ListInstanceBackupDestinations List the storages root admin can select as destinations
+// ListInstanceBackupDestinations List the storages root admin can select or exclude as destinations
 //
 // Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
 //
@@ -9284,7 +9489,7 @@ func (c *Client) DownloadInstanceBackup(ctx context.Context, params *DownloadIns
 
 // GetInstanceBackupSettings Get the Databasus backup settings
 //
-// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation has no destinations, an hourly schedule and 30-day retention.
+// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
 //
 // Corresponds with GET /instance-backup-settings (the `GetInstanceBackupSettings` operationId).
 func (c *Client) GetInstanceBackupSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9301,7 +9506,7 @@ func (c *Client) GetInstanceBackupSettings(ctx context.Context, reqEditors ...Re
 
 // UpdateInstanceBackupSettingsWithBody Replace the Databasus backup settings
 //
-// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9320,7 +9525,7 @@ func (c *Client) UpdateInstanceBackupSettingsWithBody(ctx context.Context, conte
 
 // UpdateInstanceBackupSettings Replace the Databasus backup settings
 //
-// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9339,7 +9544,7 @@ func (c *Client) UpdateInstanceBackupSettings(ctx context.Context, body UpdateIn
 
 // GetInstanceBackupStatus Get the protection state of the instance
 //
-// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, whether the current master key was acknowledged as saved, the setup reminder and the latest recovery.
+// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
 //
 // Corresponds with GET /instance-backup-statuses (the `GetInstanceBackupStatus` operationId).
 func (c *Client) GetInstanceBackupStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9739,7 +9944,7 @@ func (c *Client) StartLogicalBackup(ctx context.Context, body StartLogicalBackup
 
 // DeleteLogicalBackup Delete a logical backup and its file
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of its file and its metadata file in one step. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
 //
 // Corresponds with DELETE /logical-backups/{backupId} (the `DeleteLogicalBackup` operationId).
 func (c *Client) DeleteLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9805,44 +10010,6 @@ func (c *Client) DownloadLogicalBackup(ctx context.Context, backupId BackupId, p
 	return c.Client.Do(req)
 }
 
-// AcknowledgeMasterKeyWithBody Record that root admin saved the current master key
-//
-// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-func (c *Client) AcknowledgeMasterKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAcknowledgeMasterKeyRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AcknowledgeMasterKey Record that root admin saved the current master key
-//
-// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-func (c *Client) AcknowledgeMasterKey(ctx context.Context, body AcknowledgeMasterKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAcknowledgeMasterKeyRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
 // RequestMasterKeyConfirmation Ask root admin's second factor to confirm a master-key export
 //
 // Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
@@ -9862,7 +10029,7 @@ func (c *Client) RequestMasterKeyConfirmation(ctx context.Context, reqEditors ..
 
 // DownloadMasterKey Download the master key once
 //
-// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; `acknowledgeMasterKey` does.
+// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
 //
 // Corresponds with GET /master-key-downloads (the `DownloadMasterKey` operationId).
 func (c *Client) DownloadMasterKey(ctx context.Context, params *DownloadMasterKeyParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10125,6 +10292,44 @@ func (c *Client) TransferNotifierWithBody(ctx context.Context, notifierId Notifi
 // Corresponds with POST /notifiers/{notifierId}/transfer (the `TransferNotifier` operationId).
 func (c *Client) TransferNotifier(ctx context.Context, notifierId NotifierId, body TransferNotifierJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTransferNotifierRequest(c.Server, notifierId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteOnboardingStepWithBody Record that root admin completed an onboarding step
+//
+// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+func (c *Client) CompleteOnboardingStepWithBody(ctx context.Context, onboardingStep OnboardingStep, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteOnboardingStepRequestWithBody(c.Server, onboardingStep, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteOnboardingStep Record that root admin completed an onboarding step
+//
+// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+func (c *Client) CompleteOnboardingStep(ctx context.Context, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteOnboardingStepRequest(c.Server, onboardingStep, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10725,7 +10930,7 @@ func (c *Client) CreateStorage(ctx context.Context, body CreateStorageJSONReques
 
 // DeleteStorage Delete a storage
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A storage selected as a Databasus backup destination gets 409 `databasus_backup_in_use` until root admin deselects it, even when database backups also use it. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
 //
 // Corresponds with DELETE /storages/{storageId} (the `DeleteStorage` operationId).
 func (c *Client) DeleteStorage(ctx context.Context, storageId StorageId, params *DeleteStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10797,7 +11002,7 @@ func (c *Client) UpdateStorage(ctx context.Context, storageId StorageId, body Up
 
 // GetStorageBackupUsage Get the recorded backup usage of a storage
 //
-// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads, metadata sidecars and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
+// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
 //
 // Corresponds with GET /storages/{storageId}/backup-usage (the `GetStorageBackupUsage` operationId).
 func (c *Client) GetStorageBackupUsage(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11782,7 +11987,7 @@ func (c *Client) CreateWorkspace(ctx context.Context, body CreateWorkspaceJSONRe
 
 // DeleteWorkspace Delete a workspace with its notifiers, storages and members
 //
-// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a storage of the workspace selected as a Databasus backup destination gets 409 `databasus_backup_in_use`. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
 //
 // Corresponds with DELETE /workspaces/{workspaceId} (the `DeleteWorkspace` operationId).
 func (c *Client) DeleteWorkspace(ctx context.Context, workspaceId WorkspaceId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12147,6 +12352,67 @@ func NewUpdateBackupConfigRequestWithBody(server string, databaseId BackupConfig
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetBackupConfigStorageRemovalImpactRequest constructs an http.Request for the GetBackupConfigStorageRemovalImpact method
+func NewGetBackupConfigStorageRemovalImpactRequest(server string, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "databaseId", databaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/backup-configs/%s/storage-removal-impacts", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.StorageId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "storageId", params.StorageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -13848,46 +14114,6 @@ func NewDownloadLogicalBackupRequest(server string, backupId BackupId, params *D
 	return req, nil
 }
 
-// NewAcknowledgeMasterKeyRequest calls the generic AcknowledgeMasterKey builder with application/json body
-func NewAcknowledgeMasterKeyRequest(server string, body AcknowledgeMasterKeyJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewAcknowledgeMasterKeyRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewAcknowledgeMasterKeyRequestWithBody constructs an http.Request for the AcknowledgeMasterKey method, with any body, and a specified content type
-func NewAcknowledgeMasterKeyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/master-key-acknowledgments")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 // NewRequestMasterKeyConfirmationRequest constructs an http.Request for the RequestMasterKeyConfirmation method
 func NewRequestMasterKeyConfirmationRequest(server string) (*http.Request, error) {
 	var err error
@@ -14346,6 +14572,53 @@ func NewTransferNotifierRequestWithBody(server string, notifierId NotifierId, co
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCompleteOnboardingStepRequest calls the generic CompleteOnboardingStep builder with application/json body
+func NewCompleteOnboardingStepRequest(server string, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCompleteOnboardingStepRequestWithBody(server, onboardingStep, "application/json", bodyReader)
+}
+
+// NewCompleteOnboardingStepRequestWithBody constructs an http.Request for the CompleteOnboardingStep method, with any body, and a specified content type
+func NewCompleteOnboardingStepRequestWithBody(server string, onboardingStep OnboardingStep, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "onboardingStep", onboardingStep, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/onboarding-steps/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -17410,7 +17683,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateBackupConfigWithBodyWithResponse Save the backup config of a database
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17419,12 +17692,21 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateBackupConfigWithResponse Save the backup config of a database
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+	// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /backup-configs/{databaseId} (the `UpdateBackupConfig` operationId).
 	UpdateBackupConfigWithResponse(ctx context.Context, databaseId BackupConfigDatabaseId, body UpdateBackupConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateBackupConfigResponse, error)
+
+	// GetBackupConfigStorageRemovalImpactWithResponse Count the backups that removing storages from a config's list would delete
+	//
+	// Needs the role `WORKSPACE_VIEWER` or higher. Counts what a save that drops all the named storages from the list deletes. For a logical config these are the completed backups whose every stored copy lies in the named storages. For a physical config these are the full and incremental backups without a stored copy in the remaining storages, together with every incremental backup built on them, and the WAL segments without such a copy. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /backup-configs/{databaseId}/storage-removal-impacts (the `GetBackupConfigStorageRemovalImpact` operationId).
+	GetBackupConfigStorageRemovalImpactWithResponse(ctx context.Context, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams, reqEditors ...RequestEditorFn) (*GetBackupConfigStorageRemovalImpactResponse, error)
 
 	// TestDatabaseSettingsWithBodyWithResponse Test the connection with settings that are not saved
 	//
@@ -17527,7 +17809,7 @@ type ClientWithResponsesInterface interface {
 
 	// TransferDatabaseWithBodyWithResponse Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17536,7 +17818,7 @@ type ClientWithResponsesInterface interface {
 
 	// TransferDatabaseWithResponse Move a database to another workspace
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+	// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17627,7 +17909,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /healthcheck-configs/{databaseId} (the `UpdateHealthcheckConfig` operationId).
 	UpdateHealthcheckConfigWithResponse(ctx context.Context, databaseId openapi_types.UUID, body UpdateHealthcheckConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateHealthcheckConfigResponse, error)
 
-	// ListInstanceBackupDestinationsWithResponse List the storages root admin can select as destinations
+	// ListInstanceBackupDestinationsWithResponse List the storages root admin can select or exclude as destinations
 	//
 	// Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
 	//
@@ -17647,7 +17929,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetInstanceBackupSettingsWithResponse Get the Databasus backup settings
 	//
-	// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation has no destinations, an hourly schedule and 30-day retention.
+	// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -17656,7 +17938,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateInstanceBackupSettingsWithBodyWithResponse Replace the Databasus backup settings
 	//
-	// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17665,7 +17947,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateInstanceBackupSettingsWithResponse Replace the Databasus backup settings
 	//
-	// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+	// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17674,7 +17956,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetInstanceBackupStatusWithResponse Get the protection state of the instance
 	//
-	// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, whether the current master key was acknowledged as saved, the setup reminder and the latest recovery.
+	// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -17872,7 +18154,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteLogicalBackupWithResponse Delete a logical backup and its file
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of its file and its metadata file in one step. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -17906,24 +18188,6 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /logical-backups/{backupId}/file (the `DownloadLogicalBackup` operationId).
 	DownloadLogicalBackupWithResponse(ctx context.Context, backupId BackupId, params *DownloadLogicalBackupParams, reqEditors ...RequestEditorFn) (*DownloadLogicalBackupResponse, error)
 
-	// AcknowledgeMasterKeyWithBodyWithResponse Record that root admin saved the current master key
-	//
-	// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-	AcknowledgeMasterKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcknowledgeMasterKeyResponse, error)
-
-	// AcknowledgeMasterKeyWithResponse Record that root admin saved the current master key
-	//
-	// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-	AcknowledgeMasterKeyWithResponse(ctx context.Context, body AcknowledgeMasterKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*AcknowledgeMasterKeyResponse, error)
-
 	// RequestMasterKeyConfirmationWithResponse Ask root admin's second factor to confirm a master-key export
 	//
 	// Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
@@ -17935,7 +18199,7 @@ type ClientWithResponsesInterface interface {
 
 	// DownloadMasterKeyWithResponse Download the master key once
 	//
-	// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; `acknowledgeMasterKey` does.
+	// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -18067,6 +18331,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /notifiers/{notifierId}/transfer (the `TransferNotifier` operationId).
 	TransferNotifierWithResponse(ctx context.Context, notifierId NotifierId, body TransferNotifierJSONRequestBody, reqEditors ...RequestEditorFn) (*TransferNotifierResponse, error)
+
+	// CompleteOnboardingStepWithBodyWithResponse Record that root admin completed an onboarding step
+	//
+	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+	CompleteOnboardingStepWithBodyWithResponse(ctx context.Context, onboardingStep OnboardingStep, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteOnboardingStepResponse, error)
+
+	// CompleteOnboardingStepWithResponse Record that root admin completed an onboarding step
+	//
+	// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+	CompleteOnboardingStepWithResponse(ctx context.Context, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteOnboardingStepResponse, error)
 
 	// CompletePasswordResetWithBodyWithResponse Replace the password with a mailed reset code
 	//
@@ -18358,7 +18640,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteStorageWithResponse Delete a storage
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. A storage selected as a Databasus backup destination gets 409 `databasus_backup_in_use` until root admin deselects it, even when database backups also use it. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+	// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -18394,7 +18676,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetStorageBackupUsageWithResponse Get the recorded backup usage of a storage
 	//
-	// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads, metadata sidecars and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
+	// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -18879,7 +19161,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteWorkspaceWithResponse Delete a workspace with its notifiers, storages and members
 	//
-	// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a storage of the workspace selected as a Databasus backup destination gets 409 `databasus_backup_in_use`. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+	// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -19223,6 +19505,75 @@ func (r UpdateBackupConfigResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateBackupConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetBackupConfigStorageRemovalImpactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BackupConfigStorageRemovalImpact
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetBackupConfigStorageRemovalImpactResponse) GetJSON200() *BackupConfigStorageRemovalImpact {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetBackupConfigStorageRemovalImpactResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetBackupConfigStorageRemovalImpactResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetBackupConfigStorageRemovalImpactResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetBackupConfigStorageRemovalImpactResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetBackupConfigStorageRemovalImpactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBackupConfigStorageRemovalImpactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBackupConfigStorageRemovalImpactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetBackupConfigStorageRemovalImpactResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -22138,75 +22489,6 @@ func (r DownloadLogicalBackupResponse) ContentType() string {
 	return ""
 }
 
-type AcknowledgeMasterKeyResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *MasterKeyAcknowledgment
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *Problem
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Problem
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AcknowledgeMasterKeyResponse) GetJSON200() *MasterKeyAcknowledgment {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r AcknowledgeMasterKeyResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r AcknowledgeMasterKeyResponse) GetApplicationproblemJSON401() *Problem {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r AcknowledgeMasterKeyResponse) GetApplicationproblemJSON403() *Problem {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r AcknowledgeMasterKeyResponse) GetApplicationproblemJSONDefault() *Problem {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r AcknowledgeMasterKeyResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r AcknowledgeMasterKeyResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r AcknowledgeMasterKeyResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AcknowledgeMasterKeyResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 type RequestMasterKeyConfirmationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -23017,6 +23299,82 @@ func (r TransferNotifierResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r TransferNotifierResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CompleteOnboardingStepResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OnboardingStepCompletion
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CompleteOnboardingStepResponse) GetJSON200() *OnboardingStepCompletion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CompleteOnboardingStepResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CompleteOnboardingStepResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CompleteOnboardingStepResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CompleteOnboardingStepResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CompleteOnboardingStepResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CompleteOnboardingStepResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CompleteOnboardingStepResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompleteOnboardingStepResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CompleteOnboardingStepResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -27945,7 +28303,7 @@ func (c *ClientWithResponses) GetBackupConfigWithResponse(ctx context.Context, d
 
 // UpdateBackupConfigWithBodyWithResponse Save the backup config of a database
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27960,7 +28318,7 @@ func (c *ClientWithResponses) UpdateBackupConfigWithBodyWithResponse(ctx context
 
 // UpdateBackupConfigWithResponse Save the backup config of a database
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace gets 400 `invalid_request`. A logical config saved with another storage removes the database's logical backups in the same step, and gets 409 `in_use` while one of them is running. Every successful save returns 200 with the saved config and computed current cleanup counts. File cleanup runs independently in the background.
+// Needs the role `WORKSPACE_MEMBER` or higher. The settings must be of the database's method, and a physical config must fit the database's physical backup type; otherwise the answer is 400 `invalid_request` with the field in `errors`. A storage that is not in the database's workspace or the same storage listed twice gets 400 `invalid_request`. A list that drops a storage deletes the copies in that storage and, in the same step, what is left without a stored copy: for a logical config the completed backups, for a physical config the full and incremental backups with every incremental backup built on them, the WAL segments and the timeline history files. A logical config gets 409 `in_use` while a running backup writes into the dropped storage or a restore of the database runs. A physical config gets 409 `in_use` while a restore set of the database is being downloaded; a physical backup or WAL stream writing into the dropped storage stops after the save instead. A storage added to the list gets a copy of every completed backup and, for a physical config, of every WAL segment and timeline history file. The first storage of the list is the primary storage, the one the dump, the physical backup, the WAL and the timeline history are written to. Every successful save returns 200 with the saved config, its sync summaries and computed current cleanup counts. File cleanup and copying run independently in the background.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27971,6 +28329,21 @@ func (c *ClientWithResponses) UpdateBackupConfigWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseUpdateBackupConfigResponse(rsp)
+}
+
+// GetBackupConfigStorageRemovalImpactWithResponse Count the backups that removing storages from a config's list would delete
+//
+// Needs the role `WORKSPACE_VIEWER` or higher. Counts what a save that drops all the named storages from the list deletes. For a logical config these are the completed backups whose every stored copy lies in the named storages. For a physical config these are the full and incremental backups without a stored copy in the remaining storages, together with every incremental backup built on them, and the WAL segments without such a copy. The read changes nothing. A user who is not a member of the database's workspace gets 404 `not_found`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /backup-configs/{databaseId}/storage-removal-impacts (the `GetBackupConfigStorageRemovalImpact` operationId).
+func (c *ClientWithResponses) GetBackupConfigStorageRemovalImpactWithResponse(ctx context.Context, databaseId BackupConfigDatabaseId, params *GetBackupConfigStorageRemovalImpactParams, reqEditors ...RequestEditorFn) (*GetBackupConfigStorageRemovalImpactResponse, error) {
+	rsp, err := c.GetBackupConfigStorageRemovalImpact(ctx, databaseId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBackupConfigStorageRemovalImpactResponse(rsp)
 }
 
 // TestDatabaseSettingsWithBodyWithResponse Test the connection with settings that are not saved
@@ -28140,7 +28513,7 @@ func (c *ClientWithResponses) TestDatabaseWithResponse(ctx context.Context, data
 
 // TransferDatabaseWithBodyWithResponse Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -28155,7 +28528,7 @@ func (c *ClientWithResponses) TransferDatabaseWithBodyWithResponse(ctx context.C
 
 // TransferDatabaseWithResponse Move a database to another workspace
 //
-// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes its storage along or switches to a storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving the storage gets 409 `in_use` while another database backs up into it. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the old backup history and queues file cleanup in the background. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
+// Needs the role `WORKSPACE_MEMBER` or higher in both workspaces, because the move gives the target workspace's members the database's stored secrets. The database either takes every storage of its list along or replaces the list with one storage of the target workspace; a database whose config was never saved then gets the default config of its method with that storage. Moving a storage gets 409 `in_use` while another database lists it or it holds a copy of another database's backup or physical backup artifact. The move happens completely or not at all. SWITCH_TO_STORAGE commits removal of the copies in the previous storages and of the backups and physical backup artifacts left without a stored copy, and queues file cleanup in the background; for a physical config it gets 409 `in_use` and moves nothing while a restore set of the database is being downloaded. MOVE_WITH_DATABASE preserves history. Both options return 204 after commit.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -28312,7 +28685,7 @@ func (c *ClientWithResponses) UpdateHealthcheckConfigWithResponse(ctx context.Co
 	return ParseUpdateHealthcheckConfigResponse(rsp)
 }
 
-// ListInstanceBackupDestinationsWithResponse List the storages root admin can select as destinations
+// ListInstanceBackupDestinationsWithResponse List the storages root admin can select or exclude as destinations
 //
 // Only root admin lists them. Every storage of every workspace is a choice, ordered by workspace name, then storage name, then storage ID. `query` keeps the storages whose name or workspace name contains it, ignoring case. No provider settings or secrets are returned.
 //
@@ -28344,7 +28717,7 @@ func (c *ClientWithResponses) DownloadInstanceBackupWithResponse(ctx context.Con
 
 // GetInstanceBackupSettingsWithResponse Get the Databasus backup settings
 //
-// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation has no destinations, an hourly schedule and 30-day retention.
+// Only root admin reads them; another instance admin gets 403 `permission_denied`. A new installation backs up to every storage with no exclusions, an hourly schedule and 30-day retention.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -28359,7 +28732,7 @@ func (c *ClientWithResponses) GetInstanceBackupSettingsWithResponse(ctx context.
 
 // UpdateInstanceBackupSettingsWithBodyWithResponse Replace the Databasus backup settings
 //
-// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -28374,7 +28747,7 @@ func (c *ClientWithResponses) UpdateInstanceBackupSettingsWithBodyWithResponse(c
 
 // UpdateInstanceBackupSettingsWithResponse Replace the Databasus backup settings
 //
-// Only root admin may change them. `storageIds` are live references to existing storages of any workspace; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID gets 400 `invalid_request` and nothing changes. Adding the first destination requests a backup at once. Removing the last destination reports stopped protection at once.
+// Only root admin may change them. With `shouldBackUpEveryStorage` every storage of every workspace except `excludedStorageIds` is a destination; otherwise `selectedStorageIds` are. Both lists are kept whichever mode is on. They are live references to existing storages; their provider settings are not copied, and workspace editors keep editing them under the ordinary rules. An unknown or repeated storage ID in either list gets 400 `invalid_request` and nothing changes. Adding destinations requests a backup at once. Leaving no destination reports stopped protection at once.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -28389,7 +28762,7 @@ func (c *ClientWithResponses) UpdateInstanceBackupSettingsWithResponse(ctx conte
 
 // GetInstanceBackupStatusWithResponse Get the protection state of the instance
 //
-// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, whether the current master key was acknowledged as saved, the setup reminder and the latest recovery.
+// Only root admin reads it. It combines Databasus backup health per destination, the open incident and its mail delivery, whether the system mail server and root admin's address can carry incident mail, the onboarding steps root admin has not completed yet, the setup reminder and the latest recovery.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -28719,7 +29092,7 @@ func (c *ClientWithResponses) StartLogicalBackupWithResponse(ctx context.Context
 
 // DeleteLogicalBackupWithResponse Delete a logical backup and its file
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of its file and its metadata file in one step. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -28777,36 +29150,6 @@ func (c *ClientWithResponses) DownloadLogicalBackupWithResponse(ctx context.Cont
 	return ParseDownloadLogicalBackupResponse(rsp)
 }
 
-// AcknowledgeMasterKeyWithBodyWithResponse Record that root admin saved the current master key
-//
-// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-func (c *ClientWithResponses) AcknowledgeMasterKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcknowledgeMasterKeyResponse, error) {
-	rsp, err := c.AcknowledgeMasterKeyWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAcknowledgeMasterKeyResponse(rsp)
-}
-
-// AcknowledgeMasterKeyWithResponse Record that root admin saved the current master key
-//
-// Only root admin acknowledges. The acknowledgment belongs to the current key, so every browser and session stops showing key onboarding for it. Exporting or downloading the key alone never counts as an acknowledgment.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /master-key-acknowledgments (the `AcknowledgeMasterKey` operationId).
-func (c *ClientWithResponses) AcknowledgeMasterKeyWithResponse(ctx context.Context, body AcknowledgeMasterKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*AcknowledgeMasterKeyResponse, error) {
-	rsp, err := c.AcknowledgeMasterKey(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAcknowledgeMasterKeyResponse(rsp)
-}
-
 // RequestMasterKeyConfirmationWithResponse Ask root admin's second factor to confirm a master-key export
 //
 // Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
@@ -28824,7 +29167,7 @@ func (c *ClientWithResponses) RequestMasterKeyConfirmationWithResponse(ctx conte
 
 // DownloadMasterKeyWithResponse Download the master key once
 //
-// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; `acknowledgeMasterKey` does.
+// Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -29045,6 +29388,36 @@ func (c *ClientWithResponses) TransferNotifierWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseTransferNotifierResponse(rsp)
+}
+
+// CompleteOnboardingStepWithBodyWithResponse Record that root admin completed an onboarding step
+//
+// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+func (c *ClientWithResponses) CompleteOnboardingStepWithBodyWithResponse(ctx context.Context, onboardingStep OnboardingStep, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteOnboardingStepResponse, error) {
+	rsp, err := c.CompleteOnboardingStepWithBody(ctx, onboardingStep, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteOnboardingStepResponse(rsp)
+}
+
+// CompleteOnboardingStepWithResponse Record that root admin completed an onboarding step
+//
+// Only root admin completes steps, and only in the order `pendingOnboardingSteps` of the backup status lists them: a step with an earlier step still pending gets 409 `onboarding_step_out_of_order` and changes nothing. Completing a completed step succeeds without a change. Completing `MASTER_KEY` records the current master key as saved outside the server, so it stays completed only while that key is current. Every other step stays completed for the installation. Exporting or downloading the key alone never completes `MASTER_KEY`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /onboarding-steps/{onboardingStep} (the `CompleteOnboardingStep` operationId).
+func (c *ClientWithResponses) CompleteOnboardingStepWithResponse(ctx context.Context, onboardingStep OnboardingStep, body CompleteOnboardingStepJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteOnboardingStepResponse, error) {
+	rsp, err := c.CompleteOnboardingStep(ctx, onboardingStep, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteOnboardingStepResponse(rsp)
 }
 
 // CompletePasswordResetWithBodyWithResponse Replace the password with a mailed reset code
@@ -29529,7 +29902,7 @@ func (c *ClientWithResponses) CreateStorageWithResponse(ctx context.Context, bod
 
 // DeleteStorageWithResponse Delete a storage
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. A storage selected as a Databasus backup destination gets 409 `databasus_backup_in_use` until root admin deselects it, even when database backups also use it. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
+// Needs the role `WORKSPACE_MEMBER` or higher. Deleting the last Databasus backup destination gets 409 `databasus_backup_in_use`, even when database backups also use it; one of several destinations is deleted like any other storage and leaves the Databasus backup selection and exclusions. Otherwise a storage that a backup config uses or that still holds backups gets 409 `in_use`, even with explicit abandonment. Otherwise pending file cleanup returns 409 `cleanup_pending` unless shouldAbandonCleanup is true. Explicit abandonment atomically removes the storage and its queue, recording a bounded audit snapshot. This request never contacts the provider or deletes its bucket or directory. Outsiders get 404 `not_found`, viewers get 403 `permission_denied`; instance admins retain workspace access.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -29589,7 +29962,7 @@ func (c *ClientWithResponses) UpdateStorageWithResponse(ctx context.Context, sto
 
 // GetStorageBackupUsageWithResponse Get the recorded backup usage of a storage
 //
-// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads, metadata sidecars and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
+// Needs WORKSPACE_VIEWER. Sums retained completed logical and physical backup stored sizes and committed archived WAL sizes recorded for this storage, counting each WAL segment once. This is catalog usage, not actual provider consumption; unfinished uploads and pending file deletions are excluded. No provider or source database is contacted. An outsider or missing storage gets 404 not_found; insufficient viewing permission gets 403 permission_denied. Existing administrator workspace privileges apply.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -30404,7 +30777,7 @@ func (c *ClientWithResponses) CreateWorkspaceWithResponse(ctx context.Context, b
 
 // DeleteWorkspaceWithResponse Delete a workspace with its notifiers, storages and members
 //
-// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a storage of the workspace selected as a Databasus backup destination gets 409 `databasus_backup_in_use`. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
+// Needs the role `WORKSPACE_OWNER`. A workspace that still has databases gets 409 `workspace_not_empty`. Next, a deletion that would remove the last Databasus backup destination, because the workspace's storages hold every current destination, gets 409 `databasus_backup_in_use`. Its storages leave the Databasus backup selection and exclusions when the deletion succeeds. Retained storage references take priority over cleanup and get 409 `in_use`. Otherwise outstanding file cleanup on any affected storage gets 409 `cleanup_pending`; wait for cleanup or explicitly delete those storages individually. No bulk abandonment is available. Outsiders get 404 `not_found`, insufficient roles get 403 `permission_denied`. Instance admins retain workspace access. The deletion happens completely or not at all.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -30716,6 +31089,60 @@ func ParseUpdateBackupConfigResponse(rsp *http.Response) (*UpdateBackupConfigRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetBackupConfigStorageRemovalImpactResponse parses an HTTP response from a GetBackupConfigStorageRemovalImpactWithResponse call
+func ParseGetBackupConfigStorageRemovalImpactResponse(rsp *http.Response) (*GetBackupConfigStorageRemovalImpactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetBackupConfigStorageRemovalImpactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BackupConfigStorageRemovalImpact
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -33080,60 +33507,6 @@ func ParseDownloadLogicalBackupResponse(rsp *http.Response) (*DownloadLogicalBac
 	return response, nil
 }
 
-// ParseAcknowledgeMasterKeyResponse parses an HTTP response from a AcknowledgeMasterKeyWithResponse call
-func ParseAcknowledgeMasterKeyResponse(rsp *http.Response) (*AcknowledgeMasterKeyResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &AcknowledgeMasterKeyResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest MasterKeyAcknowledgment
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
 // ParseRequestMasterKeyConfirmationResponse parses an HTTP response from a RequestMasterKeyConfirmationWithResponse call
 func ParseRequestMasterKeyConfirmationResponse(rsp *http.Response) (*RequestMasterKeyConfirmationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -33783,6 +34156,67 @@ func ParseTransferNotifierResponse(rsp *http.Response) (*TransferNotifierRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCompleteOnboardingStepResponse parses an HTTP response from a CompleteOnboardingStepWithResponse call
+func ParseCompleteOnboardingStepResponse(rsp *http.Response) (*CompleteOnboardingStepResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CompleteOnboardingStepResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OnboardingStepCompletion
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest Problem

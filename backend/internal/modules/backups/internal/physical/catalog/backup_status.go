@@ -31,8 +31,11 @@ const (
 type BackupErrorReason string
 
 const (
-	BackupErrorPgBasebackupFailed       BackupErrorReason = "PG_BASEBACKUP_FAILED"
-	BackupErrorStorageUploadFailed      BackupErrorReason = "STORAGE_UPLOAD_FAILED"
+	BackupErrorPgBasebackupFailed  BackupErrorReason = "PG_BASEBACKUP_FAILED"
+	BackupErrorStorageUploadFailed BackupErrorReason = "STORAGE_UPLOAD_FAILED"
+	// The storages holding the parent's manifest failed to return it. The chain stays extendable:
+	// a storage that comes back, or another that holds the parent, continues it.
+	BackupErrorStorageReadFailed        BackupErrorReason = "STORAGE_READ_FAILED"
 	BackupErrorNetworkFailure           BackupErrorReason = "NETWORK_FAILURE"
 	BackupErrorNetworkStallTimeout      BackupErrorReason = "NETWORK_STALL_TIMEOUT"
 	BackupErrorApplicationRestart       BackupErrorReason = "APPLICATION_RESTART"

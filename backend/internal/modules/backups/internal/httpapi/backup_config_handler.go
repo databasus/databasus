@@ -87,3 +87,36 @@ func (h *Handler) UpdateBackupConfig(
 
 	return UpdateBackupConfig200JSONResponse(body), nil
 }
+
+func (h *Handler) GetBackupConfigStorageRemovalImpact(
+	ctx context.Context,
+	request GetBackupConfigStorageRemovalImpactRequestObject,
+) (GetBackupConfigStorageRemovalImpactResponseObject, error) {
+	actor, err := users.RequireActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	impact, err := h.configSaves.GetStorageRemovalImpact(ctx, actor, request.DatabaseId, request.Params.StorageId)
+	if err != nil {
+		return nil, err
+	}
+
+	lostWalTimeRanges := make([]WalStreamTimeRange, 0, len(impact.LostWalTimeRanges))
+	for _, lostWalTimeRange := range impact.LostWalTimeRanges {
+		body, err := toWalStreamTimeRange(lostWalTimeRange)
+		if err != nil {
+			return nil, err
+		}
+
+		lostWalTimeRanges = append(lostWalTimeRanges, body)
+	}
+
+	return GetBackupConfigStorageRemovalImpact200JSONResponse{
+		BackupsToDeleteCount:            impact.BackupsToDeleteCount,
+		FullBackupsToDeleteCount:        impact.FullBackupsToDeleteCount,
+		IncrementalBackupsToDeleteCount: impact.IncrementalBackupsToDeleteCount,
+		LostWalSegmentCount:             impact.LostWalSegmentCount,
+		LostWalTimeRanges:               lostWalTimeRanges,
+	}, nil
+}

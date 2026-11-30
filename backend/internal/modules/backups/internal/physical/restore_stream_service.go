@@ -12,6 +12,7 @@ import (
 
 	"databasus-backend/internal/modules/backups/internal/download"
 	"databasus-backend/internal/modules/backups/internal/physical/chains"
+	"databasus-backend/internal/modules/backups/internal/physical/restorestream"
 )
 
 type RestoreStream struct {
@@ -27,25 +28,24 @@ func (s *Service) OpenRestoreStream(ctx context.Context, token string) (RestoreS
 	}
 
 	var restoreSet *chains.RestoreSet
-	if restoreToken.BackupID != nil {
-		restoreSet, err = s.chains.ResolveRestoreSetForBackup(
-			ctx,
-			restoreToken.DatabaseID,
-			*restoreToken.BackupID,
-		)
-		if errors.Is(err, chains.ErrNoChainForRestore) {
-			_, _, isFound, lookupErr := s.resolveBackupDatabaseAndStatus(ctx, *restoreToken.BackupID)
-			if lookupErr != nil {
-				err = lookupErr
-			} else if !isFound {
-				err = ErrBackupNotFound
-			}
+	unregisterStream := func() {}
+	err = s.transactor.Transaction(ctx, func(ctx context.Context) error {
+		if err := s.configs.LockBackupConfigForRestoreStream(ctx, restoreToken.DatabaseID); err != nil {
+			return err
 		}
-	} else {
-		restoreSet, err = s.chains.ResolveRestoreSet(ctx, restoreToken.DatabaseID, restoreToken.TargetTime)
-	}
 
+		var err error
+		restoreSet, err = s.resolveRestoreSet(ctx, *restoreToken)
+		if err != nil {
+			return err
+		}
+
+		unregisterStream = s.restoreTokenService.RegisterRunningStream(restoreToken.DatabaseID)
+
+		return nil
+	})
 	if err != nil {
+		unregisterStream()
 		_ = userStream.Release(context.WithoutCancel(ctx))
 		return RestoreStream{}, toRestoreProblem(err)
 	}
@@ -85,6 +85,7 @@ func (s *Service) OpenRestoreStream(ctx context.Context, token string) (RestoreS
 		},
 		Close: func() {
 			closeOnce.Do(func() {
+				unregisterStream()
 				stopShutdown()
 				cancel()
 				if err := userStream.Release(context.WithoutCancel(ctx)); err != nil {
@@ -93,4 +94,26 @@ func (s *Service) OpenRestoreStream(ctx context.Context, token string) (RestoreS
 			})
 		},
 	}, nil
+}
+
+func (s *Service) resolveRestoreSet(ctx context.Context, restoreToken restorestream.Token) (*chains.RestoreSet, error) {
+	if restoreToken.BackupID == nil {
+		return s.chains.ResolveRestoreSet(ctx, restoreToken.DatabaseID, restoreToken.TargetTime)
+	}
+
+	restoreSet, err := s.chains.ResolveRestoreSetForBackup(ctx, restoreToken.DatabaseID, *restoreToken.BackupID)
+	if !errors.Is(err, chains.ErrNoChainForRestore) {
+		return restoreSet, err
+	}
+
+	_, _, isFound, lookupErr := s.resolveBackupDatabaseAndStatus(ctx, *restoreToken.BackupID)
+	if lookupErr != nil {
+		return nil, lookupErr
+	}
+
+	if !isFound {
+		return nil, ErrBackupNotFound
+	}
+
+	return nil, err
 }

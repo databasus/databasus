@@ -75,6 +75,9 @@ type (
 // not see.
 var ErrDatabaseNotFound = userdatabase.ErrDatabaseNotFound
 
+// ErrSecretUnreadable marks a stored secret that the current secret key does not decrypt.
+var ErrSecretUnreadable = providers.ErrSecretUnreadable
+
 const (
 	TypePostgresqlLogical  = providers.TypePostgresqlLogical
 	TypePostgresqlPhysical = providers.TypePostgresqlPhysical

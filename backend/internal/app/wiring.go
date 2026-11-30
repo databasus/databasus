@@ -31,8 +31,9 @@ func subscribeToNotifierTransferring(notifiersModule notifiers.Module, databases
 	notifiersModule.SubscribeToNotifierTransferring(databasesModule.OnNotifierTransferring)
 }
 
-// subscribeToStorageDeleting lets the Databasus backup settings refuse to delete a storage selected
-// as a destination before the storages check their backup references and cleanup.
+// subscribeToStorageDeleting lets the Databasus backup settings refuse to delete the last destination,
+// and drop a deleted storage from them, before the storages check their backup references and
+// cleanup.
 func subscribeToStorageDeleting(storagesModule storages.Module, instanceBackupsModule instancebackups.Module) {
 	storagesModule.SubscribeToStorageDeleting(instanceBackupsModule.OnStorageDeleting)
 }

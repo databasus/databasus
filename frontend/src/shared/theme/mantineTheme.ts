@@ -11,6 +11,7 @@ import {
   InputWrapper,
   Menu,
   Modal,
+  MultiSelect,
   Notification,
   PasswordInput,
   Popover,
@@ -99,6 +100,9 @@ export const mantineTheme = createTheme({
         error: classes.fieldError,
         description: classes.fieldDescription,
       },
+    }),
+    MultiSelect: MultiSelect.extend({
+      classNames: { pill: classes.multiSelectPill, inputField: classes.multiSelectField },
     }),
     PasswordInput: PasswordInput.extend({
       defaultProps: { visibilityToggleFocusable: true },

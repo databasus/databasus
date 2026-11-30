@@ -65,6 +65,9 @@ func requireRunningRecovery(
 	cycle := instance.cycle
 
 	require.NotNil(t, recovery.CompletedAt)
+	assert.Equal(t, []apiclient.OnboardingStep{apiclient.OnboardingStepCLOUDLOSS},
+		root.getInstanceBackupStatus(t).PendingOnboardingSteps,
+		"the snapshot brings the key acknowledgment and the completed onboarding steps")
 	waitForPhysicalBackup(t, root, lost.physical.databaseID, physicalBackupQuery{
 		kind: apiclient.PhysicalBackupListRowTypeFULL, createdAfter: recovery.CompletedAt.Add(-time.Minute),
 	})

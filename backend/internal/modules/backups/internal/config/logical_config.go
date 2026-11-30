@@ -159,12 +159,19 @@ func (c LogicalBackupConfig) validateRetention() error {
 	}
 }
 
-// copyFor gives a copied database the same config. The copy is in the original's workspace, so the
-// storage stays valid for it.
+// The copied database is in the original's workspace, so the same storages stay valid for it.
 func (c LogicalBackupConfig) copyFor(copiedDatabaseID uuid.UUID) LogicalBackupConfig {
 	copiedConfig := c
 	copiedConfig.DatabaseID = copiedDatabaseID
 	copiedConfig.NotificationTriggers = slices.Clone(c.NotificationTriggers)
+	copiedConfig.Storages = make([]ConfigStorage, 0, len(c.Storages))
+	for _, configStorage := range c.Storages {
+		copiedConfig.Storages = append(copiedConfig.Storages, ConfigStorage{
+			ID:        uuid.Nil,
+			StorageID: configStorage.StorageID,
+			Sync:      StorageSync{},
+		})
+	}
 
 	return copiedConfig
 }

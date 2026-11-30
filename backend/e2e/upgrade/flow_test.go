@@ -176,6 +176,13 @@ func writeThroughPreviousRelease(
 			fmt.Errorf("write through the previous release: %w", err))
 	}
 
+	err = writePreviousPhysicalHistory(
+		t.Context(), docker, resources.previousContainerName, writtenData.physicalDatabaseID,
+	)
+	if err != nil {
+		return writtenUpgradeData{}, err
+	}
+
 	return writtenData, nil
 }
 
@@ -230,6 +237,11 @@ func checkThroughCurrentCode(
 	}
 
 	err = checkPhysicalBackup(ctx, currentAPI, writtenData)
+	if err != nil {
+		return docker.WithLogTail(ctx, resources.currentContainerName, err)
+	}
+
+	err = checkPhysicalBackupCopies(ctx, docker, resources.currentContainerName, writtenData.physicalDatabaseID)
 	if err != nil {
 		return docker.WithLogTail(ctx, resources.currentContainerName, err)
 	}

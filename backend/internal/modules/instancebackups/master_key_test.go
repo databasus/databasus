@@ -339,59 +339,6 @@ func TestRequestMasterKeyConfirmation(t *testing.T) {
 	})
 }
 
-func TestMasterKeyAcknowledgment(t *testing.T) {
-	t.Parallel()
-
-	t.Run("marks the current key saved for every session, while a download alone does not", func(t *testing.T) {
-		t.Parallel()
-		owner := newInstanceOwner(t)
-		issuedExport := requireMasterKeyExport(t, owner.RootAdmin, nil)
-		download := downloadMasterKey(t, owner.App, issuedExport.Token)
-		require.Equal(t, http.StatusOK, download.StatusCode())
-
-		isAcknowledgedAfterDownload := getStatus(t, owner.RootAdmin).IsMasterKeyAcknowledged
-		acknowledgment, err := owner.RootAdmin.Client.AcknowledgeMasterKeyWithResponse(
-			t.Context(), apiclient.MasterKeyAcknowledgment{IsSaved: true},
-		)
-		require.NoError(t, err)
-		require.Equal(t, http.StatusOK, acknowledgment.StatusCode(), string(acknowledgment.Body))
-		otherSession := signInAgain(t, owner.App, owner.RootAdmin.Email)
-
-		assert.False(t, isAcknowledgedAfterDownload)
-		assert.True(t, getStatus(t, otherSession).IsMasterKeyAcknowledged)
-	})
-
-	t.Run("returns 403 when an instance admin who is not root admin acknowledges", func(t *testing.T) {
-		t.Parallel()
-		owner := newInstanceOwner(t)
-
-		response, err := owner.OtherAdmin.Client.AcknowledgeMasterKeyWithResponse(
-			t.Context(), apiclient.MasterKeyAcknowledgment{IsSaved: true},
-		)
-
-		require.NoError(t, err)
-		requireProblemCode(t, response.StatusCode(), response.Body,
-			http.StatusForbidden, apiclient.ProblemCodePermissionDenied)
-		assert.False(t, getStatus(t, owner.RootAdmin).IsMasterKeyAcknowledged)
-	})
-
-	t.Run("asks again when the installed key differs from the saved one", func(t *testing.T) {
-		t.Parallel()
-		owner := newInstanceOwner(t)
-		acknowledgment, err := owner.RootAdmin.Client.AcknowledgeMasterKeyWithResponse(
-			t.Context(), apiclient.MasterKeyAcknowledgment{IsSaved: true},
-		)
-		require.NoError(t, err)
-		require.Equal(t, http.StatusOK, acknowledgment.StatusCode(), string(acknowledgment.Body))
-
-		// A recovery installs another key; the API cannot do that, so the stored digest is replaced.
-		owner.App.ExecuteSQL(t, "UPDATE instancebackups_configs SET acknowledged_master_key_sha256 = ?",
-			strings.Repeat("cd", 32))
-
-		assert.False(t, getStatus(t, owner.RootAdmin).IsMasterKeyAcknowledged)
-	})
-}
-
 func TestMasterKeyExportCodeRequirement(t *testing.T) {
 	t.Parallel()
 

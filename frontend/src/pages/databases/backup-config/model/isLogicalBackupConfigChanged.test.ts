@@ -155,4 +155,22 @@ describe('isLogicalBackupConfigChanged', () => {
       }),
     ).toBe(true);
   });
+
+  it('counts a reordered storage list and not the same order', () => {
+    const toStorages = (storageIds: string[]) => storageIds.map((storageId) => ({ storageId }));
+    const acknowledged = buildLogicalBackupConfig({ storages: toStorages(['first', 'second']) });
+
+    expect(
+      isLogicalBackupConfigChanged({
+        acknowledged,
+        shown: buildLogicalBackupConfig({ storages: toStorages(['second', 'first']) }),
+      }),
+    ).toBe(true);
+    expect(
+      isLogicalBackupConfigChanged({
+        acknowledged,
+        shown: buildLogicalBackupConfig({ storages: toStorages(['first', 'second']) }),
+      }),
+    ).toBe(false);
+  });
 });

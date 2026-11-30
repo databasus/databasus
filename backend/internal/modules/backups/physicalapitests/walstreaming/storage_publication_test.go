@@ -42,7 +42,7 @@ func TestLateWalStoragePublication(t *testing.T) {
 		var lockOwner int
 		registrationLock.QuerySQL(t, &lockOwner, "SELECT pg_backend_pid()")
 		team.App.ExecuteSQL(t, fmt.Sprintf(`CREATE FUNCTION hold_wal_registration() RETURNS trigger AS $$ BEGIN
-			IF NEW.storage_id='%s' AND NEW.file_name LIKE '%s-WAL-%%' AND NEW.file_name NOT LIKE '%%.metadata' AND NEW.not_before>NEW.created_at THEN
+			IF NEW.storage_id='%s' AND NEW.file_name LIKE '%s-WAL-%%' AND NEW.not_before>NEW.created_at THEN
 			PERFORM pg_advisory_xact_lock(hashtextextended('%s',0)); END IF; RETURN NEW; END $$ LANGUAGE plpgsql`, oldStorage.StorageID, team.Database.Id, lockKey))
 		team.App.ExecuteSQL(
 			t,
@@ -94,8 +94,8 @@ func TestLateWalStoragePublication(t *testing.T) {
 			func(context.Context) error {
 				team.App.QuerySQL(t, &lateFiles, `SELECT pending.file_name FROM storages_pending_file_deletions pending
 				WHERE pending.storage_id=? AND pending.cleanup_database_id=? AND pending.file_name LIKE ? AND pending.generation>0 AND pending.file_name NOT IN ?`, oldStorage.StorageID, team.Database.Id, team.Database.Id.String()+"-WAL-%", capturedFiles)
-				if len(lateFiles) < 2 {
-					return fmt.Errorf("the late WAL artifact and metadata have not been discarded yet")
+				if len(lateFiles) == 0 {
+					return fmt.Errorf("the late WAL artifact has not been discarded yet")
 				}
 				return nil
 			},
@@ -108,7 +108,9 @@ func TestLateWalStoragePublication(t *testing.T) {
 		team.App.QuerySQL(
 			t,
 			&oldSegments,
-			"SELECT count(*) FROM backups_physical_wal_segments WHERE database_id=? AND storage_id=?",
+			`SELECT count(*) FROM backups_physical_wal_segments segment
+				JOIN backups_physical_wal_segment_copies segment_copy ON segment_copy.wal_segment_id=segment.id
+				WHERE segment.database_id=? AND segment_copy.storage_id=?`,
 			team.Database.Id,
 			oldStorage.StorageID,
 		)
@@ -270,7 +272,9 @@ func TestLateWalStoragePublication(t *testing.T) {
 				team.App.QuerySQL(
 					t,
 					&oldSegments,
-					"SELECT count(*) FROM backups_physical_wal_segments WHERE database_id=? AND storage_id=?",
+					`SELECT count(*) FROM backups_physical_wal_segments segment
+				JOIN backups_physical_wal_segment_copies segment_copy ON segment_copy.wal_segment_id=segment.id
+				WHERE segment.database_id=? AND segment_copy.storage_id=?`,
 					team.Database.Id,
 					oldStorage.StorageID,
 				)
@@ -290,7 +294,9 @@ func TestLateWalStoragePublication(t *testing.T) {
 			team.App.QuerySQL(
 				t,
 				&newFiles,
-				"SELECT file_name FROM backups_physical_wal_segments WHERE database_id=? AND storage_id=? AND file_name IS NOT NULL",
+				`SELECT segment_copy.file_name FROM backups_physical_wal_segments segment
+				JOIN backups_physical_wal_segment_copies segment_copy ON segment_copy.wal_segment_id=segment.id
+				WHERE segment.database_id=? AND segment_copy.storage_id=? AND segment_copy.status='STORED'`,
 				team.Database.Id,
 				target.StorageID,
 			)

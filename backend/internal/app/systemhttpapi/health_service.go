@@ -10,7 +10,9 @@ import (
 func (s *Service) GetHealth(ctx context.Context) (GetInstanceHealthResponseObject, error) {
 	now := s.clock.Now().UTC()
 	jobs := s.getJobs(now)
-	checks := []HealthCheck{s.checkDisk(ctx), s.checkDatabase(ctx), s.checkTools(ctx), s.checkAgents(ctx)}
+	checks := []HealthCheck{
+		s.checkDisk(ctx), s.checkDatabase(ctx), s.checkTools(ctx), s.checkAgents(ctx), s.checkDatabasusBackups(ctx),
+	}
 
 	isHealthy := true
 	for _, check := range checks {
@@ -133,6 +135,31 @@ func (s *Service) checkAgents(ctx context.Context) HealthCheck {
 			)
 		}
 		return failCheck(check, HealthCheckFailureCodeAGENTSSTALE)
+	}
+	return check
+}
+
+// checkDatabasusBackups fails while the open Databasus backup incident reports failing destinations.
+// It names no storage, since the status is public.
+func (s *Service) checkDatabasusBackups(ctx context.Context) HealthCheck {
+	check := HealthCheck{
+		Name:            HealthCheckNameDATABASUSBACKUPS,
+		Outcome:         HealthCheckOutcomePASSED,
+		FailureCode:     nil,
+		StaleAgentCount: nil,
+	}
+
+	checkContext, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	isFailing, err := s.instanceBackups.IsDatabasusBackupFailing(checkContext)
+	if err != nil {
+		s.logCheckFailure(ctx, check.Name, err)
+		return failCheck(check, HealthCheckFailureCodeQUERYFAILED)
+	}
+
+	if isFailing {
+		return failCheck(check, HealthCheckFailureCodeDESTINATIONSFAILING)
 	}
 	return check
 }

@@ -1,6 +1,7 @@
 package backuping
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -60,4 +61,59 @@ func TestClassifyBackupNotification(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("names the storage with its redacted error", func(t *testing.T) {
+		const (
+			accessKey = "AKIACLASSIFYLEAK"
+			signature = "classifySignature"
+			headerKey = "AKIACLASSIFYHEADER"
+		)
+		storageErr := errors.New(
+			"access denied for https://bucket.example.com/backup?X-Amz-Credential=" + //nolint:err113 // A provider error the test builds.
+				accessKey + "%2F20261128&X-Amz-Signature=" + signature + " with Authorization: AWS4-HMAC-SHA256 Credential=" + headerKey + "/20261128/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature=0c4fsignedheader",
+		)
+
+		for _, testCase := range []struct {
+			name           string
+			kind           catalog.BackupKind
+			reason         catalog.BackupErrorReason
+			failedStorages []string
+		}{
+			{
+				"names the storage when it refuses the archive", catalog.BackupKindFull,
+				catalog.BackupErrorStorageUploadFailed,
+				[]string{"Primary S3"},
+			},
+			{
+				"names the storages when none returns the parent manifest", catalog.BackupKindIncremental,
+				catalog.BackupErrorStorageReadFailed,
+				[]string{"Former S3", "Archive SFTP"},
+			},
+		} {
+			t.Run(testCase.name, func(t *testing.T) {
+				trigger, _, message := classifyBackupNotificationSpec(backupNotificationSpec{
+					Database:      databases.Database{Name: "orders"},
+					WorkspaceName: "Production",
+					BackupResult: Result{
+						ErrorMessage:   "save to storage: " + storageErr.Error(),
+						StorageFailure: &StorageFailure{StorageIDs: nil, Err: storageErr},
+					},
+					Backup: &catalog.Backup{
+						Kind: testCase.kind, ID: uuid.New(), Status: catalog.BackupStatusError,
+						ErrorReason: &testCase.reason,
+					},
+					FailedStorageNames: testCase.failedStorages,
+				})
+
+				assert.Equal(t, config.NotificationTriggerBackupFailed, trigger)
+				for _, storageName := range testCase.failedStorages {
+					assert.Contains(t, message, `"`+storageName+`"`)
+				}
+				assert.Contains(t, message, "access denied")
+				for _, secret := range []string{accessKey, signature, headerKey} {
+					assert.NotContains(t, message, secret)
+				}
+			})
+		}
+	})
 }

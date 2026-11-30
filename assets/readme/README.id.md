@@ -85,7 +85,11 @@ Databasus melakukan restore sungguhan untuk memastikan backup bisa dipakai, buka
 
 - **Penyimpanan lokal**: simpan backup di VPS/server kamu
 - **Penyimpanan cloud**: S3, Azure Blob Storage, NAS, FTP, SFTP, Cloudflare R2, Neon Object Storage, dan lainnya
+- **Aturan 3-2-1-1-0**: mendukung tiga salinan di dua media berbeda, satu di luar lokasi, satu tidak dapat diubah (aktifkan Object Lock di sisi penyedia) dan nol error yang dipastikan oleh verifikasi restore
 - **Aman**: semua data tetap dalam kendali kamu
+- **Beberapa penyimpanan sekaligus**: setiap backup disalin ke semua penyimpanan database. Kamu tidak bergantung pada satu cloud atau satu region, dan kehilangan satu penyimpanan tidak membuat kamu kehilangan backup
+
+<img src="../databasus-cloud-independence.gif" alt="How backups to several clouds keep Databasus independent of one cloud or region" width="800" loading="lazy"/>
 
 ### 📱 **Notifikasi** <a href="https://databasus.com/id/notifiers/">(lihat kanal yang didukung)</a>
 
@@ -295,9 +299,15 @@ docker exec -it databasus ./main --create-user --email="ops@example.com" --passw
 
 Databasus dirancang agar tetap bisa dipulihkan meski server-nya sendiri hilang atau rusak. Databasus bisa membackup dirinya sendiri dan membantu kamu menyimpan kunci dengan aman:
 
-**Aktifkan backup Databasus** di **Databasus settings → Databasus backups**. Databasus lalu menyimpan salinan terenkripsi database internalnya setiap jam ke penyimpanan yang kamu pilih. Selama belum diaktifkan, kamu akan melihat pengingat mengambang begitu database atau penyimpanan pertama ditambahkan.
+<img src="../databasus-self-backup.gif" alt="How Databasus restores itself from its own backup" width="800" loading="lazy"/>
 
-**Simpan kunci utama secara terpisah.** Databasus meminta kamu mengunduhnya pada kunjungan pertama, dan kunci ini juga tersimpan di `./databasus-data/secret.key`. Tanpa kunci ini, backup Databasus maupun backup database tidak bisa didekripsi.
+**Databasus mem-backup dirinya sendiri secara default.** Instalasi baru sudah terlindungi sejak awal, jadi kamu tidak perlu memikirkan cara mem-backup Databasus secara terpisah.
+
+- **Disimpan di mana:** salinan database internal disimpan ke penyimpanan yang sama dengan backup database kamu.
+- **Kenapa aman:** salinan ini dienkripsi dengan kunci utama, jadi aman disimpan bersama backup lainnya.
+- **Memilih penyimpanan:** untuk tidak memakai beberapa penyimpanan, kecualikan penyimpanan itu di **Databasus settings → Databasus backups**. Untuk memilih penyimpanan sendiri, matikan **Back up to every storage** di sana.
+
+**Simpan kunci utama secara terpisah.** Databasus meminta kamu mengunduhnya pada kunjungan pertama, dan kunci ini juga tersimpan di `./databasus-data/secret.key`. Tanpa kunci ini, backup Databasus maupun backup database tidak bisa didekripsi. Simpan kunci ini seperti kode pemulihan autentikasi dua faktor: di tempat yang aman dan tidak di server Databasus.
 
 Utamakan penyimpanan remote daripada disk lokal di server yang sama.
 
@@ -315,7 +325,9 @@ Sebelum setiap rilis, Databasus menjalankan pemeriksaan otomatis untuk mengurang
 - **Pengujian restore** menjalankan siklus backup dan restore lengkap pada container database sungguhan untuk setiap engine dan versi mayor yang didukung.
 - **Syarat rilis** mewajibkan pengujian, build, dan pemeriksaan keamanan lolos. Temuan CodeQL kritis yang masih terbuka pada analisis rilis memblokir publikasi.
 
-Audit berkala Codex Security dari OpenAI melengkapi pemeriksaan ini. Laporkan kerentanan secara privat melalui [SECURITY.md](https://github.com/databasus/databasus?tab=security-ov-file#readme); laporan keamanan ditangani lebih dahulu. Kerentanan yang sudah diperbaiki dipublikasikan sebagai advisory, beserta CVE bila sudah ditetapkan, di [halaman Security repositori](https://github.com/databasus/databasus/security).
+Selain pemeriksaan ini, Databasus diaudit secara berkala oleh pentester dan alat keamanan berbasis AI. Laporkan kerentanan secara privat melalui [SECURITY.md](https://github.com/databasus/databasus?tab=security-ov-file#readme); laporan keamanan ditangani lebih dahulu.
+
+Kerentanan yang sudah diperbaiki dipublikasikan sebagai advisory, beserta CVE bila sudah ditetapkan, di [halaman Security repositori](https://github.com/databasus/databasus/security). Advisory yang dipublikasikan menunjukkan produk yang andal, dikelola secara aktif, dan sudah teruji dalam pemakaian nyata. Setiap advisory di halaman itu adalah celah yang ditemukan dan ditutup sebelum penyerang menemukannya. Alat yang tidak pernah diaudit memang tidak punya apa pun untuk dipublikasikan, tetapi bukan berarti tidak ada yang perlu diperbaiki: hanya saja belum ada yang mencari.
 
 ---
 

@@ -28,23 +28,20 @@ func TestCascadePhysicalBackup(t *testing.T) {
 		names := []string{
 			*full.FileName,
 			*full.ManifestFileName,
-			*full.FileName + ".metadata",
 			history.FileName,
-			history.FileName + ".metadata",
 		}
 		for _, incremental := range []*apptest.PhysicalIncrementalBackupSeed{first, second} {
 			names = append(
 				names,
 				*incremental.FileName,
 				*incremental.ManifestFileName,
-				*incremental.FileName+".metadata",
 			)
 		}
 		segments := []*apptest.PhysicalWalSegmentSeed{}
 		for index := 1; index <= 3; index++ {
 			wal := catalog.seedCascadeWal(t, cascadeWalSpec{Segment: index})
 			segments = append(segments, wal)
-			names = append(names, *wal.FileName, *wal.FileName+".metadata")
+			names = append(names, *wal.FileName)
 		}
 
 		catalog.publishNames(t, names...)
@@ -225,7 +222,7 @@ func TestCascadePhysicalBackup(t *testing.T) {
 		catalog := newCatalog(t)
 		full := catalog.seedCascadeFull(t, cascadeFullSpec{})
 		history := catalog.seedHistory(t, 1)
-		names := []string{*full.FileName, *full.ManifestFileName, *full.FileName + ".metadata", history.FileName}
+		names := []string{*full.FileName, *full.ManifestFileName, history.FileName}
 		catalog.publishNames(t, names...)
 
 		response, err := catalog.Owner.Client.DeleteDatabaseWithResponse(t.Context(), catalog.DatabaseID)

@@ -37,12 +37,13 @@ func (e AgentArchitecture) Valid() bool {
 
 // Defines values for HealthCheckFailureCode.
 const (
-	HealthCheckFailureCodeAGENTSSTALE      HealthCheckFailureCode = "AGENTS_STALE"
-	HealthCheckFailureCodeCONNECTIONFAILED HealthCheckFailureCode = "CONNECTION_FAILED"
-	HealthCheckFailureCodeDISKFULL         HealthCheckFailureCode = "DISK_FULL"
-	HealthCheckFailureCodeINSPECTIONFAILED HealthCheckFailureCode = "INSPECTION_FAILED"
-	HealthCheckFailureCodeQUERYFAILED      HealthCheckFailureCode = "QUERY_FAILED"
-	HealthCheckFailureCodeTOOLSUNUSABLE    HealthCheckFailureCode = "TOOLS_UNUSABLE"
+	HealthCheckFailureCodeAGENTSSTALE         HealthCheckFailureCode = "AGENTS_STALE"
+	HealthCheckFailureCodeCONNECTIONFAILED    HealthCheckFailureCode = "CONNECTION_FAILED"
+	HealthCheckFailureCodeDESTINATIONSFAILING HealthCheckFailureCode = "DESTINATIONS_FAILING"
+	HealthCheckFailureCodeDISKFULL            HealthCheckFailureCode = "DISK_FULL"
+	HealthCheckFailureCodeINSPECTIONFAILED    HealthCheckFailureCode = "INSPECTION_FAILED"
+	HealthCheckFailureCodeQUERYFAILED         HealthCheckFailureCode = "QUERY_FAILED"
+	HealthCheckFailureCodeTOOLSUNUSABLE       HealthCheckFailureCode = "TOOLS_UNUSABLE"
 )
 
 // Valid indicates whether the value is a known member of the HealthCheckFailureCode enum.
@@ -51,6 +52,8 @@ func (e HealthCheckFailureCode) Valid() bool {
 	case HealthCheckFailureCodeAGENTSSTALE:
 		return true
 	case HealthCheckFailureCodeCONNECTIONFAILED:
+		return true
+	case HealthCheckFailureCodeDESTINATIONSFAILING:
 		return true
 	case HealthCheckFailureCodeDISKFULL:
 		return true
@@ -68,6 +71,7 @@ func (e HealthCheckFailureCode) Valid() bool {
 // Defines values for HealthCheckName.
 const (
 	HealthCheckNameCLIENTTOOLS        HealthCheckName = "CLIENT_TOOLS"
+	HealthCheckNameDATABASUSBACKUPS   HealthCheckName = "DATABASUS_BACKUPS"
 	HealthCheckNameDISK               HealthCheckName = "DISK"
 	HealthCheckNameINTERNALDATABASE   HealthCheckName = "INTERNAL_DATABASE"
 	HealthCheckNameVERIFICATIONAGENTS HealthCheckName = "VERIFICATION_AGENTS"
@@ -77,6 +81,8 @@ const (
 func (e HealthCheckName) Valid() bool {
 	switch e {
 	case HealthCheckNameCLIENTTOOLS:
+		return true
+	case HealthCheckNameDATABASUSBACKUPS:
 		return true
 	case HealthCheckNameDISK:
 		return true
@@ -177,6 +183,7 @@ const (
 	ProblemCodeNotRunning                  ProblemCode = "not_running"
 	ProblemCodeOauthFailed                 ProblemCode = "oauth_failed"
 	ProblemCodeOauthNotConfigured          ProblemCode = "oauth_not_configured"
+	ProblemCodeOnboardingStepOutOfOrder    ProblemCode = "onboarding_step_out_of_order"
 	ProblemCodeOwnerRequiresTransfer       ProblemCode = "owner_requires_transfer"
 	ProblemCodePasswordIncorrect           ProblemCode = "password_incorrect"
 	ProblemCodePasswordNotSet              ProblemCode = "password_not_set"
@@ -264,6 +271,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeOauthFailed:
 		return true
 	case ProblemCodeOauthNotConfigured:
+		return true
+	case ProblemCodeOnboardingStepOutOfOrder:
 		return true
 	case ProblemCodeOwnerRequiresTransfer:
 		return true

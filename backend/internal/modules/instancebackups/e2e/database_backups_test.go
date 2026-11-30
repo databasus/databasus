@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	"databasus-backend/internal/app/apptest/enginetest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	"databasus-backend/internal/lib/testwait"
@@ -124,7 +125,7 @@ func enableLogicalBackups(t *testing.T, owner accountSession, databaseID, storag
 
 	response, err := owner.Client.UpdateBackupConfigWithResponse(t.Context(), databaseID, apiclient.BackupConfigInput{
 		IsBackupsEnabled: true,
-		StorageId:        &storageID,
+		Storages:         apptest.ToStorageInputs(storageID),
 		Encryption:       apiclient.BackupEncryptionENCRYPTED,
 		Settings:         readResponse.JSON200.Settings,
 	})

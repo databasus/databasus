@@ -15,6 +15,7 @@ import {
 import type { Workspace } from '@/entities/workspaces';
 import { InstanceBackupHistory } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupHistory';
 import { InstanceBackupMailNotice } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupMailNotice';
+import { InstanceBackupModeSwitch } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupModeSwitch';
 import { InstanceBackupSettingsForm } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupSettingsForm';
 import { InstanceBackupSettingsView } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupSettingsView';
 import { InstanceBackupStatusBlock } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupStatusBlock';
@@ -44,14 +45,22 @@ export function InstanceBackupsSection({ workspaces, onWorkspaceCreated, onConfi
     queryFn: (signal) => instanceBackupApi.getSettings({ signal }),
   });
   const [isEditingSettings, setIsEditingSettings] = useState(false);
+  const [settingsFormChange, setSettingsFormChange] = useState<Partial<InstanceBackupSettings>>();
   const [isMasterKeyOpen, setIsMasterKeyOpen] = useState(false);
   const [isRecoveryOpen, setIsRecoveryOpen] = useState(false);
   const status = statusQuery.data;
   const settings = settingsQuery.data;
 
-  // A destination saved a moment ago counts before the next status read reports it.
+  // A storage selected a moment ago counts before the next status read reports it.
   const isNotConfigured =
-    status?.health === InstanceBackupHealth.NOT_CONFIGURED && !settings?.storageIds.length;
+    status?.health === InstanceBackupHealth.NOT_CONFIGURED &&
+    status.destinations.length === 0 &&
+    !(settings && !settings.shouldBackUpEveryStorage && settings.selectedStorageIds.length > 0);
+
+  const openSettingsForm = (change?: Partial<InstanceBackupSettings>) => {
+    setSettingsFormChange(change);
+    setIsEditingSettings(true);
+  };
 
   const acceptSavedSettings = async (savedSettings: InstanceBackupSettings) => {
     queryClient.setQueryData(settingsQuery.queryKey, savedSettings);
@@ -79,7 +88,14 @@ export function InstanceBackupsSection({ workspaces, onWorkspaceCreated, onConfi
     </Button>
   );
 
-  const renderSettingsView = () => {
+  const history = status && (
+    <InstanceBackupHistory
+      hasDestinations={status.destinations.length > 0}
+      onStarted={() => void refreshStatus()}
+    />
+  );
+
+  const renderSettingsAndHistory = () => {
     if (!status) return null;
 
     if (settingsQuery.error) {
@@ -95,11 +111,31 @@ export function InstanceBackupsSection({ workspaces, onWorkspaceCreated, onConfi
     if (!settings) return <Loader className="mt-6" role="status" />;
 
     return (
-      <InstanceBackupSettingsView
-        settings={settings}
-        destinationHealth={status.destinations}
-        onEdit={() => setIsEditingSettings(true)}
-      />
+      <>
+        <InstanceBackupModeSwitch
+          settings={settings}
+          hasDestinations={status.destinations.length > 0}
+          onSaved={acceptSavedSettings}
+          onChooseStorages={() => openSettingsForm({ shouldBackUpEveryStorage: false })}
+          onEdit={() => openSettingsForm()}
+        />
+
+        {/* In every-storage mode the status block already names the storages that need attention,
+            so the recent backups take the whole width. */}
+        {settings.shouldBackUpEveryStorage ? (
+          <div className="max-w-3xl">{history}</div>
+        ) : (
+          <div className="grid grid-cols-1 gap-x-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="min-w-0">
+              <InstanceBackupSettingsView
+                selectedStorageIds={settings.selectedStorageIds}
+                destinationHealth={status.destinations}
+              />
+            </div>
+            <div className="min-w-0">{history}</div>
+          </div>
+        )}
+      </>
     );
   };
 
@@ -141,7 +177,7 @@ export function InstanceBackupsSection({ workspaces, onWorkspaceCreated, onConfi
                       size="xs"
                       variant="filled"
                       leftSection={<Settings2 aria-hidden size={14} />}
-                      onClick={() => setIsEditingSettings(true)}
+                      onClick={() => openSettingsForm()}
                     >
                       {t('instanceBackups.setup.start')}
                     </Button>
@@ -163,17 +199,7 @@ export function InstanceBackupsSection({ workspaces, onWorkspaceCreated, onConfi
               )}
           </div>
 
-          {!isNotConfigured && (
-            <div className="grid grid-cols-1 gap-x-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-              <div className="min-w-0">{renderSettingsView()}</div>
-              <div className="min-w-0">
-                <InstanceBackupHistory
-                  hasDestinations={status.destinations.length > 0}
-                  onStarted={() => void refreshStatus()}
-                />
-              </div>
-            </div>
-          )}
+          {!isNotConfigured && renderSettingsAndHistory()}
 
           <Dialog
             opened={isEditingSettings}
@@ -185,9 +211,11 @@ export function InstanceBackupsSection({ workspaces, onWorkspaceCreated, onConfi
             {isEditingSettings && (
               <InstanceBackupSettingsForm
                 destinationHealth={status.destinations}
+                initialChange={settingsFormChange}
                 workspaces={workspaces}
                 onWorkspaceCreated={onWorkspaceCreated}
                 onSaved={acceptSavedSettings}
+                onStorageCreated={() => void refreshStatus()}
                 onClose={() => setIsEditingSettings(false)}
               />
             )}

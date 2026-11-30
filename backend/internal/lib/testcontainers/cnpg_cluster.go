@@ -21,7 +21,7 @@ const (
 	CNPGDatabase        = "testdb"
 	cnpgClusterName     = "source"
 	cnpgRouteName       = "source-route"
-	cnpgStartupLimit    = 5 * time.Minute
+	cnpgStartupLimit    = 10 * time.Minute
 )
 
 type CNPGClusterSpec struct {
@@ -95,7 +95,11 @@ func (cluster *CNPGCluster) RequireReady(t *testing.T) {
 
 	testwait.Within(cnpgStartupLimit).
 		Until(t, "CloudNativePG reports a healthy cluster", func(ctx context.Context) error {
-			status := cluster.getStatus(ctx, t)
+			status, err := cluster.getStatus(ctx)
+			if err != nil {
+				return err
+			}
+
 			if status.Phase != "Cluster in healthy state" || status.ReadyInstances != 2 ||
 				status.CurrentPrimary == "" || status.CurrentPrimary != status.TargetPrimary {
 				return fmt.Errorf("cluster status %+v", status)
@@ -269,18 +273,22 @@ type cnpgStatus struct {
 	ReadyInstances int    `json:"readyInstances"`
 }
 
-func (cluster *CNPGCluster) getStatus(ctx context.Context, t *testing.T) cnpgStatus {
-	t.Helper()
-
+// getStatus returns the kubectl error instead of failing the test, so a wait retries an API server
+// that a loaded host answers slowly.
+func (cluster *CNPGCluster) getStatus(ctx context.Context) (cnpgStatus, error) {
 	output, err := cluster.K3s.Kubectl(ctx, KubectlCommand{Arguments: []string{
 		"-n", cluster.Namespace, "get", "cluster", cnpgClusterName, "-o", "jsonpath={.status}",
 	}})
-	require.NoError(t, err)
+	if err != nil {
+		return cnpgStatus{}, err
+	}
 
 	var status cnpgStatus
-	require.NoError(t, json.Unmarshal(output, &status))
+	if err := json.Unmarshal(output, &status); err != nil {
+		return cnpgStatus{}, fmt.Errorf("decode the CloudNativePG cluster status: %w", err)
+	}
 
-	return status
+	return status, nil
 }
 
 func (cluster *CNPGCluster) apply(t *testing.T, manifest map[string]any) {

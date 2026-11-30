@@ -182,6 +182,7 @@ describe('Database notifier creation composition', () => {
         ) : (
           <DatabaseTransferDialogComponent
             database={editedDatabase}
+            currentStorageIds={[]}
             onClose={() => {}}
             onTransferred={onTransferred}
           />
@@ -323,6 +324,7 @@ describe('Database notifier creation composition', () => {
         ) : (
           <DatabaseTransferDialogComponent
             database={database}
+            currentStorageIds={[]}
             onClose={() => {}}
             onTransferred={() => {}}
           />
@@ -437,6 +439,7 @@ describe('Database notifier creation composition', () => {
         ) : (
           <DatabaseTransferDialogComponent
             database={database}
+            currentStorageIds={[]}
             onClose={() => {}}
             onTransferred={onTransferred}
           />

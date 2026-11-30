@@ -29,8 +29,10 @@ func TestCancelPhysicalWorkAfterConfigSave(t *testing.T) {
 		}))
 
 		fileName := "completed-" + full.ID.String()
-		catalog.App.ExecuteSQL(t, "UPDATE backups_physical SET file_name=? WHERE id=?", fileName, full.ID)
-		catalog.publishNames(t, fileName, fileName+".metadata", fileName+".manifest")
+		catalog.App.ExecuteSQL(t,
+			"UPDATE backups_physical_copies SET file_name=?, manifest_file_name=? WHERE backup_id=?",
+			fileName, fileName+".manifest", full.ID)
+		catalog.publishNames(t, fileName, fileName+".manifest")
 		config := apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID)
 
 		transaction := catalog.App.BeginSQLTransaction(t)
@@ -43,7 +45,7 @@ func TestCancelPhysicalWorkAfterConfigSave(t *testing.T) {
 		go func() {
 			response, err := catalog.Owner.Client.UpdateBackupConfigWithResponse(t.Context(), catalog.DatabaseID,
 				apiclient.BackupConfigInput{
-					IsBackupsEnabled: false, StorageId: &catalog.StorageID,
+					IsBackupsEnabled: false, Storages: apptest.ToStorageInputs(catalog.StorageID),
 					Encryption: config.Encryption, Settings: config.Settings,
 				})
 			outcomes <- saveOutcome{response: response, err: err}
@@ -83,7 +85,7 @@ func TestCancelPhysicalWorkAfterConfigSave(t *testing.T) {
 			"SELECT file_name FROM storages_pending_file_deletions WHERE storage_id=?",
 			catalog.StorageID,
 		)
-		for _, suffix := range []string{"", ".metadata", ".manifest"} {
+		for _, suffix := range []string{"", ".manifest"} {
 			assert.NotContains(t, pendingFiles, fileName+suffix)
 		}
 	})
@@ -100,7 +102,7 @@ func TestCancelPhysicalWorkAfterConfigSave(t *testing.T) {
 			catalog.DatabaseID,
 			apiclient.BackupConfigInput{
 				IsBackupsEnabled: false,
-				StorageId:        &catalog.StorageID,
+				Storages:         apptest.ToStorageInputs(catalog.StorageID),
 				Encryption:       config.Encryption,
 				Settings:         config.Settings,
 			},

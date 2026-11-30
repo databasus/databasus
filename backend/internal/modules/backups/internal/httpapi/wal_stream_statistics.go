@@ -52,6 +52,15 @@ func toWalStreamStatistics(statistics physical.GetWalStreamStatisticsResponse) (
 	}
 
 	body.Streamer = convertedStreamer
+	body.StorageRestorability = make([]WalStreamStorageRestorability, 0, len(statistics.StorageRestorability))
+
+	for _, restorability := range statistics.StorageRestorability {
+		body.StorageRestorability = append(body.StorageRestorability, WalStreamStorageRestorability{
+			StorageId:                     restorability.StorageID,
+			LatestRestorableAt:            restorability.LatestRestorableAt,
+			SecondsBehindLatestRestorable: restorability.SecondsBehindLatestRestorable,
+		})
+	}
 
 	return body, nil
 }

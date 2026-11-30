@@ -74,6 +74,7 @@ func (h *Handler) ListInstanceBackupDestinations(
 			WorkspaceId:   choice.WorkspaceID,
 			WorkspaceName: choice.WorkspaceName,
 			IsSelected:    choice.IsSelected,
+			IsExcluded:    choice.IsExcluded,
 		})
 	}
 
@@ -89,8 +90,10 @@ func fromSettings(settings configs.Settings) InstanceBackupSettings {
 			DayOfMonth:     settings.Schedule.DayOfMonth,
 			CronExpression: settings.Schedule.CronExpression,
 		},
-		RetentionDays: settings.RetentionDays,
-		StorageIds:    settings.StorageIDs,
+		RetentionDays:            settings.RetentionDays,
+		ShouldBackUpEveryStorage: settings.ShouldBackUpEveryStorage,
+		SelectedStorageIds:       settings.SelectedStorageIDs,
+		ExcludedStorageIds:       settings.ExcludedStorageIDs,
 	}
 }
 
@@ -103,7 +106,9 @@ func toSettings(body InstanceBackupSettings) configs.Settings {
 			DayOfMonth:     body.Schedule.DayOfMonth,
 			CronExpression: body.Schedule.CronExpression,
 		},
-		RetentionDays: body.RetentionDays,
-		StorageIDs:    body.StorageIds,
+		RetentionDays:            body.RetentionDays,
+		ShouldBackUpEveryStorage: body.ShouldBackUpEveryStorage,
+		SelectedStorageIDs:       body.SelectedStorageIds,
+		ExcludedStorageIDs:       body.ExcludedStorageIds,
 	}
 }

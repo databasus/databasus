@@ -12,6 +12,7 @@ type (
 		Backups     *catalog.BackupRepository
 		WalSegments *catalog.WalSegmentRepository
 		WalHistory  *catalog.WalHistoryRepository
+		Copies      *catalog.Copies
 
 		Storages   storages.Module
 		Transactor *database.Transactor
@@ -21,6 +22,7 @@ type (
 		backupRepository     *catalog.BackupRepository
 		walSegmentRepository *catalog.WalSegmentRepository
 		walHistoryRepository *catalog.WalHistoryRepository
+		copies               *catalog.Copies
 
 		storages   storages.Module
 		transactor *database.Transactor
@@ -33,6 +35,7 @@ func New(deps Deps) *Service {
 		backupRepository:     deps.Backups,
 		walSegmentRepository: deps.WalSegments,
 		walHistoryRepository: deps.WalHistory,
+		copies:               deps.Copies,
 
 		storages:   deps.Storages,
 		transactor: deps.Transactor,

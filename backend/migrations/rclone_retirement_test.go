@@ -83,7 +83,7 @@ func TestRcloneRemovalMigration(t *testing.T) {
 		func(t *testing.T) {
 			t.Parallel()
 			db := openDatabaseMigratedBefore(t, rcloneRemovalMigration)
-			applyAllMigrations(t, db, rcloneRemovalMigration)
+			applyMigrationsUpToSingleBackupStorage(t, db, rcloneRemovalMigration)
 			require.False(t, db.Migrator().HasTable("storages_rclone"))
 			sqlDB, err := db.DB()
 			require.NoError(t, err)

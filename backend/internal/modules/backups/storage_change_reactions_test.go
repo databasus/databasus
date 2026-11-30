@@ -19,7 +19,7 @@ const storageFileDeletionJobName = "storage_file_deletion"
 func TestMoveLogicalBackupConfigToAnotherStorage(t *testing.T) {
 	t.Parallel()
 
-	t.Run("removes the logical backups and deletes their files when the storage changes", func(t *testing.T) {
+	t.Run("removes the completed logical backups and deletes their files when the storage changes", func(t *testing.T) {
 		t.Parallel()
 
 		tm := newTeam(t)
@@ -32,13 +32,12 @@ func TestMoveLogicalBackupConfigToAnotherStorage(t *testing.T) {
 
 		savedConfig := saveLogicalBackupConfig(t, tm.owner, databaseID, nextStorageID)
 
-		require.NotNil(t, savedConfig.StorageId)
-		assert.Equal(t, nextStorageID, *savedConfig.StorageId)
-		assert.Zero(t, countLogicalBackups(t, tm, databaseID))
+		require.NotNil(t, apptest.GetPrimaryStorageID(savedConfig))
+		assert.Equal(t, nextStorageID, *apptest.GetPrimaryStorageID(savedConfig))
+		assert.Equal(t, []uuid.UUID{failedBackup.id}, listLogicalBackupIDs(t, tm.owner, databaseID))
 
 		tm.app.RunJobPass(t, storageFileDeletionJobName)
 		assert.False(t, tm.app.IsLocalStorageFilePresent(t, completedBackup.fileName))
-		assert.False(t, tm.app.IsLocalStorageFilePresent(t, failedBackup.fileName))
 	})
 
 	t.Run(
@@ -59,9 +58,9 @@ func TestMoveLogicalBackupConfigToAnotherStorage(t *testing.T) {
 
 			require.Equal(t, http.StatusOK, response.StatusCode(), "%s", response.Body)
 			require.NotNil(t, response.JSON200)
-			assert.Equal(t, &target.StorageID, response.JSON200.StorageId)
+			assert.Equal(t, &target.StorageID, apptest.GetPrimaryStorageID(*response.JSON200))
 			require.NotNil(t, response.JSON200.Cleanup)
-			assert.EqualValues(t, 2, response.JSON200.Cleanup.PendingFileCount)
+			assert.EqualValues(t, 1, response.JSON200.Cleanup.PendingFileCount)
 			assert.Zero(t, response.JSON200.Cleanup.FailedFileCount)
 			assert.Empty(t, listLogicalBackupIDs(t, tm.owner, databaseID))
 
@@ -71,11 +70,11 @@ func TestMoveLogicalBackupConfigToAnotherStorage(t *testing.T) {
 
 			failedCleanup := apptest.GetBackupConfig(t, tm.owner, databaseID)
 
-			assert.Equal(t, &target.StorageID, failedCleanup.StorageId)
-			assert.EqualValues(t, 2, failedCleanup.Cleanup.PendingFileCount)
-			assert.EqualValues(t, 2, failedCleanup.Cleanup.FailedFileCount)
+			assert.Equal(t, &target.StorageID, apptest.GetPrimaryStorageID(failedCleanup))
+			assert.EqualValues(t, 1, failedCleanup.Cleanup.PendingFileCount)
+			assert.EqualValues(t, 1, failedCleanup.Cleanup.FailedFileCount)
 			assert.Equal(t, []uuid.UUID{newBackup.id}, listLogicalBackupIDs(t, tm.owner, databaseID))
-			assert.Equal(t, 2, countRows(t, tm, `SELECT count(*) FROM storages_pending_file_deletions
+			assert.Equal(t, 1, countRows(t, tm, `SELECT count(*) FROM storages_pending_file_deletions
 			WHERE storage_id=? AND cleanup_database_id=? AND cleanup_workspace_id=?
 			AND attempt_count=1 AND last_error IS NOT NULL AND not_before>?`,
 				source.StorageID, databaseID, tm.workspace.Id, tm.app.Clock.Now()))
@@ -86,7 +85,7 @@ func TestMoveLogicalBackupConfigToAnotherStorage(t *testing.T) {
 
 			tm.app.RunJobPass(t, storageFileDeletionJobName)
 
-			assert.Equal(t, 2, countRows(t, tm, `SELECT count(*) FROM storages_pending_file_deletions
+			assert.Equal(t, 1, countRows(t, tm, `SELECT count(*) FROM storages_pending_file_deletions
 			WHERE storage_id=? AND cleanup_database_id=? AND attempt_count=2 AND last_error IS NOT NULL
 			AND not_before>?`, source.StorageID, databaseID, tm.app.Clock.Now()))
 			requireConfigStorage(t, tm, databaseID, target.StorageID)
@@ -132,8 +131,8 @@ func TestMoveLogicalBackupConfigToAnotherStorage(t *testing.T) {
 
 			savedConfig := saveLogicalBackupConfig(t, tm.owner, databaseID, storageID)
 
-			require.NotNil(t, savedConfig.StorageId)
-			assert.Equal(t, storageID, *savedConfig.StorageId)
+			require.NotNil(t, apptest.GetPrimaryStorageID(savedConfig))
+			assert.Equal(t, storageID, *apptest.GetPrimaryStorageID(savedConfig))
 			assert.Equal(t, 1, countLogicalBackups(t, tm, databaseID))
 
 			tm.app.RunJobPass(t, storageFileDeletionJobName)
@@ -186,10 +185,12 @@ func TestMovePhysicalBackupConfigToAnotherStorage(t *testing.T) {
 
 		savedConfig := savePhysicalBackupConfigWithStorage(t, tm, physicalDatabase.Id, nextStorageID)
 
-		require.NotNil(t, savedConfig.StorageId)
-		assert.Equal(t, nextStorageID, *savedConfig.StorageId)
+		require.NotNil(t, apptest.GetPrimaryStorageID(savedConfig))
+		assert.Equal(t, nextStorageID, *apptest.GetPrimaryStorageID(savedConfig))
 		assert.Zero(t, countRows(t, tm,
-			"SELECT COUNT(*) FROM backups_physical WHERE database_id = ? AND storage_id = ?",
+			`SELECT COUNT(*) FROM backups_physical
+			JOIN backups_physical_copies ON backups_physical_copies.backup_id = backups_physical.id
+			WHERE backups_physical.database_id = ? AND backups_physical_copies.storage_id = ?`,
 			physicalDatabase.Id, previousStorageID))
 		assert.Equal(t, 1, countRows(t, tm, "SELECT COUNT(*) FROM backups_physical WHERE id = ?",
 			keptBackupID))
@@ -230,8 +231,13 @@ func insertLogicalBackupInStorage(
 	tm.app.WriteUnpublishedFile(t, storageID, seededBackup.fileName)
 	tm.app.ExecuteSQL(t, "DELETE FROM storages_pending_file_deletions WHERE storage_id = ? AND file_name = ?",
 		storageID, seededBackup.fileName)
-	tm.app.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name)
-		VALUES (?, ?, ?, ?, ?)`, seededBackup.id, databaseID, storageID, status, seededBackup.fileName)
+	tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+		ID:         seededBackup.id,
+		DatabaseID: databaseID,
+		StorageID:  storageID,
+		Status:     status,
+		FileName:   seededBackup.fileName,
+	})
 
 	return seededBackup
 }
@@ -242,10 +248,24 @@ func insertCompletedPhysicalFullBackup(t *testing.T, tm team, databaseID, storag
 	t.Helper()
 
 	backupID := uuid.New()
-	tm.app.ExecuteSQL(t, `INSERT INTO backups_physical
-		(id, database_id, storage_id, timeline_id, status, file_name, start_lsn, stop_lsn, completed_at, kind)
-		VALUES (?, ?, ?, 1, 'COMPLETED', ?, '0/2000028', '0/2000138', NOW(), 'FULL')`,
-		backupID, databaseID, storageID, "full-"+backupID.String())
+	fileName := "full-" + backupID.String()
+	tm.app.ExecuteSQL(t, `WITH backup AS (
+		INSERT INTO backups_physical
+		(id, database_id, timeline_id, status, start_lsn, stop_lsn, completed_at, kind)
+		VALUES (@backupID, @databaseID, 1, 'COMPLETED', '0/2000028', '0/2000138', NOW(), 'FULL')
+		RETURNING id
+	)
+	INSERT INTO backups_physical_copies
+		(backup_id, storage_id, config_storage_id, file_name, manifest_file_name, status, stored_at)
+	SELECT backup.id, @storageID,
+		COALESCE((SELECT id FROM backups_config_storages WHERE database_id = @databaseID AND storage_id = @storageID),
+			gen_random_uuid()),
+		@fileName, @manifestFileName, 'STORED', NOW()
+	FROM backup`,
+		map[string]any{
+			"backupID": backupID, "databaseID": databaseID, "storageID": storageID,
+			"fileName": fileName, "manifestFileName": fileName + ".manifest",
+		})
 
 	return backupID
 }
@@ -263,7 +283,7 @@ func savePhysicalBackupConfigWithStorage(
 
 	response := updateBackupConfig(t, tm.owner, databaseID, apiclient.BackupConfigInput{
 		IsBackupsEnabled: true,
-		StorageId:        &storageID,
+		Storages:         apptest.ToStorageInputs(storageID),
 		Encryption:       readConfig.Encryption,
 		Settings:         fromPhysicalBackupSettings(t, physical),
 	})
@@ -276,8 +296,8 @@ func requireConfigStorage(t *testing.T, tm team, databaseID, expectedStorageID u
 	t.Helper()
 
 	readConfig := apptest.GetBackupConfig(t, tm.owner, databaseID)
-	require.NotNil(t, readConfig.StorageId)
-	require.Equal(t, expectedStorageID, *readConfig.StorageId)
+	require.NotNil(t, apptest.GetPrimaryStorageID(readConfig))
+	require.Equal(t, expectedStorageID, *apptest.GetPrimaryStorageID(readConfig))
 }
 
 func countLogicalBackups(t *testing.T, tm team, databaseID uuid.UUID) int {

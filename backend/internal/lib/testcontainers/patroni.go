@@ -28,6 +28,16 @@ import (
 
 const LabelPatroniFixture = "databasus.patroni-fixture"
 
+// The Docker daemon serves every suite of a run, and under that load one container stop or network
+// removal can take minutes. Each cleanup step therefore gets its own limit, so a slow first stop does
+// not leave the rest of the fixture behind.
+const (
+	patroniCleanupStepLimit   = 3 * time.Minute
+	patroniDiagnosticsLimit   = 30 * time.Second
+	patroniEtcdStartupLimit   = 5 * time.Minute
+	patroniMemberStartupLimit = 6 * time.Minute
+)
+
 type Patroni struct {
 	Endpoint           Endpoint
 	Nodes              [2]PatroniNode
@@ -82,20 +92,27 @@ func StartPatroni(t *testing.T, spec PatroniSpec) *Patroni {
 	require.NoError(t, err)
 	fixture.NetworkName = fixtureNetwork.Name
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Minute)
-		defer cancel()
+		cleanupCtx := context.WithoutCancel(t.Context())
 		for _, container := range slices.Backward(fixture.containers) {
 			if t.Failed() {
-				fixture.logDiagnostics(ctx, t, container)
+				diagnosticsCtx, cancelDiagnostics := context.WithTimeout(cleanupCtx, patroniDiagnosticsLimit)
+				fixture.logDiagnostics(diagnosticsCtx, t, container)
+				cancelDiagnostics()
 			}
+
+			terminateCtx, cancelTerminate := context.WithTimeout(cleanupCtx, patroniCleanupStepLimit)
 			assert.NoError(
 				t,
-				container.Terminate(ctx, testcontainers.StopTimeout(0)),
+				container.Terminate(terminateCtx, testcontainers.StopTimeout(0)),
 				"remove fixture container %s",
 				container.GetContainerID(),
 			)
+			cancelTerminate()
 		}
-		assert.NoError(t, fixtureNetwork.Remove(ctx), "remove fixture network %s", fixture.NetworkName)
+
+		removeCtx, cancelRemove := context.WithTimeout(cleanupCtx, patroniCleanupStepLimit)
+		defer cancelRemove()
+		assert.NoError(t, fixtureNetwork.Remove(removeCtx), "remove fixture network %s", fixture.NetworkName)
 	})
 	fixture.observe(t)
 
@@ -108,7 +125,7 @@ func StartPatroni(t *testing.T, spec PatroniSpec) *Patroni {
 			"--initial-cluster=etcd=http://etcd:2380",
 		},
 		NetworkAliases: map[string][]string{fixture.NetworkName: {"etcd"}},
-		WaitingFor:     wait.ForLog("ready to serve client requests").WithStartupTimeout(2 * time.Minute),
+		WaitingFor:     wait.ForLog("ready to serve client requests").WithStartupTimeout(patroniEtcdStartupLimit),
 	}, labels)
 
 	image := buildPatroniImage(t, spec.Image)
@@ -132,7 +149,7 @@ func StartPatroni(t *testing.T, spec PatroniSpec) *Patroni {
 				{HostFilePath: configurationPath, ContainerFilePath: "/etc/patroni.json", FileMode: 0o644},
 			},
 			NetworkAliases: map[string][]string{fixture.NetworkName: {name}},
-			WaitingFor:     wait.ForHTTP("/health").WithPort("8008/tcp").WithStartupTimeout(3 * time.Minute),
+			WaitingFor:     wait.ForHTTP("/health").WithPort("8008/tcp").WithStartupTimeout(patroniMemberStartupLimit),
 		}, labels)
 		address, addressErr := node.ContainerIP(t.Context())
 		require.NoError(t, addressErr)

@@ -1000,14 +1000,17 @@ class HookConfigurationTest(unittest.TestCase):
             [shlex.split(hook["command"])[-3] for hook in self.get_hooks(self.codex_hooks, "Stop")],
         )
 
-    def test_matches_browser_launcher_without_a_helper_tag_in_project_settings(self) -> None:
+    def test_matches_browser_launchers_without_a_helper_tag_in_project_settings(self) -> None:
         root = HOOK_PATH.parent.parent
         codex_config = tomllib.loads((root / ".codex/config.toml").read_text())
-        browser_config = json.loads((root / ".mcp.json").read_text())["mcpServers"][
-            "chrome-devtools"
-        ]
+        claude_servers = json.loads((root / ".mcp.json").read_text())["mcpServers"]
 
-        self.assertEqual(codex_config["mcp_servers"]["chrome-devtools"], browser_config)
+        for server_name in ("chrome-devtools", "host-browser"):
+            with self.subTest(server_name=server_name):
+                self.assertEqual(
+                    codex_config["mcp_servers"][server_name], claude_servers[server_name]
+                )
+
         self.assertNotIn("GOFLAGS", codex_config["shell_environment_policy"]["set"])
         self.assertNotIn("GOFLAGS", self.claude_config["env"])
         self.assertEqual(
@@ -1878,6 +1881,61 @@ class ImplementationGateReviewTest(ShortReplyAssertions, SummaryAssertions, unit
             prompt.index("### Role: documentation and tasks") : prompt.index("### Role: tests")
         ]
         self.assertIn("Check the edits to agent instructions the change made", docs_role)
+
+    def test_comments_reviewer_receives_only_the_comments_the_change_added(self) -> None:
+        repository = HookRepository(self)
+        repository.write(
+            "backend/internal/storage.go",
+            "package storage\n\n// Kept is an old comment.\nfunc Kept() {}\n\nfunc Edited() {}\n",
+        )
+        repository.git("add", ".")
+        repository.git("commit", "--quiet", "-m", "storage")
+        repository.write(
+            "backend/internal/storage.go",
+            "package storage\n\n// Kept is an old comment.\nfunc Kept() {}\n\n"
+            "// Edited edits the storage.\nfunc Edited() {}\n",
+        )
+        repository.write(
+            "frontend/src/listStorages.ts",
+            "/**\n * Lists the storages.\n */\nexport const listStorages = () => [];\n",
+        )
+        repository.submit_prompt("Continue")
+        repository.complete_tasks()
+
+        repository.stop("implementation")
+
+        [call] = [
+            call for call in repository.reviewer_calls() if "\nRole: comments\n" in call["prompt"]
+        ]
+        prompt = call["prompt"]
+        self.assertIn(
+            "backend/internal/storage.go:6\n// Edited edits the storage.\n> func Edited() {}",
+            prompt,
+        )
+        self.assertIn(
+            "frontend/src/listStorages.ts:1\n/**\n* Lists the storages.\n*/\n"
+            "> export const listStorages = () => [];",
+            prompt,
+        )
+        self.assertNotIn("Kept is an old comment", prompt)
+        self.assertIn("### Role: comments", prompt)
+
+    def test_comments_reviewer_does_not_start_without_added_comments(self) -> None:
+        repository = HookRepository(self)
+        repository.write("backend/internal/storage.go", "package storage\n\nfunc Edited() {}\n")
+        repository.submit_prompt("Continue")
+        repository.complete_tasks()
+
+        repository.stop("implementation")
+
+        roles = [
+            line
+            for call in repository.reviewer_calls()
+            for line in call["prompt"].splitlines()
+            if line.startswith("Role:")
+        ]
+        self.assertNotIn("Role: comments", roles)
+        self.assertIn("Role: tests", roles)
 
     def test_tests_reviewer_prompt_requires_failing_tests_reproduced_bugs_waits_and_covered_packages(
         self,

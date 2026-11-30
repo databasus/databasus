@@ -1,8 +1,11 @@
 package apptest
 
 import (
+	"bytes"
 	"os"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"databasus-backend/internal/lib/crypto"
 )
@@ -54,4 +57,32 @@ func (a *App) ReadMasterKeyFile(tb testing.TB) []byte {
 	}
 
 	return content
+}
+
+// EncryptStoredFile encrypts the bytes of a stored file with the master key of the instance and the
+// file's ID, as the application encrypts a file it writes to a storage.
+func (a *App) EncryptStoredFile(tb testing.TB, fileID uuid.UUID, plainBytes []byte) []byte {
+	tb.Helper()
+
+	masterKey, err := crypto.OpenOrCreateMasterKey(a.secretKeyPath)
+	if err != nil {
+		tb.Fatalf("open the master key of the test application: %v", err)
+	}
+
+	var encryptedFile bytes.Buffer
+
+	writer, _, err := crypto.NewEncryptingWriter(&encryptedFile, masterKey, fileID)
+	if err != nil {
+		tb.Fatalf("start encrypting the stored file: %v", err)
+	}
+
+	if _, err := writer.Write(plainBytes); err != nil {
+		tb.Fatalf("encrypt the stored file: %v", err)
+	}
+
+	if err := writer.Close(); err != nil {
+		tb.Fatalf("finish encrypting the stored file: %v", err)
+	}
+
+	return encryptedFile.Bytes()
 }

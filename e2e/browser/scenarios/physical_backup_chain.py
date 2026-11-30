@@ -92,7 +92,7 @@ def add_physical_database(page: Page, storage_name: str) -> str:
             label="Incremental backup cadence", cron=f"0 */6 {future.day} {future.month} *"
         ),
     )
-    page.get_by_role("dialog").get_by_role("combobox", name="Storage", exact=True).click()
+    page.get_by_role("dialog").get_by_role("combobox", name="Add storage", exact=True).click()
     page.get_by_role("option", name=storage_name, exact=True).click()
     page.get_by_role("button", name="Continue", exact=True).click()
 

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -24,10 +25,19 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 	for _, kind := range []string{"full", "incremental"} {
 		for _, scenario := range []struct {
 			name               string
-			shouldMetadataFail bool
+			holdBackup         func(t *testing.T, team *backupTeam) *manifestWriteBarrier
+			shouldManifestFail bool
 		}{
-			{name: "keeps a completed " + kind + " backup when shutdown reaches it before publication", shouldMetadataFail: false},
-			{name: "fails a " + kind + " backup when metadata fails during shutdown", shouldMetadataFail: true},
+			{
+				name:               "keeps a completed " + kind + " backup when shutdown reaches it before publication",
+				holdBackup:         holdBackupManifestConfirmation,
+				shouldManifestFail: false,
+			},
+			{
+				name:               "fails a " + kind + " backup when shutdown interrupts its manifest write",
+				holdBackup:         holdBackupManifest,
+				shouldManifestFail: true,
+			},
 		} {
 			t.Run(scenario.name, func(t *testing.T) {
 				t.Parallel()
@@ -50,10 +60,10 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 					apiclient.NotificationTriggerBACKUPSUCCESS,
 				)
 
-				metadata := holdBackupMetadata(t, team)
+				manifest := scenario.holdBackup(t, team)
 				team.trigger(t, kind)
 				team.App.RunJobPass(t, "backups_physical_scheduler")
-				metadata.Wait(t)
+				manifest.Wait(t)
 				backupCtx := observer.WaitForStart(t)
 
 				var runningBackup backupRow
@@ -65,12 +75,10 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 
 				require.NotEmpty(t, runningBackup.ID)
 
-				var copiedBackup apptest.PhysicalFullBackupSeed
-				team.App.QuerySQL(t, &copiedBackup, "SELECT * FROM backups_physical WHERE id=?", runningBackup.ID)
+				copiedFileName := getAttemptFileName(t, team, runningBackup.ID)
 
-				require.NotNil(t, copiedBackup.FileName)
-				require.True(t, team.App.IsLocalStorageFilePresent(t, *copiedBackup.FileName))
-				require.True(t, team.App.IsLocalStorageFilePresent(t, *copiedBackup.FileName+".manifest"))
+				require.NotEmpty(t, copiedFileName)
+				require.True(t, team.App.IsLocalStorageFilePresent(t, copiedFileName))
 
 				team.App.StopModules()
 				testwait.Until(t, "shutdown cancels the original backup run context", func(context.Context) error {
@@ -82,14 +90,10 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 				})
 				require.Equal(t, shutdownFailMessage, context.Cause(backupCtx).Error())
 
-				if scenario.shouldMetadataFail {
-					metadata.CancelWrite(t)
-				}
-
-				metadata.Release(t)
+				manifest.Release(t)
 				team.App.RestartModules(t)
 
-				if scenario.shouldMetadataFail {
+				if scenario.shouldManifestFail {
 					failedBackup := findPhysicalBackup(t, team, runningBackup)
 
 					require.Equal(t, "ERROR", failedBackup.Status)
@@ -101,9 +105,7 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 					team.App.Clock.Advance(3 * time.Second)
 					team.App.RunJobPass(t, "storage_file_deletion")
 
-					for _, suffix := range []string{"", ".manifest", ".metadata"} {
-						assert.False(t, team.App.IsLocalStorageFilePresent(t, *copiedBackup.FileName+suffix))
-					}
+					assert.Empty(t, team.App.ListLocalStorageFiles(t, copiedFileName))
 
 					team.App.WaitForNotificationDeliveries(t)
 
@@ -130,8 +132,6 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 
 				assert.Nil(t, persistedBackup.ErrorReason)
 				require.NotNil(t, persistedBackup.CompletedAt)
-				require.NotNil(t, persistedBackup.FileName)
-				assert.True(t, team.App.IsLocalStorageFilePresent(t, *persistedBackup.FileName+".metadata"))
 
 				team.App.WaitForNotificationDeliveries(t)
 
@@ -157,6 +157,8 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 				team.setNotifications(t, apiclient.NotificationTriggerBACKUPFAILED)
 
 				backup, releaseStorage := startHeldPhysicalStream(t, team, kind)
+				attemptFileName := getAttemptFileName(t, team, backup.ID)
+				require.NotEmpty(t, attemptFileName)
 				team.App.RestartModules(t)
 				releaseStorage()
 
@@ -174,25 +176,7 @@ func TestPhysicalBackupShutdown(t *testing.T) {
 
 				team.App.RunJobPass(t, "storage_file_deletion")
 
-				var artifacts []struct {
-					FileName         *string
-					ManifestFileName *string
-				}
-				table := "backups_physical"
-				team.App.QuerySQL(
-					t,
-					&artifacts,
-					"SELECT file_name, manifest_file_name FROM "+table+" WHERE id=?",
-					backup.ID,
-				)
-
-				require.Len(t, artifacts, 1)
-				require.NotNil(t, artifacts[0].FileName)
-				assert.False(t, team.App.IsLocalStorageFilePresent(t, *artifacts[0].FileName))
-				assert.False(t, team.App.IsLocalStorageFilePresent(t, *artifacts[0].FileName+".metadata"))
-				if artifacts[0].ManifestFileName != nil {
-					assert.False(t, team.App.IsLocalStorageFilePresent(t, *artifacts[0].ManifestFileName))
-				}
+				assert.Empty(t, team.App.ListLocalStorageFiles(t, attemptFileName))
 			},
 		)
 		t.Run("keeps the user cancellation outcome when a user cancels a "+kind+" stream", func(t *testing.T) {
@@ -293,6 +277,15 @@ func startHeldPhysicalStream(t *testing.T, team *backupTeam, kind string) (backu
 	})
 
 	return backup, releaseStorage
+}
+
+func getAttemptFileName(t *testing.T, team *backupTeam, backupID uuid.UUID) string {
+	t.Helper()
+
+	var fileName string
+	team.App.QuerySQL(t, &fileName, "SELECT file_name FROM backups_physical_copies WHERE backup_id=?", backupID)
+
+	return fileName
 }
 
 func cancelPhysicalBackup(t *testing.T, team *backupTeam, backup backupRow) {

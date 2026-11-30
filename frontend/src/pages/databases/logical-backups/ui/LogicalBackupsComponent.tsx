@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import type { Database } from '@/entities/databases';
+import { storageApi } from '@/entities/storages';
 import { BackupConfigNotice } from '@/pages/databases/backup-config/ui/BackupConfigNotice';
 import { useBackupConfigLoad } from '@/pages/databases/backup-config/ui/useBackupConfigLoad';
 import { logicalBackupApi } from '@/pages/databases/logical-backups/api/logicalBackupApi';
@@ -15,6 +16,7 @@ import { LogicalBackupsFiltersPanelComponent } from '@/pages/databases/logical-b
 import { LogicalBackupsTable } from '@/pages/databases/logical-backups/ui/LogicalBackupsTable';
 import { useLogicalBackupActions } from '@/pages/databases/logical-backups/ui/useLogicalBackupActions';
 import { RestoresComponent } from '@/pages/databases/restores/ui/RestoresComponent';
+import { useSessionQuery } from '@/shared/api';
 import { usePersistentState, usePolledPagedList } from '@/shared/hooks';
 import { getWebsitePageUrl, translateApiError, useLocale } from '@/shared/i18n';
 import { formatCompactSizeMb } from '@/shared/lib';
@@ -87,6 +89,17 @@ export const LogicalBackupsComponent = ({
 
   const { backupConfig, isBackupConfigLoading, backupConfigError, reloadBackupConfig } =
     useBackupConfigLoad({ databaseId: database.id, workspaceId: database.workspaceId });
+  const configStorageIds = backupConfig?.storages.map((storage) => storage.storageId) ?? [];
+
+  // The circles name their storages; without the names a circle still tells its state.
+  const storagesQuery = useSessionQuery({
+    queryKey: ['logical-backup-copy-storages', database.workspaceId],
+    enabled: configStorageIds.length > 0,
+    queryFn: (signal) => storageApi.listAllStorages(database.workspaceId, { signal }),
+  });
+  const storageNames = new Map(
+    (storagesQuery.data ?? []).map((storage) => [storage.id, storage.name]),
+  );
 
   const backupActions = useLogicalBackupActions({
     databaseId: database.id,
@@ -190,6 +203,8 @@ export const LogicalBackupsComponent = ({
               )}
               <LogicalBackupCards
                 backups={backups}
+                configStorageIds={configStorageIds}
+                storageNames={storageNames}
                 isLoading={isBackupsLoading}
                 actions={rowActions}
                 onShowError={setShowingBackupError}
@@ -214,6 +229,8 @@ export const LogicalBackupsComponent = ({
               <LogicalBackupsTable
                 totalUsageMb={totalUsageMb}
                 backups={backups}
+                configStorageIds={configStorageIds}
+                storageNames={storageNames}
                 isLoading={isBackupsLoading}
                 actions={rowActions}
                 onShowError={setShowingBackupError}

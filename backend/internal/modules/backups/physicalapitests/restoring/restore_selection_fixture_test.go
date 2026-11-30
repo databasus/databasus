@@ -109,7 +109,7 @@ type restoreWalSpec struct {
 	TimelineID int
 	Segment    int
 	ReceivedAt time.Time
-	// StorageID defaults to the catalog's storage. A segment elsewhere is cataloged but not published.
+	// StorageID defaults to the catalog's storage.
 	StorageID uuid.UUID
 }
 
@@ -130,9 +130,11 @@ func (catalog *catalogFixture) seedRestoreWal(t *testing.T, spec restoreWalSpec)
 		},
 	)
 	segment.ReceivedAt = spec.ReceivedAt
-	if storageID == catalog.StorageID {
-		catalog.publish(t, *segment.FileName, []byte("stored WAL "+segment.WalFilename))
-	}
+	catalog.App.PublishStorageFile(
+		t,
+		storages.StoredFileReference{StorageID: storageID, FileName: *segment.FileName},
+		bytes.NewReader([]byte("stored WAL "+segment.WalFilename)),
+	)
 	return catalog.insertWal(t, segment)
 }
 
@@ -198,6 +200,55 @@ func (catalog *catalogFixture) downloadRestore(t *testing.T, spec restoreRequest
 		catalogCall{Request: apptest.PhysicalDownloadRequest(token.Token), StatusCode: http.StatusOK},
 	)
 	return readTarEntries(t, response.Body)
+}
+
+// openRestoreStream downloads a restore that may fail after its stream has started. It returns the
+// bytes received and the error that ended the stream: a status other than 200, a cut connection or
+// an archive that does not end properly.
+func (catalog *catalogFixture) openRestoreStream(t *testing.T, spec restoreRequest) ([]byte, error) {
+	t.Helper()
+
+	var token restoreTokenResponse
+	catalog.call(
+		t,
+		catalogCall{
+			Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, spec.TargetTime),
+			Authorization: "Bearer " + catalog.Owner.Token,
+			StatusCode:    http.StatusCreated,
+			Destination:   &token,
+		},
+	)
+
+	response, err := apptest.PhysicalDownloadRequest(token.Token)(t.Context(), catalog.App.NewSessionClient(t, ""))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return body, err
+	}
+
+	if response.StatusCode != http.StatusOK {
+		return body, fmt.Errorf("restore download returned status %d", response.StatusCode)
+	}
+
+	reader := tar.NewReader(bytes.NewReader(body))
+	for {
+		_, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			return body, nil
+		}
+
+		if err != nil {
+			return body, err
+		}
+
+		if _, err := io.Copy(io.Discard, reader); err != nil {
+			return body, err
+		}
+	}
 }
 
 func readTarEntries(t *testing.T, body []byte) map[string]string {

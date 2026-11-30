@@ -11,9 +11,14 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/diskusage"
 )
 
-const incidentJob = "instancebackups_incidents"
+const (
+	incidentJob = "instancebackups_incidents"
+	// overdueGrace is how long a destination may owe a copy before it is overdue.
+	overdueGrace = 15 * time.Minute
+)
 
 //nolint:tparallel // Each scenario moves its own application's clock between passes.
 func TestTrackInstanceBackupHealth(t *testing.T) {
@@ -71,6 +76,29 @@ func TestTrackInstanceBackupHealth(t *testing.T) {
 		assert.Equal(t, apiclient.InstanceBackupIncidentKindOVERDUE, statusAtDeadline.Incident.Kind)
 	})
 
+	t.Run("backs up at once with a 15-minute deadline when settings add a second destination",
+		func(t *testing.T) {
+			owner := newInstanceOwner(t)
+			firstStorageID := owner.createLocalStorage(t, "First")
+			secondStorageID := owner.createLocalStorage(t, "Second")
+			owner.setClockAt(t, 12, 0)
+			owner.selectDestinations(t, firstStorageID)
+			firstBackup := owner.backUp(t)
+
+			owner.setClockAt(t, 12, 20)
+			owner.selectDestinations(t, firstStorageID, secondStorageID)
+			statusAfterSave := getStatus(t, owner.RootAdmin)
+			addedBackup := owner.backUp(t)
+
+			addedDestination := findDestination(t, statusAfterSave, secondStorageID)
+			require.NotNil(t, addedDestination.OverdueAt)
+			assert.Equal(t, owner.getClockAt(12, 35), addedDestination.OverdueAt.UTC())
+			assert.NotEqual(t, firstBackup.Id, addedBackup.Id)
+			assert.Equal(t, apiclient.InstanceBackupTriggerDESTINATIONADDED, addedBackup.Trigger)
+			assert.Equal(t, apiclient.InstanceBackupCopyStatusSTORED,
+				getCopy(t, addedBackup, secondStorageID).Status)
+		})
+
 	t.Run("covers several occurrences with a fresh snapshot but not with a stale late copy", func(t *testing.T) {
 		owner := newInstanceOwner(t)
 		namespace := apptest.CreateStorageNamespace(
@@ -112,7 +140,161 @@ func TestTrackInstanceBackupHealth(t *testing.T) {
 		assert.Nil(t, statusAfterFreshCopy.Incident)
 	})
 
-	t.Run("reports partial protection when one of two destinations fails", func(t *testing.T) {
+	t.Run("opens no incident when one of three destinations is overdue", func(t *testing.T) {
+		owner := newInstanceOwner(t)
+		firstStorageID := owner.createLocalStorage(t, "First")
+		secondStorageID := owner.createLocalStorage(t, "Second")
+		failingNamespace := owner.createUnavailableNamespace(t, "Failing")
+		owner.selectDestinations(t, firstStorageID, secondStorageID, failingNamespace.StorageID)
+		owner.backUp(t)
+		owner.App.Clock.Advance(overdueGrace + time.Minute)
+
+		owner.App.RunJobPass(t, incidentJob)
+		status := getStatus(t, owner.RootAdmin)
+
+		assert.Equal(t, apiclient.InstanceBackupHealthPARTIAL, status.Health)
+		assert.Nil(t, status.Incident)
+		assert.Equal(t, apiclient.InstanceBackupHealthOVERDUE,
+			findDestination(t, status, failingNamespace.StorageID).Health)
+		assert.Empty(t, owner.App.Mail.GetMessagesTo(owner.RootAdmin.Email))
+	})
+
+	t.Run("opens a partial incident when two of three destinations are overdue", func(t *testing.T) {
+		owner := newInstanceOwner(t)
+		storageID := owner.createLocalStorage(t, "Healthy")
+		firstFailingNamespace := owner.createUnavailableNamespace(t, "First failing")
+		secondFailingNamespace := owner.createUnavailableNamespace(t, "Second failing")
+		owner.selectDestinations(t, storageID, firstFailingNamespace.StorageID, secondFailingNamespace.StorageID)
+		owner.backUp(t)
+		owner.App.Clock.Advance(overdueGrace + time.Minute)
+
+		owner.App.RunJobPass(t, incidentJob)
+		status := getStatus(t, owner.RootAdmin)
+
+		require.NotNil(t, status.Incident)
+		assert.Equal(t, apiclient.InstanceBackupIncidentKindPARTIAL, status.Incident.Kind)
+		assert.Len(t, owner.App.Mail.GetMessagesTo(owner.RootAdmin.Email), 1)
+	})
+
+	t.Run("opens no incident while a failed attempt waits for its deadline and an overdue one after it",
+		func(t *testing.T) {
+			owner := newInstanceOwner(t)
+			namespace := owner.createUnavailableNamespace(t, "Remote")
+			owner.selectDestinations(t, namespace.StorageID)
+			owner.backUp(t)
+
+			owner.App.RunJobPass(t, incidentJob)
+			statusBeforeDeadline := getStatus(t, owner.RootAdmin)
+			owner.App.Clock.Advance(overdueGrace + time.Minute)
+			owner.App.RunJobPass(t, deliveryJob)
+			owner.App.RunJobPass(t, incidentJob)
+			statusAfterDeadline := getStatus(t, owner.RootAdmin)
+
+			assert.Nil(t, statusBeforeDeadline.Incident)
+			destinationBeforeDeadline := findDestination(t, statusBeforeDeadline, namespace.StorageID)
+			assert.Equal(t, apiclient.InstanceBackupHealthFAILED, destinationBeforeDeadline.Health)
+			assert.NotNil(t, destinationBeforeDeadline.LastError)
+			require.NotNil(t, statusAfterDeadline.Incident)
+			assert.Equal(t, apiclient.InstanceBackupIncidentKindOVERDUE, statusAfterDeadline.Incident.Kind)
+		})
+
+	t.Run("opens no incident and sends no mail when a retry a minute later succeeds", func(t *testing.T) {
+		owner := newInstanceOwner(t)
+		namespace := owner.createUnavailableNamespace(t, "Remote")
+		owner.selectDestinations(t, namespace.StorageID)
+		owner.backUp(t)
+		owner.App.RunJobPass(t, incidentJob)
+		statusBeforeRetry := getStatus(t, owner.RootAdmin)
+
+		namespace.MakeAvailable(t, owner.RootAdmin)
+		owner.App.Clock.Advance(time.Minute)
+		owner.App.RunJobPass(t, deliveryJob)
+		owner.App.RunJobPass(t, incidentJob)
+		status := getStatus(t, owner.RootAdmin)
+
+		assert.Nil(t, statusBeforeRetry.Incident)
+		failedDestination := findDestination(t, statusBeforeRetry, namespace.StorageID)
+		assert.Equal(t, apiclient.InstanceBackupHealthFAILED, failedDestination.Health)
+		assert.NotNil(t, failedDestination.LastError)
+		assert.Nil(t, status.Incident)
+		assert.Equal(t, apiclient.InstanceBackupHealthHEALTHY, findDestination(t, status, namespace.StorageID).Health)
+		assert.Empty(t, owner.App.Mail.GetMessagesTo(owner.RootAdmin.Email))
+	})
+
+	t.Run("resolves the incident once healthy destinations are more than a third", func(t *testing.T) {
+		owner := newInstanceOwner(t)
+		storageID := owner.createLocalStorage(t, "Healthy")
+		recoveringNamespace := owner.createUnavailableNamespace(t, "Recovering")
+		failingNamespace := owner.createUnavailableNamespace(t, "Failing")
+		owner.selectDestinations(t, storageID, recoveringNamespace.StorageID, failingNamespace.StorageID)
+		owner.backUp(t)
+		owner.App.Clock.Advance(overdueGrace + time.Minute)
+		owner.App.RunJobPass(t, incidentJob)
+		statusWithIncident := getStatus(t, owner.RootAdmin)
+
+		recoveringNamespace.MakeAvailable(t, owner.RootAdmin)
+		owner.App.RunJobPass(t, deliveryJob)
+		owner.App.RunJobPass(t, incidentJob)
+		statusAfterRecovery := getStatus(t, owner.RootAdmin)
+
+		require.NotNil(t, statusWithIncident.Incident)
+		assert.Equal(t, apiclient.InstanceBackupHealthHEALTHY,
+			findDestination(t, statusAfterRecovery, recoveringNamespace.StorageID).Health)
+		assert.Nil(t, statusAfterRecovery.Incident)
+	})
+
+	t.Run("keeps the stopped incident while a returned destination fails its first attempt", func(t *testing.T) {
+		owner := newInstanceOwner(t)
+		owner.stopProtection(t, "Archive")
+		owner.App.RunJobPass(t, incidentJob)
+		namespace := owner.createUnavailableNamespace(t, "Returned")
+
+		owner.selectDestinations(t, namespace.StorageID)
+		owner.backUp(t)
+		owner.App.RunJobPass(t, incidentJob)
+		status := getStatus(t, owner.RootAdmin)
+
+		assert.Equal(t, apiclient.InstanceBackupHealthFAILED,
+			findDestination(t, status, namespace.StorageID).Health)
+		require.NotNil(t, status.Incident)
+		assert.Equal(t, apiclient.InstanceBackupIncidentKindSTOPPED, status.Incident.Kind)
+	})
+
+	t.Run("shows a failed dump at once and opens an overdue incident only after the deadline", func(t *testing.T) {
+		owner := newInstanceOwner(t, apptest.WithDiskUsage(func(string) (diskusage.Usage, error) {
+			return diskusage.Usage{TotalBytes: 1 << 30, UsedBytes: 1 << 30, FreeBytes: 0}, nil
+		}))
+		storageID := owner.createLocalStorage(t, "Archive")
+		owner.selectDestinations(t, storageID)
+		owner.backUp(t)
+
+		owner.App.RunJobPass(t, incidentJob)
+		statusBeforeDeadline := getStatus(t, owner.RootAdmin)
+		owner.App.Clock.Advance(overdueGrace + time.Minute)
+		owner.App.RunJobPass(t, incidentJob)
+		statusAfterDeadline := getStatus(t, owner.RootAdmin)
+
+		assert.Nil(t, statusBeforeDeadline.Incident)
+		destinationBeforeDeadline := findDestination(t, statusBeforeDeadline, storageID)
+		assert.Equal(t, apiclient.InstanceBackupHealthFAILED, destinationBeforeDeadline.Health)
+		assert.NotNil(t, destinationBeforeDeadline.LastError)
+		require.NotNil(t, statusAfterDeadline.Incident)
+		assert.Equal(t, apiclient.InstanceBackupIncidentKindOVERDUE, statusAfterDeadline.Incident.Kind)
+	})
+
+	t.Run("opens no incident while every destination waits for its first copy", func(t *testing.T) {
+		owner := newEveryStorageOwner(t)
+		owner.createLocalStorage(t, "First")
+		owner.createLocalStorage(t, "Second")
+
+		owner.App.RunJobPass(t, incidentJob)
+		status := getStatus(t, owner.RootAdmin)
+
+		assert.Equal(t, apiclient.InstanceBackupHealthINITIALIZING, status.Health)
+		assert.Nil(t, status.Incident)
+	})
+
+	t.Run("reports partial protection without an incident when one of two destinations fails", func(t *testing.T) {
 		owner := newInstanceOwner(t)
 		localStorageID := owner.createLocalStorage(t, "Local")
 		namespace := apptest.CreateStorageNamespace(
@@ -128,8 +310,9 @@ func TestTrackInstanceBackupHealth(t *testing.T) {
 		status := getStatus(t, owner.RootAdmin)
 
 		assert.Equal(t, apiclient.InstanceBackupHealthPARTIAL, status.Health)
-		require.NotNil(t, status.Incident)
-		assert.Equal(t, apiclient.InstanceBackupIncidentKindPARTIAL, status.Incident.Kind)
+		assert.Nil(t, status.Incident)
+		assert.NotNil(t, findDestination(t, status, namespace.StorageID).LastError)
+		assert.Empty(t, owner.App.Mail.GetMessagesTo(owner.RootAdmin.Email))
 		destinationHealths := map[uuid.UUID]apiclient.InstanceBackupHealth{}
 		for _, destination := range status.Destinations {
 			destinationHealths[destination.StorageId] = destination.Health
@@ -168,7 +351,7 @@ func TestTrackInstanceBackupHealth(t *testing.T) {
 		storageID := owner.createLocalStorage(t, "Archive")
 		settings := owner.selectDestinations(t, storageID)
 		owner.backUp(t)
-		settings.StorageIds = []uuid.UUID{}
+		settings.SelectedStorageIds = []uuid.UUID{}
 		settings.RetentionDays = 0
 
 		response, err := owner.RootAdmin.Client.UpdateInstanceBackupSettingsWithResponse(t.Context(), settings)
@@ -179,7 +362,7 @@ func TestTrackInstanceBackupHealth(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, response.StatusCode(), string(response.Body))
 		assert.Equal(t, apiclient.InstanceBackupHealthHEALTHY, status.Health)
 		assert.Nil(t, status.Incident)
-		assert.Equal(t, []uuid.UUID{storageID}, owner.getSettings(t).StorageIds)
+		assert.Equal(t, []uuid.UUID{storageID}, owner.getSettings(t).SelectedStorageIds)
 	})
 
 	// Issue 933: a daily backup that ran on time opened an OVERDUE incident and an email every day
@@ -243,6 +426,16 @@ func everyFiveMinutes() apiclient.Schedule {
 	}
 }
 
+func (o instanceOwner) createUnavailableNamespace(t *testing.T, workspaceName string) apptest.StorageNamespace {
+	t.Helper()
+
+	namespace := apptest.CreateStorageNamespace(t, o.RootAdmin,
+		apptest.CreateWorkspace(t, o.RootAdmin, workspaceName).Id)
+	namespace.MakeUnavailable(t, o.RootAdmin)
+
+	return namespace
+}
+
 func (o instanceOwner) backUpDailyAtFour(t *testing.T) {
 	t.Helper()
 
@@ -278,7 +471,7 @@ func (o instanceOwner) selectScheduledDestinations(
 
 	settings := o.getSettings(t)
 	settings.Schedule = destinationSchedule
-	settings.StorageIds = append([]uuid.UUID{}, storageIDs...)
+	settings.SelectedStorageIds = append([]uuid.UUID{}, storageIDs...)
 
 	response, err := o.RootAdmin.Client.UpdateInstanceBackupSettingsWithResponse(t.Context(), settings)
 	require.NoError(t, err)

@@ -1,6 +1,6 @@
 import type { InstanceBackupSettings } from '@/entities/instance-backups';
 import { isScheduleChanged } from '@/entities/schedules';
-import { haveSameDestinations } from '@/pages/instance-settings/model/haveSameDestinations';
+import { haveSameStorages } from '@/pages/instance-settings/model/haveSameStorages';
 
 interface Acknowledgment {
   current: InstanceBackupSettings;
@@ -22,7 +22,14 @@ export const acknowledgeInstanceBackupSettings = ({
     current.retentionDays === submitted.retentionDays
       ? acknowledged.retentionDays
       : current.retentionDays,
-  storageIds: haveSameDestinations(submitted.storageIds, current.storageIds)
-    ? acknowledged.storageIds
-    : current.storageIds,
+  shouldBackUpEveryStorage:
+    current.shouldBackUpEveryStorage === submitted.shouldBackUpEveryStorage
+      ? acknowledged.shouldBackUpEveryStorage
+      : current.shouldBackUpEveryStorage,
+  selectedStorageIds: haveSameStorages(submitted.selectedStorageIds, current.selectedStorageIds)
+    ? acknowledged.selectedStorageIds
+    : current.selectedStorageIds,
+  excludedStorageIds: haveSameStorages(submitted.excludedStorageIds, current.excludedStorageIds)
+    ? acknowledged.excludedStorageIds
+    : current.excludedStorageIds,
 });

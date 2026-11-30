@@ -1,6 +1,7 @@
 import type { LogicalBackupConfigInput, LogicalBackupSettings } from '@/entities/backup-configs';
 import { isScheduleChanged } from '@/entities/schedules';
 import { isGfsHoursShown } from '@/pages/databases/backup-config/model/isGfsHoursShown';
+import { isStorageListChanged } from '@/pages/databases/backup-config/model/isStorageListChanged';
 import { LogicalRetentionPolicy } from '@/pages/databases/backup-config/model/LogicalRetentionPolicy';
 
 interface LogicalBackupConfigComparison {
@@ -48,7 +49,7 @@ export const isLogicalBackupConfigChanged = ({
 }: LogicalBackupConfigComparison): boolean => {
   if (
     acknowledged.isBackupsEnabled !== shown.isBackupsEnabled ||
-    acknowledged.storageId !== shown.storageId ||
+    isStorageListChanged({ acknowledged: acknowledged.storages, shown: shown.storages }) ||
     acknowledged.encryption !== shown.encryption ||
     isRetentionChanged(acknowledged.settings.retention, shown.settings)
   ) {

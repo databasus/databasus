@@ -25,7 +25,7 @@ export const database: components['schemas']['Database'] = {
 export const backup: components['schemas']['LogicalBackup'] = {
   id: 'completed-backup',
   databaseId: database.id,
-  storageId: 'storage-id',
+  copies: [{ storageId: 'storage-id', status: 'STORED' }],
   status: 'COMPLETED',
   sizeMb: 101,
   rawDatabaseSizeMb: 500,
@@ -36,7 +36,13 @@ export const backup: components['schemas']['LogicalBackup'] = {
 };
 export const backupConfig: components['schemas']['BackupConfig'] = {
   databaseId: database.id,
-  storageId: 'storage-id',
+  storages: [
+    {
+      storageId: 'storage-id',
+      sync: { storedBackupCount: 0, pendingBackupCount: 0, failingBackupCount: 0 },
+    },
+  ],
+  completedBackupCount: 0,
   isBackupsEnabled: true,
   encryption: 'NONE',
   cleanup: { pendingFileCount: 0, failedFileCount: 0 },
@@ -112,6 +118,7 @@ export const databaseFixtures = () =>
             {
               ...backup,
               id: 'failed-backup',
+              copies: [],
               status: 'FAILED',
               failMessage: 'pg_dump: permission denied <literal>\n' + 'long_identifier_'.repeat(60),
             },
@@ -153,3 +160,34 @@ export const databaseFixtures = () =>
       }),
       apiResponse({ method: 'get', path: '/restores', status: 200, body: { items: [] } }),
     ]);
+
+// A physical config that keeps its backups in two storages, for the copy marks, the sync summary
+// and the per-storage restore moments.
+export const listedStorages: components['schemas']['Storage'][] = [
+  {
+    id: 'archive-a',
+    workspaceId: workspace.id,
+    name: 'Archive A',
+    settings: { type: 'LOCAL' },
+  },
+  {
+    id: 'archive-b',
+    workspaceId: workspace.id,
+    name: 'Offsite archive B with a long descriptive label',
+    settings: { type: 'LOCAL' },
+  },
+];
+export const listedPhysicalConfigStorages: components['schemas']['BackupConfigStorage'][] = [
+  {
+    storageId: 'archive-a',
+    sync: { storedBackupCount: 10, pendingBackupCount: 0, failingBackupCount: 0 },
+  },
+  {
+    storageId: 'archive-b',
+    sync: { storedBackupCount: 4, pendingBackupCount: 5, failingBackupCount: 1 },
+  },
+];
+export const listedPhysicalBackupCopies: components['schemas']['PhysicalBackupCopy'][] = [
+  { storageId: 'archive-a', status: 'STORED' },
+  { storageId: 'archive-b', status: 'FAILING' },
+];

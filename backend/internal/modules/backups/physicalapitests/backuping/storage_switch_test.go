@@ -57,7 +57,7 @@ func TestTransferPhysicalBackupStorage(t *testing.T) {
 			team.App.QuerySQL(
 				t,
 				&fileName,
-				"SELECT file_name FROM backups_physical WHERE id=? AND storage_id=?",
+				"SELECT file_name FROM backups_physical_copies WHERE backup_id=? AND storage_id=? AND status='STORED'",
 				newFull.ID,
 				target.StorageID,
 			)

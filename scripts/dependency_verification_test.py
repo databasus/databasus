@@ -432,6 +432,14 @@ class DependencyVerificationTest(unittest.TestCase):
         self.assertNotEqual(index_execution.returncode, 0)
         self.assertIn("Git index requires executable permission", index_execution.stdout)
 
+    def test_accepts_group_writable_clients_from_a_checkout_under_umask_002(self) -> None:
+        mongodump = self.root / "assets/tools/x64/mongodb/bin/mongodump"
+        mongodump.chmod(0o775)
+
+        execution = self.run_check()
+
+        self.assertEqual(execution.returncode, 0, execution.stdout)
+
     def test_rejects_malformed_client_metadata_without_a_traceback(self) -> None:
         self.manifest.write_text('{"schema":1,"archives":[{"files":[]}]}')
 

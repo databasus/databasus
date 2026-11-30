@@ -3,6 +3,7 @@ package backuping_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -25,7 +26,7 @@ func (team *backupTeam) saveStorage(t *testing.T, save storageConfigSave) *apicl
 		team.Database.Id,
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: save.IsEnabled,
-			StorageId:        save.StorageID,
+			Storages:         apptest.ToOptionalStorageInputs(save.StorageID),
 			Encryption:       backupConfig.Encryption,
 			Settings:         backupConfig.Settings,
 		},
@@ -38,9 +39,9 @@ func TestReassignPhysicalStorage(t *testing.T) {
 	t.Parallel()
 	for _, isSameStorage := range []bool{false, true} {
 		for _, isDisabled := range []bool{false, true} {
-			scenario := "starts a fresh full with another storage after clearing"
+			scenario := "removes the backups and starts a fresh full with another storage after clearing"
 			if isSameStorage {
-				scenario = "starts a fresh full with the historical storage after clearing"
+				scenario = "keeps the backups and starts a fresh full with the historical storage after clearing"
 			}
 			if isDisabled {
 				scenario += " when backups are enabled later"
@@ -60,13 +61,21 @@ func TestReassignPhysicalStorage(t *testing.T) {
 
 				assigned := team.saveStorage(t, storageConfigSave{StorageID: &team.StorageID, IsEnabled: !isDisabled})
 				require.Equal(t, http.StatusOK, assigned.StatusCode(), "%s", assigned.Body)
-				require.Empty(t, team.listBackups(t))
+				if isSameStorage {
+					require.Len(t, team.listBackups(t), 1)
+				} else {
+					require.Empty(t, team.listBackups(t))
+				}
 
 				if isDisabled {
 					assert.False(t, apptest.GetBackupConfig(t, team.Owner, team.Database.Id).IsBackupsEnabled)
-					team.App.RunJobPass(t, "backups_physical_scheduler")
-					require.Empty(t, team.listBackups(t))
+					team.assertNoScheduledBackup(t)
 					setBackupsEnabled(t, team, true)
+					if isSameStorage {
+						// Disabled backups record no FULL request, and the kept chain of the former
+						// history waits for the next cadence, which re-anchors it with a FULL.
+						team.App.Clock.Advance(2 * time.Hour)
+					}
 				}
 
 				replacement := team.runAutomaticBackup(t)
@@ -76,36 +85,6 @@ func TestReassignPhysicalStorage(t *testing.T) {
 			})
 		}
 	}
-}
-
-func TestEnableSwitchedPhysicalStorage(t *testing.T) {
-	t.Parallel()
-	t.Run("starts a fresh full when a disabled switch preserves a target chain", func(t *testing.T) {
-		t.Parallel()
-
-		team := newBackupTeam(t, backupTeamSpec{})
-		full := team.runBackup(t, "full")
-
-		targetStorageID := team.App.CreateLocalStorage(t, team.Owner, team.Database.WorkspaceId)
-		team.App.ExecuteSQL(t, "UPDATE backups_physical SET storage_id=? WHERE id=?", targetStorageID, full.ID)
-
-		switched := team.saveStorage(t, storageConfigSave{StorageID: &targetStorageID, IsEnabled: false})
-		require.Equal(t, http.StatusOK, switched.StatusCode(), "%s", switched.Body)
-
-		team.App.RunJobPass(t, "backups_physical_scheduler")
-		require.Len(t, team.listBackups(t), 1)
-
-		setBackupsEnabled(t, team, true)
-		team.App.RunJobPass(t, "backups_physical_scheduler")
-		team.App.WaitForPhysicalBackups(t)
-
-		backups := team.listBackups(t)
-		require.Len(t, backups, 2)
-		for _, backup := range backups {
-			assert.Equal(t, "FULL", backup.Type)
-			assert.Equal(t, "COMPLETED", backup.Status)
-		}
-	})
 }
 
 func TestRollbackRunningPhysicalStorageSwitch(t *testing.T) {
@@ -128,7 +107,11 @@ func TestRollbackRunningPhysicalStorageSwitch(t *testing.T) {
 		targetStorageID := team.App.CreateLocalStorage(t, team.Owner, team.Database.WorkspaceId)
 		response := team.saveStorage(t, storageConfigSave{StorageID: &targetStorageID, IsEnabled: true})
 		require.Equal(t, http.StatusInternalServerError, response.StatusCode(), "%s", response.Body)
-		assert.Equal(t, &team.StorageID, apptest.GetBackupConfig(t, team.Owner, team.Database.Id).StorageId)
+		assert.Equal(
+			t,
+			&team.StorageID,
+			apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, team.Owner, team.Database.Id)),
+		)
 		assert.Equal(t, "IN_PROGRESS", findPhysicalBackup(t, team, backup).Status)
 
 		releaseStorage()

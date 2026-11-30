@@ -535,7 +535,8 @@ describe('DatabaseComponent backup configuration answers', () => {
         HttpResponse.json({
           cleanup: { pendingFileCount: 0, failedFileCount: 0 },
           databaseId: params.databaseId,
-          storageId: null,
+          storages: [],
+          completedBackupCount: 0,
           isBackupsEnabled: true,
           encryption: 'NONE',
           settings,
@@ -557,7 +558,6 @@ describe('DatabaseComponent backup configuration answers', () => {
     answer: { status: 200 | 403 },
   ) => {
     const saveCall = vi.spyOn(backupConfigApi, 'updateBackupConfig');
-    const historyCall = vi.spyOn(backupConfigApi, 'hasBackupHistory');
     const save = createPendingApiResponse();
     const showAlert = vi.fn();
     const onDatabaseChanged = vi.fn();
@@ -589,7 +589,8 @@ describe('DatabaseComponent backup configuration answers', () => {
             ? HttpResponse.json({
                 cleanup: { pendingFileCount: 0, failedFileCount: 0 },
                 databaseId: databases[0].id,
-                storageId: null,
+                storages: [],
+                completedBackupCount: 0,
                 isBackupsEnabled: true,
                 encryption: 'NONE',
                 settings,
@@ -597,7 +598,6 @@ describe('DatabaseComponent backup configuration answers', () => {
             : HttpResponse.json(buildProblem('permission_denied', 403), { status: 403 }),
         );
         await Promise.allSettled([saveCall.mock.results[0].value]);
-        await Promise.allSettled(historyCall.mock.results.map((call) => call.value));
       });
     };
 
@@ -678,7 +678,7 @@ describe('DatabaseComponent backup configuration answers', () => {
   const buildCompletedBackup = (databaseId: string) => ({
     id: 'completed-backup',
     databaseId,
-    storageId: 'storage-id',
+    copies: [{ storageId: 'storage-id', status: 'STORED' as const }],
     status: 'COMPLETED' as const,
     sizeMb: 12,
     rawDatabaseSizeMb: 40,

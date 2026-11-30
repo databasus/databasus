@@ -163,42 +163,91 @@ Testing unsaved storage settings SHALL need the right to change the workspace's 
 
 ### Requirement: A storage that backups use cannot be deleted
 
-After ordinary authorization, deletion SHALL check an active Databasus backup destination before database-backup references or outstanding cleanup. Deleting a selected Databasus backup destination SHALL get 409 with code `databasus_backup_in_use` and SHALL change nothing, including when it is also used by database backups. Its interface SHALL explain that root admin must first remove it from the Databasus backups section; root admin SHALL get a direct route to that section. If no Databasus backup destination selects the storage, a database backup config or retained database backup reference SHALL instead cause 409 with code `in_use`. This ordering SHALL hold against concurrent selection and deletion. Removing a Databasus backup selection SHALL not delete existing archives; Databasus backup history alone SHALL not prevent later deletion of an otherwise unused storage and SHALL become unavailable history when that storage is deleted. Deleting an otherwise unused storage SHALL follow the pending-cleanup acknowledgement rules of `storage-file-cleanup`: queued files require explicit abandonment, and successful deletion answers 204. Abandonment SHALL NOT override retained references or an active Databasus backup selection.
+After the ordinary permission check, deletion SHALL first check whether it removes the last Databasus backup destination, and only then database-backup references and unfinished cleanup. For a workspace, `workspace_not_empty` comes before this check, as `workspace-deletion` describes. A deletion removes the last destination when there were destinations before it and the storage or workspace being deleted holds all of them. Such a deletion SHALL get 409 with code `databasus_backup_in_use` and change nothing, even if database backups also use the storage. If there are no destinations at all, this check does not stop the deletion.
+
+After a refusal, the interface SHALL explain the reason. For a storage this means: a Databasus backup goes to it, there are no other destinations, and first another destination is needed or root admin must turn off Databasus backups to this storage. In every-storage mode, any new storage becomes another destination. For a workspace this means: its storages hold all Databasus backup destinations, and first root admin must turn off backups to them or add a destination outside this workspace. In both cases root admin gets a direct route to the Databasus backups section.
+
+If the storage being deleted is one of several destinations, the deletion SHALL succeed under the ordinary permissions and with the ordinary deletion confirmation, without a separate confirmation about the Databasus backup and without root admin. The storage leaves the manual selection and the exclusions in the same transaction as the deletion. If the deletion is refused for another reason, the destinations and settings SHALL remain unchanged. When the deletion does not remove the last destination, any of three SHALL give 409 with code `in_use`: the storage is in the storage list of a database's backup config, it holds a logical backup copy, or it holds a physical backup artifact copy. Either copy counts in any status (`PENDING`, `STORED` or `FAILING`). A physical backup artifact is a full or incremental backup with its manifest, a WAL segment or a timeline history file.
+
+A deletion SHALL NOT remove the last destination that an already committed settings change or another deletion left. Root admin can still save settings that leave zero destinations: that stops protection under the rules of `databasus-backup-alerts`. Databasus archives in the deleted storage are not erased, and its entries in the Databasus backup history become unavailable. Deleting a storage without other references SHALL follow the cleanup confirmation rules of `storage-file-cleanup`: queued files require explicit abandonment of cleanup, and a successful deletion answers 204. Abandoning cleanup SHALL NOT override either the remaining references or the protection of the last destination.
 
 #### Scenario: Storage used by a backup config
 
-- **WHEN** a member deletes a storage that the backup config of a database of the workspace uses and that is not a selected Databasus backup destination
-- **THEN** the response is `409` with `code` `in_use`, and the storage is still listed
+- **WHEN** a member deletes a storage that is in the storage list of the backup config of a database of this workspace, and this deletion does not remove the last Databasus backup destination
+- **THEN** the response is 409 with code `in_use`, the storage stays in the list and remains a destination if it was one
+
+#### Scenario: Storage holds only copies
+
+- **WHEN** a member deletes a storage that is in no storage list but still holds a stored copy of a logical backup, and this deletion does not remove the last Databasus backup destination
+- **THEN** the response is 409 with code `in_use`, and the storage and the copy remain
+
+#### Scenario: Storage holds only physical copies
+
+- **WHEN** a member deletes a storage that is in no storage list but still holds a pending copy of a WAL segment of a physical database whose storage list is cleared, and this deletion does not remove the last Databasus backup destination
+- **THEN** the response is 409 with code `in_use`, and the storage and the copy remain
 
 #### Scenario: Unused storage
 
-- **WHEN** a member deletes a storage that nothing references and that has no pending file deletion
-- **THEN** the response is `204`, and the storage is no longer listed
+- **WHEN** a member deletes a storage that nothing references, that has no files in the deletion queue, and this deletion does not remove the last Databasus backup destination
+- **THEN** the response is 204, and the storage is no longer in the list
+
+#### Scenario: Storage is deleted after a storage write incident
+
+- **WHEN** a storage write incident was open for a database and storage B, the user removed B from the database's storage list, B holds neither copies nor files in the deletion queue, and deleting B does not remove the last Databasus backup destination
+- **THEN** the response is 204, because removing B from the list already closed the incident
+
+#### Scenario: Storage is deleted while Databasus backup has no destinations
+
+- **WHEN** every-storage mode is off, the manual selection is empty, and a member deletes a storage that nothing references
+- **THEN** the response is 204
+
+#### Scenario: One of several Databasus backup destinations is deleted
+
+- **WHEN** a workspace editor who is not root admin deletes a storage that is one of three Databasus backup destinations and is used by nothing else
+- **THEN** the interface shows only the ordinary storage deletion confirmation, without a separate confirmation about the Databasus backup, the API answers 204, and the two other storages remain destinations
+- **AND** the Databasus archives in the deleted storage are not erased
 
 #### Scenario: Selected Databasus backup destination
 
-- **WHEN** an authorized storage editor deletes a selected Databasus backup destination
-- **THEN** deletion gets 409 with code `databasus_backup_in_use` and the interface explains that root admin must first deselect it in global settings
-
-#### Scenario: Storage has both database and Databasus backup uses
-
-- **WHEN** an authorized editor deletes a selected Databasus backup destination that also has a database backup config, retained database backups and pending cleanup
-- **THEN** the response is 409 with code `databasus_backup_in_use` regardless of cleanup abandonment and nothing changes
-- **AND** after deselection, another deletion attempt still gets `in_use` while the database-backup references remain
-
-#### Scenario: Deletion races destination selection
-
-- **WHEN** selecting a storage for Databasus backups overlaps its deletion
-- **THEN** either selection succeeds and deletion is refused, or deletion succeeds and selection is refused without changing the previous configuration
+- **WHEN** a user with edit permission deletes a storage that is the only Databasus backup destination
+- **THEN** the response is 409 with code `databasus_backup_in_use`, nothing changes, and the interface explains that root admin must first turn off Databasus backups to this storage
 
 #### Scenario: Databasus backup history remains after deselection
 
-- **WHEN** root admin deselects a storage and an authorized editor later deletes it with no other blocking references or cleanup
-- **THEN** deletion succeeds, existing Databasus backup objects are not automatically erased and the Databasus backup history no longer offers that storage as accessible
+- **WHEN** root admin turned off Databasus backups to a storage, and later an editor deletes it with no other references and no cleanup queue
+- **THEN** the deletion succeeds, Databasus backup objects are not erased automatically, and the Databasus backup history no longer offers this storage as accessible
+
+#### Scenario: Excluded storage is deleted
+
+- **WHEN** every-storage mode is on, and a user deletes an excluded storage that is used by nothing else
+- **THEN** the response is 204, and the storage disappears from the exclusions
+
+#### Scenario: Workspace holds every destination
+
+- **WHEN** a user deletes a workspace whose storages hold all Databasus backup destinations
+- **THEN** the response is 409 with code `databasus_backup_in_use`, and nothing changes
+- **AND** the interface explains that this workspace's storages hold all Databasus backup destinations, and root admin gets a route to the Databasus backups section
+
+#### Scenario: Storage has both database and Databasus backup uses
+
+- **WHEN** an editor deletes the only Databasus backup destination, which has a database backup config, retained database backups and a cleanup queue
+- **THEN** the response is 409 with code `databasus_backup_in_use` regardless of cleanup abandonment, and nothing changes
+- **AND** after root admin turns off Databasus backups to this storage, another attempt gets `in_use` while the database-backup references remain
+
+#### Scenario: Two last destinations are deleted at once
+
+- **WHEN** the Databasus backup has two destinations, and two users delete both at the same time
+- **THEN** one deletion succeeds, the other gets 409 with code `databasus_backup_in_use`, and one destination remains
+
+#### Scenario: Deletion races destination selection
+
+- **WHEN** there are two destinations, A and B, root admin saves an exclusion of A, and another user deletes B at the same time
+- **THEN** if the save is committed first, the deletion of B gets 409 with code `databasus_backup_in_use`, and B remains the only destination
+- **AND** if the deletion of B is committed first, the save of the exclusion of A succeeds, no destinations remain, and a stopped-protection incident opens immediately
 
 ### Requirement: A storage moves to another workspace only with its databases
 
-Transferring a storage SHALL require the right to change content in both the storage's workspace and the target workspace. A transfer SHALL get `409` with `code` `in_use` and SHALL change nothing while the backup config of a database outside the target workspace uses the storage. Transferring a database together with its storage SHALL move the database and the storage, and SHALL leave the database's backup config on that storage.
+Transferring a storage SHALL require the right to change content in both the storage's workspace and the target workspace. A transfer SHALL get `409` with `code` `in_use` and SHALL change nothing while the storage is in the storage list of the backup config of a database outside the target workspace, or holds a logical backup copy or a physical backup artifact copy of such a database in any status. Transferring a database together with its storages SHALL move the database and every storage of its list, and SHALL leave the database's storage list unchanged.
 
 #### Scenario: Unused storage to another workspace
 
@@ -207,8 +256,18 @@ Transferring a storage SHALL require the right to change content in both the sto
 
 #### Scenario: Storage still used in its workspace
 
-- **WHEN** a member transfers a storage that the backup config of a database of its current workspace uses
+- **WHEN** a member transfers a storage that is in the storage list of the backup config of a database of its current workspace, in any position of the list
 - **THEN** the response is `409` with `code` `in_use`, and the storage stays in its workspace
+
+#### Scenario: Storage holds only copies of a database
+
+- **WHEN** a member transfers to another workspace a storage that is in no storage list but holds a logical backup copy of a database of its current workspace
+- **THEN** the response is `409` with `code` `in_use`, and the storage and the copy stay in their workspace
+
+#### Scenario: Storage holds only physical copies of a database
+
+- **WHEN** a member transfers to another workspace a storage that is in no storage list but holds a stored copy of a full physical backup of a database of its current workspace whose storage list is cleared
+- **THEN** the response is `409` with `code` `in_use`, and the storage and the copy stay in their workspace
 
 #### Scenario: Target workspace where the user is a viewer
 
@@ -217,8 +276,8 @@ Transferring a storage SHALL require the right to change content in both the sto
 
 #### Scenario: Database transferred with its storage
 
-- **WHEN** a member transfers a database to another workspace and asks to take its storage along
-- **THEN** the database and its storage are both in the target workspace, and the database's backup config still uses the storage
+- **WHEN** a member transfers a database to another workspace and asks to take its storages along
+- **THEN** the database and every storage of its list are in the target workspace, and the database's backup config still lists them
 
 ### Requirement: An upgrade keeps every storage's secrets
 
@@ -587,12 +646,17 @@ Every repeat after a temporary refusal SHALL produce a warning in the applicatio
 
 ### Requirement: Databasus backup selection does not elevate storage edit or transfer restrictions
 
-Selecting a storage for Databasus backups SHALL NOT change the ordinary permissions or validation for editing its name, address or credentials, or transferring it between workspaces. Selection SHALL remain a reference to the same storage and SHALL follow a permitted transfer. Only root admin SHALL change the Databasus backup selection; a workspace editor SHALL NOT gain access to the full Databasus backup file or key through the Databasus API. The choice of shared workspace membership and the external storage account SHALL remain the owner's responsibility.
+Being a Databasus backup destination SHALL NOT change the ordinary permissions and checks for changing a storage's name, address or keys, or for transferring it between workspaces. A destination remains a reference to the same storage and follows a permitted transfer. Only root admin SHALL change the mode, the manual selection and the exclusions. An ordinary user affects the destinations only by creating and deleting storages under the ordinary permissions. A workspace editor SHALL NOT get access through the Databasus API to the full Databasus backup file or to the key. Choosing the membership of a shared workspace and the external storage account remains the owner's responsibility.
 
 #### Scenario: Workspace editor changes a selected storage
 
-- **WHEN** an ordinary authorized workspace editor submits a valid settings change for a selected Databasus backup storage
-- **THEN** the ordinary update succeeds and the next Databasus backup uses its current settings
+- **WHEN** an ordinary workspace editor with the required permissions sends a valid change of a destination storage's settings
+- **THEN** the change succeeds, and the next Databasus backup uses the current settings
+
+#### Scenario: Workspace editor tries to change exclusions
+
+- **WHEN** a workspace editor or an instance administrator who is not root admin sends a change of the Databasus backup mode, manual selection or exclusions
+- **THEN** the response is 403 with code `permission_denied`, and the settings do not change
 
 ### Requirement: S3 objects stay within 5 GiB
 

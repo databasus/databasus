@@ -314,9 +314,14 @@ func insertLogicalBackupRecord(
 	t.Helper()
 
 	backupID := uuid.New()
-	tm.app.ExecuteSQL(t, `INSERT INTO backups_logical (id, database_id, storage_id, status, file_name, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		backupID, databaseID, storageID, string(status), "backup-"+backupID.String(), createdAt)
+	tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+		ID:         backupID,
+		DatabaseID: databaseID,
+		StorageID:  storageID,
+		Status:     string(status),
+		FileName:   "backup-" + backupID.String(),
+		CreatedAt:  createdAt,
+	})
 
 	return backupID
 }
@@ -326,7 +331,12 @@ func getBackupFileName(t *testing.T, tm team, backupID uuid.UUID) string {
 	t.Helper()
 
 	var fileNames []string
-	tm.app.QuerySQL(t, &fileNames, "SELECT file_name FROM backups_logical WHERE id = ?", backupID)
+	tm.app.QuerySQL(
+		t,
+		&fileNames,
+		"SELECT file_name FROM backups_logical_copies WHERE backup_id = ? ORDER BY created_at LIMIT 1",
+		backupID,
+	)
 	require.Len(t, fileNames, 1)
 
 	return fileNames[0]

@@ -5,6 +5,37 @@ import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl, getLocalizedHref } 
 import HeroStatsComponent from "@/app/components/HeroStatsComponent";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import LiteYouTubeEmbed from "@/app/components/LiteYouTubeEmbed";
+import BackupRecoveryComponent, {
+  type BackupRecoveryLabels,
+} from "@/app/components/BackupRecoveryComponent";
+
+const BACKUP_RECOVERY_LABELS: BackupRecoveryLabels = {
+  cloudTitle: "云 #{number}",
+  providerExample: "例如 {provider}",
+  steps: {
+    backupCopy: "备份写入两个云",
+    outage: "故障：一个云宕机",
+    namedOutage: "故障：云 #{number} 宕机",
+    newServer: "在另一个云中新建服务器",
+    namedNewServer: "在云 #{number} 中新建服务器",
+    databasusRestore: "从备份恢复 Databasus",
+    databaseRestore: "Databasus 恢复数据库",
+  },
+  regions: { america: "美洲", europe: "欧洲" },
+  stage: {
+    backupsIn: "{storage} 中的备份",
+    databasusServer: "Databasus 服务器（VM）",
+    databaseServer: "数据库服务器",
+    yourDatabase: "你的数据库",
+    lost: "已丢失",
+    newServer: "新服务器",
+    databasusIsBack: "Databasus 已恢复",
+    newDatabase: "新数据库",
+    databaseIsBack: "数据已全部恢复",
+    unavailable: "不可用",
+    backOnline: "已重新上线",
+  },
+};
 
 export const metadata: Metadata = {
   title: "PostgreSQL 备份 | Databasus",
@@ -179,7 +210,7 @@ export default function Index() {
                 name: "Databasus 如何保证安全性？",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus 从三个层面保障安全：（1）敏感数据加密——所有密码、令牌和凭据均使用 AES-256-GCM 加密，并与数据库分开存储；（2）备份加密——每个备份文件都使用由主密钥、备份 ID 和随机盐派生出的唯一密钥加密，即使有人获得了存储的访问权限，没有你的加密密钥备份也毫无用处；（3）只读数据库访问——Databasus 只需要 SELECT 权限，并会做全面检查确保不存在任何写权限，即使工具本身被攻破也不会破坏数据。登录可以要求双因素验证：邮件验证码或身份验证器应用（TOTP）生成的验证码。每次发布前，自动检查都会扫描代码、依赖、密钥等敏感信息和容器镜像。测试在真实的 PostgreSQL、MySQL、MariaDB 和 MongoDB 容器中验证完整的备份与恢复流程。发布前必须通过所有必需检查。OpenAI 的 Codex Security 定期审计作为补充，与发布流程分开进行。 所有操作都在你控制的容器和你拥有的服务器上运行，而且因为它是开源的，你的安全团队可以在部署前审计每一行代码。",
+                  text: "Databasus 从三个层面保障安全：（1）敏感数据加密——所有密码、令牌和凭据均使用 AES-256-GCM 加密，并与数据库分开存储；（2）备份加密——每个备份文件都使用由主密钥、备份 ID 和随机盐派生出的唯一密钥加密，即使有人获得了存储的访问权限，没有你的加密密钥备份也毫无用处；（3）只读数据库访问——Databasus 只需要 SELECT 权限，并会做全面检查确保不存在任何写权限，即使工具本身被攻破也不会破坏数据。登录可以要求双因素验证：邮件验证码或身份验证器应用（TOTP）生成的验证码。每次发布前，自动检查都会扫描代码、依赖、密钥等敏感信息和容器镜像。测试在真实的 PostgreSQL、MySQL、MariaDB 和 MongoDB 容器中验证完整的备份与恢复流程。发布前必须通过所有必需检查。此外，Databasus 还会定期接受渗透测试人员和 AI 安全工具的审计，与发布流程分开进行。 所有操作都在你控制的容器和你拥有的服务器上运行，而且因为它是开源的，你的安全团队可以在部署前审计每一行代码。",
                 },
               },
               {
@@ -236,6 +267,14 @@ export default function Index() {
                 acceptedAnswer: {
                   "@type": "Answer",
                   text: "我们在明确的工程规范下使用 AI 开发 Databasus。开发者确定方向并做出最终决定。 合并变更前，开发者会逐行阅读代码。 独立代理在各自的只读会话中审查正确性、架构、测试和文档。严格的静态检查和真实数据库测试与这些审查配合进行。发布前必须通过所有必需的 CI 检查。",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Databasus 自身如何备份？",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Databasus 开箱即会备份自身。它把内部数据库的副本（账户、设置、数据库、存储和通知渠道的加密凭据、计划以及备份目录）保存到与你的数据库备份相同的存储中。新实例无需任何配置即受保护，你无需另外考虑如何备份 Databasus 本身。 副本用主密钥加密，因此可以放心地和其他备份存放在一起。请单独保存主密钥：Databasus 会在首次访问时提示你下载。如果 Databasus 所在的服务器丢失，只需启动一台新服务器，Databasus 就会用你的主密钥从自身备份中恢复。",
                 },
               },
             ],
@@ -338,29 +377,6 @@ export default function Index() {
                 loading="eager"
                 fetchPriority="high"
               />
-            </div>
-          </div>
-
-          <div className="mt-10 md:mt-15 mb-12 md:mb-20 flex justify-center px-4 md:px-0">
-            <div className="flex flex-col md:flex-row items-center">
-              <img
-                className="h-[45px] md:h-[55px]"
-                src="/images/index/ais.svg"
-                alt="获得 Anthropic 和 OpenAI 开源计划支持"
-              />
-
-              <div className="flex justify-center text-base md:text-xl mt-4 md:mt-0 md:ml-10">
-                <div className="max-w-[370px] text-gray-400 text-center md:text-left">
-                  同时获得 Anthropic 与 OpenAI 开源计划的支持。{" "}
-                  <a
-                    href="/zh/faq#oss-programs"
-                    target="_blank"
-                    className="text-blue-500 hover:text-blue-600 font-medium"
-                  >
-                    了解更多&nbsp;→
-                  </a>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -750,7 +766,7 @@ export default function Index() {
       </section>
 
       {/* VIDEO SECTION */}
-      <section className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0" id="how-to-use">
+      <section className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0" id="how-to-use">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="flex flex-col lg:flex-row gap-8 lg:gap-16">
             {/* Left side: Info */}
@@ -802,10 +818,8 @@ export default function Index() {
         </div>
       </section>
 
-      <div className="border-b border-[#ffffff20] max-w-[calc(100%-2rem)] md:max-w-[calc(100%-3rem)] lg:max-w-[1000px] 2xl:max-w-[1200px] mx-auto" />
-
       {/* Databases section */}
-      <section className="pt-12 md:pt-20 px-4 md:px-6 lg:px-0">
+      <section className="px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -959,7 +973,7 @@ export default function Index() {
       </section>
 
       {/* PROCESS SECTION */}
-      <section className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section className="py-16 md:py-48 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1061,6 +1075,9 @@ export default function Index() {
                     备份文件可以保存在本地、S3、Azure Blob Storage、NAS、FTP
                     等服务中
                   </p>
+                  <p>
+                    备份可以同时保存到多个存储，从而满足 3-2-1-1-0 规则：两种不同介质上的三份副本，其中一份在异地、一份不可篡改，并通过恢复验证确保零错误
+                  </p>
                   <p>请注意，存储位置需要有足够的空间</p>
                 </div>
               </div>
@@ -1131,6 +1148,36 @@ export default function Index() {
         </div>
       </section>
 
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">灾难恢复</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              即使服务器或整个云被毁，你的备份依然可以恢复
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              Databasus 不仅备份你的数据库，
+              <a
+                href={`${getLocalizedHref("zh", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                也备份它自己
+              </a>
+              。只要有一个服务器之外的存储，丢失 Databasus 服务器也不怕。如果再把副本存到其他云和区域，即使整个云丢失也能恢复
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
+          </div>
+        </div>
+      </section>
+
       {/* INSTALLATION SECTION */}
       <section id="installation" className="px-4 md:px-6 lg:px-0">
         <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
@@ -1157,7 +1204,7 @@ export default function Index() {
       </section>
 
       {/* FAQ SECTION */}
-      <section id="faq" className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-8 md:mb-12">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1211,7 +1258,7 @@ export default function Index() {
                   <br />
                   <br />
                   每次发布前，自动检查都会扫描代码、依赖、密钥等敏感信息和容器镜像。测试在真实的 PostgreSQL、MySQL、MariaDB 和 MongoDB
-                  容器中验证完整的备份与恢复流程。发布前必须通过所有必需检查。OpenAI 的 Codex Security 定期审计作为补充，与发布流程分开进行。
+                  容器中验证完整的备份与恢复流程。发布前必须通过所有必需检查。此外，Databasus 还会定期接受渗透测试人员和 AI 安全工具的审计，与发布流程分开进行。
                   <br />
                   <br />
                   完整流程请参阅{" "}
@@ -1239,21 +1286,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="如何在 Databasus 中设置并运行我的第一个备份任务？"
+              question="Databasus 自身如何备份？"
               answer={
                 <>
-                  要开始你的第一次 Databasus 备份，只需登录控制台，点击 New
-                  Backup，选择一个间隔：每小时、每天、每周、每月或
-                  cron，然后指定确切的运行时间（例如 02:30 这样的低峰时段）。
+                  Databasus 开箱即会备份自身。它把内部数据库的副本（账户、设置、数据库、存储和通知渠道的加密凭据、计划以及备份目录）保存到与你的数据库备份相同的存储中。新实例无需任何配置即受保护，你无需另外考虑如何备份 Databasus 本身。
                   <br />
                   <br />
-                  接着填写 PostgreSQL 的主机、端口号、数据库名称、凭据和 SSL
-                  选项，并选择归档的存放位置（本地路径、S3 存储桶、Azure Blob Storage、
-                  FTP 等）。 <br />
-                  <br />
-                  如有需要，可添加邮件、Slack、Telegram 或 webhook
-                  等通知渠道，然后点击 Save。Databasus
-                  会立即校验信息、启动计划、执行首次任务并实时反馈状态。备份完成后，你即可一键恢复。
+                  副本用主密钥加密，因此可以放心地和其他备份存放在一起。请单独保存主密钥：Databasus 会在首次访问时提示你下载。如果 Databasus 所在的服务器丢失，只需启动一台新服务器，Databasus 就会用你的主密钥从自身备份中恢复。{" "}
+                  参见
+                  <a
+                    href={`${getLocalizedHref("zh", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    如何备份和恢复 Databasus
+                  </a>
+                  。
                 </>
               }
             />

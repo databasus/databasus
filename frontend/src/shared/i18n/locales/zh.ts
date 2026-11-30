@@ -133,13 +133,14 @@ export const zh: typeof en = {
     targetTimeUnreachable: '现有备份和 WAL 无法恢复到指定时间。',
     notRunning: '该操作已不在进行中，无需取消。',
     databasusBackupInUse:
-      '此存储用于 Databasus 备份。请先将其从 Databasus 备份设置中移除，或请服务器管理员处理。',
+      '这是 Databasus 保存自身备份的最后一个存储，因此无法删除。请让服务器管理员添加其他存储，或停止向此存储备份 Databasus。',
     storageUnavailable: '存储无法提供此文件。',
     recoveryIncompatible: '此 Databasus 版本无法恢复该 Databasus 备份文件。',
     recoveryNotReady: '此恢复在当前状态下不能执行该操作。',
     identityProofInvalid: '确认码错误、已过期或已被使用。',
     identityProofUnavailable: '无法发送确认码：没有可以接收它的邮件服务器或邮箱地址。',
     archiveTooLarge: '文件超过了配置的上传大小限制。',
+    onboardingStepOutOfOrder: '请先完成上一个引导步骤。刷新页面后继续。',
     instanceUnhealthy: '实例运行异常。',
     insufficientDiskSpace: 'Databasus 服务器的可用磁盘空间不足：{{detail}}',
     unknown: '出了点问题，请重试。',
@@ -345,6 +346,7 @@ export const zh: typeof en = {
     },
     card: {
       storage: '存储：<storageName/>',
+      storageWithOthers: '存储：<storageName/> 及另外 {{count}} 个',
       lastBackup: '上次备份：{{relativeTime}}',
       hasBackupError: '备份出错',
     },
@@ -596,7 +598,7 @@ export const zh: typeof en = {
         title: '存储',
         transferExisting: '连同现有存储一起转移',
         selectFromTarget: '从目标工作区选择存储',
-        blocked: '其他数据库也备份到此存储，因此无法随此数据库一起转移。',
+        blocked: '其他数据库也备份到其中某个存储，因此这些存储无法随此数据库一起转移。',
         canTransfer: '存储可以转移',
         selectPlaceholder: '选择存储',
         createNew: '新建存储',
@@ -813,6 +815,8 @@ export const zh: typeof en = {
       },
     },
     settings: {
+      databasusBackupInUse:
+        '此工作区的存储接收了全部 Databasus 备份。请先请服务器管理员停止向这些存储备份 Databasus，或在此工作区之外添加存储。',
       title: '工作区设置',
       readOnly: '你没有修改这些设置的权限',
       nameRequired: '工作区名称不能为空',
@@ -1427,7 +1431,19 @@ export const zh: typeof en = {
     storageSwitch: {
       warning:
         '切换存储会立即移除旧备份历史并启用新存储。旧文件将在后台删除。存储不可访问会延迟清理。明确删除旧存储将停止自动清理，剩余文件需要手动删除。新的物理备份从 FULL 开始。',
-      confirm: '切换存储并移除历史记录',
+    },
+    storageRemoval: {
+      backupsDeleted:
+        '已移除存储中的备份副本将被删除。同步尚未完成，仅存在于这些存储中的备份将被彻底删除。将删除的备份：{{count}}。',
+      copiesDeleted: '已移除存储中的备份副本将被删除。所有备份仍保留在其余存储中。',
+      physicalLosses:
+        '已移除存储中的备份和 WAL 副本将被删除。同步尚未完成，仅存在于这些存储中的内容将被彻底删除。',
+      fullBackupsDeleted: '将删除的全量备份：{{count}}。',
+      incrementalBackupsDeleted: '将删除的增量备份：{{count}}。',
+      walSegmentsDeleted: '将删除的 WAL 段：{{count}}。',
+      lostWalPeriods: '丢失 WAL 的时间段（从最新开始）：',
+      walPeriod: '{{from}} - {{to}}',
+      confirm: '移除存储并保存',
     },
     encryption: {
       none: '无',
@@ -1438,6 +1454,11 @@ export const zh: typeof en = {
       encrypted: '加密备份文件',
     },
     list: {
+      copies: {
+        stored: '已保存到 {{storage}}',
+        pending: '等待复制到 {{storage}}',
+        failing: '复制到 {{storage}} 失败，正在重试',
+      },
       totalUsage: '总占用：{{size}}',
       title: '备份',
       scheduledBackupsDisabled: '定时备份已禁用（可以在备份配置中重新启用）',
@@ -1467,12 +1488,23 @@ export const zh: typeof en = {
     config: {
       backupsEnabled: '启用备份',
       storage: '存储',
-      selectStorage: '选择存储',
       createNewStorage: '新建存储',
       addStorageTitle: '添加存储',
+      storageList: '存储列表',
+      addStorage: '添加存储',
+      primaryStorage: '主存储',
+      moveStorageUp: '上移 {{storage}}',
+      moveStorageDown: '下移 {{storage}}',
+      removeStorage: '移除 {{storage}}',
+      unknownStorage: '未知存储',
+      noStorages: '未选择存储',
+      syncSummary: '已复制 {{stored}} / {{total}}',
+      syncFailing: '复制失败：{{count}}',
+      retrySyncStatus: '刷新状态',
       storageDescription: '存储是存放备份的位置（本地磁盘、S3 等）',
       encryption: '加密',
       notifications: '通知',
+      backupFailedHint: '包括写入列表中存储失败的情况。',
       noNotifications: '无',
       gfs: {
         hourly: '每小时：{{count}}',
@@ -1987,6 +2019,12 @@ export const zh: typeof en = {
             slotMissing: '可访问，但复制槽不存在',
           },
         },
+        storageRestorability: {
+          title: '仅从每个存储可恢复到的时间',
+          upToBehind: '可恢复到 {{moment}}，落后 {{duration}}',
+          upTo: '可恢复到 {{moment}}',
+          notRestorable: '目前还无法仅从此存储恢复数据库',
+        },
         durations: {
           seconds: '{{seconds}} 秒',
           minutes: '{{minutes}} 分钟',
@@ -2032,7 +2070,7 @@ export const zh: typeof en = {
       failed: 'Databasus 备份持续失败',
       partial: '部分 Databasus 备份目标没有最新副本',
       overdue: 'Databasus 备份已逾期',
-      stopped: '未选择任何目标，Databasus 备份已停止',
+      stopped: '没有存储接收 Databasus 备份，Databasus 备份已停止',
       since: '开始于 {{time}}',
       mailFailed: '无法发送有关此问题的邮件：{{error}}',
     },
@@ -2047,11 +2085,14 @@ export const zh: typeof en = {
       addressMissing: '你的账户没有可接收警报的邮箱地址，请在个人资料中添加。',
     },
     destinations: {
-      description: '从任意工作区选择已有的存储。每个 Databasus 备份都会复制到所有选中的存储。',
+      everyStorage: '备份到所有存储',
+      everyStorageDescription: '包括工作区成员以后添加的存储。这是安全的：备份已用主密钥加密。',
+      excludedPicker: '排除这些存储',
+      excludedPickerPlaceholder: '选择不备份的存储',
       picker: '目标存储',
       pickerPlaceholder: '选择存储',
       choice: '{{storage}}（{{workspace}}，{{provider}}）',
-      none: '未选择任何目标，因此 Databasus 没有备份。',
+      none: '没有存储接收 Databasus 备份，因此 Databasus 没有备份。',
       unknownStorage: '未知存储',
       storageInWorkspace: '<storage/> <details>（工作区：<workspace/>）</details>',
       lastSuccess: '最近一次成功复制：{{time}}',
@@ -2075,9 +2116,12 @@ export const zh: typeof en = {
       save: '保存',
       saved: 'Databasus 备份设置已保存',
       firstBackupRequested: '设置已保存，第一次 Databasus 备份已开始。',
-      stopped: '设置已保存。由于未选择任何目标，Databasus 备份已停止。',
+      stopped: '设置已保存。没有存储接收 Databasus 备份，Databasus 备份已停止。',
     },
     history: {
+      copies: '各存储中的副本',
+      copyWithError: '{{storage}}（{{workspace}}）：{{status}} - {{error}}',
+      copyUnavailable: '{{storage}}（{{workspace}}）：存储已删除，副本不可用',
       title: '最近的备份',
       start: '立即备份',
       started: 'Databasus 备份已开始',
@@ -2204,19 +2248,67 @@ export const zh: typeof en = {
     host: {
       toggle: '改为从服务器复制密钥',
       location:
-        '你也可以直接从服务器复制密钥文件：它是 Databasus 安装目录中的 <code>databasus-data/secret.key</code>。',
+        '你也可以直接从服务器复制密钥文件：它是你安装 Databasus 的目录中的 <code>databasus-data/secret.key</code>。',
     },
     onboarding: {
       title: '保存主密钥',
       close: '我已将它保存在安全的地方',
       closeIn: '我已将它保存在安全的地方（{{seconds}}）',
+      stepOf: '第 {{step}} 步，共 {{total}} 步',
+      next: '下一步',
+      nextIn: '下一步（{{seconds}}）',
+      open: '打开 Databasus',
+      openIn: '打开 Databasus（{{seconds}}）',
+      stagesLabel: '恢复过程',
+      language: {
+        title: '选择界面语言',
+        label: '界面语言',
+      },
+      legend: {
+        databaseBackups: '数据库备份',
+        databasusBackups: 'Databasus 备份',
+      },
+      scene: {
+        storages: 'S3 / FTP / 其他存储',
+        server: '服务器',
+        newServer: '新服务器',
+        masterKey: '你的主密钥',
+        serverLost: '已丢失',
+        serverRestored: '已恢复',
+        databaseRunning: '运行中',
+        databaseRestored: '已恢复',
+        cloudLost: '不可用',
+        cloud: '云 #{{number}}',
+        regions: { america: '美洲', europe: '欧洲' },
+        providerExample: '例如 {{provider}}',
+      },
+      serverLoss: {
+        title: 'Databasus 会备份自身，因此你可以在另一台服务器上恢复它',
+        stages: {
+          backups: 'Databasus 将数据库和自身备份到存储',
+          serverLost: 'Databasus 服务器宕机，数据库照常运行',
+          newServer: '你启动一台新服务器',
+          restore: 'Databasus 用你的主密钥从备份恢复自身',
+          backupsContinue: '数据库备份继续进行',
+        },
+      },
+      cloudLoss: {
+        title: '你可以同时备份到 2 个或更多存储，这样就不必依赖单一云或区域',
+        stages: {
+          backups: 'Databasus 同时备份到两个云',
+          cloudLost: '云 #{{number}} 连同其中的服务器一起宕机',
+          newServer: '你在云 #{{number}} 中启动一台新服务器',
+          databasusRestore: 'Databasus 用你的主密钥从备份恢复自身',
+          databaseRestore: 'Databasus 恢复数据库',
+        },
+      },
     },
   },
   instanceBackupNotices: {
     label: 'Databasus 备份通知',
-    resuming: 'Databasus 备份正在恢复运行。在新副本成功之前，数据不受保护。',
-    setup: 'Databasus 本身没有备份',
-    setupDescription: '请为 Databasus 备份选择一个存储，以便在这台服务器丢失后恢复此实例',
+    resuming: 'Databasus 正在重新备份自身。新副本完成之前，它没有保护。',
+    setup: 'Databasus 没有备份自身',
+    setupDescription: '请为 Databasus 备份选择一个存储，这样即使丢失这台服务器，你也能恢复它',
     configure: '配置',
     open: '打开 Databasus 备份',
     stale: '无法刷新状态。',
@@ -2278,7 +2370,7 @@ export const zh: typeof en = {
       settingsTitle: '存储设置',
       removeConfirmation: '确定要删除这个存储吗？此操作无法撤销。',
       removeBlockedByBackups:
-        '有备份配置正在使用这个存储，或其中仍有备份。请先将这些备份配置改为其他存储，并删除其中的备份。',
+        '有数据库正在备份到这个存储，或其中仍保存着备份。请先从该数据库的备份设置中移除这个存储。',
       openDatabasusBackups: '打开 Databasus 备份',
     },
     actions: {
@@ -2334,7 +2426,8 @@ export const zh: typeof en = {
       passwordPlaceholder: '密码',
       remotePathTooltip: '存放备份的远程目录路径（可选）',
       local: {
-        diskSpaceWarning: '注意：使用本地存储可能会耗尽磁盘空间。建议使用 S3 或不限容量的存储',
+        sameMachineWarning:
+          '本地存储会把备份放在运行 Databasus 的同一台机器上。这台机器一旦损坏，备份也会随之丢失，而且备份还可能占满它的磁盘。建议改用 S3 等云存储',
       },
       s3: {
         cloudflareR2Guide: '如何配合 Cloudflare R2 使用？',

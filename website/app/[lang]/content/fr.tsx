@@ -5,6 +5,37 @@ import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl, getLocalizedHref } 
 import HeroStatsComponent from "@/app/components/HeroStatsComponent";
 import InstallationComponent from "@/app/components/InstallationComponent";
 import LiteYouTubeEmbed from "@/app/components/LiteYouTubeEmbed";
+import BackupRecoveryComponent, {
+  type BackupRecoveryLabels,
+} from "@/app/components/BackupRecoveryComponent";
+
+const BACKUP_RECOVERY_LABELS: BackupRecoveryLabels = {
+  cloudTitle: "Cloud #{number}",
+  providerExample: "par exemple, {provider}",
+  steps: {
+    backupCopy: "Les sauvegardes partent vers les deux clouds",
+    outage: "Panne : un cloud tombe",
+    namedOutage: "Panne : le cloud #{number} est indisponible",
+    newServer: "Nouveau serveur dans l'autre cloud",
+    namedNewServer: "Nouveau serveur dans le cloud #{number}",
+    databasusRestore: "Databasus est restauré depuis une sauvegarde",
+    databaseRestore: "Databasus restaure la base de données",
+  },
+  regions: { america: "Amérique", europe: "Europe" },
+  stage: {
+    backupsIn: "Sauvegardes dans {storage}",
+    databasusServer: "Serveur Databasus (VM)",
+    databaseServer: "Serveur de base de données",
+    yourDatabase: "votre base de données",
+    lost: "perdu",
+    newServer: "nouveau serveur",
+    databasusIsBack: "Databasus est de retour",
+    newDatabase: "nouvelle base de données",
+    databaseIsBack: "toutes les données sont de retour",
+    unavailable: "indisponible",
+    backOnline: "de nouveau en ligne",
+  },
+};
 
 export const metadata: Metadata = {
   title: "Sauvegarde PostgreSQL | Databasus",
@@ -179,7 +210,7 @@ export default function Index() {
                 name: "Comment Databasus assure-t-il la sécurité ?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus applique la sécurité à trois niveaux : (1) Chiffrement des données sensibles — tous les mots de passe, jetons et identifiants sont chiffrés avec AES-256-GCM et stockés séparément de la base de données ; (2) Chiffrement des sauvegardes — chaque fichier de sauvegarde est chiffré avec une clé unique dérivée d'une clé maître, de l'ID de la sauvegarde et d'un sel aléatoire, ce qui rend les sauvegardes inutilisables sans votre clé de chiffrement même si quelqu'un accède au stockage ; (3) Accès en lecture seule à la base — Databasus ne requiert que des permissions SELECT et effectue des vérifications complètes pour s'assurer qu'aucun privilège d'écriture n'existe, ce qui empêche toute corruption de données même si l'outil est compromis. La connexion peut exiger une authentification à deux facteurs : un code envoyé par e-mail ou un code d'une application d'authentification (TOTP). Avant chaque version, des contrôles automatiques analysent le code, les dépendances, les secrets et les images de conteneurs. Les tests vérifient des cycles complets de sauvegarde et de restauration dans de vrais conteneurs PostgreSQL, MySQL, MariaDB et MongoDB. Les contrôles obligatoires doivent réussir avant la publication. Des audits réguliers de Codex Security d’OpenAI les complètent et sont distincts du processus de publication. Toutes les opérations tournent dans des conteneurs que vous contrôlez sur des serveurs qui vous appartiennent, et comme le projet est open source, votre équipe de sécurité peut auditer chaque ligne de code avant le déploiement.",
+                  text: "Databasus applique la sécurité à trois niveaux : (1) Chiffrement des données sensibles — tous les mots de passe, jetons et identifiants sont chiffrés avec AES-256-GCM et stockés séparément de la base de données ; (2) Chiffrement des sauvegardes — chaque fichier de sauvegarde est chiffré avec une clé unique dérivée d'une clé maître, de l'ID de la sauvegarde et d'un sel aléatoire, ce qui rend les sauvegardes inutilisables sans votre clé de chiffrement même si quelqu'un accède au stockage ; (3) Accès en lecture seule à la base — Databasus ne requiert que des permissions SELECT et effectue des vérifications complètes pour s'assurer qu'aucun privilège d'écriture n'existe, ce qui empêche toute corruption de données même si l'outil est compromis. La connexion peut exiger une authentification à deux facteurs : un code envoyé par e-mail ou un code d'une application d'authentification (TOTP). Avant chaque version, des contrôles automatiques analysent le code, les dépendances, les secrets et les images de conteneurs. Les tests vérifient des cycles complets de sauvegarde et de restauration dans de vrais conteneurs PostgreSQL, MySQL, MariaDB et MongoDB. Les contrôles obligatoires doivent réussir avant la publication. Databasus est aussi régulièrement audité par des pentesteurs et par des outils de sécurité basés sur l’IA, indépendamment du processus de publication. Toutes les opérations tournent dans des conteneurs que vous contrôlez sur des serveurs qui vous appartiennent, et comme le projet est open source, votre équipe de sécurité peut auditer chaque ligne de code avant le déploiement.",
                 },
               },
               {
@@ -236,6 +267,14 @@ export default function Index() {
                 acceptedAnswer: {
                   "@type": "Answer",
                   text: "L’IA nous aide à développer Databasus dans un cadre d’ingénierie défini. Les personnes définissent l’orientation et prennent les décisions finales. Une personne lit chaque ligne de code avant l’intégration d’un changement. Des agents indépendants examinent le fonctionnement, l’architecture, les tests et la documentation dans des sessions séparées en lecture seule. Une analyse statique stricte et des tests sur de vraies bases de données complètent leurs revues. Les contrôles CI obligatoires doivent réussir avant la publication.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Comment Databasus se sauvegarde-t-il lui-même ?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Databasus se sauvegarde lui-même d'emblée. Il enregistre une copie de sa base interne (comptes, paramètres, identifiants chiffrés de vos bases, stockages et canaux de notification, planifications et catalogue des sauvegardes) dans les mêmes stockages que les sauvegardes de vos bases. Une nouvelle installation est protégée sans aucune configuration : vous n'avez pas à réfléchir à la sauvegarde de Databasus lui-même. La copie est chiffrée avec la clé maîtresse : vous pouvez donc la conserver sans risque à côté de vos autres sauvegardes. Conservez la clé maîtresse à part : Databasus vous propose de la télécharger lors de la première visite. Si le serveur de Databasus est perdu, lancez-en un nouveau, et Databasus se restaure à partir de sa sauvegarde avec votre clé maîtresse.",
                 },
               },
             ],
@@ -339,30 +378,6 @@ export default function Index() {
                 loading="eager"
                 fetchPriority="high"
               />
-            </div>
-          </div>
-
-          <div className="mt-10 md:mt-15 mb-12 md:mb-20 flex justify-center px-4 md:px-0">
-            <div className="flex flex-col md:flex-row items-center">
-              <img
-                className="h-[45px] md:h-[55px]"
-                src="/images/index/ais.svg"
-                alt="Soutenu par les programmes OSS d'Anthropic et d'OpenAI"
-              />
-
-              <div className="flex justify-center text-base md:text-xl mt-4 md:mt-0 md:ml-10">
-                <div className="max-w-[370px] text-gray-400 text-center md:text-left">
-                  Soutenu par les programmes open source d&apos;Anthropic et
-                  d&apos;OpenAI.{" "}
-                  <a
-                    href="/fr/faq#oss-programs"
-                    target="_blank"
-                    className="text-blue-500 hover:text-blue-600 font-medium"
-                  >
-                    En&nbsp;savoir&nbsp;plus&nbsp;→
-                  </a>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -781,7 +796,7 @@ export default function Index() {
       </section>
 
       {/* VIDEO SECTION */}
-      <section className="pb-12 md:pb-20 px-4 md:px-6 lg:px-0" id="how-to-use">
+      <section className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0" id="how-to-use">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="flex flex-col lg:flex-row gap-8 lg:gap-16">
             {/* Left side: Info */}
@@ -839,10 +854,8 @@ export default function Index() {
         </div>
       </section>
 
-      <div className="border-b border-[#ffffff20] max-w-[calc(100%-2rem)] md:max-w-[calc(100%-3rem)] lg:max-w-[1000px] 2xl:max-w-[1200px] mx-auto" />
-
       {/* Databases section */}
-      <section className="pt-12 md:pt-20 px-4 md:px-6 lg:px-0">
+      <section className="px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -999,7 +1012,7 @@ export default function Index() {
       </section>
 
       {/* PROCESS SECTION */}
-      <section className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section className="py-16 md:py-48 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-10 md:mb-16">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1113,6 +1126,9 @@ export default function Index() {
                     services
                   </p>
                   <p>
+                    Vous pouvez envoyer les sauvegardes vers plusieurs stockages à la fois et respecter la règle 3-2-1-1-0 : trois copies sur deux supports différents, une hors site, une immuable et zéro erreur, ce que confirme la vérification de restauration
+                  </p>
+                  <p>
                     Gardez à l&apos;esprit que vous devez disposer de
                     suffisamment d&apos;espace sur le stockage
                   </p>
@@ -1189,6 +1205,37 @@ export default function Index() {
         </div>
       </section>
 
+      {/* RECOVERY SECTION */}
+      <section id="recovery" className="pb-16 md:pb-48 px-4 md:px-6 lg:px-0">
+        <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
+              <span className="text-sm font-medium">Reprise après sinistre</span>
+            </div>
+
+            <h2 className="text-3xl md:text-4xl lg:text-[40px] font-bold mb-4 md:mb-6 text-balance">
+              Vos sauvegardes restent restaurables même si le serveur ou le cloud entier est détruit
+            </h2>
+
+            <p className="text-sm sm:text-lg text-gray-200 max-w-[720px] mx-auto">
+              Databasus sauvegarde non seulement vos bases de données,{" "}
+              <a
+                href={`${getLocalizedHref("fr", "faq")}#backup-databasus`}
+                className="text-blue-400 hover:text-blue-600"
+              >
+                mais aussi lui-même
+              </a>
+              .{" "}
+              Pour survivre à la perte du serveur Databasus, un seul stockage hors de celui-ci suffit. Si vous gardez aussi des copies dans d&apos;autres clouds et régions, vous survivez même à la perte d&apos;un cloud entier
+            </p>
+          </div>
+
+          <div className="mt-8 md:mt-12">
+            <BackupRecoveryComponent labels={BACKUP_RECOVERY_LABELS} />
+          </div>
+        </div>
+      </section>
+
       {/* INSTALLATION SECTION */}
       <section id="installation" className="px-4 md:px-6 lg:px-0">
         <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
@@ -1216,7 +1263,7 @@ export default function Index() {
       </section>
 
       {/* FAQ SECTION */}
-      <section id="faq" className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
+      <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">
         <div className="mx-auto w-full max-w-[1000px] 2xl:max-w-[1200px]">
           <div className="text-center mb-8 md:mb-12">
             <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
@@ -1282,8 +1329,7 @@ export default function Index() {
                   dépendances, les secrets et les images de conteneurs. Les tests vérifient
                   des cycles complets de sauvegarde et de restauration dans de vrais
                   conteneurs PostgreSQL, MySQL, MariaDB et MongoDB. Les contrôles obligatoires
-                  doivent réussir avant la publication. Des audits réguliers de Codex Security
-                  d’OpenAI les complètent et sont distincts du processus de publication.
+                  doivent réussir avant la publication. Databasus est aussi régulièrement audité par des pentesteurs et par des outils de sécurité basés sur l’IA, indépendamment du processus de publication.
                   <br />
                   <br />
                   Consultez{" "}
@@ -1314,28 +1360,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="Comment configurer et lancer ma première tâche de sauvegarde dans Databasus ?"
+              question="Comment Databasus se sauvegarde-t-il lui-même ?"
               answer={
                 <>
-                  Pour lancer votre toute première sauvegarde Databasus,
-                  connectez-vous simplement au tableau de bord, cliquez sur New
-                  Backup, sélectionnez un intervalle : toutes les heures, chaque
-                  jour, chaque semaine, chaque mois ou cron. Indiquez ensuite
-                  l&apos;heure exacte d&apos;exécution (par exemple 02:30 pour
-                  les heures creuses).
+                  Databasus se sauvegarde lui-même d&apos;emblée. Il enregistre une copie de sa base interne (comptes, paramètres, identifiants chiffrés de vos bases, stockages et canaux de notification, planifications et catalogue des sauvegardes) dans les mêmes stockages que les sauvegardes de vos bases. Une nouvelle installation est protégée sans aucune configuration : vous n&apos;avez pas à réfléchir à la sauvegarde de Databasus lui-même.
                   <br />
                   <br />
-                  Saisissez ensuite l&apos;hôte de votre PostgreSQL, le port, le
-                  nom de la base, les identifiants et la préférence SSL.
-                  Choisissez où l&apos;archive doit être envoyée (chemin local,
-                  bucket S3, Azure Blob Storage, FTP, etc.). <br />
-                  <br />
-                  Si besoin, ajoutez des canaux de notification comme
-                  l&apos;e-mail, Slack, Telegram ou un webhook et cliquez sur
-                  Save. Databasus valide instantanément les informations, lance
-                  la planification, exécute la première tâche et envoie le
-                  statut en direct. Vous pourrez ainsi restaurer d&apos;un geste
-                  une fois la sauvegarde terminée.
+                  La copie est chiffrée avec la clé maîtresse : vous pouvez donc la conserver sans risque à côté de vos autres sauvegardes. Conservez la clé maîtresse à part : Databasus vous propose de la télécharger lors de la première visite. Si le serveur de Databasus est perdu, lancez-en un nouveau, et Databasus se restaure à partir de sa sauvegarde avec votre clé maîtresse.{" "}
+                  Voir{" "}
+                  <a
+                    href={`${getLocalizedHref("fr", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    comment sauvegarder et restaurer Databasus
+                  </a>
+                  .
                 </>
               }
             />

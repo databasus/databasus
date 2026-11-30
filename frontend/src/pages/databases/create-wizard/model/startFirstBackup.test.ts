@@ -18,7 +18,7 @@ const logicalConfig: LogicalBackupConfigInput = createDefaultLogicalBackupConfig
 
 const physicalConfig = {
   isBackupsEnabled: true,
-  storageId: 'archive-storage-id',
+  storages: [{ storageId: 'archive-storage-id' }],
   encryption: BackupEncryption.NONE,
   settings: { type: BackupSettingsType.PHYSICAL },
 } as PhysicalBackupConfigInput;

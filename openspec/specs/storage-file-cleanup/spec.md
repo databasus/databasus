@@ -41,41 +41,6 @@ The explicit lost-server recovery procedure in `databasus-recovery` is an except
 - **THEN** the publishing transaction fails instead of committing
 - **AND** the backup is not recorded as successful
 
-### Requirement: Every failed backup path discards its files
-
-The system SHALL leave the pending deletion in place for every file produced by an unsuccessful logical or physical backup operation, even when storage accepted the file before another stage failed. The owning backup flow SHALL identify the base file and each metadata, manifest, WAL or history sidecar that belongs to that operation.
-
-The explicit lost-server recovery procedure in `databasus-recovery` is an exception for copied source-instance obligations and interrupted-operation normalization. It SHALL not replay those stale obligations against surviving storages and SHALL explain the resulting manual-cleanup limitation. This exception SHALL NOT apply to an ordinary restart, upgrade or failed live operation; their cleanup obligations remain durable and retryable.
-
-#### Scenario: Logical dump fails after producing output
-
-- **WHEN** a logical backup tool produces bytes and then exits with an error
-- **THEN** the backup is marked failed
-- **AND** the partial or completed storage file is eventually absent
-
-#### Scenario: Physical backup stream fails after producing output
-
-- **WHEN** a physical FULL or INCR stream writes bytes and then ends unsuccessfully
-- **THEN** the backup is not published as completed
-- **AND** its base file, manifest and metadata files are eventually absent
-
-#### Scenario: Sidecar creation fails
-
-- **WHEN** a base artifact is stored but its required metadata or manifest cannot be produced or published
-- **THEN** every file produced for that attempt is eventually absent
-
-#### Scenario: WAL or history catalog commit fails
-
-- **WHEN** a WAL segment or timeline history file reaches storage but its catalog transaction does not commit
-- **THEN** the artifact and its sidecar are eventually absent
-- **AND** a later retry uses a different per-attempt object name
-
-#### Scenario: Active backup is canceled
-
-- **WHEN** a user or scheduler cancels a backup that may still be writing
-- **THEN** every file from the canceled attempt is eventually absent
-- **AND** no file is removed while its write is still running
-
 ### Requirement: Catalog removal and deletion requests are atomic
 
 The system SHALL commit the removal or terminal failure of catalog records together with durable deletion requests for all files those records own. It SHALL NOT perform remote storage deletion while holding that catalog transaction open.
@@ -102,13 +67,13 @@ The explicit lost-server recovery procedure in `databasus-recovery` is an except
 
 #### Scenario: A database with physical backups is deleted
 
-- **WHEN** database deletion cascades FULL, INCR, WAL, history, manifest or metadata catalog rows
+- **WHEN** database deletion cascades FULL, INCR, WAL, history or manifest catalog rows
 - **THEN** exact deletion requests for every referenced artifact are committed before the cascade removes the rows that name them
 - **AND** a failure to persist them stops the database removal
 
 #### Scenario: Deletion is requested more than once
 
-- **WHEN** the same storage identifier and file name are requested for deletion repeatedly
+- **WHEN** deletion of a file with the same storage identifier and file name is requested repeatedly
 - **THEN** the system retains one cleanup obligation
 - **AND** each request succeeds without creating competing deletions
 
@@ -244,88 +209,93 @@ The explicit lost-server recovery procedure in `databasus-recovery` is an except
 
 ### Requirement: Deleting a storage reports the files it leaves behind
 
-After ordinary authorization, deleting a selected Databasus backup destination SHALL return 409 with code `databasus_backup_in_use` before checking database-backup references or cleanup, including when those blockers also apply. Otherwise a database backup configuration or retained database backup SHALL cause 409 with code `in_use`. Neither refusal SHALL change anything, even when the request explicitly abandons cleanup. The stored references SHALL also prevent accidental cascading loss of those configurations and backup records. Historical Databasus backup copies alone SHALL not prevent deletion after deselection; their storage reference SHALL be detached and marked unavailable without automatically deleting their remote files.
+After the ordinary permission check, a deletion that would remove the last Databasus backup destination SHALL return 409 with code `databasus_backup_in_use` before the checks of database-backup references and cleanup, even if those also block it. A deletion removes the last destination when there were destinations before it and none would remain after it. If there are no destinations at all, this check does not stop the deletion. Otherwise a database backup config or a retained database backup SHALL give 409 with code `in_use`. None of these refusals SHALL change anything, even if the request explicitly abandons cleanup. Retained references also protect these configs and backup records from an accidental cascading deletion. Historical Databasus backup copies do not block deletion either: their reference to the storage is detached and marked unavailable, and the remote files are not erased automatically.
 
-For an otherwise unused storage, the server SHALL check all outstanding file obligations, including delayed, failed and currently claimed work, when processing deletion. Without explicit abandonment, outstanding work SHALL return 409 with code `cleanup_pending`, preserving the storage, credentials and obligations and making no provider deletion calls. A stale earlier read SHALL NOT waive this check.
+For a storage without other references, the server SHALL check all unresolved file obligations on deletion, including deferred, failed and already claimed ones. Without explicit abandonment of cleanup, unresolved work gives 409 with code `cleanup_pending`. The storage, its keys and the obligations are kept, and the provider receives no deletion calls. A stale earlier read SHALL NOT override this check.
 
-After that refusal the interface SHALL explain that cleanup is still running, recommend waiting, and warn that deleting now stops automatic cleanup and leaves any remaining files for manual removal. It SHALL offer Wait and Delete anyway. Only the explicit Delete anyway action SHALL acknowledge abandonment. Wait SHALL preserve the storage and cleanup work.
+After such a refusal, the interface SHALL explain that cleanup is still running, recommend waiting and warn that deleting now stops automatic cleanup and the remaining files will have to be removed by hand. It offers "Wait" and "Delete anyway". Only an explicit "Delete anyway" confirms the abandonment of cleanup. "Wait" keeps the storage and the cleanup work.
 
-An authorized deletion with `shouldAbandonCleanup=true` SHALL remove the unused storage setting and all its outstanding obligations atomically and return 204, without a final remote drain or deleting the external bucket or directory. The readable audit log SHALL record abandonment, the number of outstanding files and their names up to a fixed limit, without claiming those files were confirmed present or deleted. A failed transaction SHALL preserve the storage and every obligation. A deletion with no queued files SHALL succeed without abandonment.
+A permitted deletion with `shouldAbandonCleanup=true` SHALL atomically delete the storage without other references and all its unresolved obligations, and answer 204. No final cleanup happens at the provider, and the external bucket or folder is not deleted. A readable audit log SHALL record the abandonment of cleanup, the number of unresolved files and their names up to a fixed limit, without claiming that these files certainly existed or were deleted. A failed transaction keeps the storage and all obligations. A deletion without queued files succeeds without abandonment of cleanup.
 
-Queue registration and storage deletion SHALL be ordered so a new obligation is either included in the server's check or cannot be registered against the removed storage. An attempt already in progress can finish, but its late answer SHALL NOT recreate an abandoned obligation, undo storage deletion or start another attempt for that storage.
+Queue registration and storage deletion SHALL be ordered so that a new obligation either reaches the server's check or cannot be registered for a deleted storage. An attempt already in progress may finish, but its late response SHALL NOT restore a cancelled obligation, cancel the storage deletion or start another attempt for this storage.
 
 #### Scenario: Storage is deleted while backups still reference it
 
-- **WHEN** a user deletes a storage that still has database backup records but is not a selected Databasus backup destination, with or without explicit abandonment
-- **THEN** the response is 409 with code `in_use`, every record and obligation remains, and no file is removed by the request
+- **WHEN** a user deletes a storage that database-backup records still reference, and this deletion does not remove the last Databasus backup destination, with or without abandonment of cleanup
+- **THEN** the response is 409 with code `in_use`, all records and obligations remain, and the request deletes no file
 
 #### Scenario: Storage is deleted while a backup configuration uses it
 
-- **WHEN** a user explicitly abandons cleanup while deleting a storage named by a database backup configuration and not selected as a Databasus backup destination
-- **THEN** the response is 409 with code `in_use`, and the configuration, storage and obligations remain
+- **WHEN** a user explicitly abandons cleanup while deleting a storage that a database backup config uses, and this deletion does not remove the last Databasus backup destination
+- **THEN** the response is 409 with code `in_use`, and the config, the storage and the obligations remain
 
 #### Scenario: Storage row deleted directly in the database
 
-- **WHEN** a storage is removed directly while a database backup configuration or retained database backup references it
-- **THEN** the stored references refuse the deletion rather than cascading away the records that identify its files
+- **WHEN** a storage is deleted directly in the database while a database backup config or a retained database backup references it
+- **THEN** the retained references refuse the deletion rather than cascade-erasing the records through which its files are found
 
 #### Scenario: Storage with reachable pending cleanup is deleted
 
-- **WHEN** an otherwise unused storage has outstanding files and deletion does not acknowledge abandonment
-- **THEN** the response is 409 with code `cleanup_pending`, the warning is offered and nothing changes or contacts the provider
+- **WHEN** a storage without other references has unresolved files, and the deletion does not confirm abandonment of cleanup
+- **THEN** the response is 409 with code `cleanup_pending`, a warning is offered, nothing changes, and the provider is not called
 
 #### Scenario: User chooses to wait
 
-- **WHEN** a user chooses Wait in the cleanup warning
-- **THEN** the warning closes without an abandoning deletion request, and background cleanup continues
+- **WHEN** the user chooses "Wait" in the cleanup warning
+- **THEN** the warning closes without a deletion request with abandonment, and background cleanup continues
 
 #### Scenario: User explicitly deletes during cleanup
 
-- **WHEN** an authorized user chooses Delete anyway for an unused storage with queued files
-- **THEN** the storage and its obligations are removed together, the response is 204, and abandonment is recorded in the audit log
-- **AND** the request does not drain files or delete the external bucket or directory
+- **WHEN** a user with permissions chooses "Delete anyway" for a storage without other references that has queued files
+- **THEN** the storage and its obligations are deleted together, the response is 204, and the abandonment of cleanup is recorded in the audit log
+- **AND** the request does not finish cleaning up the files and does not delete the external bucket or folder
 
 #### Scenario: Storage with an unreachable provider is deleted
 
-- **WHEN** the provider is unreachable and the user acknowledges abandonment
-- **THEN** deletion succeeds without waiting for the provider, and the audit records the outstanding work
+- **WHEN** the provider is unavailable, and the user confirms abandonment of cleanup
+- **THEN** the deletion succeeds without waiting for the provider, and the audit records the unresolved work
 
 #### Scenario: A previously empty queue receives work
 
-- **WHEN** an obligation is registered after a client read an empty queue but before its ordinary deletion request is checked
-- **THEN** deletion returns `cleanup_pending` without losing the new work
+- **WHEN** an obligation is registered after the client read an empty queue but before its ordinary deletion request is checked
+- **THEN** the deletion returns `cleanup_pending` and does not lose the new work
 
 #### Scenario: A worker returns after abandonment
 
-- **WHEN** a claimed provider attempt answers after explicit deletion committed
-- **THEN** it does not recreate its queue entry or schedule another attempt
+- **WHEN** an attempt claimed at the provider responds after the explicit deletion is committed
+- **THEN** it does not restore its queue record and does not schedule another attempt
 
 #### Scenario: Storage deletion fails after removing obligations
 
-- **WHEN** the storage-deletion transaction fails after changing its obligations
-- **THEN** the storage, credentials, obligations and absence of a successful abandonment audit event are restored together
+- **WHEN** the storage deletion transaction fails after changing its obligations
+- **THEN** the storage, the keys, the obligations and the absence of an audit event about a successful abandonment are restored together
 
 #### Scenario: An unused storage has no obligations
 
-- **WHEN** a user deletes an unused storage whose queue is empty without acknowledging abandonment
-- **THEN** deletion returns 204 without contacting the provider
+- **WHEN** a user deletes a storage without other references and with an empty queue, without confirming abandonment of cleanup
+- **THEN** the deletion returns 204 without contacting the provider
 
 #### Scenario: Storage is deleted while a write to it is still running
 
-- **WHEN** an otherwise unused storage has a protected writer and its user requests deletion
-- **THEN** deletion without explicit abandonment returns `cleanup_pending` without touching the file
-- **AND** explicitly acknowledged deletion can remove the storage and its obligations while warning that the writer's files may remain
+- **WHEN** a storage without other references has a protected write, and the user asks to delete it
+- **THEN** a deletion without explicit abandonment of cleanup returns `cleanup_pending` and does not touch the file
+- **AND** a deletion with explicit confirmation can delete the storage and its obligations, warning that the files of this write may remain
 
 #### Scenario: Workspace containing such a storage is deleted
 
-- **WHEN** a workspace without databases, selected Databasus backup destinations or retained database-backup references is deleted while one of its storages has outstanding cleanup
-- **THEN** the whole deletion returns `cleanup_pending` without implicitly abandoning files or exposing a raw constraint error
+- **WHEN** a workspace without databases, without database-backup references and without the last Databasus backup destination is deleted, and one of its storages has unresolved cleanup
+- **THEN** the whole deletion returns `cleanup_pending`, without implicitly abandoning the files and without showing a raw constraint error
 
 #### Scenario: Databasus destination and database references both prevent deletion
 
-- **WHEN** an authorized editor deletes a selected Databasus backup destination that also has retained database backups and queued cleanup
-- **THEN** the response is 409 with code `databasus_backup_in_use`, no record changes and no provider deletion is called
-- **AND** after deselection, the database-backup references still cause `in_use` before cleanup is considered
+- **WHEN** an editor deletes the only Databasus backup destination, which has retained database backups and a cleanup queue
+- **THEN** the response is 409 with code `databasus_backup_in_use`, no record changes, and the provider is not called
+- **AND** after root admin turns off Databasus backups to this storage, it stops being a destination, and the database-backup references still give `in_use` before the cleanup check
+
+#### Scenario: A non-last destination with queued cleanup is deleted
+
+- **WHEN** a user deletes one of several Databasus backup destinations that nothing else references but that has files in the cleanup queue, without abandonment of cleanup
+- **THEN** the response is 409 with code `cleanup_pending`, and the storage remains a destination
 
 ### Requirement: Cleanup state contains no provider credentials
 
@@ -335,3 +305,38 @@ Durable cleanup state SHALL contain file identity, database/workspace attributio
 
 - **WHEN** an operator or database tool reads durable cleanup state
 - **THEN** the record contains no provider authentication material or reusable signed address
+
+### Requirement: Every failed backup attempt discards its files
+
+The system SHALL leave the pending deletion in place for every file produced by an unsuccessful logical or physical backup operation, even when storage accepted the file before another stage failed. The owning backup flow SHALL identify the base file and each manifest, WAL segment or history file that belongs to that operation.
+
+`databasus-recovery` describes the exception for lost-server recovery.
+
+#### Scenario: Logical dump fails after producing output
+
+- **WHEN** a logical backup tool produces bytes and then exits with an error
+- **THEN** the backup is marked failed
+- **AND** the partial or completed storage file is eventually absent
+
+#### Scenario: Physical backup stream fails after producing output
+
+- **WHEN** a physical FULL or INCR stream writes bytes and then ends unsuccessfully
+- **THEN** the backup is not published as completed
+- **AND** its base file and manifest are eventually absent
+
+#### Scenario: Manifest creation fails
+
+- **WHEN** the base archive of a physical FULL or INCR is stored but its required manifest cannot be produced or published
+- **THEN** every file produced for that attempt is eventually absent
+
+#### Scenario: WAL or history catalog commit fails
+
+- **WHEN** a WAL segment or timeline history file reaches storage but its catalog transaction does not commit
+- **THEN** that file is eventually absent
+- **AND** a later retry uses a different per-attempt object name
+
+#### Scenario: Active backup is canceled
+
+- **WHEN** a user or scheduler cancels a backup that may still be writing
+- **THEN** every file from the canceled attempt is eventually absent
+- **AND** no file is removed while its write is still running

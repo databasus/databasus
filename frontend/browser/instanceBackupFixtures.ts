@@ -35,7 +35,7 @@ export const buildInstanceBackupStatus = (
   incident: null,
   isEmailConfigured: true,
   isRootEmailUsable: true,
-  isMasterKeyAcknowledged: true,
+  pendingOnboardingSteps: [],
   isConfirmationCodeRequired: false,
   reminder: { isEligible: false },
   recovery: null,
@@ -46,10 +46,16 @@ export const buildInstanceBackupStatus = (
 // the settings page and the floating notices read.
 export const instanceBackupFixtures = ({
   status = buildInstanceBackupStatus(),
+  settings,
+  choices = [],
+  backups = [],
   isRootAdmin = true,
   extra = [],
 }: {
   status?: Schemas['InstanceBackupStatus'];
+  settings?: Schemas['InstanceBackupSettings'];
+  choices?: Schemas['InstanceBackupDestinationChoice'][];
+  backups?: Schemas['InstanceBackup'][];
   isRootAdmin?: boolean;
   extra?: HttpFixture[];
 } = {}): HttpFixture[] => {
@@ -91,19 +97,26 @@ export const instanceBackupFixtures = ({
         method: 'get',
         path: '/instance-backup-settings',
         status: 200,
-        body: {
+        body: settings ?? {
           schedule: { type: 'HOURLY' },
           retentionDays: 30,
-          storageIds: status.destinations.map((destination) => destination.storageId),
+          shouldBackUpEveryStorage: false,
+          selectedStorageIds: status.destinations.map((destination) => destination.storageId),
+          excludedStorageIds: [],
         },
       }),
       apiResponse({
         method: 'get',
         path: '/instance-backup-destinations',
         status: 200,
-        body: { items: [] },
+        body: { items: choices },
       }),
-      apiResponse({ method: 'get', path: '/instance-backups', status: 200, body: { items: [] } }),
+      apiResponse({
+        method: 'get',
+        path: '/instance-backups',
+        status: 200,
+        body: { items: backups },
+      }),
       ...extra,
     ]);
 };

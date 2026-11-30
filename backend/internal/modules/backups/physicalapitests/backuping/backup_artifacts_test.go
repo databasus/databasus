@@ -84,15 +84,18 @@ func (team *backupTeam) assertArtifacts(t *testing.T, backup backupRow) {
 		BackupDurationMs       *int64
 	}
 
-	table := "backups_physical"
-	team.App.QuerySQL(t, &artifacts, "SELECT * FROM "+table+" WHERE id=?", backup.ID)
+	team.App.QuerySQL(t, &artifacts, `SELECT backups_physical.*,
+	backups_physical_copies.file_name, backups_physical_copies.manifest_file_name
+	FROM backups_physical
+	JOIN backups_physical_copies ON backups_physical_copies.backup_id = backups_physical.id
+	WHERE backups_physical.id=? AND backups_physical_copies.status='STORED'`, backup.ID)
 	require.Len(t, artifacts, 1)
 
 	artifact := artifacts[0]
 	require.NotNil(t, artifact.FileName)
 	require.NotNil(t, artifact.ManifestFileName)
-	assert.True(t, team.App.IsLocalStorageFilePresent(t, *artifact.FileName))
-	assert.True(t, team.App.IsLocalStorageFilePresent(t, *artifact.ManifestFileName))
+	assert.ElementsMatch(t, []string{*artifact.FileName, *artifact.ManifestFileName},
+		team.App.ListLocalStorageFiles(t, *artifact.FileName))
 	assert.Equal(t, "ZSTD", artifact.Compression)
 	assert.NotEmpty(t, backup.StartLSN)
 	assert.NotEmpty(t, backup.StopLSN)

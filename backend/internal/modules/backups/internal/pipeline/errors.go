@@ -2,6 +2,8 @@ package pipeline
 
 import (
 	"errors"
+
+	"github.com/google/uuid"
 )
 
 var (
@@ -61,5 +63,20 @@ func (e *archiveRestoreError) Error() string {
 }
 
 func (e *archiveRestoreError) Unwrap() error {
+	return e.Err
+}
+
+// StorageWriteError is a dump the storage refused or broke off. Its text is the storage's own
+// error.
+type StorageWriteError struct {
+	StorageID uuid.UUID
+	Err       error
+}
+
+func (e *StorageWriteError) Error() string {
+	return e.Err.Error()
+}
+
+func (e *StorageWriteError) Unwrap() error {
 	return e.Err
 }

@@ -1,6 +1,7 @@
 export { instanceBackupApi } from '@/entities/instance-backups/api/instanceBackupApi';
 export { instanceRecoveryApi } from '@/entities/instance-backups/api/instanceRecoveryApi';
 export { type MasterKeyFile, masterKeyApi } from '@/entities/instance-backups/api/masterKeyApi';
+export { onboardingStepApi } from '@/entities/instance-backups/api/onboardingStepApi';
 
 export type {
   InstanceBackup,
@@ -20,6 +21,7 @@ export {
   INSTANCE_BACKUP_COPY_STATUS_LABEL_KEYS,
   INSTANCE_BACKUP_STATUS_LABEL_KEYS,
 } from '@/entities/instance-backups/model/InstanceBackupStatusLabelKeys';
+export { OnboardingStep } from '@/entities/instance-backups/model/OnboardingStep';
 export type { InstanceRecovery } from '@/entities/instance-backups/model/InstanceRecovery';
 export { INSTANCE_RECOVERY_FAILURE_LABEL_KEYS } from '@/entities/instance-backups/model/InstanceRecoveryFailureLabelKeys';
 export { InstanceRecoveryStatus } from '@/entities/instance-backups/model/InstanceRecoveryStatus';

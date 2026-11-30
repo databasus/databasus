@@ -28,7 +28,8 @@ export const CreatePhysicalBackupConfigStep = ({
     () => initialDraft ?? createDefaultPhysicalBackupConfigDraft(backupType),
   );
 
-  const canContinue = isPhysicalBackupConfigComplete(draft, backupType) && Boolean(draft.storageId);
+  const canContinue =
+    isPhysicalBackupConfigComplete(draft, backupType) && draft.storages.length > 0;
 
   return (
     <div>

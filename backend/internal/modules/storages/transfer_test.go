@@ -52,6 +52,120 @@ func TestTransferStorage(t *testing.T) {
 		assert.Empty(t, listStorages(t, tm.owner, targetWorkspace.Id))
 	})
 
+	t.Run("returns 409 in_use and keeps the storage when it is second in a config's storage list", func(t *testing.T) {
+		t.Parallel()
+
+		tm := newTeam(t)
+		targetWorkspace := apptest.CreateWorkspace(t, tm.owner, "Target")
+		primaryStorage := tm.createLocalStorage(t, "Primary")
+		secondStorage := tm.createLocalStorage(t, "Second")
+		databaseID := tm.app.InsertDatabase(t, tm.workspace.Id)
+		tm.app.InsertBackupConfigUsingStorage(
+			t,
+			apptest.StorageUse{DatabaseID: databaseID, StorageID: primaryStorage.Id},
+		)
+		tm.app.AppendStorageToBackupConfig(t, apptest.StorageUse{DatabaseID: databaseID, StorageID: secondStorage.Id})
+
+		response := transferStorage(t, tm.owner, secondStorage.Id, targetWorkspace.Id)
+
+		requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+		assert.ElementsMatch(t, []uuid.UUID{primaryStorage.Id, secondStorage.Id},
+			getListedStorageIDs(t, tm.owner, tm.workspace.Id))
+		assert.Empty(t, listStorages(t, tm.owner, targetWorkspace.Id))
+	})
+
+	t.Run("returns 409 in_use and keeps the storage when it holds only a copy of another database's backup",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			targetWorkspace := apptest.CreateWorkspace(t, tm.owner, "Target")
+			listedStorage := tm.createLocalStorage(t, "Listed")
+			copyStorage := tm.createLocalStorage(t, "Copy")
+			databaseID := tm.app.InsertDatabase(t, tm.workspace.Id)
+			tm.app.InsertBackupConfigUsingStorage(t, apptest.StorageUse{
+				DatabaseID: databaseID,
+				StorageID:  listedStorage.Id,
+			})
+			backupID := uuid.New()
+			tm.app.InsertLogicalBackupRow(t, apptest.LogicalBackupRow{
+				ID:         backupID,
+				DatabaseID: databaseID,
+				StorageID:  listedStorage.Id,
+				Status:     "COMPLETED",
+				FileName:   "backup-" + backupID.String(),
+			})
+			tm.app.InsertLogicalBackupCopy(t, apptest.LogicalBackupCopyRow{
+				BackupID:  backupID,
+				StorageID: copyStorage.Id,
+				Status:    apiclient.LogicalBackupCopyStatusPENDING,
+			})
+
+			response := transferStorage(t, tm.owner, copyStorage.Id, targetWorkspace.Id)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			assert.Empty(t, listStorages(t, tm.owner, targetWorkspace.Id))
+			assert.Len(t, listStorages(t, tm.owner, tm.workspace.Id), 2)
+			assert.Equal(t, int64(1), tm.app.CountLogicalBackupCopies(t, backupID, copyStorage.Id))
+		})
+
+	t.Run("returns 409 in_use and keeps the storage when it holds a physical copy of a database with a cleared list",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			targetWorkspace := apptest.CreateWorkspace(t, tm.owner, "Target")
+			copyStorage := tm.createLocalStorage(t, "Copy")
+			databaseID := tm.app.InsertPhysicalDatabase(t, tm.workspace.Id)
+			apptest.SaveBackupConfigWithStorages(t, tm.owner, databaseID, copyStorage.Id)
+			segment := insertCommittedWalSegment(t, tm, databaseID, copyStorage.Id)
+			clearedConfig := apptest.SaveBackupConfigWithStorages(t, tm.owner, databaseID)
+			require.Empty(t, clearedConfig.Storages)
+
+			response := transferStorage(t, tm.owner, copyStorage.Id, targetWorkspace.Id)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			assert.Empty(t, listStorages(t, tm.owner, targetWorkspace.Id))
+			assert.Equal(t, []uuid.UUID{copyStorage.Id}, getListedStorageIDs(t, tm.owner, tm.workspace.Id))
+			assert.Equal(t, 1, countRows(t, tm.app,
+				"SELECT COUNT(*) FROM backups_physical_wal_segment_copies WHERE wal_segment_id = ? AND storage_id = ?",
+				segment.ID, copyStorage.Id))
+		})
+
+	t.Run(
+		"returns 409 in_use and keeps the storage when it holds a stored full physical copy of a database with a cleared list",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			targetWorkspace := apptest.CreateWorkspace(t, tm.owner, "Target")
+			copyStorage := tm.createLocalStorage(t, "Copy")
+			databaseID := tm.app.InsertPhysicalDatabase(t, tm.workspace.Id)
+			apptest.SaveBackupConfigWithStorages(t, tm.owner, databaseID, copyStorage.Id)
+			fullBackup := tm.app.InsertPhysicalFullBackup(t, apptest.PhysicalFullBackupSeed{
+				DatabaseID: databaseID,
+				StorageID:  copyStorage.Id,
+				StartLSN:   new("0/1000000"),
+				StopLSN:    new("0/2000000"),
+			})
+			clearedConfig := apptest.SaveBackupConfigWithStorages(t, tm.owner, databaseID)
+			require.Empty(t, clearedConfig.Storages)
+
+			response := transferStorage(t, tm.owner, copyStorage.Id, targetWorkspace.Id)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+			assert.Empty(t, listStorages(t, tm.owner, targetWorkspace.Id))
+			assert.Equal(t, []uuid.UUID{copyStorage.Id}, getListedStorageIDs(t, tm.owner, tm.workspace.Id))
+			assert.Equal(t, 1, countRows(
+				t,
+				tm.app,
+				"SELECT COUNT(*) FROM backups_physical_copies WHERE backup_id = ? AND storage_id = ? AND status = 'STORED'",
+				fullBackup.ID,
+				copyStorage.Id,
+			))
+		},
+	)
+
 	t.Run("returns 403 permission_denied and keeps the storage when the user only views the target",
 		func(t *testing.T) {
 			t.Parallel()
@@ -122,7 +236,11 @@ func TestTransferStorage(t *testing.T) {
 		assert.Equal(t, []uuid.UUID{createdStorage.Id}, getListedStorageIDs(t, tm.owner, targetWorkspace.Id))
 		assert.Equal(t, 1, countRows(t, tm.app,
 			"SELECT COUNT(*) FROM databases WHERE id = ? AND workspace_id = ?", databaseID, targetWorkspace.Id))
-		assert.Equal(t, &createdStorage.Id, apptest.GetBackupConfig(t, tm.owner, databaseID).StorageId)
+		assert.Equal(
+			t,
+			&createdStorage.Id,
+			apptest.GetPrimaryStorageID(apptest.GetBackupConfig(t, tm.owner, databaseID)),
+		)
 	})
 
 	t.Run("refuses a backup config save that waited for a transfer of its storage", func(t *testing.T) {
@@ -282,7 +400,7 @@ func saveLogicalBackupConfig(ctx context.Context, tm team, databaseID, storageID
 
 	response, err := tm.owner.Client.UpdateBackupConfigWithResponse(ctx, databaseID, apiclient.BackupConfigInput{
 		IsBackupsEnabled: true,
-		StorageId:        &storageID,
+		Storages:         apptest.ToStorageInputs(storageID),
 		Encryption:       apiclient.BackupEncryptionNONE,
 		Settings:         settings,
 	})

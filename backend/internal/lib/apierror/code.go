@@ -62,6 +62,7 @@ const (
 	CodeIdentityProofInvalid        Code = "identity_proof_invalid"
 	CodeIdentityProofUnavailable    Code = "identity_proof_unavailable"
 	CodeArchiveTooLarge             Code = "archive_too_large"
+	CodeOnboardingStepOutOfOrder    Code = "onboarding_step_out_of_order"
 	CodeInternal                    Code = "internal"
 )
 
@@ -175,6 +176,8 @@ func describeCode(code Code) (int, string) {
 		return http.StatusConflict, "Identity proof unavailable"
 	case CodeArchiveTooLarge:
 		return http.StatusRequestEntityTooLarge, "Archive too large"
+	case CodeOnboardingStepOutOfOrder:
+		return http.StatusConflict, "Onboarding step out of order"
 	case CodeInternal:
 		return http.StatusInternalServerError, "Internal error"
 	}
