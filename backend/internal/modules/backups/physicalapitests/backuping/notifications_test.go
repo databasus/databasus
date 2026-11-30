@@ -111,7 +111,7 @@ func TestPhysicalBackupNotifications(t *testing.T) {
 	t.Run("names the storage and its redacted error when the storage refuses the full", func(t *testing.T) {
 		t.Parallel()
 		const (
-			accessKey = "AKIAPHYSICALFULLLEAK"
+			accessKey = "AKIAPHYSICALEXAMPLE1"
 			signature = "physicalFullSignature"
 			headerKey = "AKIAPHYSICALHEADER"
 		)

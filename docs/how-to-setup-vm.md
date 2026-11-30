@@ -467,7 +467,7 @@ Install the commit hook once per clone:
 hk install --mise
 ```
 
-The hook comes from [`hk.pkl`](../hk.pkl). It checks formatting and lint on every commit without changing files. Worktrees of the clone share it.
+The hook comes from [`hk.pkl`](../hk.pkl). It checks formatting, lint and staged secrets on every commit without changing files. Worktrees of the clone share it.
 
 ### Browser for coding agents
 

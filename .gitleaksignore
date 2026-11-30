@@ -32,3 +32,6 @@ a809dc8a9c1dc99f1adb42c37d3cb68dd96a5627:backend/internal/features/storages/mode
 # The base32 form of the published RFC 6238 test seed "12345678901234567890", used as a TOTP test vector.
 8ebd8ece8008d20b8d7bb0304f0c18bcff93836d:backend/internal/lib/totp/code_test.go:generic-api-key:15
 9e75db2535abd7959625779c907199072719e0bf:backend/internal/lib/totp/code_test.go:generic-api-key:15
+
+# A fake AWS access key ID in a test that checks the key is redacted from a failure notification.
+7d624e21deb00f66d1b43a1f22b0a6297550b603:backend/internal/modules/backups/physicalapitests/backuping/notifications_test.go:aws-access-token:114
