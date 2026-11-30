@@ -269,6 +269,14 @@ export default function Index() {
                   text: "A IA nos ajuda a desenvolver o Databasus seguindo um processo de engenharia definido. As pessoas definem o rumo e tomam as decisões finais. Uma pessoa lê cada linha de código antes de integrar uma mudança. Agentes independentes revisam a correção, a arquitetura, os testes e a documentação em sessões separadas, somente para leitura. A análise estática rigorosa e os testes com bancos reais complementam suas revisões. As verificações obrigatórias de CI precisam passar antes da publicação.",
                 },
               },
+              {
+                "@type": "Question",
+                name: "Como é feito o backup do próprio Databasus?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "O Databasus faz backup de si mesmo logo de cara. Ele salva uma cópia do seu banco de dados interno (contas, configurações, credenciais criptografadas dos seus bancos de dados, armazenamentos e canais de notificação, agendamentos e o catálogo de backups) nos mesmos armazenamentos dos backups dos seus bancos de dados. Uma instalação nova já vem protegida, sem nenhuma configuração, então você não precisa pensar em como fazer backup do Databasus separadamente. A cópia é criptografada com a chave mestra, então é seguro guardá-la junto aos seus outros backups. Guarde a chave mestra separadamente: o Databasus pede para você baixá-la no primeiro acesso. Se o servidor do Databasus for perdido, suba um novo, e o Databasus se restaura a partir do próprio backup com a sua chave mestra.",
+                },
+              },
             ],
           }),
         }}
@@ -1108,6 +1116,9 @@ export default function Index() {
                     no Azure Blob Storage, em NAS, no FTP e em outros serviços
                   </p>
                   <p>
+                    Você pode enviar os backups para vários armazenamentos ao mesmo tempo e seguir a regra 3-2-1-1-0: três cópias em duas mídias diferentes, uma fora do local, uma imutável e zero erros confirmados pela verificação de restauração
+                  </p>
+                  <p>
                     Lembre-se de que é preciso ter espaço suficiente no
                     armazenamento
                   </p>
@@ -1335,26 +1346,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="Como configuro e executo o meu primeiro backup no Databasus?"
+              question="Como é feito o backup do próprio Databasus?"
               answer={
                 <>
-                  Para o seu primeiro backup no Databasus, basta entrar no
-                  painel, clicar em New Backup e escolher um intervalo: de hora
-                  em hora, diário, semanal, mensal ou cron. Depois defina o
-                  horário exato da execução (por exemplo, 02:30, fora do horário
-                  de pico).
+                  O Databasus faz backup de si mesmo logo de cara. Ele salva uma cópia do seu banco de dados interno (contas, configurações, credenciais criptografadas dos seus bancos de dados, armazenamentos e canais de notificação, agendamentos e o catálogo de backups) nos mesmos armazenamentos dos backups dos seus bancos de dados. Uma instalação nova já vem protegida, sem nenhuma configuração, então você não precisa pensar em como fazer backup do Databasus separadamente.
                   <br />
                   <br />
-                  Em seguida, informe o host do PostgreSQL, a porta, o nome da
-                  base, as credenciais e a preferência de SSL. Escolha para onde
-                  o arquivo deve ser enviado (caminho local, bucket S3, pasta do
-                  Azure Blob Storage, FTP, etc.). <br />
-                  <br />
-                  Se quiser, adicione canais de notificação como e-mail, Slack,
-                  Telegram ou um webhook e clique em Save. O Databasus valida os
-                  dados na hora, ativa o agendamento, executa a primeira tarefa
-                  e envia o status em tempo real. Assim, você pode restaurar com
-                  um toque quando o backup estiver concluído.
+                  A cópia é criptografada com a chave mestra, então é seguro guardá-la junto aos seus outros backups. Guarde a chave mestra separadamente: o Databasus pede para você baixá-la no primeiro acesso. Se o servidor do Databasus for perdido, suba um novo, e o Databasus se restaura a partir do próprio backup com a sua chave mestra.{" "}
+                  Veja{" "}
+                  <a
+                    href={`${getLocalizedHref("pt", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    como fazer backup e recuperar o Databasus
+                  </a>
+                  .
                 </>
               }
             />

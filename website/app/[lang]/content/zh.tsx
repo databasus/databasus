@@ -269,6 +269,14 @@ export default function Index() {
                   text: "我们在明确的工程规范下使用 AI 开发 Databasus。开发者确定方向并做出最终决定。 合并变更前，开发者会逐行阅读代码。 独立代理在各自的只读会话中审查正确性、架构、测试和文档。严格的静态检查和真实数据库测试与这些审查配合进行。发布前必须通过所有必需的 CI 检查。",
                 },
               },
+              {
+                "@type": "Question",
+                name: "Databasus 自身如何备份？",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Databasus 开箱即会备份自身。它把内部数据库的副本（账户、设置、数据库、存储和通知渠道的加密凭据、计划以及备份目录）保存到与你的数据库备份相同的存储中。新实例无需任何配置即受保护，你无需另外考虑如何备份 Databasus 本身。 副本用主密钥加密，因此可以放心地和其他备份存放在一起。请单独保存主密钥：Databasus 会在首次访问时提示你下载。如果 Databasus 所在的服务器丢失，只需启动一台新服务器，Databasus 就会用你的主密钥从自身备份中恢复。",
+                },
+              },
             ],
           }),
         }}
@@ -1067,6 +1075,9 @@ export default function Index() {
                     备份文件可以保存在本地、S3、Azure Blob Storage、NAS、FTP
                     等服务中
                   </p>
+                  <p>
+                    备份可以同时保存到多个存储，从而满足 3-2-1-1-0 规则：两种不同介质上的三份副本，其中一份在异地、一份不可篡改，并通过恢复验证确保零错误
+                  </p>
                   <p>请注意，存储位置需要有足够的空间</p>
                 </div>
               </div>
@@ -1275,21 +1286,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="如何在 Databasus 中设置并运行我的第一个备份任务？"
+              question="Databasus 自身如何备份？"
               answer={
                 <>
-                  要开始你的第一次 Databasus 备份，只需登录控制台，点击 New
-                  Backup，选择一个间隔：每小时、每天、每周、每月或
-                  cron，然后指定确切的运行时间（例如 02:30 这样的低峰时段）。
+                  Databasus 开箱即会备份自身。它把内部数据库的副本（账户、设置、数据库、存储和通知渠道的加密凭据、计划以及备份目录）保存到与你的数据库备份相同的存储中。新实例无需任何配置即受保护，你无需另外考虑如何备份 Databasus 本身。
                   <br />
                   <br />
-                  接着填写 PostgreSQL 的主机、端口号、数据库名称、凭据和 SSL
-                  选项，并选择归档的存放位置（本地路径、S3 存储桶、Azure Blob Storage、
-                  FTP 等）。 <br />
-                  <br />
-                  如有需要，可添加邮件、Slack、Telegram 或 webhook
-                  等通知渠道，然后点击 Save。Databasus
-                  会立即校验信息、启动计划、执行首次任务并实时反馈状态。备份完成后，你即可一键恢复。
+                  副本用主密钥加密，因此可以放心地和其他备份存放在一起。请单独保存主密钥：Databasus 会在首次访问时提示你下载。如果 Databasus 所在的服务器丢失，只需启动一台新服务器，Databasus 就会用你的主密钥从自身备份中恢复。{" "}
+                  参见
+                  <a
+                    href={`${getLocalizedHref("zh", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    如何备份和恢复 Databasus
+                  </a>
+                  。
                 </>
               }
             />

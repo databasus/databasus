@@ -260,6 +260,14 @@ export default function Index() {
                   text: "AI membantu kami mengembangkan Databasus dengan proses rekayasa yang jelas. Manusia menentukan arah dan mengambil keputusan akhir. Pengembang membaca setiap baris kode sebelum perubahan digabungkan. Agen independen meninjau kebenaran perilaku, arsitektur, pengujian, dan dokumentasi dalam sesi terpisah dengan akses hanya baca. Pemeriksaan lint yang ketat dan pengujian dengan database sungguhan melengkapi review mereka. Pemeriksaan CI wajib harus lulus sebelum rilis.",
                 },
               },
+              {
+                "@type": "Question",
+                name: "Bagaimana Databasus mem-backup dirinya sendiri?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Databasus mem-backup dirinya sendiri secara default. Databasus menyimpan salinan database internalnya (akun, pengaturan, kredensial terenkripsi untuk database, penyimpanan, dan kanal notifikasi, jadwal, serta katalog backup) ke penyimpanan yang sama dengan backup database kamu. Instalasi baru sudah terlindungi tanpa pengaturan apa pun, jadi kamu tidak perlu memikirkan cara mem-backup Databasus secara terpisah. Salinan ini dienkripsi dengan kunci utama, jadi aman disimpan bersama backup lainnya. Simpan kunci utama secara terpisah: Databasus memintamu mengunduhnya saat kunjungan pertama. Jika server Databasus hilang, jalankan server baru, lalu Databasus me-restore dirinya dari backup dengan kunci utama tersebut.",
+                },
+              },
             ],
           }),
         }}
@@ -906,6 +914,9 @@ export default function Index() {
                     Kamu bisa menyimpan file backup secara lokal, di S3, Azure Blob Storage, NAS, FTP,
                     dan layanan lain
                   </p>
+                  <p>
+                    Backup bisa dikirim ke beberapa penyimpanan sekaligus, sehingga aturan 3-2-1-1-0 terpenuhi: tiga salinan di dua media berbeda, satu di luar lokasi, satu tidak dapat diubah, dan nol error yang dipastikan oleh verifikasi restore
+                  </p>
                   <p>Pastikan ruang penyimpanan yang tersedia mencukupi</p>
                 </div>
               </div>
@@ -1099,22 +1110,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="Bagaimana cara menyiapkan dan menjalankan tugas backup pertama di Databasus?"
+              question="Bagaimana Databasus mem-backup dirinya sendiri?"
               answer={
                 <>
-                  Untuk memulai backup Databasus pertama, login ke dashboard, klik New Backup, lalu
-                  pilih interval: per jam, harian, mingguan, bulanan, atau cron. Tentukan waktu
-                  eksekusi yang tepat (misalnya 02:30 saat traffic rendah).
+                  Databasus mem-backup dirinya sendiri secara default. Databasus menyimpan salinan database internalnya (akun, pengaturan, kredensial terenkripsi untuk database, penyimpanan, dan kanal notifikasi, jadwal, serta katalog backup) ke penyimpanan yang sama dengan backup database kamu. Instalasi baru sudah terlindungi tanpa pengaturan apa pun, jadi kamu tidak perlu memikirkan cara mem-backup Databasus secara terpisah.
                   <br />
                   <br />
-                  Lalu masukkan host PostgreSQL, nomor port, nama database, kredensial, dan pilihan
-                  SSL. Pilih tujuan arsip (path lokal, bucket S3, Azure Blob Storage, FTP, dan
-                  lainnya). <br />
-                  <br />
-                  Jika perlu, tambahkan kanal notifikasi seperti email, Slack, Telegram, atau
-                  webhook, lalu klik Save. Databasus langsung memvalidasi informasi, mengaktifkan
-                  jadwal, menjalankan tugas awal, dan mengirim status secara langsung. Setelah
-                  backup selesai, restore bisa dilakukan dengan sekali tekan.
+                  Salinan ini dienkripsi dengan kunci utama, jadi aman disimpan bersama backup lainnya. Simpan kunci utama secara terpisah: Databasus memintamu mengunduhnya saat kunjungan pertama. Jika server Databasus hilang, jalankan server baru, lalu Databasus me-restore dirinya dari backup dengan kunci utama tersebut.{" "}
+                  Lihat{" "}
+                  <a
+                    href={`${getLocalizedHref("id", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    cara mem-backup dan memulihkan Databasus
+                  </a>
+                  .
                 </>
               }
             />

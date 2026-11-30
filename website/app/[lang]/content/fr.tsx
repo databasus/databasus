@@ -269,6 +269,14 @@ export default function Index() {
                   text: "L’IA nous aide à développer Databasus dans un cadre d’ingénierie défini. Les personnes définissent l’orientation et prennent les décisions finales. Une personne lit chaque ligne de code avant l’intégration d’un changement. Des agents indépendants examinent le fonctionnement, l’architecture, les tests et la documentation dans des sessions séparées en lecture seule. Une analyse statique stricte et des tests sur de vraies bases de données complètent leurs revues. Les contrôles CI obligatoires doivent réussir avant la publication.",
                 },
               },
+              {
+                "@type": "Question",
+                name: "Comment Databasus se sauvegarde-t-il lui-même ?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Databasus se sauvegarde lui-même d'emblée. Il enregistre une copie de sa base interne (comptes, paramètres, identifiants chiffrés de vos bases, stockages et canaux de notification, planifications et catalogue des sauvegardes) dans les mêmes stockages que les sauvegardes de vos bases. Une nouvelle installation est protégée sans aucune configuration : vous n'avez pas à réfléchir à la sauvegarde de Databasus lui-même. La copie est chiffrée avec la clé maîtresse : vous pouvez donc la conserver sans risque à côté de vos autres sauvegardes. Conservez la clé maîtresse à part : Databasus vous propose de la télécharger lors de la première visite. Si le serveur de Databasus est perdu, lancez-en un nouveau, et Databasus se restaure à partir de sa sauvegarde avec votre clé maîtresse.",
+                },
+              },
             ],
           }),
         }}
@@ -1118,6 +1126,9 @@ export default function Index() {
                     services
                   </p>
                   <p>
+                    Vous pouvez envoyer les sauvegardes vers plusieurs stockages à la fois et respecter la règle 3-2-1-1-0 : trois copies sur deux supports différents, une hors site, une immuable et zéro erreur, ce que confirme la vérification de restauration
+                  </p>
+                  <p>
                     Gardez à l&apos;esprit que vous devez disposer de
                     suffisamment d&apos;espace sur le stockage
                   </p>
@@ -1349,28 +1360,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="Comment configurer et lancer ma première tâche de sauvegarde dans Databasus ?"
+              question="Comment Databasus se sauvegarde-t-il lui-même ?"
               answer={
                 <>
-                  Pour lancer votre toute première sauvegarde Databasus,
-                  connectez-vous simplement au tableau de bord, cliquez sur New
-                  Backup, sélectionnez un intervalle : toutes les heures, chaque
-                  jour, chaque semaine, chaque mois ou cron. Indiquez ensuite
-                  l&apos;heure exacte d&apos;exécution (par exemple 02:30 pour
-                  les heures creuses).
+                  Databasus se sauvegarde lui-même d&apos;emblée. Il enregistre une copie de sa base interne (comptes, paramètres, identifiants chiffrés de vos bases, stockages et canaux de notification, planifications et catalogue des sauvegardes) dans les mêmes stockages que les sauvegardes de vos bases. Une nouvelle installation est protégée sans aucune configuration : vous n&apos;avez pas à réfléchir à la sauvegarde de Databasus lui-même.
                   <br />
                   <br />
-                  Saisissez ensuite l&apos;hôte de votre PostgreSQL, le port, le
-                  nom de la base, les identifiants et la préférence SSL.
-                  Choisissez où l&apos;archive doit être envoyée (chemin local,
-                  bucket S3, Azure Blob Storage, FTP, etc.). <br />
-                  <br />
-                  Si besoin, ajoutez des canaux de notification comme
-                  l&apos;e-mail, Slack, Telegram ou un webhook et cliquez sur
-                  Save. Databasus valide instantanément les informations, lance
-                  la planification, exécute la première tâche et envoie le
-                  statut en direct. Vous pourrez ainsi restaurer d&apos;un geste
-                  une fois la sauvegarde terminée.
+                  La copie est chiffrée avec la clé maîtresse : vous pouvez donc la conserver sans risque à côté de vos autres sauvegardes. Conservez la clé maîtresse à part : Databasus vous propose de la télécharger lors de la première visite. Si le serveur de Databasus est perdu, lancez-en un nouveau, et Databasus se restaure à partir de sa sauvegarde avec votre clé maîtresse.{" "}
+                  Voir{" "}
+                  <a
+                    href={`${getLocalizedHref("fr", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    comment sauvegarder et restaurer Databasus
+                  </a>
+                  .
                 </>
               }
             />

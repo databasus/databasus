@@ -269,6 +269,14 @@ export default function Index() {
                   text: "AI helps us develop Databasus within a defined engineering process. People set the direction and make the final decision. A human reads every line before a change is merged. Independent agents review correctness, architecture, tests and documentation in separate, read-only sessions. Strict linting and tests with real databases support their reviews. Required CI checks must pass before release.",
                 },
               },
+              {
+                "@type": "Question",
+                name: "How is Databasus itself backed up?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Databasus backs itself up out of the box. It saves a copy of its internal database (accounts, settings, the encrypted credentials of your databases, storages and notifiers, schedules and the backup catalog) to the same storages as your database backups. A fresh installation is protected without any setup, so you don't have to think about how to back up Databasus separately. The copy is encrypted with the master key, so it is safe to keep next to your other backups. Save the master key separately: Databasus asks you to download it on the first visit. If the Databasus server is lost, you start a new one, and Databasus restores itself from its backup with your master key.",
+                },
+              },
             ],
           }),
         }}
@@ -1092,6 +1100,9 @@ export default function Index() {
                     You can keep files with backups locally, in S3, in Azure Blob Storage, NAS, FTP and other services
                   </p>
                   <p>
+                    Backups can go to several storages at once, so the 3-2-1-1-0 rule is supported: three copies on two different media, one off-site, one immutable and zero errors confirmed by restore verification
+                  </p>
+                  <p>
                     Please keep in mind that you need to have enough space on
                     the storage
                   </p>
@@ -1316,25 +1327,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="How do I set up and run my first backup job in Databasus?"
+              question="How is Databasus itself backed up?"
               answer={
                 <>
-                  To start your very first Databasus backup, simply log in to
-                  the dashboard, click on New Backup, select an interval —
-                  hourly, daily, weekly, monthly or cron. Then specify the exact
-                  run time (e.g., 02:30 for off-peak hours).
+                  Databasus backs itself up out of the box. It saves a copy of its internal database (accounts, settings, the encrypted credentials of your databases, storages and notifiers, schedules and the backup catalog) to the same storages as your database backups. A fresh installation is protected without any setup, so you don&apos;t have to think about how to back up Databasus separately.
                   <br />
                   <br />
-                  Then input your PostgreSQL host, port number, database name,
-                  credentials and SSL preference. Choose where the archive
-                  should be sent (local path, S3 bucket, Azure Blob Storage,
-                  FTP, etc.). <br />
-                  <br />
-                  If you need, add notification channels such as email, Slack,
-                  Telegram or a webhook and click Save. Databasus instantly
-                  validates the info, starts the schedule, runs the initial job
-                  and sends live status. So you may restore with one touch when
-                  the backup is complete.
+                  The copy is encrypted with the master key, so it is safe to keep next to your other backups. Save the master key separately: Databasus asks you to download it on the first visit. If the Databasus server is lost, you start a new one, and Databasus restores itself from its backup with your master key.{" "}
+                  See{" "}
+                  <a
+                    href={`${getLocalizedHref("en", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    how to back up and recover Databasus
+                  </a>
+                  .
                 </>
               }
             />

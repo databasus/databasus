@@ -269,6 +269,14 @@ export default function Index() {
                   text: "La IA nos ayuda a desarrollar Databasus siguiendo un proceso de ingeniería definido. Las personas definen el rumbo y toman las decisiones finales. Una persona lee cada línea de código antes de integrar un cambio. Agentes independientes revisan la corrección, la arquitectura, las pruebas y la documentación en sesiones separadas de solo lectura. El análisis estático estricto y las pruebas con bases de datos reales complementan sus revisiones. Las comprobaciones obligatorias de CI deben superarse antes de publicar.",
                 },
               },
+              {
+                "@type": "Question",
+                name: "¿Cómo se respalda el propio Databasus?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Databasus hace copias de sí mismo desde el primer momento. Guarda una copia de su base de datos interna (cuentas, ajustes, credenciales cifradas de sus bases de datos, almacenamientos y canales de notificación, programaciones y el catálogo de copias) en los mismos almacenamientos que las copias de sus bases de datos. Una instalación nueva queda protegida sin configurar nada, así que no tiene que pensar en cómo respaldar Databasus por separado. La copia se cifra con la clave maestra, así que es seguro guardarla junto a sus otras copias. Guarde la clave maestra por separado: Databasus le pide descargarla en la primera visita. Si pierde el servidor de Databasus, ponga en marcha uno nuevo y Databasus se restaurará desde su copia con su clave maestra.",
+                },
+              },
             ],
           }),
         }}
@@ -1115,6 +1123,9 @@ export default function Index() {
                     servicios
                   </p>
                   <p>
+                    Puede enviar las copias a varios almacenamientos a la vez y cumplir la regla 3-2-1-1-0: tres copias en dos soportes distintos, una fuera de las instalaciones, una inmutable y cero errores confirmados por la verificación de restauración
+                  </p>
+                  <p>
                     Tenga en cuenta que necesita espacio suficiente en el
                     almacenamiento
                   </p>
@@ -1343,27 +1354,21 @@ export default function Index() {
             />
             <FaqItem
               number="5"
-              question="¿Cómo configuro y ejecuto mi primera tarea de respaldo en Databasus?"
+              question="¿Cómo se respalda el propio Databasus?"
               answer={
                 <>
-                  Para iniciar su primera copia de seguridad con Databasus,
-                  inicie sesión en el panel, haga clic en New Backup y
-                  seleccione un intervalo: cada hora, diario, semanal, mensual o
-                  cron. Después indique la hora exacta de ejecución (por
-                  ejemplo, 02:30 para horas de poca actividad).
+                  Databasus hace copias de sí mismo desde el primer momento. Guarda una copia de su base de datos interna (cuentas, ajustes, credenciales cifradas de sus bases de datos, almacenamientos y canales de notificación, programaciones y el catálogo de copias) en los mismos almacenamientos que las copias de sus bases de datos. Una instalación nueva queda protegida sin configurar nada, así que no tiene que pensar en cómo respaldar Databasus por separado.
                   <br />
                   <br />
-                  A continuación introduzca el host de su PostgreSQL, el número
-                  de puerto, el nombre de la base de datos, las credenciales y
-                  la preferencia de SSL. Elija adónde debe enviarse el archivo
-                  (ruta local, bucket de S3, Azure Blob Storage, FTP,
-                  etc.). <br />
-                  <br />
-                  Si lo necesita, añada canales de notificación como correo,
-                  Slack, Telegram o un webhook y haga clic en Save. Databasus
-                  valida los datos al instante, activa la programación, ejecuta
-                  la primera tarea y envía el estado en vivo. Así podrá
-                  restaurar con un toque cuando la copia esté completa.
+                  La copia se cifra con la clave maestra, así que es seguro guardarla junto a sus otras copias. Guarde la clave maestra por separado: Databasus le pide descargarla en la primera visita. Si pierde el servidor de Databasus, ponga en marcha uno nuevo y Databasus se restaurará desde su copia con su clave maestra.{" "}
+                  Más detalles en{" "}
+                  <a
+                    href={`${getLocalizedHref("es", "faq")}#backup-databasus`}
+                    className="text-blue-400 hover:text-blue-600"
+                  >
+                    cómo respaldar y recuperar Databasus
+                  </a>
+                  .
                 </>
               }
             />
