@@ -31,6 +31,7 @@ var (
 	errCopiesNotStored      = errors.New("the copies are not stored yet")
 	errBackupNotFinished    = errors.New("the backup has not finished yet")
 	errSegmentsNotCommitted = errors.New("the segments are not committed yet")
+	errUploadNotHeld        = errors.New("a claimed segment is uploading past the hold")
 )
 
 func TestPhysicalBackupStorageOutages(t *testing.T) {
@@ -69,7 +70,8 @@ func TestPhysicalBackupStorageOutages(t *testing.T) {
 			outage := newWalOutage(t, nil)
 			outage.completeBackup(t, "FULL")
 			outage.completeBackup(t, "INCREMENTAL")
-			outage.storageA.HoldUploads(t, outage.team.Owner, outage.getWalPrefix())
+			heldInA := outage.storageA.HoldUploads(t, outage.team.Owner, outage.getWalPrefix())
+			outage.waitForEveryClaimedSegmentHeld(t, heldInA)
 			outage.waitForEveryCopyStoredIn(t, outage.storageB.StorageID)
 			queuedSegments := outage.queueSegments(t, 20)
 
@@ -400,6 +402,31 @@ func (outage *walOutage) getSegmentCopyStates(
 	}
 
 	return statesByFilename
+}
+
+// waitForEveryClaimedSegmentHeld waits until every claimed segment that is not committed waits in the
+// held uploads. The hold only redirects the storage endpoint, so an upload that started before it still
+// reaches the storage and commits there.
+func (outage *walOutage) waitForEveryClaimedSegmentHeld(t *testing.T, held apptest.HeldStorageUploads) {
+	t.Helper()
+
+	var heldSegments []string
+	testwait.Until(t, "every claimed segment waits in the held uploads", func(context.Context) error {
+		for _, objectName := range drainHeldUploads(held) {
+			heldSegments = append(heldSegments, outage.team.getWalFilename(objectName))
+		}
+
+		var claimedSegments []string
+		outage.team.App.QuerySQL(t, &claimedSegments, `SELECT wal_filename FROM backups_physical_wal_segments
+			WHERE database_id = ? AND committed_at IS NULL`, outage.team.Database.Id)
+		for _, walFilename := range claimedSegments {
+			if !slices.Contains(heldSegments, walFilename) {
+				return fmt.Errorf("%w: %s", errUploadNotHeld, walFilename)
+			}
+		}
+
+		return nil
+	})
 }
 
 // waitForEveryCopyStoredIn waits until every committed artifact of the database is stored in the
