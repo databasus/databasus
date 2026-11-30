@@ -16,6 +16,11 @@ import (
 	"databasus-backend/internal/lib/background"
 )
 
+// walSenderExitTimeout bounds how long closing a session waits for the server to end the replication
+// connection. A live WAL sender exits within milliseconds of seeing the end of its input, so the
+// limit is reached only when the server or the network stops answering.
+const walSenderExitTimeout = 5 * time.Second
+
 type walSession struct {
 	directory string
 	listener  net.Listener
@@ -87,13 +92,40 @@ func (s *Source) openWalSession(ctx context.Context, spec WalReceiverSpec) (*wal
 func (s *walSession) Close(ctx context.Context) {
 	s.cancel()
 	_ = s.listener.Close()
-	_ = s.upstream.Conn.Close()
 	_ = s.runs.Wait(context.WithoutCancel(ctx))
+	s.endUpstream()
 	_ = os.RemoveAll(s.directory)
 }
 
+// endUpstream returns only after the WAL sender has exited, or after walSenderExitTimeout when the
+// server does not answer. PostgreSQL releases a backend's replication slot before the backend exits
+// and leaves its socket open until then, so the end of the connection proves the slot is free. A
+// receiver started right after this one, by a restart or another instance, would otherwise find the
+// slot still active and fail.
+func (s *walSession) endUpstream() {
+	connection := s.upstream.Conn
+	defer func() { _ = connection.Close() }()
+
+	if err := connection.SetDeadline(time.Now().Add(walSenderExitTimeout)); err != nil {
+		return
+	}
+
+	halfCloser, canHalfClose := connection.(interface{ CloseWrite() error })
+	if !canHalfClose || halfCloser.CloseWrite() != nil {
+		return
+	}
+
+	_, _ = io.Copy(io.Discard, connection)
+}
+
+// interruptUpstream unblocks the bridge's reads and writes on the server connection while keeping
+// it open, so endUpstream can still wait for the WAL sender to exit.
+func (s *walSession) interruptUpstream() {
+	_ = s.upstream.Conn.SetDeadline(time.Now())
+}
+
 func (s *walSession) serve(ctx context.Context, spec WalReceiverSpec) error {
-	stopClosing := context.AfterFunc(ctx, func() { _ = s.listener.Close(); _ = s.upstream.Conn.Close() })
+	stopClosing := context.AfterFunc(ctx, func() { _ = s.listener.Close(); s.interruptUpstream() })
 	defer stopClosing()
 	downstream, err := s.listener.Accept()
 	if err != nil {
@@ -101,7 +133,7 @@ func (s *walSession) serve(ctx context.Context, spec WalReceiverSpec) error {
 	}
 	_ = s.listener.Close()
 	defer func() { _ = downstream.Close() }()
-	defer func() { _ = s.upstream.Conn.Close() }()
+	defer s.interruptUpstream()
 	stopDownstream := context.AfterFunc(ctx, func() { _ = downstream.Close() })
 	defer stopDownstream()
 	// No second client can attach to the authenticated upstream session.
@@ -112,7 +144,6 @@ func (s *walSession) serve(ctx context.Context, spec WalReceiverSpec) error {
 	s.runs.Go(ctx, "verified_wal_server_messages", func(context.Context) error {
 		defer close(copied)
 		defer func() { _ = downstream.Close() }()
-		defer func() { _ = s.upstream.Conn.Close() }()
 		for {
 			packet, err := readWalProtocolPacket(s.upstream.Conn, false)
 			if err != nil {
@@ -127,7 +158,7 @@ func (s *walSession) serve(ctx context.Context, spec WalReceiverSpec) error {
 		}
 	})
 	_, _ = io.Copy(s.upstream.Conn, downstream)
-	_ = s.upstream.Conn.Close()
+	s.interruptUpstream()
 	_ = downstream.Close()
 	<-copied
 	return nil

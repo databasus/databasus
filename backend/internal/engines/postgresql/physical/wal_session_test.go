@@ -228,6 +228,82 @@ func TestVerifiedWalCancellation(t *testing.T) {
 	}
 }
 
+func TestVerifiedWalRelease(t *testing.T) {
+	t.Parallel()
+	t.Run(
+		"frees the source slot before returning when cancellation stops streaming from a slow server",
+		func(t *testing.T) {
+			t.Parallel()
+			sourceContainer := containers.StartPhysicalPostgresContainer(t, "postgres:17")
+			server := testServer{
+				endpoint: sourceContainer.Endpoint,
+				image:    "postgres:17",
+				version:  pgshared.Version17,
+			}
+			connection := server.connectAs(t, getAdminRole())
+			spec := newWalReceiverTestSpec(t)
+			require.NoError(
+				t,
+				connection.QueryRow(t.Context(), "SELECT system_identifier::text FROM pg_control_system()").
+					Scan(&spec.ExpectedSystemIdentifier),
+			)
+			spec.SlotName = "release_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+			source := server.newSource(getAdminRole())
+			require.NoError(t, source.VerifySlot(t.Context(), spec.Logger, spec.SlotName))
+			toolstub.Write(
+				t,
+				spec.ClientTools.GetExecutable(spec.Version, pgshared.ExecutablePgReceivewal),
+				toolstub.Spec{Script: fmt.Sprintf("exec %q \"$@\"", getNativeWalReceiver(t, spec.Version))},
+			)
+
+			// A starved WAL sender exits long after its receiver, as on a loaded host. Each repetition is
+			// one more chance for a receiver to return before the server frees the slot.
+			sourceContainer.LimitCPU(t, 0.02)
+			for range 20 {
+				started := make(chan struct{}, 1)
+				spec.OnStarted = func() {
+					select {
+					case started <- struct{}{}:
+					default:
+					}
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				runs := background.New(background.Deps{Logger: spec.Logger})
+				completed := make(chan WalReceiverExit, 1)
+				runs.Go(
+					ctx,
+					"released_receiver",
+					func(ctx context.Context) error { completed <- source.ReceiveWal(ctx, spec); return nil },
+				)
+				testwait.Until(t, "the receiver streams from the slot", func(context.Context) error {
+					select {
+					case <-started:
+						return nil
+					case exit := <-completed:
+						t.Fatalf("receiver exited: %+v; cause: %v", exit, exit.FatalErr)
+						return nil
+					default:
+						return fmt.Errorf("not streaming")
+					}
+				})
+
+				cancel()
+				exit := <-completed
+				require.NoError(t, runs.Wait(context.WithoutCancel(t.Context())))
+
+				var isActive bool
+				require.NoError(
+					t,
+					connection.QueryRow(t.Context(), "SELECT active FROM pg_replication_slots WHERE slot_name=$1", spec.SlotName).
+						Scan(&isActive),
+				)
+				require.Equal(t, WalReceiverStopped, exit.Disposition)
+				require.False(t, isActive, "the WAL sender still holds the slot after the receiver returned")
+			}
+		},
+	)
+}
+
 func TestVerifiedWalRejection(t *testing.T) {
 	t.Parallel()
 	t.Run("never reports streaming when the verified server rejects the native receiver", func(t *testing.T) {
