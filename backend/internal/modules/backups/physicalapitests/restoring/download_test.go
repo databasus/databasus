@@ -1,7 +1,9 @@
 package restoring_test
 
 import (
-	"context"
+	"bytes"
+	"compress/gzip"
+	"io"
 	"net/http"
 	"testing"
 
@@ -31,10 +33,7 @@ func TestDownloadPhysicalRestoreSet(t *testing.T) {
 
 		response, err := catalog.App.NewClient(t).DownloadPhysicalRestoreSetWithResponse(
 			t.Context(), &apiclient.DownloadPhysicalRestoreSetParams{Token: token.Token},
-			func(_ context.Context, request *http.Request) error {
-				request.Header.Set("Accept-Encoding", "gzip")
-				return nil
-			},
+			apptest.WithAcceptEncoding("gzip"),
 		)
 		require.NoError(t, err)
 
@@ -64,5 +63,37 @@ func TestDownloadPhysicalRestoreSet(t *testing.T) {
 			map[string]string{"PG_VERSION": "17\n", "base/1/1259": "heap-bytes"},
 			readTarEntries(t, backupArchive),
 		)
+	})
+}
+
+func TestGetRecoveryScript(t *testing.T) {
+	t.Parallel()
+
+	t.Run("compresses the script when the client accepts gzip", func(t *testing.T) {
+		t.Parallel()
+
+		client := apptest.New(t).NewClient(t)
+
+		identityResponse, err := client.GetRecoveryScriptWithResponse(
+			t.Context(),
+			apptest.WithAcceptEncoding("identity"),
+		)
+		require.NoError(t, err)
+		gzipResponse, err := client.GetRecoveryScriptWithResponse(t.Context(), apptest.WithAcceptEncoding("gzip"))
+		require.NoError(t, err)
+
+		require.Equal(t, http.StatusOK, identityResponse.StatusCode())
+		require.Empty(t, identityResponse.HTTPResponse.Header.Get("Content-Encoding"))
+		require.NotEmpty(t, identityResponse.Body)
+		require.Equal(t, http.StatusOK, gzipResponse.StatusCode())
+		require.Equal(t, "gzip", gzipResponse.HTTPResponse.Header.Get("Content-Encoding"))
+		assert.Contains(t, gzipResponse.HTTPResponse.Header.Values("Vary"), "Accept-Encoding")
+
+		decoder, err := gzip.NewReader(bytes.NewReader(gzipResponse.Body))
+		require.NoError(t, err)
+		decompressedScript, err := io.ReadAll(decoder)
+		require.NoError(t, err)
+
+		assert.Equal(t, identityResponse.Body, decompressedScript)
 	})
 }

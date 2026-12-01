@@ -113,9 +113,12 @@ func (a *App) Serve(ctx context.Context, address string) (ServeOutcome, error) {
 // NewHandler builds the router with every route and middleware of the server. Serve and the test
 // application share it, and it starts no background loop.
 func (a *App) NewHandler() (http.Handler, error) {
-	router := a.newRouter()
+	router, err := a.newRouter()
+	if err != nil {
+		return nil, err
+	}
 
-	err := a.registerContractRoutes(router)
+	err = a.registerContractRoutes(router)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +128,12 @@ func (a *App) NewHandler() (http.Handler, error) {
 	return router, nil
 }
 
-func (a *App) newRouter() *gin.Engine {
+func (a *App) newRouter() (*gin.Engine, error) {
+	compressionExcludedPathRegexs, err := loadCompressionExcludedPathRegexs()
+	if err != nil {
+		return nil, err
+	}
+
 	router := gin.New()
 	router.ContextWithFallback = true
 	router.Use(httpserver.AssignRequestID())
@@ -133,15 +141,11 @@ func (a *App) newRouter() *gin.Engine {
 	router.Use(httpserver.LogAccess(a.logger))
 	router.Use(httpserver.Recover(a.logger))
 	router.Use(httpserver.NoStoreCacheControl())
-	router.Use(httpserver.Compress([]string{
-		`^/api/v1/logical-backups/[^/]+/file$`,
-		`^/api/v1/physical-restore-sets$`,
-		`^/api/v1/system/verification-agent$`,
-	}))
+	router.Use(httpserver.Compress(compressionExcludedPathRegexs))
 
 	if a.environment.Config.EnvMode == config.EnvModeDevelopment {
 		router.Use(httpserver.AllowAnyOrigin([]string{httpserver.RequestIDHeader}))
 	}
 
-	return router
+	return router, nil
 }

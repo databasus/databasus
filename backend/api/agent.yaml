@@ -72,7 +72,9 @@ paths:
       operationId: streamVerificationBackup
       tags: [verification]
       summary: Read the assigned backup
-      description: Read the assigned backup using the authenticated agent token
+      description: >-
+        Read the assigned backup using the authenticated agent token. Streams the decrypted backup
+        without HTTP gzip, even when the client accepts gzip.
       parameters:
         - $ref: "#/components/parameters/AgentId"
         - $ref: "#/components/parameters/VerificationId"
