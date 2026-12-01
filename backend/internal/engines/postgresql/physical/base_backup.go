@@ -31,15 +31,17 @@ type BaseBackupSpec struct {
 	SystemID                uint64
 	Clock                   clock.Source
 	FirstByteTimeout        time.Duration
-	StallTimeout            time.Duration
-	StallPollInterval       time.Duration
-	ProgressInterval        time.Duration
-	ProgressListener        func(completedMb float64, elapsedMs int64)
+	SourceStallTimeout      time.Duration
+	// OutputStallTimeout limits one write to the output, which a slow storage holds while it uploads.
+	OutputStallTimeout time.Duration
+	StallPollInterval  time.Duration
+	ProgressInterval   time.Duration
+	ProgressListener   func(completedMb float64, elapsedMs int64)
 	// ReleaseOutput makes a write blocked in the output return when the stream ends early, such as
 	// on a stall. Only the output's owner can do that, and the tool's run waits for that write.
 	ReleaseOutput func(cause error)
 	// FlushOutput writes what the output still buffers after the tool succeeded. It runs inside the
-	// stream, so the stall limit and ReleaseOutput also cover that last write.
+	// stream, so the output's stall limit and ReleaseOutput also cover that last write.
 	FlushOutput func() error
 	Logger      *slog.Logger
 }
@@ -66,7 +68,7 @@ func (s *Source) StreamBaseBackup(
 	defer cancelStream(nil)
 	group := background.New(background.Deps{Logger: spec.Logger})
 	manifestReader, manifestWriter := io.Pipe()
-	counter := &byteCounter{writer: output}
+	counter := newByteCounter(output, spec.Clock)
 	startedAt := spec.Clock.Now()
 	var files []manifestFileEntry
 	var manifestErr error
@@ -88,10 +90,13 @@ func (s *Source) StreamBaseBackup(
 	})
 
 	group.Go(streamCtx, "base backup stall watcher", func(ctx context.Context) error {
-		watchByteStall(ctx, byteStallSpec{Counter: counter, Backup: spec, StartedAt: startedAt, OnStall: func() {
-			spec.Logger.WarnContext(ctx, "byte-stall timeout tripped; terminating pg_basebackup")
-			cancelStream(errByteStall)
-		}})
+		watchByteStall(
+			ctx,
+			byteStallSpec{Counter: counter, Backup: spec, StartedAt: startedAt, OnStall: func(cause error) {
+				spec.Logger.WarnContext(ctx, "stream stalled; terminating pg_basebackup", slog.Any("cause", cause))
+				cancelStream(cause)
+			}},
+		)
 		return nil
 	})
 
@@ -119,7 +124,7 @@ func (s *Source) StreamBaseBackup(
 	}
 
 	if runErr == nil && spec.FlushOutput != nil {
-		runErr = spec.FlushOutput()
+		runErr = counter.runOutputWrite(spec.FlushOutput)
 	}
 
 	stopReleasingOutput()
@@ -132,9 +137,12 @@ func (s *Source) StreamBaseBackup(
 
 	failure := &BaseBackupError{Kind: BaseBackupToolFailed, Cause: getClientExitError(runErr), Stderr: stderrBytes}
 	switch {
-	case errors.Is(cause, errByteStall):
-		failure.Kind = BaseBackupStalled
-		failure.Cause = errByteStall
+	case errors.Is(cause, errSourceStall):
+		failure.Kind = BaseBackupSourceStalled
+		failure.Cause = errSourceStall
+	case errors.Is(cause, errOutputStall):
+		failure.Kind = BaseBackupOutputStalled
+		failure.Cause = errOutputStall
 	case isCompressionUnsupportedError(stderrBytes):
 		failure.Kind = BaseBackupCodecRejected
 	case errors.Is(cause, errManifestWalk):
