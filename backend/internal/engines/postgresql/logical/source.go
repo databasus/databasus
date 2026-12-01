@@ -33,10 +33,14 @@ func (s *Source) GetSettings() Settings {
 type DumpCheck struct {
 	Filter             DumpFilter
 	IsSkipUserMappings bool
+	// ShouldCheckDocumentDBCollections is off for a liveness probe: a saved database whose backup
+	// holds DocumentDB collections is still reachable.
+	ShouldCheckDocumentDBCollections bool
 }
 
-// TestConnection connects, detects the version and checks that the role can read everything the
-// dump would include.
+// TestConnection connects, detects the version, refuses a backup scope holding DocumentDB
+// collections when the check asks for it, and checks that the role can read everything the dump
+// would include.
 func (s *Source) TestConnection(
 	ctx context.Context,
 	logger *slog.Logger,
@@ -55,6 +59,14 @@ func (s *Source) TestConnection(
 	version, err := detectVersion(ctx, conn)
 	if err != nil {
 		return "", err
+	}
+
+	// Before the privilege checks: granting a missing privilege on a collection table would only
+	// lead to this refusal.
+	if check.ShouldCheckDocumentDBCollections {
+		if err := validateNoDocumentDBCollections(ctx, conn, check.Filter); err != nil {
+			return "", err
+		}
 	}
 
 	if err := checkDumpReadPrivileges(ctx, conn, check.Filter); err != nil {

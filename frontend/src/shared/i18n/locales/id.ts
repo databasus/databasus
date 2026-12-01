@@ -648,6 +648,13 @@ export const id: typeof en = {
         },
       },
     },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: 'Database ini menyimpan koleksi DocumentDB',
+        summary:
+          'Backup PostgreSQL tidak bisa memulihkan koleksi DocumentDB. Tambahkan database ini ke Databasus sebagai MongoDB, dengan alamat gateway yang kompatibel dengan MongoDB di depannya.',
+      },
+    },
     physicalConnectionErrors: {
       grantAsSuperuserNote:
         'Berikan hak akses dengan perintah di bawah (jalankan sebagai superuser).',

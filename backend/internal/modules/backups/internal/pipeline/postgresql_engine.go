@@ -121,9 +121,20 @@ func openPostgresqlDumpSource(
 		return nil, err
 	}
 
+	// Checked before the storage stream opens, so a refused backup leaves no file behind. A
+	// database saved before it held DocumentDB collections reaches this point without a refused save.
+	dumpFilter := connectionSettings.GetDumpFilter()
+
+	err = tunnel.GetSource().ValidateNoDocumentDBCollections(ctx, logger, dumpFilter)
+	if err != nil {
+		tunnel.Close()
+
+		return nil, err
+	}
+
 	return &postgresqlDumpSource{
 		tunnel:     tunnel,
-		dumpFilter: connectionSettings.GetDumpFilter(),
+		dumpFilter: dumpFilter,
 		spec: pglogical.DumpSpec{
 			ClientTools:      clientTools,
 			Version:          connectionSettings.Version,

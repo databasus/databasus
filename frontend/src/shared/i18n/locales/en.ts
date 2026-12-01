@@ -687,6 +687,13 @@ export const en = {
         },
       },
     },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: 'This database stores DocumentDB collections',
+        summary:
+          'A PostgreSQL backup cannot restore DocumentDB collections. Add this database to Databasus as MongoDB, using the address of its MongoDB-compatible gateway.',
+      },
+    },
     physicalConnectionErrors: {
       grantAsSuperuserNote: 'Grant it with the command below (run as a superuser).',
       applyAndRestartNote: 'Apply the change below, then restart PostgreSQL.',

@@ -689,6 +689,13 @@ export const ru: typeof en = {
         },
       },
     },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: 'В этой базе данных хранятся коллекции DocumentDB',
+        summary:
+          'Бекап PostgreSQL не восстанавливает коллекции DocumentDB. Добавьте эту базу данных в Databasus как MongoDB, указав адрес её MongoDB-совместимого шлюза.',
+      },
+    },
     physicalConnectionErrors: {
       grantAsSuperuserNote: 'Выдайте его командой ниже (от имени суперпользователя).',
       applyAndRestartNote: 'Примените изменение ниже и перезапустите PostgreSQL.',
