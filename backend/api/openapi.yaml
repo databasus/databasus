@@ -6103,7 +6103,9 @@ components:
     DatabaseConnectionFailure:
       type: string
       description: >-
-        The class of a failed connection where the type tells it, absent for any other failure
+        The class of a failed connection where the type tells it, absent for any other failure.
+        DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB
+        collections, which its backup cannot restore, so it must be added as MongoDB instead
       enum:
         - CONNECTION_FAILED
         - PG_HBA_NO_ENTRY
@@ -6117,6 +6119,7 @@ components:
         - SYSTEM_IDENTIFIER_MISMATCH
         - NO_WAL_SWITCH_PRIVILEGE
         - PHYSICAL_REPLICATION_UNSUPPORTED
+        - DOCUMENTDB_COLLECTIONS
     LimitedUserCheck:
       type: object
       description: Whether the connecting user may do more than a backup needs

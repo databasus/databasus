@@ -147,6 +147,13 @@
       },
       "reference": "ghcr.io/cloudnative-pg/postgresql:18.6-202610260820-standard-trixie@sha256:39add80f5b1e573e2f6b641c66fd1a2f8dede67ca0330e870285bc1078551390"
     },
+    "ghcr.io/ferretdb/postgres-documentdb:17-0.107.0-ferretdb-2.7.0": {
+      "platforms": {
+        "linux-arm64": "sha256:262a4f489983e102c8dcabda3753044e92cc0373629d6527ce3202394125370f",
+        "linux-x64": "sha256:8c7e8288d069990bc1939bfe40c132075ad90e38d68da9264c018b4139b4fd5d"
+      },
+      "reference": "ghcr.io/ferretdb/postgres-documentdb:17-0.107.0-ferretdb-2.7.0@sha256:2386795ec2aa7ae559304361979f1dc5708d383ee9020ae63dadc2940dfe58f7"
+    },
     "golang:1.27.4@sha256:5e8afd493a7124a8586e134d9b532731161d4b9becf9dee5a5956b107426f93d": {
       "platforms": {
         "linux-arm64": "sha256:96335ac31f35abde9f40cbb1032e06d8571fc43c51230e9a90e14145debc6199",

@@ -19,6 +19,7 @@ import { DatabaseConnectionForm } from '@/features/database-connection/ui/Databa
 import { API_BASE_PATH, type ApiComponents } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 import { en } from '@/shared/i18n/locales/en';
+import { ru } from '@/shared/i18n/locales/ru';
 import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
 import { watchNoticeTimer } from '@/shared/lib/test/noticeTimer';
 import { renderScreen } from '@/shared/lib/test/renderScreen';
@@ -113,6 +114,61 @@ describe('DatabaseConnectionForm', () => {
     expect(screen.getByText(/Add it again with the Logical backup type/)).toBeTruthy();
     expect(screen.queryByText(/pg_hba\.conf/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Submit draft' })).toBeNull();
+  });
+
+  it('tells to add the database as MongoDB when a logical test finds DocumentDB collections', async () => {
+    mockServer.use(
+      mockApi.post('/database-tests', 200, {
+        isConnected: false,
+        reason: 'DOCUMENTDB_COLLECTIONS',
+        error:
+          'This database stores DocumentDB collections, which a PostgreSQL backup cannot restore. ' +
+          'Add it to Databasus as MongoDB, using the address of its MongoDB-compatible gateway.',
+      }),
+    );
+
+    const LanguageSwitch = () => {
+      const { setLocale } = useLocale();
+
+      return <button onClick={() => setLocale('ru')}>Switch language</button>;
+    };
+
+    renderScreen(
+      <>
+        <LanguageSwitch />
+        <DatabaseConnectionForm
+          draft={buildEditDraft({ ...savedLogicalSettings, password: 'typed' })}
+          onDraftChange={() => {}}
+          onSubmit={() => {}}
+          submitLabel="Submit draft"
+        />
+      </>,
+    );
+
+    clickTest();
+
+    const englishTitle = await screen.findByText('This database stores DocumentDB collections');
+    expect(
+      screen.getByText(en.databases.logicalConnectionErrors.documentdbCollections.summary),
+    ).toBeTruthy();
+    expect(screen.queryByText(en.databases.edit.ipWhitelistHint)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Submit draft' })).toBeNull();
+
+    const cardText = englishTitle.closest('[role="alert"]')?.textContent ?? '';
+    for (const internalName of ['FerretDB', 'pg_dump', 'pg_restore', 'psql']) {
+      expect(cardText).not.toContain(internalName);
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch language' }));
+
+    expect(
+      await screen.findByText(ru.databases.logicalConnectionErrors.documentdbCollections.title),
+    ).toBeTruthy();
+    expect(screen.queryByText('This database stores DocumentDB collections')).toBeNull();
+    expect(screen.getByDisplayValue('db.example.com')).toBeTruthy();
+    expect(screen.getByDisplayValue('backup')).toBeTruthy();
+    expect(screen.getByDisplayValue('shop')).toBeTruthy();
+    expect(screen.getByDisplayValue('typed')).toBeTruthy();
   });
 
   it('reports a classified failure and its removal to the wizard', async () => {

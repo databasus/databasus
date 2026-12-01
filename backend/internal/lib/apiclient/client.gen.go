@@ -132,6 +132,7 @@ const (
 	DatabaseConnectionFailureBADCREDENTIALS                 DatabaseConnectionFailure = "BAD_CREDENTIALS"
 	DatabaseConnectionFailureCONNECTIONFAILED               DatabaseConnectionFailure = "CONNECTION_FAILED"
 	DatabaseConnectionFailureCUSTOMTABLESPACES              DatabaseConnectionFailure = "CUSTOM_TABLESPACES"
+	DatabaseConnectionFailureDOCUMENTDBCOLLECTIONS          DatabaseConnectionFailure = "DOCUMENTDB_COLLECTIONS"
 	DatabaseConnectionFailureNOREPLICATIONPRIVILEGE         DatabaseConnectionFailure = "NO_REPLICATION_PRIVILEGE"
 	DatabaseConnectionFailureNOREPLICATIONSLOTS             DatabaseConnectionFailure = "NO_REPLICATION_SLOTS"
 	DatabaseConnectionFailureNOWALSENDERS                   DatabaseConnectionFailure = "NO_WAL_SENDERS"
@@ -151,6 +152,8 @@ func (e DatabaseConnectionFailure) Valid() bool {
 	case DatabaseConnectionFailureCONNECTIONFAILED:
 		return true
 	case DatabaseConnectionFailureCUSTOMTABLESPACES:
+		return true
+	case DatabaseConnectionFailureDOCUMENTDBCOLLECTIONS:
 		return true
 	case DatabaseConnectionFailureNOREPLICATIONPRIVILEGE:
 		return true
@@ -2623,7 +2626,7 @@ type Database struct {
 	WorkspaceId openapi_types.UUID `json:"workspaceId"`
 }
 
-// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure
+// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead
 type DatabaseConnectionFailure string
 
 // DatabaseCreate A new database
@@ -2678,7 +2681,7 @@ type DatabaseTestResult struct {
 	// IsConnected Whether the database could be connected to and backed up
 	IsConnected bool `json:"isConnected"`
 
-	// Reason The class of a failed connection where the type tells it, absent for any other failure
+	// Reason The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead
 	Reason *DatabaseConnectionFailure `json:"reason,omitempty"`
 }
 

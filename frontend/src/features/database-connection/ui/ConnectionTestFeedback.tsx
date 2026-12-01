@@ -2,7 +2,7 @@ import { Alert, Button, Tooltip } from '@mantine/core';
 import { CircleAlert, Copy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { type ConnectionErrorCode, physicalConnectionErrorContent } from '@/entities/databases';
+import { type ConnectionErrorCode, postgresqlConnectionErrorContent } from '@/entities/databases';
 import type { DatabaseConnectionTestFailure } from '@/features/database-connection/model/useDatabaseConnectionTest';
 import { TransByKey, translateApiError, translateLocalizedText } from '@/shared/i18n';
 import { BrowserClipboard } from '@/shared/lib/BrowserClipboard';
@@ -45,7 +45,7 @@ export const ConnectionTestFeedback = ({ failure, isPhysical, username }: Props)
   );
 
   const renderClassifiedFailure = (reason: ConnectionErrorCode, serverError?: string) => {
-    const content = physicalConnectionErrorContent[reason];
+    const content = postgresqlConnectionErrorContent[reason];
     const commandContext = { username };
     const steps = content.buildSteps?.(commandContext) ?? [];
     const managedNote = content.buildManagedNote?.(commandContext);

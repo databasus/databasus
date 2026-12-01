@@ -16,4 +16,5 @@ export const ConnectionErrorCode = {
   CustomTablespaces: 'CUSTOM_TABLESPACES',
   SystemIdentifierMismatch: 'SYSTEM_IDENTIFIER_MISMATCH',
   PhysicalReplicationUnsupported: 'PHYSICAL_REPLICATION_UNSUPPORTED',
+  DocumentdbCollections: 'DOCUMENTDB_COLLECTIONS',
 } as const satisfies Record<string, ConnectionErrorCode>;

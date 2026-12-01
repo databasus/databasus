@@ -707,6 +707,13 @@ export const es: typeof en = {
         },
       },
     },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: 'Esta base de datos almacena colecciones de DocumentDB',
+        summary:
+          'Una copia de PostgreSQL no puede restaurar las colecciones de DocumentDB. Agregue esta base de datos a Databasus como MongoDB, con la dirección de su gateway compatible con MongoDB.',
+      },
+    },
     physicalConnectionErrors: {
       grantAsSuperuserNote: 'Concédalo con el comando de abajo (ejecútelo como superusuario).',
       applyAndRestartNote: 'Aplique el cambio de abajo y reinicie PostgreSQL.',

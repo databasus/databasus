@@ -23,6 +23,9 @@ const (
 	// ConnErrPhysicalReplicationUnsupported marks a source whose service accepts no physical
 	// replication connections at all, so no setting the user controls can fix it.
 	ConnErrPhysicalReplicationUnsupported ConnectionErrorCode = "PHYSICAL_REPLICATION_UNSUPPORTED"
+	// ConnErrDocumentDBCollections marks a logical source whose backup would contain DocumentDB
+	// collections, which a restore brings back without the catalog that names them.
+	ConnErrDocumentDBCollections ConnectionErrorCode = "DOCUMENTDB_COLLECTIONS"
 )
 
 // ConnectionTestError carries a machine-readable Code for a classified connection failure. The

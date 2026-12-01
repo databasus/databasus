@@ -4,6 +4,8 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
+
+	pgshared "databasus-backend/internal/engines/postgresql/shared"
 )
 
 var (
@@ -17,6 +19,16 @@ var (
 	ErrDumpDatabaseNameRequired    = errors.New("database name is required for pg_dump backups")
 	ErrRestoreDatabaseNameRequired = errors.New("target database name is required for pg_restore")
 )
+
+// The message is what users read on a refused save and on a failed backup, so it names neither
+// FerretDB, which is only one of the gateways DocumentDB runs behind, nor the tools a backup runs.
+func newDocumentDBCollectionsError() error {
+	return &pgshared.ConnectionTestError{
+		Code: pgshared.ConnErrDocumentDBCollections,
+		Message: "This database stores DocumentDB collections, which a PostgreSQL backup cannot restore. " +
+			"Add it to Databasus as MongoDB, using the address of its MongoDB-compatible gateway.",
+	}
+}
 
 type ArchiveRestoreError struct {
 	Err error

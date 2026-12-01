@@ -650,6 +650,13 @@ export const zh: typeof en = {
         },
       },
     },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: '这个数据库存储了 DocumentDB 集合',
+        summary:
+          'PostgreSQL 备份无法恢复 DocumentDB 集合。请把这个数据库作为 MongoDB 添加到 Databasus，并填写它前面那个兼容 MongoDB 的网关地址。',
+      },
+    },
     physicalConnectionErrors: {
       grantAsSuperuserNote: '用下面的命令授予该权限（以超级用户身份运行）。',
       applyAndRestartNote: '应用下面的修改，然后重启 PostgreSQL。',
