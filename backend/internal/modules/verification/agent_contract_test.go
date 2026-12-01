@@ -1,8 +1,11 @@
 package verification_test
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -302,6 +305,48 @@ func TestVerificationAgentGone(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Pins issue #941: the gzip middleware wrote a chunk starting with the gzip signature raw into the
+// compressed stream, so large backups failed verification with "flate: corrupt input".
+func TestVerificationBackupStream(t *testing.T) {
+	t.Parallel()
+
+	t.Run("streams the stored file unchanged when it starts like gzip and the agent accepts gzip", func(t *testing.T) {
+		t.Parallel()
+
+		team := newVerificationTeam(t)
+		backup := team.backup(t)
+		verification := team.start(t, backup.Id)
+		agent := team.App.CreateVerificationAgent(t, team.Admin)
+		claim(t, team, agent)
+		team.App.WaitForBackupRuns(t)
+
+		gzipSignature := []byte{0x1f, 0x8b}
+		storedBytes := slices.Concat(gzipSignature, bytes.Repeat([]byte("backup bytes "), 20_000))
+		team.App.DamageLocalBackup(t, backup.Id, storedBytes)
+
+		response, err := team.App.NewAgentClient(t, agent).StreamVerificationBackup(
+			t.Context(),
+			agent.Agent.ID,
+			verification.Id,
+			apptest.WithAcceptEncoding("gzip"),
+		)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, response.Body.Close()) }()
+		streamedBytes, err := io.ReadAll(response.Body)
+		require.NoError(t, err)
+
+		require.Equal(t, http.StatusOK, response.StatusCode)
+		assert.Empty(t, response.Header.Get("Content-Encoding"))
+		assert.True(
+			t,
+			bytes.Equal(storedBytes, streamedBytes),
+			"streamed %d bytes that differ from the %d stored bytes",
+			len(streamedBytes),
+			len(storedBytes),
+		)
+	})
 }
 
 func TestVerificationBackupStreamFailure(t *testing.T) {

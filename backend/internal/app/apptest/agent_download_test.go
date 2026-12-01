@@ -1,7 +1,6 @@
 package apptest_test
 
 import (
-	"context"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -40,10 +39,7 @@ func TestSystemAgentDownload(t *testing.T) {
 			response, err := client.DownloadVerificationAgentWithResponse(
 				t.Context(),
 				&apiclient.DownloadVerificationAgentParams{Arch: architecture},
-				func(_ context.Context, request *http.Request) error {
-					request.Header.Set("Accept-Encoding", "gzip")
-					return nil
-				},
+				apptest.WithAcceptEncoding("gzip"),
 			)
 			require.NoError(t, err)
 			require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))

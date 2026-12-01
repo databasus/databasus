@@ -315,7 +315,7 @@ type ClientInterface interface {
 
 	// StreamVerificationBackup Read the assigned backup
 	//
-	// Read the assigned backup using the authenticated agent token.
+	// Read the assigned backup using the authenticated agent token. Streams the decrypted backup without HTTP gzip, even when the client accepts gzip.
 	//
 	// Corresponds with GET /agent/verifications/{agentId}/{verificationId}/backup-stream (the `StreamVerificationBackup` operationId).
 	StreamVerificationBackup(ctx context.Context, agentId AgentId, verificationId VerificationId, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -417,7 +417,7 @@ func (c *Client) ClaimVerification(ctx context.Context, agentId AgentId, body Cl
 
 // StreamVerificationBackup Read the assigned backup
 //
-// Read the assigned backup using the authenticated agent token.
+// Read the assigned backup using the authenticated agent token. Streams the decrypted backup without HTTP gzip, even when the client accepts gzip.
 //
 // Corresponds with GET /agent/verifications/{agentId}/{verificationId}/backup-stream (the `StreamVerificationBackup` operationId).
 func (c *Client) StreamVerificationBackup(ctx context.Context, agentId AgentId, verificationId VerificationId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -741,7 +741,7 @@ type ClientWithResponsesInterface interface {
 
 	// StreamVerificationBackupWithResponse Read the assigned backup
 	//
-	// Read the assigned backup using the authenticated agent token.
+	// Read the assigned backup using the authenticated agent token. Streams the decrypted backup without HTTP gzip, even when the client accepts gzip.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1014,7 +1014,7 @@ func (c *ClientWithResponses) ClaimVerificationWithResponse(ctx context.Context,
 
 // StreamVerificationBackupWithResponse Read the assigned backup
 //
-// Read the assigned backup using the authenticated agent token.
+// Read the assigned backup using the authenticated agent token. Streams the decrypted backup without HTTP gzip, even when the client accepts gzip.
 //
 // Returns a wrapper object for the known response body format(s).
 //
