@@ -88,7 +88,8 @@ func classifyServerError(err error) serverErrorKind {
 }
 
 var (
-	errByteStall            = errors.New("byte-stall watcher cancelled pg_basebackup")
+	errSourceStall          = errors.New("pg_basebackup sent no data within the stall limit")
+	errOutputStall          = errors.New("the output accepted no data within the stall limit")
 	errManifestWalk         = errors.New("manifest reconstruction failed")
 	errManifestSystemIDZero = errors.New(
 		"source system identifier is 0; cannot build a manifest pg_combinebackup would accept",
@@ -98,7 +99,8 @@ var (
 type BaseBackupErrorKind int
 
 const (
-	BaseBackupStalled BaseBackupErrorKind = iota
+	BaseBackupSourceStalled BaseBackupErrorKind = iota
+	BaseBackupOutputStalled
 	BaseBackupCodecRejected
 	BaseBackupManifestBroken
 	BaseBackupContextEnded

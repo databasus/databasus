@@ -218,18 +218,32 @@ func (team *backupTeam) trigger(t *testing.T, backupType string) {
 
 func (team *backupTeam) runBackup(t *testing.T, backupType string) backupRow {
 	t.Helper()
-	before := map[uuid.UUID]bool{}
+	earlierBackupIDs := team.startBackup(t, backupType)
+
+	return team.waitForNewTerminalBackup(t, earlierBackupIDs)
+}
+
+// startBackup returns the IDs of the backups that existed before the start, so the caller can tell
+// the new backup apart.
+func (team *backupTeam) startBackup(t *testing.T, backupType string) map[uuid.UUID]bool {
+	t.Helper()
+	earlierBackupIDs := map[uuid.UUID]bool{}
 	for _, backup := range team.listBackups(t) {
-		before[backup.ID] = true
+		earlierBackupIDs[backup.ID] = true
 	}
 
 	team.trigger(t, backupType)
 	team.App.RunJobPass(t, "backups_physical_scheduler")
 
+	return earlierBackupIDs
+}
+
+func (team *backupTeam) waitForNewTerminalBackup(t *testing.T, earlierBackupIDs map[uuid.UUID]bool) backupRow {
+	t.Helper()
 	var terminal backupRow
 	testwait.Until(t, "the scheduler publishes a terminal backup", func(context.Context) error {
 		for _, backup := range team.listBackups(t) {
-			if !before[backup.ID] && backup.Status != "IN_PROGRESS" {
+			if !earlierBackupIDs[backup.ID] && backup.Status != "IN_PROGRESS" {
 				terminal = backup
 				return nil
 			}

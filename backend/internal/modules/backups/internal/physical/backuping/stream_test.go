@@ -34,35 +34,36 @@ const archiveFileSizeFittingAnyPipe = 1024
 func TestRunStream(t *testing.T) {
 	t.Parallel()
 
-	t.Run("reports a network stall when the storage never returns after accepting data", func(t *testing.T) {
+	t.Run("reports a storage upload failure when the storage never returns after accepting data", func(t *testing.T) {
 		t.Parallel()
 		spec := newStuckStorageStreamSpec(t, writeTarOfSize(t, 80*1024))
 
 		outcome := waitForStreamOutcome(t, startStream(t.Context(), spec))
 
-		require.NotNil(t, outcome.ErrorReason)
-		assert.Equal(t, catalog.BackupErrorNetworkStallTimeout, *outcome.ErrorReason)
+		assertStorageAcceptedNoData(t, spec, outcome)
 	})
 
-	t.Run("reports a network stall when the storage stops before the last encrypted chunk", func(t *testing.T) {
-		t.Parallel()
-		spec := newStuckStorageStreamSpec(t, writeTarOfSize(t, 1024))
-		masterKey, err := crypto.OpenOrCreateMasterKey(filepath.Join(t.TempDir(), "secret.key"))
-		require.NoError(t, err)
-		spec.Params.Encryption = catalog.BackupEncryptionEncrypted
-		spec.Params.MasterKey = masterKey
+	t.Run(
+		"reports a storage upload failure when the storage stops before the last encrypted chunk",
+		func(t *testing.T) {
+			t.Parallel()
+			spec := newStuckStorageStreamSpec(t, writeTarOfSize(t, 1024))
+			masterKey, err := crypto.OpenOrCreateMasterKey(filepath.Join(t.TempDir(), "secret.key"))
+			require.NoError(t, err)
+			spec.Params.Encryption = catalog.BackupEncryptionEncrypted
+			spec.Params.MasterKey = masterKey
 
-		outcome := waitForStreamOutcome(t, startStream(t.Context(), spec))
+			outcome := waitForStreamOutcome(t, startStream(t.Context(), spec))
 
-		require.NotNil(t, outcome.ErrorReason)
-		assert.Equal(t, catalog.BackupErrorNetworkStallTimeout, *outcome.ErrorReason)
-	})
+			assertStorageAcceptedNoData(t, spec, outcome)
+		},
+	)
 
 	t.Run("reports a cancellation within the limit when the tool exited and the storage is stuck", func(t *testing.T) {
 		t.Parallel()
 		tarPath := writeTarOfSize(t, archiveFileSizeFittingAnyPipe)
 		spec := newStuckStorageStreamSpec(t, tarPath)
-		spec.Backup.StallTimeout = time.Hour
+		spec.Backup.OutputStallTimeout = time.Hour
 		firstReadMarkerPath := filepath.Join(t.TempDir(), "first-read")
 		spec.Params.FileStore = &stuckStorage{firstReadMarkerPath: firstReadMarkerPath}
 		exitMarkerPath := filepath.Join(t.TempDir(), "exited")
@@ -119,23 +120,34 @@ func newStuckStorageStreamSpec(t *testing.T, tarPath string) streamSpec {
 			Codec:      catalog.BackupCompressionNone,
 		},
 		Backup: pgphysical.BaseBackupSpec{
-			ClientTools:       clientTools,
-			Version:           pgshared.Version17,
-			Credentials:       &pgshared.CredentialTempFiles{PgpassPath: "/tmp/pgpass"},
-			Label:             "stuck-backup",
-			Codec:             pgphysical.CodecNone,
-			SystemID:          7361234567890123456,
-			Clock:             clock.NewSystem(),
-			FirstByteTimeout:  time.Hour,
-			StallTimeout:      200 * time.Millisecond,
-			StallPollInterval: time.Millisecond,
-			ProgressInterval:  time.Hour,
-			Logger:            logger,
+			ClientTools:        clientTools,
+			Version:            pgshared.Version17,
+			Credentials:        &pgshared.CredentialTempFiles{PgpassPath: "/tmp/pgpass"},
+			Label:              "stuck-backup",
+			Codec:              pgphysical.CodecNone,
+			SystemID:           7361234567890123456,
+			Clock:              clock.NewSystem(),
+			FirstByteTimeout:   time.Hour,
+			SourceStallTimeout: time.Hour,
+			OutputStallTimeout: 200 * time.Millisecond,
+			StallPollInterval:  time.Millisecond,
+			ProgressInterval:   time.Hour,
+			Logger:             logger,
 		},
 		Classify: func(streamErr error, _ []byte) streamOutcome {
 			return streamOutcome{ErrorMessage: streamErr.Error()}
 		},
 	}
+}
+
+func assertStorageAcceptedNoData(t *testing.T, spec streamSpec, outcome streamOutcome) {
+	t.Helper()
+
+	require.NotNil(t, outcome.ErrorReason)
+	assert.Equal(t, catalog.BackupErrorStorageUploadFailed, *outcome.ErrorReason)
+	assert.Contains(t, outcome.ErrorMessage, "storage accepted no data for 200ms")
+	require.NotNil(t, outcome.StorageFailure)
+	assert.Equal(t, []uuid.UUID{spec.Params.StorageID}, outcome.StorageFailure.StorageIDs)
 }
 
 func startStream(ctx context.Context, spec streamSpec) <-chan streamOutcome {
