@@ -193,6 +193,7 @@ func TestSource(t *testing.T) {
 			testInspect(t, server, serverVersion.version)
 			testShouldSuggestReadOnlyUser(t, server)
 			testConnectionValues(t, server)
+			testRestoreRunsOnlySQL(t, server, serverVersion.version)
 			testGetRawSizeMb(t, server, serverVersion.version)
 
 			if serverVersion.version == Version80 {

@@ -54,6 +54,9 @@ func TestBackupAndRestoreMariadb(t *testing.T) {
 			t.Run("restores the rows of a backup taken by a limited user", func(t *testing.T) {
 				testMariadbLimitedUserBackupRestored(t, endpoint, mariadbVersion.version)
 			})
+			t.Run("restores escaped text, a procedure and a trigger", func(t *testing.T) {
+				testMariadbNotesWithRoutinesRestored(t, endpoint, mariadbVersion.version)
+			})
 
 			if !mariadbVersion.isRunningExclusions {
 				return
@@ -200,6 +203,25 @@ func testMariadbRowsRestored(
 	assert.Equal(t, 1, enginetest.CountMysqlFamilyTables(t, restoredDB, restoredDatabaseName, "test_data"),
 		"test_data is restored")
 	enginetest.VerifyMysqlFamilyRows(t, server.Admin, restoredDB)
+}
+
+func testMariadbNotesWithRoutinesRestored(
+	t *testing.T,
+	endpoint containers.Endpoint,
+	version apiclient.MariadbVersion,
+) {
+	t.Helper()
+
+	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MariadbRootPassword, "")
+	server.CreateNotesWithRoutines(t)
+
+	tm := enginetest.NewTeam(t)
+	backup := tm.BackUp(t, tm.CreateDatabase(t, newMariadbSettings(server, version)).Id, apiclient.BackupEncryptionNONE)
+
+	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mariadb_notes")
+	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, newMariadbTarget(server, restoredDatabaseName)))
+
+	enginetest.VerifyNotesWithRoutinesRestored(t, restoredDB)
 }
 
 func testMariadbLimitedUserBackupRestored(

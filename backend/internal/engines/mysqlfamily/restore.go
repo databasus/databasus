@@ -22,7 +22,10 @@ type RestoreRun struct {
 	Logger                *slog.Logger
 }
 
-// Restore feeds the SQL read from input into the client's standard input.
+// Whoever can write to a backup's storage can replace its file, so the client must run only SQL from
+// it. Binary mode turns off every client command except \C and DELIMITER, such as \! and system,
+// which start a shell command. The MySQL 5.7 and MariaDB clients send a host file on LOAD DATA LOCAL
+// INFILE unless local-infile is turned off explicitly, although their help lists it as off.
 func Restore(ctx context.Context, run RestoreRun, input io.Reader) error {
 	configFile, err := writeClientConfigFile(run.Connection)
 	if err != nil {
@@ -30,7 +33,7 @@ func Restore(ctx context.Context, run RestoreRun, input io.Reader) error {
 	}
 	defer configFile.remove()
 
-	args := append([]string{configFile.getDefaultsFileArg()}, run.Args...)
+	args := append([]string{configFile.getDefaultsFileArg(), "--binary-mode", "--local-infile=0"}, run.Args...)
 
 	run.Logger.InfoContext(ctx, "executing restore command",
 		slog.String("product", run.Product),

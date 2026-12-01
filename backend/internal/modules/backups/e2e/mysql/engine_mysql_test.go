@@ -53,6 +53,9 @@ func TestBackupAndRestoreMysql(t *testing.T) {
 			t.Run("restores the rows of a backup taken by a limited user", func(t *testing.T) {
 				testMysqlLimitedUserBackupRestored(t, endpoint, mysqlVersion.version)
 			})
+			t.Run("restores escaped text, a procedure and a trigger", func(t *testing.T) {
+				testMysqlNotesWithRoutinesRestored(t, endpoint, mysqlVersion.version)
+			})
 		})
 	}
 }
@@ -214,6 +217,21 @@ func testMysqlExcludedTableLeftOut(t *testing.T, endpoint containers.Endpoint, v
 		"test_data is restored")
 	assert.Equal(t, 0, enginetest.CountMysqlFamilyTables(t, restoredDB, restoredDatabaseName, "extra_table"),
 		"the excluded extra_table is left out")
+}
+
+func testMysqlNotesWithRoutinesRestored(t *testing.T, endpoint containers.Endpoint, version apiclient.MysqlVersion) {
+	t.Helper()
+
+	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MysqlRootPassword, "")
+	server.CreateNotesWithRoutines(t)
+
+	tm := enginetest.NewTeam(t)
+	backup := tm.BackUp(t, tm.CreateDatabase(t, newMysqlSettings(server, version)).Id, apiclient.BackupEncryptionNONE)
+
+	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mysql_notes")
+	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, newMysqlTarget(server, restoredDatabaseName)))
+
+	enginetest.VerifyNotesWithRoutinesRestored(t, restoredDB)
 }
 
 func testMysqlLimitedUserBackupRestored(t *testing.T, endpoint containers.Endpoint, version apiclient.MysqlVersion) {
