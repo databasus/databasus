@@ -35,6 +35,21 @@ func TestValidate(t *testing.T) {
 			refusedField: "settings.password",
 		},
 		{
+			name: "accepts included tables when one of them is not excluded",
+			change: func(s *Settings) {
+				s.IncludeTables = []string{"orders", "items"}
+				s.ExcludeTables = []string{"items"}
+			},
+		},
+		{
+			name: "refuses included tables when every one of them is excluded",
+			change: func(s *Settings) {
+				s.IncludeTables = []string{"orders"}
+				s.ExcludeTables = []string{"orders"}
+			},
+			refusedField: "settings.includeTables",
+		},
+		{
 			name:         "refuses an enabled tunnel without a username",
 			change:       func(s *Settings) { s.SSHTunnel = providers.SSHTunnelSettings{IsEnabled: true, Host: "b", Port: 22} },
 			refusedField: "settings.sshTunnel.username",

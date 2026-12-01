@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/engines/clienttools"
+	"databasus-backend/internal/engines/mysqlfamily"
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/lib/testwait"
 )
@@ -147,6 +148,23 @@ func (s testServer) newRootSource(t *testing.T, databaseName string) *Source {
 	return s.newSource(t, "root", containers.MysqlRootPassword, databaseName)
 }
 
+// newRootClientToolSource connects the client tools over TLS. Without TLS, a caching_sha2_password
+// account authenticates only while the server caches its password, and the FLUSH PRIVILEGES of a
+// parallel subtest empties that cache.
+func (s testServer) newRootClientToolSource(t *testing.T, databaseName string) *Source {
+	t.Helper()
+
+	return NewSource(Settings{
+		Host:      s.endpoint.Host,
+		Port:      s.endpoint.Port,
+		Username:  "root",
+		Password:  containers.MysqlRootPassword,
+		Database:  databaseName,
+		IsHTTPS:   true,
+		SSHTunnel: nil,
+	}, getClientTools(t))
+}
+
 func (s testServer) connectAs(t *testing.T, username, password, databaseName string) *sql.DB {
 	t.Helper()
 
@@ -195,6 +213,7 @@ func TestSource(t *testing.T) {
 			testConnectionValues(t, server)
 			testRestoreRunsOnlySQL(t, server, serverVersion.version)
 			testGetRawSizeMb(t, server, serverVersion.version)
+			testTableSelection(t, server, serverVersion.version)
 
 			if serverVersion.version == Version80 {
 				testGetRawSizeMbWithWarmStatisticsCache(t, server)
@@ -219,7 +238,7 @@ func testTestConnection(t *testing.T, server testServer) {
 		username, password := server.createUser(t, databaseName, "GRANT INSERT ON `%s`.* TO %s")
 
 		_, err := server.newSource(t, username, password, databaseName).
-			TestConnection(t.Context(), newTestLogger(), nil)
+			TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "insufficient permissions")
@@ -235,7 +254,7 @@ func testTestConnection(t *testing.T, server testServer) {
 		)
 
 		_, err := server.newSource(t, username, password, databaseName).
-			TestConnection(t.Context(), newTestLogger(), nil)
+			TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.NoError(t, err)
 	})
@@ -250,7 +269,7 @@ func testTestConnection(t *testing.T, server testServer) {
 		)
 
 		_, err := server.newSource(t, username, password, databaseName).
-			TestConnection(t.Context(), newTestLogger(), nil)
+			TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.NoError(t, err)
 	})
@@ -266,7 +285,7 @@ func testTestConnection(t *testing.T, server testServer) {
 			username, password := server.createUser(t, databaseName, "GRANT ALL PRIVILEGES ON `%s`.* TO %s")
 
 			inspection, err := server.newSource(t, username, password, databaseName).
-				TestConnection(t.Context(), newTestLogger(), nil)
+				TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 			require.NoError(t, err)
 			assert.Contains(t, inspection.Privileges.GetEffectivePrivilegesCsv(), "SELECT")
@@ -283,7 +302,7 @@ func testTestConnection(t *testing.T, server testServer) {
 		)
 
 		_, err := server.newSource(t, username, password, databaseName).
-			TestConnection(t.Context(), newTestLogger(), nil)
+			TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.NoError(t, err)
 	})
@@ -299,7 +318,7 @@ func testTestConnection(t *testing.T, server testServer) {
 		)
 
 		_, err := server.newSource(t, username, password, databaseName).
-			TestConnection(t.Context(), newTestLogger(), nil)
+			TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "insufficient permissions")
@@ -318,7 +337,7 @@ func testTestConnection(t *testing.T, server testServer) {
 		)
 
 		_, err := server.newSource(t, username, password, databaseName).
-			TestConnection(t.Context(), newTestLogger(), []string{"blocked"})
+			TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{IncludeTables: nil, ExcludeTables: []string{"blocked"}})
 
 		require.NoError(t, err)
 	})
@@ -333,7 +352,7 @@ func testTestConnection(t *testing.T, server testServer) {
 		username, password := server.createUser(t, databaseName, "GRANT SELECT ON `%s`.* TO %s")
 		source := server.newSource(t, username, password, databaseName)
 
-		_, err := source.TestConnection(t.Context(), newTestLogger(), nil)
+		_, err := source.TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "insufficient permissions")
@@ -344,7 +363,7 @@ func testTestConnection(t *testing.T, server testServer) {
 			"FLUSH PRIVILEGES",
 		)
 
-		_, err = source.TestConnection(t.Context(), newTestLogger(), nil)
+		_, err = source.TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.NoError(t, err)
 	})
@@ -352,7 +371,7 @@ func testTestConnection(t *testing.T, server testServer) {
 	t.Run("test connection returns an error without a database name", func(t *testing.T) {
 		t.Parallel()
 
-		_, err := server.newRootSource(t, "").TestConnection(t.Context(), newTestLogger(), nil)
+		_, err := server.newRootSource(t, "").TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.ErrorIs(t, err, ErrDatabaseNameRequired)
 	})
@@ -367,7 +386,7 @@ func testInspect(t *testing.T, server testServer, version Version) {
 		username, password := server.createUser(t, databaseName, "GRANT SELECT ON `%s`.* TO %s")
 
 		inspection, err := server.newSource(t, username, password, databaseName).
-			Inspect(t.Context(), newTestLogger(), nil)
+			Inspect(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.NoError(t, err)
 		assert.Equal(t, version, inspection.Version)
@@ -453,7 +472,8 @@ func testGetRawSizeMb(t *testing.T, server testServer, version Version) {
 
 		server.exec(t, fmt.Sprintf("ANALYZE TABLE `%s`.`size_test`", databaseName))
 
-		sizeMb, err := server.newRootSource(t, databaseName).GetRawSizeMb(t.Context(), newTestLogger(), version)
+		sizeMb, err := server.newRootSource(t, databaseName).
+			GetRawSizeMb(t.Context(), newTestLogger(), version, mysqlfamily.TableSelection{})
 
 		require.NoError(t, err)
 		assert.Greater(t, sizeMb, 0.0)
@@ -477,7 +497,7 @@ func testGetRawSizeMbWithWarmStatisticsCache(t *testing.T, server testServer) {
 		)
 		source := server.newRootSource(t, databaseName)
 
-		initialSizeMb, err := source.GetRawSizeMb(t.Context(), newTestLogger(), Version80)
+		initialSizeMb, err := source.GetRawSizeMb(t.Context(), newTestLogger(), Version80, mysqlfamily.TableSelection{})
 		require.NoError(t, err)
 
 		for range 13 {
@@ -494,9 +514,10 @@ func testGetRawSizeMbWithWarmStatisticsCache(t *testing.T, server testServer) {
 		_, err = freshStatisticsConn.ExecContext(t.Context(), "SET SESSION information_schema_stats_expiry = 0")
 		require.NoError(t, err)
 
+		rawSizeQuery, rawSizeArgs := mysqlfamily.BuildRawSizeMbQuery(databaseName, mysqlfamily.TableSelection{})
 		var currentSizeMb float64
 		testwait.Until(t, "the fresh statistics to show the inserted rows", func(ctx context.Context) error {
-			if err := freshStatisticsConn.QueryRowContext(ctx, rawSizeQuery, databaseName).
+			if err := freshStatisticsConn.QueryRowContext(ctx, rawSizeQuery, rawSizeArgs...).
 				Scan(&currentSizeMb); err != nil {
 				return err
 			}
@@ -508,7 +529,12 @@ func testGetRawSizeMbWithWarmStatisticsCache(t *testing.T, server testServer) {
 			return nil
 		})
 
-		reportedSizeMb, err := source.GetRawSizeMb(t.Context(), newTestLogger(), Version80)
+		reportedSizeMb, err := source.GetRawSizeMb(
+			t.Context(),
+			newTestLogger(),
+			Version80,
+			mysqlfamily.TableSelection{},
+		)
 
 		require.NoError(t, err)
 		assert.InDelta(t, currentSizeMb, reportedSizeMb, 1.0)
@@ -533,7 +559,7 @@ func testTestConnectionWithRoles(t *testing.T, server testServer) {
 		)
 
 		inspection, err := server.newSource(t, username, password, databaseName).
-			TestConnection(t.Context(), newTestLogger(), nil)
+			TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.NoError(t, err)
 		assert.Contains(t, inspection.Privileges.GetEffectivePrivilegesCsv(), "SELECT")
@@ -555,7 +581,7 @@ func testTestConnectionWithRoles(t *testing.T, server testServer) {
 		)
 
 		_, err := server.newSource(t, username, password, databaseName).
-			TestConnection(t.Context(), newTestLogger(), nil)
+			TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "insufficient permissions")
@@ -588,7 +614,7 @@ func testConnectionValues(t *testing.T, server testServer) {
 			t.Parallel()
 
 			_, err := server.newRootSource(t, "app?allowAllFiles=true&x").
-				TestConnection(t.Context(), newTestLogger(), nil)
+				TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "Unknown database 'app?allowAllFiles=true&x'")
@@ -605,7 +631,7 @@ func testConnectionValues(t *testing.T, server testServer) {
 		server.exec(t, fmt.Sprintf("GRANT SELECT, SHOW VIEW ON `%s`.* TO '%s'@'%%'", databaseName, username))
 
 		_, err := server.newSource(t, username, password, databaseName).
-			TestConnection(t.Context(), newTestLogger(), nil)
+			TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.NoError(t, err)
 	})
@@ -627,8 +653,126 @@ func TestSourceOverTLS(t *testing.T) {
 			SSHTunnel: nil,
 		}, getClientTools(t))
 
-		_, err := source.TestConnection(t.Context(), newTestLogger(), nil)
+		_, err := source.TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.NoError(t, err)
 	})
+}
+
+func testTableSelection(t *testing.T, server testServer, version Version) {
+	t.Helper()
+
+	t.Run("test connection names every missing included table", func(t *testing.T) {
+		t.Parallel()
+		databaseName := server.createDatabase(t, "db_")
+		server.createTable(t, databaseName, "orders")
+
+		_, err := server.newRootSource(t, databaseName).TestConnection(t.Context(), newTestLogger(),
+			mysqlfamily.TableSelection{IncludeTables: []string{"orders", "ordrs", "Orders"}, ExcludeTables: nil})
+
+		var missingTablesErr *mysqlfamily.MissingIncludedTablesError
+		require.ErrorAs(t, err, &missingTablesErr)
+		assert.Equal(t, []string{"ordrs", "Orders"}, missingTablesErr.TableNames)
+		assert.Contains(t, err.Error(), fmt.Sprintf("`%s`.`ordrs`", databaseName))
+	})
+
+	t.Run("test connection and inspect succeed when a missing included table is also excluded", func(t *testing.T) {
+		t.Parallel()
+		databaseName := server.createDatabase(t, "db_")
+		server.createTable(t, databaseName, "orders")
+		tableSelection := mysqlfamily.TableSelection{
+			IncludeTables: []string{"orders", "ordrs"},
+			ExcludeTables: []string{"ordrs"},
+		}
+		source := server.newRootSource(t, databaseName)
+
+		_, testErr := source.TestConnection(t.Context(), newTestLogger(), tableSelection)
+		_, inspectErr := source.Inspect(t.Context(), newTestLogger(), tableSelection)
+
+		require.NoError(t, testErr)
+		require.NoError(t, inspectErr)
+	})
+
+	t.Run("test connection reports an option-shaped included name as a missing table", func(t *testing.T) {
+		t.Parallel()
+		databaseName := server.createDatabase(t, "db_")
+		server.createTable(t, databaseName, "orders")
+
+		_, err := server.newRootSource(t, databaseName).TestConnection(t.Context(), newTestLogger(),
+			mysqlfamily.TableSelection{IncludeTables: []string{"--result-file=/tmp/out.sql"}, ExcludeTables: nil})
+
+		require.ErrorAs(t, err, new(*mysqlfamily.MissingIncludedTablesError))
+		assert.Contains(t, err.Error(), "--result-file=/tmp/out.sql")
+	})
+
+	t.Run("test connection succeeds when the unreadable table is not included", func(t *testing.T) {
+		t.Parallel()
+		databaseName := server.createDatabase(t, "db_")
+		server.createTable(t, databaseName, "orders")
+		server.createTable(t, databaseName, "salaries")
+		username, password := server.createUser(t, databaseName,
+			"GRANT SELECT, SHOW VIEW ON `%s`.`orders` TO %s",
+			"GRANT INSERT ON `%s`.`salaries` TO %s",
+		)
+
+		_, err := server.newSource(t, username, password, databaseName).TestConnection(t.Context(), newTestLogger(),
+			mysqlfamily.TableSelection{IncludeTables: []string{"orders"}, ExcludeTables: nil})
+
+		require.NoError(t, err)
+	})
+
+	t.Run("test connection reports missing SELECT when an included table lacks it", func(t *testing.T) {
+		t.Parallel()
+		databaseName := server.createDatabase(t, "db_")
+		server.createTable(t, databaseName, "orders")
+		username, password := server.createUser(t, databaseName, "GRANT INSERT ON `%s`.`orders` TO %s")
+
+		_, err := server.newSource(t, username, password, databaseName).TestConnection(t.Context(), newTestLogger(),
+			mysqlfamily.TableSelection{IncludeTables: []string{"orders"}, ExcludeTables: nil})
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "insufficient permissions")
+		assert.Contains(t, err.Error(), "SELECT")
+	})
+
+	t.Run("get raw size leaves out a large table outside the included tables or excluded", func(t *testing.T) {
+		t.Parallel()
+		databaseName := server.createDatabase(t, "db_")
+		server.createTable(t, databaseName, "orders")
+		createLargeTable(t, server, databaseName, "logs")
+		source := server.newRootSource(t, databaseName)
+
+		logsSizeMb, err := source.GetRawSizeMb(t.Context(), newTestLogger(), version,
+			mysqlfamily.TableSelection{IncludeTables: []string{"logs"}, ExcludeTables: nil})
+		require.NoError(t, err)
+		includedSizeMb, err := source.GetRawSizeMb(t.Context(), newTestLogger(), version,
+			mysqlfamily.TableSelection{IncludeTables: []string{"orders"}, ExcludeTables: nil})
+		require.NoError(t, err)
+		excludedSizeMb, err := source.GetRawSizeMb(t.Context(), newTestLogger(), version,
+			mysqlfamily.TableSelection{IncludeTables: nil, ExcludeTables: []string{"logs"}})
+		require.NoError(t, err)
+
+		assert.Greater(t, logsSizeMb, 1.0)
+		assert.Less(t, includedSizeMb, logsSizeMb)
+		assert.Less(t, excludedSizeMb, logsSizeMb)
+	})
+}
+
+func createLargeTable(t *testing.T, server testServer, databaseName, tableName string) {
+	t.Helper()
+
+	server.exec(t,
+		fmt.Sprintf("CREATE TABLE `%s`.`%s` (id INT AUTO_INCREMENT PRIMARY KEY, payload TEXT NOT NULL)",
+			databaseName, tableName),
+		fmt.Sprintf("INSERT INTO `%s`.`%s` (payload) VALUES (REPEAT('x', 1024))", databaseName, tableName),
+	)
+
+	for range 11 {
+		server.exec(t, fmt.Sprintf(
+			"INSERT INTO `%[1]s`.`%[2]s` (payload) SELECT payload FROM `%[1]s`.`%[2]s`",
+			databaseName, tableName,
+		))
+	}
+
+	server.exec(t, fmt.Sprintf("ANALYZE TABLE `%s`.`%s`", databaseName, tableName))
 }

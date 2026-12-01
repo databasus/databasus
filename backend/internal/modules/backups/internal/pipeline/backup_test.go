@@ -15,6 +15,7 @@ import (
 	mariadb_engine "databasus-backend/internal/engines/mariadb"
 	mongodb_engine "databasus-backend/internal/engines/mongodb"
 	mysql_engine "databasus-backend/internal/engines/mysql"
+	"databasus-backend/internal/engines/mysqlfamily"
 	pglogical "databasus-backend/internal/engines/postgresql/logical"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	"databasus-backend/internal/lib/testwait"
@@ -268,10 +269,10 @@ func openStubMysqlDumpSource(t *testing.T, dumpScript string) logicalDumpSource 
 	return &mysqlDumpSource{
 		tunnel: tunnel,
 		spec: mysql_engine.DumpSpec{
-			Version:       mysql_engine.Version80,
-			ExcludeTables: nil,
-			Privileges:    nil,
-			Logger:        slog.New(slog.DiscardHandler),
+			Version:        mysql_engine.Version80,
+			TableSelection: mysqlfamily.TableSelection{},
+			Privileges:     nil,
+			Logger:         slog.New(slog.DiscardHandler),
 		},
 		logger: slog.New(slog.DiscardHandler),
 	}
@@ -300,7 +301,7 @@ func openStubMariadbDumpSource(t *testing.T, dumpScript string) logicalDumpSourc
 		tunnel: tunnel,
 		spec: mariadb_engine.DumpSpec{
 			Version:         mariadb_engine.Version1011,
-			ExcludeTables:   nil,
+			TableSelection:  mysqlfamily.TableSelection{},
 			Privileges:      nil,
 			IsExcludeEvents: false,
 			Logger:          slog.New(slog.DiscardHandler),

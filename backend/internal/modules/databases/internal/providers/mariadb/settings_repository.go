@@ -42,6 +42,7 @@ type settingsRow struct {
 	Database            *string                    `gorm:"column:database"`
 	IsHTTPS             bool                       `gorm:"column:is_https"`
 	SSHTunnel           providers.SSHTunnelColumns `gorm:"embedded;embeddedPrefix:ssh_"`
+	IncludeTables       pq.StringArray             `gorm:"column:include_tables;type:text[]"`
 	ExcludeTables       pq.StringArray             `gorm:"column:exclude_tables;type:text[]"`
 	Privileges          pq.StringArray             `gorm:"column:privileges;type:text[]"`
 	IsExcludeEvents     bool                       `gorm:"column:is_exclude_events"`
@@ -78,6 +79,7 @@ func (r *settingsRepository) Upsert(ctx context.Context, databaseID uuid.UUID, s
 		Database:            &mariadbSettings.Database,
 		IsHTTPS:             mariadbSettings.IsHTTPS,
 		SSHTunnel:           sshTunnelColumns,
+		IncludeTables:       namelist.NormalizeUniqueNames(mariadbSettings.IncludeTables),
 		ExcludeTables:       namelist.NormalizeUniqueNames(mariadbSettings.ExcludeTables),
 		Privileges:          namelist.NormalizeUniqueNames(mariadbSettings.Privileges),
 		IsExcludeEvents:     mariadbSettings.IsExcludeEvents,
@@ -122,6 +124,7 @@ func (r *settingsRepository) ListByDatabaseIDs(
 			Database:            databaseName,
 			IsHTTPS:             row.IsHTTPS,
 			SSHTunnel:           row.SSHTunnel.ToSettings(),
+			IncludeTables:       row.IncludeTables,
 			ExcludeTables:       row.ExcludeTables,
 			Privileges:          row.Privileges,
 			IsExcludeEvents:     row.IsExcludeEvents,

@@ -231,6 +231,12 @@ func checkThroughCurrentCode(
 	}
 	listedItems = append(listedItems, healthcheckItems...)
 
+	instanceBackupItems, err := readInstanceBackupItems(ctx, currentAPI)
+	if err != nil {
+		return docker.WithLogTail(ctx, resources.currentContainerName, err)
+	}
+	listedItems = append(listedItems, instanceBackupItems...)
+
 	err = upgradecheck.Compare(writtenData.items, listedItems)
 	if err != nil {
 		return err
@@ -251,7 +257,7 @@ func checkThroughCurrentCode(
 		return docker.WithLogTail(ctx, resources.currentContainerName, err)
 	}
 
-	err = checkInstanceBackupDefaults(ctx, currentAPI)
+	err = checkInstanceNotRecovered(ctx, currentAPI)
 	if err != nil {
 		return docker.WithLogTail(ctx, resources.currentContainerName, err)
 	}

@@ -2,6 +2,8 @@ package mysqlfamily
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 
 	mysqldriver "github.com/go-sql-driver/mysql"
 )
@@ -47,4 +49,20 @@ type InvalidSettingError struct {
 
 func (e *InvalidSettingError) Error() string {
 	return e.Setting + " " + e.Reason
+}
+
+// MissingIncludedTablesError names the included tables the server did not list. The server lists
+// only the tables the user holds some privilege on, so a table the user cannot see looks the same as
+// one that does not exist.
+type MissingIncludedTablesError struct {
+	SchemaName string
+	TableNames []string
+}
+
+func (e *MissingIncludedTablesError) Error() string {
+	return fmt.Sprintf(
+		"included tables not found: %s. Each table must exist in the database and be visible to the user, "+
+			"and its name must match exactly, letter case included",
+		strings.Join(qualifyTableNames(e.SchemaName, e.TableNames), ", "),
+	)
 }

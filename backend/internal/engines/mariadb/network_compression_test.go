@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/engines/mysqlfamily"
 	containers "databasus-backend/internal/lib/testcontainers"
 )
 
@@ -28,7 +29,7 @@ func TestDumpNetworkCompression(t *testing.T) {
 
 		err := source.Dump(t.Context(), DumpSpec{
 			Version:         Version1011,
-			ExcludeTables:   nil,
+			TableSelection:  mysqlfamily.TableSelection{},
 			Privileges:      nil,
 			IsExcludeEvents: false,
 			Logger:          slog.New(slog.NewTextHandler(&dumpLog, nil)),

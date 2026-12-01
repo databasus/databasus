@@ -103,7 +103,7 @@ type previousBackup struct {
 // writeUpgradeData creates through the previous release what a user has after a while: an account,
 // a workspace with a member and an admin, one storage and one notifier of every
 // type, a database of every logical type, the PostgreSQL one using every notifier and the local
-// storage with an encrypted backup config, and one completed backup.
+// storage with an encrypted backup config, one completed backup and changed Databasus backup settings.
 func writeUpgradeData(t *testing.T, api *apiClient, sourceHostPort int) (writtenUpgradeData, error) {
 	t.Helper()
 
@@ -182,6 +182,11 @@ func writeUpgradeData(t *testing.T, api *apiClient, sourceHostPort int) (written
 		return writtenUpgradeData{}, err
 	}
 
+	instanceBackupItems, err := writeInstanceBackupSettings(ctx, api, localStorageID)
+	if err != nil {
+		return writtenUpgradeData{}, err
+	}
+
 	auditEventItems, err := readAuditEventItems(ctx, api)
 	if err != nil {
 		return writtenUpgradeData{}, err
@@ -217,7 +222,8 @@ func writeUpgradeData(t *testing.T, api *apiClient, sourceHostPort int) (written
 				"encryption": backupEncryption,
 			}},
 			newDatabaseNotifiersItem(notifierItems),
-		}, databases.items, storageItems, notifierItems, auditEventItems, verificationItems, healthcheckItems),
+		}, databases.items, storageItems, notifierItems, auditEventItems, verificationItems, healthcheckItems,
+			instanceBackupItems),
 		databaseIDs:        databases.ids,
 		backupID:           backup.ID,
 		verificationID:     verificationID,
@@ -276,7 +282,7 @@ func switchOnEncryptedBackups(ctx context.Context, api *apiClient, databaseID, s
 	}
 
 	backupConfig["isBackupsEnabled"] = true
-	backupConfig["storageId"] = storageID
+	backupConfig["storages"] = []map[string]any{{"storageId": storageID}}
 	backupConfig["encryption"] = backupEncryption
 	settings, hasSettings := backupConfig["settings"].(map[string]any)
 	if !hasSettings {

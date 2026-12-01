@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/engines/mysqlfamily"
 	containers "databasus-backend/internal/lib/testcontainers"
 )
 
@@ -47,10 +48,10 @@ func dumpWithRealClient(t *testing.T, endpoint containers.Endpoint) string {
 	}, getClientTools(t))
 
 	err := source.Dump(t.Context(), DumpSpec{
-		Version:       Version80,
-		ExcludeTables: nil,
-		Privileges:    nil,
-		Logger:        slog.New(slog.NewTextHandler(&dumpLog, nil)),
+		Version:        Version80,
+		TableSelection: mysqlfamily.TableSelection{},
+		Privileges:     nil,
+		Logger:         slog.New(slog.NewTextHandler(&dumpLog, nil)),
 	}, io.Discard)
 	require.NoError(t, err)
 

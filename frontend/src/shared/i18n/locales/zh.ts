@@ -416,6 +416,7 @@ export const zh: typeof en = {
       clientKey: '客户端私钥',
       serverCaCertificate: '服务器 CA 证书',
       includeSchemas: '包含的模式',
+      includeTables: '包含的表',
       excludeTables: '排除的表',
       excludeWholeTables: '整表排除',
       excludeTableData: '排除表数据',
@@ -460,6 +461,9 @@ export const zh: typeof en = {
       },
       cpuCountTooltip:
         '备份和恢复时使用的 CPU 核心数。数值越大，速度可能越快，但占用的资源也越多。',
+      includeTablesPlaceholder: '所有表（默认）',
+      includeTablesTooltip:
+        '仅备份这些表和视图。留空则备份整个数据库。名称必须完全匹配（区分大小写），不支持通配模式。“排除的表”中列出的表不会备份。存储过程、函数和事件仍按整个数据库备份。只有当视图的基表也在列表中时，视图才能恢复。可以粘贴以逗号或换行分隔的列表。',
       excludeTablesPlaceholder: '未排除任何表',
       excludeTablesTooltip: '不纳入备份的表名。可以粘贴以逗号或换行分隔的列表。',
       serverCaCertificateTooltip:

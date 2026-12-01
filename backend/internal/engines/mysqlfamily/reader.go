@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-
-	"databasus-backend/internal/lib/namelist"
 )
 
 type BackupPrivilegesQuery struct {
-	DB            *sql.DB
-	SchemaName    string
-	ExcludeTables []string
+	DB             *sql.DB
+	SchemaName     string
+	TableSelection TableSelection
 
 	// Queried by the caller, because that is where the engines differ: MySQL expands its active
 	// roles with a USING clause, MariaDB walks a single active role instead.
@@ -88,7 +86,8 @@ func QueryGrantLines(ctx context.Context, db *sql.DB, query string) ([]string, e
 }
 
 // information_schema.TABLES is itself filtered by privilege, so this is the set the dump tool will
-// enumerate: a table the account cannot see at all is skipped by both it and us.
+// enumerate: a table the account cannot see at all is skipped by both it and us. An included table
+// missing from it would make the dump tool fail, so it is reported here instead.
 func readDumpedTables(ctx context.Context, query BackupPrivilegesQuery) ([]DumpedTable, error) {
 	rows, err := query.DB.QueryContext(ctx, `
 		SELECT TABLE_NAME, TABLE_TYPE
@@ -100,8 +99,8 @@ func readDumpedTables(ctx context.Context, query BackupPrivilegesQuery) ([]Dumpe
 	}
 	defer func() { _ = rows.Close() }()
 
-	excludedTableNames := namelist.NormalizeUniqueNames(query.ExcludeTables)
 	var dumpedTables []DumpedTable
+	var listedTableNames []string
 
 	for rows.Next() {
 		var tableName string
@@ -110,8 +109,10 @@ func readDumpedTables(ctx context.Context, query BackupPrivilegesQuery) ([]Dumpe
 			return nil, fmt.Errorf("failed to scan dumped table: %w", err)
 		}
 
-		// --ignore-table matches the name exactly, and table names are case sensitive on Linux.
-		if slices.Contains(excludedTableNames, tableName) {
+		listedTableNames = append(listedTableNames, tableName)
+
+		// The dump tools match names exactly, and table names are case sensitive on Linux.
+		if !query.TableSelection.IsTableDumped(tableName) {
 			continue
 		}
 
@@ -123,6 +124,18 @@ func readDumpedTables(ctx context.Context, query BackupPrivilegesQuery) ([]Dumpe
 
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("error iterating table names: %w", err)
+	}
+
+	var missingTableNames []string
+
+	for _, dumpedTableName := range query.TableSelection.GetDumpedTableNames() {
+		if !slices.Contains(listedTableNames, dumpedTableName) {
+			missingTableNames = append(missingTableNames, dumpedTableName)
+		}
+	}
+
+	if len(missingTableNames) > 0 {
+		return nil, &MissingIncludedTablesError{SchemaName: query.SchemaName, TableNames: missingTableNames}
 	}
 
 	return dumpedTables, nil
