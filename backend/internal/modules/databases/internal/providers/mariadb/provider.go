@@ -66,6 +66,13 @@ func (p *Provider) Validate(settings providers.Settings) error {
 		return providers.NewInvalidSettingError("password", "is required")
 	}
 
+	if mariadbSettings.GetTableSelection().IsEveryIncludedTableExcluded() {
+		return providers.NewInvalidSettingError(
+			"includeTables",
+			"leaves no table to back up once the excluded tables are removed",
+		)
+	}
+
 	err = providers.ValidateMysqlFamilyConnectionValues(mysqlfamily.ConnectionValues{
 		Host:     mariadbSettings.Host,
 		Username: mariadbSettings.Username,
@@ -114,6 +121,7 @@ func (p *Provider) CopyForNewDatabase(settings providers.Settings) providers.Set
 		return settings
 	}
 
+	mariadbSettings.IncludeTables = slices.Clone(mariadbSettings.IncludeTables)
 	mariadbSettings.ExcludeTables = slices.Clone(mariadbSettings.ExcludeTables)
 	mariadbSettings.Privileges = slices.Clone(mariadbSettings.Privileges)
 
@@ -173,10 +181,13 @@ func (p *Provider) GetConnectionSettings(
 	}
 
 	return providers.MariadbConnectionSettings{
-		DatabaseID:          databaseID,
-		Engine:              engineSettings,
-		Version:             mariadbSettings.Version,
-		ExcludeTables:       slices.Clone(mariadbSettings.ExcludeTables),
+		DatabaseID: databaseID,
+		Engine:     engineSettings,
+		Version:    mariadbSettings.Version,
+		TableSelection: mysqlfamily.TableSelection{
+			IncludeTables: slices.Clone(mariadbSettings.IncludeTables),
+			ExcludeTables: slices.Clone(mariadbSettings.ExcludeTables),
+		},
 		Privileges:          slices.Clone(mariadbSettings.Privileges),
 		IsExcludeEvents:     mariadbSettings.IsExcludeEvents,
 		IsSkipGaleraDisable: mariadbSettings.IsSkipGaleraDisable,

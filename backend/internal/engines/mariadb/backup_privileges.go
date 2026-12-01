@@ -10,11 +10,11 @@ import (
 )
 
 type backupPrivilegesQuery struct {
-	DB            *sql.DB
-	Logger        *slog.Logger
-	Version       Version
-	SchemaName    string
-	ExcludeTables []string
+	DB             *sql.DB
+	Logger         *slog.Logger
+	Version        Version
+	SchemaName     string
+	TableSelection mysqlfamily.TableSelection
 }
 
 func readBackupPrivileges(
@@ -27,10 +27,10 @@ func readBackupPrivileges(
 	}
 
 	return mysqlfamily.ReadBackupPrivileges(ctx, mysqlfamily.BackupPrivilegesQuery{
-		DB:            query.DB,
-		SchemaName:    query.SchemaName,
-		ExcludeTables: query.ExcludeTables,
-		GrantLines:    grantLines,
+		DB:             query.DB,
+		SchemaName:     query.SchemaName,
+		TableSelection: query.TableSelection,
+		GrantLines:     grantLines,
 	})
 }
 

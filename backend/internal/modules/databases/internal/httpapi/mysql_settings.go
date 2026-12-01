@@ -12,6 +12,7 @@ func toMysqlSettings(body MysqlSettings) mysql.Settings {
 		Database:      getValueOrZero(body.Database),
 		IsHTTPS:       body.IsHttps,
 		SSHTunnel:     toSSHTunnelSettings(body.SshTunnel),
+		IncludeTables: getValueOrZero(body.IncludeTables),
 		ExcludeTables: body.ExcludeTables,
 		Privileges:    nil,
 	}
@@ -28,6 +29,7 @@ func fromMysqlSettings(settings mysql.Settings) MysqlSettings {
 		Database:      toOptionalValue(settings.Database),
 		IsHttps:       settings.IsHTTPS,
 		SshTunnel:     fromSSHTunnelSettings(settings.SSHTunnel),
+		IncludeTables: new(toNonNilStrings(settings.IncludeTables)),
 		ExcludeTables: toNonNilStrings(settings.ExcludeTables),
 		Privileges:    new(toNonNilStrings(settings.Privileges)),
 	}

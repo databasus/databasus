@@ -117,17 +117,17 @@ func openMysqlDumpSource(
 	return &mysqlDumpSource{
 		tunnel: tunnel,
 		spec: mysql_engine.DumpSpec{
-			Version:       connectionSettings.Version,
-			ExcludeTables: connectionSettings.ExcludeTables,
-			Privileges:    connectionSettings.Privileges,
-			Logger:        logger,
+			Version:        connectionSettings.Version,
+			TableSelection: connectionSettings.TableSelection,
+			Privileges:     connectionSettings.Privileges,
+			Logger:         logger,
 		},
 		logger: logger,
 	}, nil
 }
 
 func (s *mysqlDumpSource) GetSizeEstimate(ctx context.Context) SizeEstimate {
-	rawSizeMb, err := s.tunnel.GetSource().GetRawSizeMb(ctx, s.logger, s.spec.Version)
+	rawSizeMb, err := s.tunnel.GetSource().GetRawSizeMb(ctx, s.logger, s.spec.Version, s.spec.TableSelection)
 	if err != nil {
 		s.logger.WarnContext(ctx, "failed to fetch raw db size before backup", slog.Any("error", err))
 

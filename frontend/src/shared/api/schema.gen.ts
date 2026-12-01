@@ -3480,6 +3480,8 @@ export interface components {
             /** @description Whether the connection is encrypted, without verifying the server certificate */
             isHttps: boolean;
             sshTunnel: components["schemas"]["SshTunnelSettings"];
+            /** @description The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it. */
+            includeTables?: string[];
             /** @description The tables the dump leaves out */
             excludeTables: string[];
             /** @description The backup privileges the user held at the last save */
@@ -3511,6 +3513,8 @@ export interface components {
             /** @description Whether the connection is encrypted, without verifying the server certificate */
             isHttps: boolean;
             sshTunnel: components["schemas"]["SshTunnelSettings"];
+            /** @description The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it. */
+            includeTables?: string[];
             /** @description The tables the dump leaves out */
             excludeTables: string[];
             /** @description Whether the dump leaves out the scheduled events */

@@ -40,6 +40,18 @@ describe('EditMySqlCompatibleConnectionComponent', () => {
     expect(screen.queryByText('Exclude whole tables')).toBeNull();
   });
 
+  it('opens with the included tables above the excluded ones when a MariaDB database includes tables', () => {
+    renderEditableForm(buildEditDraft({ ...mariadbSettings, includeTables: ['orders'] }));
+
+    const includeLabel = screen.getByText('Include tables');
+    const excludeLabel = screen.getByText('Exclude tables');
+
+    expect(screen.getByText('orders')).toBeTruthy();
+    expect(
+      includeLabel.compareDocumentPosition(excludeLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('offers the event and Galera options only for MariaDB', () => {
     const mysqlForm = renderEditableForm(buildCreateDraft(mysqlSettings));
     openAdvanced();
@@ -90,6 +102,7 @@ describe('EditMySqlCompatibleConnectionComponent', () => {
     renderRestoreForm(buildRestoreDraft(mariadbSettings));
     openAdvanced();
 
+    expect(screen.queryByText('Include tables')).toBeNull();
     expect(screen.queryByText('Exclude tables')).toBeNull();
     expect(screen.queryByText('Exclude events')).toBeNull();
     expect(screen.getByText('Galera replication')).toBeTruthy();

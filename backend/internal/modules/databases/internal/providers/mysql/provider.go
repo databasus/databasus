@@ -66,6 +66,13 @@ func (p *Provider) Validate(settings providers.Settings) error {
 		return providers.NewInvalidSettingError("password", "is required")
 	}
 
+	if mysqlSettings.GetTableSelection().IsEveryIncludedTableExcluded() {
+		return providers.NewInvalidSettingError(
+			"includeTables",
+			"leaves no table to back up once the excluded tables are removed",
+		)
+	}
+
 	err = providers.ValidateMysqlFamilyConnectionValues(mysqlfamily.ConnectionValues{
 		Host:     mysqlSettings.Host,
 		Username: mysqlSettings.Username,
@@ -114,6 +121,7 @@ func (p *Provider) CopyForNewDatabase(settings providers.Settings) providers.Set
 		return settings
 	}
 
+	mysqlSettings.IncludeTables = slices.Clone(mysqlSettings.IncludeTables)
 	mysqlSettings.ExcludeTables = slices.Clone(mysqlSettings.ExcludeTables)
 	mysqlSettings.Privileges = slices.Clone(mysqlSettings.Privileges)
 
@@ -173,11 +181,14 @@ func (p *Provider) GetConnectionSettings(
 	}
 
 	return providers.MysqlConnectionSettings{
-		DatabaseID:    databaseID,
-		Engine:        engineSettings,
-		Version:       mysqlSettings.Version,
-		ExcludeTables: slices.Clone(mysqlSettings.ExcludeTables),
-		Privileges:    slices.Clone(mysqlSettings.Privileges),
+		DatabaseID: databaseID,
+		Engine:     engineSettings,
+		Version:    mysqlSettings.Version,
+		TableSelection: mysqlfamily.TableSelection{
+			IncludeTables: slices.Clone(mysqlSettings.IncludeTables),
+			ExcludeTables: slices.Clone(mysqlSettings.ExcludeTables),
+		},
+		Privileges: slices.Clone(mysqlSettings.Privileges),
 	}, nil
 }
 

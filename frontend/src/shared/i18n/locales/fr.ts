@@ -452,6 +452,7 @@ export const fr: typeof en = {
       clientKey: 'Clé client',
       serverCaCertificate: 'Certificat CA du serveur',
       includeSchemas: 'Schémas inclus',
+      includeTables: 'Tables incluses',
       excludeTables: 'Tables exclues',
       excludeWholeTables: 'Tables exclues entièrement',
       excludeTableData: 'Données de tables exclues',
@@ -499,6 +500,9 @@ export const fr: typeof en = {
       },
       cpuCountTooltip:
         'Nombre de cœurs CPU utilisés pour la sauvegarde et la restauration. Une valeur plus élevée peut accélérer ces opérations, mais consomme plus de ressources.',
+      includeTablesPlaceholder: 'Toutes les tables (par défaut)',
+      includeTablesTooltip:
+        "Seules ces tables et vues sont sauvegardées. Laissez vide pour sauvegarder toute la base. Les noms doivent correspondre exactement, majuscules comprises ; les motifs ne sont pas pris en charge. Les tables indiquées dans « Tables exclues » sont laissées de côté. Les procédures, fonctions et événements restent sauvegardés pour toute la base. Une vue n'est restaurée que si ses tables de base figurent aussi dans la liste. Vous pouvez coller une liste séparée par des virgules ou des retours à la ligne.",
       excludeTablesPlaceholder: 'Aucune table exclue',
       excludeTablesTooltip:
         'Noms des tables à exclure de la sauvegarde. Vous pouvez coller une liste séparée par des virgules ou des retours à la ligne.',

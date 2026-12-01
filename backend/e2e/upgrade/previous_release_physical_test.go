@@ -61,7 +61,7 @@ func writePhysicalBackup(t *testing.T, api *apiClient, source physicalSourceSpec
 	}
 
 	config["isBackupsEnabled"] = true
-	config["storageId"] = source.storageID
+	config["storages"] = []map[string]any{{"storageId": source.storageID}}
 	err = api.send(t.Context(), http.MethodPut, "/backup-configs/"+databaseID, config, nil)
 	if err != nil {
 		return "", nil, fmt.Errorf("enable physical backups: %w", err)

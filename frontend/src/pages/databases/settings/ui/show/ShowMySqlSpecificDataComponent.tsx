@@ -52,6 +52,13 @@ export const ShowMySqlSpecificDataComponent = ({ settings }: Props) => {
       </div>
       <ShowSshTunnelComponent sshTunnel={settings.sshTunnel} />
 
+      {!!settings.includeTables?.length && (
+        <div className="mb-1 flex w-full items-center">
+          <div className="min-w-[150px] pr-2">{t('databases.fields.includeTables')}</div>
+          <div>{settings.includeTables.join(', ')}</div>
+        </div>
+      )}
+
       {!!settings.excludeTables?.length && (
         <div className="mb-1 flex w-full items-center">
           <div className="min-w-[150px] pr-2">{t('databases.fields.excludeTables')}</div>

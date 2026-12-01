@@ -119,7 +119,7 @@ func openMariadbDumpSource(
 		tunnel: tunnel,
 		spec: mariadb_engine.DumpSpec{
 			Version:         connectionSettings.Version,
-			ExcludeTables:   connectionSettings.ExcludeTables,
+			TableSelection:  connectionSettings.TableSelection,
 			Privileges:      connectionSettings.Privileges,
 			IsExcludeEvents: connectionSettings.IsExcludeEvents,
 			Logger:          logger,
@@ -129,7 +129,7 @@ func openMariadbDumpSource(
 }
 
 func (s *mariadbDumpSource) GetSizeEstimate(ctx context.Context) SizeEstimate {
-	rawSizeMb, err := s.tunnel.GetSource().GetRawSizeMb(ctx, s.logger)
+	rawSizeMb, err := s.tunnel.GetSource().GetRawSizeMb(ctx, s.logger, s.spec.TableSelection)
 	if err != nil {
 		s.logger.WarnContext(ctx, "failed to fetch raw db size before backup", slog.Any("error", err))
 

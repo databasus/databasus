@@ -129,7 +129,7 @@ func testRestoreRunsOnlySQL(t *testing.T, server testServer, version Version) {
 		spec := newStubRestoreSpec()
 		spec.Version = version
 
-		err := server.newRootSource(t, databaseName).Restore(t.Context(), spec, strings.NewReader(
+		err := server.newRootClientToolSource(t, databaseName).Restore(t.Context(), spec, strings.NewReader(
 			"LOAD DATA LOCAL INFILE '"+hostFilePath+"' INTO TABLE loaded (data);\n",
 		))
 
@@ -148,7 +148,7 @@ func restoreAsRoot(t *testing.T, server testServer, version Version, restoreInpu
 	spec := newStubRestoreSpec()
 	spec.Version = version
 
-	return server.newRootSource(t, server.createDatabase(t, "db_")).
+	return server.newRootClientToolSource(t, server.createDatabase(t, "db_")).
 		Restore(t.Context(), spec, strings.NewReader(restoreInput))
 }
 

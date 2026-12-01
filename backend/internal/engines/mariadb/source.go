@@ -42,11 +42,11 @@ type Inspection struct {
 }
 
 // TestConnection pings the database, inspects it, and fails when the account cannot read
-// everything the dump would include apart from excludeTables.
+// everything the dump of tableSelection would include.
 func (s *Source) TestConnection(
 	ctx context.Context,
 	logger *slog.Logger,
-	excludeTables []string,
+	tableSelection mysqlfamily.TableSelection,
 ) (Inspection, error) {
 	if s.settings.Database == "" {
 		return Inspection{}, ErrDatabaseNameRequired
@@ -67,7 +67,7 @@ func (s *Source) TestConnection(
 		return Inspection{}, fmt.Errorf("failed to ping MariaDB database '%s': %w", s.settings.Database, err)
 	}
 
-	inspection, err := s.inspect(ctx, db, logger, excludeTables)
+	inspection, err := s.inspect(ctx, db, logger, tableSelection)
 	if err != nil {
 		return Inspection{}, err
 	}
@@ -79,16 +79,20 @@ func (s *Source) TestConnection(
 	return inspection, nil
 }
 
-// Inspect detects the version and reads what the account may dump apart from excludeTables,
+// Inspect detects the version and reads what the account may dump of tableSelection,
 // without judging whether that is enough.
-func (s *Source) Inspect(ctx context.Context, logger *slog.Logger, excludeTables []string) (Inspection, error) {
+func (s *Source) Inspect(
+	ctx context.Context,
+	logger *slog.Logger,
+	tableSelection mysqlfamily.TableSelection,
+) (Inspection, error) {
 	db, err := s.openDB()
 	if err != nil {
 		return Inspection{}, fmt.Errorf("failed to connect to database: %w", err)
 	}
 	defer closeDB(ctx, db, logger)
 
-	return s.inspect(ctx, db, logger, excludeTables)
+	return s.inspect(ctx, db, logger, tableSelection)
 }
 
 func (s *Source) DetectVersion(ctx context.Context, logger *slog.Logger) (Version, error) {
@@ -105,7 +109,7 @@ func (s *Source) inspect(
 	ctx context.Context,
 	db *sql.DB,
 	logger *slog.Logger,
-	excludeTables []string,
+	tableSelection mysqlfamily.TableSelection,
 ) (Inspection, error) {
 	version, err := s.detectVersion(ctx, db)
 	if err != nil {
@@ -113,11 +117,11 @@ func (s *Source) inspect(
 	}
 
 	backupPrivileges, err := readBackupPrivileges(ctx, backupPrivilegesQuery{
-		DB:            db,
-		Logger:        logger,
-		Version:       version,
-		SchemaName:    s.settings.Database,
-		ExcludeTables: excludeTables,
+		DB:             db,
+		Logger:         logger,
+		Version:        version,
+		SchemaName:     s.settings.Database,
+		TableSelection: tableSelection,
 	})
 	if err != nil {
 		return Inspection{}, err

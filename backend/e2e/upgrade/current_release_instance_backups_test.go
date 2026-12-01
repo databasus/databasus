@@ -3,12 +3,18 @@ package upgrade
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
+
+	"databasus-backend/e2e/upgrade/upgradecheck"
 )
 
 type currentInstanceBackupSettings struct {
 	RetentionDays int `json:"retentionDays"`
 	Schedule      struct {
-		Type string `json:"type"`
+		Type      string `json:"type"`
+		TimeOfDay string `json:"timeOfDay"`
+		Weekday   int    `json:"weekday"`
 	} `json:"schedule"`
 	ShouldBackUpEveryStorage bool     `json:"shouldBackUpEveryStorage"`
 	SelectedStorageIDs       []string `json:"selectedStorageIds"`
@@ -21,20 +27,28 @@ type currentInstanceBackupStatus struct {
 	} `json:"recovery"`
 }
 
-// checkInstanceBackupDefaults checks that the upgrade created the Databasus backup tables with
-// their defaults: an hourly schedule, 30-day retention, no recovery, and the manual mode with nothing
-// selected, because the upgraded installation holds more than five storages.
-func checkInstanceBackupDefaults(ctx context.Context, api *apiClient) error {
+func readInstanceBackupItems(ctx context.Context, api *apiClient) ([]upgradecheck.Item, error) {
 	var settings currentInstanceBackupSettings
 	if err := api.get(ctx, "/instance-backup-settings", &settings); err != nil {
-		return fmt.Errorf("read the Databasus backup settings after the upgrade: %w", err)
+		return nil, fmt.Errorf("read the Databasus backup settings after the upgrade: %w", err)
 	}
 
-	if settings.RetentionDays != 30 || settings.Schedule.Type != "HOURLY" || settings.ShouldBackUpEveryStorage ||
-		len(settings.SelectedStorageIDs) != 0 || len(settings.ExcludedStorageIDs) != 0 {
-		return fmt.Errorf("the upgraded Databasus backup settings are %+v, not the defaults", settings)
-	}
+	return []upgradecheck.Item{{
+		Kind: instanceBackupItemKind,
+		Name: instanceBackupItemName,
+		Values: map[string]string{
+			"schedule.type":            settings.Schedule.Type,
+			"schedule.timeOfDay":       settings.Schedule.TimeOfDay,
+			"schedule.weekday":         strconv.Itoa(settings.Schedule.Weekday),
+			"retentionDays":            strconv.Itoa(settings.RetentionDays),
+			"shouldBackUpEveryStorage": strconv.FormatBool(settings.ShouldBackUpEveryStorage),
+			"selectedStorageIds":       strings.Join(settings.SelectedStorageIDs, ","),
+			"excludedStorageIds":       strings.Join(settings.ExcludedStorageIDs, ","),
+		},
+	}}, nil
+}
 
+func checkInstanceNotRecovered(ctx context.Context, api *apiClient) error {
 	var status currentInstanceBackupStatus
 	if err := api.get(ctx, "/instance-backup-statuses", &status); err != nil {
 		return fmt.Errorf("read the Databasus backup status after the upgrade: %w", err)

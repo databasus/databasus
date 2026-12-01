@@ -448,6 +448,7 @@ export const pt: typeof en = {
       clientKey: 'Chave do cliente',
       serverCaCertificate: 'Certificado CA do servidor',
       includeSchemas: 'Incluir schemas',
+      includeTables: 'Incluir tabelas',
       excludeTables: 'Ignorar tabelas',
       excludeWholeTables: 'Ignorar tabelas inteiras',
       excludeTableData: 'Ignorar dados de tabelas',
@@ -495,6 +496,9 @@ export const pt: typeof en = {
       },
       cpuCountTooltip:
         'Quantos núcleos de CPU usar no backup e na restauração. Valores maiores podem acelerar essas operações, mas consomem mais recursos.',
+      includeTablesPlaceholder: 'Todas as tabelas (padrão)',
+      includeTablesTooltip:
+        "Somente estas tabelas e views entram no backup. Deixe vazio para fazer backup do banco inteiro. Os nomes precisam coincidir exatamente, incluindo maiúsculas e minúsculas; padrões não são aceitos. As tabelas listadas em 'Ignorar tabelas' ficam de fora. Procedures, funções e eventos continuam no backup para o banco inteiro. Uma view só é restaurada se as tabelas de base dela também estiverem na lista. Você pode colar uma lista separada por vírgulas ou quebras de linha.",
       excludeTablesPlaceholder: 'Nenhuma tabela ignorada',
       excludeTablesTooltip:
         'Nomes das tabelas que ficam fora do backup. Você pode colar uma lista separada por vírgulas ou quebras de linha.',
