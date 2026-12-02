@@ -6,8 +6,9 @@ Usage: go test -json ... 2>&1 | go_test_report.py <ran tests file>
 It prints what `go test` prints without `-json`, package results, build errors and the output of
 failed tests, and also the output of skipped tests, so that a skip and its reason show in the run's
 log. The output of passed tests is dropped. It appends one line per finished test,
-`<package>\t<test name>\t<pass|fail|skip>`, to the ran tests file. scripts/test.sh reads that file
-to fail a selector of a test plan that ran no test at the depth of its filter.
+`<package>\t<test name>\t<pass|fail|skip>\t<elapsed seconds>`, to the ran tests file. scripts/test.sh
+reads that file to fail a selector of a test plan that ran no test at the depth of its filter, and
+the backend CI checks keep it as the durations the shard weights are refreshed from.
 """
 
 import json
@@ -49,14 +50,14 @@ class GoTestReport:
             if not text.lstrip().startswith(VERBOSE_FRAME_PREFIXES):
                 self.test_outputs.setdefault((package, test), []).append(text)
         elif action in ("pass", "fail", "skip") and test:
-            self.finish_test(package, test, action)
+            self.finish_test(package, test, action, get_elapsed_seconds(event))
 
-    def finish_test(self, package: str, test: str, action: str) -> None:
+    def finish_test(self, package: str, test: str, action: str, elapsed_seconds: float) -> None:
         test_output = self.test_outputs.pop((package, test), [])
         if action in ("fail", "skip"):
             for text in test_output:
                 self.write(text)
-        self.ran_tests.write(f"{package}\t{test}\t{action}\n")
+        self.ran_tests.write(f"{package}\t{test}\t{action}\t{elapsed_seconds:.2f}\n")
         self.ran_tests.flush()
 
     def finish(self) -> None:
@@ -70,6 +71,13 @@ class GoTestReport:
     def write(self, text: str) -> None:
         self.output.write(text)
         self.output.flush()
+
+
+def get_elapsed_seconds(event: dict[str, object]) -> float:
+    elapsed = event.get("Elapsed")
+    if isinstance(elapsed, (int, float)) and not isinstance(elapsed, bool):
+        return float(elapsed)
+    return 0.0
 
 
 def main(arguments: list[str]) -> int:

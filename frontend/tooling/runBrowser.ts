@@ -56,6 +56,12 @@ export const runBrowser = async ({
     throw new Error(`Unsupported browser architecture: ${architecture}`);
   const platform = `linux/${architecture === 'x64' ? 'amd64' : 'arm64'}`;
   const workerCount = isCi ? CI_WORKER_COUNT : getLocalWorkerCount(processorCount);
+  // The self-checks prove the runner and its harness, not the selected scenarios, so one shard of a
+  // split run is enough; CI runs them in the first shard of each architecture.
+  const isRunningSelfChecks = (shardParts?.[1] ?? '1') === '1';
+  const suiteCommand = isRunningSelfChecks
+    ? 'node tooling/verifyBrowserShardExecution.ts && node tooling/browserInside.ts'
+    : 'node tooling/browserInside.ts';
 
   const environment = JSON.parse(
     await readFile(join(frontendRoot, 'browser/environment.json'), 'utf8'),
@@ -171,10 +177,12 @@ export const runBrowser = async ({
           `BROWSER_SHARD=${shard ?? ''}`,
           '--env',
           `BROWSER_WORKERS=${workerCount}`,
+          '--env',
+          `BROWSER_SELF_CHECKS=${isRunningSelfChecks ? '1' : '0'}`,
           image,
           'sh',
           '-c',
-          'cp -a /opt/dependencies/node_modules ./node_modules && node tooling/verifyBrowserShardExecution.ts && node tooling/browserInside.ts',
+          `cp -a /opt/dependencies/node_modules ./node_modules && ${suiteCommand}`,
         ],
         { signal: controller.signal },
       );

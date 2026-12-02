@@ -56,7 +56,7 @@ def check_release_coverage(workflow: str) -> None:
     jobs = get_jobs(workflow)
     gates = get_transitive_needs(jobs, "determine-version")
     if (
-        'go test -race -p=8 -parallel="$TEST_PARALLELISM"' not in jobs["test-backend"]
+        'run_reported_go_test -race -p=8 -parallel="$TEST_PARALLELISM"' not in jobs["test-backend"]
         or "TEST_PARALLELISM: '2'" not in jobs["test-backend"]
     ):
         raise AssertionError("test-backend: container concurrency is unbounded")

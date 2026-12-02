@@ -166,7 +166,7 @@ CI combines parallel jobs with parallel tests:
 - Runners are available with up to 16 vCPUs and 32 GB RAM. Substantial aggregate concurrency is available, so use a 16-vCPU runner when a suite benefits from it.
 - Small jobs use small runners, so they consume less of the paid runners' shared vCPU concurrency quota.
 - Larger runners and higher test parallelism are chosen from measured runtime and peak memory, within the runner's 32 GB budget. Two concurrent tests is not a general limit.
-- A long package is split into several top-level tests. Their [recorded weights](../backend/test-shard-weights.txt) let the shards balance it.
+- A long package is split into several top-level tests. Their [recorded weights](../backend/test-shard-weights.txt) let the shards balance it. The weights are arm64 durations from one CI run: every backend check keeps its test durations as an artifact, and `mise run backend:refresh-shard-weights <run id>` rewrites the file from them.
 
 [CI](#ci) describes groups and shards.
 
@@ -228,6 +228,7 @@ Each package run owns disposable Kubernetes clusters running k3s, a lightweight 
 - The suite never uses or changes the developer's Kubernetes configuration.
 - Independent scenarios run in parallel up to the runner's limit. When a shared k3s reaches capacity, the suite starts another one instead of limiting scenario concurrency.
 - CI shards split scenarios by family and PostgreSQL major version.
+- A k3s start that exceeds its startup limit marks the host as overloaded for the rest of the package run, child processes included. Every later k3s start then fails at once and names the first failure, and cluster cleanup gets a two-minute limit, so a starved runner fails the shard in about one startup limit.
 
 The suite needs:
 

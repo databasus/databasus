@@ -317,7 +317,8 @@ func (cluster *CNPGCluster) kubectl(t *testing.T, arguments ...string) string {
 func (cluster *CNPGCluster) delete(t *testing.T) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), cnpgStartupLimit)
+	cleanupLimit := cluster.K3s.GetCleanupLimit()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), cleanupLimit)
 	defer cancel()
 
 	if t.Failed() {
@@ -328,7 +329,7 @@ func (cluster *CNPGCluster) delete(t *testing.T) {
 	}
 
 	_, err := cluster.K3s.Kubectl(ctx, KubectlCommand{Arguments: []string{
-		"delete", "namespace", cluster.Namespace, "--wait=true", "--timeout=" + cnpgStartupLimit.String(),
+		"delete", "namespace", cluster.Namespace, "--wait=true", "--timeout=" + cleanupLimit.String(),
 	}})
 	if err != nil {
 		t.Errorf("delete CloudNativePG namespace %s: %v", cluster.Namespace, err)

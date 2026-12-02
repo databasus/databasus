@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE hide=true
+#MISE description="Rewrite the backend shard weights from the arm64 test durations of one CI run"
+#MISE dir="."
+#USAGE arg "<run_id>" help="The id of a finished CI and Release run whose backend checks kept their durations"
+set -euo pipefail
+
+exec python3 scripts/shard_weights.py "${usage_run_id:?}"

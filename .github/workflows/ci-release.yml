@@ -21,7 +21,316 @@ concurrency:
   group: ci-release-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
+# A test check's timeout-minutes is about twice its longest successful duration in the runs since
+# 2026-11-20, rounded up to five minutes, with room for retried candidate downloads where a check
+# downloads one. A hung check then fails in time for a rerun instead of holding the release for an hour.
 jobs:
+  # The longest checks come first, with arm64 before amd64, in case runners take queued jobs in the
+  # order the workflow declares them.
+  test-backend:
+    # 22.04 runs Linux 6.8. ubuntu-24.04 moved to Linux 7.0, where mongod 9.0 exits at startup:
+    # its kernel check reads Ubuntu's 7.0.0 release string as an rseq-incompatible kernel
+    # (SERVER-121912, SERVER-136848).
+    name: test-backend (${{ matrix.arch }}, ${{ matrix.group }})
+    runs-on: ${{ matrix.runner }}
+    # Go's 35-minute package timeout ends a hung shard with a goroutine dump before the check's limit.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Logical tests run several database engines concurrently; other runs many packages.
+        include:
+          - group: physical-api-1-of-3
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: physical-api-2-of-3
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: physical-api-3-of-3
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: patroni-1-of-5
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: patroni-2-of-5
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: patroni-3-of-5
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: patroni-4-of-5
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: patroni-5-of-5
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: physical-1-of-3
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: physical-2-of-3
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: physical-3-of-3
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: logical
+            arch: arm64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
+          - group: cnpg-1-of-5
+            arch: arm64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
+          - group: cnpg-2-of-5
+            arch: arm64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
+          - group: cnpg-3-of-5
+            arch: arm64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
+          - group: cnpg-4-of-5
+            arch: arm64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
+          - group: cnpg-5-of-5
+            arch: arm64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
+          - group: other-1-of-3
+            arch: arm64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
+          - group: other-2-of-3
+            arch: arm64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
+          - group: other-3-of-3
+            arch: arm64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
+          - group: agent-e2e
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: storage-providers
+            arch: arm64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
+          - group: physical-api-1-of-3
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: physical-api-2-of-3
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: physical-api-3-of-3
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: patroni-1-of-5
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: patroni-2-of-5
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: patroni-3-of-5
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: patroni-4-of-5
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: patroni-5-of-5
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: physical-1-of-3
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: physical-2-of-3
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: physical-3-of-3
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: logical
+            arch: amd64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+          - group: cnpg-1-of-5
+            arch: amd64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+          - group: cnpg-2-of-5
+            arch: amd64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+          - group: cnpg-3-of-5
+            arch: amd64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+          - group: cnpg-4-of-5
+            arch: amd64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+          - group: cnpg-5-of-5
+            arch: amd64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+          - group: other-1-of-3
+            arch: amd64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+          - group: other-2-of-3
+            arch: amd64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+          - group: other-3-of-3
+            arch: amd64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+          - group: agent-e2e
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: storage-providers
+            arch: amd64
+            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'go golangci-lint jq'
+
+      # The apt cache lets dozens of parallel jobs install the client libraries without reaching
+      # the Ubuntu archive, which times out under that load.
+      - name: Set up Go and apt caches
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
+        with:
+          cache: |
+            go
+            apt
+
+      - &install-database-clients
+        name: Install database client dependencies
+        run: |
+          # The bundled assets/tools clients are Debian-built; Ubuntu ships no libncurses5/libtinfo5
+          # package at all, and the ABI-identical .so.6 satisfies them via these symlinks.
+          # libpq5 comes from the PostgreSQL repository, as in the runtime image: the bundled psql of
+          # the newest major calls libpq functions that Ubuntu's older libpq5 lacks.
+          echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-retries > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq dpkg-dev libedit2 libncurses6 libtinfo6 libpq5 libmariadb3 libgnutls30 zstd netcat-openbsd
+          library_directory="/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          sudo ln -sf "${library_directory}/libncurses.so.6" "${library_directory}/libncurses.so.5"
+          sudo ln -sf "${library_directory}/libtinfo.so.6" "${library_directory}/libtinfo.so.5"
+
+      - &download-backend-modules
+        name: Prepare locked Go modules
+        run: |
+          cd backend
+          go mod tidy -diff
+
+      - &create-backend-test-environment
+        name: Create .env file for testing
+        run: cp .env.example .env
+
+      - &start-backend-test-database
+        name: Start test containers
+        run: |
+          docker compose -f docker-compose.yml up -d backend-db-test
+
+      - &wait-for-backend-test-database
+        name: Wait for containers to be ready
+        run: |
+          # Wait for test database (postgres listens on 5432 inside the container)
+          timeout 60 bash -c 'until docker exec backend-db-test pg_isready -U postgres; do sleep 2; done'
+
+      - &create-backend-test-directories
+        name: Create data and temp directories
+        run: |
+          # Create directories that are used for backups and restore
+          # These paths match what's configured in config.go
+          mkdir -p databasus-data/backups
+          mkdir -p databasus-data/temp
+
+      - name: Pull testcontainer images
+        run: mise run backend:pull-testcontainers
+
+      - name: Raise inotify limits for k3s
+        if: startsWith(matrix.group, 'cnpg-')
+        # The kubelet and containerd of each k3s container take inotify instances, which the
+        # runner's default limit of 128 does not cover for several Kubernetes clusters.
+        run: |
+          sudo sysctl -w fs.inotify.max_user_instances=1024
+          sudo sysctl -w fs.inotify.max_user_watches=1048576
+
+      - name: Run Go tests
+        env:
+          # Ryuk stays disabled to match scripts/test.sh, so CI and local runs share one code path.
+          TESTCONTAINERS_RYUK_DISABLED: 'true'
+          TEST_GROUP: ${{ matrix.group }}
+          TEST_NEON_DATABASE_URL: ${{ matrix.group == 'logical' && secrets.TEST_NEON_DATABASE_URL || '' }}
+          TEST_IS_NEON_REQUIRED: ${{ matrix.group == 'logical' && 'true' || '' }}
+          TEST_NEON_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_ENDPOINT || '' }}
+          TEST_NEON_S3_REGION: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_REGION || '' }}
+          TEST_NEON_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_BUCKET || '' }}
+          TEST_NEON_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_ACCESS_KEY || '' }}
+          TEST_NEON_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_SECRET_KEY || '' }}
+          TEST_IS_NEON_S3_REQUIRED: ${{ matrix.group == 'storage-providers' && 'true' || '' }}
+          # Groups with several container-heavy binaries bound each binary's concurrency.
+          # The dedicated CNPG branch sets its own limit.
+          TEST_PARALLELISM: '2'
+          # The durations of every finished test; backend:refresh-shard-weights reads the arm64 ones.
+          DURATIONS_FILE: ${{ runner.temp }}/backend-durations.tsv
+        run: |
+          cd backend
+          # Separate assignments let a failing task stop the step instead of running no tests.
+          packages=$(mise run backend:test-group-packages "$TEST_GROUP")
+          run_pattern=$(mise run backend:test-group-tests "$TEST_GROUP")
+          report_runner_resources() {
+            for resource in /proc/loadavg /proc/pressure/{cpu,memory,io} /sys/fs/cgroup/{cpu.stat,memory.current,memory.peak,memory.events}; do
+              if [[ -r "$resource" ]]; then
+                printf '\n%s\n' "$resource"
+                cat "$resource"
+              fi
+            done
+            timeout 15 docker stats --no-stream --format '{{.Name}} CPU={{.CPUPerc}} memory={{.MemUsage}}' || true
+          }
+          report_runner_resources
+          trap report_runner_resources EXIT
+          run_reported_go_test() {
+            go test -json "$@" 2>&1 | python3 ../scripts/go_test_report.py "$DURATIONS_FILE"
+          }
+          if [[ "$TEST_GROUP" == storage-providers ]]; then
+            # Bound the real storage fixtures independently of the other backend packages.
+            isolated_package=databasus-backend/internal/modules/storages/internal/providers
+            [[ "$packages" == "$isolated_package" && -z "$run_pattern" ]]
+            run_reported_go_test -race -p=1 -parallel=1 -count=1 -failfast -timeout 35m "$isolated_package"
+            exit
+          fi
+          if [[ "$TEST_GROUP" == cnpg-* ]]; then
+            # Four scenarios at once keep an 8-vCPU runner to about four k3s containers. With one
+            # scenario per vCPU, a shard whose fixture tests start their own k3s beside the pool ran
+            # eight: on arm64 CPU pressure reached 72%, k3s startups passed their limit and a pooled
+            # k3s stopped under its scenarios.
+            # shellcheck disable=SC2086 # one import path per word
+            run_reported_go_test -race -p=8 -parallel=4 -count=1 -failfast -timeout 35m ${run_pattern:+-run "$run_pattern"} $packages
+            exit
+          fi
+          if [[ "$TEST_GROUP" =~ ^physical-[0-9]+-of-[0-9]+$ ]]; then
+            # Each PostgreSQL major has its own package running the same scenarios. Three packages
+            # at once ran six scenarios on an 8 GB arm64 runner, and the OOM killer stopped one
+            # package. Two packages at once keep four scenarios, which that runner holds.
+            # shellcheck disable=SC2086 # one import path per word
+            run_reported_go_test -race -p=2 -parallel="$TEST_PARALLELISM" -count=1 -failfast -timeout 35m ${run_pattern:+-run "$run_pattern"} $packages
+            exit
+          fi
+          # Each leg runs one group on its own runner and allows extra time for CI contention.
+          # shellcheck disable=SC2086 # one import path per word
+          run_reported_go_test -race -p=8 -parallel="$TEST_PARALLELISM" -count=1 -failfast -timeout 35m ${run_pattern:+-run "$run_pattern"} $packages
+
+      - name: Upload test durations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-durations-${{ matrix.arch }}-${{ matrix.group }}
+          path: ${{ runner.temp }}/backend-durations.tsv
+          if-no-files-found: warn
+          retention-days: 30
+
+
   lint-python:
     uses: ./.github/workflows/lint-python.yml
 
@@ -122,7 +431,7 @@ jobs:
   test-scripts:
     name: test-scripts (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -210,7 +519,7 @@ jobs:
   test-frontend:
     name: test-frontend (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -256,9 +565,9 @@ jobs:
   test-frontend-browser-ui:
     name: test-frontend-browser-ui (${{ matrix.arch }}, ${{ matrix.shard }}/3)
     runs-on: ${{ matrix.runner }}
-    # An arm64 shard takes 7 to 14 minutes; a slow runner instance once needed four times as long
-    # for the runner's own checks before the first test.
-    timeout-minutes: 30
+    # An arm64 shard took up to 11 minutes with the runner's self-checks, which only the first shard
+    # of each architecture runs. A slow runner instance once needed four times as long for them.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -318,7 +627,7 @@ jobs:
     needs: [build-storage-image]
     name: test-e2e-browser (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 20
     env:
       ARTIFACT_NAME: databasus-storage-test-${{ matrix.arch }}
       ARTIFACT_PATTERN: ''
@@ -471,7 +780,7 @@ jobs:
   test-verification-agent:
     name: test-verification-agent (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -517,7 +826,7 @@ jobs:
     # pivot_root, so rootful Podman cannot start containers there.
     name: e2e-verification-agent-podman (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -545,50 +854,17 @@ jobs:
           cache: false
           install_args: 'go python'
 
-      - &install-database-clients
-        name: Install database client dependencies
-        run: |
-          # The bundled assets/tools clients are Debian-built; Ubuntu ships no libncurses5/libtinfo5
-          # package at all, and the ABI-identical .so.6 satisfies them via these symlinks.
-          # libpq5 comes from the PostgreSQL repository, as in the runtime image: the bundled psql of
-          # the newest major calls libpq functions that Ubuntu's older libpq5 lacks.
-          echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-retries > /dev/null
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y -qq dpkg-dev libedit2 libncurses6 libtinfo6 libpq5 libmariadb3 libgnutls30 zstd netcat-openbsd
-          library_directory="/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
-          sudo ln -sf "${library_directory}/libncurses.so.6" "${library_directory}/libncurses.so.5"
-          sudo ln -sf "${library_directory}/libtinfo.so.6" "${library_directory}/libtinfo.so.5"
+      - *install-database-clients
 
-      - &download-backend-modules
-        name: Prepare locked Go modules
-        run: |
-          cd backend
-          go mod tidy -diff
+      - *download-backend-modules
 
-      - &create-backend-test-environment
-        name: Create .env file for testing
-        run: cp .env.example .env
+      - *create-backend-test-environment
 
-      - &start-backend-test-database
-        name: Start test containers
-        run: |
-          docker compose -f docker-compose.yml up -d backend-db-test
+      - *start-backend-test-database
 
-      - &wait-for-backend-test-database
-        name: Wait for containers to be ready
-        run: |
-          # Wait for test database (postgres listens on 5432 inside the container)
-          timeout 60 bash -c 'until docker exec backend-db-test pg_isready -U postgres; do sleep 2; done'
+      - *wait-for-backend-test-database
 
-      - &create-backend-test-directories
-        name: Create data and temp directories
-        run: |
-          # Create directories that are used for backups and restore
-          # These paths match what's configured in config.go
-          mkdir -p databasus-data/backups
-          mkdir -p databasus-data/temp
+      - *create-backend-test-directories
 
       - name: Start rootful Podman socket
         run: |
@@ -607,261 +883,6 @@ jobs:
         run: |
           sudo podman ps -aq --filter label=databasus.verification.agent_id | xargs -r sudo podman rm -f || true
           sudo podman network ls -q --filter label=databasus.verification.agent_id | xargs -r sudo podman network rm || true
-
-  test-backend:
-    # 22.04 runs Linux 6.8. ubuntu-24.04 moved to Linux 7.0, where mongod 9.0 exits at startup:
-    # its kernel check reads Ubuntu's 7.0.0 release string as an rseq-incompatible kernel
-    # (SERVER-121912, SERVER-136848).
-    name: test-backend (${{ matrix.arch }}, ${{ matrix.group }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        # Logical tests run several database engines concurrently; other runs many packages.
-        include:
-          - group: other-1-of-3
-            arch: amd64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-          - group: other-1-of-3
-            arch: arm64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
-          - group: other-2-of-3
-            arch: amd64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-          - group: other-2-of-3
-            arch: arm64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
-          - group: other-3-of-3
-            arch: amd64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-          - group: other-3-of-3
-            arch: arm64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
-          - group: storage-providers
-            arch: amd64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-          - group: storage-providers
-            arch: arm64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
-          - group: agent-e2e
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: agent-e2e
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: logical
-            arch: amd64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-          - group: logical
-            arch: arm64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
-          - group: physical-1-of-3
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: physical-1-of-3
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: physical-2-of-3
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: physical-2-of-3
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: physical-3-of-3
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: physical-3-of-3
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: patroni-1-of-5
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: patroni-1-of-5
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: patroni-2-of-5
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: patroni-2-of-5
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: patroni-3-of-5
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: patroni-3-of-5
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: patroni-4-of-5
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: patroni-4-of-5
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: patroni-5-of-5
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: patroni-5-of-5
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: cnpg-1-of-5
-            arch: amd64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-          - group: cnpg-1-of-5
-            arch: arm64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
-          - group: cnpg-2-of-5
-            arch: amd64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-          - group: cnpg-2-of-5
-            arch: arm64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
-          - group: cnpg-3-of-5
-            arch: amd64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-          - group: cnpg-3-of-5
-            arch: arm64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
-          - group: cnpg-4-of-5
-            arch: amd64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-          - group: cnpg-4-of-5
-            arch: arm64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
-          - group: cnpg-5-of-5
-            arch: amd64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-          - group: cnpg-5-of-5
-            arch: arm64
-            runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
-          - group: physical-api-1-of-3
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: physical-api-1-of-3
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: physical-api-2-of-3
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: physical-api-2-of-3
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: physical-api-3-of-3
-            arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: physical-api-3-of-3
-            arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'go golangci-lint jq'
-
-      # The apt cache lets dozens of parallel jobs install the client libraries without reaching
-      # the Ubuntu archive, which times out under that load.
-      - name: Set up Go and apt caches
-        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
-        with:
-          cache: |
-            go
-            apt
-
-      - *install-database-clients
-
-      - *download-backend-modules
-
-      - *create-backend-test-environment
-
-      - *start-backend-test-database
-
-      - *wait-for-backend-test-database
-
-      - *create-backend-test-directories
-
-      - name: Pull testcontainer images
-        run: mise run backend:pull-testcontainers
-
-      - name: Raise inotify limits for k3s
-        if: startsWith(matrix.group, 'cnpg-')
-        # The kubelet and containerd of each k3s container take inotify instances, which the
-        # runner's default limit of 128 does not cover for several Kubernetes clusters.
-        run: |
-          sudo sysctl -w fs.inotify.max_user_instances=1024
-          sudo sysctl -w fs.inotify.max_user_watches=1048576
-
-      - name: Run Go tests
-        env:
-          # Ryuk stays disabled to match scripts/test.sh, so CI and local runs share one code path.
-          TESTCONTAINERS_RYUK_DISABLED: 'true'
-          TEST_GROUP: ${{ matrix.group }}
-          TEST_NEON_DATABASE_URL: ${{ matrix.group == 'logical' && secrets.TEST_NEON_DATABASE_URL || '' }}
-          TEST_IS_NEON_REQUIRED: ${{ matrix.group == 'logical' && 'true' || '' }}
-          TEST_NEON_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_ENDPOINT || '' }}
-          TEST_NEON_S3_REGION: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_REGION || '' }}
-          TEST_NEON_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_BUCKET || '' }}
-          TEST_NEON_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_ACCESS_KEY || '' }}
-          TEST_NEON_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_SECRET_KEY || '' }}
-          TEST_IS_NEON_S3_REQUIRED: ${{ matrix.group == 'storage-providers' && 'true' || '' }}
-          # Groups with several container-heavy binaries bound each binary's concurrency.
-          # The dedicated CNPG branch sets its own limit.
-          TEST_PARALLELISM: '2'
-        run: |
-          cd backend
-          # Separate assignments let a failing task stop the step instead of running no tests.
-          packages=$(mise run backend:test-group-packages "$TEST_GROUP")
-          run_pattern=$(mise run backend:test-group-tests "$TEST_GROUP")
-          report_runner_resources() {
-            for resource in /proc/loadavg /proc/pressure/{cpu,memory,io} /sys/fs/cgroup/{cpu.stat,memory.current,memory.peak,memory.events}; do
-              if [[ -r "$resource" ]]; then
-                printf '\n%s\n' "$resource"
-                cat "$resource"
-              fi
-            done
-            timeout 15 docker stats --no-stream --format '{{.Name}} CPU={{.CPUPerc}} memory={{.MemUsage}}' || true
-          }
-          report_runner_resources
-          trap report_runner_resources EXIT
-          if [[ "$TEST_GROUP" == storage-providers ]]; then
-            # Bound the real storage fixtures independently of the other backend packages.
-            isolated_package=databasus-backend/internal/modules/storages/internal/providers
-            [[ "$packages" == "$isolated_package" && -z "$run_pattern" ]]
-            go test -race -p=1 -parallel=1 -count=1 -failfast -timeout 40m "$isolated_package"
-            exit
-          fi
-          if [[ "$TEST_GROUP" == cnpg-* ]]; then
-            # Four scenarios at once keep an 8-vCPU runner to about four k3s containers. With one
-            # scenario per vCPU, a shard whose fixture tests start their own k3s beside the pool ran
-            # eight: on arm64 CPU pressure reached 72%, k3s startups passed their limit and a pooled
-            # k3s stopped under its scenarios.
-            # shellcheck disable=SC2086 # one import path per word
-            go test -race -p=8 -parallel=4 -count=1 -failfast -timeout 40m ${run_pattern:+-run "$run_pattern"} $packages
-            exit
-          fi
-          if [[ "$TEST_GROUP" =~ ^physical-[0-9]+-of-[0-9]+$ ]]; then
-            # Each PostgreSQL major has its own package running the same scenarios. Three packages
-            # at once ran six scenarios on an 8 GB arm64 runner, and the OOM killer stopped one
-            # package. Two packages at once keep four scenarios, which that runner holds.
-            # shellcheck disable=SC2086 # one import path per word
-            go test -race -p=2 -parallel="$TEST_PARALLELISM" -count=1 -failfast -timeout 40m ${run_pattern:+-run "$run_pattern"} $packages
-            exit
-          fi
-          # Each leg runs one group on its own runner and allows extra time for CI contention.
-          # shellcheck disable=SC2086 # one import path per word
-          go test -race -p=8 -parallel="$TEST_PARALLELISM" -count=1 -failfast -timeout 40m ${run_pattern:+-run "$run_pattern"} $packages
 
   build-storage-image:
     name: build-storage-image (${{ matrix.arch }})
@@ -948,7 +969,7 @@ jobs:
     needs: [build-storage-image]
     name: test-filesystems (${{ matrix.arch }}, ${{ matrix.group }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 20
     env:
       ARTIFACT_NAME: databasus-storage-test-${{ matrix.arch }}
       ARTIFACT_PATTERN: ''
@@ -1028,7 +1049,7 @@ jobs:
     needs: [build-storage-image]
     name: test-upgrade (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 15
     env:
       ARTIFACT_NAME: databasus-storage-test-${{ matrix.arch }}
       ARTIFACT_PATTERN: ''

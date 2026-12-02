@@ -1,8 +1,10 @@
-# Seconds a test took locally, read by the backend:test-group-tests task in mise-tasks/. For a test
-# whose scenarios are parallel subtests, the value is the sum of the subtest durations go test -v
-# reports, which leave out the wait for a -parallel slot. A sharded group deals its slowest tests first
-# so each lands on the least-loaded shard, and a test missing here counts as one second. The values
-# only balance the shards: a stale one makes a shard slower, never skips a test.
+# Seconds each top-level test of a sharded backend group took on arm64 in one CI run, read by the
+# backend:test-group-tests task in mise-tasks/. mise run backend:refresh-shard-weights <run id>
+# rewrites this file from that run's backend-durations-arm64-* artifacts. For a test whose scenarios
+# are subtests, the value is the sum of its direct subtests' durations, which leave out the wait for
+# a -parallel slot; a test that runs in several packages sums them. A sharded group deals its slowest
+# tests first so each lands on the least-loaded shard, and a test missing here counts as one second.
+# The values only balance the shards: a stale one makes a shard slower, never skips a test.
 1069 TestCNPGIndependentRecoveryPostgres17
 790 TestCNPGSlotsPostgres17
 692 TestCNPGAccessPostgres17
@@ -23,6 +25,7 @@
 249 TestCNPGFixtureRunLabels
 238 TestCNPGFixtureCleanup
 193 TestCNPGFixtureKilledCleanup
+120 TestCNPGFixtureHostStarvation
 120 TestCNPGFixturePrerequisites
 69 TestCNPGFixtureStartupCleanup
 1 TestCNPGFixtureChild
@@ -92,8 +95,6 @@
 4 TestPhysicalBackupAccess
 2 TestSchedulePhysicalBackupDuringOrphanCleanup
 
-# Remaining backend tests: local amd64, -race -p=8 -parallel=2, 2026-11-08.
-# Identical top-level names share a shard, so their package durations are summed.
 111 TestSource
 29 TestDatabaseSSHTunnel
 26 TestRunConsoleCommand
@@ -180,7 +181,6 @@
 2 TestReadReplicationSettings
 2 TestWaitForReady
 1 TestGetVersion
-# Patroni suite: local amd64, no race, default -parallel, mean of two package runs, 2026-11-11.
 558 TestPatroniIndependentRecoveryPostgres18
 558 TestPatroniIndependentRecoveryPostgres19
 368 TestPatroniRoutingOutagesPostgres18

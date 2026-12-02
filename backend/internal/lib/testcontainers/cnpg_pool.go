@@ -23,6 +23,8 @@ type CNPGPool struct {
 	authority *TestCertificateAuthority
 	members   []*pooledK3s
 	logf      func(format string, arguments ...any)
+	// hostMarkerDirectory is passed to every k3s start, as K3sSpec describes.
+	hostMarkerDirectory string
 }
 
 type pooledK3s struct {
@@ -33,8 +35,9 @@ type pooledK3s struct {
 }
 
 type CNPGPoolSpec struct {
-	Capacity int
-	Logf     func(format string, arguments ...any)
+	Capacity            int
+	Logf                func(format string, arguments ...any)
+	HostMarkerDirectory string
 }
 
 func NewCNPGPool(spec CNPGPoolSpec) (*CNPGPool, error) {
@@ -43,7 +46,12 @@ func NewCNPGPool(spec CNPGPoolSpec) (*CNPGPool, error) {
 		return nil, err
 	}
 
-	return &CNPGPool{capacity: spec.Capacity, authority: authority, logf: spec.Logf}, nil
+	return &CNPGPool{
+		capacity:            spec.Capacity,
+		authority:           authority,
+		logf:                spec.Logf,
+		hostMarkerDirectory: spec.HostMarkerDirectory,
+	}, nil
 }
 
 // StartCluster leases a place on a k3s with free capacity, starting a new k3s when every running one
@@ -114,7 +122,10 @@ func (pool *CNPGPool) lease(t *testing.T) *pooledK3s {
 
 	if isNew {
 		// The k3s outlives the scenario that started it; the package's TestMain closes the pool.
-		member.k3s, member.err = StartK3s(context.WithoutCancel(t.Context()), K3sSpec{Logf: pool.logf})
+		member.k3s, member.err = StartK3s(context.WithoutCancel(t.Context()), K3sSpec{
+			Logf:                pool.logf,
+			HostMarkerDirectory: pool.hostMarkerDirectory,
+		})
 		close(member.ready)
 	}
 

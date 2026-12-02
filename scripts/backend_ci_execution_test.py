@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import textwrap
@@ -26,8 +27,20 @@ class BackendCiStepSpec:
     failing_sysctl: str = ""
 
 
+@dataclass(frozen=True)
+class BackendCiStepRun:
+    status: int
+    calls: list[list[str]]
+    diagnostic: str
+    durations: list[str]
+
+
 class BackendCiExecutionTest(unittest.TestCase):
     def run_backend_step(self, spec: BackendCiStepSpec) -> tuple[int, list[list[str]], str]:
+        step_run = self.run_backend_step_with_durations(spec)
+        return step_run.status, step_run.calls, step_run.diagnostic
+
+    def run_backend_step_with_durations(self, spec: BackendCiStepSpec) -> BackendCiStepRun:
         group = spec.group
         packages = spec.packages
         failing_package = spec.failing_package
@@ -35,6 +48,7 @@ class BackendCiExecutionTest(unittest.TestCase):
         failing_sysctl = spec.failing_sysctl
         workflow = (ROOT / ".github/workflows/ci-release.yml").read_text()
         step = get_jobs(workflow)["test-backend"].split("- name: Run Go tests\n", 1)[1]
+        step = step.split("\n      - name:", 1)[0]
         script = textwrap.dedent(step.split("        run: |\n", 1)[1])
         if should_prepare:
             job = get_jobs(workflow)["test-backend"]
@@ -47,6 +61,9 @@ class BackendCiExecutionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory)
             (workspace / "backend").mkdir()
+            (workspace / "scripts").mkdir()
+            shutil.copy(ROOT / "scripts/go_test_report.py", workspace / "scripts")
+            durations_path = workspace / "durations.tsv"
             binary = workspace / "bin"
             binary.mkdir()
             calls_path = workspace / "calls.jsonl"
@@ -69,7 +86,11 @@ class BackendCiExecutionTest(unittest.TestCase):
                 "import json, os, sys\n"
                 'with open(os.environ["CALLS_PATH"], "a") as calls:\n'
                 '    calls.write(json.dumps(sys.argv[1:]) + "\\n")\n'
-                'if os.environ["FAILING_PACKAGE"] in sys.argv[1:]:\n'
+                'is_failing = os.environ["FAILING_PACKAGE"] in sys.argv[1:]\n'
+                'action = "fail" if is_failing else "pass"\n'
+                'print(json.dumps({"Action": action, "Package": "databasus-backend/selected", '
+                '"Test": "TestSelected", "Elapsed": 4.5}))\n'
+                "if is_failing:\n"
                 "    sys.exit(17)\n"
                 "PYTHON\n",
             }
@@ -90,6 +111,7 @@ class BackendCiExecutionTest(unittest.TestCase):
                     "FAILING_SYSCTL": failing_sysctl,
                     "TEST_GROUP": group,
                     "TEST_PARALLELISM": "2",
+                    "DURATIONS_FILE": str(durations_path),
                 },
                 capture_output=True,
                 text=True,
@@ -103,8 +125,51 @@ class BackendCiExecutionTest(unittest.TestCase):
                         isinstance(argument, str) for argument in arguments
                     )
                     calls.append(arguments)
+            durations = durations_path.read_text().splitlines() if durations_path.exists() else []
 
-        return invocation.returncode, calls, invocation.stderr
+        return BackendCiStepRun(invocation.returncode, calls, invocation.stderr, durations)
+
+    def test_records_the_durations_of_every_group_when_its_tests_pass_or_fail(self) -> None:
+        for group, packages in (
+            ("storage-providers", [PROVIDER_PACKAGE]),
+            ("other-1-of-3", OTHER_PACKAGES),
+            ("cnpg-1-of-5", OTHER_PACKAGES),
+            ("physical-1-of-3", OTHER_PACKAGES),
+            ("logical", OTHER_PACKAGES),
+        ):
+            for failing_package in ("", packages[0]):
+                with self.subTest(group=group, failing_package=failing_package):
+                    step_run = self.run_backend_step_with_durations(
+                        BackendCiStepSpec(
+                            group=group, packages=packages, failing_package=failing_package
+                        )
+                    )
+
+                    self.assertEqual(
+                        step_run.status, 17 if failing_package else 0, step_run.diagnostic
+                    )
+                    self.assertEqual(step_run.calls[0][:2], ["test", "-json"])
+                    action = "fail" if failing_package else "pass"
+                    self.assertEqual(
+                        step_run.durations,
+                        [f"databasus-backend/selected\tTestSelected\t{action}\t4.50"],
+                    )
+
+    def test_uploads_the_durations_of_each_architecture_and_group_even_after_a_failure(
+        self,
+    ) -> None:
+        workflow = (ROOT / ".github/workflows/ci-release.yml").read_text()
+        job = get_jobs(workflow)["test-backend"]
+        tests_step = job.split("- name: Run Go tests\n", 1)[1].split("\n      - name:", 1)[0]
+        upload_step = job.split("- name: Upload test durations\n", 1)[1].split(
+            "\n      - name:", 1
+        )[0]
+
+        self.assertIn("DURATIONS_FILE: ${{ runner.temp }}/backend-durations.tsv", tests_step)
+        self.assertIn("if: always()", upload_step)
+        self.assertIn("uses: actions/upload-artifact@", upload_step)
+        self.assertIn("name: backend-durations-${{ matrix.arch }}-${{ matrix.group }}", upload_step)
+        self.assertIn("path: ${{ runner.temp }}/backend-durations.tsv", upload_step)
 
     def test_runs_storage_providers_once_without_fallthrough(self) -> None:
         status, calls, diagnostic = self.run_backend_step(
@@ -140,7 +205,7 @@ class BackendCiExecutionTest(unittest.TestCase):
                 self.assertIn("-race", calls[0])
                 self.assertIn("-count=1", calls[0])
                 self.assertIn("-timeout", calls[0])
-                self.assertIn("40m", calls[0])
+                self.assertIn("35m", calls[0])
                 self.assertCountEqual(
                     [arg for arg in calls[0] if arg.startswith("databasus-")], OTHER_PACKAGES
                 )

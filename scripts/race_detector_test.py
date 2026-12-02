@@ -9,8 +9,9 @@ class RaceDetectorInCiTest(unittest.TestCase):
     def test_ci_test_groups_run_with_the_race_detector(self) -> None:
         workflow = (ROOT / ".github/workflows/ci-release.yml").read_text()
 
+        self.assertIn('go test -json "$@" 2>&1 | python3 ../scripts/go_test_report.py', workflow)
         self.assertIn(
-            'go test -race -p=8 -parallel="$TEST_PARALLELISM" -count=1 -failfast -timeout 40m',
+            'run_reported_go_test -race -p=8 -parallel="$TEST_PARALLELISM" -count=1 -failfast',
             workflow,
         )
 

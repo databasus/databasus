@@ -39,6 +39,8 @@ const (
 	childUnreachableAddress = "unreachable-address"
 	childMissingImage       = "missing-image"
 	childDockerUnavailable  = "docker-unavailable"
+	childHostStarvation     = "host-starvation"
+	childStarvedHost        = "starved-host"
 )
 
 func TestCNPGFixtureChild(t *testing.T) {
@@ -70,11 +72,17 @@ func TestCNPGFixtureChild(t *testing.T) {
 		return
 	}
 
+	if mode == childHostStarvation {
+		requireStarvedHostFailsLaterStarts(t, variables[childIDVariable])
+		return
+	}
+
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	spec := containers.K3sSpec{
-		ID:   variables[childIDVariable],
-		Logf: t.Logf,
+		ID:                  variables[childIDVariable],
+		Logf:                t.Logf,
+		HostMarkerDirectory: hostMarkerDirectory,
 		ObserveResources: func(resources containers.K3sResources) {
 			manifest, err := json.Marshal(resources)
 			require.NoError(t, err)
@@ -101,6 +109,13 @@ func TestCNPGFixtureChild(t *testing.T) {
 			Name:      "docker.io/databasus/absent-test-image:missing",
 			Reference: "docker.io/databasus/absent-test-image:missing@sha256:" + strings.Repeat("0", 64),
 		}}
+	}
+
+	if mode == childStarvedHost {
+		err := startK3sThatMustFail(t, spec)
+		require.ErrorIs(t, err, containers.ErrK3sHostStarved)
+		t.Logf("the start failed at once: %v", err)
+		return
 	}
 
 	fixture, err := containers.StartK3s(ctx, spec)
