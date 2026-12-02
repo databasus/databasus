@@ -442,6 +442,7 @@ export const en = {
       clientKey: 'Client key',
       serverCaCertificate: 'Server CA certificate',
       includeSchemas: 'Include schemas',
+      includeTables: 'Include tables',
       excludeTables: 'Exclude tables',
       excludeWholeTables: 'Exclude whole tables',
       excludeTableData: 'Exclude table data',
@@ -488,6 +489,9 @@ export const en = {
       },
       cpuCountTooltip:
         'Number of CPU cores to use for backup and restore operations. Higher values may speed up operations but use more resources.',
+      includeTablesPlaceholder: 'All tables (default)',
+      includeTablesTooltip:
+        "Only these tables and views are backed up. Leave empty to back up the whole database. Names must match exactly, letter case included; patterns are not supported. Tables listed in 'Exclude tables' are left out. Procedures, functions and events are still backed up for the whole database. A view restores only if its base tables are listed too. You can paste a list separated by commas or new lines.",
       excludeTablesPlaceholder: 'No tables excluded',
       excludeTablesTooltip:
         'Table names to exclude from the backup. You can paste a list separated by commas or new lines.',
@@ -685,6 +689,13 @@ export const en = {
           databaseMissing: 'Database name is missing from connection string. Use dbname=database',
           parseFailed: 'Failed to parse libpq connection string',
         },
+      },
+    },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: 'Use MongoDB for this database',
+        summary:
+          'This database uses DocumentDB, which keeps MongoDB collections inside PostgreSQL. A PostgreSQL backup cannot restore these collections, so add the database to Databasus as MongoDB, using the address of its MongoDB-compatible gateway.',
       },
     },
     physicalConnectionErrors: {

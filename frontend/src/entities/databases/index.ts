@@ -39,8 +39,8 @@ export { getManagedPostgresqlProviderFromHost } from '@/entities/databases/model
 export { POSTGRESQL_SHORT_NAME } from '@/entities/databases/model/postgresql/postgresqlShortName';
 export { PhysicalDatabaseBackupType } from '@/entities/databases/model/postgresql/physical/PhysicalDatabaseBackupType';
 export { PHYSICAL_DATABASE_BACKUP_TYPE_LABEL_KEYS } from '@/entities/databases/model/postgresql/physical/PhysicalDatabaseBackupTypeLabelKeys';
-export { ConnectionErrorCode } from '@/entities/databases/model/postgresql/physical/ConnectionErrorCode';
-export { physicalConnectionErrorContent } from '@/entities/databases/model/postgresql/physical/physicalConnectionErrorContent';
+export { ConnectionErrorCode } from '@/entities/databases/model/postgresql/ConnectionErrorCode';
+export { postgresqlConnectionErrorContent } from '@/entities/databases/model/postgresql/postgresqlConnectionErrorContent';
 export { type SshTunnelSettings } from '@/entities/databases/model/sshtunnel/SshTunnelSettings';
 export { SshTunnelAuthType } from '@/entities/databases/model/sshtunnel/SshTunnelAuthType';
 export {

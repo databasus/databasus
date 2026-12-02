@@ -416,6 +416,7 @@ export const zh: typeof en = {
       clientKey: '客户端私钥',
       serverCaCertificate: '服务器 CA 证书',
       includeSchemas: '包含的模式',
+      includeTables: '包含的表',
       excludeTables: '排除的表',
       excludeWholeTables: '整表排除',
       excludeTableData: '排除表数据',
@@ -460,6 +461,9 @@ export const zh: typeof en = {
       },
       cpuCountTooltip:
         '备份和恢复时使用的 CPU 核心数。数值越大，速度可能越快，但占用的资源也越多。',
+      includeTablesPlaceholder: '所有表（默认）',
+      includeTablesTooltip:
+        '仅备份这些表和视图。留空则备份整个数据库。名称必须完全匹配（区分大小写），不支持通配模式。“排除的表”中列出的表不会备份。存储过程、函数和事件仍按整个数据库备份。只有当视图的基表也在列表中时，视图才能恢复。可以粘贴以逗号或换行分隔的列表。',
       excludeTablesPlaceholder: '未排除任何表',
       excludeTablesTooltip: '不纳入备份的表名。可以粘贴以逗号或换行分隔的列表。',
       serverCaCertificateTooltip:
@@ -648,6 +652,13 @@ export const zh: typeof en = {
           databaseMissing: '连接字符串中缺少数据库名。请使用 dbname=database',
           parseFailed: '无法解析 libpq 连接字符串',
         },
+      },
+    },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: '请将这个数据库作为 MongoDB 添加',
+        summary:
+          '这个数据库使用了 DocumentDB，它把 MongoDB 集合存放在 PostgreSQL 里。PostgreSQL 备份无法恢复这些集合，所以请把这个数据库作为 MongoDB 添加到 Databasus，并填写它前面那个兼容 MongoDB 的网关地址。',
       },
     },
     physicalConnectionErrors: {

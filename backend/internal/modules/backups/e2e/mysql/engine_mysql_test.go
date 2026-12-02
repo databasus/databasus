@@ -53,6 +53,16 @@ func TestBackupAndRestoreMysql(t *testing.T) {
 			t.Run("restores the rows of a backup taken by a limited user", func(t *testing.T) {
 				testMysqlLimitedUserBackupRestored(t, endpoint, mysqlVersion.version)
 			})
+			t.Run("restores escaped text, a procedure and a trigger", func(t *testing.T) {
+				testMysqlNotesWithRoutinesRestored(t, endpoint, mysqlVersion.version)
+			})
+			t.Run("restores only the selected tables with the routines and events and keeps other target tables",
+				func(t *testing.T) {
+					testMysqlTableSelectionRestored(t, endpoint, mysqlVersion.version)
+				})
+			t.Run("fails the backup and names the table after an included table is dropped", func(t *testing.T) {
+				testMysqlDroppedIncludedTableFailsBackup(t, endpoint, mysqlVersion.version)
+			})
 		})
 	}
 }
@@ -216,6 +226,21 @@ func testMysqlExcludedTableLeftOut(t *testing.T, endpoint containers.Endpoint, v
 		"the excluded extra_table is left out")
 }
 
+func testMysqlNotesWithRoutinesRestored(t *testing.T, endpoint containers.Endpoint, version apiclient.MysqlVersion) {
+	t.Helper()
+
+	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MysqlRootPassword, "")
+	server.CreateNotesWithRoutines(t)
+
+	tm := enginetest.NewTeam(t)
+	backup := tm.BackUp(t, tm.CreateDatabase(t, newMysqlSettings(server, version)).Id, apiclient.BackupEncryptionNONE)
+
+	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mysql_notes")
+	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, newMysqlTarget(server, restoredDatabaseName)))
+
+	enginetest.VerifyNotesWithRoutinesRestored(t, restoredDB)
+}
+
 func testMysqlLimitedUserBackupRestored(t *testing.T, endpoint containers.Endpoint, version apiclient.MysqlVersion) {
 	t.Helper()
 
@@ -260,6 +285,7 @@ func newMysqlSettings(server enginetest.MysqlFamilyServer, version apiclient.Mys
 		Version:       &version,
 		IsHttps:       false,
 		ExcludeTables: []string{},
+		IncludeTables: nil,
 		Privileges:    nil,
 		SshTunnel:     enginetest.NewDisabledSSHTunnelSettings(),
 	}
@@ -287,4 +313,50 @@ func toMysqlRestoreTarget(t *testing.T, target apiclient.MysqlRestoreTarget) api
 	require.NoError(t, restoreTarget.FromMysqlRestoreTarget(target))
 
 	return restoreTarget
+}
+
+func testMysqlTableSelectionRestored(t *testing.T, endpoint containers.Endpoint, version apiclient.MysqlVersion) {
+	t.Helper()
+
+	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MysqlRootPassword, "")
+	server.CreateTableSelectionObjects(t)
+
+	settings := newMysqlSettings(server, version)
+	settings.IncludeTables = &[]string{
+		enginetest.SelectionOrdersTable, enginetest.SelectionItemsTable, enginetest.SelectionPaymentsTable,
+	}
+	settings.ExcludeTables = []string{enginetest.SelectionPaymentsTable}
+
+	tm := enginetest.NewTeam(t)
+	backup := tm.BackUp(t, tm.CreateDatabase(t, settings).Id, apiclient.BackupEncryptionNONE)
+
+	restoredDatabaseName, restoredDB := server.CreateTableSelectionTarget(t, "restored_mysql_selection")
+	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, newMysqlTarget(server, restoredDatabaseName)))
+
+	enginetest.VerifyTableSelectionRestored(t, restoredDB, restoredDatabaseName)
+}
+
+func testMysqlDroppedIncludedTableFailsBackup(
+	t *testing.T,
+	endpoint containers.Endpoint,
+	version apiclient.MysqlVersion,
+) {
+	t.Helper()
+
+	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MysqlRootPassword, "")
+	server.CreateTableSelectionObjects(t)
+
+	settings := newMysqlSettings(server, version)
+	settings.IncludeTables = &[]string{enginetest.SelectionOrdersTable}
+
+	tm := enginetest.NewTeam(t)
+	database := tm.CreateDatabase(t, settings)
+	server.Execute(t, "DROP TABLE "+enginetest.SelectionOrdersTable)
+	tm.EnableBackups(t, database.Id, tm.StorageID, apiclient.BackupEncryptionNONE)
+
+	failedBackup := tm.WaitForBackupOutcome(t, tm.StartBackup(t, database.Id).Id)
+
+	require.Equal(t, apiclient.LogicalBackupStatusFAILED, failedBackup.Status)
+	require.NotNil(t, failedBackup.FailMessage)
+	assert.Contains(t, *failedBackup.FailMessage, enginetest.SelectionOrdersTable)
 }

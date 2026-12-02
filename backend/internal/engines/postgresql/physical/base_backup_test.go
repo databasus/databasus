@@ -34,10 +34,19 @@ const baseBackupFileSizeFittingAnyPipe = 1024
 func newBaseBackupTestSpec(t *testing.T) BaseBackupSpec {
 	t.Helper()
 	return BaseBackupSpec{
-		ClientTools: pgshared.ClientTools{Root: t.TempDir()}, Version: pgshared.Version17,
-		Credentials: &pgshared.CredentialTempFiles{PgpassPath: "/tmp/pgpass"}, Label: "test-label", Codec: CodecNone,
-		SystemID: 7361234567890123456, Clock: clock.NewSystem(), FirstByteTimeout: time.Hour, StallTimeout: time.Hour,
-		StallPollInterval: time.Millisecond, ProgressInterval: time.Millisecond, Logger: slog.New(slog.DiscardHandler),
+		ClientTools:        pgshared.ClientTools{Root: t.TempDir()},
+		Version:            pgshared.Version17,
+		Credentials:        &pgshared.CredentialTempFiles{PgpassPath: "/tmp/pgpass"},
+		Label:              "test-label",
+		Codec:              CodecNone,
+		SystemID:           7361234567890123456,
+		Clock:              clock.NewSystem(),
+		FirstByteTimeout:   time.Hour,
+		SourceStallTimeout: time.Hour,
+		OutputStallTimeout: time.Hour,
+		StallPollInterval:  time.Millisecond,
+		ProgressInterval:   time.Millisecond,
+		Logger:             slog.New(slog.DiscardHandler),
 	}
 }
 
@@ -134,13 +143,14 @@ func TestStreamBaseBackup(t *testing.T) {
 		assert.False(t, isOutputReleased.Load())
 	})
 
-	t.Run("reports a stalled stream when the output accepts nothing more after the tool exits", func(t *testing.T) {
+	t.Run("reports a stalled output when the output accepts nothing more after the tool exits", func(t *testing.T) {
 		t.Parallel()
 		spec := newBaseBackupTestSpec(t)
 		manualClock := &observedManualClock{source: clock.NewManual(time.Now())}
 		spec.Clock = manualClock
 		spec.Logger = slog.New(slog.NewTextHandler(stallLogWriter{isStalled: &manualClock.hasStalled}, nil))
-		spec.StallTimeout = time.Minute
+		spec.SourceStallTimeout = time.Minute
+		spec.OutputStallTimeout = 10 * time.Minute
 		firstWriteMarkerPath := filepath.Join(t.TempDir(), "first-write-accepted")
 		stuckOutput := &stuckAfterFirstWriteOutput{
 			firstWriteMarkerPath: firstWriteMarkerPath,
@@ -174,8 +184,10 @@ func TestStreamBaseBackup(t *testing.T) {
 				return errors.New("output is not stuck yet")
 			}
 		})
-		waitForClockSamples(t, manualClock)
 		manualClock.source.Advance(time.Minute + time.Second)
+		waitForClockSamples(t, manualClock)
+		require.False(t, manualClock.hasStalled.Load(), "a write held by the output must not use the source's limit")
+		manualClock.source.Advance(9 * time.Minute)
 
 		var streamErr error
 		testwait.Until(t, "watcher ends the stalled stream", func(context.Context) error {
@@ -189,7 +201,69 @@ func TestStreamBaseBackup(t *testing.T) {
 
 		var failure *BaseBackupError
 		require.ErrorAs(t, streamErr, &failure)
-		assert.Equal(t, BaseBackupStalled, failure.Kind)
+		assert.Equal(t, BaseBackupOutputStalled, failure.Kind)
+	})
+
+	t.Run("returns the backup when the output holds a write past the source limit", func(t *testing.T) {
+		t.Parallel()
+		spec, manualClock := newManualClockBaseBackupTestSpec(t)
+		tarPath := writeBaseBackupTarWithFile(t, make([]byte, baseBackupFileSizeFittingAnyPipe))
+		heldOutput := newSecondWriteReleasingOutput(t)
+		writeBaseBackupStub(
+			t,
+			spec,
+			fmt.Sprintf(
+				"%s\n%s",
+				baseBackupTwoWritesScript(tarPath, heldOutput.firstWriteMarkerPath),
+				baseBackupLsnScript,
+			),
+		)
+
+		completed := startBaseBackup(t, spec, heldOutput)
+		heldOutput.waitUntilHeld(t)
+		manualClock.source.Advance(5 * time.Minute)
+		waitForClockSamples(t, manualClock)
+		require.False(t, manualClock.hasStalled.Load(), "a write held by the output must not use the source's limit")
+		close(heldOutput.released)
+
+		streamErr := waitForBaseBackupEnd(t, completed)
+		require.NoError(t, streamErr)
+		tarContent, err := os.ReadFile(tarPath)
+		require.NoError(t, err)
+		assert.Equal(t, tarContent, heldOutput.received.Bytes())
+	})
+
+	t.Run("keeps the stream when the tool goes quiet after a slow write", func(t *testing.T) {
+		t.Parallel()
+		spec, manualClock := newManualClockBaseBackupTestSpec(t)
+		tarPath := writeBaseBackupTarWithFile(t, make([]byte, baseBackupFileSizeFittingAnyPipe))
+		heldOutput := newSecondWriteReleasingOutput(t)
+		resumeMarkerPath := filepath.Join(t.TempDir(), "resume")
+		writeBaseBackupStub(
+			t,
+			spec,
+			fmt.Sprintf(
+				"%s\nuntil [ -e %q ]; do sleep 0.01; done\n%s",
+				baseBackupTwoWritesScript(
+					tarPath,
+					heldOutput.firstWriteMarkerPath,
+				),
+				resumeMarkerPath,
+				baseBackupLsnScript,
+			),
+		)
+
+		completed := startBaseBackup(t, spec, heldOutput)
+		heldOutput.waitUntilHeld(t)
+		manualClock.source.Advance(50 * time.Second)
+		close(heldOutput.released)
+		heldOutput.waitUntilAccepted(t)
+		manualClock.source.Advance(30 * time.Second)
+		waitForClockSamples(t, manualClock)
+		require.False(t, manualClock.hasStalled.Load(), "the source's limit starts again when the held write returns")
+		require.NoError(t, os.WriteFile(resumeMarkerPath, nil, 0o600))
+
+		require.NoError(t, waitForBaseBackupEnd(t, completed))
 	})
 
 	for _, scenario := range []struct {
@@ -364,7 +438,7 @@ func TestBaseBackupTiming(t *testing.T) {
 			spec.Clock = manualClock
 			spec.Logger = slog.New(slog.NewTextHandler(stallLogWriter{isStalled: &manualClock.hasStalled}, nil))
 			spec.FirstByteTimeout = 10 * time.Minute
-			spec.StallTimeout = time.Minute
+			spec.SourceStallTimeout = time.Minute
 			pidPath := filepath.Join(t.TempDir(), "pid")
 
 			script := fmt.Sprintf("echo $$ > %q\n", pidPath)
@@ -415,7 +489,7 @@ func TestBaseBackupTiming(t *testing.T) {
 			})
 			var failure *BaseBackupError
 			require.ErrorAs(t, streamErr, &failure)
-			assert.Equal(t, BaseBackupStalled, failure.Kind)
+			assert.Equal(t, BaseBackupSourceStalled, failure.Kind)
 		})
 	}
 }
@@ -472,6 +546,111 @@ func (o *stuckAfterFirstWriteOutput) Write(p []byte) (int, error) {
 	return 0, io.ErrClosedPipe
 }
 
+func newManualClockBaseBackupTestSpec(t *testing.T) (BaseBackupSpec, *observedManualClock) {
+	t.Helper()
+	spec := newBaseBackupTestSpec(t)
+	manualClock := &observedManualClock{source: clock.NewManual(time.Now())}
+	spec.Clock = manualClock
+	spec.Logger = slog.New(slog.NewTextHandler(stallLogWriter{isStalled: &manualClock.hasStalled}, nil))
+	spec.FirstByteTimeout = 10 * time.Minute
+	spec.SourceStallTimeout = time.Minute
+	spec.OutputStallTimeout = 10 * time.Minute
+
+	return spec, manualClock
+}
+
+func startBaseBackup(t *testing.T, spec BaseBackupSpec, output io.Writer) <-chan error {
+	t.Helper()
+	completed := make(chan error, 1)
+
+	go func() {
+		_, err := NewSource(Settings{}).StreamBaseBackup(t.Context(), spec, output)
+		completed <- err
+	}()
+
+	return completed
+}
+
+func waitForBaseBackupEnd(t *testing.T, completed <-chan error) error {
+	t.Helper()
+	var streamErr error
+
+	testwait.Until(t, "the stream ends", func(context.Context) error {
+		select {
+		case streamErr = <-completed:
+			return nil
+		default:
+			return errors.New("stream is still running")
+		}
+	})
+
+	return streamErr
+}
+
+// secondWriteReleasingOutput accepts one write, then holds the next until the test releases it, the
+// way a storage holds the stream while it uploads a part.
+type secondWriteReleasingOutput struct {
+	firstWriteMarkerPath string
+	writeCount           int
+	isHeld               chan struct{}
+	released             chan struct{}
+	isAccepted           chan struct{}
+	received             bytes.Buffer
+}
+
+func newSecondWriteReleasingOutput(t *testing.T) *secondWriteReleasingOutput {
+	t.Helper()
+
+	return &secondWriteReleasingOutput{
+		firstWriteMarkerPath: filepath.Join(t.TempDir(), "first-write-accepted"),
+		isHeld:               make(chan struct{}),
+		released:             make(chan struct{}),
+		isAccepted:           make(chan struct{}),
+	}
+}
+
+func (o *secondWriteReleasingOutput) Write(p []byte) (int, error) {
+	o.writeCount++
+	if o.writeCount == 2 {
+		close(o.isHeld)
+		<-o.released
+		defer close(o.isAccepted)
+	}
+
+	written, err := o.received.Write(p)
+	if err != nil {
+		return written, err
+	}
+
+	if o.writeCount == 1 {
+		err = os.WriteFile(o.firstWriteMarkerPath, nil, 0o600)
+	}
+
+	return written, err
+}
+
+func (o *secondWriteReleasingOutput) waitUntilHeld(t *testing.T) {
+	t.Helper()
+	waitForSignal(t, "the output holds the second write", o.isHeld)
+}
+
+func (o *secondWriteReleasingOutput) waitUntilAccepted(t *testing.T) {
+	t.Helper()
+	waitForSignal(t, "the output accepts the held write", o.isAccepted)
+}
+
+func waitForSignal(t *testing.T, description string, signal <-chan struct{}) {
+	t.Helper()
+	testwait.Until(t, description, func(context.Context) error {
+		select {
+		case <-signal:
+			return nil
+		default:
+			return errors.New("not signalled yet")
+		}
+	})
+}
+
 type observedManualClock struct {
 	source     *clock.Manual
 	samples    atomic.Int64
@@ -501,7 +680,7 @@ func waitForClockSamples(t *testing.T, source *observedManualClock) {
 type stallLogWriter struct{ isStalled *atomic.Bool }
 
 func (w stallLogWriter) Write(output []byte) (int, error) {
-	if bytes.Contains(output, []byte("byte-stall timeout tripped")) {
+	if bytes.Contains(output, []byte("stream stalled")) {
 		w.isStalled.Store(true)
 	}
 	return len(output), nil

@@ -1946,7 +1946,7 @@ export interface paths {
         };
         /**
          * Download the encrypted file of a Databasus backup copy
-         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createInstanceBackupDownloadToken` is the credential. The file stays encrypted with the master key and needs no separate metadata to be recovered. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`.
+         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createInstanceBackupDownloadToken` is the credential. The file stays encrypted with the master key and needs no separate metadata to be recovered. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. Streams the file without HTTP gzip, even when the client accepts gzip.
          */
         get: operations["downloadInstanceBackup"];
         put?: never;
@@ -2006,7 +2006,7 @@ export interface paths {
         };
         /**
          * Download the master key once
-         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does.
+         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment; completing the `MASTER_KEY` step with `completeOnboardingStep` does. Returns the key without HTTP gzip, even when the client accepts gzip.
          */
         get: operations["downloadMasterKey"];
         put?: never;
@@ -3324,10 +3324,10 @@ export interface components {
             error?: string;
         };
         /**
-         * @description The class of a failed connection where the type tells it, absent for any other failure
+         * @description The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead
          * @enum {string}
          */
-        DatabaseConnectionFailure: "CONNECTION_FAILED" | "PG_HBA_NO_ENTRY" | "BAD_CREDENTIALS" | "NO_REPLICATION_PRIVILEGE" | "WAL_LEVEL_INVALID" | "NO_WAL_SENDERS" | "NO_REPLICATION_SLOTS" | "WAL_SUMMARY_DISABLED" | "CUSTOM_TABLESPACES" | "SYSTEM_IDENTIFIER_MISMATCH" | "NO_WAL_SWITCH_PRIVILEGE" | "PHYSICAL_REPLICATION_UNSUPPORTED";
+        DatabaseConnectionFailure: "CONNECTION_FAILED" | "PG_HBA_NO_ENTRY" | "BAD_CREDENTIALS" | "NO_REPLICATION_PRIVILEGE" | "WAL_LEVEL_INVALID" | "NO_WAL_SENDERS" | "NO_REPLICATION_SLOTS" | "WAL_SUMMARY_DISABLED" | "CUSTOM_TABLESPACES" | "SYSTEM_IDENTIFIER_MISMATCH" | "NO_WAL_SWITCH_PRIVILEGE" | "PHYSICAL_REPLICATION_UNSUPPORTED" | "DOCUMENTDB_COLLECTIONS";
         /** @description Whether the connecting user may do more than a backup needs */
         LimitedUserCheck: {
             /** @description Whether a limited user is advisable */
@@ -3480,6 +3480,8 @@ export interface components {
             /** @description Whether the connection is encrypted, without verifying the server certificate */
             isHttps: boolean;
             sshTunnel: components["schemas"]["SshTunnelSettings"];
+            /** @description The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it. */
+            includeTables?: string[];
             /** @description The tables the dump leaves out */
             excludeTables: string[];
             /** @description The backup privileges the user held at the last save */
@@ -3511,6 +3513,8 @@ export interface components {
             /** @description Whether the connection is encrypted, without verifying the server certificate */
             isHttps: boolean;
             sshTunnel: components["schemas"]["SshTunnelSettings"];
+            /** @description The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or absent means the whole database, and an update without it clears the list. Procedures, functions and events are dumped for the whole database regardless. Every name must exist and be visible to the user, and a list whose names are all excluded is refused. A restore target ignores it. */
+            includeTables?: string[];
             /** @description The tables the dump leaves out */
             excludeTables: string[];
             /** @description Whether the dump leaves out the scheduled events */

@@ -54,6 +54,16 @@ func TestBackupAndRestoreMariadb(t *testing.T) {
 			t.Run("restores the rows of a backup taken by a limited user", func(t *testing.T) {
 				testMariadbLimitedUserBackupRestored(t, endpoint, mariadbVersion.version)
 			})
+			t.Run("restores escaped text, a procedure and a trigger", func(t *testing.T) {
+				testMariadbNotesWithRoutinesRestored(t, endpoint, mariadbVersion.version)
+			})
+			t.Run("restores only the selected tables with the routines and events and keeps other target tables",
+				func(t *testing.T) {
+					testMariadbTableSelectionRestored(t, endpoint, mariadbVersion.version)
+				})
+			t.Run("fails the backup and names the table after an included table is dropped", func(t *testing.T) {
+				testMariadbDroppedIncludedTableFailsBackup(t, endpoint, mariadbVersion.version)
+			})
 
 			if !mariadbVersion.isRunningExclusions {
 				return
@@ -202,6 +212,25 @@ func testMariadbRowsRestored(
 	enginetest.VerifyMysqlFamilyRows(t, server.Admin, restoredDB)
 }
 
+func testMariadbNotesWithRoutinesRestored(
+	t *testing.T,
+	endpoint containers.Endpoint,
+	version apiclient.MariadbVersion,
+) {
+	t.Helper()
+
+	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MariadbRootPassword, "")
+	server.CreateNotesWithRoutines(t)
+
+	tm := enginetest.NewTeam(t)
+	backup := tm.BackUp(t, tm.CreateDatabase(t, newMariadbSettings(server, version)).Id, apiclient.BackupEncryptionNONE)
+
+	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mariadb_notes")
+	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, newMariadbTarget(server, restoredDatabaseName)))
+
+	enginetest.VerifyNotesWithRoutinesRestored(t, restoredDB)
+}
+
 func testMariadbLimitedUserBackupRestored(
 	t *testing.T,
 	endpoint containers.Endpoint,
@@ -310,6 +339,7 @@ func newMariadbSettings(
 		IsExcludeEvents:     false,
 		IsSkipGaleraDisable: false,
 		ExcludeTables:       []string{},
+		IncludeTables:       nil,
 		Privileges:          nil,
 		SshTunnel:           enginetest.NewDisabledSSHTunnelSettings(),
 	}
@@ -338,4 +368,50 @@ func toMariadbRestoreTarget(t *testing.T, target apiclient.MariadbRestoreTarget)
 	require.NoError(t, restoreTarget.FromMariadbRestoreTarget(target))
 
 	return restoreTarget
+}
+
+func testMariadbTableSelectionRestored(t *testing.T, endpoint containers.Endpoint, version apiclient.MariadbVersion) {
+	t.Helper()
+
+	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MariadbRootPassword, "")
+	server.CreateTableSelectionObjects(t)
+
+	settings := newMariadbSettings(server, version)
+	settings.IncludeTables = &[]string{
+		enginetest.SelectionOrdersTable, enginetest.SelectionItemsTable, enginetest.SelectionPaymentsTable,
+	}
+	settings.ExcludeTables = []string{enginetest.SelectionPaymentsTable}
+
+	tm := enginetest.NewTeam(t)
+	backup := tm.BackUp(t, tm.CreateDatabase(t, settings).Id, apiclient.BackupEncryptionNONE)
+
+	restoredDatabaseName, restoredDB := server.CreateTableSelectionTarget(t, "restored_mariadb_selection")
+	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, newMariadbTarget(server, restoredDatabaseName)))
+
+	enginetest.VerifyTableSelectionRestored(t, restoredDB, restoredDatabaseName)
+}
+
+func testMariadbDroppedIncludedTableFailsBackup(
+	t *testing.T,
+	endpoint containers.Endpoint,
+	version apiclient.MariadbVersion,
+) {
+	t.Helper()
+
+	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MariadbRootPassword, "")
+	server.CreateTableSelectionObjects(t)
+
+	settings := newMariadbSettings(server, version)
+	settings.IncludeTables = &[]string{enginetest.SelectionOrdersTable}
+
+	tm := enginetest.NewTeam(t)
+	database := tm.CreateDatabase(t, settings)
+	server.Execute(t, "DROP TABLE "+enginetest.SelectionOrdersTable)
+	tm.EnableBackups(t, database.Id, tm.StorageID, apiclient.BackupEncryptionNONE)
+
+	failedBackup := tm.WaitForBackupOutcome(t, tm.StartBackup(t, database.Id).Id)
+
+	require.Equal(t, apiclient.LogicalBackupStatusFAILED, failedBackup.Status)
+	require.NotNil(t, failedBackup.FailMessage)
+	assert.Contains(t, *failedBackup.FailMessage, enginetest.SelectionOrdersTable)
 }

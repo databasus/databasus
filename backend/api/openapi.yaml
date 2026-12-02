@@ -3824,7 +3824,8 @@ paths:
         Public, because a browser link cannot carry the session: the single-use `token` from
         `createInstanceBackupDownloadToken` is the credential. The file stays encrypted with the
         master key and needs no separate metadata to be recovered. An expired, used, unknown or
-        wrong-purpose token gets 401 `unauthenticated`.
+        wrong-purpose token gets 401 `unauthenticated`. Streams the file without HTTP gzip, even
+        when the client accepts gzip.
       parameters:
         - name: token
           in: query
@@ -3941,7 +3942,8 @@ paths:
         `createMasterKeyExport` is the credential. Returns exactly the bytes of the existing master
         key as an attachment with `Cache-Control: no-store`. An expired, used, unknown or
         wrong-purpose token gets 401 `unauthenticated`. The download records no acknowledgment;
-        completing the `MASTER_KEY` step with `completeOnboardingStep` does.
+        completing the `MASTER_KEY` step with `completeOnboardingStep` does. Returns the key without
+        HTTP gzip, even when the client accepts gzip.
       parameters:
         - name: token
           in: query
@@ -6103,7 +6105,9 @@ components:
     DatabaseConnectionFailure:
       type: string
       description: >-
-        The class of a failed connection where the type tells it, absent for any other failure
+        The class of a failed connection where the type tells it, absent for any other failure.
+        DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB
+        collections, which its backup cannot restore, so it must be added as MongoDB instead
       enum:
         - CONNECTION_FAILED
         - PG_HBA_NO_ENTRY
@@ -6117,6 +6121,7 @@ components:
         - SYSTEM_IDENTIFIER_MISMATCH
         - NO_WAL_SWITCH_PRIVILEGE
         - PHYSICAL_REPLICATION_UNSUPPORTED
+        - DOCUMENTDB_COLLECTIONS
     LimitedUserCheck:
       type: object
       description: Whether the connecting user may do more than a backup needs
@@ -6383,6 +6388,15 @@ components:
           description: Whether the connection is encrypted, without verifying the server certificate
         sshTunnel:
           $ref: "#/components/schemas/SshTunnelSettings"
+        includeTables:
+          type: array
+          items:
+            type: string
+          description: >-
+            The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or
+            absent means the whole database, and an update without it clears the list. Procedures, functions
+            and events are dumped for the whole database regardless. Every name must exist and be visible to
+            the user, and a list whose names are all excluded is refused. A restore target ignores it.
         excludeTables:
           type: array
           items:
@@ -6434,6 +6448,15 @@ components:
           description: Whether the connection is encrypted, without verifying the server certificate
         sshTunnel:
           $ref: "#/components/schemas/SshTunnelSettings"
+        includeTables:
+          type: array
+          items:
+            type: string
+          description: >-
+            The only tables and views the dump covers, matched by exact name, minus `excludeTables`. Empty or
+            absent means the whole database, and an update without it clears the list. Procedures, functions
+            and events are dumped for the whole database regardless. Every name must exist and be visible to
+            the user, and a list whose names are all excluded is refused. A restore target ignores it.
         excludeTables:
           type: array
           items:

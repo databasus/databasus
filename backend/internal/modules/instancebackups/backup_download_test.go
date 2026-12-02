@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 )
 
@@ -32,6 +33,7 @@ func TestDownloadInstanceBackup(t *testing.T) {
 		secondDownload := downloadBackup(t, owner, downloadToken.Token)
 
 		require.Equal(t, http.StatusOK, firstDownload.StatusCode(), string(firstDownload.Body))
+		assert.Empty(t, firstDownload.HTTPResponse.Header.Get("Content-Encoding"))
 		assert.Equal(t, storedContent, firstDownload.Body)
 		assert.Equal(t, "no-store", firstDownload.HTTPResponse.Header.Get("Cache-Control"))
 		snapshotFileName := "databasus-backup-" + backup.SnapshotAt.UTC().Format("2006-01-02-15-04-05") + ".dbbackup"
@@ -121,7 +123,7 @@ func downloadBackup(t *testing.T, owner instanceOwner, token string) *apiclient.
 	t.Helper()
 
 	response, err := owner.App.NewClient(t).DownloadInstanceBackupWithResponse(t.Context(),
-		&apiclient.DownloadInstanceBackupParams{Token: token})
+		&apiclient.DownloadInstanceBackupParams{Token: token}, apptest.WithAcceptEncoding("gzip"))
 	require.NoError(t, err)
 
 	return response

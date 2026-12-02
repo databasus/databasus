@@ -2,7 +2,6 @@ package backups_test
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"net/http"
 	"os"
@@ -16,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 )
 
@@ -84,10 +84,7 @@ func TestDownloadLogicalBackup(t *testing.T) {
 
 				response, err := team.app.NewClient(t).DownloadLogicalBackupWithResponse(
 					t.Context(), backup.Id, &apiclient.DownloadLogicalBackupParams{Token: issuedToken.Token},
-					func(_ context.Context, request *http.Request) error {
-						request.Header.Set("Accept-Encoding", "gzip")
-						return nil
-					},
+					apptest.WithAcceptEncoding("gzip"),
 				)
 				require.NoError(t, err)
 
@@ -110,10 +107,7 @@ func TestDownloadLogicalBackup(t *testing.T) {
 
 			response, err := team.app.NewClient(t).DownloadLogicalBackupWithResponse(
 				t.Context(), backup.Id, &apiclient.DownloadLogicalBackupParams{Token: issuedToken.Token},
-				func(_ context.Context, request *http.Request) error {
-					request.Header.Set("Accept-Encoding", "identity")
-					return nil
-				},
+				apptest.WithAcceptEncoding("identity"),
 			)
 			require.NoError(t, err)
 

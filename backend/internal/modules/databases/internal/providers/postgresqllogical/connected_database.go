@@ -33,19 +33,7 @@ func openConnectedDatabase(ctx context.Context, logger *slog.Logger, toOpen conn
 }
 
 func (d *connectedDatabase) TestConnection(ctx context.Context, logger *slog.Logger) error {
-	ctx, cancel := context.WithTimeout(ctx, connectionTimeout)
-	defer cancel()
-
-	_, err := d.tunnel.GetSource().TestConnection(ctx, logger, pglogical.DumpCheck{
-		Filter: pglogical.DumpFilter{
-			IncludeSchemas:           d.settings.IncludeSchemas,
-			ExcludeTablePatterns:     d.settings.ExcludeTables,
-			ExcludeTableDataPatterns: d.settings.ExcludeTableData,
-		},
-		IsSkipUserMappings: d.settings.IsSkipUserMappings,
-	})
-
-	return err
+	return d.runDumpCheck(ctx, logger, true)
 }
 
 // Detect leaves the version as it was while no database is picked, because there is nothing to
@@ -69,8 +57,10 @@ func (d *connectedDatabase) Detect(ctx context.Context, logger *slog.Logger) (pr
 	return detectedSettings, nil
 }
 
+// ProbeLiveness leaves out the DocumentDB check: a saved database whose backup holds DocumentDB
+// collections still answers, and its backups report the refusal themselves.
 func (d *connectedDatabase) ProbeLiveness(ctx context.Context, logger *slog.Logger) error {
-	return d.TestConnection(ctx, logger)
+	return d.runDumpCheck(ctx, logger, false)
 }
 
 func (d *connectedDatabase) CheckLimitedUser(
@@ -97,4 +87,25 @@ func (d *connectedDatabase) CreateLimitedUser(ctx context.Context, logger *slog.
 
 func (d *connectedDatabase) Close() {
 	d.tunnel.Close()
+}
+
+func (d *connectedDatabase) runDumpCheck(
+	ctx context.Context,
+	logger *slog.Logger,
+	shouldCheckDocumentDBCollections bool,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, connectionTimeout)
+	defer cancel()
+
+	_, err := d.tunnel.GetSource().TestConnection(ctx, logger, pglogical.DumpCheck{
+		Filter: pglogical.DumpFilter{
+			IncludeSchemas:           d.settings.IncludeSchemas,
+			ExcludeTablePatterns:     d.settings.ExcludeTables,
+			ExcludeTableDataPatterns: d.settings.ExcludeTableData,
+		},
+		IsSkipUserMappings:               d.settings.IsSkipUserMappings,
+		ShouldCheckDocumentDBCollections: shouldCheckDocumentDBCollections,
+	})
+
+	return err
 }

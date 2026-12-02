@@ -122,6 +122,7 @@ func newMysqlSettings(server containers.Endpoint) apiclient.MysqlSettings {
 		Database:      new(containers.MysqlDatabase),
 		IsHttps:       false,
 		ExcludeTables: []string{},
+		IncludeTables: nil,
 		Privileges:    nil,
 		SshTunnel:     newDisabledSSHTunnel(),
 		Version:       nil,
@@ -158,6 +159,7 @@ func newMariadbSettings(server containers.Endpoint) apiclient.MariadbSettings {
 		IsExcludeEvents:     false,
 		IsSkipGaleraDisable: false,
 		ExcludeTables:       []string{},
+		IncludeTables:       nil,
 		Privileges:          nil,
 		SshTunnel:           newDisabledSSHTunnel(),
 		Version:             nil,
@@ -299,6 +301,7 @@ func newMysqlServerSettings(
 			IsHttps:       false,
 			SshTunnel:     apiclient.SshTunnelSettings{IsEnabled: false},
 			ExcludeTables: []string{},
+			IncludeTables: nil,
 		})
 	})
 }

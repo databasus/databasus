@@ -32,7 +32,7 @@ func TestDump(t *testing.T) {
 
 			err := newStubSource(clientTools, true).Dump(t.Context(), DumpSpec{
 				Version:         Version1011,
-				ExcludeTables:   []string{"audit_log"},
+				TableSelection:  mysqlfamily.TableSelection{IncludeTables: nil, ExcludeTables: []string{"audit_log"}},
 				Privileges:      []string{"SELECT", "TRIGGER", "EVENT"},
 				IsExcludeEvents: false,
 				Logger:          slog.New(slog.DiscardHandler),
@@ -52,6 +52,34 @@ func TestDump(t *testing.T) {
 			}, stubs.mariadbDump.GetLastArgs(t)[1:])
 		},
 	)
+
+	t.Run("passes the included tables minus the excluded ones after the database name without ignoring",
+		func(t *testing.T) {
+			t.Parallel()
+			clientTools, stubs := writeStubClientTools(t, Version1011, toolstub.Spec{})
+
+			err := newStubSource(clientTools, false).Dump(t.Context(), DumpSpec{
+				Version: Version1011,
+				TableSelection: mysqlfamily.TableSelection{
+					IncludeTables: []string{"orders, items", "--result-file=/tmp/out.sql"},
+					ExcludeTables: []string{"items"},
+				},
+				Privileges:      nil,
+				IsExcludeEvents: false,
+				Logger:          slog.New(slog.DiscardHandler),
+			}, &bytes.Buffer{})
+
+			require.NoError(t, err)
+			dumpArgs := stubs.mariadbDump.GetLastArgs(t)
+			assert.Equal(
+				t,
+				[]string{"--", "orders", "orders", "--result-file=/tmp/out.sql"},
+				dumpArgs[len(dumpArgs)-4:],
+			)
+			for _, dumpArg := range dumpArgs {
+				assert.NotContains(t, dumpArg, "--ignore-table")
+			}
+		})
 
 	t.Run("probes with the certificate opt-out over TLS", func(t *testing.T) {
 		t.Parallel()
@@ -83,6 +111,22 @@ func TestDump(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotContains(t, stubs.mariadbDump.GetLastArgs(t), "--events")
 		assert.Contains(t, stubs.mariadbDump.GetLastArgs(t), "--skip-ssl")
+	})
+
+	t.Run("leaves events out of a backup limited by included tables when they are excluded", func(t *testing.T) {
+		t.Parallel()
+		clientTools, stubs := writeStubClientTools(t, Version1011, toolstub.Spec{})
+		spec := newStubDumpSpec()
+		spec.TableSelection = mysqlfamily.TableSelection{IncludeTables: []string{"orders"}, ExcludeTables: nil}
+		spec.Privileges = []string{"EVENT"}
+		spec.IsExcludeEvents = true
+
+		err := newStubSource(clientTools, false).Dump(t.Context(), spec, &bytes.Buffer{})
+
+		require.NoError(t, err)
+		dumpArgs := stubs.mariadbDump.GetLastArgs(t)
+		assert.NotContains(t, dumpArgs, "--events")
+		assert.Equal(t, []string{"--", "orders", "orders"}, dumpArgs[len(dumpArgs)-3:])
 	})
 
 	t.Run("reports denied access when mariadb-dump says so", func(t *testing.T) {
@@ -192,7 +236,7 @@ func newStubSource(clientTools ClientTools, isHTTPS bool) *Source {
 func newStubDumpSpec() DumpSpec {
 	return DumpSpec{
 		Version:         Version1011,
-		ExcludeTables:   nil,
+		TableSelection:  mysqlfamily.TableSelection{},
 		Privileges:      nil,
 		IsExcludeEvents: false,
 		Logger:          slog.New(slog.DiscardHandler),

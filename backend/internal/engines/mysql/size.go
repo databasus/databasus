@@ -5,17 +5,19 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+
+	"databasus-backend/internal/engines/mysqlfamily"
 )
 
-const rawSizeQuery = `
-	SELECT COALESCE(SUM(data_length + index_length), 0) / (1024 * 1024)
-	FROM information_schema.tables
-	WHERE table_schema = ?
-`
-
-// GetRawSizeMb sums the data and index size of the database's tables. MySQL from 8.0 caches these
-// statistics for a day by default, so the session turns the cache off on those versions.
-func (s *Source) GetRawSizeMb(ctx context.Context, logger *slog.Logger, version Version) (float64, error) {
+// GetRawSizeMb sums the data and index size of the database's tables that tableSelection dumps.
+// MySQL from 8.0 caches these statistics for a day by default, so the session turns the cache off
+// on those versions.
+func (s *Source) GetRawSizeMb(
+	ctx context.Context,
+	logger *slog.Logger,
+	version Version,
+	tableSelection mysqlfamily.TableSelection,
+) (float64, error) {
 	db, err := s.openDB()
 	if err != nil {
 		return 0, fmt.Errorf("failed to connect to MySQL database '%s': %w", s.settings.Database, err)
@@ -34,8 +36,10 @@ func (s *Source) GetRawSizeMb(ctx context.Context, logger *slog.Logger, version 
 		}
 	}
 
+	rawSizeQuery, rawSizeArgs := mysqlfamily.BuildRawSizeMbQuery(s.settings.Database, tableSelection)
+
 	var sizeMb float64
-	if err := conn.QueryRowContext(ctx, rawSizeQuery, s.settings.Database).Scan(&sizeMb); err != nil {
+	if err := conn.QueryRowContext(ctx, rawSizeQuery, rawSizeArgs...).Scan(&sizeMb); err != nil {
 		return 0, fmt.Errorf("failed to query MySQL database size: %w", err)
 	}
 

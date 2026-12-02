@@ -40,10 +40,13 @@ func TestDump(t *testing.T) {
 			var dumpedSQL bytes.Buffer
 
 			err := newStubSource(clientTools, false).Dump(t.Context(), DumpSpec{
-				Version:       Version80,
-				ExcludeTables: []string{"audit_log", "audit_log"},
-				Privileges:    []string{"SELECT", "TRIGGER", "EVENT"},
-				Logger:        slog.New(slog.DiscardHandler),
+				Version: Version80,
+				TableSelection: mysqlfamily.TableSelection{
+					IncludeTables: nil,
+					ExcludeTables: []string{"audit_log", "audit_log"},
+				},
+				Privileges: []string{"SELECT", "TRIGGER", "EVENT"},
+				Logger:     slog.New(slog.DiscardHandler),
 			}, &dumpedSQL)
 
 			require.NoError(t, err)
@@ -62,6 +65,33 @@ func TestDump(t *testing.T) {
 			assert.NotContains(t, dumpArgs, stubSourcePassword)
 		},
 	)
+
+	t.Run("passes the included tables minus the excluded ones after the database name without ignoring",
+		func(t *testing.T) {
+			t.Parallel()
+			clientTools, stubs := writeStubClientTools(t, Version80, toolstub.Spec{})
+
+			err := newStubSource(clientTools, false).Dump(t.Context(), DumpSpec{
+				Version: Version80,
+				TableSelection: mysqlfamily.TableSelection{
+					IncludeTables: []string{"orders, items", "--result-file=/tmp/out.sql"},
+					ExcludeTables: []string{"items"},
+				},
+				Privileges: nil,
+				Logger:     slog.New(slog.DiscardHandler),
+			}, &bytes.Buffer{})
+
+			require.NoError(t, err)
+			dumpArgs := stubs.mysqldump.GetLastArgs(t)
+			assert.Equal(
+				t,
+				[]string{"--", "orders", "orders", "--result-file=/tmp/out.sql"},
+				dumpArgs[len(dumpArgs)-4:],
+			)
+			for _, dumpArg := range dumpArgs {
+				assert.NotContains(t, dumpArg, "--ignore-table")
+			}
+		})
 
 	t.Run("passes the credentials and the TLS mode through the defaults file", func(t *testing.T) {
 		t.Parallel()
@@ -260,10 +290,10 @@ func newStubSource(clientTools ClientTools, isHTTPS bool) *Source {
 
 func newStubDumpSpec(version Version) DumpSpec {
 	return DumpSpec{
-		Version:       version,
-		ExcludeTables: nil,
-		Privileges:    nil,
-		Logger:        slog.New(slog.DiscardHandler),
+		Version:        version,
+		TableSelection: mysqlfamily.TableSelection{},
+		Privileges:     nil,
+		Logger:         slog.New(slog.DiscardHandler),
 	}
 }
 

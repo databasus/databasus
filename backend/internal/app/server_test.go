@@ -162,7 +162,8 @@ func TestRouter(t *testing.T) {
 func TestNewRouter(t *testing.T) {
 	t.Run("lets a handler read the client ip through the context it receives", func(t *testing.T) {
 		testApp := newTestApp(t)
-		router := testApp.newRouter()
+		router, err := testApp.newRouter()
+		require.NoError(t, err)
 		clientIPByRequest := make(chan string, 1)
 		router.GET("/api/v1/probe", func(ginContext *gin.Context) {
 			var handlerContext context.Context = ginContext

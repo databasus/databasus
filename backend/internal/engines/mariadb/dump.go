@@ -8,7 +8,6 @@ import (
 	"strconv"
 
 	"databasus-backend/internal/engines/mysqlfamily"
-	"databasus-backend/internal/lib/namelist"
 )
 
 // StoredZstdCompressionLevel is the zstd level the caller compresses a dump with before storing it,
@@ -16,8 +15,8 @@ import (
 const StoredZstdCompressionLevel = 5
 
 type DumpSpec struct {
-	Version       Version
-	ExcludeTables []string
+	Version        Version
+	TableSelection mysqlfamily.TableSelection
 	// Privileges are the backup privileges the account holds; TRIGGER and EVENT decide whether
 	// triggers and events are dumped.
 	Privileges      []string
@@ -79,14 +78,17 @@ func (s *Source) buildDumpArgs(spec DumpSpec) []string {
 		args = append(args, "--events")
 	}
 
-	for _, excludedTable := range namelist.NormalizeUniqueNames(spec.ExcludeTables) {
-		args = append(args, "--ignore-table="+s.settings.Database+"."+excludedTable)
+	for _, ignoredTable := range spec.TableSelection.GetIgnoredTableNames() {
+		args = append(args, "--ignore-table="+s.settings.Database+"."+ignoredTable)
 	}
 
 	args = append(args, "--max-allowed-packet=1G")
 	args = append(args, s.getSSLArgs()...)
 
-	return append(args, "--", s.settings.Database)
+	// The table names follow the end of the options, so a name never reads as an option.
+	args = append(args, "--", s.settings.Database)
+
+	return append(args, spec.TableSelection.GetDumpedTableNames()...)
 }
 
 // getNetworkCompressionCandidates has the one algorithm MariaDB's protocol offers, zlib. The

@@ -455,6 +455,7 @@ export const es: typeof en = {
       clientKey: 'Clave de cliente',
       serverCaCertificate: 'Certificado CA del servidor',
       includeSchemas: 'Incluir esquemas',
+      includeTables: 'Incluir tablas',
       excludeTables: 'Excluir tablas',
       excludeWholeTables: 'Excluir tablas completas',
       excludeTableData: 'Excluir datos de tablas',
@@ -501,6 +502,9 @@ export const es: typeof en = {
       },
       cpuCountTooltip:
         'Número de núcleos de CPU que se usan para crear y restaurar copias de seguridad. Un valor más alto puede acelerar el proceso, pero consume más recursos.',
+      includeTablesPlaceholder: 'Todas las tablas (predeterminado)',
+      includeTablesTooltip:
+        'Solo se incluirán en la copia de seguridad estas tablas y vistas. Déjelo vacío para incluir toda la base de datos. Los nombres deben coincidir exactamente, incluidas mayúsculas y minúsculas; no se admiten patrones. Las tablas indicadas en «Excluir tablas» quedan fuera. Los procedimientos, las funciones y los eventos se siguen copiando para toda la base de datos. Una vista solo se restaura si sus tablas base también están en la lista. Puede pegar una lista separada por comas o por saltos de línea.',
       excludeTablesPlaceholder: 'Ninguna tabla excluida',
       excludeTablesTooltip:
         'Tablas que no se incluirán en la copia de seguridad. Puede pegar una lista separada por comas o por saltos de línea.',
@@ -705,6 +709,13 @@ export const es: typeof en = {
             'Falta el nombre de la base de datos en la cadena de conexión. Use dbname=database',
           parseFailed: 'No se pudo analizar la cadena de conexión de libpq',
         },
+      },
+    },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: 'Use MongoDB para esta base de datos',
+        summary:
+          'Esta base de datos usa DocumentDB, que guarda colecciones de MongoDB dentro de PostgreSQL. Una copia de PostgreSQL no puede restaurar esas colecciones, así que agregue la base de datos a Databasus como MongoDB, con la dirección de su gateway compatible con MongoDB.',
       },
     },
     physicalConnectionErrors: {

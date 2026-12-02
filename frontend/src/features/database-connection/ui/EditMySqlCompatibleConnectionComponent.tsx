@@ -29,6 +29,7 @@ const hasAdvancedValues = (settings: Settings, isRestore: boolean): boolean => {
   if (isRestore) return false;
 
   return (
+    !!settings.includeTables?.length ||
     !!settings.excludeTables?.length ||
     (settings.type === DatabaseType.MARIADB && !!settings.isExcludeEvents)
   );
@@ -108,6 +109,29 @@ export const EditMySqlCompatibleConnectionComponent = ({
             savedSshTunnel={savedSshTunnel}
             onChange={(sshTunnel) => onConnectionChange({ ...settings, sshTunnel })}
           />
+
+          {!isRestore && (
+            <ConnectionFieldRow
+              label={t('databases.fields.includeTables')}
+              controlId={`${controlId}-include-tables`}
+            >
+              <div className="flex w-full items-center">
+                <TagsInput
+                  id={`${controlId}-include-tables`}
+                  value={settings.includeTables || []}
+                  onChange={(values) =>
+                    onNonConnectionChange({ ...settings, includeTables: normalizeNameList(values) })
+                  }
+                  size="xs"
+                  className="w-full max-w-[200px]"
+                  placeholder={t('databases.edit.includeTablesPlaceholder')}
+                  splitChars={NAME_LIST_TOKEN_SEPARATORS}
+                />
+
+                <ConnectionFieldTooltip title={t('databases.edit.includeTablesTooltip')} />
+              </div>
+            </ConnectionFieldRow>
+          )}
 
           {!isRestore && (
             <ConnectionFieldRow

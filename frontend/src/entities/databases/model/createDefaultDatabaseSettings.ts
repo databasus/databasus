@@ -43,6 +43,7 @@ const DEFAULT_SETTINGS_BUILDERS: { [Type in DatabaseType]: () => SettingsOfType<
     port: DEFAULT_MYSQL_PORT,
     database: '',
     isHttps: false,
+    includeTables: [],
     excludeTables: [],
   }),
   MARIADB: () => ({
@@ -51,6 +52,7 @@ const DEFAULT_SETTINGS_BUILDERS: { [Type in DatabaseType]: () => SettingsOfType<
     port: DEFAULT_MYSQL_PORT,
     database: '',
     isHttps: false,
+    includeTables: [],
     excludeTables: [],
     isExcludeEvents: false,
     isSkipGaleraDisable: false,

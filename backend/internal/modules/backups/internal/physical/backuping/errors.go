@@ -11,6 +11,8 @@ var (
 	errDatabaseNotFound    = errors.New("database not found")
 	errStorageNotFound     = errors.New("storage not found")
 
+	errStorageAcceptedNoData = errors.New("storage accepted no data")
+
 	errParentBackupMissing     = errors.New("parent backup missing or has no stop_lsn")
 	errParentManifestNotStored = errors.New("parent backup has no stored copy with a manifest")
 )

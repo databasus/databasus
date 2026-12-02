@@ -3,13 +3,8 @@ import type { WebhookHeader } from '@/entities/notifiers';
 
 const EXAMPLE_HEADING = '✅ Backup completed for database "my-database" (workspace "Production")';
 
-const EXAMPLE_JSON_ESCAPED_MESSAGE =
-  'Backup completed successfully in 1m 23s.\\nCompressed backup size: 256.00 MB';
-
-const EXAMPLE_DEFAULT_BODY = `{
-  "heading": "✅ Backup completed for database "my-database" (workspace "My workspace")",
-  "message": "Backup completed successfully in 1m 23s. Compressed backup size: 256.00 MB"
-}`;
+const EXAMPLE_MESSAGE =
+  'Backup completed successfully in 1m 23s.\nCompressed backup size: 256.00 MB';
 
 export const EXAMPLE_GET_QUERY =
   '?heading=✅ Backup completed for database "my-database" (workspace "Production")&message=Backup completed successfully in 1m 23s.%0ACompressed backup size: 256.00 MB';
@@ -27,9 +22,12 @@ export const getExamplePostHeaderLines = (headers: WebhookHeader[]): string => {
   return `${contentTypeLine}${customHeaderLines}`;
 };
 
+// Matches the backend's escaping of the variables, so the preview shows the body it sends.
+const escapeJsonStringContent = (text: string): string => JSON.stringify(text).slice(1, -1);
+
 export const getExamplePostBody = (bodyTemplate: string | undefined): string =>
   bodyTemplate
     ? bodyTemplate
-        .replace('{{heading}}', EXAMPLE_HEADING)
-        .replace('{{message}}', EXAMPLE_JSON_ESCAPED_MESSAGE)
-    : EXAMPLE_DEFAULT_BODY;
+        .replace(/\{\{heading\}\}/g, () => escapeJsonStringContent(EXAMPLE_HEADING))
+        .replace(/\{\{message\}\}/g, () => escapeJsonStringContent(EXAMPLE_MESSAGE))
+    : JSON.stringify({ heading: EXAMPLE_HEADING, message: EXAMPLE_MESSAGE }, null, 2);

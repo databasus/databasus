@@ -8,6 +8,7 @@ import (
 	"databasus-backend/internal/engines/mariadb"
 	"databasus-backend/internal/engines/mongodb"
 	"databasus-backend/internal/engines/mysql"
+	"databasus-backend/internal/engines/mysqlfamily"
 	pglogical "databasus-backend/internal/engines/postgresql/logical"
 	pgphysical "databasus-backend/internal/engines/postgresql/physical"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
@@ -86,9 +87,9 @@ func (s PostgresqlPhysicalConnectionSettings) GetSystemIdentifierUint64() uint64
 type MysqlConnectionSettings struct {
 	DatabaseID uuid.UUID
 	// Engine carries the password and the tunnel secrets in clear text.
-	Engine        mysql.Settings
-	Version       mysql.Version
-	ExcludeTables []string
+	Engine         mysql.Settings
+	Version        mysql.Version
+	TableSelection mysqlfamily.TableSelection
 	// Privileges are the backup privileges the account held at the last save.
 	Privileges []string
 }
@@ -100,9 +101,9 @@ func (MysqlConnectionSettings) GetType() Type {
 type MariadbConnectionSettings struct {
 	DatabaseID uuid.UUID
 	// Engine carries the password and the tunnel secrets in clear text.
-	Engine        mariadb.Settings
-	Version       mariadb.Version
-	ExcludeTables []string
+	Engine         mariadb.Settings
+	Version        mariadb.Version
+	TableSelection mysqlfamily.TableSelection
 	// Privileges are the backup privileges the account held at the last save.
 	Privileges          []string
 	IsExcludeEvents     bool

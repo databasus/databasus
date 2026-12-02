@@ -4,24 +4,26 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+
+	"databasus-backend/internal/engines/mysqlfamily"
 )
 
-const rawSizeQuery = `
-	SELECT COALESCE(SUM(data_length + index_length), 0) / (1024 * 1024)
-	FROM information_schema.tables
-	WHERE table_schema = ?
-`
-
-// GetRawSizeMb sums the data and index size of the database's tables.
-func (s *Source) GetRawSizeMb(ctx context.Context, logger *slog.Logger) (float64, error) {
+// GetRawSizeMb sums the data and index size of the database's tables that tableSelection dumps.
+func (s *Source) GetRawSizeMb(
+	ctx context.Context,
+	logger *slog.Logger,
+	tableSelection mysqlfamily.TableSelection,
+) (float64, error) {
 	db, err := s.openDB()
 	if err != nil {
 		return 0, fmt.Errorf("failed to connect to MariaDB database '%s': %w", s.settings.Database, err)
 	}
 	defer closeDB(ctx, db, logger)
 
+	rawSizeQuery, rawSizeArgs := mysqlfamily.BuildRawSizeMbQuery(s.settings.Database, tableSelection)
+
 	var sizeMb float64
-	if err := db.QueryRowContext(ctx, rawSizeQuery, s.settings.Database).Scan(&sizeMb); err != nil {
+	if err := db.QueryRowContext(ctx, rawSizeQuery, rawSizeArgs...).Scan(&sizeMb); err != nil {
 		return 0, fmt.Errorf("failed to query MariaDB database size: %w", err)
 	}
 

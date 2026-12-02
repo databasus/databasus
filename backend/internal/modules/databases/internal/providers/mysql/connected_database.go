@@ -21,7 +21,7 @@ func (d *connectedDatabase) TestConnection(ctx context.Context, logger *slog.Log
 	ctx, cancel := context.WithTimeout(ctx, connectionTimeout)
 	defer cancel()
 
-	_, err := d.tunnel.GetSource().TestConnection(ctx, logger, d.settings.ExcludeTables)
+	_, err := d.tunnel.GetSource().TestConnection(ctx, logger, d.settings.GetTableSelection())
 
 	return err
 }
@@ -36,7 +36,7 @@ func (d *connectedDatabase) Detect(ctx context.Context, logger *slog.Logger) (pr
 	ctx, cancel := context.WithTimeout(ctx, connectionTimeout)
 	defer cancel()
 
-	inspection, err := d.tunnel.GetSource().Inspect(ctx, logger, d.settings.ExcludeTables)
+	inspection, err := d.tunnel.GetSource().Inspect(ctx, logger, d.settings.GetTableSelection())
 	if err != nil {
 		return nil, err
 	}

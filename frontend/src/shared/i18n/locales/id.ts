@@ -403,6 +403,7 @@ export const id: typeof en = {
       clientKey: 'Kunci klien',
       serverCaCertificate: 'Sertifikat CA server',
       includeSchemas: 'Sertakan schema',
+      includeTables: 'Sertakan tabel',
       excludeTables: 'Kecualikan tabel',
       excludeWholeTables: 'Kecualikan seluruh tabel',
       excludeTableData: 'Kecualikan data tabel',
@@ -449,6 +450,9 @@ export const id: typeof en = {
       },
       cpuCountTooltip:
         'Jumlah core CPU untuk backup dan restore. Nilai lebih tinggi bisa mempercepat proses, tetapi memakai lebih banyak sumber daya.',
+      includeTablesPlaceholder: 'Semua tabel (default)',
+      includeTablesTooltip:
+        "Hanya tabel dan view ini yang di-backup. Kosongkan untuk mem-backup seluruh database. Nama harus sama persis, termasuk huruf besar dan kecil; pola tidak didukung. Tabel yang tercantum di 'Kecualikan tabel' tidak ikut. Procedure, function, dan event tetap di-backup untuk seluruh database. View hanya bisa dipulihkan jika tabel dasarnya juga ada di daftar. Tempel daftar yang dipisahkan dengan koma atau baris baru.",
       excludeTablesPlaceholder: 'Tanpa pengecualian tabel',
       excludeTablesTooltip:
         'Nama tabel yang dikecualikan dari backup. Tempel daftar yang dipisahkan dengan koma atau baris baru.',
@@ -646,6 +650,13 @@ export const id: typeof en = {
             'Nama database tidak ada dalam connection string. Gunakan dbname=database',
           parseFailed: 'Gagal membaca connection string libpq',
         },
+      },
+    },
+    logicalConnectionErrors: {
+      documentdbCollections: {
+        title: 'Gunakan MongoDB untuk database ini',
+        summary:
+          'Database ini memakai DocumentDB, yang menyimpan koleksi MongoDB di dalam PostgreSQL. Backup PostgreSQL tidak bisa memulihkan koleksi tersebut, jadi tambahkan database ini ke Databasus sebagai MongoDB, dengan alamat gateway yang kompatibel dengan MongoDB di depannya.',
       },
     },
     physicalConnectionErrors: {

@@ -10,10 +10,10 @@ import (
 
 const previousPhysicalHistoryTimelineID = 2
 
-// writePreviousPhysicalHistory adds a timeline history row to the previous release's catalog, in
-// the storage its WAL went to. The source cluster never forks, so the previous release publishes no
-// history of its own. The row records no fork point, so no timeline line crosses it and the restore
-// set stays the same.
+// writePreviousPhysicalHistory adds a timeline history row and its stored copy to the previous
+// release's catalog, in the storage its WAL went to. The source cluster never forks, so the previous
+// release publishes no history of its own. The row records no fork point, so no timeline line crosses
+// it and the restore set stays the same.
 func writePreviousPhysicalHistory(
 	ctx context.Context,
 	docker *dockerHost,
@@ -24,11 +24,23 @@ func writePreviousPhysicalHistory(
 		return fmt.Errorf("parse the physical database id: %w", err)
 	}
 
-	statement := fmt.Sprintf(`INSERT INTO backups_physical_wal_history_files
-		(database_id, storage_id, timeline_id, file_name, history_filename)
-		SELECT database_id, storage_id, %[2]d, database_id || '-HIST-tl%[2]d.history.zst', '%08[2]X.history'
-		FROM backups_physical_wal_segments WHERE database_id = '%[1]s' AND file_name IS NOT NULL LIMIT 1
-		RETURNING id`, databaseID, previousPhysicalHistoryTimelineID)
+	statement := fmt.Sprintf(`WITH segment_copy AS (
+			SELECT segment.database_id, copy.storage_id, copy.config_storage_id
+			FROM backups_physical_wal_segments segment
+			JOIN backups_physical_wal_segment_copies copy ON copy.wal_segment_id = segment.id
+			WHERE segment.database_id = '%[1]s' AND segment.committed_at IS NOT NULL AND copy.status = 'STORED'
+			LIMIT 1
+		), history AS (
+			INSERT INTO backups_physical_wal_history_files (database_id, timeline_id, history_filename)
+			SELECT database_id, %[2]d, '%08[2]X.history' FROM segment_copy
+			RETURNING id, database_id
+		)
+		INSERT INTO backups_physical_wal_history_file_copies
+		(wal_history_file_id, storage_id, config_storage_id, file_name, status, stored_at)
+		SELECT history.id, segment_copy.storage_id, segment_copy.config_storage_id,
+			history.database_id || '-HIST-tl%[2]d.history.zst', 'STORED', now()
+		FROM history, segment_copy
+		RETURNING wal_history_file_id`, databaseID, previousPhysicalHistoryTimelineID)
 
 	insertedID, err := runInstanceSQL(ctx, docker, containerName, statement)
 	if err != nil {

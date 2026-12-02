@@ -1,20 +1,23 @@
-import { ConnectionErrorCode } from '@/entities/databases/model/postgresql/physical/ConnectionErrorCode';
+import { ConnectionErrorCode } from '@/entities/databases/model/postgresql/ConnectionErrorCode';
 import { quotePostgresqlIdentifier } from '@/entities/databases/model/postgresql/quotePostgresqlIdentifier';
 import type { LocalizedText, TranslationKey } from '@/shared/i18n';
 
 // A note is one dictionary sentence rendered through Trans, with <bold> marking the emphasized
 // words. Commands are technical strings and stay literal in every language.
-type PhysicalConnectionErrorStep =
+type PostgresqlConnectionErrorStep =
   | { type: 'command'; command: string }
   | { type: 'note'; key: TranslationKey };
 
-interface PhysicalConnectionErrorContent {
+interface PostgresqlConnectionErrorContent {
   titleKey: TranslationKey;
   summaryKey: TranslationKey;
-  buildSteps?: (ctx: { username: string }) => PhysicalConnectionErrorStep[];
+  buildSteps?: (ctx: { username: string }) => PostgresqlConnectionErrorStep[];
   // Note about managed PostgreSQL (RDS / Azure / GCP). Rendered below the steps, since on managed
   // providers the commands do not apply and the operator uses the provider console instead.
   buildManagedNote?: (ctx: { username: string }) => LocalizedText;
+  // The server's message of a classified failure is an English fallback that restates the card,
+  // except for an unreachable server, whose message is the only place the actual cause appears.
+  shouldShowServerError?: boolean;
 }
 
 // pg_hba.conf accepts the literal "all" in the address field to match every host. We use it because
@@ -23,9 +26,9 @@ interface PhysicalConnectionErrorContent {
 // eslint-disable-next-line i18next/no-literal-string -- pg_hba.conf address keyword
 const REPLICATION_HBA_ADDRESS = 'all';
 
-export const physicalConnectionErrorContent: Record<
+export const postgresqlConnectionErrorContent: Record<
   ConnectionErrorCode,
-  PhysicalConnectionErrorContent
+  PostgresqlConnectionErrorContent
 > = {
   [ConnectionErrorCode.PgHbaNoEntry]: {
     titleKey: 'databases.physicalConnectionErrors.pgHbaNoEntry.title',
@@ -145,8 +148,13 @@ export const physicalConnectionErrorContent: Record<
     titleKey: 'databases.physicalConnectionErrors.physicalReplicationUnsupported.title',
     summaryKey: 'databases.physicalConnectionErrors.physicalReplicationUnsupported.summary',
   },
+  [ConnectionErrorCode.DocumentdbCollections]: {
+    titleKey: 'databases.logicalConnectionErrors.documentdbCollections.title',
+    summaryKey: 'databases.logicalConnectionErrors.documentdbCollections.summary',
+  },
   [ConnectionErrorCode.ConnectionFailed]: {
     titleKey: 'databases.physicalConnectionErrors.connectionFailed.title',
     summaryKey: 'databases.physicalConnectionErrors.connectionFailed.summary',
+    shouldShowServerError: true,
   },
 };

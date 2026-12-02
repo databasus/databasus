@@ -32,6 +32,7 @@ func TestCreateMasterKeyExport(t *testing.T) {
 		secondDownload := downloadMasterKey(t, owner.App, issuedExport.Token)
 
 		require.Equal(t, http.StatusOK, firstDownload.StatusCode(), string(firstDownload.Body))
+		assert.Empty(t, firstDownload.HTTPResponse.Header.Get("Content-Encoding"))
 		assert.Equal(t, installedKey, firstDownload.Body)
 		assert.Equal(t, installedKey, owner.App.ReadMasterKeyFile(t))
 		assert.Equal(t, "no-store", firstDownload.HTTPResponse.Header.Get("Cache-Control"))
@@ -426,7 +427,7 @@ func downloadMasterKey(t *testing.T, app *apptest.App, token string) *apiclient.
 	t.Helper()
 
 	response, err := app.NewClient(t).DownloadMasterKeyWithResponse(
-		t.Context(), &apiclient.DownloadMasterKeyParams{Token: token},
+		t.Context(), &apiclient.DownloadMasterKeyParams{Token: token}, apptest.WithAcceptEncoding("gzip"),
 	)
 	require.NoError(t, err)
 
