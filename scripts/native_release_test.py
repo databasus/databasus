@@ -17,9 +17,9 @@ BACKEND_GROUPS = {
     "logical",
     "agent-e2e",
     *(f"physical-{shard}-of-3" for shard in range(1, 4)),
-    *(f"patroni-{shard}-of-5" for shard in range(1, 6)),
+    *(f"patroni-{shard}-of-6" for shard in range(1, 7)),
     *(f"cnpg-{shard}-of-5" for shard in range(1, 6)),
-    *(f"physical-api-{shard}-of-3" for shard in range(1, 4)),
+    *(f"physical-api-{shard}-of-4" for shard in range(1, 5)),
 }
 REQUIRED_TEST_JOBS = {
     "test-scripts",

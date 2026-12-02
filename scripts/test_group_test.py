@@ -333,11 +333,12 @@ class ClusterSuite:
     name: str
     test_prefix: str
     scenario_test_count: int
+    shard_count: int
 
 
 CLUSTER_SUITES = (
-    ClusterSuite(name="patroni", test_prefix="TestPatroni", scenario_test_count=15),
-    ClusterSuite(name="cnpg", test_prefix="TestCNPG", scenario_test_count=12),
+    ClusterSuite(name="patroni", test_prefix="TestPatroni", scenario_test_count=15, shard_count=6),
+    ClusterSuite(name="cnpg", test_prefix="TestCNPG", scenario_test_count=12, shard_count=5),
 )
 
 
@@ -424,12 +425,15 @@ sys.exit(subprocess.call(["bash", os.environ["PACKAGE_SELECTOR"]], env={**os.env
         self.assertEqual(len(backup_tests), suite.scenario_test_count)
         self.assertEqual(scenario_tests - weighted_tests, set())
 
-        for shard in range(1, 6):
+        for shard in range(1, suite.shard_count + 1):
             with self.subTest(shard=shard):
                 selection = subprocess.run(
                     ["bash", str(ROOT / "mise-tasks/backend/test-group-tests")],
                     cwd=ROOT / "backend",
-                    env={**self.environment, "usage_group": f"{suite.name}-{shard}-of-5"},
+                    env={
+                        **self.environment,
+                        "usage_group": f"{suite.name}-{shard}-of-{suite.shard_count}",
+                    },
                     capture_output=True,
                     text=True,
                     timeout=TIMEOUT,

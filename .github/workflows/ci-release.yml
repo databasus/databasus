@@ -40,28 +40,34 @@ jobs:
       matrix:
         # Logical tests run several database engines concurrently; other runs many packages.
         include:
-          - group: physical-api-1-of-3
+          - group: physical-api-1-of-4
             arch: arm64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: physical-api-2-of-3
+          - group: physical-api-2-of-4
             arch: arm64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: physical-api-3-of-3
+          - group: physical-api-3-of-4
             arch: arm64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: patroni-1-of-5
+          - group: physical-api-4-of-4
             arch: arm64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: patroni-2-of-5
+          - group: patroni-1-of-6
             arch: arm64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: patroni-3-of-5
+          - group: patroni-2-of-6
             arch: arm64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: patroni-4-of-5
+          - group: patroni-3-of-6
             arch: arm64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - group: patroni-5-of-5
+          - group: patroni-4-of-6
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: patroni-5-of-6
+            arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - group: patroni-6-of-6
             arch: arm64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
           - group: physical-1-of-3
@@ -106,28 +112,34 @@ jobs:
           - group: storage-providers
             arch: arm64
             runner: namespace-profile-8vcpu-16ram-ubuntu-22-arm
-          - group: physical-api-1-of-3
+          - group: physical-api-1-of-4
             arch: amd64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: physical-api-2-of-3
+          - group: physical-api-2-of-4
             arch: amd64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: physical-api-3-of-3
+          - group: physical-api-3-of-4
             arch: amd64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: patroni-1-of-5
+          - group: physical-api-4-of-4
             arch: amd64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: patroni-2-of-5
+          - group: patroni-1-of-6
             arch: amd64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: patroni-3-of-5
+          - group: patroni-2-of-6
             arch: amd64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: patroni-4-of-5
+          - group: patroni-3-of-6
             arch: amd64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
-          - group: patroni-5-of-5
+          - group: patroni-4-of-6
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: patroni-5-of-6
+            arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
+          - group: patroni-6-of-6
             arch: amd64
             runner: namespace-profile-4vcpu-8ram-ubuntu-22-x64
           - group: physical-1-of-3

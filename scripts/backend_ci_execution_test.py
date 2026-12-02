@@ -190,7 +190,7 @@ class BackendCiExecutionTest(unittest.TestCase):
             "other-1-of-3",
             "other-2-of-3",
             "other-3-of-3",
-            "patroni-1-of-5",
+            "patroni-1-of-6",
             "logical",
         ):
             with self.subTest(group=group):
@@ -258,7 +258,7 @@ class BackendCiExecutionTest(unittest.TestCase):
 
     def test_physical_api_shards_keep_the_default_package_limit(self) -> None:
         status, calls, diagnostic = self.run_backend_step(
-            BackendCiStepSpec(group="physical-api-1-of-3", packages=OTHER_PACKAGES)
+            BackendCiStepSpec(group="physical-api-1-of-4", packages=OTHER_PACKAGES)
         )
 
         self.assertEqual(status, 0, diagnostic)
