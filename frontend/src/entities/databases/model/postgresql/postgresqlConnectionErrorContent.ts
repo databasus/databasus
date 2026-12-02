@@ -15,6 +15,9 @@ interface PostgresqlConnectionErrorContent {
   // Note about managed PostgreSQL (RDS / Azure / GCP). Rendered below the steps, since on managed
   // providers the commands do not apply and the operator uses the provider console instead.
   buildManagedNote?: (ctx: { username: string }) => LocalizedText;
+  // The server's message of a classified failure is an English fallback that restates the card,
+  // except for an unreachable server, whose message is the only place the actual cause appears.
+  shouldShowServerError?: boolean;
 }
 
 // pg_hba.conf accepts the literal "all" in the address field to match every host. We use it because
@@ -152,5 +155,6 @@ export const postgresqlConnectionErrorContent: Record<
   [ConnectionErrorCode.ConnectionFailed]: {
     titleKey: 'databases.physicalConnectionErrors.connectionFailed.title',
     summaryKey: 'databases.physicalConnectionErrors.connectionFailed.summary',
+    shouldShowServerError: true,
   },
 };

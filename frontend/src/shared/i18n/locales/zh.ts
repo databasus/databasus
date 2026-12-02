@@ -656,9 +656,9 @@ export const zh: typeof en = {
     },
     logicalConnectionErrors: {
       documentdbCollections: {
-        title: '这个数据库存储了 DocumentDB 集合',
+        title: '请将这个数据库作为 MongoDB 添加',
         summary:
-          'PostgreSQL 备份无法恢复 DocumentDB 集合。请把这个数据库作为 MongoDB 添加到 Databasus，并填写它前面那个兼容 MongoDB 的网关地址。',
+          '这个数据库使用了 DocumentDB，它把 MongoDB 集合存放在 PostgreSQL 里。PostgreSQL 备份无法恢复这些集合，所以请把这个数据库作为 MongoDB 添加到 Databasus，并填写它前面那个兼容 MongoDB 的网关地址。',
       },
     },
     physicalConnectionErrors: {

@@ -704,9 +704,9 @@ export const pt: typeof en = {
     },
     logicalConnectionErrors: {
       documentdbCollections: {
-        title: 'Este banco de dados armazena coleções do DocumentDB',
+        title: 'Use MongoDB para este banco de dados',
         summary:
-          'Um backup do PostgreSQL não consegue restaurar as coleções do DocumentDB. Adicione este banco de dados ao Databasus como MongoDB, usando o endereço do gateway compatível com MongoDB que fica na frente dele.',
+          'Este banco de dados usa o DocumentDB, que guarda coleções do MongoDB dentro do PostgreSQL. Um backup do PostgreSQL não consegue restaurar essas coleções, então adicione o banco de dados ao Databasus como MongoDB, usando o endereço do gateway compatível com MongoDB que fica na frente dele.',
       },
     },
     physicalConnectionErrors: {

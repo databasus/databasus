@@ -78,12 +78,15 @@ describe('DatabaseConnectionForm', () => {
     expect(sentTests[0].settings).not.toHaveProperty('password');
   });
 
-  it('shows the reason and the server error when a physical test fails', async () => {
+  it('shows the steps without the server fallback text when a physical test fails', async () => {
+    const pgHbaServerReason =
+      'pg_hba.conf has no replication entry for user "backup". ' +
+      'Add "host replication backup all scram-sha-256" to pg_hba.conf and reload PostgreSQL';
     mockServer.use(
       mockApi.post('/database-tests', 200, {
         isConnected: false,
         reason: 'PG_HBA_NO_ENTRY',
-        error: 'no pg_hba.conf entry for replication connection from host "10.0.0.5"',
+        error: pgHbaServerReason,
       }),
     );
     renderEditableForm(buildEditDraft(savedPhysicalSettings));
@@ -91,11 +94,26 @@ describe('DatabaseConnectionForm', () => {
     clickTest();
 
     expect(await screen.findByText('Replication is not allowed from this host')).toBeTruthy();
-    expect(
-      screen.getByText('no pg_hba.conf entry for replication connection from host "10.0.0.5"'),
-    ).toBeTruthy();
+    expect(screen.queryByText(pgHbaServerReason)).toBeNull();
     expect(screen.queryByText(/IP whitelist/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Submit draft' })).toBeNull();
+  });
+
+  it('shows the server reason when a physical test cannot connect', async () => {
+    const connectionServerReason = 'dial tcp 10.0.0.5:5432: connect: connection refused';
+    mockServer.use(
+      mockApi.post('/database-tests', 200, {
+        isConnected: false,
+        reason: 'CONNECTION_FAILED',
+        error: connectionServerReason,
+      }),
+    );
+    renderEditableForm(buildEditDraft(savedPhysicalSettings));
+
+    clickTest();
+
+    expect(await screen.findByText('Could not connect')).toBeTruthy();
+    expect(screen.getByText(connectionServerReason)).toBeTruthy();
   });
 
   it('explains that Neon supports only logical backups when a physical test is refused for Neon', async () => {
@@ -117,13 +135,14 @@ describe('DatabaseConnectionForm', () => {
   });
 
   it('tells to add the database as MongoDB when a logical test finds DocumentDB collections', async () => {
+    const documentdbServerReason =
+      'This database stores DocumentDB collections, which a PostgreSQL backup cannot restore. ' +
+      'Add it to Databasus as MongoDB, using the address of its MongoDB-compatible gateway.';
     mockServer.use(
       mockApi.post('/database-tests', 200, {
         isConnected: false,
         reason: 'DOCUMENTDB_COLLECTIONS',
-        error:
-          'This database stores DocumentDB collections, which a PostgreSQL backup cannot restore. ' +
-          'Add it to Databasus as MongoDB, using the address of its MongoDB-compatible gateway.',
+        error: documentdbServerReason,
       }),
     );
 
@@ -147,10 +166,11 @@ describe('DatabaseConnectionForm', () => {
 
     clickTest();
 
-    const englishTitle = await screen.findByText('This database stores DocumentDB collections');
+    const englishTitle = await screen.findByText('Use MongoDB for this database');
     expect(
       screen.getByText(en.databases.logicalConnectionErrors.documentdbCollections.summary),
     ).toBeTruthy();
+    expect(screen.queryByText(documentdbServerReason)).toBeNull();
     expect(screen.queryByText(en.databases.edit.ipWhitelistHint)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Submit draft' })).toBeNull();
 
@@ -164,7 +184,7 @@ describe('DatabaseConnectionForm', () => {
     expect(
       await screen.findByText(ru.databases.logicalConnectionErrors.documentdbCollections.title),
     ).toBeTruthy();
-    expect(screen.queryByText('This database stores DocumentDB collections')).toBeNull();
+    expect(screen.queryByText('Use MongoDB for this database')).toBeNull();
     expect(screen.getByDisplayValue('db.example.com')).toBeTruthy();
     expect(screen.getByDisplayValue('backup')).toBeTruthy();
     expect(screen.getByDisplayValue('shop')).toBeTruthy();

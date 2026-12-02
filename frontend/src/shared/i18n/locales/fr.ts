@@ -714,9 +714,9 @@ export const fr: typeof en = {
     },
     logicalConnectionErrors: {
       documentdbCollections: {
-        title: 'Cette base de données stocke des collections DocumentDB',
+        title: 'Utilisez MongoDB pour cette base de données',
         summary:
-          'Une sauvegarde PostgreSQL ne peut pas restaurer les collections DocumentDB. Ajoutez cette base de données à Databasus en tant que MongoDB, avec l’adresse de sa passerelle compatible MongoDB.',
+          'Cette base de données utilise DocumentDB, qui stocke des collections MongoDB dans PostgreSQL. Une sauvegarde PostgreSQL ne peut pas restaurer ces collections : ajoutez donc la base de données à Databasus en tant que MongoDB, avec l’adresse de sa passerelle compatible MongoDB.',
       },
     },
     physicalConnectionErrors: {

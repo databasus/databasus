@@ -654,9 +654,9 @@ export const id: typeof en = {
     },
     logicalConnectionErrors: {
       documentdbCollections: {
-        title: 'Database ini menyimpan koleksi DocumentDB',
+        title: 'Gunakan MongoDB untuk database ini',
         summary:
-          'Backup PostgreSQL tidak bisa memulihkan koleksi DocumentDB. Tambahkan database ini ke Databasus sebagai MongoDB, dengan alamat gateway yang kompatibel dengan MongoDB di depannya.',
+          'Database ini memakai DocumentDB, yang menyimpan koleksi MongoDB di dalam PostgreSQL. Backup PostgreSQL tidak bisa memulihkan koleksi tersebut, jadi tambahkan database ini ke Databasus sebagai MongoDB, dengan alamat gateway yang kompatibel dengan MongoDB di depannya.',
       },
     },
     physicalConnectionErrors: {

@@ -70,7 +70,9 @@ export const ConnectionTestFeedback = ({ failure, isPhysical, username }: Props)
           {managedNote && (
             <div className="mt-2 text-sm">{translateLocalizedText(managedNote, t)}</div>
           )}
-          {serverError && <div className="mt-2 font-mono text-xs break-all">{serverError}</div>}
+          {content.shouldShowServerError && serverError && (
+            <div className="mt-2 font-mono text-xs break-all">{serverError}</div>
+          )}
         </div>
       </Alert>
     );
