@@ -23,7 +23,7 @@ func TestBuildSpec(t *testing.T) {
 			"the container starts unprivileged, so the entrypoint never switches users",
 		)
 		assert.EqualValues(t, containerPidsLimit, spec.PidsLimit)
-		assert.Equal(t, "net-id", spec.NetworkID)
+		assert.True(t, spec.IsNetworkDisabled, "the restore runs backup code and must not reach any network")
 		assert.Equal(t, int64(2)*1_000_000_000, spec.NanoCPUs)
 		assert.Equal(t, int64(1024)*1024*1024, spec.MemoryBytes)
 		assert.Equal(t, []string{"POSTGRES_PASSWORD=pw"}, spec.Env)
@@ -38,6 +38,7 @@ func TestBuildSpec(t *testing.T) {
 		assert.Equal(t, int64(1024)*1024*1024, spec.MemoryBytes)
 		assert.EqualValues(t, containerPidsLimit, spec.PidsLimit)
 		assert.True(t, spec.CapDropAll)
+		assert.True(t, spec.IsNetworkDisabled)
 		assert.Equal(t, "postgres", spec.User)
 	})
 	t.Run("sets restore tuned postgres cmd", func(t *testing.T) {
@@ -58,20 +59,6 @@ func TestGetInContainerConn(t *testing.T) {
 
 		assert.Equal(t, "127.0.0.1", conn.Host)
 		assert.Equal(t, pgInternalPort, conn.Port)
-		assert.Equal(t, restoreUser, conn.User)
-		assert.Equal(t, restoreDB, conn.Database)
-		assert.Equal(t, "pw", conn.Password)
-	})
-}
-
-func TestGetVerifierConn(t *testing.T) {
-	t.Run("uses resolved host port when a container is created", func(t *testing.T) {
-		c := &PostgresContainer{password: "pw", hostPort: 54321}
-
-		conn := c.GetVerifierConn()
-
-		assert.Equal(t, "127.0.0.1", conn.Host)
-		assert.Equal(t, 54321, conn.Port)
 		assert.Equal(t, restoreUser, conn.User)
 		assert.Equal(t, restoreDB, conn.Database)
 		assert.Equal(t, "pw", conn.Password)
@@ -103,7 +90,6 @@ func newTestSpawnPlan() spawnPlan {
 		password:       "pw",
 		cpuPerJob:      2,
 		ramMbPerJob:    1024,
-		networkID:      "net-id",
 		labels:         map[string]string{LabelAgentID: "agent-1"},
 	}
 }

@@ -59,11 +59,7 @@ func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAs
 		return
 	}
 
-	diagnosticSecrets = append(
-		diagnosticSecrets,
-		jobContainer.GetVerifierConn().Password,
-		jobContainer.GetInContainerConn().Password,
-	)
+	diagnosticSecrets = append(diagnosticSecrets, jobContainer.GetInContainerConn().Password)
 
 	defer func() {
 		if termErr := jobContainer.Terminate(ctx); termErr != nil {
@@ -237,7 +233,7 @@ func (r *Runner) downloadVerificationBackup(ctx context.Context, spec verificati
 
 func (r *Runner) prepareVerificationRestore(ctx context.Context, spec verificationRestoreSpec) bool {
 	archiveOwnerRoleNames, err := r.restorer.EnsureArchiveOwnerRoles(
-		spec.JobContext, spec.Container, spec.ArchivePath, spec.Container.GetVerifierConn(),
+		spec.JobContext, spec.Container, spec.ArchivePath, spec.Container.GetInContainerConn(),
 	)
 	if err != nil {
 		if spec.ReportIfDiskLimitHit() {
@@ -275,7 +271,9 @@ func (r *Runner) prepareVerificationRestore(ctx context.Context, spec verificati
 
 	// On failure the container is discarded. The post step is needed only before collecting stats.
 	if isTimescaleDB {
-		if err := r.restorer.RunTimescalePreRestore(spec.JobContext, spec.Container.GetVerifierConn()); err != nil {
+		if err := r.restorer.RunTimescalePreRestore(
+			spec.JobContext, spec.Container, spec.Container.GetInContainerConn(),
+		); err != nil {
 			if spec.ReportIfDiskLimitHit() {
 				return false
 			}
@@ -406,7 +404,9 @@ func (r *Runner) restoreVerificationBackup(ctx context.Context, spec verificatio
 	}
 
 	if spec.Assignment.TimescaledbVersion != "" {
-		if err := r.restorer.RunTimescalePostRestore(spec.JobContext, spec.Container.GetVerifierConn()); err != nil {
+		if err := r.restorer.RunTimescalePostRestore(
+			spec.JobContext, spec.Container, spec.Container.GetInContainerConn(),
+		); err != nil {
 			if spec.ReportIfDiskLimitHit() {
 				return restoreResult, false
 			}
@@ -439,9 +439,9 @@ func (r *Runner) collectVerificationStats(
 	spec verificationRestoreSpec,
 	restoreResult restore.Result,
 ) (verifier.Stats, bool) {
-	verifierConn := spec.Container.GetVerifierConn()
+	restoredDatabaseConn := spec.Container.GetInContainerConn()
 
-	stats, err := r.verifier.CollectStats(spec.JobContext, verifierConn)
+	stats, err := r.verifier.CollectStats(spec.JobContext, spec.Container, restoredDatabaseConn)
 	if err != nil {
 		if spec.ReportIfDiskLimitHit() {
 			return stats, false
@@ -451,7 +451,7 @@ func (r *Runner) collectVerificationStats(
 			return stats, false
 		}
 
-		if !r.connAlive(spec.JobContext, verifierConn) {
+		if !r.isRestoredDatabaseAlive(spec.JobContext, spec.Container, restoredDatabaseConn) {
 			r.reportFailure(
 				ctx,
 				failureReport{
@@ -459,7 +459,7 @@ func (r *Runner) collectVerificationStats(
 					Secrets:        spec.DiagnosticSecrets,
 					VerificationID: spec.Assignment.VerificationID,
 					RestoreResult:  nil,
-					Message:        fmt.Sprintf("verify (conn dead): %v", err),
+					Message:        fmt.Sprintf("verify (restored database unreachable): %v", err),
 					Logger:         spec.Logger,
 				},
 			)

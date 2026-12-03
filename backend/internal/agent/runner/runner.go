@@ -14,6 +14,7 @@ import (
 
 	"databasus-backend/internal/agent/api"
 	"databasus-backend/internal/agent/config"
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/agent/dbconn"
 	"databasus-backend/internal/agent/restore"
 	"databasus-backend/internal/agent/verifier"
@@ -55,7 +56,7 @@ type Runner struct {
 	restorer                Restorer
 	verifier                StatsCollector
 	heartbeat               Registrar
-	connAlive               func(ctx context.Context, conn dbconn.Conn) bool
+	isRestoredDatabaseAlive func(ctx context.Context, exec containerexec.Runner, conn dbconn.Conn) bool
 	diagnosticSecrets       []string
 	verifiedPostgresMajors  []string
 	hasRun                  atomic.Bool
@@ -91,7 +92,7 @@ func NewRunner(deps Deps) *Runner {
 		restorer:                deps.Restorer,
 		verifier:                deps.StatsCollector,
 		heartbeat:               deps.Heartbeat,
-		connAlive:               verifier.ProbeConnAlive,
+		isRestoredDatabaseAlive: verifier.IsRestoredDatabaseAlive,
 		log:                     deps.Logger,
 	}
 }

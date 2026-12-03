@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/agent/dbconn"
 	"databasus-backend/internal/agent/restore"
 	"databasus-backend/internal/agent/verifier"
@@ -87,7 +88,6 @@ func (f *fakeAPI) lastReport() (agentclient.VerificationReport, bool) {
 
 type fakeContainer struct {
 	inContainerConn dbconn.Conn
-	verifierConn    dbconn.Conn
 	terminated      bool
 	diskUsageBytes  atomic.Int64
 	diskUsageErr    error
@@ -95,16 +95,15 @@ type fakeContainer struct {
 
 func (c *fakeContainer) Exec(
 	_ context.Context, _ []string, stdin io.Reader, _ []string,
-) (restore.ExecResult, error) {
+) (containerexec.Result, error) {
 	if stdin != nil {
 		_, _ = io.Copy(io.Discard, stdin)
 	}
 
-	return restore.ExecResult{}, nil
+	return containerexec.Result{}, nil
 }
 
 func (c *fakeContainer) GetInContainerConn() dbconn.Conn { return c.inContainerConn }
-func (c *fakeContainer) GetVerifierConn() dbconn.Conn    { return c.verifierConn }
 
 func (c *fakeContainer) GetDiskUsageBytes(context.Context) (int64, error) {
 	return c.diskUsageBytes.Load(), c.diskUsageErr
@@ -156,7 +155,7 @@ type fakeRestorer struct {
 }
 
 func (r *fakeRestorer) StageBackupViaExec(
-	_ context.Context, _ restore.ExecRunner, body io.Reader, _ string,
+	_ context.Context, _ containerexec.Runner, body io.Reader, _ string,
 ) error {
 	if body != nil {
 		_, _ = io.Copy(io.Discard, body)
@@ -166,7 +165,7 @@ func (r *fakeRestorer) StageBackupViaExec(
 }
 
 func (r *fakeRestorer) RunPgRestore(
-	ctx context.Context, _ restore.ExecRunner, spec restore.PgRestoreSpec,
+	ctx context.Context, _ containerexec.Runner, spec restore.PgRestoreSpec,
 ) (restore.Result, error) {
 	r.calls = append(r.calls, "restore")
 	r.runParallelJobs = spec.ParallelJobs
@@ -184,7 +183,7 @@ func (r *fakeRestorer) RunPgRestore(
 }
 
 func (r *fakeRestorer) EnsureArchiveOwnerRoles(
-	ctx context.Context, _ restore.ExecRunner, _ string, _ dbconn.Conn,
+	ctx context.Context, _ containerexec.Runner, _ string, _ dbconn.Conn,
 ) ([]string, error) {
 	r.calls = append(r.calls, "roles")
 
@@ -205,13 +204,13 @@ func (r *fakeRestorer) EnsureArchiveOwnerRoles(
 	return []string{"ts_app"}, nil
 }
 
-func (r *fakeRestorer) RunTimescalePreRestore(context.Context, dbconn.Conn) error {
+func (r *fakeRestorer) RunTimescalePreRestore(context.Context, containerexec.Runner, dbconn.Conn) error {
 	r.calls = append(r.calls, "pre")
 
 	return nil
 }
 
-func (r *fakeRestorer) RunTimescalePostRestore(context.Context, dbconn.Conn) error {
+func (r *fakeRestorer) RunTimescalePostRestore(context.Context, containerexec.Runner, dbconn.Conn) error {
 	r.calls = append(r.calls, "post")
 
 	return nil
@@ -226,7 +225,7 @@ type panickingRestorer struct {
 }
 
 func (r *panickingRestorer) EnsureArchiveOwnerRoles(
-	ctx context.Context, _ restore.ExecRunner, _ string, _ dbconn.Conn,
+	ctx context.Context, _ containerexec.Runner, _ string, _ dbconn.Conn,
 ) ([]string, error) {
 	if r.rolesCalls.Add(1) == 1 {
 		close(r.blockedRestoreStarted)
@@ -246,7 +245,7 @@ type fakeStats struct {
 	err   error
 }
 
-func (s *fakeStats) CollectStats(context.Context, dbconn.Conn) (verifier.Stats, error) {
+func (s *fakeStats) CollectStats(context.Context, containerexec.Runner, dbconn.Conn) (verifier.Stats, error) {
 	return s.stats, s.err
 }
 

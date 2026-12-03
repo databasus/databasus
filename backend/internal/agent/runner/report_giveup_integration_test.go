@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"databasus-backend/internal/agent/api"
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/agent/dbconn"
 	"databasus-backend/internal/agent/heartbeat"
 	"databasus-backend/internal/agent/restore"
@@ -125,7 +126,7 @@ func TestExecuteJobReportGiveup(t *testing.T) {
 				Group:     newTestGroup(t),
 			},
 		)
-		runnerUnderTest.connAlive = func(context.Context, dbconn.Conn) bool { return true }
+		runnerUnderTest.isRestoredDatabaseAlive = func(context.Context, containerexec.Runner, dbconn.Conn) bool { return true }
 
 		job := postgresJob()
 

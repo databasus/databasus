@@ -6,17 +6,15 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
-	"databasus-backend/internal/agent/dbconn"
+	"databasus-backend/internal/agent/psql"
 )
 
 const (
 	containerReadyTimeout = 60 * time.Second
 	readyPollInterval     = 1 * time.Second
+	readyAttemptTimeout   = 5 * time.Second
 )
 
 // containerUser is the unprivileged user every Postgres image the agent runs
@@ -27,7 +25,7 @@ const (
 // crun's, which denies every signal between the container's processes and
 // hangs Postgres.
 // With an empty bounding set, a setuid binary still yields no capability.
-// The agent's execs (dd, pg_restore, du) run as this user too.
+// The agent's execs (dd, pg_restore, psql, du) run as this user too.
 const containerUser = "postgres"
 
 // The restore container is destroyed
@@ -114,7 +112,7 @@ func (m *Manager) StartupSelfCheck(ctx context.Context) error {
 	return nil
 }
 
-// PurgeContainers removes every container+network this agent owns so each
+// PurgeContainers removes every container this agent owns so each
 // process starts from a clean slate. Call once at startup, after
 // StartupSelfCheck (Docker must be reachable) and before any job is claimed.
 // See purgeAgentContainers for why blanket removal is safe under one agent.
@@ -148,14 +146,11 @@ func (m *Manager) Spawn(jobCtx context.Context, req SpawnRequest) (*PostgresCont
 
 	// Both labels are load-bearing for leftover removal: the startup purge
 	// filters on LabelAgentID, and the next attempt of this verification on
-	// both. A resource created without them leaks until the host is cleaned by
-	// hand, and a leftover network blocks every retry by its name.
+	// both. A container created without them leaks until the host is cleaned by
+	// hand, and a leftover container blocks every retry by its name.
 	labels := attemptLabels(m.agentID, req.VerificationID.String())
 
-	networkID, err := prepareAttemptNetwork(
-		jobCtx, m.engine, "databasus-verif-"+req.VerificationID.String(), labels,
-	)
-	if err != nil {
+	if err := removeAttemptLeftovers(jobCtx, m.engine, labels); err != nil {
 		return nil, err
 	}
 
@@ -165,32 +160,23 @@ func (m *Manager) Spawn(jobCtx context.Context, req SpawnRequest) (*PostgresCont
 		password:       password,
 		cpuPerJob:      req.CPUPerJob,
 		ramMbPerJob:    req.RAMMbPerJob,
-		networkID:      networkID,
 		labels:         labels,
 	})
 
 	containerID, err := m.engine.CreateContainer(jobCtx, spec)
 	if err != nil {
-		_ = m.engine.RemoveNetwork(jobCtx, networkID)
 		return nil, fmt.Errorf("create container: %w", err)
 	}
 
-	c := &PostgresContainer{engine: m.engine, id: containerID, networkID: networkID, password: password, log: m.log}
+	c := &PostgresContainer{engine: m.engine, id: containerID, password: password, log: m.log}
 
 	if err := m.engine.StartContainer(jobCtx, containerID); err != nil {
 		_ = c.Terminate(jobCtx)
 		return nil, fmt.Errorf("start container: %w", err)
 	}
 
-	hostPort, err := m.engine.HostPort(jobCtx, containerID, strconv.Itoa(pgInternalPort)+"/tcp")
-	if err != nil {
-		_ = c.Terminate(jobCtx)
-		return nil, fmt.Errorf("resolve published port: %w", err)
-	}
-
-	c.hostPort = hostPort
-
-	if err := waitForReady(jobCtx, c.GetVerifierConn()); err != nil {
+	readiness := psql.NewClient(c, c.GetInContainerConn())
+	if err := waitForReady(jobCtx, readiness, containerReadyTimeout); err != nil {
 		_ = c.Terminate(jobCtx)
 		return nil, fmt.Errorf("container never became ready: %w", err)
 	}
@@ -208,16 +194,18 @@ func (m *Manager) buildSpec(plan spawnPlan) SpawnSpec {
 		NanoCPUs:    m.getNanoCPUs(plan.cpuPerJob),
 		MemoryBytes: int64(plan.ramMbPerJob) * 1024 * 1024,
 		PidsLimit:   containerPidsLimit,
-		NetworkID:   plan.networkID,
 
 		CapDropAll: true,
 		User:       containerUser,
+		// The restore runs code from the backup as the database superuser, so it
+		// must not reach the agent host, its network or a cloud metadata
+		// endpoint. The agent needs no network either: every client of the
+		// restored database runs inside the container.
+		IsNetworkDisabled: true,
 		// rootfs is writable because the official image needs a writable PGDATA;
 		// the per-job disk budget is enforced by the agent's disk watcher, not a
-		// Docker cap. The dominant controls (unprivileged user, no capabilities,
-		// pids, memory, userns, ephemeral lifecycle) remain in force. The job network
-		// is a per-job user-defined bridge (job isolation) but NOT --internal:
-		// see CreateNetwork in dockerengine.go for why.
+		// Docker cap. The dominant controls (no network, unprivileged user, no
+		// capabilities, pids, memory, userns, ephemeral lifecycle) remain in force.
 		ReadonlyRootfs: false,
 	}
 }
@@ -232,55 +220,45 @@ func (m *Manager) getNanoCPUs(cpuPerJob int) int64 {
 	return int64(cpuPerJob) * 1_000_000_000
 }
 
-func waitForReady(ctx context.Context, conn dbconn.Conn) error {
-	readyCtx, cancel := context.WithTimeout(ctx, containerReadyTimeout)
+type readinessChecker interface {
+	CheckReady(ctx context.Context) error
+}
+
+func waitForReady(ctx context.Context, readiness readinessChecker, timeout time.Duration) error {
+	readyCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	ticker := time.NewTicker(readyPollInterval)
 	defer ticker.Stop()
 
-	// The deadline alone hides why Postgres stayed unreachable: a refused port,
-	// a connection nobody answers and a rejected login need different fixes,
-	// and only the last ping error tells them apart.
-	var lastPingErr error
-
-	readyDeadline, _ := readyCtx.Deadline()
+	// The deadline alone hides why Postgres stayed unreachable: a refused
+	// connection, a server nobody answers and a rejected login need different
+	// fixes, and only the last readiness error tells them apart.
+	var lastReadinessErr error
 
 	for {
-		// A ping that starts with less than its full interval left ends at the overall
-		// deadline, and its timer can fire a moment before the deadline's own does.
-		pingHasFullInterval := time.Until(readyDeadline) >= readyPollInterval
+		attemptCtx, cancelAttempt := context.WithTimeout(readyCtx, readyAttemptTimeout)
+		err := readiness.CheckReady(attemptCtx)
+		isAttemptCutShort := attemptCtx.Err() != nil
 
-		err := pingOnce(readyCtx, conn)
+		cancelAttempt()
+
 		if err == nil {
 			return nil
 		}
 
-		// A ping the overall deadline cut short says nothing about Postgres, so
-		// it never replaces the error of a ping that finished on its own.
-		if (pingHasFullInterval && readyCtx.Err() == nil) || lastPingErr == nil {
-			lastPingErr = err
+		// An attempt a deadline cut short says nothing about Postgres, so it
+		// never replaces the error of an attempt that finished on its own.
+		if !isAttemptCutShort || lastReadinessErr == nil {
+			lastReadinessErr = err
 		}
 
 		select {
 		case <-readyCtx.Done():
-			return fmt.Errorf("%w; last ping error: %w", readyCtx.Err(), lastPingErr)
+			return fmt.Errorf("%w; last readiness error: %w", readyCtx.Err(), lastReadinessErr)
 		case <-ticker.C:
 		}
 	}
-}
-
-func pingOnce(ctx context.Context, conn dbconn.Conn) error {
-	pingCtx, cancel := context.WithTimeout(ctx, readyPollInterval)
-	defer cancel()
-
-	pgConn, err := pgx.Connect(pingCtx, conn.GetDSN())
-	if err != nil {
-		return err
-	}
-	defer func() { _ = pgConn.Close(pingCtx) }()
-
-	return pgConn.Ping(pingCtx)
 }
 
 func randomPassword() (string, error) {

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/agent/dbconn"
 	"databasus-backend/internal/engines/postgresql/logical/pgrestore"
 )
@@ -23,13 +24,13 @@ type recordedExec struct {
 
 type fakeExecRunner struct {
 	recorded []recordedExec
-	result   ExecResult
+	result   containerexec.Result
 	err      error
 }
 
 func (f *fakeExecRunner) Exec(
 	_ context.Context, cmd []string, stdin io.Reader, env []string,
-) (ExecResult, error) {
+) (containerexec.Result, error) {
 	rec := recordedExec{cmd: cmd, env: env}
 	if stdin != nil {
 		rec.stdin, _ = io.ReadAll(stdin)
@@ -57,7 +58,7 @@ func testSpec(parallelJobs int) PgRestoreSpec {
 
 func TestStageBackupViaExec(t *testing.T) {
 	t.Run("streams body to dest when dd succeeds", func(t *testing.T) {
-		exec := &fakeExecRunner{result: ExecResult{ExitCode: 0}}
+		exec := &fakeExecRunner{result: containerexec.Result{ExitCode: 0}}
 		r := NewRestorer(slog.New(slog.DiscardHandler))
 
 		err := r.StageBackupViaExec(
@@ -70,7 +71,7 @@ func TestStageBackupViaExec(t *testing.T) {
 		assert.Equal(t, "ARCHIVE BYTES", string(exec.recorded[0].stdin))
 	})
 	t.Run("returns error when dd exits with a nonzero code", func(t *testing.T) {
-		exec := &fakeExecRunner{result: ExecResult{ExitCode: 1, Stderr: "No space left on device"}}
+		exec := &fakeExecRunner{result: containerexec.Result{ExitCode: 1, Stderr: "No space left on device"}}
 		r := NewRestorer(slog.New(slog.DiscardHandler))
 
 		err := r.StageBackupViaExec(t.Context(), exec, strings.NewReader("x"), "/restore/x.dump")
@@ -99,7 +100,7 @@ func TestRunPgRestore(t *testing.T) {
 Command was: CREATE SCHEMA public;
 pg_restore: warning: errors ignored on restore: 1
 `
-		exec := &fakeExecRunner{result: ExecResult{ExitCode: 1, Stderr: stderr}}
+		exec := &fakeExecRunner{result: containerexec.Result{ExitCode: 1, Stderr: stderr}}
 		restorer := NewRestorer(slog.New(slog.DiscardHandler))
 
 		restoreResult, err := restorer.RunPgRestore(t.Context(), exec, testSpec(1))
@@ -118,7 +119,7 @@ pg_restore: warning: errors ignored on restore: 1
 			100,
 		) +
 			"pg_restore: warning: errors ignored on restore: 100\n"
-		exec := &fakeExecRunner{result: ExecResult{ExitCode: 1, Stderr: stderr}}
+		exec := &fakeExecRunner{result: containerexec.Result{ExitCode: 1, Stderr: stderr}}
 		restorer := NewRestorer(slog.New(slog.DiscardHandler))
 
 		restoreResult, err := restorer.RunPgRestore(t.Context(), exec, testSpec(1))
@@ -131,7 +132,7 @@ pg_restore: warning: errors ignored on restore: 1
 	t.Run("returns result without error when pg_restore succeeds", func(t *testing.T) {
 		t.Parallel()
 
-		exec := &fakeExecRunner{result: ExecResult{ExitCode: 0}}
+		exec := &fakeExecRunner{result: containerexec.Result{ExitCode: 0}}
 		r := NewRestorer(slog.New(slog.DiscardHandler))
 
 		result, err := r.RunPgRestore(t.Context(), exec, testSpec(4))
@@ -150,7 +151,7 @@ pg_restore: warning: errors ignored on restore: 1
 	t.Run("passes clean and if exists when the job uses plain PostgreSQL", func(t *testing.T) {
 		t.Parallel()
 
-		exec := &fakeExecRunner{result: ExecResult{ExitCode: 0}}
+		exec := &fakeExecRunner{result: containerexec.Result{ExitCode: 0}}
 		r := NewRestorer(slog.New(slog.DiscardHandler))
 
 		_, err := r.RunPgRestore(t.Context(), exec, testSpec(1))
@@ -163,7 +164,7 @@ pg_restore: warning: errors ignored on restore: 1
 	t.Run("omits clean and if exists when the job uses TimescaleDB", func(t *testing.T) {
 		t.Parallel()
 
-		exec := &fakeExecRunner{result: ExecResult{ExitCode: 0}}
+		exec := &fakeExecRunner{result: containerexec.Result{ExitCode: 0}}
 		r := NewRestorer(slog.New(slog.DiscardHandler))
 
 		spec := testSpec(1)
@@ -182,7 +183,7 @@ pg_restore: warning: errors ignored on restore: 1
 		func(t *testing.T) {
 			t.Parallel()
 
-			exec := &fakeExecRunner{result: ExecResult{ExitCode: 1, Stderr: "could not execute query"}}
+			exec := &fakeExecRunner{result: containerexec.Result{ExitCode: 1, Stderr: "could not execute query"}}
 			r := NewRestorer(slog.New(slog.DiscardHandler))
 
 			result, err := r.RunPgRestore(t.Context(), exec, testSpec(2))
@@ -209,7 +210,7 @@ pg_restore: warning: errors ignored on restore: 1
 		t.Parallel()
 
 		huge := strings.Repeat("A", 9000) + "TAIL-MARKER"
-		exec := &fakeExecRunner{result: ExecResult{ExitCode: 0, Stderr: huge}}
+		exec := &fakeExecRunner{result: containerexec.Result{ExitCode: 0, Stderr: huge}}
 		r := NewRestorer(slog.New(slog.DiscardHandler))
 
 		result, err := r.RunPgRestore(t.Context(), exec, testSpec(1))
@@ -230,7 +231,7 @@ func TestRestoreFailureDiagnostic(t *testing.T) {
 				"archive object\n",
 				6000,
 			) + "pg_restore: warning: errors ignored on restore: 1"
-			executor := &fakeExecRunner{result: ExecResult{ExitCode: 1, Stderr: stderr}}
+			executor := &fakeExecRunner{result: containerexec.Result{ExitCode: 1, Stderr: stderr}}
 			restorer := NewRestorer(slog.New(slog.DiscardHandler))
 
 			restoreResult, err := restorer.RunPgRestore(t.Context(), executor, testSpec(1))

@@ -2,22 +2,19 @@ package container
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
 )
 
-// fakeDockerHost stores labeled containers and networks and matches a listing
-// filter with AND semantics, as Docker does. Every listing, removal and network
-// creation lands in one ordered log, so tests can pin the order of operations.
+// fakeDockerHost stores labeled containers and matches a listing filter with
+// AND semantics, as Docker does. Every listing and removal lands in one ordered
+// log, so tests can pin the order of operations and that nothing else happens.
 type fakeDockerHost struct {
 	containers []fakeResource
-	networks   []fakeResource
 	log        []string
 
 	listContainersErr error
-	listNetworksErr   error
 	removeErrs        map[string]error
 }
 
@@ -37,17 +34,6 @@ func (f *fakeDockerHost) ListManagedContainers(
 	return matchLabels(f.containers, labels), nil
 }
 
-func (f *fakeDockerHost) ListManagedNetworks(
-	_ context.Context, labels map[string]string,
-) ([]ManagedResource, error) {
-	f.log = append(f.log, "list networks "+formatLabels(labels))
-	if f.listNetworksErr != nil {
-		return nil, f.listNetworksErr
-	}
-
-	return matchLabels(f.networks, labels), nil
-}
-
 func (f *fakeDockerHost) RemoveContainer(_ context.Context, id string) error {
 	f.log = append(f.log, "remove container "+id)
 	if err := f.removeErrs[id]; err != nil {
@@ -57,27 +43,6 @@ func (f *fakeDockerHost) RemoveContainer(_ context.Context, id string) error {
 	f.containers = slices.DeleteFunc(f.containers, func(r fakeResource) bool { return r.id == id })
 
 	return nil
-}
-
-func (f *fakeDockerHost) RemoveNetwork(_ context.Context, id string) error {
-	f.log = append(f.log, "remove network "+id)
-	if err := f.removeErrs[id]; err != nil {
-		return err
-	}
-
-	f.networks = slices.DeleteFunc(f.networks, func(r fakeResource) bool { return r.id == id })
-
-	return nil
-}
-
-func (f *fakeDockerHost) CreateNetwork(
-	_ context.Context, name string, labels map[string]string,
-) (string, error) {
-	f.log = append(f.log, "create network "+name)
-	id := fmt.Sprintf("net-%d", len(f.networks)+1)
-	f.addNetwork(id, labels)
-
-	return id, nil
 }
 
 func matchLabels(resources []fakeResource, filter map[string]string) []ManagedResource {
@@ -123,10 +88,6 @@ func (f *fakeDockerHost) addContainer(id string, labels map[string]string) {
 	f.containers = append(f.containers, fakeResource{id: id, labels: labels})
 }
 
-func (f *fakeDockerHost) addNetwork(id string, labels map[string]string) {
-	f.networks = append(f.networks, fakeResource{id: id, labels: labels})
-}
-
 func (f *fakeDockerHost) failRemoval(id string, err error) {
 	if f.removeErrs == nil {
 		f.removeErrs = map[string]error{}
@@ -137,8 +98,4 @@ func (f *fakeDockerHost) failRemoval(id string, err error) {
 
 func (f *fakeDockerHost) containerIDs() []string {
 	return resourceIDs(f.containers)
-}
-
-func (f *fakeDockerHost) networkIDs() []string {
-	return resourceIDs(f.networks)
 }

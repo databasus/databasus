@@ -17,7 +17,7 @@ import (
 func TestAgentStartup(t *testing.T) {
 	t.Parallel()
 
-	t.Run("removes its leftovers while keeping another agent's network", func(t *testing.T) {
+	t.Run("removes its containers while keeping every network", func(t *testing.T) {
 		t.Parallel()
 
 		app := apptest.New(t, apptest.WithAgentBinariesDir(currentBinaryDirectory))
@@ -26,11 +26,12 @@ func TestAgentStartup(t *testing.T) {
 		engine := newEngine(t, credentials.Agent.ID)
 
 		createStrayContainer(t, engine, credentials.Agent.ID)
-		createNetwork(t, engine, credentials.Agent.ID, uuid.New())
+		earlierReleaseNetworkID := createNetwork(t, engine, credentials.Agent.ID, uuid.New())
 
 		otherAgentID := uuid.New()
 		otherEngine := newEngine(t, otherAgentID)
 		otherNetworkID := createNetwork(t, otherEngine, otherAgentID, uuid.New())
+		unrelatedNetworkID := createUnlabeledNetwork(t, engine)
 
 		gate := newGateway(t, app.URL, gatewayOptions{})
 		agent := newAgentProcess(t, currentBinaryDirectory)
@@ -38,13 +39,10 @@ func TestAgentStartup(t *testing.T) {
 		waitForHeartbeat(t, app, admin, credentials.Agent.ID, time.Time{})
 		requireNoLeftovers(t, engine, credentials.Agent.ID)
 
-		networks, err := otherEngine.NetworkList(
-			t.Context(),
-			client.NetworkListOptions{Filters: agentFilter(otherAgentID)},
-		)
-		require.NoError(t, err)
-		require.Len(t, networks.Items, 1)
-		assert.Equal(t, otherNetworkID, networks.Items[0].ID)
+		for _, networkID := range []string{earlierReleaseNetworkID, otherNetworkID, unrelatedNetworkID} {
+			_, err := engine.NetworkInspect(t.Context(), networkID, client.NetworkInspectOptions{})
+			assert.NoError(t, err, "the agent removes no network, not even one labeled with its own ID")
+		}
 	})
 
 	t.Run("removes superseded verification images while keeping pinned, used and unrelated ones", func(t *testing.T) {

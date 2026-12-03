@@ -16,7 +16,6 @@ import (
 	containers "databasus-backend/internal/lib/testcontainers"
 )
 
-//nolint:tparallel // The agent of each scenario creates a Docker network, and Docker's address pools run out when all scenarios start at once.
 func TestVerifyBackup(t *testing.T) {
 	t.Parallel()
 
@@ -27,27 +26,33 @@ func TestVerifyBackup(t *testing.T) {
 		{"12", "postgres:12"}, {"13", "postgres:13"}, {"14", "postgres:14"}, {"15", "postgres:15"}, {"16", "postgres:16"}, {"17", "postgres:17"}, {"18", "postgres:18"}, {"19", "postgres:19"},
 	} {
 		t.Run("completes with an encrypted backup on postgres "+version.major, func(t *testing.T) {
+			t.Parallel()
 			endpoint := containers.StartPostgres(t, version.image)
 			verifyBackup(t, backupScenario{endpoint: endpoint, major: version.major})
 		})
 	}
 	t.Run("completes with a timescaledb hypertable and its chunks", func(t *testing.T) {
+		t.Parallel()
 		endpoint := containers.StartTimescaleDB(t, timescaleImage)
 		verifyBackup(t, backupScenario{endpoint: endpoint, isTimescale: true})
 	})
 	t.Run("completes when the backup includes only the public schema", func(t *testing.T) {
+		t.Parallel()
 		endpoint := containers.StartPostgres(t, "postgres:18")
 		verifyBackup(t, backupScenario{endpoint: endpoint, major: "18", isPublicOnly: true})
 	})
 	t.Run("fails after one attempt when the backup is broken", func(t *testing.T) {
+		t.Parallel()
 		endpoint := containers.StartPostgres(t, "postgres:18")
 		verifyBackup(t, backupScenario{endpoint: endpoint, major: "18", isBroken: true})
 	})
 	t.Run("fails after one attempt when the disk budget is exceeded", func(t *testing.T) {
+		t.Parallel()
 		endpoint := containers.StartPostgres(t, "postgres:18")
 		verifyBackup(t, backupScenario{endpoint: endpoint, major: "18", diskCapMb: 1})
 	})
-	t.Run("completes after removing a network left by an earlier attempt", func(t *testing.T) {
+	t.Run("completes after removing a container left by an earlier attempt", func(t *testing.T) {
+		t.Parallel()
 		endpoint := containers.StartPostgres(t, "postgres:18")
 		verifyBackup(t, backupScenario{endpoint: endpoint, major: "18", isRetry: true})
 	})
@@ -98,7 +103,8 @@ func verifyBackup(t *testing.T, scenario backupScenario) {
 		agent.start(t, gate.url, credentials)
 		waitForHeartbeat(t, team.App, team.Admin, credentials.Agent.ID, time.Time{})
 		verificationID = team.App.EnqueueVerification(t, team.Owner, backup.Id)
-		createNetwork(t, engine, credentials.Agent.ID, verificationID)
+		leftoverContainerID := createLeftoverAttemptContainer(t, engine, credentials.Agent.ID, verificationID)
+		t.Cleanup(func() { removeContainer(t, engine, leftoverContainerID) })
 		gate.releaseClaims()
 	} else {
 		verificationID = team.App.EnqueueVerification(t, team.Owner, backup.Id)

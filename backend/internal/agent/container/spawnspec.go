@@ -16,7 +16,6 @@ type spawnPlan struct {
 	password       string
 	cpuPerJob      int
 	ramMbPerJob    int
-	networkID      string
 	labels         map[string]string
 }
 
@@ -33,11 +32,11 @@ type SpawnSpec struct {
 	NanoCPUs    int64
 	MemoryBytes int64
 	PidsLimit   int64
-	NetworkID   string
 
 	// The hardening invariants, explicit so a unit test asserts them and the
 	// engine translation cannot silently drop one.
-	CapDropAll     bool
-	ReadonlyRootfs bool
-	User           string
+	CapDropAll        bool
+	ReadonlyRootfs    bool
+	IsNetworkDisabled bool
+	User              string
 }

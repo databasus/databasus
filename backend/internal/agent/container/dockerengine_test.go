@@ -1,11 +1,9 @@
 package container
 
 import (
-	"net/netip"
 	"testing"
 
 	"github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/api/types/system"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -97,14 +95,10 @@ func TestToContainerConfigs(t *testing.T) {
 				require.NotNil(t, hostConfig.PidsLimit)
 				assert.EqualValues(t, containerPidsLimit, *hostConfig.PidsLimit)
 				assert.Equal(t, testCase.expectedNanoCPUs, hostConfig.NanoCPUs)
-				assert.Equal(t, container.NetworkMode("net-id"), hostConfig.NetworkMode)
-
-				assert.Equal(t, network.PortMap{
-					getPgPublishedPort(): []network.PortBinding{
-						{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: "0"},
-					},
-				}, hostConfig.PortBindings)
-				assert.Equal(t, network.PortSet{getPgPublishedPort(): struct{}{}}, config.ExposedPorts)
+				assert.Equal(t, container.NetworkMode("none"), hostConfig.NetworkMode)
+				assert.Empty(t, hostConfig.PortBindings)
+				assert.False(t, hostConfig.PublishAllPorts)
+				assert.Empty(t, config.ExposedPorts)
 				assert.Equal(t, spec.Image, config.Image)
 				assert.Equal(t, spec.Labels, config.Labels)
 				assert.Equal(t, "postgres", config.User)

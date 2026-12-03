@@ -6,9 +6,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/agent/dbconn"
+	"databasus-backend/internal/agent/psql"
 )
 
 const bootstrapRole = "postgres"
@@ -25,7 +25,7 @@ var tocEntryPattern = regexp.MustCompile(`^\d+; \d+ \d+ \S+ .+ \S+$`)
 // The ensured role names are returned so the caller can log them under its job scope.
 func (r *Restorer) EnsureArchiveOwnerRoles(
 	ctx context.Context,
-	exec ExecRunner,
+	exec containerexec.Runner,
 	archivePath string,
 	conn dbconn.Conn,
 ) ([]string, error) {
@@ -38,7 +38,7 @@ func (r *Restorer) EnsureArchiveOwnerRoles(
 		return nil, nil
 	}
 
-	if err := createMissingOwnerRoles(ctx, conn, roleNames); err != nil {
+	if err := createMissingOwnerRoles(ctx, psql.NewClient(exec, conn), roleNames); err != nil {
 		return nil, err
 	}
 
@@ -47,7 +47,7 @@ func (r *Restorer) EnsureArchiveOwnerRoles(
 
 func getArchiveOwnerRoleNames(
 	ctx context.Context,
-	exec ExecRunner,
+	exec containerexec.Runner,
 	archivePath string,
 ) ([]string, error) {
 	result, err := exec.Exec(ctx, []string{"pg_restore", "-l", archivePath}, nil, nil)
@@ -107,15 +107,19 @@ func parseTocOwnerRoleNames(tocListing string) []string {
 
 // A role the target already carries (the bootstrap superuser aside, an image may ship its own)
 // is not a conflict here, so each CREATE swallows duplicate_object rather than aborting.
-func createMissingOwnerRoles(ctx context.Context, conn dbconn.Conn, roleNames []string) error {
+func createMissingOwnerRoles(ctx context.Context, client *psql.Client, roleNames []string) error {
 	statements := make([]string, 0, len(roleNames))
 
 	for _, roleName := range roleNames {
 		statements = append(statements, fmt.Sprintf(
 			"DO $$ BEGIN CREATE ROLE %s NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$",
-			pgx.Identifier{roleName}.Sanitize(),
+			quoteIdentifier(roleName),
 		))
 	}
 
-	return execStatements(ctx, conn, statements...)
+	return client.ExecStatements(ctx, statements, restoreStatementTimeout)
+}
+
+func quoteIdentifier(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }

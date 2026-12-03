@@ -83,9 +83,8 @@ Tests from every worktree on a machine share one Docker daemon. Nothing a test c
   - The servers keep data in memory with durability off.
   - Tests sharing a server give a unique name to every database, role, schema and replication slot.
 - **Storages.** Each test uses its own bucket, container or directory.
-- **Docker networks.** Every network a test creates itself takes a random `/24` subnet from the test network range `10.160.0.0/11`. That range lies outside Docker's default address pools. On an overlap, the test retries.
+- **Docker networks.** Every network a test creates itself takes a random `/24` subnet from the test network range `10.160.0.0/11`. That range lies outside Docker's default address pools, which stay free for networks that cannot choose a range, such as those of the earlier agent release in the upgrade test. On an overlap, the test retries.
   - This holds for backend tests, the upgrade test and browser end-to-end runs.
-  - The verification agent cannot choose a range. It allocates its restore networks from the default pools, so those pools stay free for it.
   - The backend [container fixtures](../backend/internal/lib/testcontainers) and the browser suite's [supervisor](../e2e/browser) each follow the convention separately, because the browser suite imports no backend code.
   - Stale networks are collected automatically. A killed run or a Docker restart can leave networks behind. Each backend test process removes them once: the networks in the test range that are older than an hour and have no running container.
   - With Docker on firewalld, every network is an interface in the firewall zone, and each one slows network creation further.
@@ -293,8 +292,8 @@ These tests run the real agent binary against a real backend. They prove that th
 The separate agent unit-test command needs neither a container engine nor the test database. [Commands](#commands) lists both runs and the rootful Podman subset. Source servers still use Docker in that subset.
 
 - **Allowed stand-in.** A forwarding gateway may delay traffic or reduce a claimed resource budget. It never creates verifications or accepts reports in the backend's place.
-- **Concurrency.** Tests and separate runs may overlap through unique resources. The scenarios of `TestVerifyBackup` stay sequential, because each agent allocates networks from Docker's default address pools.
-- **Cleanup.** Each scenario waits for its containers and networks to disappear and explicitly cleans up detached daemon PIDs. Failed scenarios print agent output and logs.
+- **Concurrency.** Tests and separate runs may overlap through unique resources, and the scenarios of `TestVerifyBackup` run in parallel. Restore containers have no network, so the agents take nothing from Docker's address pools.
+- **Cleanup.** Each scenario waits for its containers to disappear and explicitly cleans up detached daemon PIDs. Failed scenarios print agent output and logs.
 
 ## Frontend tests
 
@@ -468,7 +467,7 @@ The upgrade test starts from the newest release tag by version. It checks the im
 
 After the server assertions, the test checks self-update and manual replacement. It uses an actual older agent, pinned by image digest. The `upgrade-test` spec defines that fixture and its acceptance criteria.
 
-The agent scenarios require a local Unix Docker socket and Linux host networking. Cleanup removes their containers, labeled restore resources and anonymous volumes.
+The agent scenarios require a local Unix Docker socket and Linux host networking. Cleanup removes their containers, labeled restore containers, the restore networks the older agent still creates and anonymous volumes.
 
 #### Manual agent recovery
 

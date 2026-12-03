@@ -3,10 +3,14 @@ package e2e_test
 import (
 	"context"
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/distribution/reference"
+	"github.com/google/uuid"
+	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,40 +43,19 @@ func TestRestoreContainer(t *testing.T) {
 		agent.start(t, gate.url, credentials)
 		agent.getPID(t)
 
-		testwait.Until(
-			t,
-			"the agent requests the backup stream after starting its container",
-			func(context.Context) error {
-				select {
-				case <-gate.streamRequested:
-					return nil
-				default:
-				}
+		restoreContainer := waitForHeldRestoreContainer(t, heldRestore{
+			team:           team,
+			engine:         engine,
+			gate:           gate,
+			agentID:        credentials.Agent.ID,
+			verificationID: verificationID,
+		})
+		restoreContainerID := restoreContainer.ID
 
-				// A verification that ended without its container, as when Docker has no network
-				// left, never requests the stream, so waiting further would last until the timeout.
-				verification := team.App.GetVerification(t, team.Owner, verificationID)
-				if verification.Status == "COMPLETED" || verification.Status == "FAILED" {
-					require.FailNow(
-						t,
-						"the verification ended before requesting the stream",
-						fmt.Sprint(verification.FailMessage),
-					)
-				}
-
-				return fmt.Errorf("the stream has not been requested")
-			},
-		)
-
-		filters := agentFilter(credentials.Agent.ID)
-		filters.Add("label", agent_container.LabelVerificationID+"="+verificationID.String())
-		instances, err := engine.ContainerList(t.Context(), client.ContainerListOptions{Filters: filters})
-		require.NoError(t, err)
-		require.Len(t, instances.Items, 1)
-		assertSameImageName(t, agentImage, instances.Items[0].Image)
-		restoreServerVersion := runInContainer(t, engine, instances.Items[0].ID, "postgres", "--version")
+		assertSameImageName(t, agentImage, restoreContainer.Image)
+		restoreServerVersion := runInContainer(t, engine, restoreContainerID, "postgres", "--version")
 		assert.Contains(t, restoreServerVersion, "(PostgreSQL) "+getPinnedPostgresVersion(t, "18")+" ")
-		status := readContainerStatus(t, engine, instances.Items[0].ID)
+		status := readContainerStatus(t, engine, restoreContainerID)
 
 		var hasUID, hasCapabilities bool
 		for line := range strings.SplitSeq(status, "\n") {
@@ -98,6 +81,168 @@ func TestRestoreContainer(t *testing.T) {
 		requireCompleted(t, waitForVerification(t, team.App, team.Owner, verificationID))
 		requireNoLeftovers(t, engine, credentials.Agent.ID)
 	})
+
+	t.Run("reaches neither the host nor outside addresses when restoring a backup", func(t *testing.T) {
+		t.Parallel()
+
+		endpoint := containers.StartPostgres(t, "postgres:18")
+		team := enginetest.NewTeam(t, apptest.WithAgentBinariesDir(currentBinaryDirectory))
+		database := team.CreateDatabase(t, seedSource(t, endpoint, false))
+		backup := team.BackUp(t, database.Id, apiclient.BackupEncryptionENCRYPTED)
+
+		credentials := team.App.CreateVerificationAgent(t, team.Admin)
+		engine := newEngine(t, credentials.Agent.ID)
+		gate := newGateway(t, team.App.URL, gatewayOptions{isStreamHeld: true})
+		agent := newAgentProcess(t, currentBinaryDirectory)
+		agent.provideVerificationImage(t, engine, "18")
+		verificationID := team.App.EnqueueVerification(t, team.Owner, backup.Id)
+		agent.start(t, gate.url, credentials)
+
+		restoreContainerID := waitForHeldRestoreContainer(t, heldRestore{
+			team:           team,
+			engine:         engine,
+			gate:           gate,
+			agentID:        credentials.Agent.ID,
+			verificationID: verificationID,
+		}).ID
+
+		restoreContainer, err := engine.ContainerInspect(
+			t.Context(),
+			restoreContainerID,
+			client.ContainerInspectOptions{},
+		)
+		require.NoError(t, err)
+		assert.Equal(t, "none", string(restoreContainer.Container.HostConfig.NetworkMode))
+		assert.Empty(t, restoreContainer.Container.HostConfig.PortBindings)
+		assert.Equal(
+			t,
+			[]string{"lo"},
+			strings.Fields(runInContainer(t, engine, restoreContainerID, "ls", "/sys/class/net")),
+		)
+
+		hostPort := listenOnEveryHostAddress(t)
+		for _, address := range []string{
+			net.JoinHostPort(getDefaultBridgeGateway(t, engine), hostPort),
+			net.JoinHostPort(getNonLoopbackHostAddress(t), hostPort),
+			"169.254.169.254:80",
+		} {
+			assert.False(t, canConnectFromContainer(t, engine, restoreContainerID, address),
+				"the restore container must not reach %s", address)
+		}
+
+		agentNetworks, err := engine.NetworkList(
+			t.Context(),
+			client.NetworkListOptions{Filters: agentFilter(credentials.Agent.ID)},
+		)
+		require.NoError(t, err)
+		assert.Empty(t, agentNetworks.Items, "the agent creates no network for a verification")
+
+		gate.releaseStream()
+		requireCompleted(t, waitForVerification(t, team.App, team.Owner, verificationID))
+		requireNoLeftovers(t, engine, credentials.Agent.ID)
+	})
+}
+
+type heldRestore struct {
+	team           enginetest.Team
+	engine         *client.Client
+	gate           *gateway
+	agentID        uuid.UUID
+	verificationID uuid.UUID
+}
+
+// waitForHeldRestoreContainer waits until the agent asks for the backup stream the gateway holds,
+// which happens after the restore container is ready, and returns that container.
+func waitForHeldRestoreContainer(t *testing.T, held heldRestore) container.Summary {
+	t.Helper()
+
+	testwait.Until(
+		t,
+		"the agent requests the backup stream after starting its container",
+		func(context.Context) error {
+			select {
+			case <-held.gate.streamRequested:
+				return nil
+			default:
+			}
+
+			// A verification that ended without its container never requests the stream, so
+			// waiting further would last until the timeout.
+			verification := held.team.App.GetVerification(t, held.team.Owner, held.verificationID)
+			if verification.Status == "COMPLETED" || verification.Status == "FAILED" {
+				require.FailNow(
+					t,
+					"the verification ended before requesting the stream",
+					fmt.Sprint(verification.FailMessage),
+				)
+			}
+
+			return fmt.Errorf("the stream has not been requested")
+		},
+	)
+
+	filters := agentFilter(held.agentID)
+	filters.Add("label", agent_container.LabelVerificationID+"="+held.verificationID.String())
+	instances, err := held.engine.ContainerList(t.Context(), client.ContainerListOptions{Filters: filters})
+	require.NoError(t, err)
+	require.Len(t, instances.Items, 1)
+
+	return instances.Items[0]
+}
+
+// listenOnEveryHostAddress listens on all interfaces rather than on 127.0.0.1, so a container that
+// had a network could connect to the host through its bridge gateway or its external address.
+func listenOnEveryHostAddress(t *testing.T) string {
+	t.Helper()
+
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp4", "0.0.0.0:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+
+	address, isTCPAddress := listener.Addr().(*net.TCPAddr)
+	require.True(t, isTCPAddress)
+
+	return strconv.Itoa(address.Port)
+}
+
+func getDefaultBridgeGateway(t *testing.T, engine *client.Client) string {
+	t.Helper()
+
+	bridge, err := engine.NetworkInspect(t.Context(), "bridge", client.NetworkInspectOptions{})
+	require.NoError(t, err)
+	require.NotEmpty(t, bridge.Network.IPAM.Config)
+
+	return bridge.Network.IPAM.Config[0].Gateway.String()
+}
+
+func getNonLoopbackHostAddress(t *testing.T) string {
+	t.Helper()
+
+	addresses, err := net.InterfaceAddrs()
+	require.NoError(t, err)
+
+	for _, address := range addresses {
+		ipNetwork, isIPNetwork := address.(*net.IPNet)
+		if isIPNetwork && !ipNetwork.IP.IsLoopback() && ipNetwork.IP.To4() != nil {
+			return ipNetwork.IP.String()
+		}
+	}
+
+	require.FailNow(t, "the test host has no non-loopback IPv4 address")
+
+	return ""
+}
+
+func canConnectFromContainer(t *testing.T, engine *client.Client, containerID, address string) bool {
+	t.Helper()
+
+	host, port, err := net.SplitHostPort(address)
+	require.NoError(t, err)
+
+	exitCode := getContainerCommandExitCode(t, engine, containerID,
+		"timeout", "5", "bash", "-c", `exec 3<>"/dev/tcp/$1/$2"`, "connect", host, port)
+
+	return exitCode == 0
 }
 
 // Docker lists a container's image under the name it was started with, while Podman lists the fully

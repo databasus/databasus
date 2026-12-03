@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/engines/postgresql/logical/pgrestore"
 )
 
@@ -21,7 +22,7 @@ func NewRestorer(log *slog.Logger) *Restorer {
 // No host bind mount: the decrypted dump never touches the agent host.
 func (r *Restorer) StageBackupViaExec(
 	ctx context.Context,
-	exec ExecRunner,
+	exec containerexec.Runner,
 	body io.Reader,
 	destPath string,
 ) error {
@@ -41,7 +42,7 @@ func (r *Restorer) StageBackupViaExec(
 
 func (r *Restorer) RunPgRestore(
 	ctx context.Context,
-	exec ExecRunner,
+	exec containerexec.Runner,
 	spec PgRestoreSpec,
 ) (Result, error) {
 	started := time.Now().UTC()

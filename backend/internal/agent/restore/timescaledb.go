@@ -2,34 +2,24 @@ package restore
 
 import (
 	"context"
-	"fmt"
+	"time"
 
-	"github.com/jackc/pgx/v5"
-
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/agent/dbconn"
+	"databasus-backend/internal/agent/psql"
 	"databasus-backend/internal/engines/postgresql/logical/pgrestore"
 )
 
-func (r *Restorer) RunTimescalePreRestore(ctx context.Context, conn dbconn.Conn) error {
-	return execStatements(ctx, conn, pgrestore.GetTimescaleDBPreRestoreStatements()...)
+const restoreStatementTimeout = 5 * time.Minute
+
+func (r *Restorer) RunTimescalePreRestore(ctx context.Context, exec containerexec.Runner, conn dbconn.Conn) error {
+	return psql.NewClient(exec, conn).ExecStatements(
+		ctx, pgrestore.GetTimescaleDBPreRestoreStatements(), restoreStatementTimeout,
+	)
 }
 
-func (r *Restorer) RunTimescalePostRestore(ctx context.Context, conn dbconn.Conn) error {
-	return execStatements(ctx, conn, pgrestore.GetTimescaleDBPostRestoreStatements()...)
-}
-
-func execStatements(ctx context.Context, conn dbconn.Conn, statements ...string) error {
-	pgConn, err := pgx.Connect(ctx, conn.GetDSN())
-	if err != nil {
-		return fmt.Errorf("connect restore target: %w", err)
-	}
-	defer func() { _ = pgConn.Close(ctx) }()
-
-	for _, statement := range statements {
-		if _, err := pgConn.Exec(ctx, statement); err != nil {
-			return fmt.Errorf("run %q: %w", statement, err)
-		}
-	}
-
-	return nil
+func (r *Restorer) RunTimescalePostRestore(ctx context.Context, exec containerexec.Runner, conn dbconn.Conn) error {
+	return psql.NewClient(exec, conn).ExecStatements(
+		ctx, pgrestore.GetTimescaleDBPostRestoreStatements(), restoreStatementTimeout,
+	)
 }

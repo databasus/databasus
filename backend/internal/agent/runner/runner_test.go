@@ -16,6 +16,7 @@ import (
 
 	"databasus-backend/internal/agent/api"
 	"databasus-backend/internal/agent/config"
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/agent/dbconn"
 	"databasus-backend/internal/agent/restore"
 	"databasus-backend/internal/agent/verifier"
@@ -77,7 +78,7 @@ func testConn() dbconn.Conn {
 }
 
 func fakeContainerWith(conn dbconn.Conn) *fakeContainer {
-	return &fakeContainer{inContainerConn: conn, verifierConn: conn}
+	return &fakeContainer{inContainerConn: conn}
 }
 
 func okSpawner() *fakeSpawner {
@@ -271,7 +272,7 @@ func TestExecuteJob(t *testing.T) {
 		}
 		stats := &fakeStats{stats: verifier.Stats{DBSizeBytes: 9_000_000, TableCount: 3}}
 		r := newTestRunner(t, apiClient, okSpawner(), restorer, stats, newFakeRegistrar())
-		r.connAlive = func(context.Context, dbconn.Conn) bool { return true }
+		r.isRestoredDatabaseAlive = func(context.Context, containerexec.Runner, dbconn.Conn) bool { return true }
 
 		r.executeJob(t.Context(), postgresJob())
 
@@ -294,7 +295,7 @@ func TestExecuteJob(t *testing.T) {
 		}
 		stats := &fakeStats{stats: verifier.Stats{DBSizeBytes: 9_000_000, TableCount: 3}}
 		r := newTestRunner(t, apiClient, okSpawner(), restorer, stats, newFakeRegistrar())
-		r.connAlive = func(context.Context, dbconn.Conn) bool { return true }
+		r.isRestoredDatabaseAlive = func(context.Context, containerexec.Runner, dbconn.Conn) bool { return true }
 
 		r.executeJob(t.Context(), postgresJob())
 
@@ -326,45 +327,51 @@ func TestExecuteJob(t *testing.T) {
 		assert.Contains(t, report.FailureDiagnostic.Output, "exec create failed")
 		assert.Contains(t, report.FailureDiagnostic.Output, "captured execution stderr")
 	})
-	t.Run("reports failed without exit code when verification fails and its connection is dead", func(t *testing.T) {
-		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
-		restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
-		stats := &fakeStats{err: errors.New("tier 1 failed")}
-		r := newTestRunner(t, apiClient, okSpawner(), restorer, stats, newFakeRegistrar())
-		r.connAlive = func(context.Context, dbconn.Conn) bool { return false }
+	t.Run(
+		"reports failed without exit code when verification fails and the restored database does not answer",
+		func(t *testing.T) {
+			apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
+			restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
+			stats := &fakeStats{err: errors.New("tier 1 failed")}
+			r := newTestRunner(t, apiClient, okSpawner(), restorer, stats, newFakeRegistrar())
+			r.isRestoredDatabaseAlive = func(context.Context, containerexec.Runner, dbconn.Conn) bool { return false }
 
-		r.executeJob(t.Context(), postgresJob())
+			r.executeJob(t.Context(), postgresJob())
 
-		report, ok := apiClient.lastReport()
-		require.True(t, ok)
-		assert.Equal(t, agentclient.VerificationReportStatusFAILED, report.Status)
-		assert.Nil(t, report.PgRestoreExitCode, "a dead connection is agent infra (retryable)")
-	})
-	t.Run("reports failed with exit code zero when verification fails and its connection is alive", func(t *testing.T) {
-		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
-		restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
-		stats := &fakeStats{err: errors.New("tier 1 impossible result " + testConn().Password)}
-		restorer.runResult.FailureDiagnostic = &pgrestore.FailureDiagnostic{
-			Output:      "successful restore warning",
-			IsTruncated: false,
-		}
-		r := newTestRunner(t, apiClient, okSpawner(), restorer, stats, newFakeRegistrar())
-		r.connAlive = func(context.Context, dbconn.Conn) bool { return true }
+			report, ok := apiClient.lastReport()
+			require.True(t, ok)
+			assert.Equal(t, agentclient.VerificationReportStatusFAILED, report.Status)
+			assert.Nil(t, report.PgRestoreExitCode, "an unresponsive database is agent infra (retryable)")
+		},
+	)
+	t.Run(
+		"reports failed with exit code zero when verification fails and the restored database answers",
+		func(t *testing.T) {
+			apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
+			restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
+			stats := &fakeStats{err: errors.New("tier 1 impossible result " + testConn().Password)}
+			restorer.runResult.FailureDiagnostic = &pgrestore.FailureDiagnostic{
+				Output:      "successful restore warning",
+				IsTruncated: false,
+			}
+			r := newTestRunner(t, apiClient, okSpawner(), restorer, stats, newFakeRegistrar())
+			r.isRestoredDatabaseAlive = func(context.Context, containerexec.Runner, dbconn.Conn) bool { return true }
 
-		r.executeJob(t.Context(), postgresJob())
+			r.executeJob(t.Context(), postgresJob())
 
-		report, ok := apiClient.lastReport()
-		require.True(t, ok)
-		assert.Equal(t, agentclient.VerificationReportStatusFAILED, report.Status)
-		require.NotNil(t, report.PgRestoreExitCode)
-		assert.Equal(t, 0, *report.PgRestoreExitCode,
-			"a live conn with a broken tier-1 result is BackupRejected with exit 0")
-		require.NotNil(t, report.FailureDiagnostic)
-		assert.Contains(t, report.FailureDiagnostic.Output, "tier 1 impossible result")
-		assert.NotContains(t, report.FailureDiagnostic.Output, "successful restore warning")
-		assert.NotContains(t, report.FailureDiagnostic.Output, testConn().Password)
-		assert.NotContains(t, *report.FailMessage, testConn().Password)
-	})
+			report, ok := apiClient.lastReport()
+			require.True(t, ok)
+			assert.Equal(t, agentclient.VerificationReportStatusFAILED, report.Status)
+			require.NotNil(t, report.PgRestoreExitCode)
+			assert.Equal(t, 0, *report.PgRestoreExitCode,
+				"a live conn with a broken tier-1 result is BackupRejected with exit 0")
+			require.NotNil(t, report.FailureDiagnostic)
+			assert.Contains(t, report.FailureDiagnostic.Output, "tier 1 impossible result")
+			assert.NotContains(t, report.FailureDiagnostic.Output, "successful restore warning")
+			assert.NotContains(t, report.FailureDiagnostic.Output, testConn().Password)
+			assert.NotContains(t, *report.FailMessage, testConn().Password)
+		},
+	)
 	t.Run("reports completed with stats when every stage succeeds", func(t *testing.T) {
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0, DurationMs: 1234}}
@@ -375,7 +382,7 @@ func TestExecuteJob(t *testing.T) {
 			TableStats:  []verifier.TableStat{{SchemaName: "public", Name: "t1", RowCount: 10}},
 		}}
 		r := newTestRunner(t, apiClient, okSpawner(), restorer, stats, newFakeRegistrar())
-		r.connAlive = func(context.Context, dbconn.Conn) bool { return true }
+		r.isRestoredDatabaseAlive = func(context.Context, containerexec.Runner, dbconn.Conn) bool { return true }
 
 		r.executeJob(t.Context(), postgresJob())
 
@@ -394,7 +401,7 @@ func TestExecuteJob(t *testing.T) {
 		restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
 		stats := &fakeStats{stats: verifier.Stats{TableCount: 1}}
 		r := newTestRunner(t, apiClient, okSpawner(), restorer, stats, newFakeRegistrar())
-		r.connAlive = func(context.Context, dbconn.Conn) bool { return true }
+		r.isRestoredDatabaseAlive = func(context.Context, containerexec.Runner, dbconn.Conn) bool { return true }
 
 		r.executeJob(t.Context(), timescaleJob())
 
@@ -413,7 +420,7 @@ func TestExecuteJob(t *testing.T) {
 		restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
 		stats := &fakeStats{stats: verifier.Stats{TableCount: 1}}
 		r := newTestRunner(t, apiClient, okSpawner(), restorer, stats, newFakeRegistrar())
-		r.connAlive = func(context.Context, dbconn.Conn) bool { return true }
+		r.isRestoredDatabaseAlive = func(context.Context, containerexec.Runner, dbconn.Conn) bool { return true }
 
 		r.executeJob(t.Context(), postgresJob())
 
@@ -427,7 +434,7 @@ func TestExecuteJob(t *testing.T) {
 		restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
 		r := newTestRunner(t, apiClient, okSpawner(), restorer, &fakeStats{stats: verifier.Stats{TableCount: 1}},
 			newFakeRegistrar())
-		r.connAlive = func(context.Context, dbconn.Conn) bool { return true }
+		r.isRestoredDatabaseAlive = func(context.Context, containerexec.Runner, dbconn.Conn) bool { return true }
 		job := postgresJob()
 		job.ParallelJobs = 3
 

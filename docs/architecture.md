@@ -488,6 +488,7 @@ The verification agent is a CLI worker on a machine the user provides. It proves
 - **New work** goes only to an agent with [assignment eligibility](glossary.md#product) (spec `backup-verification`).
   - The verification service checks it after authentication and request validation, before locking any pending row.
   - An ineligible agent gets the empty `204` of `claimVerification`, and the verification stays pending for another agent.
+- **Restore containers have no network.** A restore runs code from the backup as the database superuser, so the container gets only its loopback and publishes no port. It cannot reach the agent host, its local network or a cloud metadata endpoint. The agent reaches the restored database only through commands it runs inside the container, such as `pg_restore` and `psql`, over the Docker Engine API.
 - **Heartbeats and claims run independently.** A first claim may therefore find no accepted heartbeat yet, and it retries on its next poll.
 - **An agent whose eligibility has expired** stays listed, so an administrator can find and repair it. Work already running continues until the scheduler's stale-run pass requeues or fails it.
 - **Failure diagnostics.**

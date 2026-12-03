@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/agent/dbconn"
 	"databasus-backend/internal/agent/restore"
 	"databasus-backend/internal/agent/verifier"
@@ -13,9 +14,8 @@ import (
 )
 
 type JobContainer interface {
-	Exec(ctx context.Context, cmd []string, stdin io.Reader, env []string) (restore.ExecResult, error)
+	Exec(ctx context.Context, cmd []string, stdin io.Reader, env []string) (containerexec.Result, error)
 	GetInContainerConn() dbconn.Conn
-	GetVerifierConn() dbconn.Conn
 	GetDiskUsageBytes(ctx context.Context) (int64, error)
 	Terminate(ctx context.Context) error
 }
@@ -34,24 +34,24 @@ type APIClient interface {
 }
 
 type Restorer interface {
-	StageBackupViaExec(ctx context.Context, exec restore.ExecRunner, body io.Reader, destPath string) error
+	StageBackupViaExec(ctx context.Context, exec containerexec.Runner, body io.Reader, destPath string) error
 	RunPgRestore(
 		ctx context.Context,
-		exec restore.ExecRunner,
+		exec containerexec.Runner,
 		spec restore.PgRestoreSpec,
 	) (restore.Result, error)
 	EnsureArchiveOwnerRoles(
 		ctx context.Context,
-		exec restore.ExecRunner,
+		exec containerexec.Runner,
 		archivePath string,
 		conn dbconn.Conn,
 	) ([]string, error)
-	RunTimescalePreRestore(ctx context.Context, conn dbconn.Conn) error
-	RunTimescalePostRestore(ctx context.Context, conn dbconn.Conn) error
+	RunTimescalePreRestore(ctx context.Context, exec containerexec.Runner, conn dbconn.Conn) error
+	RunTimescalePostRestore(ctx context.Context, exec containerexec.Runner, conn dbconn.Conn) error
 }
 
 type StatsCollector interface {
-	CollectStats(ctx context.Context, conn dbconn.Conn) (verifier.Stats, error)
+	CollectStats(ctx context.Context, exec containerexec.Runner, conn dbconn.Conn) (verifier.Stats, error)
 }
 
 // Registrar is the heartbeat registry seam: register before any container
