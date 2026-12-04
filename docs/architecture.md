@@ -1,11 +1,11 @@
 # Architecture
 
-Databasus backs up and restores the user's PostgreSQL, MySQL, MariaDB and MongoDB databases. It keeps the backups in storages the user picks, such as S3 or a local disk. It reports results through notifiers, such as Slack or email. Users run it themselves, as one Docker container.
+Databasus backs up and restores the user's PostgreSQL, MySQL, MariaDB and MongoDB databases. It also backs up SQLite databases, which it does not restore itself. It keeps the backups in storages the user picks, such as S3 or a local disk. It reports results through notifiers, such as Slack or email. Users run it themselves, as one Docker container.
 
 A backup travels through the system like this:
 
 1. A schedule makes a background job start the backup.
-2. The backend connects to the user's database over the network or through an SSH tunnel. It runs the dump or replication tool from its own container.
+2. The backend connects to the user's database over the network or through an SSH tunnel. It runs the dump or replication tool from its own container. A SQLite database is a file on the user's server, so the backend reaches that server over SSH instead, as [Engines](#engines) describes.
 3. The data streams into the storage in small chunks.
 4. The backend records the outcome and sends a notification.
 5. Later, a separate verification agent can restore the backup into a disposable container to prove that it works.
@@ -14,7 +14,7 @@ Three decisions shape the rest of this document:
 
 - everything ships in one container;
 - one backend process owns all in-memory state;
-- nothing of ours runs on the database host.
+- nothing of ours runs on the database host, with one exception for SQLite.
 
 This document explains the system's boundaries, data flow and the reasons behind them. Review checks plans and changes against these rules. Terms follow the [glossary](glossary.md). [testing.md](testing.md) describes the tests. `openspec/specs` specifies product behavior, including its exact limits.
 
@@ -41,6 +41,12 @@ This document explains the system's boundaries, data flow and the reasons behind
 - **Client tools are vendored** under `assets/`: the repository keeps a copy per engine, major version and architecture. The build is therefore reproducible and works offline. The `client-tool-bundles` skill covers adding and refreshing them.
 - **One process per installation** (spec `single-instance-runtime`). It owns the cache, the rate-limit counters, task cancellation and the WAL streamers, which receive PostgreSQL's write-ahead log (WAL). So there is no worker process and no shared cache service.
 - **Backups run remotely**, over the network or through an SSH tunnel to a jump host. Managed databases forbid host installs. An agent on the host would also double the release and test surface.
+- **SQLite is the one exception.** A SQLite database has no server to connect to. It is a file, and only code on its host can take SQLite's lock to read it consistently. Databasus therefore sends its own SQLite reader over SSH for each check or backup and runs it in the user's home directory. The reasons for the rule above hardly apply here:
+  - there is no managed SQLite service that forbids it;
+  - the reader is not installed and does not outlive the operation: it deletes its own file as it starts, and the shell that started it removes its directory;
+  - each operation sends the build from the running image, so there is no second release to keep in step.
+
+  The `sqlite3` shell of the host was rejected. Many servers lack it, every version met would widen the test matrix, and distribution builds may lack the page access a binary copy needs. Copying the file over SFTP was rejected too, because it takes no SQLite lock and can copy a torn database.
 
 ## Backend layout
 
@@ -51,6 +57,7 @@ backend/
   api/                         openapi.yaml, agent.yaml and the package that embeds them
   cmd/databasus/               the server and its console commands
   cmd/verification-agent/      the verification agent binary
+  cmd/sqlite-reader/           the SQLite reader, which Databasus sends over SSH
   internal/app/                composition root: config, database, modules, routes, jobs, event wiring, shutdown
   internal/modules/<name>/     domain modules
   internal/engines/<engine>/   database engine drivers
@@ -63,6 +70,7 @@ backend/
 - Dependencies point one way: `cmd → app → modules → engines → lib`. `internal/app` is imported only by `cmd`.
 - `lib` knows nothing of engines, modules or `app`. `engines` know nothing of modules, tables or HTTP.
 - The agent imports only `lib`, `engines` and `lib/agentclient`, the client generated from `agent.yaml`. Modules and `app` never import the agent.
+- The SQLite reader imports only its own package `engines/sqlite/reader`, `engines/sqlite/readerprotocol` and `lib`. Only that package imports the SQLite driver in production code, so the server binary never contains it; tests and the test-support package `engines/sqlite/sqlitetest` may import it to write and open test databases. The server talks to the reader through `readerprotocol` alone.
 - `e2e/upgrade` holds only test files and imports only `lib`, `api` and `upgradecheck`. Nothing imports it, so none of it reaches the production binary.
 - No package-level variable holds a dependency. Each module and `lib` service takes `Deps` in `New(deps Deps)`. `internal/app` builds the whole graph in one place.
 - There are no `init()` functions and no work at import time.
@@ -193,7 +201,9 @@ Databasus has three families of interchangeable implementations: database engine
 
 ### Engines
 
-Engines live in `internal/engines/<engine>`: `postgresql`, `mysql`, `mariadb` and `mongodb`. An engine connects, inspects privileges, provisions limited users, dumps, restores and finds its client tool. PostgreSQL also streams base backups, rebuilds their manifests and receives WAL.
+Engines live in `internal/engines/<engine>`: `postgresql`, `mysql`, `mariadb`, `mongodb` and `sqlite`. An engine connects, inspects privileges, provisions limited users, dumps, restores and finds its client tool. PostgreSQL also streams base backups, rebuilds their manifests and receives WAL.
+
+`sqlite` differs from the others. It opens an SSH connection to the server that holds the file, rather than an SSH tunnel to a database server, and runs the SQLite reader there in one SSH session. The reader copies the pages of the database in one read transaction and streams them back as one zstd frame. `sqlite` neither restores nor provisions users.
 
 - `postgresql` is split into `logical`, `physical` and `shared`. `mysqlfamily` holds what MySQL and MariaDB share. `clienttools` holds what the client tool sets of every engine share.
 - An engine's sources offer small sets of methods, because a physical PostgreSQL source and a logical one support different sets.
@@ -271,6 +281,7 @@ Backups, restores and periodic jobs outlive any single request. They follow one 
 - **External tools** (`pg_dump`, `pg_basebackup`, `pg_receivewal`, `mysqldump` and others) run through `lib/process`. It kills the whole process group when the operation's context ends.
   - The one exception is the verification agent's detached daemon start, because the daemon must outlive the command that starts it.
   - After a tool exits, the limit on its standard output covers only waiting for more output. The writer's time to accept it does not count, so a slow storage cannot fail a finished dump.
+- **Remote commands** run in an SSH session through `lib/sshexec`. The session closes when the operation's context ends, and keepalive closes it when the network goes silent. The SQLite reader on the other side exits as soon as its stdin ends, so a cancelled or cut backup releases the user's database at once.
 - **Goroutines** start only through `lib` helpers. The helpers tie them to a context and recover a panic into an error. A bare `go` statement exists only inside `lib` and in tests.
 - **Cancellation.** A running backup, restore or verification is registered under its ID, and a cancel request ends its context.
 - **TimescaleDB restore cleanup** finishes before the result is recorded and the target tunnel closes.

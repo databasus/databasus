@@ -12,6 +12,7 @@ import (
 	pglogical "databasus-backend/internal/engines/postgresql/logical"
 	pgphysical "databasus-backend/internal/engines/postgresql/physical"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
+	sqliteengine "databasus-backend/internal/engines/sqlite"
 )
 
 // ConnectionSettings are the decrypted settings of one database with the options of its type, for
@@ -125,6 +126,16 @@ type MongodbConnectionSettings struct {
 
 func (MongodbConnectionSettings) GetType() Type {
 	return TypeMongodb
+}
+
+type SqliteConnectionSettings struct {
+	DatabaseID uuid.UUID
+	// Engine carries the SSH secrets in clear text.
+	Engine sqliteengine.Settings
+}
+
+func (SqliteConnectionSettings) GetType() Type {
+	return TypeSqlite
 }
 
 // CastConnectionSettings returns connection settings as the type S of one provider, so a caller

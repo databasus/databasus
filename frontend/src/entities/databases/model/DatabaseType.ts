@@ -9,4 +9,5 @@ export const DatabaseType = {
   MYSQL: 'MYSQL',
   MARIADB: 'MARIADB',
   MONGODB: 'MONGODB',
+  SQLITE: 'SQLITE',
 } as const satisfies Record<string, DatabaseType>;

@@ -35,6 +35,7 @@ type settings struct {
 	publicURL               string
 	clientToolsDir          string
 	agentBinariesDir        string
+	sqliteReaderBuildsDir   string
 	logSink                 slog.Handler
 	// notificationDeliveryTimeout is zero for the timeout the server uses.
 	notificationDeliveryTimeout time.Duration
@@ -183,4 +184,8 @@ func WithDiskUsage(inspectDisk func(path string) (diskusage.Usage, error)) Optio
 // The real agent keeps its own time, so serving its binaries also selects the system clock.
 func WithAgentBinariesDir(directory string) Option {
 	return func(applied *settings) { applied.agentBinariesDir = directory }
+}
+
+func WithSqliteReaderBuildsDir(directory string) Option {
+	return func(applied *settings) { applied.sqliteReaderBuildsDir = directory }
 }

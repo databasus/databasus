@@ -172,11 +172,14 @@ const serveDatabases = async (page: Page, initialDatabases: Database[]) => {
   const storedDatabases = new Map(initialDatabases.map((database) => [database.id, database]));
   const sentBodies: string[] = [];
 
-  const withoutSecrets = (settings: Database['settings']): Database['settings'] => ({
-    ...settings,
-    password: undefined,
-    sshTunnel: { ...settings.sshTunnel, password: undefined },
-  });
+  const withoutSecrets = (settings: Database['settings']): Database['settings'] =>
+    settings.type === 'SQLITE'
+      ? { ...settings, sshConnection: { ...settings.sshConnection, password: undefined } }
+      : {
+          ...settings,
+          password: undefined,
+          sshTunnel: { ...settings.sshTunnel, password: undefined },
+        };
 
   await page.route(/\/api\/v1\/databases(\?.*)?$/, async (route) => {
     if (route.request().method() === 'GET') {

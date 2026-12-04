@@ -22,6 +22,7 @@ import { EditMongodbConnectionComponent } from '@/features/database-connection/u
 import { EditMySqlCompatibleConnectionComponent } from '@/features/database-connection/ui/EditMySqlCompatibleConnectionComponent';
 import { EditPostgresqlLogicalConnectionComponent } from '@/features/database-connection/ui/EditPostgresqlLogicalConnectionComponent';
 import { EditPostgresqlPhysicalConnectionComponent } from '@/features/database-connection/ui/EditPostgresqlPhysicalConnectionComponent';
+import { EditSqliteConnectionComponent } from '@/features/database-connection/ui/EditSqliteConnectionComponent';
 import { useSessionGuard } from '@/shared/auth';
 import { translateApiError } from '@/shared/i18n';
 import { useFeedback } from '@/shared/lib/feedback';
@@ -50,6 +51,10 @@ const getSavedClientCertificate = (savedSettings: DatabaseSettings | undefined) 
   savedSettings?.type === DatabaseType.POSTGRES_PHYSICAL
     ? savedSettings.sslClientCert
     : undefined;
+
+// The user the PostgreSQL steps of a classified failure name in their commands.
+const getConnectionUsername = (settings: DatabaseSettings): string =>
+  settings.type === DatabaseType.SQLITE ? settings.sshConnection.username : settings.username;
 
 export const DatabaseConnectionForm = (props: Props) => {
   const { draft, submitLabel, secondaryActions, onConnectionErrorChange } = props;
@@ -112,7 +117,8 @@ export const DatabaseConnectionForm = (props: Props) => {
     const savedSettings = draft.scenario === 'edit' ? draft.savedSettings : undefined;
     const editorProps = {
       scenario: draft.scenario,
-      savedSshTunnel: savedSettings?.sshTunnel,
+      savedSshTunnel:
+        savedSettings?.type === DatabaseType.SQLITE ? undefined : savedSettings?.sshTunnel,
       isAddressChanged: isConnectionAddressChanged(draft),
       onConnectionChange: changeConnection,
       onNonConnectionChange: changeNonConnection,
@@ -148,6 +154,16 @@ export const DatabaseConnectionForm = (props: Props) => {
         return <EditMySqlCompatibleConnectionComponent {...editorProps} settings={settings} />;
       case DatabaseType.MONGODB:
         return <EditMongodbConnectionComponent {...editorProps} settings={settings} />;
+      case DatabaseType.SQLITE:
+        return (
+          <EditSqliteConnectionComponent
+            {...editorProps}
+            settings={settings}
+            savedSshConnection={
+              savedSettings?.type === DatabaseType.SQLITE ? savedSettings.sshConnection : undefined
+            }
+          />
+        );
     }
   };
 
@@ -172,8 +188,8 @@ export const DatabaseConnectionForm = (props: Props) => {
       {connectionTest.failure && (
         <ConnectionTestFeedback
           failure={connectionTest.failure}
-          isPhysical={draft.settings.type === DatabaseType.POSTGRES_PHYSICAL}
-          username={draft.settings.username}
+          databaseType={draft.settings.type}
+          username={getConnectionUsername(draft.settings)}
         />
       )}
 

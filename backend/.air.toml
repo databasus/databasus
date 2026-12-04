@@ -4,12 +4,18 @@ root = "."
 tmp_dir = "tmp"
 
 [build]
-  cmd = "go build -o ./tmp/databasus ./cmd/databasus"
+  # The backend sends the SQLite reader over SSH to a server of either architecture, so both builds
+  # sit where it looks for them, as in the Docker image.
+  cmd = """go build -o ./tmp/databasus ./cmd/databasus \
+    && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" \
+      -o ./sqlite-reader-binaries/databasus-sqlite-reader-linux-amd64 ./cmd/sqlite-reader \
+    && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" \
+      -o ./sqlite-reader-binaries/databasus-sqlite-reader-linux-arm64 ./cmd/sqlite-reader"""
   entrypoint = ["./tmp/databasus"]
   include_ext = ["go"]
   # Tests and the dev-only commands are not part of the server binary, and the rest are generated
   # files or data the backend writes itself.
-  exclude_dir = ["tmp", "ui", "migrations", "cmd/seed_dev", "pgdata_test", "pgdata-for-restore", "temp"]
+  exclude_dir = ["tmp", "sqlite-reader-binaries", "ui", "migrations", "cmd/seed_dev", "pgdata_test", "pgdata-for-restore", "temp"]
   exclude_regex = ["_test\\.go$"]
   # One rebuild for an editor that saves several files at once.
   delay = 1000

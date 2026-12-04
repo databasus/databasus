@@ -18,12 +18,14 @@ databasus-backend/internal/app/apptest
 databasus-backend/internal/engines/mysql
 databasus-backend/internal/engines/mongodb
 databasus-backend/internal/engines/mariadb
+databasus-backend/internal/engines/sqlite
 databasus-backend/internal/modules/backups/e2e/mongodb
 databasus-backend/internal/modules/backups/e2e/postgresqlphysical/pg18
 databasus-backend/internal/modules/backups/e2e/postgresqlphysical/pg19
 databasus-backend/internal/modules/storages
 databasus-backend/internal/modules/backups/physicalapitests/backuping
 databasus-backend/internal/modules/backups/e2e/mysql
+databasus-backend/internal/modules/backups/e2e/sqlite
 databasus-backend/internal/modules/verification
 databasus-backend/internal/modules/backups/internal/pipeline
 databasus-backend/internal/modules/backups
@@ -37,6 +39,7 @@ databasus-backend/internal/modules/healthcheck
 databasus-backend/internal/modules/backups/physicalapitests/catalog
 databasus-backend/internal/lib/sshtunnel
 databasus-backend/internal/lib/testcontainers
+databasus-backend/internal/lib/sshexec
 databasus-backend/internal/modules/notifiers/internal/providers/email
 databasus-backend/internal/modules/storages/internal/providers/azureblob
 databasus-backend/internal/modules/storages/internal/providers/sftp

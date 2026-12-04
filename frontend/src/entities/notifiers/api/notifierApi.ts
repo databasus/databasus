@@ -3,11 +3,15 @@ import type { NotifierSettings } from '@/entities/notifiers/model/NotifierSettin
 import type { NotifierTestResult } from '@/entities/notifiers/model/NotifierTestResult';
 import type { ReadOptions } from '@/shared/api';
 import { getApiClient, requireData, requireSuccess } from '@/shared/api';
+import { trimTextValues } from '@/shared/lib';
 import { collectCursorPages } from '@/shared/lib/collectCursorPages';
 
 // The largest page the contract serves, so a workspace's notifiers arrive in as few requests as
 // possible.
 const NOTIFIER_PAGE_LIMIT = 100;
+
+// A webhook body template is the message itself, so its leading and trailing lines stay as typed.
+const BODY_TEMPLATE_KEYS: ReadonlySet<string> = new Set(['bodyTemplate']);
 
 export const notifierApi = {
   // The notifier screen and the database forms need every notifier of the workspace, so this
@@ -39,7 +43,7 @@ export const notifierApi = {
   ): Promise<Notifier> {
     return requireData(
       await getApiClient().POST('/notifiers', {
-        body: { workspaceId, name, settings },
+        body: { workspaceId, name, settings: trimTextValues(settings, BODY_TEMPLATE_KEYS) },
       }),
     );
   },
@@ -54,7 +58,7 @@ export const notifierApi = {
     return requireData(
       await getApiClient().PUT('/notifiers/{notifierId}', {
         params: { path: { notifierId } },
-        body: { name, settings },
+        body: { name, settings: trimTextValues(settings, BODY_TEMPLATE_KEYS) },
       }),
     );
   },
@@ -83,7 +87,7 @@ export const notifierApi = {
   ): Promise<NotifierTestResult> {
     return requireData(
       await getApiClient().POST('/notifier-tests', {
-        body: { workspaceId, notifierId, settings },
+        body: { workspaceId, notifierId, settings: trimTextValues(settings, BODY_TEMPLATE_KEYS) },
       }),
     );
   },

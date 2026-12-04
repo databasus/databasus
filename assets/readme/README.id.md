@@ -10,6 +10,7 @@
 [![MySQL](https://img.shields.io/badge/MySQL-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![MariaDB](https://img.shields.io/badge/MariaDB-003545?logo=mariadb&logoColor=white)](https://mariadb.org/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 <br />
 [![Apache 2.0 License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](../../LICENSE)
 [![Docker Pulls](https://img.shields.io/docker/pulls/databasus/databasus?color=brightgreen)](https://hub.docker.com/r/databasus/databasus)
@@ -121,10 +122,11 @@ Databasus melakukan restore sungguhan untuk memastikan backup bisa dipakai, buka
 
 ### 💾 **Database yang didukung**
 
-- **PostgreSQL**: 12 hingga 19 (logis), 17 hingga 19 (fisik)
-- **MySQL**: 5.7, 8.0, 8.4, 9 dan 26 (hanya logis)
-- **MariaDB**: 5.5, 10, 11, 12 dan 13 (hanya logis)
-- **MongoDB**: 4.2+, 5, 6, 7, 8 dan 9 (hanya logis)
+- **PostgreSQL**: 12 hingga 16 (logis), 17 hingga 19 (logis dan fisik)
+- **MySQL**: 5.7, 8.0, 8.4, 9 dan 26
+- **MariaDB**: 5.5, 10, 11, 12 dan 13
+- **MongoDB**: 4.2+, 5, 6, 7, 8 dan 9
+- **SQLite**: 3
 - **PostgreSQL terkelola**: [Neon](https://databasus.com/id/faq/neon/) dan [Supabase](https://databasus.com/id/faq/supabase/)
 
 ### 🐳 **Self-hosted dan aman**

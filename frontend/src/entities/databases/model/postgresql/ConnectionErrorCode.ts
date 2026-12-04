@@ -17,4 +17,10 @@ export const ConnectionErrorCode = {
   SystemIdentifierMismatch: 'SYSTEM_IDENTIFIER_MISMATCH',
   PhysicalReplicationUnsupported: 'PHYSICAL_REPLICATION_UNSUPPORTED',
   DocumentdbCollections: 'DOCUMENTDB_COLLECTIONS',
+  HostPlatformUnsupported: 'HOST_PLATFORM_UNSUPPORTED',
+  ReaderNotStarted: 'READER_NOT_STARTED',
+  FileNotFound: 'FILE_NOT_FOUND',
+  FileNotReadable: 'FILE_NOT_READABLE',
+  WalShmNotAccessible: 'WAL_SHM_NOT_ACCESSIBLE',
+  NotSqliteDatabase: 'NOT_SQLITE_DATABASE',
 } as const satisfies Record<string, ConnectionErrorCode>;

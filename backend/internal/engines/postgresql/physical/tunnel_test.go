@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
-	"databasus-backend/internal/lib/sshtunnel"
+	"databasus-backend/internal/lib/sshclient"
 	containers "databasus-backend/internal/lib/testcontainers"
 )
 
@@ -116,12 +116,12 @@ func newUnreachableSettings() Settings {
 	}
 }
 
-func newBastionSettings(bastion containers.Endpoint) *sshtunnel.Settings {
-	return &sshtunnel.Settings{
+func newBastionSettings(bastion containers.Endpoint) *sshclient.Settings {
+	return &sshclient.Settings{
 		Host:                 bastion.Host,
 		Port:                 bastion.Port,
 		Username:             containers.SSHBastionUsername,
-		AuthType:             sshtunnel.AuthTypePassword,
+		AuthType:             sshclient.AuthTypePassword,
 		Password:             containers.SSHBastionPassword,
 		PrivateKey:           "",
 		PrivateKeyPassphrase: "",

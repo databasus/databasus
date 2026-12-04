@@ -41,7 +41,7 @@ class BuildInputsTest(unittest.TestCase):
             r"^FROM (?:--platform=\S+ )?(\S+)", (ROOT / "Dockerfile").read_text(), re.M
         )
 
-        self.assertEqual(len(base_images), 4)
+        self.assertEqual(len(base_images), 5)
         for base_image in base_images:
             with self.subTest(base_image=base_image):
                 self.assertRegex(base_image, r"^[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[a-f0-9]{64}$")

@@ -63,8 +63,10 @@ describe('RestoresComponent target for a Neon database', () => {
     'postgresql://neondb_owner:neon-secret@ep-rough-mountain-123456-pooler.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require';
 
   const openTargetForm = async (host: string) => {
-    const database = buildDatabase(DatabaseType.POSTGRES_LOGICAL);
-    database.settings.host = host;
+    const database = {
+      ...buildDatabase(DatabaseType.POSTGRES_LOGICAL),
+      settings: { ...createDefaultDatabaseSettings(DatabaseType.POSTGRES_LOGICAL), host },
+    };
     mockServer.use(mockApi.get('/restores', 200, { items: [] }));
     renderScreen(<RestoresComponent database={database} backup={completedBackup} />);
 

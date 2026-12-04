@@ -43,3 +43,8 @@ func (e *ConnectionTestError) Error() string {
 
 	return string(e.Code)
 }
+
+// GetConnectionFailure is the value of DatabaseConnectionFailure in the API.
+func (e *ConnectionTestError) GetConnectionFailure() string {
+	return string(e.Code)
+}

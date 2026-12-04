@@ -1,0 +1,23 @@
+FROM docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+
+# Only openssh-server is added: uname, mktemp, head, chmod, rm and find stay those of busybox.
+RUN apk add --no-cache openssh-server \
+ && addgroup -g 2000 app \
+ && adduser -D -u 1001 -s /bin/sh owner \
+ && adduser -D -u 1002 -s /bin/sh member \
+ && adduser -D -u 1003 -s /bin/sh outsider \
+ && addgroup owner app \
+ && addgroup member app \
+ && printf 'owner:testpassword\nmember:testpassword\noutsider:testpassword\n' | chpasswd
+
+COPY sqlite_host/sshd_config /etc/ssh/sshd_config
+COPY ssh_bastion/authorized_keys /authorized_keys
+COPY sqlite_host/install_keys.sh /install_keys.sh
+
+RUN sh /install_keys.sh && ssh-keygen -A
+
+EXPOSE 22
+
+# sshd needs root to authenticate users before it drops privileges.
+# nosemgrep: dockerfile.security.missing-user.missing-user
+CMD ["/usr/sbin/sshd", "-D", "-e"]

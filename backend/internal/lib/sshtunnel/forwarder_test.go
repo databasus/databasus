@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/lib/sshclient"
 	containers "databasus-backend/internal/lib/testcontainers"
 )
 
@@ -68,7 +69,7 @@ func TestOpen(t *testing.T) {
 		t.Parallel()
 		bastion := containers.StartSSHBastion(t)
 		settings := bastionSettings(bastion)
-		settings.AuthType = AuthTypePrivateKey
+		settings.AuthType = sshclient.AuthTypePrivateKey
 		settings.Password = ""
 		settings.PrivateKey = readTestKey(t, "test_key")
 
@@ -81,7 +82,7 @@ func TestOpen(t *testing.T) {
 		t.Parallel()
 		bastion := containers.StartSSHBastion(t)
 		settings := bastionSettings(bastion)
-		settings.AuthType = AuthTypePrivateKey
+		settings.AuthType = sshclient.AuthTypePrivateKey
 		settings.Password = ""
 		settings.PrivateKey = readTestKey(t, "test_key_passphrase")
 		settings.PrivateKeyPassphrase = "testpassphrase"
@@ -108,7 +109,7 @@ func TestOpen(t *testing.T) {
 		t.Parallel()
 		bastion := containers.StartSSHBastion(t)
 		settings := bastionSettings(bastion)
-		settings.AuthType = AuthTypePrivateKey
+		settings.AuthType = sshclient.AuthTypePrivateKey
 		settings.Password = ""
 		settings.PrivateKey = readTestKey(t, "test_key_passphrase")
 		settings.PrivateKeyPassphrase = "wrong-passphrase"
@@ -243,7 +244,7 @@ func TestClose(t *testing.T) {
 
 		select {
 		case <-closed:
-		case <-time.After(bastionDialTimeout / 3):
+		case <-time.After(sshclient.DialTimeout / 3):
 			t.Fatal("Close waited on the stuck redial instead of cancelling it")
 		}
 	})
@@ -327,18 +328,18 @@ func TestForwarder(t *testing.T) {
 	})
 }
 
-func bastionSettings(bastion containers.Endpoint) Settings {
-	return Settings{
+func bastionSettings(bastion containers.Endpoint) sshclient.Settings {
+	return sshclient.Settings{
 		Host:     bastion.Host,
 		Port:     bastion.Port,
 		Username: containers.SSHBastionUsername,
-		AuthType: AuthTypePassword,
+		AuthType: sshclient.AuthTypePassword,
 		Password: containers.SSHBastionPassword,
 	}
 }
 
 // newSilentBastionSettings points at a bastion that completes the TCP connect and then says nothing.
-func newSilentBastionSettings(t *testing.T) Settings {
+func newSilentBastionSettings(t *testing.T) sshclient.Settings {
 	t.Helper()
 
 	var listenConfig net.ListenConfig
@@ -360,16 +361,16 @@ func newSilentBastionSettings(t *testing.T) Settings {
 	silentAddress, isTCPAddress := silentBastion.Addr().(*net.TCPAddr)
 	require.True(t, isTCPAddress)
 
-	return Settings{
+	return sshclient.Settings{
 		Host:     "127.0.0.1",
 		Port:     silentAddress.Port,
 		Username: containers.SSHBastionUsername,
-		AuthType: AuthTypePassword,
+		AuthType: sshclient.AuthTypePassword,
 		Password: containers.SSHBastionPassword,
 	}
 }
 
-func testOpenSpec(settings Settings) OpenSpec {
+func testOpenSpec(settings sshclient.Settings) OpenSpec {
 	return OpenSpec{
 		Settings:         settings,
 		Target:           Endpoint{Host: "127.0.0.1", Port: bastionInternalPort},
@@ -378,7 +379,7 @@ func testOpenSpec(settings Settings) OpenSpec {
 	}
 }
 
-func openTestForwarder(t *testing.T, settings Settings) *Forwarder {
+func openTestForwarder(t *testing.T, settings sshclient.Settings) *Forwarder {
 	t.Helper()
 
 	forwarder, err := Open(t.Context(), testOpenSpec(settings))

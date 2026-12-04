@@ -293,7 +293,7 @@ func (tm Team) DownloadBackup(t *testing.T, backupID uuid.UUID) []byte {
 
 // RequireBackupFailsWithoutHanging pins issue #582: a backup whose upload fails must end FAILED with a
 // message instead of hanging.
-func (tm Team) RequireBackupFailsWithoutHanging(t *testing.T, databaseID uuid.UUID) {
+func (tm Team) RequireBackupFailsWithoutHanging(t *testing.T, databaseID uuid.UUID) apiclient.LogicalBackup {
 	t.Helper()
 
 	tm.EnableBackups(t, databaseID, tm.createMissingBucketStorage(t), apiclient.BackupEncryptionNONE)
@@ -307,6 +307,8 @@ func (tm Team) RequireBackupFailsWithoutHanging(t *testing.T, databaseID uuid.UU
 	if failedBackup.FailMessage == nil {
 		t.Fatal("a failed backup must carry the upload error")
 	}
+
+	return failedBackup
 }
 
 // GetTimescaledbVersion reads the TimescaleDB version the backup recorded, which the API does not

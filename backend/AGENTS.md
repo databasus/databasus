@@ -169,3 +169,12 @@ The verification agent's code lives in `cmd/verification-agent` and `internal/ag
 - It stores the agent token with permissions `0600`.
 - It talks to containers only through the Docker Engine API, which Podman also serves.
 - Its end-to-end tests run it against a backend from the test harness.
+
+## SQLite reader
+
+The SQLite reader's code lives in `cmd/sqlite-reader` and `internal/engines/sqlite/reader`. Databasus delivers it over SSH to the server that holds a SQLite database.
+
+- `internal/engines/sqlite/reader` is the only production package that imports `modernc.org/sqlite`, and only `cmd/sqlite-reader` imports that package. Tests and the test-support package `internal/engines/sqlite/sqlitetest` may import the driver to write and open test databases.
+- `cmd/sqlite-reader` imports only its own packages, `internal/engines/sqlite/readerprotocol`, `lib` and `klauspost/compress`.
+- The server reaches the reader only through `internal/engines/sqlite/readerprotocol`, which holds no SQLite.
+- `depguard` enforces these direct imports. `archlint` keeps `modernc.org/sqlite` out of the server's production dependency graph and GORM, Gin and goose out of the reader's.

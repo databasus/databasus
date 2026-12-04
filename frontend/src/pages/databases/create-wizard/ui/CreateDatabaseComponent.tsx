@@ -10,6 +10,7 @@ import {
   DatabaseType,
   type ManagedPostgresqlProvider,
   type PhysicalDatabaseBackupType,
+  applyLimitedUserCredentials,
   changeDatabaseCreateDraftType,
   createDefaultDatabaseSettings,
   databaseApi,
@@ -285,11 +286,7 @@ export const CreateDatabaseComponent = ({
         onLimitedUserCreated={(limitedUser) => {
           setDraft({
             ...draft,
-            settings: {
-              ...draft.settings,
-              username: limitedUser.username,
-              password: limitedUser.password,
-            },
+            settings: applyLimitedUserCredentials(draft.settings, limitedUser),
           });
           setStep('backup-config');
         }}

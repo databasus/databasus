@@ -57,6 +57,12 @@ func (tm team) insertLogicalDatabase(t *testing.T) uuid.UUID {
 	return tm.app.InsertDatabase(t, tm.workspace.Id)
 }
 
+func (tm team) insertSqliteDatabase(t *testing.T) uuid.UUID {
+	t.Helper()
+
+	return tm.app.InsertSqliteDatabase(t, tm.workspace.Id)
+}
+
 func (tm team) createLocalStorage(t *testing.T) uuid.UUID {
 	t.Helper()
 
