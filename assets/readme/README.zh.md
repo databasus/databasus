@@ -9,6 +9,7 @@
   [![MySQL](https://img.shields.io/badge/MySQL-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
   [![MariaDB](https://img.shields.io/badge/MariaDB-003545?logo=mariadb&logoColor=white)](https://mariadb.org/)
   [![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+  [![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
   <br />
   [![Apache 2.0 License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](../../LICENSE)
   [![Docker Pulls](https://img.shields.io/docker/pulls/databasus/databasus?color=brightgreen)](https://hub.docker.com/r/databasus/databasus)
@@ -120,10 +121,11 @@ Databasus 会真正执行一次恢复，确认备份可用，而不只是检查�
 
 ### 💾 **支持的数据库**
 
-- **PostgreSQL**：12 到 19（逻辑），17 到 19（物理）
-- **MySQL**：5.7、8.0、8.4、9 和 26（仅逻辑）
-- **MariaDB**：5.5、10、11、12 和 13（仅逻辑）
-- **MongoDB**：4.2+、5、6、7、8 和 9（仅逻辑）
+- **PostgreSQL**：12 到 16（逻辑），17 到 19（逻辑和物理）
+- **MySQL**：5.7、8.0、8.4、9 和 26
+- **MariaDB**：5.5、10、11、12 和 13
+- **MongoDB**：4.2+、5、6、7、8 和 9
+- **SQLite**：3
 - **托管 PostgreSQL**：[Neon](https://databasus.com/zh/faq/neon/) 和 [Supabase](https://databasus.com/zh/faq/supabase/)
 
 ### 🐳 **自托管且安全**

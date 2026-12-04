@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"databasus-backend/internal/engines/clienttools"
+	sqliteengine "databasus-backend/internal/engines/sqlite"
 	"databasus-backend/internal/lib/audit"
 	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/lib/cache"
@@ -217,15 +218,16 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	})
 
 	databasesModule := databases.New(databases.Deps{
-		DB:             db,
-		Transactor:     transactor,
-		Logger:         appLogger,
-		AuditLog:       auditLog,
-		FieldEncryptor: fieldEncryptor,
-		ClientToolsDir: environment.ClientToolsDir,
-		Users:          usersModule,
-		Workspaces:     workspacesModule,
-		Notifiers:      notifiersModule,
+		DB:                 db,
+		Transactor:         transactor,
+		Logger:             appLogger,
+		AuditLog:           auditLog,
+		FieldEncryptor:     fieldEncryptor,
+		ClientToolsDir:     environment.ClientToolsDir,
+		SqliteReaderBuilds: sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
+		Users:              usersModule,
+		Workspaces:         workspacesModule,
+		Notifiers:          notifiersModule,
 	})
 
 	shutdownBudget := shutdown.New(shutdown.Deps{Clock: clock.NewSystem()})
@@ -240,6 +242,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		MasterKey:                   masterKey,
 		ClientToolsDir:              environment.ClientToolsDir,
 		TempDir:                     environment.Config.TempFolder,
+		SqliteReaderBuilds:          sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
 		WalQueueDir:                 filepath.Join(environment.Config.DataFolder, "wal-queue"),
 		WalStreamTimings:            environment.WalStreamTimings,
 		StorageWriteIncidentTimings: environment.StorageWriteIncidentTimings,

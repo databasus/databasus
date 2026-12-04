@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 
 	"github.com/google/uuid"
 
 	files_utils "databasus-backend/internal/lib/filename"
 	"databasus-backend/internal/modules/databases"
 )
+
+const bytesInMegabyte = 1024 * 1024
 
 // GetBackupWithDatabase reads the backup and its database without an access check, for a download
 // whose token already names the backup.
@@ -42,6 +45,36 @@ func (s *Service) OpenBackupFile(ctx context.Context, backup LogicalBackup) (io.
 	}
 
 	return s.pipeline.OpenBackupFile(ctx, storedBackup)
+}
+
+type DownloadFile struct {
+	File      io.ReadCloser
+	SizeBytes int64
+}
+
+// OpenDownloadFile opens the file a download of the backup sends: the stored file decrypted, or the
+// database itself for an engine whose backups are downloaded decompressed.
+func (s *Service) OpenDownloadFile(
+	ctx context.Context,
+	backup LogicalBackup,
+	backupDatabase databases.Database,
+) (DownloadFile, error) {
+	storedBackup, err := backup.GetStoredBackup()
+	if err != nil {
+		return DownloadFile{}, err
+	}
+
+	downloadFile, err := s.pipeline.OpenDownloadFile(ctx, backupDatabase.Type, storedBackup)
+	if err != nil {
+		return DownloadFile{}, err
+	}
+
+	sizeMb := backup.BackupSizeMb
+	if downloadFile.IsDecompressed {
+		sizeMb = backup.BackupRawDbSizeMb
+	}
+
+	return DownloadFile{File: downloadFile.File, SizeBytes: int64(math.Round(sizeMb * bytesInMegabyte))}, nil
 }
 
 // GetDownloadFileName names a downloaded copy of the backup after its database, its time and the

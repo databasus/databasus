@@ -47,6 +47,7 @@ const CORE_PAGE_SETTINGS: Record<
   "databasus-vs-wal-g": { priority: 0.8, changeFrequency: "monthly" },
   "mysql-backup": { priority: 0.9, changeFrequency: "weekly" },
   "mongodb-backup": { priority: 0.9, changeFrequency: "weekly" },
+  "sqlite-backup": { priority: 0.9, changeFrequency: "weekly" },
   "restore-verification": { priority: 0.9, changeFrequency: "monthly" },
 };
 

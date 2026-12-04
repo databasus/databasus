@@ -1,0 +1,25 @@
+Port 22
+AddressFamily any
+ListenAddress 0.0.0.0
+
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_rsa_key
+
+PermitRootLogin no
+PasswordAuthentication yes
+PubkeyAuthentication yes
+AuthorizedKeysFile .ssh/authorized_keys
+PermitEmptyPasswords no
+UsePAM no
+
+AllowTcpForwarding no
+X11Forwarding no
+AllowAgentForwarding no
+PrintMotd no
+
+LogLevel INFO
+
+# A client that went silent is dropped within seconds, so a test of a lost network sees the server
+# end the session and the SQLite reader exit.
+ClientAliveInterval 2
+ClientAliveCountMax 2

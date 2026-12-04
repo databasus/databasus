@@ -9,6 +9,7 @@
   [![MySQL](https://img.shields.io/badge/MySQL-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
   [![MariaDB](https://img.shields.io/badge/MariaDB-003545?logo=mariadb&logoColor=white)](https://mariadb.org/)
   [![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+  [![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
   <br />
   [![Apache 2.0 License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](../../LICENSE)
   [![Docker Pulls](https://img.shields.io/docker/pulls/databasus/databasus?color=brightgreen)](https://hub.docker.com/r/databasus/databasus)
@@ -120,10 +121,11 @@ O Databasus faz uma restauração de verdade para confirmar que os backups serve
 
 ### 💾 **Bases de dados suportadas**
 
-- **PostgreSQL**: de 12 a 19 (lógico), de 17 a 19 (físico)
-- **MySQL**: 5.7, 8.0, 8.4, 9 e 26 (apenas lógico)
-- **MariaDB**: 5.5, 10, 11, 12 e 13 (apenas lógico)
-- **MongoDB**: 4.2+, 5, 6, 7, 8 e 9 (apenas lógico)
+- **PostgreSQL**: de 12 a 16 (lógico), de 17 a 19 (lógico e físico)
+- **MySQL**: 5.7, 8.0, 8.4, 9 e 26
+- **MariaDB**: 5.5, 10, 11, 12 e 13
+- **MongoDB**: 4.2+, 5, 6, 7, 8 e 9
+- **SQLite**: 3
 - **PostgreSQL gerenciado**: [Neon](https://databasus.com/pt/faq/neon/) e [Supabase](https://databasus.com/pt/faq/supabase/)
 
 ### 🐳 **Self-hosted e seguro**

@@ -135,6 +135,62 @@ describe('databaseApi with connection drafts', () => {
     expect((sentBodies[0] as { settings: object }).settings).not.toHaveProperty('sslClientCert');
   });
 
+  it('sends the SQLite settings without surrounding spaces', async () => {
+    const createDraft: DatabaseCreateDraft = {
+      scenario: 'create',
+      workspaceId: 'workspace-id',
+      name: 'App',
+      notifierIds: [],
+      settings: {
+        ...createDefaultDatabaseSettings(DatabaseType.SQLITE),
+        sshConnection: {
+          ...createDefaultDatabaseSettings(DatabaseType.SQLITE).sshConnection,
+          host: ' 127.0.0.1 ',
+          port: 22,
+          username: ' owner ',
+          password: ' typed-password\n',
+        },
+        filePath: ' /home/owner/app/app.db',
+      },
+      hasUserChosenSslMode: false,
+    };
+    const sentBodies = recordBody('post', '/databases');
+
+    await databaseApi.createDatabase(createDraft);
+
+    expect(sentBodies[0]).toMatchObject({
+      settings: {
+        sshConnection: { host: '127.0.0.1', username: 'owner', password: 'typed-password' },
+        filePath: '/home/owner/app/app.db',
+      },
+    });
+  });
+
+  it('leaves out a password of only spaces when updating from an edit draft', async () => {
+    const editDraft: DatabaseEditDraft = {
+      scenario: 'edit',
+      workspaceId: 'workspace-id',
+      databaseId: 'database-id',
+      name: 'Orders',
+      notifierIds: [],
+      savedSettings,
+      settings: {
+        ...savedSettings,
+        host: ' db.example.com ',
+        username: 'backup ',
+        password: '   ',
+      },
+      hasUserChosenSslMode: true,
+    };
+    const sentBodies = recordBody('put', '/databases/database-id');
+
+    await databaseApi.updateDatabase(editDraft.databaseId, editDraft);
+
+    const sentSettings = (sentBodies[0] as { settings: object }).settings;
+    expect(sentSettings).toMatchObject({ host: 'db.example.com', username: 'backup' });
+    expect(sentSettings).not.toHaveProperty('password');
+  });
+
   it('leaves empty secrets out when updating from an edit draft', async () => {
     const editDraft: DatabaseEditDraft = {
       scenario: 'edit',

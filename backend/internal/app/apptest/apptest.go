@@ -73,6 +73,7 @@ func New(tb testing.TB, options ...Option) *App {
 		publicURL:                         "",
 		clientToolsDir:                    "",
 		agentBinariesDir:                  "",
+		sqliteReaderBuildsDir:             "",
 		logSink:                           nil,
 		walStreamTimings:                  nil,
 		storageWriteIncidentTimings:       nil,
@@ -178,6 +179,10 @@ func New(tb testing.TB, options ...Option) *App {
 
 	if applied.agentBinariesDir != "" {
 		environment.AgentBinariesDir = applied.agentBinariesDir
+	}
+
+	if applied.sqliteReaderBuildsDir != "" {
+		environment.SqliteReaderBuildsDir = applied.sqliteReaderBuildsDir
 	}
 
 	if applied.telemetryReceiverURL != "" {

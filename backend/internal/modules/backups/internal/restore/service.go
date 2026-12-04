@@ -261,6 +261,8 @@ func (s *Service) openTarget(
 
 	switch {
 	case err == nil:
+	case errors.Is(err, pipeline.ErrRestoreNotSupported):
+		return nil, ErrBackupNotRestorable
 	case errors.Is(err, pipeline.ErrTargetOfAnotherEngine):
 		return nil, ErrTargetOfAnotherEngine
 	case errors.Is(err, pipeline.ErrTargetVersionTooOld):

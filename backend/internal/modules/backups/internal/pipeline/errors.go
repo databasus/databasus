@@ -13,6 +13,9 @@ var (
 	ErrNotLogicalDatabase = errors.New("the database has no logical backups")
 	// ErrTargetOfAnotherEngine answers a restore target whose engine is not the backup's.
 	ErrTargetOfAnotherEngine = errors.New("the restore target is not of the backup's engine")
+	// ErrRestoreNotSupported answers a restore of a backup whose engine Databasus does not restore,
+	// which is SQLite: the user downloads the file and puts it in place.
+	ErrRestoreNotSupported = errors.New("backups of the database's engine are restored by downloading them")
 	// ErrTargetVersionTooOld answers a restore target whose server cannot take a backup of a newer
 	// server version.
 	ErrTargetVersionTooOld = errors.New("the restore target's server version is lower than the backup's")

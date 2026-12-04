@@ -285,6 +285,15 @@ The tests run the candidate application image, the image under test, in containe
 
 [Commands](#commands) lists the run.
 
+## SQLite host tests
+
+SQLite has no server, so its tests run against SSH servers that hold the database file instead of against server versions. The images live in `internal/lib/testcontainers/testdata/sqlite_host`, and their README lists the accounts.
+
+- **Hosts instead of versions.** Debian brings glibc with GNU coreutils and findutils. Alpine brings musl with the busybox tools. Neither has `sqlite3`, because a backup must work without it. The SQLite engine tests and the SQLite backup tests run each scenario that depends on the host on both.
+- **Variants.** A Debian variant adds `sqlite3` for an application that writes during a backup. Another reports a different platform through `uname`. A run option mounts the owner's home without the right to run files.
+- **Permissions.** Three accounts stand for the owner of the database files, a member of their group and an outsider, so a test sets the file modes and checks what each one may copy.
+- **Database files.** A test creates the database on the test machine and copies it into the container, or writes it with the variant's `sqlite3`.
+
 ## Verification agent end-to-end tests
 
 These tests run the real agent binary against a real backend. They prove that the two agree on the contract and can restore a backup.
@@ -394,7 +403,7 @@ Selectors name tests, never commands, flags, limits or timeouts. The runner appl
 
 A selector that runs no test fails the run and is named in its output. A backend selector fails when its pattern matches or loads no package, or when no test at the depth of its `-run` filter passed, failed or skipped: one level without a filter, two for `TestA/sub`. A selector whose tests all skipped, such as the Neon tests without their settings, passes, and the run prints the skips and names the selector. A frontend selector fails when its path does not exist or no test under it passed or failed; a directory matches only the files inside it, not a sibling that shares its name as a prefix. A mistyped filter therefore cannot pass by running nothing. When two selectors overlap, the tests they share run once for each.
 
-**Engine versions.** Engine tests run each supported version as a subtest, so `-run` selects versions. Select the versions where the behavior under test differs. When nothing in the changed path depends on the version, select the oldest and the newest supported version of each affected engine. Read the subtest names in the package before writing the filter: they differ between packages, such as `postgres:17` in the engine tests and `PostgreSQL 17` in the backup tests, and Go replaces spaces in subtest names with underscores.
+**Engine versions.** Engine tests run each supported version as a subtest, so `-run` selects versions. SQLite has no versions; its tests run per [host](#sqlite-host-tests) instead. Select the versions where the behavior under test differs. When nothing in the changed path depends on the version, select the oldest and the newest supported version of each affected engine. Read the subtest names in the package before writing the filter: they differ between packages, such as `postgres:17` in the engine tests and `PostgreSQL 17` in the backup tests, and Go replaces spaces in subtest names with underscores.
 
 **End-to-end code.** A change selects the suites that repeat its end-to-end code:
 

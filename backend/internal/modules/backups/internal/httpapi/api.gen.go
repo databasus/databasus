@@ -1213,7 +1213,7 @@ type LogicalBackupPage struct {
 	TotalUsageMb float64 `json:"totalUsageMb"`
 }
 
-// LogicalBackupSettings The settings of a logical backup, a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database
+// LogicalBackupSettings The settings of a logical backup: a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database, or a consistent copy of a SQLite database
 type LogicalBackupSettings struct {
 	// IsRetryIfFailed Whether a failed backup is retried
 	IsRetryIfFailed bool `json:"isRetryIfFailed"`
@@ -1715,12 +1715,12 @@ type Schedule struct {
 // ScheduleType How often a schedule runs
 type ScheduleType string
 
-// SshAuthType How Databasus signs in to the bastion
+// SshAuthType How Databasus signs in over SSH
 type SshAuthType string
 
 // SshTunnelSettings The SSH bastion a database is reached through. When it is enabled, the host and the port of the database address it as the bastion sees it
 type SshTunnelSettings struct {
-	// AuthType How Databasus signs in to the bastion
+	// AuthType How Databasus signs in over SSH
 	AuthType *SshAuthType `json:"authType,omitempty"`
 
 	// Host The host of the bastion

@@ -25,6 +25,10 @@ func (e *mysqlEngine) GetFileExtension() string {
 	return ".sql.zst"
 }
 
+func (e *mysqlEngine) IsDecompressedOnDownload() bool {
+	return false
+}
+
 func (e *mysqlEngine) OpenDumpSource(
 	ctx context.Context,
 	databaseID uuid.UUID,
@@ -141,8 +145,8 @@ func (s *mysqlDumpSource) GetTimescaleDBVersion(context.Context) string {
 	return ""
 }
 
-func (s *mysqlDumpSource) Dump(ctx context.Context, output io.Writer) error {
-	return s.tunnel.GetSource().Dump(ctx, s.spec, output)
+func (s *mysqlDumpSource) Dump(ctx context.Context, output io.Writer) (DumpResult, error) {
+	return getDumpResultUnmeasured(), s.tunnel.GetSource().Dump(ctx, s.spec, output)
 }
 
 func (s *mysqlDumpSource) Close() {

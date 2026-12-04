@@ -23,14 +23,20 @@ const (
 	DatabaseConnectionFailureCONNECTIONFAILED               DatabaseConnectionFailure = "CONNECTION_FAILED"
 	DatabaseConnectionFailureCUSTOMTABLESPACES              DatabaseConnectionFailure = "CUSTOM_TABLESPACES"
 	DatabaseConnectionFailureDOCUMENTDBCOLLECTIONS          DatabaseConnectionFailure = "DOCUMENTDB_COLLECTIONS"
+	DatabaseConnectionFailureFILENOTFOUND                   DatabaseConnectionFailure = "FILE_NOT_FOUND"
+	DatabaseConnectionFailureFILENOTREADABLE                DatabaseConnectionFailure = "FILE_NOT_READABLE"
+	DatabaseConnectionFailureHOSTPLATFORMUNSUPPORTED        DatabaseConnectionFailure = "HOST_PLATFORM_UNSUPPORTED"
 	DatabaseConnectionFailureNOREPLICATIONPRIVILEGE         DatabaseConnectionFailure = "NO_REPLICATION_PRIVILEGE"
 	DatabaseConnectionFailureNOREPLICATIONSLOTS             DatabaseConnectionFailure = "NO_REPLICATION_SLOTS"
+	DatabaseConnectionFailureNOTSQLITEDATABASE              DatabaseConnectionFailure = "NOT_SQLITE_DATABASE"
 	DatabaseConnectionFailureNOWALSENDERS                   DatabaseConnectionFailure = "NO_WAL_SENDERS"
 	DatabaseConnectionFailureNOWALSWITCHPRIVILEGE           DatabaseConnectionFailure = "NO_WAL_SWITCH_PRIVILEGE"
 	DatabaseConnectionFailurePGHBANOENTRY                   DatabaseConnectionFailure = "PG_HBA_NO_ENTRY"
 	DatabaseConnectionFailurePHYSICALREPLICATIONUNSUPPORTED DatabaseConnectionFailure = "PHYSICAL_REPLICATION_UNSUPPORTED"
+	DatabaseConnectionFailureREADERNOTSTARTED               DatabaseConnectionFailure = "READER_NOT_STARTED"
 	DatabaseConnectionFailureSYSTEMIDENTIFIERMISMATCH       DatabaseConnectionFailure = "SYSTEM_IDENTIFIER_MISMATCH"
 	DatabaseConnectionFailureWALLEVELINVALID                DatabaseConnectionFailure = "WAL_LEVEL_INVALID"
+	DatabaseConnectionFailureWALSHMNOTACCESSIBLE            DatabaseConnectionFailure = "WAL_SHM_NOT_ACCESSIBLE"
 	DatabaseConnectionFailureWALSUMMARYDISABLED             DatabaseConnectionFailure = "WAL_SUMMARY_DISABLED"
 )
 
@@ -45,9 +51,17 @@ func (e DatabaseConnectionFailure) Valid() bool {
 		return true
 	case DatabaseConnectionFailureDOCUMENTDBCOLLECTIONS:
 		return true
+	case DatabaseConnectionFailureFILENOTFOUND:
+		return true
+	case DatabaseConnectionFailureFILENOTREADABLE:
+		return true
+	case DatabaseConnectionFailureHOSTPLATFORMUNSUPPORTED:
+		return true
 	case DatabaseConnectionFailureNOREPLICATIONPRIVILEGE:
 		return true
 	case DatabaseConnectionFailureNOREPLICATIONSLOTS:
+		return true
+	case DatabaseConnectionFailureNOTSQLITEDATABASE:
 		return true
 	case DatabaseConnectionFailureNOWALSENDERS:
 		return true
@@ -57,9 +71,13 @@ func (e DatabaseConnectionFailure) Valid() bool {
 		return true
 	case DatabaseConnectionFailurePHYSICALREPLICATIONUNSUPPORTED:
 		return true
+	case DatabaseConnectionFailureREADERNOTSTARTED:
+		return true
 	case DatabaseConnectionFailureSYSTEMIDENTIFIERMISMATCH:
 		return true
 	case DatabaseConnectionFailureWALLEVELINVALID:
+		return true
+	case DatabaseConnectionFailureWALSHMNOTACCESSIBLE:
 		return true
 	case DatabaseConnectionFailureWALSUMMARYDISABLED:
 		return true
@@ -524,6 +542,21 @@ func (e ProblemCode) Valid() bool {
 	}
 }
 
+// Defines values for SqliteSettingsType.
+const (
+	SqliteSettingsTypeSQLITE SqliteSettingsType = "SQLITE"
+)
+
+// Valid indicates whether the value is a known member of the SqliteSettingsType enum.
+func (e SqliteSettingsType) Valid() bool {
+	switch e {
+	case SqliteSettingsTypeSQLITE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SshAuthType.
 const (
 	SshAuthTypePASSWORD   SshAuthType = "PASSWORD"
@@ -569,7 +602,7 @@ type Database struct {
 	WorkspaceId openapi_types.UUID `json:"workspaceId"`
 }
 
-// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead
+// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database
 type DatabaseConnectionFailure string
 
 // DatabaseCreate A new database
@@ -624,7 +657,7 @@ type DatabaseTestResult struct {
 	// IsConnected Whether the database could be connected to and backed up
 	IsConnected bool `json:"isConnected"`
 
-	// Reason The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead
+	// Reason The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database
 	Reason *DatabaseConnectionFailure `json:"reason,omitempty"`
 }
 
@@ -955,12 +988,51 @@ type Problem struct {
 // ProblemCode The cause of the error for programs; a value never changes its meaning
 type ProblemCode string
 
-// SshAuthType How Databasus signs in to the bastion
+// SqliteSettings One SQLite database, backed up over SSH as a consistent copy of its file. Databasus does not restore it; the backup downloads as the `.db` file
+type SqliteSettings struct {
+	// FilePath The absolute path of the database file on the server, without control characters. Any other character is part of the file name
+	FilePath string `json:"filePath"`
+
+	// SshConnection The SSH login to the server that holds a SQLite database. Databasus runs its SQLite reader there for each check and backup, and the reader leaves nothing behind
+	SshConnection SshConnectionSettings `json:"sshConnection"`
+
+	// Type Always `SQLITE`
+	Type SqliteSettingsType `json:"type"`
+}
+
+// SqliteSettingsType Always `SQLITE`
+type SqliteSettingsType string
+
+// SshAuthType How Databasus signs in over SSH
 type SshAuthType string
+
+// SshConnectionSettings The SSH login to the server that holds a SQLite database. Databasus runs its SQLite reader there for each check and backup, and the reader leaves nothing behind
+type SshConnectionSettings struct {
+	// AuthType How Databasus signs in over SSH
+	AuthType SshAuthType `json:"authType"`
+
+	// Host The host of the server
+	Host string `json:"host"`
+
+	// Password The password, with `PASSWORD` authentication
+	Password *string `json:"password,omitempty"`
+
+	// Port The SSH port of the server
+	Port int `json:"port"`
+
+	// PrivateKey The private key, with `PRIVATE_KEY` authentication
+	PrivateKey *string `json:"privateKey,omitempty"`
+
+	// PrivateKeyPassphrase The passphrase of the private key, absent for a key without one
+	PrivateKeyPassphrase *string `json:"privateKeyPassphrase,omitempty"`
+
+	// Username The user name on the server
+	Username string `json:"username"`
+}
 
 // SshTunnelSettings The SSH bastion a database is reached through. When it is enabled, the host and the port of the database address it as the bastion sees it
 type SshTunnelSettings struct {
-	// AuthType How Databasus signs in to the bastion
+	// AuthType How Databasus signs in over SSH
 	AuthType *SshAuthType `json:"authType,omitempty"`
 
 	// Host The host of the bastion
@@ -1227,6 +1299,40 @@ func (t *DatabaseSettings) MergeMongodbSettings(v MongodbSettings) error {
 	return err
 }
 
+// AsSqliteSettings returns the union data inside the DatabaseSettings as a SqliteSettings
+func (t DatabaseSettings) AsSqliteSettings() (SqliteSettings, error) {
+	var body SqliteSettings
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromSqliteSettings overwrites any union data inside the DatabaseSettings as the provided SqliteSettings
+func (t *DatabaseSettings) FromSqliteSettings(v SqliteSettings) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"SQLITE"}`))
+	t.union = b
+	return err
+}
+
+// MergeSqliteSettings performs a merge with any union data inside the DatabaseSettings, using the provided SqliteSettings
+func (t *DatabaseSettings) MergeSqliteSettings(v SqliteSettings) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"SQLITE"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t DatabaseSettings) Discriminator() (string, error) {
 	var discriminator struct {
 		Discriminator string `json:"type"`
@@ -1251,6 +1357,8 @@ func (t DatabaseSettings) ValueByDiscriminator() (interface{}, error) {
 		return t.AsPostgresqlLogicalSettings()
 	case "POSTGRES_PHYSICAL":
 		return t.AsPostgresqlPhysicalSettings()
+	case "SQLITE":
+		return t.AsSqliteSettings()
 	default:
 		return nil, errors.New("unknown discriminator value: " + discriminator)
 	}

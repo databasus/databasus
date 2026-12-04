@@ -171,3 +171,54 @@ func TestRcloneProductionDependencies(t *testing.T) {
 		}
 	}
 }
+
+func TestSqliteReaderProductionDependencies(t *testing.T) {
+	t.Parallel()
+
+	t.Run("fails when the server reaches the SQLite driver through a shared package", func(t *testing.T) {
+		t.Parallel()
+		violations := checkFixture(t, withFakeSqliteDriver(map[string]string{
+			"cmd/databasus/main.go":                    "package main\n\nimport _ \"fixture/internal/engines/sqlite\"\n\nfunc main() {}\n",
+			"internal/engines/sqlite/engine.go":        "package sqlite\n\nimport _ \"fixture/internal/engines/sqlite/reader\"\n",
+			"internal/engines/sqlite/reader/reader.go": "package reader\n\nimport _ \"modernc.org/sqlite\"\n",
+		}))
+
+		requireSingleViolation(t, violations, violationSpec{
+			position:     "internal/engines/sqlite/reader/reader.go:3",
+			rule:         "production-dependencies",
+			messageParts: []string{"imports modernc.org/sqlite", "./cmd/databasus"},
+		})
+	})
+
+	t.Run("fails when the SQLite reader reaches GORM", func(t *testing.T) {
+		t.Parallel()
+		violations := checkFixture(t, withFakeServerFrameworks(map[string]string{
+			"cmd/sqlite-reader/main.go":         "package main\n\nimport _ \"fixture/internal/lib/database\"\n\nfunc main() {}\n",
+			"internal/lib/database/database.go": "package database\n\nimport _ \"gorm.io/gorm\"\n",
+		}))
+
+		requireSingleViolation(t, violations, violationSpec{
+			position:     "internal/lib/database/database.go:3",
+			rule:         "production-dependencies",
+			messageParts: []string{"imports gorm.io/gorm", "./cmd/sqlite-reader"},
+		})
+	})
+
+	t.Run("passes when the SQLite reader imports the SQLite driver", func(t *testing.T) {
+		t.Parallel()
+		violations := checkFixture(t, withFakeSqliteDriver(map[string]string{
+			"cmd/sqlite-reader/main.go":                "package main\n\nimport _ \"fixture/internal/engines/sqlite/reader\"\n\nfunc main() {}\n",
+			"internal/engines/sqlite/reader/reader.go": "package reader\n\nimport _ \"modernc.org/sqlite\"\n",
+		}))
+
+		assert.Empty(t, violations)
+	})
+}
+
+func withFakeSqliteDriver(files map[string]string) map[string]string {
+	files["go.mod"] = "module fixture\n\ngo 1.26\n\nrequire modernc.org/sqlite v1.0.0\n\nreplace modernc.org/sqlite => ./sqlite\n"
+	files["sqlite/go.mod"] = "module modernc.org/sqlite\n\ngo 1.26\n"
+	files["sqlite/sqlite.go"] = "package sqlite\n"
+
+	return files
+}

@@ -5,7 +5,7 @@ package physical
 
 import (
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
-	"databasus-backend/internal/lib/sshtunnel"
+	"databasus-backend/internal/lib/sshclient"
 )
 
 // Settings reach one PostgreSQL cluster. The password, the certificates and the tunnel secrets are
@@ -20,7 +20,7 @@ type Settings struct {
 	Password string
 	TLS      pgshared.TLS
 	// SSHTunnel is nil when the cluster is reached directly.
-	SSHTunnel *sshtunnel.Settings
+	SSHTunnel *sshclient.Settings
 }
 
 func (s Settings) GetCredentialSpec() pgshared.CredentialSpec {

@@ -80,3 +80,38 @@ describe('storageApi.listAllStorages', () => {
     ]);
   });
 });
+
+describe('storageApi with entered settings', () => {
+  it('sends the S3 settings without surrounding spaces, secrets included', async () => {
+    const sentBodies: unknown[] = [];
+    mockServer.use(
+      http.post(`*${API_BASE_PATH}/storages`, async ({ request }) => {
+        sentBodies.push(await request.json());
+        return HttpResponse.json(buildStorage('Offsite'));
+      }),
+    );
+
+    await storageApi.createStorage('workspace-id', 'Offsite', {
+      type: 'S3',
+      s3Bucket: ' backups ',
+      s3Region: 'eu-central-1 ',
+      s3Endpoint: ' https://s3.example.com',
+      s3AccessKey: ' access-key ',
+      s3SecretKey: 'secret-key\n',
+      s3Prefix: ' databasus/ ',
+      isVirtualHostedStyle: false,
+      isSkipTlsVerify: false,
+    });
+
+    expect(sentBodies[0]).toMatchObject({
+      settings: {
+        s3Bucket: 'backups',
+        s3Region: 'eu-central-1',
+        s3Endpoint: 'https://s3.example.com',
+        s3AccessKey: 'access-key',
+        s3SecretKey: 'secret-key',
+        s3Prefix: 'databasus/',
+      },
+    });
+  });
+});

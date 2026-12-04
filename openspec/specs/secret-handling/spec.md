@@ -147,7 +147,8 @@ The resource address SHALL be compared exactly as the request and the saved sett
 - a Telegram notifier: the Bot API URL and the proxy, for the bot token, which is always used; a proxy URL present in the request and turning the proxy on or off each count as a change;
 - a Mattermost notifier: the server URL, for the bot token, which is used in the bot mode;
 - a webhook notifier: the URL, for the value of each header, which is used while the request lists that header;
-- a database: the host, the port and the address of its SSH tunnel, and also the SRV flag for MongoDB, for the password, which is always used, and for the PostgreSQL client key, which is used while the request sends a client certificate;
+- a PostgreSQL, MySQL, MariaDB or MongoDB database: the host, the port and the address of its SSH tunnel, and also the SRV flag for MongoDB, for the password, which is always used, and for the PostgreSQL client key, which is used while the request sends a client certificate;
+- a SQLite database: its SSH host and port, for the SSH password and the private key, each used while its sign-in method is selected, and for the key passphrase, which is never filled in after a change of address and is removed with the old address; the SSH user name and the file path SHALL NOT be part of the address;
 - the SSH tunnel of a database: whether it is enabled, and its host and port while it is enabled, for the SSH password and the private key, each used while the tunnel is enabled and its authentication type is selected, and for the key passphrase, which is never filled in after a change and is removed with the old address.
 
 A secret that carries its own address, such as a Discord or Teams webhook URL, an Azure connection string or a Telegram proxy URL while the proxy stays on, and a secret whose service has a fixed address, such as a Slack bot token, SHALL keep its stored value when the request leaves it out.
@@ -246,3 +247,28 @@ A secret that carries its own address, such as a Discord or Teams webhook URL, a
 
 - **WHEN** a member changes the name of a saved Azure Blob storage that uses a connection string and leaves out the connection string
 - **THEN** the change succeeds, and the storage keeps its connection string
+
+#### Scenario: A new SSH host of a SQLite database without the key
+
+- **WHEN** a member changes the SSH host of a saved SQLite database that signs in with a private key and leaves out the key
+- **THEN** the response is `400` with `code` `invalid_request` and a field error for the key, no connection reaches the new host, and the database keeps its previous SSH host and key
+
+#### Scenario: A new SSH port of a SQLite database without the password
+
+- **WHEN** a member changes the SSH port of a saved SQLite database that signs in with a password and leaves out the password
+- **THEN** the response is `400` with `code` `invalid_request` and a field error for the password, and the database keeps its previous port and password
+
+#### Scenario: A new file path of a SQLite database
+
+- **WHEN** a member changes the file path of a saved SQLite database that signs in with a password and leaves out the password
+- **THEN** the change succeeds, and the next backup signs in to the same host with the stored password
+
+#### Scenario: A new SSH user name of a SQLite database
+
+- **WHEN** a member changes the SSH user name of a saved SQLite database that signs in with a password, at the same host and port, and leaves out the password
+- **THEN** the change succeeds, and the next test signs in with the new user name and the stored password
+
+#### Scenario: A new host of a SQLite database with a new key
+
+- **WHEN** a member moves a saved SQLite database that signs in with a key and a passphrase to another SSH host and sends a new key without a passphrase
+- **THEN** the change succeeds, and the stored passphrase is removed

@@ -14,6 +14,7 @@ const DOWNLOAD_TOOLTIP_KEYS: Record<DatabaseType, TranslationKey> = {
   [DatabaseType.MYSQL]: 'backups.logical.list.actions.download.mysql',
   [DatabaseType.MARIADB]: 'backups.logical.list.actions.download.mariadb',
   [DatabaseType.MONGODB]: 'backups.logical.list.actions.download.mongodb',
+  [DatabaseType.SQLITE]: 'backups.logical.list.actions.download.sqlite',
 };
 
 export interface LogicalBackupRowActions {
@@ -89,12 +90,14 @@ export const LogicalBackupActions = ({ backup, actions }: Props) => {
         />
       )}
 
-      <RowActionButton
-        title={t('backups.logical.list.actions.restore')}
-        icon={<CloudUpload size={18} />}
-        className="!text-accent"
-        onClick={() => actions.onRestore(backup)}
-      />
+      {actions.databaseType !== DatabaseType.SQLITE && (
+        <RowActionButton
+          title={t('backups.logical.list.actions.restore')}
+          icon={<CloudUpload size={18} />}
+          className="!text-accent"
+          onClick={() => actions.onRestore(backup)}
+        />
+      )}
 
       <RowActionButton
         title={t(DOWNLOAD_TOOLTIP_KEYS[actions.databaseType])}

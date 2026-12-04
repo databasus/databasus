@@ -72,6 +72,28 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     -o /verification-agent-binaries/databasus-verification-agent-linux-arm64 ./cmd/verification-agent
 
 
+# ========= BUILD SQLITE READER =========
+# Databasus delivers the SQLite reader over SSH to the server that holds a SQLite database, so the
+# image carries a build for each architecture that server may have, whatever its own.
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.4@sha256:5e8afd493a7124a8586e134d9b532731161d4b9becf9dee5a5956b107426f93d AS sqlite-reader-build
+
+WORKDIR /app
+
+COPY backend/ ./
+
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    --mount=type=cache,target=/go/pkg/mod \
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -mod=readonly -trimpath -ldflags "-s -w" \
+    -o /sqlite-reader-binaries/databasus-sqlite-reader-linux-amd64 ./cmd/sqlite-reader
+
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    --mount=type=cache,target=/go/pkg/mod \
+    CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+    go build -mod=readonly -trimpath -ldflags "-s -w" \
+    -o /sqlite-reader-binaries/databasus-sqlite-reader-linux-arm64 ./cmd/sqlite-reader
+
+
 # ========= RUNTIME =========
 # In this final image we ship only what the running app actually needs:
 #   - Build-only tooling (compilers, codegen, key fetchers) stays in the earlier
@@ -161,6 +183,10 @@ COPY --from=backend-build /app/ui/build ./ui/build
 # at GET /api/v1/system/verification-agent?arch=amd64|arm64
 RUN mkdir -p ./agent-binaries
 COPY --from=verification-agent-build /verification-agent-binaries/* ./agent-binaries/
+
+# The SQLite reader builds Databasus sends over SSH; internal/engines/sqlite names them
+RUN mkdir -p ./sqlite-reader-binaries
+COPY --from=sqlite-reader-build /sqlite-reader-binaries/* ./sqlite-reader-binaries/
 
 # The image carries no .env file. Every setting comes from the operator (-e,
 # compose, k8s) or from the default the backend defines in code, so nothing

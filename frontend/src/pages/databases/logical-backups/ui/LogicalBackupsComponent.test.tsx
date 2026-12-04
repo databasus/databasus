@@ -16,6 +16,7 @@ import type {
 import { LogicalBackupsComponent } from '@/pages/databases/logical-backups/ui/LogicalBackupsComponent';
 import { verificationRunsApi } from '@/pages/databases/verification/api/verificationRunsApi';
 import { API_BASE_PATH } from '@/shared/api';
+import { en } from '@/shared/i18n/locales/en';
 import { advanceClockUntil } from '@/shared/lib/test/advanceClockUntil';
 import { advanceFakeClock } from '@/shared/lib/test/advanceFakeClock';
 import { waitForCondition } from '@/shared/lib/test/conditionWait';
@@ -1000,6 +1001,28 @@ describe('LogicalBackupsComponent row actions', () => {
       expect(getOfferedRowActions()).toEqual(offeredActions);
     },
   );
+
+  it('offers the download with the steps to put the file back and no restore with a SQLite backup', async () => {
+    declareListedBackups([buildBackup('completed-backup', 'COMPLETED')]);
+    renderScreen(
+      <LogicalBackupsComponent
+        database={{
+          ...backedUpDatabase,
+          settings: createDefaultDatabaseSettings(DatabaseType.SQLITE),
+        }}
+        isCanManageDBs
+      />,
+    );
+
+    await screen.findAllByText('Successful');
+
+    expect(screen.queryAllByRole('button', { name: ROW_ACTION_NAMES.restore })).toHaveLength(0);
+    expect(
+      screen.getAllByRole('button', {
+        name: en.backups.logical.list.actions.download.sqlite,
+      }),
+    ).toHaveLength(2);
+  });
 
   // The server lets a viewer start a backup (logical_backup_access_test.go), unlike a physical one.
   it('offers the backup start, restore and download and no cancel, delete or verify with a viewer role', async () => {

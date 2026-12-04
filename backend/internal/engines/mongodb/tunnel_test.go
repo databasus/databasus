@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"databasus-backend/internal/lib/sshtunnel"
+	"databasus-backend/internal/lib/sshclient"
 	containers "databasus-backend/internal/lib/testcontainers"
 )
 
@@ -29,11 +29,11 @@ func TestOpenTunnel(t *testing.T) {
 	t.Run("returns an error with a tunnel and without a port", func(t *testing.T) {
 		settings := newURISettings()
 		settings.Port = 0
-		settings.SSHTunnel = &sshtunnel.Settings{
+		settings.SSHTunnel = &sshclient.Settings{
 			Host:                 "bastion.example.com",
 			Port:                 22,
 			Username:             "tunneluser",
-			AuthType:             sshtunnel.AuthTypePassword,
+			AuthType:             sshclient.AuthTypePassword,
 			Password:             "tunnelpassword",
 			PrivateKey:           "",
 			PrivateKeyPassphrase: "",
@@ -56,11 +56,11 @@ func TestOpenTunnel(t *testing.T) {
 			IsTLS:              false,
 			IsSrv:              false,
 			IsDirectConnection: false,
-			SSHTunnel: &sshtunnel.Settings{
+			SSHTunnel: &sshclient.Settings{
 				Host:                 topology.Bastion.Host,
 				Port:                 topology.Bastion.Port,
 				Username:             containers.SSHBastionUsername,
-				AuthType:             sshtunnel.AuthTypePassword,
+				AuthType:             sshclient.AuthTypePassword,
 				Password:             containers.SSHBastionPassword,
 				PrivateKey:           "",
 				PrivateKeyPassphrase: "",

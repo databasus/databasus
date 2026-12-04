@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	sqliteengine "databasus-backend/internal/engines/sqlite"
 	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/lib/audit"
 	"databasus-backend/internal/lib/background"
@@ -126,9 +127,11 @@ type Deps struct {
 	// ClientToolsDir holds the client tool bundles of every engine.
 	ClientToolsDir string
 	// TempDir holds the archive of a PostgreSQL restore that needs it as a file.
-	TempDir          string
-	WalQueueDir      string
-	WalStreamTimings WalStreamTimings
+	TempDir string
+	// SqliteReaderBuilds holds the SQLite reader a backup of a SQLite database sends over SSH.
+	SqliteReaderBuilds sqliteengine.ReaderBuilds
+	WalQueueDir        string
+	WalStreamTimings   WalStreamTimings
 	// StorageWriteIncidentTimings decide when a storage that refuses writes notifies. A test with live
 	// physical loops, whose clock it cannot move, shortens them.
 	StorageWriteIncidentTimings StorageWriteIncidentTimings
@@ -176,12 +179,13 @@ func New(deps Deps) Module {
 	runs := background.New(background.Deps{Logger: deps.Logger})
 
 	backupPipeline := pipeline.New(pipeline.Deps{
-		ShutdownBudget: deps.ShutdownBudget,
-		Databases:      deps.Databases,
-		Storages:       deps.Storages,
-		MasterKey:      deps.MasterKey,
-		ClientToolsDir: deps.ClientToolsDir,
-		TempDir:        deps.TempDir,
+		ShutdownBudget:     deps.ShutdownBudget,
+		Databases:          deps.Databases,
+		Storages:           deps.Storages,
+		MasterKey:          deps.MasterKey,
+		ClientToolsDir:     deps.ClientToolsDir,
+		TempDir:            deps.TempDir,
+		SqliteReaderBuilds: deps.SqliteReaderBuilds,
 	})
 	restoreRepositories := restore.NewRepositories(deps.DB)
 	recorder := auditing.NewRecorder(deps.AuditLog, deps.Users)

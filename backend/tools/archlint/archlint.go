@@ -17,9 +17,16 @@ func getBackendSpec() checkSpec {
 	return checkSpec{
 		entryPoints: []entryPointSpec{
 			{
-				path:           "./cmd/databasus",
-				forbiddenPaths: slices.Concat(getTestLibraryPaths(), []string{"github.com/rclone/rclone"}),
+				path: "./cmd/databasus",
+				forbiddenPaths: slices.Concat(
+					getTestLibraryPaths(),
+					[]string{"github.com/rclone/rclone", "modernc.org/sqlite"},
+				),
 			},
+			{path: "./cmd/sqlite-reader", forbiddenPaths: slices.Concat(
+				getTestLibraryPaths(),
+				[]string{"gorm.io", "github.com/gin-gonic/gin", "github.com/pressly/goose"},
+			)},
 			{path: "./cmd/verification-agent", forbiddenPaths: slices.Concat(
 				getTestLibraryPaths(),
 				[]string{

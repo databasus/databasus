@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/url"
 
-	"databasus-backend/internal/lib/sshtunnel"
+	"databasus-backend/internal/lib/sshclient"
 )
 
 const (
@@ -26,7 +26,7 @@ type Settings struct {
 	IsSrv              bool
 	IsDirectConnection bool
 	// SSHTunnel is nil when the database is reached directly.
-	SSHTunnel *sshtunnel.Settings
+	SSHTunnel *sshclient.Settings
 }
 
 // BuildConnectionURI builds a MongoDB connection URI with the database embedded in the path. Used by

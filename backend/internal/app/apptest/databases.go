@@ -75,3 +75,20 @@ func (a *App) GetPhysicalBackupTypes(
 
 	return backupTypes
 }
+
+// InsertSqliteDatabase writes a SQLite database of the workspace directly, with an SSH address where
+// nothing listens, because creating a database through the API connects to a real server.
+func (a *App) InsertSqliteDatabase(tb testing.TB, workspaceID uuid.UUID) uuid.UUID {
+	tb.Helper()
+
+	databaseID := uuid.New()
+	a.ExecuteSQL(tb,
+		"INSERT INTO databases (id, workspace_id, name, type, health_status) VALUES (?, ?, ?, ?, ?)",
+		databaseID, workspaceID, "Database "+databaseID.String()[:8], "SQLITE", "AVAILABLE")
+	a.ExecuteSQL(tb,
+		`INSERT INTO databases_sqlite (database_id, file_path, ssh_host, ssh_port, ssh_username, ssh_password)
+		VALUES (?, '/srv/app.db', '127.0.0.1', 1, 'owner', 'password')`,
+		databaseID)
+
+	return databaseID
+}

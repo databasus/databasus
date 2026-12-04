@@ -10,6 +10,7 @@ Defines how a logical backup is restored into a target database the user names: 
 Starting a restore of a completed logical backup SHALL name a target database of the backup's engine with its connection settings and the restore options of that engine. Before it answers, Databasus SHALL connect to the target, through its SSH tunnel when one is given, and detect its server version. The request SHALL then answer `202` with the new restore in the status `IN_PROGRESS`.
 
 The request SHALL be refused, and SHALL start nothing, when:
+- the backup is a backup of a SQLite database, whatever target the request names: `400` with `code` `invalid_request`, before any connection to the target, as the requirement "A SQLite backup is restored by downloading it, not through Databasus" states;
 - the backup is not completed, the target is of another engine, or the target's version cannot take the backup: `400` with `code` `invalid_request`;
 - the target cannot be reached or refuses the credentials: `400` with `code` `database_connection_failed`;
 - a restore into the same database of the backup is already running: `409` with `code` `already_running`;
@@ -49,6 +50,11 @@ The request SHALL be refused, and SHALL start nothing, when:
 
 - **WHEN** a member starts a parallel PostgreSQL restore of a backup larger than the free disk
 - **THEN** the response is `409` with `code` `insufficient_disk_space`, its detail names the bytes needed and the bytes free, and the backup has no new restore
+
+#### Scenario: Restoring a SQLite backup through the API
+
+- **WHEN** a member starts a restore of a completed backup of a SQLite database and names a reachable PostgreSQL server as the target
+- **THEN** the response is `400` with `code` `invalid_request`, the backup has no new restore, and no connection to the PostgreSQL server is opened
 
 ### Requirement: The target's credentials are never stored or returned
 
@@ -371,3 +377,17 @@ A MySQL or MariaDB restore SHALL send the backup file's content to the target se
 
 - **WHEN** a member restores a completed MySQL or MariaDB backup into a reachable target of a supported version, and the backed-up database holds text with a line break, a carriage return and a backslash, a stored procedure and a trigger whose bodies contain `;`
 - **THEN** the restore ends as `COMPLETED`, the target holds that text unchanged, and the procedure and the trigger work on the target
+
+### Requirement: A SQLite backup is restored by downloading it, not through Databasus
+
+Databasus SHALL NOT restore a backup of a SQLite database itself. The interface SHALL NOT offer a restore of a SQLite backup and SHALL offer its download. The tooltip of the download button SHALL list four steps: stop the application, replace the database file with the downloaded one, delete the `-wal` and `-shm` files of the old database if they remain, and start the application again.
+
+#### Scenario: The list of SQLite backups
+
+- **WHEN** a user opens the list of backups of a SQLite database
+- **THEN** a completed backup has a download button and no restore action
+
+#### Scenario: The download tooltip
+
+- **WHEN** a user points at the download button of a SQLite backup
+- **THEN** the tooltip, in the selected language, says to stop the application, replace the database file with the downloaded one, delete the remaining `-wal` and `-shm` files of the old database and start the application again

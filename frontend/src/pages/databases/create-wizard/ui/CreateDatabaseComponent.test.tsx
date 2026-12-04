@@ -687,11 +687,13 @@ describe('CreateDatabaseComponent', () => {
         fireEvent.click(getTestButton());
 
         await screen.findByRole('button', { name: 'Continue' });
-        expect(sentTests[0].settings.sshTunnel).toMatchObject({
-          isEnabled: true,
-          host: 'bastion.internal',
-          username: 'tunnel-user',
-          password: 'tunnel-secret',
+        expect(sentTests[0].settings).toMatchObject({
+          sshTunnel: {
+            isEnabled: true,
+            host: 'bastion.internal',
+            username: 'tunnel-user',
+            password: 'tunnel-secret',
+          },
         });
       });
 
@@ -711,7 +713,7 @@ describe('CreateDatabaseComponent', () => {
         fireEvent.click(getTestButton());
 
         await screen.findByRole('button', { name: 'Continue' });
-        expect(sentTests[0].settings.sshTunnel).toEqual(KEY_TUNNEL_REQUEST);
+        expect(sentTests[0].settings).toHaveProperty('sshTunnel', KEY_TUNNEL_REQUEST);
       });
 
       it('fills the fields from an imported connection string and asks for a test', async () => {
@@ -1373,7 +1375,10 @@ describe('completing the wizard', () => {
     await clickComplete();
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(completionServer.sentCreations[0].settings.sshTunnel).toEqual(KEY_TUNNEL_REQUEST);
+    expect(completionServer.sentCreations[0].settings).toHaveProperty(
+      'sshTunnel',
+      KEY_TUNNEL_REQUEST,
+    );
   });
 
   describe('when a limited user is suggested', () => {

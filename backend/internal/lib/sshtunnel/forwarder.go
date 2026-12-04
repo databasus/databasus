@@ -11,21 +11,18 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"databasus-backend/internal/lib/sshclient"
 )
 
-const (
-	bastionDialTimeout      = 30 * time.Second
-	defaultHandshakeTimeout = 30 * time.Second
-	acceptErrorBackoff      = 100 * time.Millisecond
-)
+const acceptErrorBackoff = 100 * time.Millisecond
 
 type OpenSpec struct {
-	Settings Settings
+	Settings sshclient.Settings
 	Target   Endpoint
 	Logger   *slog.Logger
 
-	// Zero or negative selects defaultHandshakeTimeout. The dialer bounds the TCP connect, but
-	// nothing bounds the SSH handshake, so a bastion that accepts and then says nothing needs this.
+	// HandshakeTimeout is passed to sshclient.DialSpec, whose comment says what zero selects.
 	HandshakeTimeout time.Duration
 }
 
@@ -37,7 +34,7 @@ type Forwarder struct {
 	target           Endpoint
 	localEndpoint    Endpoint
 	listener         net.Listener
-	clientConfig     *ssh.ClientConfig
+	settings         sshclient.Settings
 	bastionAddress   string
 	logger           *slog.Logger
 	handshakeTimeout time.Duration
@@ -63,8 +60,7 @@ type Forwarder struct {
 // Ctx bounds the first dial and handshake only. The forwarder outlives the request that opened it, so redials run
 // on its own lifetime instead, and Close is what ends it.
 func Open(ctx context.Context, spec OpenSpec) (*Forwarder, error) {
-	authMethods, err := buildAuthMethods(spec.Settings)
-	if err != nil {
+	if err := sshclient.ValidateAuth(spec.Settings); err != nil {
 		return nil, err
 	}
 
@@ -82,7 +78,7 @@ func Open(ctx context.Context, spec OpenSpec) (*Forwarder, error) {
 		return nil, errors.New("failed to resolve the local SSH tunnel port")
 	}
 
-	bastionAddress := Endpoint{Host: spec.Settings.Host, Port: spec.Settings.Port}.String()
+	bastionAddress := spec.Settings.GetAddress()
 
 	// The accept and keepalive loops log from background goroutines, long after Open returned and
 	// with no request scope of their own, so the tunnel they belong to has to be attached here.
@@ -91,33 +87,20 @@ func Open(ctx context.Context, spec OpenSpec) (*Forwarder, error) {
 		slog.String("ssh_tunnel_target", spec.Target.String()),
 	)
 
-	handshakeTimeout := spec.HandshakeTimeout
-	if handshakeTimeout <= 0 {
-		handshakeTimeout = defaultHandshakeTimeout
-	}
-
 	lifetime, cancelLifetime := context.WithCancel(context.WithoutCancel(ctx))
 
 	forwarder := &Forwarder{
-		target:        spec.Target,
-		localEndpoint: Endpoint{Host: "127.0.0.1", Port: localAddress.Port},
-		listener:      listener,
-		clientConfig: &ssh.ClientConfig{
-			User: spec.Settings.Username,
-			Auth: authMethods,
-			// Accepted risk: the bastion's host key is not pinned, so the credentials are
-			// presented to whatever answers its address. Settings carry no fingerprint to
-			// verify against; this matches the existing SFTP storage backend.
-			// nosemgrep: go.lang.security.audit.crypto.insecure_ssh.avoid-ssh-insecure-ignore-host-key
-			HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		},
+		target:           spec.Target,
+		localEndpoint:    Endpoint{Host: "127.0.0.1", Port: localAddress.Port},
+		listener:         listener,
+		settings:         spec.Settings,
 		bastionAddress:   bastionAddress,
 		logger:           forwarderLogger,
-		handshakeTimeout: handshakeTimeout,
+		handshakeTimeout: spec.HandshakeTimeout,
 		done:             make(chan struct{}),
 		lifetime:         lifetime,
 		cancelLifetime:   cancelLifetime,
-		dialBastionConn:  dialBastionConnOverTCP,
+		dialBastionConn:  sshclient.DialConnOverTCP,
 	}
 
 	forwarderLogger.InfoContext(ctx, "ssh tunnel opened", slog.Int("local_port", localAddress.Port))
@@ -254,7 +237,7 @@ func (f *Forwarder) getOrDialBastion() (*ssh.Client, error) {
 		return f.client, nil
 	}
 
-	ctx, cancel := context.WithTimeout(f.lifetime, bastionDialTimeout)
+	ctx, cancel := context.WithTimeout(f.lifetime, sshclient.DialTimeout)
 	defer cancel()
 
 	if err := f.dialAndCacheBastionLocked(ctx); err != nil {
@@ -278,61 +261,22 @@ func (f *Forwarder) dialAndCacheBastionLocked(ctx context.Context) error {
 		return ErrForwarderClosed
 	}
 
-	bastionConn, err := f.dialBastionConn(ctx, f.bastionAddress)
+	client, err := sshclient.Dial(ctx, sshclient.DialSpec{
+		Settings:         f.settings,
+		HandshakeTimeout: f.handshakeTimeout,
+		DialConn:         f.dialBastionConn,
+	})
 	if err != nil {
-		f.logger.ErrorContext(ctx, "failed to dial the ssh tunnel host", slog.Any("error", err))
+		f.logger.ErrorContext(ctx, "failed to connect to the ssh tunnel host", slog.Any("error", err))
 
-		return fmt.Errorf("failed to dial the SSH tunnel host: %w", err)
-	}
-
-	if err := bastionConn.SetDeadline(time.Now().Add(f.handshakeTimeout)); err != nil {
-		_ = bastionConn.Close()
-
-		return fmt.Errorf("failed to bound the SSH tunnel handshake: %w", err)
-	}
-
-	stopClosingOnEnd := context.AfterFunc(ctx, func() { _ = bastionConn.Close() })
-
-	sshConn, channels, requests, err := ssh.NewClientConn(bastionConn, f.bastionAddress, f.clientConfig)
-	if err != nil {
-		stopClosingOnEnd()
-
-		_ = bastionConn.Close()
-
-		f.logger.ErrorContext(ctx, "failed to authenticate with the ssh tunnel host", slog.Any("error", err))
-
-		if ctx.Err() != nil {
-			err = context.Cause(ctx)
-		}
-
-		return fmt.Errorf("failed to authenticate with the SSH tunnel host: %w", err)
-	}
-
-	if !stopClosingOnEnd() {
-		_ = sshConn.Close()
-
-		return fmt.Errorf("failed to authenticate with the SSH tunnel host: %w", context.Cause(ctx))
+		return fmt.Errorf("failed to connect to the SSH tunnel host: %w", err)
 	}
 
 	f.logger.DebugContext(ctx, "connected to the ssh tunnel host")
 
-	// The deadline bounded the handshake only. Forwarded traffic must not inherit it, or every
-	// dump longer than the handshake bound would be cut off mid-stream.
-	if err := bastionConn.SetDeadline(time.Time{}); err != nil {
-		_ = sshConn.Close()
-
-		return fmt.Errorf("failed to clear the SSH tunnel handshake deadline: %w", err)
-	}
-
-	f.client = ssh.NewClient(sshConn, channels, requests)
+	f.client = client
 
 	return nil
-}
-
-func dialBastionConnOverTCP(ctx context.Context, address string) (net.Conn, error) {
-	dialer := net.Dialer{Timeout: bastionDialTimeout}
-
-	return dialer.DialContext(ctx, "tcp", address)
 }
 
 func (f *Forwarder) discardClient(deadClient *ssh.Client) {

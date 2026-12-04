@@ -3,6 +3,7 @@ import type { StorageSettings } from '@/entities/storages/model/StorageSettings'
 import type { StorageTestResult } from '@/entities/storages/model/StorageTestResult';
 import type { ReadOptions } from '@/shared/api';
 import { getApiClient, requireData, requireSuccess } from '@/shared/api';
+import { trimTextValues } from '@/shared/lib';
 import { collectCursorPages } from '@/shared/lib/collectCursorPages';
 
 // The largest page the contract serves, so a workspace's storages arrive in as few requests as
@@ -39,7 +40,7 @@ export const storageApi = {
   ): Promise<Storage> {
     return requireData(
       await getApiClient().POST('/storages', {
-        body: { workspaceId, name, settings },
+        body: { workspaceId, name, settings: trimTextValues(settings) },
       }),
     );
   },
@@ -54,7 +55,7 @@ export const storageApi = {
     return requireData(
       await getApiClient().PUT('/storages/{storageId}', {
         params: { path: { storageId } },
-        body: { name, settings },
+        body: { name, settings: trimTextValues(settings) },
       }),
     );
   },
@@ -86,7 +87,7 @@ export const storageApi = {
   ): Promise<StorageTestResult> {
     return requireData(
       await getApiClient().POST('/storage-tests', {
-        body: { workspaceId, storageId, settings },
+        body: { workspaceId, storageId, settings: trimTextValues(settings) },
       }),
     );
   },

@@ -347,6 +347,7 @@ export const en = {
       mysql: 'MySQL',
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
+      sqlite: 'SQLite',
     },
     sslModes: {
       disable: 'Disable',
@@ -548,6 +549,13 @@ export const en = {
     show: {
       galeraDisableSkipped: 'Skip disabling on restore',
     },
+    sqlite: {
+      filePath: 'Database file',
+      filePathTooltip:
+        'The absolute path of the SQLite database file on the server. The SSH user must be able to read it, and in WAL mode also its -wal and -shm files.',
+      hostTooltip:
+        'The server that holds the database file. Databasus signs in over SSH and copies the file with its own program, so the server does not need sqlite3. Linux servers on amd64 and arm64 are supported.',
+    },
     sshTunnel: {
       authTypes: {
         password: 'Password',
@@ -689,6 +697,40 @@ export const en = {
           databaseMissing: 'Database name is missing from connection string. Use dbname=database',
           parseFailed: 'Failed to parse libpq connection string',
         },
+      },
+    },
+    sqliteConnectionErrors: {
+      connectionFailed: {
+        step: 'Could not connect to the SSH server',
+        hint: 'Check the SSH host and port, and that the server accepts connections from Databasus.',
+      },
+      badCredentials: {
+        step: 'The SSH server refused the sign-in',
+        hint: 'Check the SSH username and its password or private key.',
+      },
+      hostPlatformUnsupported: {
+        step: 'The server platform is not supported',
+        hint: 'Databasus backs up SQLite only on Linux servers with amd64 or arm64 processors.',
+      },
+      readerNotStarted: {
+        step: 'Databasus could not run its reader on the server',
+        hint: "Databasus puts a small program in the SSH user's home directory and runs it from there. Make sure the home directory is writable and not mounted with noexec.",
+      },
+      fileNotFound: {
+        step: 'The database file was not found',
+        hint: 'Check the path. It must be absolute and name the database file itself.',
+      },
+      fileNotReadable: {
+        step: 'The SSH user cannot read the database file',
+        hint: 'Give the SSH user read access to the file, or sign in as the user of the application that owns it.',
+      },
+      walShmNotAccessible: {
+        step: 'The SSH user cannot read the -wal or -shm file',
+        hint: 'The database is in WAL mode, so reading it also needs read access to its -wal and -shm files. Sign in as the user of the application, or set the setgid bit on the database directory so these files get its group.',
+      },
+      notSqliteDatabase: {
+        step: 'The file is not a SQLite database',
+        hint: 'Check that the path names a SQLite 3 database file, not a backup, a journal or another file.',
       },
     },
     logicalConnectionErrors: {
@@ -1636,6 +1678,8 @@ export const en = {
               'Download backup file. It can be restored manually via mariadb client (from SQL dump)',
             mongodb:
               'Download backup file. It can be restored manually via mongorestore (from archive)',
+            sqlite:
+              'Download the database file. To restore it, stop the application and put the downloaded file in place of its database file',
             other: 'Download backup file',
           },
         },

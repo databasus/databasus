@@ -12,8 +12,18 @@ type logicalDumpSource interface {
 	// GetTimescaleDBVersion is empty for every engine but PostgreSQL, and for a database without
 	// the extension.
 	GetTimescaleDBVersion(ctx context.Context) string
-	Dump(ctx context.Context, output io.Writer) error
+	Dump(ctx context.Context, output io.Writer) (DumpResult, error)
 	Close()
+}
+
+// DumpResult is what the source measured while it dumped. RawDbSizeMb is 0 when the source measures
+// nothing during the dump, and the size estimate read before the dump stands.
+type DumpResult struct {
+	RawDbSizeMb float64
+}
+
+func getDumpResultUnmeasured() DumpResult {
+	return DumpResult{RawDbSizeMb: 0}
 }
 
 // SizeEstimate is what the source holds before the dump, read so a verification can plan its

@@ -6,3 +6,4 @@ pgdata-for-restore/
 temp/
 temp/
 tmp/
+sqlite-reader-binaries/

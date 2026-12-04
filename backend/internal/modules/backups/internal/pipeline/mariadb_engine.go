@@ -25,6 +25,10 @@ func (e *mariadbEngine) GetFileExtension() string {
 	return ".sql.zst"
 }
 
+func (e *mariadbEngine) IsDecompressedOnDownload() bool {
+	return false
+}
+
 func (e *mariadbEngine) OpenDumpSource(
 	ctx context.Context,
 	databaseID uuid.UUID,
@@ -143,8 +147,8 @@ func (s *mariadbDumpSource) GetTimescaleDBVersion(context.Context) string {
 	return ""
 }
 
-func (s *mariadbDumpSource) Dump(ctx context.Context, output io.Writer) error {
-	return s.tunnel.GetSource().Dump(ctx, s.spec, output)
+func (s *mariadbDumpSource) Dump(ctx context.Context, output io.Writer) (DumpResult, error) {
+	return getDumpResultUnmeasured(), s.tunnel.GetSource().Dump(ctx, s.spec, output)
 }
 
 func (s *mariadbDumpSource) Close() {

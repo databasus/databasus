@@ -503,8 +503,8 @@ describe('DatabaseConfigComponent', () => {
       });
       await testAndSaveConnection(sentUpdates);
 
-      expect(sentTests[0].settings.sshTunnel).toEqual(replacedTunnel);
-      expect(sentUpdates[0].settings.sshTunnel).toEqual(replacedTunnel);
+      expect(sentTests[0].settings).toHaveProperty('sshTunnel', replacedTunnel);
+      expect(sentUpdates[0].settings).toHaveProperty('sshTunnel', replacedTunnel);
     });
 
     it('sends the key and passphrase without the typed password when key authentication replaces a password tunnel', async () => {
@@ -527,8 +527,8 @@ describe('DatabaseConfigComponent', () => {
       enterSshKey();
       await testAndSaveConnection(sentUpdates);
 
-      expect(sentTests[0].settings.sshTunnel).toEqual(keyTunnel);
-      expect(sentUpdates[0].settings.sshTunnel).toEqual(keyTunnel);
+      expect(sentTests[0].settings).toHaveProperty('sshTunnel', keyTunnel);
+      expect(sentUpdates[0].settings).toHaveProperty('sshTunnel', keyTunnel);
     });
 
     it('fills the fields from an imported connection string and asks for a new test', async () => {

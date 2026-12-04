@@ -1,4 +1,4 @@
-package sshtunnel
+package sshclient
 
 import (
 	"crypto/ed25519"
@@ -20,11 +20,11 @@ func TestBuildAuthMethods(t *testing.T) {
 		t.Parallel()
 		settings := Settings{AuthType: AuthTypePassword, Password: "tunnelpassword", PrivateKey: "not a key"}
 
-		authMethods, err := buildAuthMethods(settings)
+		authMethods, err := buildAuthMethods(settings, func() {})
 
 		require.NoError(t, err)
 		require.Len(t, authMethods, 1)
-		assert.IsType(t, ssh.Password(""), authMethods[0])
+		assert.IsType(t, ssh.PasswordCallback(nil), authMethods[0])
 	})
 
 	t.Run("returns only the public key method when auth type is private key", func(t *testing.T) {
@@ -35,17 +35,17 @@ func TestBuildAuthMethods(t *testing.T) {
 			PrivateKey: generatePrivateKey(t),
 		}
 
-		authMethods, err := buildAuthMethods(settings)
+		authMethods, err := buildAuthMethods(settings, func() {})
 
 		require.NoError(t, err)
 		require.Len(t, authMethods, 1)
-		assert.IsType(t, ssh.PublicKeys(), authMethods[0])
+		assert.IsType(t, ssh.PublicKeysCallback(nil), authMethods[0])
 	})
 
 	t.Run("returns an error when auth type is unknown", func(t *testing.T) {
 		t.Parallel()
 
-		_, err := buildAuthMethods(Settings{AuthType: "CERTIFICATE", Password: "tunnelpassword"})
+		_, err := buildAuthMethods(Settings{AuthType: "CERTIFICATE", Password: "tunnelpassword"}, func() {})
 
 		require.ErrorIs(t, err, ErrUnknownAuthType)
 	})

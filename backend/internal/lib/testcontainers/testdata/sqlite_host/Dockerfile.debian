@@ -1,0 +1,34 @@
+FROM docker.io/library/debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3
+
+# IS_SQLITE3_INSTALLED gives the database a writer while it is backed up. The other images leave
+# sqlite3 out on purpose: the backup must work without it.
+ARG IS_SQLITE3_INSTALLED=false
+# REPORTED_PLATFORM replaces what uname -sm prints, so a test can present an unsupported system.
+ARG REPORTED_PLATFORM=""
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssh-server \
+ && if [ "$IS_SQLITE3_INSTALLED" = true ]; then apt-get install -y --no-install-recommends sqlite3; fi \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /run/sshd \
+ && groupadd --gid 2000 app \
+ && useradd --uid 1001 --create-home --shell /bin/sh --groups app owner \
+ && useradd --uid 1002 --create-home --shell /bin/sh --groups app member \
+ && useradd --uid 1003 --create-home --shell /bin/sh outsider \
+ && printf 'owner:testpassword\nmember:testpassword\noutsider:testpassword\n' | chpasswd \
+ && if [ -n "$REPORTED_PLATFORM" ]; then \
+      printf '#!/bin/sh\necho "%s"\n' "$REPORTED_PLATFORM" > /usr/local/bin/uname \
+      && chmod 755 /usr/local/bin/uname; \
+    fi
+
+COPY sqlite_host/sshd_config /etc/ssh/sshd_config
+COPY ssh_bastion/authorized_keys /authorized_keys
+COPY sqlite_host/install_keys.sh /install_keys.sh
+
+RUN sh /install_keys.sh && ssh-keygen -A
+
+EXPOSE 22
+
+# sshd needs root to authenticate users before it drops privileges.
+# nosemgrep: dockerfile.security.missing-user.missing-user
+CMD ["/usr/sbin/sshd", "-D", "-e"]

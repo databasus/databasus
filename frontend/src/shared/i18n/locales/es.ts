@@ -358,6 +358,7 @@ export const es: typeof en = {
       mysql: 'MySQL',
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
+      sqlite: 'SQLite',
     },
     sslModes: {
       disable: 'Desactivado',
@@ -561,6 +562,13 @@ export const es: typeof en = {
     show: {
       galeraDisableSkipped: 'No desactivar al restaurar',
     },
+    sqlite: {
+      filePath: 'Archivo de la base de datos',
+      filePathTooltip:
+        'La ruta absoluta del archivo de la base de datos SQLite en el servidor. El usuario SSH debe poder leerlo y, en modo WAL, también sus archivos -wal y -shm.',
+      hostTooltip:
+        'El servidor que guarda el archivo de la base de datos. Databasus inicia sesión por SSH y copia el archivo con su propio programa, así que el servidor no necesita sqlite3. Se admiten servidores Linux con amd64 y arm64.',
+    },
     sshTunnel: {
       authTypes: {
         password: 'Contraseña',
@@ -709,6 +717,40 @@ export const es: typeof en = {
             'Falta el nombre de la base de datos en la cadena de conexión. Use dbname=database',
           parseFailed: 'No se pudo analizar la cadena de conexión de libpq',
         },
+      },
+    },
+    sqliteConnectionErrors: {
+      connectionFailed: {
+        step: 'No se pudo conectar al servidor SSH',
+        hint: 'Compruebe el host y el puerto SSH, y que el servidor acepte conexiones desde Databasus.',
+      },
+      badCredentials: {
+        step: 'El servidor SSH rechazó el inicio de sesión',
+        hint: 'Compruebe el usuario SSH y su contraseña o clave privada.',
+      },
+      hostPlatformUnsupported: {
+        step: 'La plataforma del servidor no es compatible',
+        hint: 'Databasus solo hace copias de seguridad de SQLite en servidores Linux con procesadores amd64 o arm64.',
+      },
+      readerNotStarted: {
+        step: 'Databasus no pudo ejecutar su lector en el servidor',
+        hint: 'Databasus coloca un pequeño programa en el directorio personal del usuario SSH y lo ejecuta desde allí. Compruebe que el directorio admita escritura y no esté montado con noexec.',
+      },
+      fileNotFound: {
+        step: 'No se encontró el archivo de la base de datos',
+        hint: 'Compruebe la ruta. Debe ser absoluta y apuntar al propio archivo de la base de datos.',
+      },
+      fileNotReadable: {
+        step: 'El usuario SSH no puede leer el archivo de la base de datos',
+        hint: 'Dé al usuario SSH permiso de lectura sobre el archivo o inicie sesión con el usuario de la aplicación propietaria.',
+      },
+      walShmNotAccessible: {
+        step: 'El usuario SSH no puede leer el archivo -wal o -shm',
+        hint: 'La base de datos está en modo WAL, así que para leerla también hace falta permiso de lectura sobre sus archivos -wal y -shm. Inicie sesión con el usuario de la aplicación o active el bit setgid en el directorio de la base de datos para que esos archivos reciban su grupo.',
+      },
+      notSqliteDatabase: {
+        step: 'El archivo no es una base de datos SQLite',
+        hint: 'Compruebe que la ruta apunte a un archivo de base de datos SQLite 3 y no a una copia, un journal u otro archivo.',
       },
     },
     logicalConnectionErrors: {
@@ -1675,6 +1717,8 @@ export const es: typeof en = {
               'Descargar el archivo de la copia de seguridad. Se puede restaurar manualmente con el cliente mariadb (volcado SQL)',
             mongodb:
               'Descargar el archivo de la copia de seguridad. Se puede restaurar manualmente con mongorestore (formato archive)',
+            sqlite:
+              'Descargar el archivo de la base de datos. Para restaurarla, detenga la aplicación y ponga el archivo descargado en lugar de su archivo de base de datos',
             other: 'Descargar el archivo de la copia de seguridad',
           },
         },

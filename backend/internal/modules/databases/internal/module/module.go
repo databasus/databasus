@@ -116,6 +116,13 @@ func (m *Module) GetMongodbConnectionSettings(
 	return getConnectionSettings[providers.MongodbConnectionSettings](ctx, m.databases, databaseID)
 }
 
+func (m *Module) GetSqliteConnectionSettings(
+	ctx context.Context,
+	databaseID uuid.UUID,
+) (providers.SqliteConnectionSettings, error) {
+	return getConnectionSettings[providers.SqliteConnectionSettings](ctx, m.databases, databaseID)
+}
+
 func (m *Module) IsNeonHost(ctx context.Context, databaseID uuid.UUID) (bool, error) {
 	return m.databases.IsNeonHost(ctx, databaseID)
 }

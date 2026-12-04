@@ -28,6 +28,10 @@ func (e *postgresqlEngine) GetFileExtension() string {
 	return ".dump"
 }
 
+func (e *postgresqlEngine) IsDecompressedOnDownload() bool {
+	return false
+}
+
 func (e *postgresqlEngine) OpenDumpSource(
 	ctx context.Context,
 	databaseID uuid.UUID,
@@ -203,8 +207,8 @@ func (s *postgresqlDumpSource) GetTimescaleDBVersion(ctx context.Context) string
 	return timescaleDBVersion
 }
 
-func (s *postgresqlDumpSource) Dump(ctx context.Context, output io.Writer) error {
-	return s.tunnel.GetSource().Dump(ctx, s.spec, output)
+func (s *postgresqlDumpSource) Dump(ctx context.Context, output io.Writer) (DumpResult, error) {
+	return getDumpResultUnmeasured(), s.tunnel.GetSource().Dump(ctx, s.spec, output)
 }
 
 func (s *postgresqlDumpSource) Close() {

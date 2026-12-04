@@ -26,8 +26,19 @@ interface PostgresqlConnectionErrorContent {
 // eslint-disable-next-line i18next/no-literal-string -- pg_hba.conf address keyword
 const REPLICATION_HBA_ADDRESS = 'all';
 
-export const postgresqlConnectionErrorContent: Record<
+// The classes only a SQLite check reports; sqliteConnectionFailureContent describes them.
+type PostgresqlConnectionErrorCode = Exclude<
   ConnectionErrorCode,
+  | 'HOST_PLATFORM_UNSUPPORTED'
+  | 'READER_NOT_STARTED'
+  | 'FILE_NOT_FOUND'
+  | 'FILE_NOT_READABLE'
+  | 'WAL_SHM_NOT_ACCESSIBLE'
+  | 'NOT_SQLITE_DATABASE'
+>;
+
+export const postgresqlConnectionErrorContent: Record<
+  PostgresqlConnectionErrorCode,
   PostgresqlConnectionErrorContent
 > = {
   [ConnectionErrorCode.PgHbaNoEntry]: {
@@ -158,3 +169,7 @@ export const postgresqlConnectionErrorContent: Record<
     shouldShowServerError: true,
   },
 };
+
+export const isPostgresqlConnectionErrorCode = (
+  reason: ConnectionErrorCode,
+): reason is PostgresqlConnectionErrorCode => reason in postgresqlConnectionErrorContent;

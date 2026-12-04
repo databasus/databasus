@@ -12,5 +12,6 @@ func getBackupMethods() map[databases.Type]backups.Method {
 		databases.TypeMysql:              backups.MethodLogical,
 		databases.TypeMariadb:            backups.MethodLogical,
 		databases.TypeMongodb:            backups.MethodLogical,
+		databases.TypeSqlite:             backups.MethodLogical,
 	}
 }
