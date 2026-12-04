@@ -136,6 +136,10 @@ func (r *settingsRepository) ListByDatabaseIDs(
 	return settingsByDatabaseID, nil
 }
 
+func (r *settingsRepository) UpdateVersion(context.Context, providers.VersionUpdate) (bool, error) {
+	return false, providers.ErrVersionNotDetected
+}
+
 // listBackupTypes reads only the type column, so no secret is decrypted.
 func (r *settingsRepository) listBackupTypes(
 	ctx context.Context,

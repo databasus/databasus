@@ -458,10 +458,6 @@ func (a *App) NewJobRunner(names []string) *background.Runner {
 	return background.NewRunner(background.RunnerDeps{Logger: a.logger, Clock: a.environment.Clock}, jobs...)
 }
 
-func (a *App) GetPostgresqlLogicalVersions(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID]string, error) {
-	return a.databasesModule.GetPostgresqlLogicalVersions(ctx, databaseIDs)
-}
-
 func (a *App) GetPostgresqlPhysicalVerificationSettings(
 	ctx context.Context,
 	databaseIDs []uuid.UUID,

@@ -17,7 +17,7 @@ import (
 
 type Deps struct {
 	ShutdownBudget *shutdown.Budget
-	Databases      connectionSettingsReader
+	Databases      sourceDatabases
 	Storages       fileStorage
 	MasterKey      *crypto.MasterKey
 	// ClientToolsDir holds the client tool bundles of every engine.
@@ -70,9 +70,11 @@ func (p *Pipeline) getEngine(databaseType databases.Type) (logicalEngine, error)
 	return engine, nil
 }
 
-// connectionSettingsReader is what the engines read from the databases module: the decrypted
-// settings of the database a backup dumps or a restore was taken from.
-type connectionSettingsReader interface {
+// sourceDatabases is what the engines use of the databases module: the decrypted settings of the
+// database a backup dumps or a restore was taken from, and the trusted write of a server version a
+// backup found.
+type sourceDatabases interface {
+	RecordDetectedVersion(ctx context.Context, change databases.DetectedVersionChange) (bool, error)
 	GetPostgresqlLogicalConnectionSettings(
 		ctx context.Context, databaseID uuid.UUID,
 	) (databases.PostgresqlLogicalConnectionSettings, error)

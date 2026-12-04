@@ -50,7 +50,7 @@ func TestSqliteBackupDuringSshHandshake(t *testing.T) {
 // silentSqliteDatabase is a SQLite database whose SSH server accepts the connection and never
 // answers. The engine reads only the SQLite settings.
 type silentSqliteDatabase struct {
-	connectionSettingsReader
+	sourceDatabases
 
 	silentServerPort int
 }

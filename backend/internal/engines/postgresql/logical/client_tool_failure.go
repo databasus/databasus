@@ -104,6 +104,14 @@ func classifyDumpFailure(ctx context.Context, failure clientToolFailure, passwor
 
 func classifyDumpConnectionFailure(stderr, password string) error {
 	switch {
+	// pg_dump refuses a server newer than itself. A backup detects the version before it picks the
+	// client, so this happens only when the server changes between the detection and the dump.
+	case containsIgnoreCase(stderr, "server version mismatch"):
+		return fmt.Errorf(
+			"PostgreSQL server and client versions do not match: the server was upgraded after the backup "+
+				"read its version. The next backup picks the client of the new version. stderr: %s",
+			stderr,
+		)
 	case containsIgnoreCase(stderr, "pg_hba.conf"):
 		return fmt.Errorf(
 			"PostgreSQL connection rejected by server configuration (pg_hba.conf). "+

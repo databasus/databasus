@@ -95,8 +95,18 @@ type TelemetryFacts struct {
 // that are not encrypted yet.
 type SettingsRepository interface {
 	Upsert(ctx context.Context, databaseID uuid.UUID, settings Settings) error
+	// UpdateVersion writes the detected version only while the row still holds the recorded one,
+	// and reports whether it did. A type whose version a logical backup does not detect answers
+	// ErrVersionNotDetected.
+	UpdateVersion(ctx context.Context, update VersionUpdate) (bool, error)
 	// ListByDatabaseIDs leaves out the IDs that have no row.
 	ListByDatabaseIDs(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID]Settings, error)
+}
+
+type VersionUpdate struct {
+	DatabaseID      uuid.UUID
+	RecordedVersion string
+	DetectedVersion string
 }
 
 // CastSettings returns settings as the settings type S of one provider.

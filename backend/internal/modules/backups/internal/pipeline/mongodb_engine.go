@@ -13,7 +13,7 @@ import (
 )
 
 type mongodbEngine struct {
-	databases      connectionSettingsReader
+	databases      sourceDatabases
 	clientToolsDir string
 }
 
@@ -41,7 +41,28 @@ func (e *mongodbEngine) OpenDumpSource(
 		return nil, err
 	}
 
-	return openMongodbDumpSource(ctx, connectionSettings, mongodb_engine.ClientTools{Root: e.clientToolsDir}, logger)
+	dumpSource, err := openMongodbDumpSource(
+		ctx,
+		connectionSettings,
+		mongodb_engine.ClientTools{Root: e.clientToolsDir},
+		logger,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	err = recordVersionChange(ctx, e.databases, databases.DetectedVersionChange{
+		DatabaseID:      databaseID,
+		RecordedVersion: string(connectionSettings.Version),
+		DetectedVersion: dumpSource.GetDatabaseVersion(),
+	}, logger)
+	if err != nil {
+		dumpSource.Close()
+
+		return nil, err
+	}
+
+	return dumpSource, nil
 }
 
 func (e *mongodbEngine) OpenRestoreTarget(ctx context.Context, spec restoreTargetSpec) (logicalRestoreSink, error) {
@@ -70,7 +91,9 @@ func (e *mongodbEngine) OpenRestoreTarget(ctx context.Context, spec restoreTarge
 		return nil, &TargetConnectionError{Err: err}
 	}
 
-	isDowngrade, err := mongodb_engine.IsBackupVersionHigherThanRestoreVersion(sourceSettings.Version, targetVersion)
+	backupVersion := mongodb_engine.Version(spec.backupVersion)
+
+	isDowngrade, err := mongodb_engine.IsBackupVersionHigherThanRestoreVersion(backupVersion, targetVersion)
 	if err != nil {
 		tunnel.Close()
 
@@ -81,7 +104,7 @@ func (e *mongodbEngine) OpenRestoreTarget(ctx context.Context, spec restoreTarge
 		tunnel.Close()
 
 		return nil, fmt.Errorf("%w: the backup is of MongoDB %s and the target runs MongoDB %s",
-			ErrTargetVersionTooOld, sourceSettings.Version, targetVersion)
+			ErrTargetVersionTooOld, backupVersion, targetVersion)
 	}
 
 	return &mongodbRestoreSink{
@@ -97,8 +120,10 @@ func (e *mongodbEngine) OpenRestoreTarget(ctx context.Context, spec restoreTarge
 
 type mongodbDumpSource struct {
 	tunnel *mongodb_engine.Tunnel
-	spec   mongodb_engine.DumpSpec
-	logger *slog.Logger
+	// version picks no client, because one mongodump serves every version; the backup keeps it.
+	version mongodb_engine.Version
+	spec    mongodb_engine.DumpSpec
+	logger  *slog.Logger
 }
 
 func openMongodbDumpSource(
@@ -112,8 +137,19 @@ func openMongodbDumpSource(
 		return nil, err
 	}
 
+	// The dump follows the version the server reports now rather than the recorded one, so a server
+	// upgraded or downgraded since the database was saved gets the client designated for it. A
+	// version the product does not serve fails the backup with the connection test's reason.
+	detectedVersion, err := tunnel.GetSource().DetectVersion(ctx, logger)
+	if err != nil {
+		tunnel.Close()
+
+		return nil, err
+	}
+
 	return &mongodbDumpSource{
-		tunnel: tunnel,
+		tunnel:  tunnel,
+		version: detectedVersion,
 		spec: mongodb_engine.DumpSpec{
 			ClientTools:         clientTools,
 			ExcludeCollections:  connectionSettings.ExcludeCollections,
@@ -137,6 +173,10 @@ func (s *mongodbDumpSource) GetSizeEstimate(ctx context.Context) SizeEstimate {
 
 func (s *mongodbDumpSource) GetTimescaleDBVersion(context.Context) string {
 	return ""
+}
+
+func (s *mongodbDumpSource) GetDatabaseVersion() string {
+	return string(s.version)
 }
 
 func (s *mongodbDumpSource) Dump(ctx context.Context, output io.Writer) (DumpResult, error) {

@@ -53,7 +53,11 @@ type LogicalBackup struct {
 	EncryptionIV              *string
 	// TimescaledbVersion is the source's TimescaleDB version at backup time, empty without the
 	// extension. A non-empty one makes the restore run the TimescaleDB procedure.
-	TimescaledbVersion        string
+	TimescaledbVersion string
+	// DatabaseVersion is the version of the server the dump was taken from, whose client wrote it.
+	// The restore guard and verification compare with it. It is empty for SQLite, which has no
+	// server version.
+	DatabaseVersion           string
 	RestoreVerificationStatus VerificationStatus
 	CreatedAt                 time.Time
 }

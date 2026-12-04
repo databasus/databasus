@@ -395,6 +395,7 @@ func (s *Service) startBackup(
 			EncryptionSalt:            nil,
 			EncryptionIV:              nil,
 			TimescaledbVersion:        "",
+			DatabaseVersion:           "",
 			RestoreVerificationStatus: VerificationStatusNotVerified,
 			CreatedAt:                 now,
 		}

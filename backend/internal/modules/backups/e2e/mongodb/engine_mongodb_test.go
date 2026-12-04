@@ -154,11 +154,10 @@ func TestStartMongodbRestoreVersionCheck(t *testing.T) {
 	restoredDatabaseName := server.newRestoreDatabaseName(t, "restored_mongodb_version")
 
 	tm.RequireRestoreVersionCheck(t, enginetest.RestoreVersionCheck{
-		DatabaseID:    database.Id,
 		BackupID:      backup.Id,
-		SettingsTable: "databases_mongodb",
 		Target:        toMongodbRestoreTarget(t, server.newTarget(restoredDatabaseName)),
 		TargetVersion: "7",
+		NewerVersion:  "99.0",
 	})
 }
 

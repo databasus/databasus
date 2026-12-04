@@ -12,6 +12,9 @@ type logicalDumpSource interface {
 	// GetTimescaleDBVersion is empty for every engine but PostgreSQL, and for a database without
 	// the extension.
 	GetTimescaleDBVersion(ctx context.Context) string
+	// GetDatabaseVersion is the server version whose client the dump uses, empty for SQLite, which
+	// has no server version.
+	GetDatabaseVersion() string
 	Dump(ctx context.Context, output io.Writer) (DumpResult, error)
 	Close()
 }

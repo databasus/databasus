@@ -87,12 +87,14 @@ func formatVersionRange(oldestVersion, newestVersion Version) string {
 	return fmt.Sprintf("PostgreSQL %s to %s", oldestVersion, newestVersion)
 }
 
-func IsBackupVersionHigherThanRestoreVersion(backupVersion, restoreVersion Version) bool {
+// A version that is not a major number cannot be ordered, so it is an error rather than a permitted
+// restore.
+func IsBackupVersionHigherThanRestoreVersion(backupVersion, restoreVersion Version) (bool, error) {
 	backupVersionNumber := backupVersion.GetNumber()
 	restoreVersionNumber := restoreVersion.GetNumber()
 	if backupVersionNumber == 0 || restoreVersionNumber == 0 {
-		return false
+		return false, fmt.Errorf("cannot order PostgreSQL versions %q and %q", backupVersion, restoreVersion)
 	}
 
-	return backupVersionNumber > restoreVersionNumber
+	return backupVersionNumber > restoreVersionNumber, nil
 }

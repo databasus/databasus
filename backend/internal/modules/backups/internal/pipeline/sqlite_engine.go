@@ -17,7 +17,7 @@ const bytesInMegabyte = 1024 * 1024
 // sqliteEngine stores the zstd frame the SQLite reader made on the server as it is, and downloads it
 // decompressed, as the .db file. It does not restore: the user puts the file in place.
 type sqliteEngine struct {
-	databases    connectionSettingsReader
+	databases    sourceDatabases
 	readerBuilds sqliteengine.ReaderBuilds
 }
 
@@ -67,6 +67,10 @@ func (s *sqliteDumpSource) GetSizeEstimate(context.Context) SizeEstimate {
 }
 
 func (s *sqliteDumpSource) GetTimescaleDBVersion(context.Context) string {
+	return ""
+}
+
+func (s *sqliteDumpSource) GetDatabaseVersion() string {
 	return ""
 }
 

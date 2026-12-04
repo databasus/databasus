@@ -12,7 +12,6 @@ import (
 	"databasus-backend/internal/modules/databases/internal/connection"
 	databaseshttpapi "databasus-backend/internal/modules/databases/internal/httpapi"
 	"databasus-backend/internal/modules/databases/internal/providers"
-	"databasus-backend/internal/modules/databases/internal/providers/postgresqllogical"
 	"databasus-backend/internal/modules/databases/internal/providers/postgresqlphysical"
 	"databasus-backend/internal/modules/databases/internal/userdatabase"
 	"databasus-backend/internal/modules/notifiers"
@@ -24,7 +23,6 @@ type Deps struct {
 	Databases         *userdatabase.Service
 	Connections       *connection.Service
 	PhysicalDatabases *postgresqlphysical.Provider
-	LogicalDatabases  *postgresqllogical.Provider
 	Handler           *databaseshttpapi.Handler
 }
 
@@ -32,7 +30,6 @@ type Module struct {
 	databases         *userdatabase.Service
 	connections       *connection.Service
 	physicalDatabases *postgresqlphysical.Provider
-	logicalDatabases  *postgresqllogical.Provider
 	handler           *databaseshttpapi.Handler
 }
 
@@ -41,7 +38,6 @@ func New(deps Deps) *Module {
 		databases:         deps.Databases,
 		connections:       deps.Connections,
 		physicalDatabases: deps.PhysicalDatabases,
-		logicalDatabases:  deps.LogicalDatabases,
 		handler:           deps.Handler,
 	}
 }
@@ -146,6 +142,13 @@ func (m *Module) RecordBackupFailure(ctx context.Context, databaseID uuid.UUID, 
 	return m.databases.RecordBackupFailure(ctx, databaseID, message)
 }
 
+func (m *Module) RecordDetectedVersion(
+	ctx context.Context,
+	change userdatabase.DetectedVersionChange,
+) (bool, error) {
+	return m.databases.RecordDetectedVersion(ctx, change)
+}
+
 func (m *Module) SetHealthStatus(
 	ctx context.Context,
 	databaseID uuid.UUID,
@@ -205,10 +208,6 @@ func getConnectionSettings[S providers.ConnectionSettings](
 	}
 
 	return providers.CastConnectionSettings[S](connectionSettings)
-}
-
-func (m *Module) GetPostgresqlLogicalVersions(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
-	return m.logicalDatabases.GetVersions(ctx, ids)
 }
 
 func (m *Module) LockDatabaseForBackup(ctx context.Context, databaseID uuid.UUID) error {

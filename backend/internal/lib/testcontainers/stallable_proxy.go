@@ -24,7 +24,7 @@ func StartStallableProxy(t *testing.T, target Endpoint) (Endpoint, *atomic.Bool)
 		downloadedBytesLimit: 0,
 	}
 
-	return startProxy(t, target, stall), stall.isStalled
+	return startProxy(t, newProxyTarget(target), stall), stall.isStalled
 }
 
 // PausingProxy forwards TCP to its target and pauses every connection once the target has sent more
@@ -45,7 +45,7 @@ func StartPausingProxy(t *testing.T, target Endpoint, downloadedBytesLimit int64
 		downloadedBytesLimit: downloadedBytesLimit,
 	}
 
-	return PausingProxy{Endpoint: startProxy(t, target, stall), stall: stall}
+	return PausingProxy{Endpoint: startProxy(t, newProxyTarget(target), stall), stall: stall}
 }
 
 // IsPaused tells whether the target has sent more than the limit, so the transfer is held.
@@ -56,6 +56,39 @@ func (p PausingProxy) IsPaused() bool {
 func (p PausingProxy) Resume() {
 	p.stall.isStalled.Store(false)
 	close(p.stall.resumed)
+}
+
+// SwitchableProxy forwards TCP to a target the test can replace, the way an address keeps its name
+// while the server behind it changes. A connection open at the switch stays with the previous target;
+// the next one reaches the new target.
+type SwitchableProxy struct {
+	Endpoint Endpoint
+	target   *atomic.Pointer[Endpoint]
+}
+
+func StartSwitchableProxy(t *testing.T, target Endpoint) SwitchableProxy {
+	t.Helper()
+
+	proxyTarget := newProxyTarget(target)
+	stall := proxyStall{
+		isStalled:            &atomic.Bool{},
+		resumed:              nil,
+		downloadedBytes:      &atomic.Int64{},
+		downloadedBytesLimit: 0,
+	}
+
+	return SwitchableProxy{Endpoint: startProxy(t, proxyTarget, stall), target: proxyTarget}
+}
+
+func (p SwitchableProxy) SwitchTarget(target Endpoint) {
+	p.target.Store(&target)
+}
+
+func newProxyTarget(target Endpoint) *atomic.Pointer[Endpoint] {
+	proxyTarget := &atomic.Pointer[Endpoint]{}
+	proxyTarget.Store(&target)
+
+	return proxyTarget
 }
 
 // proxyStall stalls every connection of a proxy at once. A zero downloadedBytesLimit stalls only on
@@ -93,7 +126,8 @@ func (s proxyStall) waitWhileStalled(ctx context.Context) bool {
 	}
 }
 
-func startProxy(t *testing.T, target Endpoint, stall proxyStall) Endpoint {
+// startProxy reads the target for each new connection, so a switched target serves the next one.
+func startProxy(t *testing.T, target *atomic.Pointer[Endpoint], stall proxyStall) Endpoint {
 	t.Helper()
 
 	var listenConfig net.ListenConfig
@@ -109,7 +143,7 @@ func startProxy(t *testing.T, target Endpoint, stall proxyStall) Endpoint {
 				return
 			}
 
-			go pipeUntilStalled(t.Context(), clientConn, target, stall)
+			go pipeUntilStalled(t.Context(), clientConn, *target.Load(), stall)
 		}
 	}()
 

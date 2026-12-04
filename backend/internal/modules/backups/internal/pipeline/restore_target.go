@@ -47,11 +47,13 @@ func (MariadbRestoreTarget) isRestoreTarget()    {}
 func (MongodbRestoreTarget) isRestoreTarget()    {}
 
 // restoreTargetSpec is what an engine needs to open a target: the target, the database the backup
-// was taken from, whose settings name the dumped database and its version, and the backup's traits.
+// was taken from, whose settings name the dumped database, and the backup's traits, among them the
+// server version the backup was taken from.
 type restoreTargetSpec struct {
 	newCleanupContext func(context.Context) (context.Context, context.CancelFunc)
 	target            RestoreTarget
 	sourceDatabaseID  uuid.UUID
+	backupVersion     string
 	isTimescaleDB     bool
 	logger            *slog.Logger
 }

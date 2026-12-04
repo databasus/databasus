@@ -44,7 +44,9 @@ type BackupResult struct {
 	// LargestIndexSizesMb is nil when the index sizes were not read, as SizeEstimate describes.
 	LargestIndexSizesMb []float64
 	TimescaledbVersion  string
-	StoredSizeMb        float64
+	// DatabaseVersion is the server version whose client wrote the dump, empty for SQLite.
+	DatabaseVersion string
+	StoredSizeMb    float64
 	// Receipt is what the publishing transaction spends to keep the stored file.
 	Receipt storages.WriteReceipt
 }
@@ -89,6 +91,7 @@ func (p *Pipeline) runBackup(ctx context.Context, spec BackupSpec) (BackupResult
 
 	sizeEstimate := dumpSource.GetSizeEstimate(ctx)
 	timescaledbVersion := dumpSource.GetTimescaleDBVersion(ctx)
+	databaseVersion := dumpSource.GetDatabaseVersion()
 
 	result, err := p.streamDumpToStorage(ctx, backupStream{
 		spec:        spec,
@@ -105,6 +108,7 @@ func (p *Pipeline) runBackup(ctx context.Context, spec BackupSpec) (BackupResult
 
 	result.LargestIndexSizesMb = sizeEstimate.LargestIndexSizesMb
 	result.TimescaledbVersion = timescaledbVersion
+	result.DatabaseVersion = databaseVersion
 
 	return result, nil
 }
@@ -187,6 +191,7 @@ func (p *Pipeline) streamDumpToStorage(runCtx context.Context, stream backupStre
 		RawDatabaseSizeMb:   dumpResult.RawDbSizeMb,
 		LargestIndexSizesMb: nil,
 		TimescaledbVersion:  "",
+		DatabaseVersion:     "",
 		StoredSizeMb:        storedSizeMb,
 		Receipt:             <-storageWrite.write.Receipts,
 	}, nil

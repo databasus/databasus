@@ -46,7 +46,8 @@ type (
 	// Database is a database as other modules see it, without its settings.
 	Database = userdatabase.Database
 	// TelemetryEntry is what the anonymous usage statistics report about one database.
-	TelemetryEntry = userdatabase.TelemetryEntry
+	TelemetryEntry        = userdatabase.TelemetryEntry
+	DetectedVersionChange = userdatabase.DetectedVersionChange
 
 	// The connection settings carry the database's ID, the engine settings with every secret in clear
 	// text and the options of the type. The caller opens the engine's tunnel and calls the engine.
@@ -110,7 +111,6 @@ type Module interface {
 	// GetPhysicalBackupTypes reads the types without the settings, so it decrypts nothing. It leaves out
 	// the IDs that match no physical PostgreSQL database.
 	GetPhysicalBackupTypes(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID]PhysicalBackupType, error)
-	GetPostgresqlLogicalVersions(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID]string, error)
 	// GetPostgresqlPhysicalVerificationSettings decrypts nothing and leaves out the IDs that match no
 	// physical PostgreSQL database.
 	GetPostgresqlPhysicalVerificationSettings(
@@ -147,6 +147,12 @@ type Module interface {
 	RecordBackupSuccess(ctx context.Context, databaseID uuid.UUID, backupTime time.Time) error
 	RecordBackupFailure(ctx context.Context, databaseID uuid.UUID, message string) error
 	SetHealthStatus(ctx context.Context, databaseID uuid.UUID, status *HealthStatus) error
+
+	// RecordDetectedVersion is the trusted path of a logical backup, which found DetectedVersion on the
+	// server after it read RecordedVersion from the record. It writes the version only while the record
+	// still holds RecordedVersion, writes an audit event without an author when it does, and reports
+	// whether it wrote.
+	RecordDetectedVersion(ctx context.Context, change DetectedVersionChange) (bool, error)
 
 	// TransferDatabaseToWorkspace and ReplaceDatabaseNotifiers serve the database transfer of the backups
 	// module, which checks access in both workspaces itself and runs them in its transaction.
@@ -243,7 +249,6 @@ func New(deps Deps) Module {
 		Databases:         databaseService,
 		Connections:       connectionService,
 		PhysicalDatabases: physicalDatabases,
-		LogicalDatabases:  logicalDatabases,
 		Handler: databaseshttpapi.NewHandler(databaseshttpapi.Deps{
 			Databases:   databaseService,
 			Connections: connectionService,

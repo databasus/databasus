@@ -73,6 +73,39 @@ func (tm Team) UpdateDatabaseSettings(t *testing.T, database apiclient.Database,
 	return *response.JSON200
 }
 
+func (tm Team) GetDatabase(t *testing.T, databaseID uuid.UUID) apiclient.Database {
+	t.Helper()
+
+	response, err := tm.Owner.Client.GetDatabaseWithResponse(t.Context(), databaseID)
+	requireStatus(t, "get the database", err, http.StatusOK, response.StatusCode(), response.Body)
+
+	return *response.JSON200
+}
+
+func (tm Team) ListAuthorlessAuditMessages(t *testing.T) []string {
+	t.Helper()
+
+	limit := 100
+
+	response, err := tm.Owner.Client.ListAuditEventsWithResponse(t.Context(), &apiclient.ListAuditEventsParams{
+		WorkspaceId:  &tm.Workspace.Id,
+		AuthorUserId: nil,
+		Limit:        &limit,
+		After:        nil,
+	})
+	requireStatus(t, "list the audit events", err, http.StatusOK, response.StatusCode(), response.Body)
+
+	var authorlessMessages []string
+
+	for _, auditEvent := range response.JSON200.Items {
+		if auditEvent.Author == nil {
+			authorlessMessages = append(authorlessMessages, auditEvent.Message)
+		}
+	}
+
+	return authorlessMessages
+}
+
 // CreateLimitedUser creates a limited user on the server of the saved database, whose stored secrets
 // fill the ones its returned settings leave out.
 func (tm Team) CreateLimitedUser(t *testing.T, database apiclient.Database) apiclient.LimitedUser {
@@ -178,23 +211,21 @@ func (tm Team) BackUp(
 	return completedBackup
 }
 
-// RestoreVersionCheck names a backup, the table holding its database's recorded server version and
-// a reachable target whose server runs TargetVersion.
+// RestoreVersionCheck writes TargetVersion and NewerVersion the way the engine records versions.
 type RestoreVersionCheck struct {
-	DatabaseID    uuid.UUID
 	BackupID      uuid.UUID
-	SettingsTable string
 	Target        apiclient.RestoreTarget
 	TargetVersion string
+	NewerVersion  string
 }
 
-// RequireRestoreVersionCheck rewrites the recorded version by SQL, because the API records only
+// RequireRestoreVersionCheck rewrites the backup's version by SQL, because a backup records only
 // versions the server really reported.
 func (tm Team) RequireRestoreVersionCheck(t *testing.T, check RestoreVersionCheck) {
 	t.Helper()
 
-	t.Run("returns the comparison error when the backup's recorded version cannot be parsed", func(t *testing.T) {
-		tm.setRecordedVersion(t, check, "not-a-version")
+	t.Run("returns the comparison error when the backup's version cannot be parsed", func(t *testing.T) {
+		tm.setBackupVersion(t, check.BackupID, "not-a-version")
 
 		response, err := tm.Owner.Client.StartRestoreWithResponse(t.Context(), apiclient.RestoreStart{
 			BackupId: check.BackupID,
@@ -208,9 +239,7 @@ func (tm Team) RequireRestoreVersionCheck(t *testing.T, check RestoreVersionChec
 	})
 
 	t.Run("returns 400 invalid_request when the target is older", func(t *testing.T) {
-		const newerVersion = "99.0"
-
-		tm.setRecordedVersion(t, check, newerVersion)
+		tm.setBackupVersion(t, check.BackupID, check.NewerVersion)
 
 		response, err := tm.Owner.Client.StartRestoreWithResponse(t.Context(), apiclient.RestoreStart{
 			BackupId: check.BackupID,
@@ -219,7 +248,7 @@ func (tm Team) RequireRestoreVersionCheck(t *testing.T, check RestoreVersionChec
 
 		requireStatus(t, "start the restore", err, http.StatusBadRequest, response.StatusCode(), response.Body)
 		assert.Contains(t, string(response.Body), string(apiclient.ProblemCodeInvalidRequest))
-		assert.Contains(t, string(response.Body), newerVersion)
+		assert.Contains(t, string(response.Body), check.NewerVersion)
 		assert.Contains(t, string(response.Body), check.TargetVersion)
 		assert.Zero(t, tm.CountRestores(t, check.BackupID))
 	})
@@ -352,15 +381,10 @@ func (tm Team) downloadBackup(t *testing.T, backupID uuid.UUID) *apiclient.Downl
 	return downloadResponse
 }
 
-func (tm Team) setRecordedVersion(t *testing.T, check RestoreVersionCheck, version string) {
+func (tm Team) setBackupVersion(t *testing.T, backupID uuid.UUID, version string) {
 	t.Helper()
 
-	tm.App.ExecuteSQL(
-		t,
-		"UPDATE "+check.SettingsTable+" SET version = ? WHERE database_id = ?",
-		version,
-		check.DatabaseID,
-	)
+	tm.App.ExecuteSQL(t, "UPDATE backups_logical SET database_version = ? WHERE id = ?", version, backupID)
 }
 
 // createMissingBucketStorage creates an S3 storage on a reachable MinIO whose bucket does not exist,

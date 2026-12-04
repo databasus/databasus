@@ -53,14 +53,7 @@ func (m *logicalMethod) getScheduledVerifications(
 	ctx context.Context,
 	scheduledDatabases []databases.Database,
 ) (map[uuid.UUID]*Verification, error) {
-	databaseIDs := getDatabaseIDs(scheduledDatabases)
-
-	versions, err := m.deps.Databases.GetPostgresqlLogicalVersions(ctx, databaseIDs)
-	if err != nil {
-		return nil, err
-	}
-
-	latestBackups, err := m.deps.Backups.GetLatestCompletedLogicalBackups(ctx, databaseIDs)
+	latestBackups, err := m.deps.Backups.GetLatestCompletedLogicalBackups(ctx, getDatabaseIDs(scheduledDatabases))
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +61,7 @@ func (m *logicalMethod) getScheduledVerifications(
 	scheduled := make(map[uuid.UUID]*Verification, len(latestBackups))
 	for _, database := range scheduledDatabases {
 		backup, hasBackup := latestBackups[database.ID]
-		if !hasBackup || versions[database.ID] == "" {
+		if !hasBackup {
 			continue
 		}
 
@@ -99,18 +92,11 @@ func (m *logicalMethod) getManualStart(ctx context.Context, target ManualTarget)
 
 func (m *logicalMethod) planClaims(ctx context.Context, batch claimBatch) (claimPlans, error) {
 	backupIDs := make([]uuid.UUID, 0, len(batch.Verifications))
-	databaseIDs := make([]uuid.UUID, 0, len(batch.Verifications))
 	for _, verification := range batch.Verifications {
 		backupIDs = append(backupIDs, *verification.BackupID)
-		databaseIDs = append(databaseIDs, verification.DatabaseID)
 	}
 
 	foundBackups, err := m.deps.Backups.GetLogicalBackups(ctx, backupIDs)
-	if err != nil {
-		return claimPlans{}, err
-	}
-
-	versions, err := m.deps.Databases.GetPostgresqlLogicalVersions(ctx, databaseIDs)
 	if err != nil {
 		return claimPlans{}, err
 	}
@@ -124,8 +110,7 @@ func (m *logicalMethod) planClaims(ctx context.Context, batch claimBatch) (claim
 	for _, verification := range batch.Verifications {
 		backup, isBackupFound := backupsByID[*verification.BackupID]
 		database, isDatabaseFound := batch.Databases[verification.DatabaseID]
-		version := versions[verification.DatabaseID]
-		if !isBackupFound || !isDatabaseFound || version == "" {
+		if !isBackupFound || !isDatabaseFound {
 			continue
 		}
 
@@ -144,8 +129,10 @@ func (m *logicalMethod) planClaims(ctx context.Context, batch claimBatch) (claim
 				ParallelJobs:       restorePlan.ParallelJobs,
 				TargetTime:         nil,
 				Database: AssignedDatabase{
-					Type:               database.Type,
-					PostgresqlLogical:  &AssignedPostgresql{Version: pgshared.Version(version)},
+					Type: database.Type,
+					// The backup is restored on the major it was taken from, which a later upgrade or
+					// downgrade of its database does not change.
+					PostgresqlLogical:  &AssignedPostgresql{Version: pgshared.Version(backup.DatabaseVersion)},
 					PostgresqlPhysical: nil,
 				},
 				TimescaledbVersion: backup.TimescaledbVersion,
@@ -230,19 +217,12 @@ func (m *logicalMethod) getNotificationLines(verification *Verification) []strin
 	return []string{fmt.Sprintf("backup id: %s", *verification.BackupID)}
 }
 
-// getAfterBackupVerification is the verification of the database's latest completed backup, or
-// false when the database has no such backup or its server version is unknown.
-func (m *logicalMethod) getAfterBackupVerification(
+func (m *logicalMethod) getLatestCompletedBackupVerification(
 	ctx context.Context,
 	databaseID uuid.UUID,
 ) (*Verification, bool, error) {
 	backup, isFound, err := m.deps.Backups.GetLatestCompletedLogicalBackup(ctx, databaseID)
 	if err != nil || !isFound {
-		return nil, false, err
-	}
-
-	versions, err := m.deps.Databases.GetPostgresqlLogicalVersions(ctx, []uuid.UUID{databaseID})
-	if err != nil || versions[databaseID] == "" {
 		return nil, false, err
 	}
 
