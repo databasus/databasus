@@ -1905,7 +1905,7 @@ export const id: typeof en = {
             whatHappened:
               'Databasus berhenti menerima perubahan karena alamat mengarah ke klaster PostgreSQL lain. Cadangan yang ada tetap disimpan.',
             whatToDo:
-              'Pulihkan perutean ke klaster asal. Databasus mencoba lagi secara otomatis dan menghapus kesalahan ini setelah aliran terverifikasi berjalan kembali.',
+              'Pulihkan perutean ke klaster asal. Databasus mencoba lagi secara otomatis dan menghapus kesalahan ini setelah aliran terverifikasi berjalan kembali. Klaster dengan versi mayor PostgreSQL lain yang didukung, misalnya yang ditingkatkan dengan pg_upgrade, diambil alih secara otomatis.',
           },
           streamingStopped: {
             title: 'Penyimpanan berhenti',

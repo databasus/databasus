@@ -113,6 +113,9 @@ type restoreWalSpec struct {
 	ReceivedAt time.Time
 	// StorageID defaults to the catalog's storage.
 	StorageID uuid.UUID
+	// SourceClusterID defaults to the database's current source cluster. When set, the stored WAL names
+	// it, so a test can tell the WAL of two clusters at one position apart.
+	SourceClusterID uuid.UUID
 }
 
 func (catalog *catalogFixture) seedRestoreWal(t *testing.T, spec restoreWalSpec) *apptest.PhysicalWalSegmentSeed {
@@ -132,10 +135,15 @@ func (catalog *catalogFixture) seedRestoreWal(t *testing.T, spec restoreWalSpec)
 		},
 	)
 	segment.ReceivedAt = spec.ReceivedAt
+	segment.SourceClusterID = spec.SourceClusterID
+	content := "stored WAL " + segment.WalFilename
+	if spec.SourceClusterID != uuid.Nil {
+		content += " of " + spec.SourceClusterID.String()
+	}
 	catalog.App.PublishStorageFile(
 		t,
 		storages.StoredFileReference{StorageID: storageID, FileName: *segment.FileName},
-		bytes.NewReader([]byte("stored WAL "+segment.WalFilename)),
+		bytes.NewReader([]byte(content)),
 	)
 	return catalog.insertWal(t, segment)
 }

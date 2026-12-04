@@ -1999,7 +1999,7 @@ export const en = {
             whatHappened:
               'Databasus stopped receiving changes because the address leads to a different PostgreSQL cluster. Existing backups are preserved.',
             whatToDo:
-              'Restore routing to the original cluster. Databasus retries automatically and clears this error after verified streaming resumes.',
+              'Restore routing to the original cluster. Databasus retries automatically and clears this error after verified streaming resumes. A cluster of another supported PostgreSQL major, such as one upgraded with pg_upgrade, is taken over automatically.',
           },
           streamingStopped: {
             title: 'Saving has stopped',

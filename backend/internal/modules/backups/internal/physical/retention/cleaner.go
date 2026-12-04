@@ -563,6 +563,7 @@ func (c *Cleaner) cleanOrphanWalForDatabase(
 			ctx,
 			chains.DeleteOrphanWalSegmentsSpec{
 				DatabaseID:      databaseID,
+				SourceClusterID: segment.SourceClusterID,
 				TimelineID:      segment.TimelineID,
 				Span:            span,
 				WalByteBudgetMB: budget,

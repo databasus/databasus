@@ -8,4 +8,8 @@ var (
 
 	errStreamedDatabaseDeleted = errors.New("the streamed database is deleted")
 	errSegmentClaimLost        = errors.New("the claim of the wal segment is gone")
+
+	errPreviousSourceClusterQueueNotDrained = errors.New(
+		"the wal queued by the previous source cluster is not archived yet",
+	)
 )

@@ -4,6 +4,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	pgphysical "databasus-backend/internal/engines/postgresql/physical"
+	pgshared "databasus-backend/internal/engines/postgresql/shared"
 )
 
 func Test_DecideTimelineCompatibility_WithMatchingAndConflictingIdentity_ReturnsExpectedDecision(t *testing.T) {
@@ -50,14 +53,16 @@ func Test_DecideTimelineCompatibility_WithMatchingAndConflictingIdentity_Returns
 		t.Run(test.name, func(t *testing.T) {
 			decision := decideTimelineCompatibility(timelineComparison{
 				ExpectedSystemIdentifier: &expectedSystemIdentifier,
-				LiveTimelineID:           test.liveTimelineID,
-				LiveSystemIdentifier:     test.liveSystemIdentifier,
-				ExpectedTimelineID:       test.expectedTimelineID,
+				Live: pgphysical.LiveTimeline{
+					TimelineID: test.liveTimelineID, SystemIdentifier: test.liveSystemIdentifier, Version: "18",
+				},
+				ExpectedTimelineID: test.expectedTimelineID,
 			})
 
 			require.Equal(t, test.decisionKind, decision.Kind)
 			require.Equal(t, test.expectedTimelineID, decision.ExpectedTimelineID)
 			require.Equal(t, test.liveTimelineID, decision.LiveTimelineID)
+			require.Equal(t, pgshared.Version18, decision.LiveVersion)
 		})
 	}
 }

@@ -10,6 +10,7 @@ import { getApplicationServer } from '@/shared/config';
 
 export type TriggerPhysicalBackupType = ApiComponents['schemas']['PhysicalBackupStartKind'];
 export type PhysicalRestoreTokenCreate = ApiComponents['schemas']['PhysicalRestoreTokenCreate'];
+export type PhysicalRestoreToken = ApiComponents['schemas']['PhysicalRestoreToken'];
 
 export const physicalBackupsApi = {
   async getPhysicalBackups(

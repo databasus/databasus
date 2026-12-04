@@ -18,6 +18,7 @@ import (
 	"databasus-backend/internal/modules/backups/internal/physical/backuping"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 	"databasus-backend/internal/modules/backups/internal/physical/chains"
+	"databasus-backend/internal/modules/backups/internal/physical/clusteradoption"
 	"databasus-backend/internal/modules/backups/internal/physical/restorestream"
 	"databasus-backend/internal/modules/backups/internal/physical/retention"
 	"databasus-backend/internal/modules/backups/internal/physical/streamhealth"
@@ -37,6 +38,7 @@ type Deps struct {
 	Backups          *catalog.BackupRepository
 	WalSegments      *catalog.WalSegmentRepository
 	WalHistory       *catalog.WalHistoryRepository
+	SourceClusters   *catalog.SourceClusterRepository
 	Copies           *catalog.Copies
 	WalStreamers     *catalog.WalStreamerRepository
 	WalStreamSamples *catalog.WalStreamSampleRepository
@@ -61,24 +63,40 @@ type Deps struct {
 }
 
 func New(deps Deps) *Service {
+	sourceClusters := catalog.NewSourceClusters(catalog.SourceClustersDeps{
+		Repository: deps.SourceClusters, Databases: deps.Databases, Clock: deps.Clock,
+	})
 	lifecycle := catalog.NewBackupLifecycle(catalog.BackupLifecycleDeps{
-		Configs: deps.Configs, Backups: deps.Backups, Copies: deps.Copies,
+		Configs: deps.Configs, Backups: deps.Backups, SourceClusters: sourceClusters, Copies: deps.Copies,
 		Databases: deps.Databases, Storages: deps.Storages, Transactor: deps.Transactor, Clock: deps.Clock,
+	})
+	clusterAdopter := clusteradoption.New(clusteradoption.Deps{
+		SourceClusters:    sourceClusters,
+		SourceClusterRepo: deps.SourceClusters,
+		Streamers:         deps.WalStreamers,
+		Configs:           deps.Configs,
+		Databases:         deps.Databases,
+		Notifiers:         deps.Notifiers,
+		Transactor:        deps.Transactor,
+		Clock:             deps.Clock,
+		Logger:            deps.Logger,
 	})
 	chainsService := chains.New(
 		chains.Deps{
-			Repository:  deps.Repository,
-			Backups:     deps.Backups,
-			WalSegments: deps.WalSegments,
-			WalHistory:  deps.WalHistory,
-			Copies:      deps.Copies,
-			Storages:    deps.Storages,
-			Transactor:  deps.Transactor,
+			Repository:     deps.Repository,
+			Backups:        deps.Backups,
+			WalSegments:    deps.WalSegments,
+			WalHistory:     deps.WalHistory,
+			SourceClusters: deps.SourceClusters,
+			Copies:         deps.Copies,
+			Storages:       deps.Storages,
+			Transactor:     deps.Transactor,
 		},
 	)
 	backupsService := backuping.New(
 		backuping.Deps{
 			Lifecycle:      lifecycle,
+			SourceClusters: sourceClusters,
 			ExecutionClock: deps.ExecutionClock,
 			Backups:        deps.Backups,
 			HistoryFiles:   deps.WalHistory,
@@ -86,6 +104,7 @@ func New(deps Deps) *Service {
 			Repository:     deps.Repository,
 			Configs:        deps.Configs,
 			Chains:         chainsService,
+			ClusterAdopter: clusterAdopter,
 			Cancellations:  deps.Cancellations,
 			Runs:           deps.Runs,
 			Storages:       deps.Storages,
@@ -104,6 +123,8 @@ func New(deps Deps) *Service {
 		walstreaming.Deps{
 			WalSegments:    deps.WalSegments,
 			HistoryFiles:   deps.WalHistory,
+			SourceClusters: sourceClusters,
+			ClusterAdopter: clusterAdopter,
 			Copies:         deps.Copies,
 			Streamers:      deps.WalStreamers,
 			Samples:        deps.WalStreamSamples,

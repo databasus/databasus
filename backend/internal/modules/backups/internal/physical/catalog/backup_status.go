@@ -40,11 +40,14 @@ const (
 	BackupErrorNetworkStallTimeout      BackupErrorReason = "NETWORK_STALL_TIMEOUT"
 	BackupErrorApplicationRestart       BackupErrorReason = "APPLICATION_RESTART"
 	BackupErrorSystemIdentifierMismatch BackupErrorReason = "SYSTEM_IDENTIFIER_MISMATCH"
-	BackupErrorTimelineRegression       BackupErrorReason = "TIMELINE_REGRESSION"
-	BackupErrorTimelineSwitchDetected   BackupErrorReason = "TIMELINE_SWITCH_DETECTED"
-	BackupErrorFailoverDuringBackup     BackupErrorReason = "FAILOVER_DURING_BACKUP"
-	BackupErrorManifestCorrupted        BackupErrorReason = "MANIFEST_CORRUPTED"
-	BackupErrorStartLsnOutsideTimeline  BackupErrorReason = "START_LSN_OUTSIDE_TIMELINE_RANGE"
+	// The address reached a cluster of another major, which Databasus adopted as the new source
+	// cluster. Unlike a mismatch it does not pause scheduling.
+	BackupErrorSourceClusterChanged    BackupErrorReason = "SOURCE_CLUSTER_CHANGED"
+	BackupErrorTimelineRegression      BackupErrorReason = "TIMELINE_REGRESSION"
+	BackupErrorTimelineSwitchDetected  BackupErrorReason = "TIMELINE_SWITCH_DETECTED"
+	BackupErrorFailoverDuringBackup    BackupErrorReason = "FAILOVER_DURING_BACKUP"
+	BackupErrorManifestCorrupted       BackupErrorReason = "MANIFEST_CORRUPTED"
+	BackupErrorStartLsnOutsideTimeline BackupErrorReason = "START_LSN_OUTSIDE_TIMELINE_RANGE"
 
 	// Covers both an explicit user cancel on a running backup AND
 	// running backups cancelled when the user disables backups.

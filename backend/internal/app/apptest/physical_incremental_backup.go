@@ -10,6 +10,8 @@ import (
 type PhysicalIncrementalBackupSeed struct {
 	ID         uuid.UUID `json:"id"         gorm:"column:id;type:uuid;primaryKey;default:gen_random_uuid()"`
 	DatabaseID uuid.UUID `json:"databaseId" gorm:"column:database_id;type:uuid;not null"`
+	// SourceClusterID defaults to the root FULL's source cluster.
+	SourceClusterID uuid.UUID `json:"sourceClusterId" gorm:"column:source_cluster_id;type:uuid;not null"`
 	// StorageID, FileName and ManifestFileName describe the backup's copy.
 	StorageID uuid.UUID `json:"storageId" gorm:"-"`
 
@@ -52,6 +54,9 @@ func (a *App) InsertPhysicalIncrementalBackup(
 	tb.Helper()
 	if seed.ID == uuid.Nil {
 		seed.ID = uuid.New()
+	}
+	if seed.SourceClusterID == uuid.Nil {
+		seed.SourceClusterID = a.getBackupSourceClusterID(tb, seed.RootFullBackupID)
 	}
 	if seed.TimelineID == 0 {
 		seed.TimelineID = 1

@@ -428,7 +428,12 @@ The specs under `openspec/specs/physical-backups` state them.
 - **Verify the session that supplies WAL.** The physical engine checks the saved cluster identity on each connection that receives WAL or mutates a WAL slot.
   - A separate preflight check leaves a routing race between connections.
   - Session handoff preserves upstream TLS. It leaves WAL writing and timeline handling to PostgreSQL's client.
-  - The backups module owns retries and persisted identity refusals. A refusal remains unresolved until verified streaming resumes.
+  - The backups module owns retries and persisted identity refusals. A refusal remains unresolved until verified streaming resumes or Databasus adopts the cluster behind the address as a new source cluster.
+- **Source clusters follow a new major.** Every backup, WAL segment and history file belongs to a [source cluster](glossary.md#product). When a WAL session, a backup preflight or the recheck after a failed stream reaches a cluster whose system identifier and major both differ from the current source cluster's, and physical backups support that major, Databasus adopts it.
+  - Adoption closes the current source cluster, opens the new one, saves the new identity through the trusted write of the `databases` module with an audit event, and requests a FULL in one transaction. It notifies after the commit.
+  - A cluster of the same major, or of an unsupported one, stays a refusal. An equal major does not show an upgrade, and an unsupported major cannot be backed up.
+  - WAL numbering restarts after `pg_upgrade`, so WAL ranges, restore sets, retention and the INCREMENTAL decision read inside one source cluster. A restore runs on the major of the set's source cluster.
+  - The local WAL queue names its source cluster, and a new session archives the previous cluster's completed segments into that cluster before its receiver starts. `pg_receivewal` then never resumes from the previous cluster's position.
 - **Timeline history.** A timeline history file records where a timeline created by a promotion forked from its parent. One publisher acquires history with identity verification on the same replication session.
   - It needs replication privileges and a temporary WAL sender, not server-file access.
   - Acquisition and cleanup are bounded.

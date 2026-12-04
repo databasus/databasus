@@ -2037,7 +2037,7 @@ export const pt: typeof en = {
             whatHappened:
               'O Databasus parou de receber alterações porque o endereço leva a outro cluster PostgreSQL. Os backups existentes são preservados.',
             whatToDo:
-              'Restaure o roteamento para o cluster original. O Databasus tenta novamente automaticamente e remove este erro após a retomada do fluxo verificado.',
+              'Restaure o roteamento para o cluster original. O Databasus tenta novamente automaticamente e remove este erro após a retomada do fluxo verificado. Um cluster de outra versão principal do PostgreSQL com suporte, como um atualizado com pg_upgrade, é adotado automaticamente.',
           },
           streamingStopped: {
             title: 'O salvamento parou',

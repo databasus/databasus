@@ -11,8 +11,9 @@ import (
 // A row without CommittedAt is a claim whose bytes are still uploading. Its copies hold where the
 // committed segment is stored.
 type WalSegment struct {
-	ID         uuid.UUID `gorm:"column:id;type:uuid;primaryKey;default:gen_random_uuid()"`
-	DatabaseID uuid.UUID `gorm:"column:database_id;type:uuid;not null"`
+	ID              uuid.UUID `gorm:"column:id;type:uuid;primaryKey;default:gen_random_uuid()"`
+	DatabaseID      uuid.UUID `gorm:"column:database_id;type:uuid;not null"`
+	SourceClusterID uuid.UUID `gorm:"column:source_cluster_id;type:uuid;not null"`
 
 	TimelineID  int    `gorm:"column:timeline_id;type:int;not null"`
 	WalFilename string `gorm:"column:wal_filename;type:text;not null"`

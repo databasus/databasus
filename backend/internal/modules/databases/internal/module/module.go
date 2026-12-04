@@ -149,6 +149,13 @@ func (m *Module) RecordDetectedVersion(
 	return m.databases.RecordDetectedVersion(ctx, change)
 }
 
+func (m *Module) AdoptPhysicalClusterIdentity(
+	ctx context.Context,
+	change providers.PhysicalClusterIdentityChange,
+) (bool, error) {
+	return m.databases.AdoptPhysicalClusterIdentity(ctx, change)
+}
+
 func (m *Module) SetHealthStatus(
 	ctx context.Context,
 	databaseID uuid.UUID,

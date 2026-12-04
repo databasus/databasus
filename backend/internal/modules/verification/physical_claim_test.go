@@ -19,6 +19,14 @@ import (
 // with 16 MB WAL segments, the sizes the budget scenarios of the spec name.
 func (catalog physicalCatalog) seedSizedChain(t *testing.T) apptest.PhysicalIncrementalBackupSeed {
 	t.Helper()
+	// The first source cluster copies the segment size when the first FULL creates it.
+	catalog.App.ExecuteSQL(
+		t,
+		"UPDATE databases_postgresql_physical SET wal_segment_size_bytes = ? WHERE database_id = ?",
+		walSegmentBytes,
+		catalog.Database.Id,
+	)
+
 	full := catalog.seedFull(t, catalog.at(0))
 	incremental := catalog.seedIncremental(
 		t,
@@ -30,12 +38,6 @@ func (catalog physicalCatalog) seedSizedChain(t *testing.T) apptest.PhysicalIncr
 		full.ID,
 	)
 	catalog.App.ExecuteSQL(t, "UPDATE backups_physical SET backup_size_mb = 500 WHERE id = ?", incremental.ID)
-	catalog.App.ExecuteSQL(
-		t,
-		"UPDATE databases_postgresql_physical SET wal_segment_size_bytes = ? WHERE database_id = ?",
-		walSegmentBytes,
-		catalog.Database.Id,
-	)
 
 	return incremental
 }

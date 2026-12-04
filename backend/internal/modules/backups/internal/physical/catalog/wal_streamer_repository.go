@@ -147,3 +147,20 @@ func (r *WalStreamerRepository) MarkVerifiedStreaming(ctx context.Context, claim
 		}).
 		Error
 }
+
+// ClearIdentityMismatch forgets a recorded system identifier mismatch after Databasus adopted the
+// cluster behind the address, so monitoring follows the startup rules until the new session streams.
+func (r *WalStreamerRepository) ClearIdentityMismatch(ctx context.Context, databaseID uuid.UUID) error {
+	err := database.Conn(ctx, r.db).
+		Model(&WalStreamer{}).
+		Where("database_id = ? AND error_reason = ?", databaseID, "SYSTEM_IDENTIFIER_MISMATCH").
+		Update("failing_since", nil).Error
+	if err != nil {
+		return err
+	}
+
+	return database.Conn(ctx, r.db).
+		Model(&WalStreamer{}).
+		Where("database_id = ? AND error_reason = ?", databaseID, "SYSTEM_IDENTIFIER_MISMATCH").
+		Update("error_reason", nil).Error
+}

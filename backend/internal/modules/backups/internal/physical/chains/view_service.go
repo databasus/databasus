@@ -11,8 +11,16 @@ import (
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 )
 
+// FindLastExtendableChainByDatabase answers the chain the next incremental backup extends: the newest
+// chain of the current source cluster, unless one of its incrementals broke it. Right after a new
+// source cluster is adopted it has no FULL, so the database has no extendable chain.
 func (s *Service) FindLastExtendableChainByDatabase(ctx context.Context, databaseID uuid.UUID) (*ChainView, error) {
-	chainCatalog, err := s.loadChainCatalog(ctx, databaseID)
+	currentSourceCluster, isFound, err := s.sourceClusters.FindCurrent(ctx, databaseID)
+	if err != nil || !isFound {
+		return nil, err
+	}
+
+	chainCatalog, err := s.loadChainCatalog(ctx, currentSourceCluster.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -48,22 +56,45 @@ func (s *Service) HasContinuableChain(
 	return chain != nil && chain.IsContinuableIn(historyGeneration), nil
 }
 
+// FindNonExtendableChainsByDatabase lists the chains of every source cluster of the database except
+// the extendable one, newest source cluster first and newest chain first within each.
 func (s *Service) FindNonExtendableChainsByDatabase(ctx context.Context, databaseID uuid.UUID) ([]*ChainView, error) {
-	chainCatalog, err := s.loadChainCatalog(ctx, databaseID)
+	sourceClusters, err := s.sourceClusters.ListByDatabase(ctx, databaseID)
+	if err != nil {
+		return nil, err
+	}
+
+	views := make([]*ChainView, 0)
+
+	for _, sourceCluster := range slices.Backward(sourceClusters) {
+		sourceClusterViews, err := s.listSourceClusterChains(ctx, sourceCluster.ID)
+		if err != nil {
+			return nil, err
+		}
+
+		if sourceCluster.ClosedAt == nil && len(sourceClusterViews) > 0 && isExtendable(sourceClusterViews[0]) {
+			sourceClusterViews = sourceClusterViews[1:]
+		}
+
+		views = append(views, sourceClusterViews...)
+	}
+
+	return views, nil
+}
+
+// listSourceClusterChains returns every chain of the source cluster, newest first.
+func (s *Service) listSourceClusterChains(ctx context.Context, sourceClusterID uuid.UUID) ([]*ChainView, error) {
+	chainCatalog, err := s.loadChainCatalog(ctx, sourceClusterID)
 	if err != nil {
 		return nil, err
 	}
 
 	views := make([]*ChainView, 0, len(chainCatalog.Fulls))
 
-	for i, full := range chainCatalog.Fulls {
+	for _, full := range chainCatalog.Fulls {
 		view, err := s.buildChainView(ctx, chainCatalog, full)
 		if err != nil {
 			return nil, err
-		}
-
-		if i == 0 && isExtendable(view) {
-			continue
 		}
 
 		views = append(views, view)
@@ -86,7 +117,7 @@ func (s *Service) GetChainEndTimestamp(ctx context.Context, view *ChainView) (ti
 
 	latestWalReceivedAt, _, err := s.walSegmentRepository.GetLatestReceivedAtOnTimelineLine(
 		ctx,
-		view.RootFull.DatabaseID,
+		view.RootFull.SourceClusterID,
 		view.GetOwnedSpans(),
 	)
 	if err != nil {
@@ -100,17 +131,38 @@ func (s *Service) GetChainEndTimestamp(ctx context.Context, view *ChainView) (ti
 	return latest, nil
 }
 
+// FindWalOrphansByDatabase lists the WAL no chain of its own source cluster references.
 func (s *Service) FindWalOrphansByDatabase(ctx context.Context, databaseID uuid.UUID) ([]WalOrphanRef, error) {
-	candidates, err := s.walSegmentRepository.FindOrphanCandidates(ctx, databaseID)
+	sourceClusters, err := s.sourceClusters.ListByDatabase(ctx, databaseID)
+	if err != nil {
+		return nil, err
+	}
+
+	refs := make([]WalOrphanRef, 0)
+
+	for _, sourceCluster := range sourceClusters {
+		sourceClusterRefs, err := s.findSourceClusterWalOrphans(ctx, sourceCluster.ID)
+		if err != nil {
+			return nil, err
+		}
+
+		refs = append(refs, sourceClusterRefs...)
+	}
+
+	return refs, nil
+}
+
+func (s *Service) findSourceClusterWalOrphans(ctx context.Context, sourceClusterID uuid.UUID) ([]WalOrphanRef, error) {
+	candidates, err := s.walSegmentRepository.FindOrphanCandidates(ctx, sourceClusterID)
 	if err != nil {
 		return nil, err
 	}
 
 	if len(candidates) == 0 {
-		return []WalOrphanRef{}, nil
+		return nil, nil
 	}
 
-	chainCatalog, err := s.loadChainCatalog(ctx, databaseID)
+	chainCatalog, err := s.loadChainCatalog(ctx, sourceClusterID)
 	if err != nil {
 		return nil, err
 	}
@@ -129,25 +181,27 @@ func (s *Service) FindWalOrphansByDatabase(ctx context.Context, databaseID uuid.
 	return refs, nil
 }
 
-// chainCatalog holds what every chain view of a database is built from, read once per lookup: the
-// completed FULLs newest first and the timeline history rows that give their lines.
+// chainCatalog holds what every chain view of a source cluster is built from, read once per lookup:
+// the completed FULLs newest first and the timeline history rows that give their lines. A line never
+// leaves its source cluster.
 type chainCatalog struct {
-	Fulls     []*catalog.Backup
-	Histories []*catalog.WalHistoryFile
+	SourceClusterID uuid.UUID
+	Fulls           []*catalog.Backup
+	Histories       []*catalog.WalHistoryFile
 }
 
-func (s *Service) loadChainCatalog(ctx context.Context, databaseID uuid.UUID) (chainCatalog, error) {
-	fulls, err := s.backupRepository.FindCompletedFullNewestFirstByDatabase(ctx, databaseID)
+func (s *Service) loadChainCatalog(ctx context.Context, sourceClusterID uuid.UUID) (chainCatalog, error) {
+	fulls, err := s.backupRepository.FindCompletedFullNewestFirstBySourceCluster(ctx, sourceClusterID)
 	if err != nil {
 		return chainCatalog{}, err
 	}
 
-	histories, err := s.walHistoryRepository.FindAllByDatabase(ctx, databaseID)
+	histories, err := s.walHistoryRepository.FindAllBySourceCluster(ctx, sourceClusterID)
 	if err != nil {
 		return chainCatalog{}, err
 	}
 
-	return chainCatalog{Fulls: fulls, Histories: histories}, nil
+	return chainCatalog{SourceClusterID: sourceClusterID, Fulls: fulls, Histories: histories}, nil
 }
 
 // getChainSpan bounds a chain by the next completed FULL on its line, which may lie on a later

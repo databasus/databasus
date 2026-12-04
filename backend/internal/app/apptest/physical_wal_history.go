@@ -10,6 +10,8 @@ import (
 type PhysicalWalHistoryFileSeed struct {
 	ID         uuid.UUID `json:"id"         gorm:"column:id;type:uuid;primaryKey;default:gen_random_uuid()"`
 	DatabaseID uuid.UUID `json:"databaseId" gorm:"column:database_id;type:uuid;not null"`
+	// SourceClusterID defaults to the database's current source cluster.
+	SourceClusterID uuid.UUID `json:"sourceClusterId" gorm:"column:source_cluster_id;type:uuid;not null"`
 	// StorageID and FileName describe the history file's stored copy.
 	StorageID uuid.UUID `json:"storageId" gorm:"-"`
 
@@ -30,6 +32,9 @@ func (a *App) InsertPhysicalWalHistoryFile(tb testing.TB, seed PhysicalWalHistor
 	tb.Helper()
 	if seed.ID == uuid.Nil {
 		seed.ID = uuid.New()
+	}
+	if seed.SourceClusterID == uuid.Nil {
+		seed.SourceClusterID = a.getCurrentPhysicalSourceClusterID(tb, seed.DatabaseID)
 	}
 	if seed.TimelineID == 0 {
 		seed.TimelineID = 1

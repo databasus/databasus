@@ -22,6 +22,7 @@ type Backup struct {
 	RootFullBackupID  *uuid.UUID `gorm:"column:root_full_backup_id;type:uuid"`
 	ID                uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:gen_random_uuid()"`
 	DatabaseID        uuid.UUID  `gorm:"column:database_id;type:uuid;not null"`
+	SourceClusterID   uuid.UUID  `gorm:"column:source_cluster_id;type:uuid;not null"`
 
 	TimelineID int `gorm:"column:timeline_id;type:int;not null"`
 

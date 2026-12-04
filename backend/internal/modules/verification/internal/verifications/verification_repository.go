@@ -58,6 +58,16 @@ func (r *verificationRepository) WritePhysicalSummary(ctx context.Context, summa
 		}).Error
 }
 
+func (r *verificationRepository) WritePhysicalSourceCluster(
+	ctx context.Context,
+	verificationID uuid.UUID,
+	sourceClusterID uuid.UUID,
+) error {
+	return database.Conn(ctx, r.db).Model(&PhysicalDetails{}).
+		Where("run_id = ?", verificationID).
+		Update("source_cluster_id", sourceClusterID).Error
+}
+
 // PhysicalOutcome is what the agent saw in the restored cluster.
 type PhysicalOutcome struct {
 	VerificationID  uuid.UUID

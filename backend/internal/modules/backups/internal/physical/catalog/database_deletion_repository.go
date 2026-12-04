@@ -41,7 +41,14 @@ func (r *Repository) DeleteDatabaseRows(ctx context.Context, databaseID uuid.UUI
 		copyingIDs = append(copyingIDs, tableCopyingIDs...)
 	}
 
-	for _, table := range []string{"backups_physical_wal_stream_samples", "backups_physical_wal_streamers", "backups_physical_wal_segments", "backups_physical_wal_history_files", "backups_physical"} {
+	for _, table := range []string{
+		"backups_physical_wal_stream_samples",
+		"backups_physical_wal_streamers",
+		"backups_physical_wal_segments",
+		"backups_physical_wal_history_files",
+		"backups_physical",
+		"backups_physical_source_clusters",
+	} {
 		if err := database.Conn(ctx, r.db).
 			Exec("DELETE FROM "+table+" WHERE database_id = ?", databaseID).
 			Error; err != nil {

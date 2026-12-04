@@ -1907,7 +1907,7 @@ export const zh: typeof en = {
             whatHappened:
               'Databasus 已停止接收更改，因为该地址指向了其他 PostgreSQL 集群。现有备份会保留。',
             whatToDo:
-              '请将路由恢复为原始集群。Databasus 会自动重试，并在经过验证的流恢复后清除此错误。',
+              '请将路由恢复为原始集群。Databasus 会自动重试，并在经过验证的流恢复后清除此错误。受支持的其他 PostgreSQL 主版本的集群（例如通过 pg_upgrade 升级的集群）会被自动接管。',
           },
           streamingStopped: {
             title: '保存已停止',

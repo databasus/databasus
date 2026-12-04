@@ -21,7 +21,7 @@ func (s *Streamer) RepublishMissingHistory(ctx context.Context, logger *slog.Log
 	ctx, cancel := context.WithTimeout(ctx, historyRepublicationTimeout)
 	defer cancel()
 
-	timelineIDs, err := s.spec.HistoryRepo.ListTimelinesMissingHistory(ctx, s.spec.DatabaseID)
+	timelineIDs, err := s.spec.HistoryRepo.ListTimelinesMissingHistory(ctx, s.spec.SourceCluster.ID)
 	if err != nil {
 		logger.ErrorContext(ctx, "failed to list the timelines missing history", slog.Any("error", err))
 
@@ -48,6 +48,7 @@ func (s *Streamer) getHistoryUploadSpec(logger *slog.Logger, timelineID int) tim
 		Clock:           s.spec.Clock,
 		Transactor:      s.spec.Transactor,
 		TimelineID:      timelineID,
+		SourceClusterID: s.spec.SourceCluster.ID,
 		FileStore:       s.spec.FileStore,
 		SourceDB:        s.spec.SourceDB,
 		StorageID:       s.spec.StorageID,

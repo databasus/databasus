@@ -38,6 +38,7 @@ func TestCascadePhysicalBackupDuringClaim(t *testing.T) {
 				catalog.configureFullRetention(t)
 			}
 
+			sourceClusterID := catalog.App.GetCurrentPhysicalSourceClusterID(t, catalog.DatabaseID)
 			transaction := catalog.App.BeginSQLTransaction(t)
 			transaction.ExecuteSQL(
 				t,
@@ -87,8 +88,8 @@ func TestCascadePhysicalBackupDuringClaim(t *testing.T) {
 			transaction.ExecuteSQL(
 				t,
 				`WITH backup AS (
-				INSERT INTO backups_physical(id,database_id,timeline_id,status,created_at,kind)
-				VALUES(@backupID,@databaseID,1,'IN_PROGRESS',@createdAt,'FULL')
+				INSERT INTO backups_physical(id,database_id,source_cluster_id,timeline_id,status,created_at,kind)
+				VALUES(@backupID,@databaseID,@sourceClusterID,1,'IN_PROGRESS',@createdAt,'FULL')
 				RETURNING id
 				)
 				INSERT INTO backups_physical_copies(backup_id,storage_id,config_storage_id,file_name,manifest_file_name,status)
@@ -99,6 +100,7 @@ func TestCascadePhysicalBackupDuringClaim(t *testing.T) {
 				map[string]any{
 					"backupID": activeFullID, "databaseID": catalog.DatabaseID,
 					"storageID": catalog.StorageID, "createdAt": time.Now().UTC(),
+					"sourceClusterID": sourceClusterID,
 				},
 			)
 			transaction.Commit(t)

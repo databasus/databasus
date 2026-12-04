@@ -72,6 +72,15 @@ func (p *Provider) GetVerificationSettings(
 	return p.repository.listVerificationSettings(ctx, databaseIDs)
 }
 
+// AdoptClusterIdentity saves the identity of a new cluster only while the database still holds the
+// expected identifier, and reports whether it saved.
+func (p *Provider) AdoptClusterIdentity(
+	ctx context.Context,
+	change providers.PhysicalClusterIdentityChange,
+) (bool, error) {
+	return p.repository.updateClusterIdentity(ctx, change)
+}
+
 func (p *Provider) Validate(settings providers.Settings) error {
 	physicalSettings, err := providers.CastSettings[Settings](settings)
 	if err != nil {

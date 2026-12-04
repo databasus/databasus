@@ -45,7 +45,11 @@ func (s *Service) GetWalSegmentTargetTime(ctx context.Context, segmentID uuid.UU
 }
 
 func (s *Service) getWalSegmentTargetTime(ctx context.Context, segment *catalog.WalSegment) (time.Time, error) {
-	histories, err := s.walHistoryRepository.FindStoredByDatabase(ctx, segment.DatabaseID, catalog.AnyStoredCopy())
+	histories, err := s.walHistoryRepository.FindStoredBySourceCluster(
+		ctx,
+		segment.SourceClusterID,
+		catalog.AnyStoredCopy(),
+	)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -88,12 +92,12 @@ func (s *Service) findWalSegmentAnchor(
 	segment *catalog.WalSegment,
 	histories []*catalog.WalHistoryFile,
 ) (*ChainView, includedBackup, error) {
-	candidates, err := s.orderedRestoreCandidates(ctx, segment.DatabaseID)
+	candidates, err := s.listSourceClusterChains(ctx, segment.SourceClusterID)
 	if err != nil {
 		return nil, includedBackup{}, err
 	}
 
-	storedBackupIDs, err := s.copies.Backups.FindStoredBackupIDs(ctx, segment.DatabaseID, catalog.AnyStoredCopy())
+	storedBackupIDs, err := s.copies.Backups.FindStoredBackupIDs(ctx, segment.SourceClusterID, catalog.AnyStoredCopy())
 	if err != nil {
 		return nil, includedBackup{}, err
 	}
@@ -142,7 +146,7 @@ func (s *Service) walkToSegment(ctx context.Context, spec walSegmentWalk) ([]*ca
 	if hasFirstTimelineHistory(spec.Chain, spec.Histories) {
 		foundSegments, err := s.walSegmentRepository.FindByTimelineLine(
 			ctx,
-			spec.Segment.DatabaseID,
+			spec.Segment.SourceClusterID,
 			spec.Chain.Line.getSpans(catalog.LSNRange{Start: spec.Chain.Span.Start, End: catalog.LSNMax}),
 			catalog.AnyStoredCopy(),
 		)

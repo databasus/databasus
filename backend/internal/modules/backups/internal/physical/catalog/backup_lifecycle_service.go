@@ -15,32 +15,39 @@ import (
 )
 
 type BackupLifecycleDeps struct {
-	Configs    *config.Service
-	Backups    *BackupRepository
-	Copies     *Copies
-	Databases  databases.Module
-	Storages   storages.Module
-	Transactor *database.Transactor
-	Clock      clock.Source
+	Configs        *config.Service
+	Backups        *BackupRepository
+	SourceClusters *SourceClusters
+	Copies         *Copies
+	Databases      databases.Module
+	Storages       storages.Module
+	Transactor     *database.Transactor
+	Clock          clock.Source
 }
 
 type BackupLifecycle struct {
-	configs    *config.Service
-	backups    *BackupRepository
-	copies     *Copies
-	databases  databases.Module
-	storages   storages.Module
-	transactor *database.Transactor
-	clock      clock.Source
+	configs        *config.Service
+	backups        *BackupRepository
+	sourceClusters *SourceClusters
+	copies         *Copies
+	databases      databases.Module
+	storages       storages.Module
+	transactor     *database.Transactor
+	clock          clock.Source
 
 	completedHandlers []BackupCompletedHandler
 }
 
 func NewBackupLifecycle(deps BackupLifecycleDeps) *BackupLifecycle {
 	return &BackupLifecycle{
-		configs: deps.Configs, backups: deps.Backups, copies: deps.Copies, databases: deps.Databases,
-		storages:   deps.Storages,
-		transactor: deps.Transactor, clock: deps.Clock,
+		configs:           deps.Configs,
+		backups:           deps.Backups,
+		sourceClusters:    deps.SourceClusters,
+		copies:            deps.Copies,
+		databases:         deps.Databases,
+		storages:          deps.Storages,
+		transactor:        deps.Transactor,
+		clock:             deps.Clock,
 		completedHandlers: nil,
 	}
 }
@@ -67,8 +74,13 @@ func (s *BackupLifecycle) Start(ctx context.Context, backup *Backup, attemptCopy
 			return err
 		}
 
+		sourceCluster, err := s.sourceClusters.GetCurrent(ctx, backup.DatabaseID)
+		if err != nil {
+			return err
+		}
+
+		backup.SourceClusterID = sourceCluster.ID
 		backup.Status = BackupStatusInProgress
-		var err error
 		isInserted, err = s.backups.InsertRunning(ctx, backup)
 		if err != nil || !isInserted {
 			return err

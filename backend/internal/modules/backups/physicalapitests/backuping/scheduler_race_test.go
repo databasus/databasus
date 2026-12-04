@@ -30,6 +30,7 @@ func TestSchedulePhysicalBackupDuringOrphanCleanup(t *testing.T) {
 			team := newBackupState(t)
 			team.setSchedules(t, true)
 
+			sourceClusterID := team.App.GetCurrentPhysicalSourceClusterID(t, team.Database.Id)
 			transaction := team.App.BeginSQLTransaction(t)
 			transaction.ExecuteSQL(
 				t,
@@ -74,8 +75,9 @@ func TestSchedulePhysicalBackupDuringOrphanCleanup(t *testing.T) {
 					t,
 					`WITH backup AS (
 				INSERT INTO backups_physical
-				(id,database_id,timeline_id,kind,status,error_reason,start_lsn,stop_lsn,created_at,completed_at)
-				VALUES (@backupID,@databaseID,1,'FULL',@status,@reason,'0/1000000','0/2000000',@now,@now)
+				(id,database_id,source_cluster_id,timeline_id,kind,status,error_reason,start_lsn,stop_lsn,created_at,
+				completed_at)
+				VALUES (@backupID,@databaseID,@sourceClusterID,1,'FULL',@status,@reason,'0/1000000','0/2000000',@now,@now)
 				RETURNING id,status
 				)
 				INSERT INTO backups_physical_copies
@@ -90,6 +92,7 @@ func TestSchedulePhysicalBackupDuringOrphanCleanup(t *testing.T) {
 					map[string]any{
 						"backupID": concurrentFullID, "databaseID": team.Database.Id, "storageID": team.StorageID,
 						"status": status, "reason": reason, "now": team.App.Clock.Now(),
+						"sourceClusterID": sourceClusterID,
 					},
 				)
 			}

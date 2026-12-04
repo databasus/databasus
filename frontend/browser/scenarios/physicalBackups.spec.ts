@@ -156,7 +156,11 @@ test.use({
         method: 'post',
         path: '/physical-restore-tokens',
         status: 201,
-        body: { token: 'restore-token', expiresAt: '2026-10-18T13:00:00Z' },
+        body: {
+          token: 'restore-token',
+          expiresAt: '2026-10-18T13:00:00Z',
+          postgresqlVersion: '17',
+        },
       }),
     ],
     { scope: 'test' },

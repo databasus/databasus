@@ -98,7 +98,12 @@ func (s *Service) OpenRestoreStream(ctx context.Context, token string) (RestoreS
 
 func (s *Service) resolveRestoreSet(ctx context.Context, restoreToken restorestream.Token) (*chains.RestoreSet, error) {
 	if restoreToken.BackupID == nil {
-		return s.chains.ResolveRestoreSet(ctx, restoreToken.DatabaseID, restoreToken.TargetTime)
+		return s.chains.ResolveRestoreSetInSourceCluster(
+			ctx,
+			restoreToken.DatabaseID,
+			restoreToken.SourceClusterID,
+			restoreToken.TargetTime,
+		)
 	}
 
 	restoreSet, err := s.chains.ResolveRestoreSetForBackup(ctx, restoreToken.DatabaseID, *restoreToken.BackupID)

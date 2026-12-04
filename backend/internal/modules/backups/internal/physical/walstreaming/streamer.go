@@ -119,7 +119,10 @@ type WalStreamSpec struct {
 	ClientTools pgshared.ClientTools
 	DatabaseID  uuid.UUID
 	SourceDB    databases.PostgresqlPhysicalConnectionSettings
-	StorageID   uuid.UUID
+	// SourceCluster is the current source cluster, whose identity SourceDB carries.
+	SourceCluster  *catalog.SourceCluster
+	SourceClusters *catalog.SourceClusters
+	StorageID      uuid.UUID
 	// ConfigStorageID is the selection of StorageID in the config's list.
 	ConfigStorageID uuid.UUID
 	FileStore       storages.Module
@@ -211,6 +214,7 @@ func NewStreamer(spec WalStreamSpec) *Streamer {
 		Publication: spec.Publication,
 		Clock:       spec.Clock, Transactor: spec.Transactor,
 		DatabaseID:          spec.DatabaseID,
+		SourceClusterID:     spec.SourceCluster.ID,
 		StorageID:           spec.StorageID,
 		ConfigStorageID:     spec.ConfigStorageID,
 		FileStore:           spec.FileStore,
@@ -271,6 +275,11 @@ func (s *Streamer) Run(ctx context.Context) error {
 	}
 
 	s.removePartials(ctx, logger)
+
+	if err := s.drainQueueOfPreviousSourceCluster(ctx, logger); err != nil {
+		return fmt.Errorf("archive the wal queue of the previous source cluster: %w", err)
+	}
+
 	s.recoverLocalSegmentsOnStartup(ctx, logger)
 
 	runs := background.New(background.Deps{Logger: logger})

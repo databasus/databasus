@@ -30,7 +30,11 @@ func (h *Handler) CreatePhysicalRestoreToken(
 		return nil, err
 	}
 
-	return CreatePhysicalRestoreToken201JSONResponse{Token: issuedToken.Token, ExpiresAt: issuedToken.ExpiresAt}, nil
+	return CreatePhysicalRestoreToken201JSONResponse{
+		Token:             issuedToken.Token,
+		ExpiresAt:         issuedToken.ExpiresAt,
+		PostgresqlVersion: PostgresqlVersion(issuedToken.PostgresqlVersion),
+	}, nil
 }
 
 func toRestoreTokenSubject(body PhysicalRestoreTokenCreate) (physical.RestoreTokenSubject, error) {

@@ -8,6 +8,7 @@ import (
 
 type DeleteOrphanWalSegmentsSpec struct {
 	DatabaseID      uuid.UUID
+	SourceClusterID uuid.UUID
 	TimelineID      int
 	Span            catalog.LSNRange
 	WalByteBudgetMB float64

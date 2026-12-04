@@ -174,8 +174,9 @@ func (catalog *catalogFixture) insertContiguousWal(
 func createCompletedFullBackupsInBulk(t *testing.T, catalog *catalogFixture, count int) {
 	t.Helper()
 	catalog.App.ExecuteSQL(t, `WITH backup AS (
- INSERT INTO backups_physical (database_id,timeline_id,status,start_lsn,stop_lsn,created_at,completed_at,kind)
- SELECT @databaseID,1,'COMPLETED','0/0'::pg_lsn,'0/100'::pg_lsn,
+ INSERT INTO backups_physical
+ (database_id,source_cluster_id,timeline_id,status,start_lsn,stop_lsn,created_at,completed_at,kind)
+ SELECT @databaseID,@sourceClusterID,1,'COMPLETED','0/0'::pg_lsn,'0/100'::pg_lsn,
  NOW()-make_interval(secs=>series_index),NOW()-make_interval(secs=>series_index),'FULL'
  FROM generate_series(1,@count) AS series_index
  RETURNING id
@@ -186,5 +187,8 @@ func createCompletedFullBackupsInBulk(t *testing.T, catalog *catalogFixture, cou
  COALESCE((SELECT id FROM backups_config_storages WHERE database_id=@databaseID AND storage_id=@storageID),
  gen_random_uuid()),
  'bulk-'||backup.id,'bulk-'||backup.id||'.manifest','STORED',NOW()
- FROM backup`, map[string]any{"databaseID": catalog.DatabaseID, "storageID": catalog.StorageID, "count": count})
+ FROM backup`, map[string]any{
+		"databaseID": catalog.DatabaseID, "storageID": catalog.StorageID, "count": count,
+		"sourceClusterID": catalog.App.GetCurrentPhysicalSourceClusterID(t, catalog.DatabaseID),
+	})
 }

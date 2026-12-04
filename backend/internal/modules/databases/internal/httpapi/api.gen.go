@@ -961,7 +961,7 @@ type PostgresqlPhysicalSettingsType string
 // PostgresqlSslMode The libpq SSL mode of the connection
 type PostgresqlSslMode string
 
-// PostgresqlVersion The major version the server reported at the last save
+// PostgresqlVersion A PostgreSQL major version
 type PostgresqlVersion string
 
 // Problem An error in the RFC 9457 format. The client chooses its text by `code`

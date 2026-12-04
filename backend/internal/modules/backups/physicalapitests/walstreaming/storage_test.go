@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/uuid"
@@ -90,6 +92,74 @@ func (team *walTeam) recoverStorage(t *testing.T) *minio.Client {
 
 func TestRecoverQueuedPhysicalWal(t *testing.T) {
 	t.Parallel()
+
+	t.Run("archives a queue without a source cluster marker into the first source cluster", func(t *testing.T) {
+		t.Parallel()
+
+		team := newWalTeam(t, walTeamSpec{})
+		team.useUnavailableStorage(t)
+		team.enable(t)
+		team.waitForReceiver(t)
+		source := team.openSource(t)
+		rotateWal(t, source)
+		generateWal(t, source, 16*1024*1024)
+		rotateWal(t, source)
+		queueRoot := team.App.GetWalQueueFilePath(team.Database.Id, "")
+		var queuedFiles map[string][32]byte
+		testwait.Until(t, "completed segments wait in the local queue", func(context.Context) error {
+			queuedFiles = readIdentityQueue(t, queueRoot)
+			if len(queuedFiles) == 0 {
+				return fmt.Errorf("no completed segment is queued")
+			}
+			return nil
+		})
+		firstSourceClusterID := team.App.GetCurrentPhysicalSourceClusterID(t, team.Database.Id)
+		// A queue left by the release before source clusters has no marker, a state no HTTP operation
+		// can prepare.
+		require.NoError(t, os.Remove(filepath.Join(queueRoot, "source_cluster")))
+		currentSourceClusterID := team.App.AdoptPhysicalSourceCluster(t, apptest.PhysicalSourceClusterSeed{
+			DatabaseID: team.Database.Id, PostgresqlVersion: "17",
+		})
+
+		team.recoverStorage(t)
+		team.App.RestartModules(t)
+		team.App.RunJobPass(t, "backups_physical_wal_stream_manager")
+
+		queuedWalFilenames := make([]string, 0, len(queuedFiles))
+		for name := range queuedFiles {
+			queuedWalFilenames = append(queuedWalFilenames, filepath.Base(name))
+		}
+		testwait.Until(t, "the queued segments are archived", func(context.Context) error {
+			var archivedSourceClusterIDs []uuid.UUID
+			team.App.QuerySQL(t, &archivedSourceClusterIDs, `SELECT source_cluster_id
+				FROM backups_physical_wal_segments
+				WHERE database_id = ? AND wal_filename IN ? AND committed_at IS NOT NULL`,
+				team.Database.Id, queuedWalFilenames)
+			if len(archivedSourceClusterIDs) < len(queuedWalFilenames) {
+				return fmt.Errorf("%d of %d queued segments archived",
+					len(archivedSourceClusterIDs), len(queuedWalFilenames))
+			}
+			for _, archivedSourceClusterID := range archivedSourceClusterIDs {
+				require.Equal(t, firstSourceClusterID, archivedSourceClusterID)
+			}
+			return nil
+		})
+		team.waitForReceiver(t)
+		rotateWal(t, source)
+		testwait.Until(
+			t,
+			"WAL received after the drain belongs to the current source cluster",
+			func(context.Context) error {
+				var currentClusterSegmentCount int
+				team.App.QuerySQL(t, &currentClusterSegmentCount, `SELECT count(*) FROM backups_physical_wal_segments
+				WHERE source_cluster_id = ? AND committed_at IS NOT NULL`, currentSourceClusterID)
+				if currentClusterSegmentCount == 0 {
+					return fmt.Errorf("no WAL of the current source cluster archived")
+				}
+				return nil
+			},
+		)
+	})
 
 	t.Run("retains local segments after upload failure and commits them after S3 recovers", func(t *testing.T) {
 		t.Parallel()

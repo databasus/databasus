@@ -11,22 +11,28 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 )
 
-const patroniImageRepository = "databasus-test-patroni"
+// fixtureImage is a locally built image whose Dockerfile under testdata/<Fixture> takes the pinned
+// PostgreSQL base image as its POSTGRES_IMAGE build argument.
+type fixtureImage struct {
+	Fixture       string
+	Repository    string
+	PostgresImage string
+}
 
-// buildPatroniImage builds the node image once at a time across every test process on the machine.
+// buildFixtureImage builds the image once at a time across every test process on the machine.
 // Parallel tests and their child processes share one tag, and concurrent builds of that tag fail with
-// AlreadyExists while a cold build compiles haproxy for minutes. The kernel releases the flock when a
-// holder dies, so a killed child cannot leave it held.
-func buildPatroniImage(t *testing.T, postgresImage string) string {
+// AlreadyExists while a cold build can run for minutes. The kernel releases the flock when a holder
+// dies, so a killed child cannot leave it held.
+func buildFixtureImage(t *testing.T, spec fixtureImage) string {
 	t.Helper()
 
 	cacheDirectory, err := os.UserCacheDir()
 	require.NoError(t, err)
 	lockDirectory := filepath.Join(cacheDirectory, "databasus-tests")
 	require.NoError(t, os.MkdirAll(lockDirectory, 0o700))
-	tag := restoreTargetTag(postgresImage)
+	tag := restoreTargetTag(spec.PostgresImage)
 	lockFile, err := os.OpenFile(
-		filepath.Join(lockDirectory, patroniImageRepository+"-"+tag+".lock"),
+		filepath.Join(lockDirectory, spec.Repository+"-"+tag+".lock"),
 		os.O_CREATE|os.O_RDWR,
 		0o600,
 	)
@@ -36,23 +42,23 @@ func buildPatroniImage(t *testing.T, postgresImage string) string {
 	waitStartedAt := time.Now()
 	require.NoError(t, syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX))
 	defer func() { _ = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN) }()
-	t.Logf("patroni image %s lock acquired after %s", tag, time.Since(waitStartedAt))
+	t.Logf("%s image %s lock acquired after %s", spec.Fixture, tag, time.Since(waitStartedAt))
 
-	baseImage := GetPinnedImage(t, postgresImage)
+	baseImage := GetPinnedImage(t, spec.PostgresImage)
 	provider, err := testcontainers.NewDockerProvider()
 	require.NoError(t, err)
 	defer func() { _ = provider.Close() }()
 
 	buildStartedAt := time.Now()
 	image, err := provider.BuildImage(t.Context(), &testcontainers.ContainerRequest{
-		Context:   getFixtureDirectory(t, "patroni"),
-		Repo:      patroniImageRepository,
+		Context:   getFixtureDirectory(t, spec.Fixture),
+		Repo:      spec.Repository,
 		Tag:       tag,
 		KeepImage: true,
 		BuildArgs: map[string]*string{"POSTGRES_IMAGE": &baseImage},
 	})
-	require.NoError(t, err, "build Patroni image %s", tag)
-	t.Logf("patroni image %s built after %s", image, time.Since(buildStartedAt))
+	require.NoError(t, err, "build %s image %s", spec.Fixture, tag)
+	t.Logf("%s image %s built after %s", spec.Fixture, image, time.Since(buildStartedAt))
 
 	return image
 }

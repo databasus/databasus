@@ -17,6 +17,9 @@ type PhysicalDetails struct {
 	// restores the latest restorable moment.
 	BackupID   *uuid.UUID `gorm:"column:backup_id;type:uuid"`
 	TargetTime *time.Time `gorm:"column:target_time"`
+	// SourceClusterID is the source cluster whose set the claim planned, so the agent restores the
+	// major it was given even when a newer source cluster gains a backup before it opens the set.
+	SourceClusterID *uuid.UUID `gorm:"column:source_cluster_id;type:uuid"`
 
 	ExpectedEndLSN  *string          `gorm:"column:expected_end_lsn"`
 	ReachedLSN      *string          `gorm:"column:reached_lsn"`

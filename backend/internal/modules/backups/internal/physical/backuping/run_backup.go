@@ -21,7 +21,7 @@ type backupRunOptions struct {
 func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 	backup := options.Backup
 	logger := b.logger.With(slog.Any("backup_kind", backup.Kind))
-	backupCtx, isOpened := b.openBackupContext(ctx, logger, options.AttemptCopy, backup.DatabaseID)
+	backupCtx, isOpened := b.openBackupContext(ctx, logger, options.AttemptCopy, backup)
 	if !isOpened {
 		b.finalizeAsError(ctx, backup, catalog.BackupErrorPgBasebackupFailed, "failed to open backup context")
 		return
@@ -43,6 +43,7 @@ func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 		ClientTools:     b.clientTools,
 		SourceDB:        backupCtx.Source,
 		DatabaseName:    backupCtx.Database.Name,
+		SourceClusterID: backup.SourceClusterID,
 		StorageID:       backupCtx.Storage.ID,
 		ConfigStorageID: options.AttemptCopy.ConfigStorageID,
 		FileStore:       b.storages,
@@ -52,6 +53,7 @@ func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 		HistoryRepo:     b.historyRepo,
 		Copies:          b.copies,
 		WriteIncidents:  b.writeIncidents,
+		ClusterAdopter:  b.clusterAdopter,
 		Logger:          logger,
 		ProgressListener: func(completedMb float64, elapsedMs int64) {
 			if err := b.backupRepo.UpdateProgress(ctx, backup.ID, completedMb, elapsedMs); err != nil {

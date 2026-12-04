@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 
 import {
+  type PhysicalRestoreToken,
   type PhysicalRestoreTokenCreate,
   physicalBackupsApi,
 } from '@/pages/databases/physical-backups/api/physicalBackupsApi';
@@ -9,7 +10,7 @@ import { useRequestRevision } from '@/shared/hooks';
 
 interface TokenAnswer {
   subjectKey: string;
-  token?: string;
+  restoreToken?: PhysicalRestoreToken;
   error?: unknown;
 }
 
@@ -40,7 +41,7 @@ export const usePhysicalRestoreToken = (subject: PhysicalRestoreTokenCreate) => 
     createToken()
       .then((createdToken) => {
         if (requestRevision.IsCurrent(revision)) {
-          setAnswer({ subjectKey, token: createdToken.token });
+          setAnswer({ subjectKey, restoreToken: createdToken });
         }
       })
       .catch((error: unknown) => {
@@ -55,7 +56,7 @@ export const usePhysicalRestoreToken = (subject: PhysicalRestoreTokenCreate) => 
   const currentAnswer = answer?.subjectKey === subjectKey ? answer : undefined;
 
   return {
-    token: currentAnswer?.token,
+    restoreToken: currentAnswer?.restoreToken,
     error: currentAnswer?.error,
     isPending: currentAnswer === undefined,
   };

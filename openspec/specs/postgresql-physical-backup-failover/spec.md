@@ -69,8 +69,8 @@ The system SHALL check PostgreSQL cluster identity again when a physical backup 
 - **THEN** the system preserves the original backup result
 
 #### Scenario: Cluster identity changed
-- **WHEN** the second identity check reaches a cluster with a different system identifier
-- **THEN** the system rejects that cluster and pauses automatic backup scheduling until an operator requests a FULL that completes against the expected cluster
+- **WHEN** the second identity check reaches a cluster with a different system identifier and either the same PostgreSQL major or another major that physical backups do not support
+- **THEN** the system records the backup as `CHAIN_BROKEN` with reason `SYSTEM_IDENTIFIER_MISMATCH`, whose message names the version found and the supported versions when the major differs, rejects that cluster and pauses automatic backup scheduling until a later FULL completes, either an operator-requested FULL against the expected cluster or the FULL that Databasus requests when it adopts a cluster of a supported major through a WAL session or an operator-requested FULL's preflight
 
 #### Scenario: Operator requests a FULL after cluster identity changed
 - **WHEN** automatic scheduling is paused by a system identifier mismatch and an operator requests a FULL
@@ -87,6 +87,11 @@ The system SHALL check PostgreSQL cluster identity again when a physical backup 
 #### Scenario: Forced FULL reaches the expected cluster
 - **WHEN** an operator-requested FULL completes against the configured system identifier
 - **THEN** that newer completed FULL supersedes earlier mismatch results and normal automatic scheduling resumes
+
+#### Scenario: Cluster identity and major changed
+- **WHEN** the second identity check reaches a cluster with a different system identifier and another PostgreSQL major that physical backups support
+- **THEN** the system adopts that cluster as the database's new source cluster, as the `physical-backups/source-clusters` spec defines, and records the backup as `CHAIN_BROKEN` with reason `SOURCE_CLUSTER_CHANGED`
+- **AND** automatic backup scheduling is not paused
 
 ### Requirement: Timeline failures trigger one immediate replacement FULL
 The system SHALL create one immediate replacement FULL after a FULL ends as `ERROR` with reason `FAILOVER_DURING_BACKUP` or an incremental ends as `CHAIN_BROKEN` with reason `TIMELINE_SWITCH_DETECTED`. An incremental backup that continues its chain across a promotion is not a failure and SHALL NOT trigger a replacement FULL. An incremental that ends as `ERROR` with reason `FAILOVER_DURING_BACKUP` SHALL NOT trigger one either: its chain stays extendable, and the next incremental runs at its configured time.

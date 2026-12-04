@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	"databasus-backend/internal/lib/cache"
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/modules/backups/internal/download"
@@ -49,6 +50,8 @@ func New(deps Deps) *Service {
 type IssuedToken struct {
 	Token     string
 	ExpiresAt time.Time
+	// PostgresqlVersion is the major of the restore set's source cluster, which the restore runs.
+	PostgresqlVersion pgshared.Version
 }
 
 func (s *Service) IssueToken(ctx context.Context, subject Token) (IssuedToken, error) {
@@ -69,7 +72,7 @@ func (s *Service) IssueToken(ctx context.Context, subject Token) (IssuedToken, e
 		slog.Any("user_id", subject.UserID),
 	)
 
-	return IssuedToken{Token: token, ExpiresAt: expiresAt}, nil
+	return IssuedToken{Token: token, ExpiresAt: expiresAt, PostgresqlVersion: ""}, nil
 }
 
 // ValidateAndConsumeRestoreToken consumes a restore token, then acquires the user stream. The caller

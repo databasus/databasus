@@ -19,6 +19,39 @@ import (
 func TestDownloadPhysicalRestoreSet(t *testing.T) {
 	t.Parallel()
 
+	t.Run("streams the 17 set of a latest token when the adopted 18 cluster completes a full before the download",
+		func(t *testing.T) {
+			t.Parallel()
+
+			catalog := newCatalog(t)
+			timeline := newRestoreTimeline()
+			closedSourceClusterID := catalog.App.GetCurrentPhysicalSourceClusterID(t, catalog.DatabaseID)
+			closedFull := catalog.seedRestoreFull(t, restoreFullSpec{StopLSN: lsnAt(1), CompletedAt: timeline.at(0)})
+			catalog.seedRestoreWal(t, restoreWalSpec{
+				Segment: 1, ReceivedAt: timeline.at(5), SourceClusterID: closedSourceClusterID,
+			})
+			catalog.App.AdoptPhysicalSourceCluster(t, apptest.PhysicalSourceClusterSeed{
+				DatabaseID: catalog.DatabaseID, PostgresqlVersion: "18", AdoptedAt: timeline.at(10),
+			})
+			var token restoreTokenResponse
+			catalog.call(t, catalogCall{
+				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
+				Authorization: "Bearer " + catalog.Owner.Token,
+				StatusCode:    http.StatusCreated,
+				Destination:   &token,
+			})
+			assert.Equal(t, apiclient.PostgresqlVersionN17, token.PostgresqlVersion)
+
+			catalog.seedRestoreFull(t, restoreFullSpec{StopLSN: lsnAt(1), CompletedAt: timeline.at(20)})
+			response := catalog.call(t, catalogCall{
+				Request: apptest.PhysicalDownloadRequest(token.Token), StatusCode: http.StatusOK,
+			})
+
+			entries := readTarEntries(t, response.Body)
+			assertRestoreArtifacts(t, entries, closedFull.ID, nil, 1)
+			requireWalOfSourceCluster(t, entries, closedSourceClusterID)
+		})
+
 	t.Run("does not compress the restore stream when the client accepts gzip", func(t *testing.T) {
 		t.Parallel()
 

@@ -15,6 +15,7 @@ import (
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/modules/databases/internal/providers"
+	"databasus-backend/internal/modules/databases/internal/providers/postgresqlphysical"
 	"databasus-backend/internal/modules/notifiers"
 	"databasus-backend/internal/modules/users"
 	"databasus-backend/internal/modules/workspaces"
@@ -25,12 +26,14 @@ const maxDatabaseNameLength = 255
 type Deps struct {
 	Repositories Repositories
 	Registry     *providers.Registry
-	Transactor   *database.Transactor
-	Logger       *slog.Logger
-	AuditLog     *audit.Log
-	Users        users.Module
-	Workspaces   workspaces.Module
-	Notifiers    notifiers.Module
+	// PhysicalDatabases saves the identity of a cluster that physical backups adopted.
+	PhysicalDatabases *postgresqlphysical.Provider
+	Transactor        *database.Transactor
+	Logger            *slog.Logger
+	AuditLog          *audit.Log
+	Users             users.Module
+	Workspaces        workspaces.Module
+	Notifiers         notifiers.Module
 }
 
 // Service keeps databases with their provider settings and notifier attachments, and publishes the
@@ -39,6 +42,7 @@ type Service struct {
 	repository               *databaseRepository
 	notifierAttachments      *notifierAttachmentRepository
 	registry                 *providers.Registry
+	physicalDatabases        *postgresqlphysical.Provider
 	transactor               *database.Transactor
 	logger                   *slog.Logger
 	audit                    auditRecorder
@@ -55,6 +59,7 @@ func NewService(deps Deps) *Service {
 		repository:               deps.Repositories.databases,
 		notifierAttachments:      deps.Repositories.notifierAttachments,
 		registry:                 deps.Registry,
+		physicalDatabases:        deps.PhysicalDatabases,
 		transactor:               deps.Transactor,
 		logger:                   deps.Logger,
 		audit:                    auditRecorder{auditLog: deps.AuditLog, users: deps.Users},

@@ -136,14 +136,25 @@ func truncateStderr(stderr []byte) string {
 type SourceIdentityError struct {
 	ExpectedSystemIdentifier string
 	ActualSystemIdentifier   string
+	// ActualVersion is the major the connected server reports, empty when it reports none.
+	ActualVersion pgshared.Version
 }
 
 func (e *SourceIdentityError) Error() string {
-	return fmt.Sprintf(
+	message := fmt.Sprintf(
 		"SYSTEM_IDENTIFIER_MISMATCH: expected cluster %s, connected to %s; restore routing to the original cluster to resume WAL streaming",
 		e.ExpectedSystemIdentifier,
 		e.ActualSystemIdentifier,
 	)
+
+	if e.ActualVersion != "" && !e.ActualVersion.IsPhysicalBackupSupported() {
+		message += fmt.Sprintf(
+			"; the connected cluster runs PostgreSQL %s, and physical backups support %s",
+			e.ActualVersion, pgshared.GetPhysicalBackupVersionRange(),
+		)
+	}
+
+	return message
 }
 
 var ErrSourceIdentityMissing = errors.New(

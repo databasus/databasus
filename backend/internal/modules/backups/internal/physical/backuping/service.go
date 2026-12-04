@@ -13,6 +13,7 @@ import (
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 	"databasus-backend/internal/modules/backups/internal/physical/chains"
+	"databasus-backend/internal/modules/backups/internal/physical/clusteradoption"
 	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/notifiers"
@@ -22,6 +23,7 @@ import (
 
 type Deps struct {
 	Lifecycle      *catalog.BackupLifecycle
+	SourceClusters *catalog.SourceClusters
 	ExecutionClock clock.Source
 	Backups        *catalog.BackupRepository
 	HistoryFiles   *catalog.WalHistoryRepository
@@ -29,6 +31,8 @@ type Deps struct {
 	Repository     *catalog.Repository
 	Configs        *config.Service
 	Chains         *chains.Service
+	// ClusterAdopter takes over a cluster of another major that a backup's identity check found.
+	ClusterAdopter *clusteradoption.Adopter
 	Cancellations  *background.CancellationRegistry
 	Runs           *background.Group
 	Storages       storages.Module
@@ -53,14 +57,14 @@ type Service struct {
 func New(deps Deps) *Service {
 	backuper := &Backuper{
 		liveDatabaseIDs: make(map[uuid.UUID]struct{}),
-		lifecycle:       deps.Lifecycle,
-		databases:       deps.Databases, workspaceService: deps.Workspaces,
+		lifecycle:       deps.Lifecycle, sourceClusters: deps.SourceClusters,
+		databases: deps.Databases, workspaceService: deps.Workspaces,
 		backupRepo: deps.Backups, historyRepo: deps.HistoryFiles, copies: deps.Copies,
 		configs: deps.Configs, storages: deps.Storages, notificationSender: deps.Notifiers,
 		taskCancellationRegistry: deps.Cancellations, masterKey: deps.MasterKey, logger: deps.Logger,
 		clock: deps.Clock, executionClock: deps.ExecutionClock, transactor: deps.Transactor,
 		clientTools: pgshared.ClientTools{Root: deps.ClientToolsDir}, runs: deps.Runs,
-		writeIncidents: deps.WriteIncidents,
+		writeIncidents: deps.WriteIncidents, clusterAdopter: deps.ClusterAdopter,
 	}
 	scheduler := &Scheduler{
 		lifecycle:  deps.Lifecycle,

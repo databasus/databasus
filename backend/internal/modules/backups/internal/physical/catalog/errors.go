@@ -10,4 +10,7 @@ var (
 	// ErrCompletedHandlerFailed rolls back a publication whose completion handler failed. Unlike a
 	// stale publication, which a storage change cancels, nothing else ends such a backup.
 	ErrCompletedHandlerFailed = errors.New("a completion handler of the physical backup failed")
+
+	errFirstSourceClusterNotCreated = errors.New("the first physical source cluster was not created")
+	ErrSourceClusterNotFound        = errors.New("the physical source cluster was not found")
 )

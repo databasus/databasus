@@ -45,6 +45,21 @@ func (r *BackupRepository) FindCompletedFullNewestFirstByDatabase(ctx context.Co
 	return backups, nil
 }
 
+func (r *BackupRepository) FindCompletedFullNewestFirstBySourceCluster(ctx context.Context,
+	sourceClusterID uuid.UUID,
+) ([]*Backup, error) {
+	var backups []*Backup
+
+	if err := database.Conn(ctx, r.db).
+		Where("kind = 'FULL' AND source_cluster_id = ? AND status = ?", sourceClusterID, BackupStatusCompleted).
+		Order("created_at DESC").
+		Find(&backups).Error; err != nil {
+		return nil, err
+	}
+
+	return backups, nil
+}
+
 func (r *BackupRepository) UpdateProgress(
 	ctx context.Context,
 	id uuid.UUID,

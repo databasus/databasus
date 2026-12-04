@@ -3441,7 +3441,7 @@ export interface components {
          */
         PostgresqlSslMode: "disable" | "require" | "verify-ca" | "verify-full";
         /**
-         * @description The major version the server reported at the last save
+         * @description A PostgreSQL major version
          * @enum {string}
          */
         PostgresqlVersion: "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19";
@@ -3452,6 +3452,7 @@ export interface components {
              * @enum {string}
              */
             type: "POSTGRES_LOGICAL";
+            /** @description The major version the server reported at the last save */
             version?: components["schemas"]["PostgresqlVersion"];
             /** @description The host of the server */
             host: string;
@@ -3489,6 +3490,7 @@ export interface components {
              * @enum {string}
              */
             type: "POSTGRES_PHYSICAL";
+            /** @description The major version the server reported at the last save */
             version?: components["schemas"]["PostgresqlVersion"];
             /** @description The host of the server */
             host: string;
@@ -4405,6 +4407,8 @@ export interface components {
              * @description The expiry time, 15 minutes after issue
              */
             expiresAt: string;
+            /** @description The major of the source cluster the restore set comes from, which the restore runs */
+            postgresqlVersion: components["schemas"]["PostgresqlVersion"];
         };
         /** @description physical backup page */
         PhysicalBackupPage: {

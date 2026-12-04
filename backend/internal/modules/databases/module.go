@@ -46,8 +46,9 @@ type (
 	// Database is a database as other modules see it, without its settings.
 	Database = userdatabase.Database
 	// TelemetryEntry is what the anonymous usage statistics report about one database.
-	TelemetryEntry        = userdatabase.TelemetryEntry
-	DetectedVersionChange = userdatabase.DetectedVersionChange
+	TelemetryEntry                = userdatabase.TelemetryEntry
+	DetectedVersionChange         = userdatabase.DetectedVersionChange
+	PhysicalClusterIdentityChange = providers.PhysicalClusterIdentityChange
 
 	// The connection settings carry the database's ID, the engine settings with every secret in clear
 	// text and the options of the type. The caller opens the engine's tunnel and calls the engine.
@@ -154,6 +155,12 @@ type Module interface {
 	// whether it wrote.
 	RecordDetectedVersion(ctx context.Context, change DetectedVersionChange) (bool, error)
 
+	// AdoptPhysicalClusterIdentity is the trusted path of physical backups, which found a new cluster of
+	// another major behind the address. It saves the new identity only while the database still holds
+	// ExpectedSystemIdentifier, writes an audit event without an author when it does, and reports
+	// whether it saved. It joins the caller's transaction.
+	AdoptPhysicalClusterIdentity(ctx context.Context, change PhysicalClusterIdentityChange) (bool, error)
+
 	// TransferDatabaseToWorkspace and ReplaceDatabaseNotifiers serve the database transfer of the backups
 	// module, which checks access in both workspaces itself and runs them in its transaction.
 	TransferDatabaseToWorkspace(ctx context.Context, actor users.Actor, databaseID, workspaceID uuid.UUID) error
@@ -229,14 +236,15 @@ func New(deps Deps) Module {
 	)
 
 	databaseService := userdatabase.NewService(userdatabase.Deps{
-		Repositories: userdatabase.NewRepositories(deps.DB),
-		Registry:     registry,
-		Transactor:   deps.Transactor,
-		Logger:       deps.Logger,
-		AuditLog:     deps.AuditLog,
-		Users:        deps.Users,
-		Workspaces:   deps.Workspaces,
-		Notifiers:    deps.Notifiers,
+		Repositories:      userdatabase.NewRepositories(deps.DB),
+		Registry:          registry,
+		PhysicalDatabases: physicalDatabases,
+		Transactor:        deps.Transactor,
+		Logger:            deps.Logger,
+		AuditLog:          deps.AuditLog,
+		Users:             deps.Users,
+		Workspaces:        deps.Workspaces,
+		Notifiers:         deps.Notifiers,
 	})
 
 	connectionService := connection.NewService(connection.Deps{

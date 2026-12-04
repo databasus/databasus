@@ -46,6 +46,14 @@ func (v Version) CanBackUpPhysically() bool {
 	return v.GetNumber() >= physicalBackupMinimumMajor
 }
 
+// IsPhysicalBackupSupported reports whether physical backups take a server of this major: incremental
+// backups exist for it and a client bundle serves it.
+func (v Version) IsPhysicalBackupSupported() bool {
+	_, hasClientBundle := FindSupportedVersion(string(v))
+
+	return hasClientBundle && v.CanBackUpPhysically()
+}
+
 func (v Version) CanDumpWithZstd() bool {
 	return v.GetNumber() >= zstdDumpMinimumMajor
 }

@@ -284,6 +284,7 @@ func New(deps Deps) Module {
 		Backups:        catalog.NewBackupRepository(deps.DB),
 		WalSegments:    catalog.NewWalSegmentRepository(deps.DB),
 		WalHistory:     catalog.NewWalHistoryRepository(deps.DB),
+		SourceClusters: catalog.NewSourceClusterRepository(deps.DB),
 		Copies:         physicalCopies,
 		WalStreamers: catalog.NewWalStreamerRepository(
 			deps.DB,

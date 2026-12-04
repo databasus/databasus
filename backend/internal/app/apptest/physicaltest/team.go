@@ -84,16 +84,26 @@ func setupReplicationOnlyTeam(t *testing.T, spec physicalSourceSpec) Team {
 
 	team := newTeam(t)
 	source := containers.StartPhysicalPostgres(t, spec.Image, spec.Options...)
+	team.addReplicationOnlyDatabase(t, source, spec.BackupType)
+	return team
+}
+
+func (team *Team) addReplicationOnlyDatabase(
+	t *testing.T,
+	source containers.Endpoint,
+	backupType apiclient.PhysicalBackupType,
+) {
+	t.Helper()
+
 	team.createDatabase(
 		t,
 		physicalDatabaseSpec{
 			Endpoint:   source,
-			BackupType: spec.BackupType,
+			BackupType: backupType,
 			Tunnel:     enginetest.NewDisabledSSHTunnelSettings(),
 		},
 	)
 	team.useReplicationOnlyUser(t)
-	return team
 }
 
 func (team *Team) useReplicationOnlyUser(t *testing.T) {

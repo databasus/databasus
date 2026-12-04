@@ -88,6 +88,16 @@ func (s *Service) claimVerification(
 				return err
 			}
 
+			if plan.PhysicalSourceClusterID != nil {
+				if err := s.verificationRepository.WritePhysicalSourceCluster(
+					ctx,
+					verification.ID,
+					*plan.PhysicalSourceClusterID,
+				); err != nil {
+					return err
+				}
+			}
+
 			assignment = &plan.Assignment
 			return nil
 		}

@@ -2051,7 +2051,7 @@ export const es: typeof en = {
             whatHappened:
               'Databasus dejó de recibir cambios porque la dirección lleva a otro clúster PostgreSQL. Las copias existentes se conservan.',
             whatToDo:
-              'Restablezca la ruta al clúster original. Databasus reintenta automáticamente y quita este error cuando se reanuda el flujo verificado.',
+              'Restablezca la ruta al clúster original. Databasus reintenta automáticamente y quita este error cuando se reanuda el flujo verificado. Un clúster de otra versión mayor de PostgreSQL compatible, como uno actualizado con pg_upgrade, se adopta automáticamente.',
           },
           streamingStopped: {
             title: 'El guardado se ha detenido',

@@ -6,6 +6,11 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 )
 
+// hasWalSummarizer reports whether the image's PostgreSQL has summarize_wal, which arrived in 17.
+func hasWalSummarizer(image string) bool {
+	return postgresMajorVersion(image) >= 17
+}
+
 func summarizerInitScript(shouldSummarizeWal bool) testcontainers.ContainerFile {
 	value := "off"
 	if shouldSummarizeWal {
