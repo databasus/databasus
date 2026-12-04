@@ -109,7 +109,7 @@ func (s testServer) dropDatabaseAndRoles(t *testing.T, databaseName string, role
 	}
 
 	for _, roleName := range slices.Backward(roleNames) {
-		statements = append(statements, fmt.Sprintf(`DROP ROLE IF EXISTS "%s"`, roleName))
+		statements = append(statements, "DROP ROLE IF EXISTS "+pgx.Identifier{roleName}.Sanitize())
 	}
 
 	for _, statement := range statements {
@@ -202,6 +202,18 @@ func (d testDatabase) isRolePresent(t *testing.T, roleName string) bool {
 	require.NoError(t, err)
 
 	return isPresent
+}
+
+func (d testDatabase) isRoleSuperuser(t *testing.T, roleName string) bool {
+	t.Helper()
+
+	var isSuperuser bool
+
+	err := d.admin.QueryRow(t.Context(), `SELECT rolsuper FROM pg_roles WHERE rolname = $1`, roleName).
+		Scan(&isSuperuser)
+	require.NoError(t, err)
+
+	return isSuperuser
 }
 
 func newNameSuffix() string {

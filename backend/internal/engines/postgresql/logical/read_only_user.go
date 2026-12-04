@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	"databasus-backend/internal/lib/crypto"
 )
 
@@ -139,7 +140,7 @@ func (s *Source) createReadOnlyRole(
 
 	if _, err := tx.Exec(
 		ctx,
-		fmt.Sprintf(`CREATE USER "%s" WITH PASSWORD '%s' LOGIN`, roleName, password),
+		"CREATE USER "+pgx.Identifier{roleName}.Sanitize()+" WITH PASSWORD "+pgshared.QuoteLiteral(password)+" LOGIN",
 	); err != nil {
 		return "", fmt.Errorf("failed to create user: %w", err)
 	}
@@ -251,7 +252,7 @@ func revokeCreateOnPublicSchema(ctx context.Context, tx pgx.Tx, logger *slog.Log
 			slog.Any("error", err))
 	}
 
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`REVOKE CREATE ON SCHEMA public FROM "%s"`, roleName)); err != nil {
+	if _, err := tx.Exec(ctx, "REVOKE CREATE ON SCHEMA public FROM "+pgx.Identifier{roleName}.Sanitize()); err != nil {
 		logger.WarnContext(ctx, "failed to revoke CREATE on public schema from user",
 			slog.Any("error", err), slog.String("username", roleName))
 	}
@@ -267,21 +268,18 @@ func grantDatabaseConnect(
 	databaseName string,
 	roleName string,
 ) error {
-	if _, err := tx.Exec(
-		ctx,
-		fmt.Sprintf(`GRANT CONNECT ON DATABASE "%s" TO "%s"`, databaseName, roleName),
-	); err != nil {
+	database := pgx.Identifier{databaseName}.Sanitize()
+	role := pgx.Identifier{roleName}.Sanitize()
+
+	if _, err := tx.Exec(ctx, "GRANT CONNECT ON DATABASE "+database+" TO "+role); err != nil {
 		return fmt.Errorf("failed to grant connect privilege: %w", err)
 	}
 
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`REVOKE TEMP ON DATABASE "%s" FROM PUBLIC`, databaseName)); err != nil {
+	if _, err := tx.Exec(ctx, "REVOKE TEMP ON DATABASE "+database+" FROM PUBLIC"); err != nil {
 		logger.WarnContext(ctx, "failed to revoke TEMP from PUBLIC", slog.Any("error", err))
 	}
 
-	if _, err := tx.Exec(
-		ctx,
-		fmt.Sprintf(`REVOKE TEMP ON DATABASE "%s" FROM "%s"`, databaseName, roleName),
-	); err != nil {
+	if _, err := tx.Exec(ctx, "REVOKE TEMP ON DATABASE "+database+" FROM "+role); err != nil {
 		logger.WarnContext(ctx, "failed to revoke TEMP privilege",
 			slog.Any("error", err), slog.String("username", roleName))
 	}
@@ -326,13 +324,17 @@ func listSchemasInScope(ctx context.Context, tx pgx.Tx, includeSchemas []string)
 
 // The explicit REVOKE CREATE covers what the role would otherwise inherit from PUBLIC.
 func grantSchemaUsage(ctx context.Context, tx pgx.Tx, logger *slog.Logger, schemas []string, roleName string) error {
+	role := pgx.Identifier{roleName}.Sanitize()
+
 	for _, schema := range schemas {
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`REVOKE CREATE ON SCHEMA "%s" FROM "%s"`, schema, roleName)); err != nil {
+		quotedSchema := pgx.Identifier{schema}.Sanitize()
+
+		if _, err := tx.Exec(ctx, "REVOKE CREATE ON SCHEMA "+quotedSchema+" FROM "+role); err != nil {
 			logger.WarnContext(ctx, "failed to revoke CREATE on schema",
 				slog.Any("error", err), slog.String("schema", schema), slog.String("username", roleName))
 		}
 
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`GRANT USAGE ON SCHEMA "%s" TO "%s"`, schema, roleName)); err != nil {
+		if _, err := tx.Exec(ctx, "GRANT USAGE ON SCHEMA "+quotedSchema+" TO "+role); err != nil {
 			return fmt.Errorf("failed to grant usage on schema %s: %w", schema, err)
 		}
 	}
@@ -341,14 +343,16 @@ func grantSchemaUsage(ctx context.Context, tx pgx.Tx, logger *slog.Logger, schem
 }
 
 func grantReadOnExistingObjects(ctx context.Context, tx pgx.Tx, schemas []string, roleName string) error {
+	role := pgx.Identifier{roleName}.Sanitize()
+
 	for _, schema := range schemas {
-		statement := fmt.Sprintf(`GRANT SELECT ON ALL TABLES IN SCHEMA "%s" TO "%s"`, schema, roleName)
-		if _, err := tx.Exec(ctx, statement); err != nil {
+		quotedSchema := pgx.Identifier{schema}.Sanitize()
+
+		if _, err := tx.Exec(ctx, "GRANT SELECT ON ALL TABLES IN SCHEMA "+quotedSchema+" TO "+role); err != nil {
 			return fmt.Errorf("failed to grant select on tables in schema %s: %w", schema, err)
 		}
 
-		statement = fmt.Sprintf(`GRANT SELECT ON ALL SEQUENCES IN SCHEMA "%s" TO "%s"`, schema, roleName)
-		if _, err := tx.Exec(ctx, statement); err != nil {
+		if _, err := tx.Exec(ctx, "GRANT SELECT ON ALL SEQUENCES IN SCHEMA "+quotedSchema+" TO "+role); err != nil {
 			return fmt.Errorf("failed to grant select on sequences in schema %s: %w", schema, err)
 		}
 	}
@@ -358,22 +362,16 @@ func grantReadOnExistingObjects(ctx context.Context, tx pgx.Tx, schemas []string
 
 // ALTER DEFAULT PRIVILEGES without FOR ROLE covers only objects the connecting role creates later.
 func grantReadOnFutureOwnObjects(ctx context.Context, tx pgx.Tx, schemas []string, roleName string) error {
+	role := pgx.Identifier{roleName}.Sanitize()
+
 	for _, schema := range schemas {
-		statement := fmt.Sprintf(
-			`ALTER DEFAULT PRIVILEGES IN SCHEMA "%s" GRANT SELECT ON TABLES TO "%s"`,
-			schema,
-			roleName,
-		)
-		if _, err := tx.Exec(ctx, statement); err != nil {
+		statementPrefix := "ALTER DEFAULT PRIVILEGES IN SCHEMA " + pgx.Identifier{schema}.Sanitize()
+
+		if _, err := tx.Exec(ctx, statementPrefix+" GRANT SELECT ON TABLES TO "+role); err != nil {
 			return fmt.Errorf("failed to set default privileges for tables in schema %s: %w", schema, err)
 		}
 
-		statement = fmt.Sprintf(
-			`ALTER DEFAULT PRIVILEGES IN SCHEMA "%s" GRANT SELECT ON SEQUENCES TO "%s"`,
-			schema,
-			roleName,
-		)
-		if _, err := tx.Exec(ctx, statement); err != nil {
+		if _, err := tx.Exec(ctx, statementPrefix+" GRANT SELECT ON SEQUENCES TO "+role); err != nil {
 			return fmt.Errorf("failed to set default privileges for sequences in schema %s: %w", schema, err)
 		}
 	}
@@ -406,8 +404,11 @@ func grantReadOnFutureObjectsOfOtherOwners(
 	for _, owner := range schemaOwners {
 		for _, objectKind := range []string{"TABLES", "SEQUENCES"} {
 			statement := fmt.Sprintf(
-				`ALTER DEFAULT PRIVILEGES FOR ROLE "%s" IN SCHEMA "%s" GRANT SELECT ON %s TO "%s"`,
-				owner.RoleName, owner.SchemaName, objectKind, roleName,
+				`ALTER DEFAULT PRIVILEGES FOR ROLE %s IN SCHEMA %s GRANT SELECT ON %s TO %s`,
+				pgx.Identifier{owner.RoleName}.Sanitize(),
+				pgx.Identifier{owner.SchemaName}.Sanitize(),
+				objectKind,
+				pgx.Identifier{roleName}.Sanitize(),
 			)
 			if _, err := tx.Exec(ctx, statement); err != nil {
 				logger.WarnContext(ctx, "failed to set default privileges for role",
