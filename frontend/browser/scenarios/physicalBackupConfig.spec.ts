@@ -96,6 +96,19 @@ test.use({
       }),
       apiResponse({
         method: 'get',
+        path: '/verification-configs/{databaseId}',
+        status: 200,
+        body: {
+          databaseId: database.id,
+          isAutomaticVerificationEnabled: false,
+          scheduleType: 'AFTER_BACKUP',
+          schedule: { type: 'DAILY' },
+          afterBackupKinds: ['FULL'],
+          notificationTriggers: [],
+        },
+      }),
+      apiResponse({
+        method: 'get',
         path: '/healthcheck-attempts',
         status: 200,
         body: { items: [] },

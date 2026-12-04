@@ -32,6 +32,11 @@ type RestoreSet struct {
 	// of the contiguous committed run, capped by the first gap).
 	MaxReplayableLSN walmath.LSN
 
+	// ReachableTime is the latest moment the set restores to: a microsecond before the last
+	// transaction its WAL holds, or the completion of its last backup without one. It is zero for a
+	// set of a chosen backup.
+	ReachableTime time.Time
+
 	// TargetTimelineID is the newest timeline the shipped WAL reaches, which recovery must follow.
 	// It is nil when the set ships no WAL.
 	TargetTimelineID *int
@@ -78,6 +83,7 @@ func (s *Service) ResolveRestoreSet(ctx context.Context, databaseID uuid.UUID,
 		HistoryFiles:        reach.historyFiles,
 		LastIncludedStopLSN: reach.lastStopLSN,
 		MaxReplayableLSN:    reach.reachableLSN,
+		ReachableTime:       reach.reachableTime,
 		TargetTimelineID:    reach.targetTimelineID,
 	}
 

@@ -59,7 +59,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Audit author | The user an audit event names as the one who acted. The event keeps a snapshot of their user ID, email and name. |
 | Backup config | The settings that say how a database is backed up. They cover whether backups run, the ordered list of storages, the encryption and the notification triggers. They also hold the schedule and retention of its backup method. A database has one backup config, of the method its type implies. |
 | Backup usage | The stored size of the retained completed backups and committed archived WAL of a database or storage, as the catalog records it. Every stored copy counts in its own storage. It is not the provider's actual consumption. |
-| Backup method | How a database is backed up: a physical PostgreSQL database physically, every other database logically. |
+| Backup method | How a database is backed up: a physical PostgreSQL database physically, every other database logically. A verification carries the method of its database. |
 | Notification trigger | A backup or verification outcome that makes its config send a notification through the database's notifiers. |
 | Row-level security (RLS) | PostgreSQL policies that restrict which table rows a role can access. |
 | Logical backup | A dump produced by the engine's dump tool (`pg_dump`, `mysqldump`, `mariadb-dump`, `mongodump`). |
@@ -102,7 +102,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | GFS representative | The newest successful eligible backup selected for a calendar period. A completed weekly, monthly or yearly representative occupies a completed-period slot. The protected selection for a current long period is a GFS candidate. |
 | GFS reference instant | The creation time of the newest successful eligible backup. It determines the current UTC calendar periods. Logical retention uses completed logical backups, and physical full-backup retention uses completed full backups. Failed, cancelled and running backups do not advance it. For full-backup retention, incremental backups do not advance it either. |
 | Schedule | When something runs: every N hours, daily, weekly, monthly or a cron expression. |
-| Verification | A check that a backup restores. The agent restores it into a disposable container and compares what it finds. One execution of this check is a verification run. |
+| Verification | A check that a backup restores. The agent restores a backup of a logical database, or a restore set of a physical one, into a disposable container and checks what it finds. One execution of this check is a verification run. |
+| Physical verification | A verification of a physical database. An automatic one restores the database to its latest restorable moment and belongs to no single backup. A manual one restores a chosen backup with its chain, or the database to the end of a chosen WAL range. |
 | Failure diagnostic | The bounded, sanitized diagnostic of a verification's final failed attempt. It is separate from the short failure summary (`failMessage`) used in lists and notifications. |
 | Verification config | The settings of a database that decide when its backups are verified automatically and which outcomes notify. |
 | Verification trigger | What started a verification: a user, the interval schedule or a completed backup. |
@@ -110,8 +111,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Verification image | The container image a verification restores a PostgreSQL backup into. It is a PostgreSQL server with the extensions backups commonly use. The agent pulls it from its verification image repository: the Databasus one or another one its owner configures. The agent cleans up only that repository. |
 | Pinned PostgreSQL version | The exact PostgreSQL server version, such as 18.7, that one release of the verification agent restores into for a given major version. A verification image of any other version is superseded. |
 | Assignment eligibility | Whether a verification agent has contacted the server recently enough to receive new work. Registration keeps the agent listed regardless of contact. Capacity determines whether a particular verification fits its resource budget. |
-| Restore peak | The most disk a verification's restore is expected to occupy at once. It counts the backup file, the restored database and a reserve for WAL and the empty cluster. It also counts the largest indexes built at the same time, one per parallel restore job. |
-| Disk budget | The disk a verification may use on its agent, set from its restore peak. It is reserved from the assignment until the verification stops running. The agent stops a restore that reaches it. |
+| Restore peak | The most disk a logical verification's restore is expected to occupy at once. It counts the backup file, the restored database and a reserve for WAL and the empty cluster. It also counts the largest indexes built at the same time, one per parallel restore job. |
+| Disk budget | The disk a verification may use on its agent. A logical verification sets it from its restore peak. A physical one counts the copies of its restore set on disk, without parallel jobs. It is reserved from the assignment until the verification stops running. The agent stops a restore that reaches it. |
 | Instance health | Whether this instance’s local dependencies, verification-agent freshness and periodic work pass their monitoring checks. It is distinct from a healthcheck of a user’s database. |
 | Healthcheck | A scheduled check that a user's database answers. |
 | Healthcheck config | The settings of a database that decide whether and how often it is checked and how many failed checks make it unavailable. They also decide whether status changes notify and how long attempts are kept. |

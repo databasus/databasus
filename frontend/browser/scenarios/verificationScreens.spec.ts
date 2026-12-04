@@ -53,6 +53,7 @@ const database: components['schemas']['Database'] = {
 const failedVerification: components['schemas']['Verification'] = {
   id: 'failed-verification',
   databaseId: database.id,
+  method: 'LOGICAL',
   backupId: 'backup-id',
   trigger: 'MANUAL',
   status: 'FAILED',

@@ -35,6 +35,11 @@ const (
 
 	// archive layout inside the per-job container's writable volume.
 	inContainerArchiveDir = "/tmp"
+
+	logicalDatabaseType  = "POSTGRES_LOGICAL"
+	physicalDatabaseType = "POSTGRES_PHYSICAL"
+	// Databasus takes physical backups from PostgreSQL 17, the first major with incremental backups.
+	minPhysicalPgMajor = 17
 )
 
 type SpawnRequest struct {
@@ -43,11 +48,13 @@ type SpawnRequest struct {
 	RAMMbPerJob        int
 	VerificationID     uuid.UUID
 	TimescaledbVersion string
+	IsPhysical         bool
 }
 
 type Runner struct {
 	group                   *background.Group
 	diskWatchInterval       time.Duration
+	serverPollInterval      time.Duration
 	backupDownloadBackoffFn func(int) time.Duration
 	api                     APIClient
 	capacity                config.Capacity
@@ -84,6 +91,7 @@ func NewRunner(deps Deps) *Runner {
 		verifiedPostgresMajors:  getNumericallySortedMajors(deps.VerifiedPostgresMajors),
 		group:                   deps.Group,
 		diskWatchInterval:       3 * time.Second,
+		serverPollInterval:      time.Second,
 		backupDownloadBackoffFn: backupDownloadBackoff,
 		api:                     deps.APIClient,
 		capacity:                deps.Capacity,
@@ -349,20 +357,43 @@ func (r *Runner) sendReport(
 }
 
 func (r *Runner) getPgMajor(db agentclient.AssignedDatabase) (string, error) {
-	if db.Type != "POSTGRES_LOGICAL" {
-		return "", fmt.Errorf("unsupported database type %q (v1 is Postgres only)", db.Type)
+	pgMajor, err := getAssignedPgMajor(db)
+	if err != nil {
+		return "", err
 	}
 
-	if db.PostgresqlLogical == nil || db.PostgresqlLogical.Version == "" {
-		return "", errors.New("assignment missing postgresql version")
-	}
-
-	pgMajor := db.PostgresqlLogical.Version
 	if !slices.Contains(r.verifiedPostgresMajors, pgMajor) {
 		return "", &unverifiedPostgresMajorError{major: pgMajor, verifiedMajors: r.verifiedPostgresMajors}
 	}
 
 	return pgMajor, nil
+}
+
+func getAssignedPgMajor(db agentclient.AssignedDatabase) (string, error) {
+	switch db.Type {
+	case logicalDatabaseType:
+		if db.PostgresqlLogical == nil || db.PostgresqlLogical.Version == "" {
+			return "", errors.New("assignment missing postgresql version")
+		}
+
+		return db.PostgresqlLogical.Version, nil
+	case physicalDatabaseType:
+		if db.PostgresqlPhysical == nil || db.PostgresqlPhysical.Version == "" {
+			return "", errors.New("assignment missing postgresql version")
+		}
+
+		pgMajor := db.PostgresqlPhysical.Version
+		if major, err := strconv.Atoi(pgMajor); err != nil || major < minPhysicalPgMajor {
+			return "", fmt.Errorf(
+				"physical backups of PostgreSQL %s cannot be verified; physical verification starts at PostgreSQL %d",
+				pgMajor, minPhysicalPgMajor,
+			)
+		}
+
+		return pgMajor, nil
+	default:
+		return "", fmt.Errorf("unsupported database type %q", db.Type)
+	}
 }
 
 func getNumericallySortedMajors(majors []string) []string {

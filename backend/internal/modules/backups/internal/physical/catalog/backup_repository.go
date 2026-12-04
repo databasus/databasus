@@ -303,6 +303,20 @@ func (r *BackupRepository) GetLatestCompletedFullBackups(
 	return indexed, nil
 }
 
+// FindByIDs leaves out the IDs that match no backup.
+func (r *BackupRepository) FindByIDs(ctx context.Context, ids []uuid.UUID) ([]Backup, error) {
+	backups := make([]Backup, 0, len(ids))
+	if len(ids) == 0 {
+		return backups, nil
+	}
+
+	if err := database.Conn(ctx, r.db).Where("id IN ?", ids).Find(&backups).Error; err != nil {
+		return nil, err
+	}
+
+	return backups, nil
+}
+
 func (r *BackupRepository) markTerminal(
 	ctx context.Context,
 	backup *Backup,

@@ -76,6 +76,20 @@ func (a *agentProcess) provideVerificationImage(t *testing.T, engine *client.Cli
 	return agentImage
 }
 
+// provideRecipeVerificationImage builds the image of the pinned version from the recipe under the
+// agent's repository. A physical verification needs zstd, which the published images the test-image
+// catalog pins may not have yet.
+func (a *agentProcess) provideRecipeVerificationImage(t *testing.T, engine *client.Client, major string) string {
+	t.Helper()
+
+	pinnedVersion := getPinnedPostgresVersion(t, major)
+	agentImage := a.verificationImageRepository + ":" + pinnedVersion
+	buildVerificationImage(t, agentImage, major, pinnedVersion)
+	removeImageOnCleanup(t, engine, agentImage)
+
+	return agentImage
+}
+
 // buildVerificationImage uses docker buildx because it skips the recipe's unused base stages, which
 // the Engine API's classic builder would pull one by one.
 func buildVerificationImage(t *testing.T, image, major, pinnedVersion string) {

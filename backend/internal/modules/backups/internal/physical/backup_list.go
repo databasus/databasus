@@ -23,6 +23,8 @@ type PhysicalBackupListItem struct {
 	FromWalFilename  *string
 	ToWalFilename    *string
 	WalSegmentsCount *int
+	// LastWalSegmentID is the last segment of a WAL range, which a verification of the range names.
+	LastWalSegmentID *uuid.UUID
 	HasGapBefore     bool
 
 	SizeMb float64

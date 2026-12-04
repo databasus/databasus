@@ -21,8 +21,14 @@ func TestStartVerification(t *testing.T) {
 		verification := team.start(t, backup.Id)
 		assert.Equal(t, apiclient.VerificationStatusPENDING, verification.Status)
 		assert.Equal(t, apiclient.VerificationTriggerMANUAL, verification.Trigger)
-		assert.Equal(t, backup.Id, verification.BackupId)
-		assert.Equal(t, verification.Id, team.read(t, verification.Id).Id)
+		assert.Equal(t, apiclient.VerificationMethodLOGICAL, verification.Method)
+		assert.Equal(t, &backup.Id, verification.BackupId)
+		assert.Nil(t, verification.Physical)
+
+		readVerification := team.read(t, verification.Id)
+		assert.Equal(t, verification.Id, readVerification.Id)
+		assert.Equal(t, apiclient.VerificationMethodLOGICAL, readVerification.Method)
+		assert.Equal(t, &backup.Id, readVerification.BackupId)
 	})
 	t.Run(
 		"returns backup_not_completed without creating a verification when the backup has failed",
@@ -43,7 +49,7 @@ func TestStartVerification(t *testing.T) {
 
 			response, err := team.Owner.Client.StartVerificationWithResponse(
 				t.Context(),
-				apiclient.StartVerificationInput{BackupId: backup.Id},
+				apiclient.StartVerificationInput{BackupId: &backup.Id, WalSegmentId: nil},
 			)
 			require.NoError(t, err)
 			requireProblem(
@@ -76,7 +82,7 @@ func TestStartVerification(t *testing.T) {
 
 			response, err := team.Owner.Client.StartVerificationWithResponse(
 				t.Context(),
-				apiclient.StartVerificationInput{BackupId: backup.Id},
+				apiclient.StartVerificationInput{BackupId: &backup.Id, WalSegmentId: nil},
 			)
 			require.NoError(t, err)
 			requireProblem(
@@ -123,7 +129,7 @@ func TestStartVerificationConcurrentRequests(t *testing.T) {
 				<-start
 				response, err := team.Owner.Client.StartVerificationWithResponse(
 					t.Context(),
-					apiclient.StartVerificationInput{BackupId: backup.Id},
+					apiclient.StartVerificationInput{BackupId: &backup.Id, WalSegmentId: nil},
 				)
 				if err != nil {
 					failures <- err

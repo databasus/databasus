@@ -50,7 +50,7 @@ func TestVerificationScheduler(t *testing.T) {
 
 			verifications := team.list(t)
 			require.Len(t, verifications, 1)
-			assert.Equal(t, latest.Id, verifications[0].BackupId)
+			assert.Equal(t, &latest.Id, verifications[0].BackupId)
 			assert.Equal(t, apiclient.VerificationTriggerSCHEDULED, verifications[0].Trigger)
 		},
 	)
@@ -256,7 +256,7 @@ func TestAfterBackupVerification(t *testing.T) {
 			}
 		}
 		require.Len(t, pendingAutomatic, 1)
-		assert.Equal(t, latest.Id, pendingAutomatic[0].BackupId)
+		assert.Equal(t, &latest.Id, pendingAutomatic[0].BackupId)
 	})
 	for _, isEnabled := range []bool{false, true} {
 		t.Run(

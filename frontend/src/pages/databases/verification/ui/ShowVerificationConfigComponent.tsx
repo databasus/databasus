@@ -10,6 +10,7 @@ import {
   getNextCronRun,
 } from '@/entities/schedules';
 import { verificationConfigApi } from '@/pages/databases/verification/api/verificationConfigApi';
+import { AFTER_BACKUP_KIND_LABEL_KEYS } from '@/pages/databases/verification/model/AfterBackupKind';
 import { VERIFICATION_NOTIFICATION_TYPE_LABEL_KEYS } from '@/pages/databases/verification/model/VerificationNotificationType';
 import { VerificationScheduleType } from '@/pages/databases/verification/model/VerificationScheduleType';
 import { useSessionQuery } from '@/shared/api';
@@ -67,6 +68,17 @@ export const ShowVerificationConfigComponent = ({ databaseId }: Props) => {
                 : t(SCHEDULE_TYPE_LABEL_KEYS[schedule.type])}
             </div>
           </div>
+
+          {isAfterBackup && config.afterBackupKinds.length > 0 && (
+            <div className="mb-1 flex w-full items-center">
+              <div className="min-w-[150px] pr-2">{t('verification.config.afterBackupKinds')}</div>
+              <div>
+                {config.afterBackupKinds
+                  .map((kind) => t(AFTER_BACKUP_KIND_LABEL_KEYS[kind]))
+                  .join(t('common.listSeparator'))}
+              </div>
+            </div>
+          )}
 
           {!isAfterBackup && schedule.type === ScheduleType.WEEKLY && (
             <div className="mb-1 flex w-full items-center">

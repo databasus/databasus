@@ -1086,6 +1086,8 @@ export const zh: typeof en = {
       afterBackup: '备份后',
       afterBackupHint:
         '每次备份成功后自动运行。如果队列中还有待处理的验证，会将其取消，以免备份快于验证时队列无限增长。',
+      afterBackupKinds: '备份类型',
+      afterBackupKindsRequired: '请至少选择一种备份类型',
       notifications: '通知',
       noNotifications: '无',
     },
@@ -1099,10 +1101,18 @@ export const zh: typeof en = {
       attempt: '第 {{attempt}} 次尝试',
       restoreDuration: '恢复耗时 {{duration}}',
       durationTooltip: '代理报告的恢复与验证总时长。',
+      walRange: 'WAL 范围',
+      restoredTo: '已恢复到 {{time}}',
+      databaseCount: '数据库数：{{count}}',
+      checksums: {
+        verified: '数据校验和已验证',
+        disabledOnSource: '源端未启用数据校验和，因此未检查',
+      },
       fields: {
         createdAt: '创建时间',
         trigger: '触发方式',
         duration: '耗时',
+        restoredCluster: '恢复的集群',
         actions: '操作',
       },
       actions: {
@@ -1135,6 +1145,9 @@ export const zh: typeof en = {
           schemas: '模式',
           tables: '表',
           pgRestoreExitCode: 'pg_restore 退出码',
+          restoredToAt: '恢复到',
+          databases: '数据库数',
+          checksums: '数据校验和',
         },
         tableStats: {
           title: '各表行数',
@@ -1653,6 +1666,18 @@ export const zh: typeof en = {
           '删除这个全量备份会移除它的整条备份链（所有依赖它的增量备份）。此操作无法撤销。确定继续吗？',
         deleteIncrementalConfirmation:
           '删除这个增量备份会移除所有依赖它的后续增量备份。此操作无法撤销。确定继续吗？',
+        actions: {
+          verifyRestore: '验证恢复：安排代理把这个备份恢复到临时集群并进行检查',
+        },
+        verifyRestore: {
+          title: '验证恢复？',
+          description:
+            '代理会把这个备份连同其链恢复到临时集群，检查数据校验和以及每个数据库能否打开。视备份大小，这可能需要一些时间。<docsLink>了解工作原理</docsLink>',
+          walDescription:
+            '代理会在临时集群中把集群恢复到这个 WAL 范围最后一个可恢复的时刻，检查数据校验和以及每个数据库能否打开。该范围的最后一个事务不包含在这个时刻内。<docsLink>了解工作原理</docsLink>',
+          queue: '加入队列',
+          queued: '恢复验证已加入队列',
+        },
       },
       config: {
         fullBackupCadence: '全量备份频率',

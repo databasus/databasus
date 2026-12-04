@@ -2,6 +2,7 @@ package physical
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/google/uuid"
@@ -167,6 +168,7 @@ func New(deps Deps) *Service {
 				WalStreamers:     deps.WalStreamers,
 			},
 		),
+		lifecycle:     lifecycle,
 		cancellations: deps.Cancellations,
 		logger:        deps.Logger,
 		backuping:     backupsService,
@@ -194,6 +196,37 @@ func (s *Service) GetJobs() []background.Job {
 		s.cleaner.GetJob(),
 		s.streams.GetJob(),
 	}
+}
+
+// GetBackupsByIDs leaves out the IDs that match no backup.
+func (s *Service) GetBackupsByIDs(ctx context.Context, backupIDs []uuid.UUID) ([]catalog.Backup, error) {
+	return s.backupRepository.FindByIDs(ctx, backupIDs)
+}
+
+func (s *Service) GetRestoreSetEstimates(
+	ctx context.Context,
+	subjects []chains.RestoreSetSubject,
+) ([]*chains.RestoreSetEstimate, error) {
+	return s.chains.GetRestoreSetEstimates(ctx, subjects)
+}
+
+// GetWalSegmentTargetTime answers false for a segment that is unknown or not committed yet.
+func (s *Service) GetWalSegmentTargetTime(
+	ctx context.Context,
+	segmentID uuid.UUID,
+) (chains.WalSegmentTarget, bool, error) {
+	target, err := s.chains.GetWalSegmentTargetTime(ctx, segmentID)
+	if errors.Is(err, chains.ErrWalSegmentNotFound) {
+		return chains.WalSegmentTarget{}, false, nil
+	}
+
+	return target, err == nil, err
+}
+
+// SubscribeToBackupCompleted adds a handler that runs in the transaction publishing each FULL and
+// INCREMENTAL backup.
+func (s *Service) SubscribeToBackupCompleted(handler catalog.BackupCompletedHandler) {
+	s.lifecycle.SubscribeToBackupCompleted(handler)
 }
 
 func (s *Service) GetLatestCompletedFullBackups(

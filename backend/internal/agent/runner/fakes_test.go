@@ -123,10 +123,17 @@ type fakeSpawner struct {
 	container  JobContainer
 	err        error
 	spawnCount atomic.Int32
+
+	mu       sync.Mutex
+	requests []SpawnRequest
 }
 
-func (s *fakeSpawner) Spawn(_ context.Context, _ SpawnRequest) (JobContainer, error) {
+func (s *fakeSpawner) Spawn(_ context.Context, request SpawnRequest) (JobContainer, error) {
 	s.spawnCount.Add(1)
+
+	s.mu.Lock()
+	s.requests = append(s.requests, request)
+	s.mu.Unlock()
 
 	if s.err != nil {
 		return nil, s.err

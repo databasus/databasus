@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"databasus-backend/internal/agent/physicalrestore"
 	"databasus-backend/internal/agent/restore"
 	"databasus-backend/internal/agent/verifier"
 	"databasus-backend/internal/engines/postgresql/logical/pgrestore"
@@ -25,9 +26,10 @@ type verificationJobSpec struct {
 
 type verificationRestoreSpec struct {
 	verificationJobSpec
-	Container            JobContainer
-	ArchivePath          string
-	ReportIfDiskLimitHit func() bool
+	Container             JobContainer
+	ArchivePath           string
+	DiskBudgetFailMessage string
+	ReportIfDiskLimitHit  func() bool
 }
 
 func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAssignment) {
@@ -71,9 +73,14 @@ func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAs
 	// many jobs. The agent enforces the budget by watching the container's written bytes and
 	// aborting the instant it is reached — uniform on every storage driver, unlike a Docker
 	// --storage-opt cap.
+	isPhysical := job.Database.Type == physicalDatabaseType
 	diskBudgetMb := int64(job.MaxContainerDiskMb)
 	parallelJobs := getAssignedParallelJobs(job)
 	diskBudgetFailMessage := getDiskBudgetFailMessage(diskBudgetMb, parallelJobs)
+	if isPhysical {
+		diskBudgetFailMessage = getPhysicalDiskBudgetFailMessage(diskBudgetMb)
+	}
+
 	runLogger.InfoContext(ctx, "restore planned",
 		slog.Int("parallel_jobs", parallelJobs), slog.Int64("disk_budget_mb", diskBudgetMb))
 
@@ -86,6 +93,12 @@ func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAs
 	reportIfDiskLimitHit := func() bool {
 		if !isDiskLimitHit.Load() {
 			return false
+		}
+
+		if isPhysical {
+			r.reportPhysicalDiskLimitHit(ctx, jobSpec, diskBudgetFailMessage)
+
+			return true
 		}
 
 		r.reportDiskLimitExceeded(ctx, job.VerificationID, diskBudgetFailMessage, runLogger)
@@ -115,15 +128,25 @@ func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAs
 	}
 
 	archivePath := fmt.Sprintf("%s/%s.dump", inContainerArchiveDir, job.VerificationID)
+	if isPhysical {
+		archivePath = physicalrestore.GetBundlePath(job.VerificationID)
+	}
 
 	jobSpec.DiagnosticSecrets = diagnosticSecrets
 	execution := verificationRestoreSpec{
-		verificationJobSpec:  jobSpec,
-		Container:            jobContainer,
-		ArchivePath:          archivePath,
-		ReportIfDiskLimitHit: reportIfDiskLimitHit,
+		verificationJobSpec:   jobSpec,
+		Container:             jobContainer,
+		ArchivePath:           archivePath,
+		DiskBudgetFailMessage: diskBudgetFailMessage,
+		ReportIfDiskLimitHit:  reportIfDiskLimitHit,
 	}
 	if !r.downloadVerificationBackup(ctx, execution) {
+		return
+	}
+
+	if isPhysical {
+		r.verifyPhysicalSet(ctx, execution)
+
 		return
 	}
 
@@ -173,6 +196,7 @@ func (r *Runner) prepareVerificationContainer(ctx context.Context, spec verifica
 		RAMMbPerJob:        r.capacity.RAMMbPerJob,
 		VerificationID:     spec.Assignment.VerificationID,
 		TimescaledbVersion: spec.Assignment.TimescaledbVersion,
+		IsPhysical:         spec.Assignment.Database.Type == physicalDatabaseType,
 	})
 	if err != nil {
 		if spec.JobContext.Err() != nil {

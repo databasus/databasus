@@ -127,7 +127,7 @@ export const useLogicalBackupActions = ({
     setVerifyingBackupId(backupId);
 
     try {
-      await startVerificationMutation.mutateAsync([backupId]);
+      await startVerificationMutation.mutateAsync([{ backupId }]);
       if (isActive()) {
         notify({ kind: 'success', title: t('backups.logical.list.verifyRestore.queued') });
         onNavigateToVerifications?.();

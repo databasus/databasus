@@ -7,3 +7,5 @@ export type VerificationConfig = ApiComponents['schemas']['VerificationConfig'];
 export type VerificationDetails = ApiComponents['schemas']['VerificationDetails'];
 
 export type VerificationTableStat = ApiComponents['schemas']['VerificationTableStat'];
+
+export type VerificationSubject = ApiComponents['schemas']['StartVerificationInput'];

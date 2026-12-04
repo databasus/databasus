@@ -37,6 +37,7 @@ const database: Database = {
 const verification = (id: string, trigger: Verification['trigger']): Verification => ({
   id,
   databaseId: database.id,
+  method: 'LOGICAL',
   backupId: 'backup-id',
   trigger,
   status: 'COMPLETED',
@@ -651,6 +652,68 @@ describe('VerificationsComponent', () => {
 
       expect(refreshesAfterCancel).toBeGreaterThanOrEqual(2);
       expect(showAlert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('physical verifications', () => {
+    const physicalVerification = (change: Partial<Verification>): Verification => ({
+      ...verification('physical', 'SCHEDULED'),
+      method: 'PHYSICAL',
+      backupId: null,
+      ...change,
+    });
+
+    it('shows the restored moment, database count, size and checksums of a completed verification', async () => {
+      declareList([
+        physicalVerification({
+          restoredDatabaseSizeBytes: 3 * 1024 * 1024 * 1024,
+          physical: {
+            restoredToAt: '2026-10-27T09:00:00Z',
+            databaseCount: 4,
+            checksumsStatus: 'VERIFIED',
+          },
+        }),
+      ]);
+
+      renderScreen(<DatabasePage />);
+
+      expect((await screen.findAllByText(/^Restored to /)).length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Databases: 4, 3 GB').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Data checksums verified').length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('columnheader', { name: 'Restored cluster' })).toHaveLength(1);
+    });
+
+    it('names a pending manual verification without a backup a WAL range and shows its moment', async () => {
+      declareList([
+        physicalVerification({
+          trigger: 'MANUAL',
+          status: 'PENDING',
+          physical: { restoredToAt: '2026-10-27T09:00:00Z' },
+        }),
+      ]);
+
+      renderScreen(<DatabasePage />);
+
+      expect((await screen.findAllByText('WAL range')).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/^Restored to /).length).toBeGreaterThan(0);
+    });
+
+    it('does not name a manual verification of a chosen backup a WAL range', async () => {
+      declareList([physicalVerification({ trigger: 'MANUAL', backupId: 'backup-id' })]);
+
+      renderScreen(<DatabasePage />);
+
+      expect((await screen.findAllByText('Manual')).length).toBeGreaterThan(0);
+      expect(screen.queryByText('WAL range')).toBeNull();
+    });
+
+    it('shows no restored-cluster column for logical verifications', async () => {
+      declareList([verification('logical', 'MANUAL')]);
+
+      renderScreen(<DatabasePage />);
+
+      expect((await screen.findAllByText('Manual')).length).toBeGreaterThan(0);
+      expect(screen.queryByRole('columnheader', { name: 'Restored cluster' })).toBeNull();
     });
   });
 });

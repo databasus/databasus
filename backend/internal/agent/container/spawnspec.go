@@ -8,6 +8,9 @@ type SpawnRequest struct {
 	RAMMbPerJob        int
 	VerificationID     uuid.UUID
 	TimescaledbVersion string
+	// IsPhysical starts an idle container without initdb, in which the agent itself starts the
+	// cluster restored from a physical backup set.
+	IsPhysical bool
 }
 
 type spawnPlan struct {
@@ -17,6 +20,7 @@ type spawnPlan struct {
 	cpuPerJob      int
 	ramMbPerJob    int
 	labels         map[string]string
+	isIdle         bool
 }
 
 // SpawnSpec is the security-hardened container request. Every clause is a

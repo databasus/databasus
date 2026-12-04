@@ -27,6 +27,7 @@ type BackupListRow struct {
 	FromWalFilename           *string      `gorm:"column:from_wal_filename"`
 	ToWalFilename             *string      `gorm:"column:to_wal_filename"`
 	WalSegmentsCount          *int         `gorm:"column:wal_segments_count"`
+	LastWalSegmentID          *uuid.UUID   `gorm:"column:last_wal_segment_id"`
 	HasGapBefore              bool         `gorm:"column:has_gap_before"`
 	SizeMb                    float64      `gorm:"column:size_mb"`
 	FailMessage               *string      `gorm:"column:fail_message"`

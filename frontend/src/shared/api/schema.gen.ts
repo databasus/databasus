@@ -2268,6 +2268,8 @@ export interface components {
             isAutomaticVerificationEnabled: boolean;
             scheduleType: components["schemas"]["VerificationScheduleType"];
             schedule: components["schemas"]["Schedule"];
+            /** @description The kinds of physical backups whose completion starts an automatic verification when it runs after each backup. Empty for a logical database */
+            afterBackupKinds: components["schemas"]["PhysicalBackupKind"][];
             notificationTriggers: components["schemas"]["VerificationNotificationTrigger"][];
         };
         /** @description Verification Config */
@@ -2277,12 +2279,42 @@ export interface components {
             isAutomaticVerificationEnabled: boolean;
             scheduleType: components["schemas"]["VerificationScheduleType"];
             schedule: components["schemas"]["Schedule"];
+            /** @description The kinds of physical backups whose completion starts an automatic verification when it runs after each backup. Empty for a logical database */
+            afterBackupKinds: components["schemas"]["PhysicalBackupKind"][];
             notificationTriggers: components["schemas"]["VerificationNotificationTrigger"][];
         };
-        /** @description Start Verification Input */
+        /** @description What a manual verification restores: exactly one of a backup, logical or physical, and a WAL segment of a physical database. A WAL segment restores the database to the last transaction WAL holds up to the segment's end */
         StartVerificationInput: {
             /** Format: uuid */
-            backupId: string;
+            backupId?: string;
+            /** Format: uuid */
+            walSegmentId?: string;
+        };
+        /**
+         * @description The kind of a physical backup whose completion can start a verification
+         * @enum {string}
+         */
+        PhysicalBackupKind: "FULL" | "INCREMENTAL";
+        /**
+         * @description How the verified database is backed up, which decides what a verification restores: `LOGICAL` restores one logical backup, `PHYSICAL` restores a set of full, incremental and WAL backups into a cluster
+         * @enum {string}
+         */
+        VerificationMethod: "LOGICAL" | "PHYSICAL";
+        /**
+         * @description `VERIFIED` when the restored cluster read every page with data checksums on; `DISABLED_ON_SOURCE` when the source cluster has data checksums off, so pages were read without them
+         * @enum {string}
+         */
+        VerificationChecksumsStatus: "VERIFIED" | "DISABLED_ON_SOURCE";
+        /** @description What a physical verification restored and what the restored cluster showed */
+        PhysicalVerificationDetails: {
+            /**
+             * Format: date-time
+             * @description The moment the cluster is restored to. A verification of a WAL range knows it from its start, the others once the agent starts restoring
+             */
+            restoredToAt?: string;
+            /** @description The number of databases the restored cluster holds, templates excluded */
+            databaseCount?: number;
+            checksumsStatus?: components["schemas"]["VerificationChecksumsStatus"];
         };
         /** @description Verification */
         Verification: {
@@ -2290,8 +2322,13 @@ export interface components {
             id: string;
             /** Format: uuid */
             databaseId: string;
-            /** Format: uuid */
-            backupId: string;
+            method: components["schemas"]["VerificationMethod"];
+            /**
+             * Format: uuid
+             * @description The restored backup: the logical backup of a logical verification or the chosen backup of a manual physical one. Null for a physical verification that restores the latest moment or a WAL range
+             */
+            backupId: string | null;
+            physical?: components["schemas"]["PhysicalVerificationDetails"];
             /** Format: uuid */
             agentId?: string;
             trigger: components["schemas"]["VerificationTrigger"];
@@ -4385,6 +4422,11 @@ export interface components {
             toWalFilename?: string;
             /** @description wal segments count */
             walSegmentsCount?: number;
+            /**
+             * Format: uuid
+             * @description The last WAL segment of a WAL range, which a manual verification of the range names. Absent on backups
+             */
+            lastWalSegmentId?: string;
             /** @description Whether a WAL gap precedes the range */
             hasGapBefore: boolean;
             /**

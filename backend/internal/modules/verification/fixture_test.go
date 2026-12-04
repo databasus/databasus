@@ -47,6 +47,20 @@ func newVerificationTeam(t *testing.T) verificationTeam {
 	return verificationTeam{Team: team, Database: database}
 }
 
+// newPhysicalVerificationTeam is a team with a physical database inserted directly, for tests that
+// need no backup of it.
+func newPhysicalVerificationTeam(t *testing.T) verificationTeam {
+	t.Helper()
+	team := enginetest.NewTeam(t)
+	databaseID := team.App.InsertPhysicalDatabase(t, team.Workspace.Id)
+
+	response, err := team.Owner.Client.GetDatabaseWithResponse(t.Context(), databaseID)
+	require.NoError(t, err)
+	require.NotNil(t, response.JSON200, string(response.Body))
+
+	return verificationTeam{Team: team, Database: *response.JSON200}
+}
+
 func (team verificationTeam) backup(t *testing.T) apiclient.LogicalBackup {
 	t.Helper()
 	return team.BackUp(t, team.Database.Id, apiclient.BackupEncryptionNONE)
@@ -56,7 +70,7 @@ func (team verificationTeam) start(t *testing.T, backupID uuid.UUID) apiclient.V
 	t.Helper()
 	response, err := team.Owner.Client.StartVerificationWithResponse(
 		t.Context(),
-		apiclient.StartVerificationInput{BackupId: backupID},
+		apiclient.StartVerificationInput{BackupId: &backupID, WalSegmentId: nil},
 	)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusAccepted, response.StatusCode(), string(response.Body))
@@ -95,6 +109,7 @@ func configInput(config apiclient.VerificationConfig) apiclient.VerificationConf
 		IsAutomaticVerificationEnabled: config.IsAutomaticVerificationEnabled,
 		ScheduleType:                   config.ScheduleType,
 		Schedule:                       config.Schedule,
+		AfterBackupKinds:               config.AfterBackupKinds,
 		NotificationTriggers:           config.NotificationTriggers,
 	}
 }

@@ -37,15 +37,15 @@ func TestComputeAnalyzeTimeout(t *testing.T) {
 
 func TestTierQueries(t *testing.T) {
 	t.Run("exclude system schemas", func(t *testing.T) {
-		for _, sql := range []string{schemaCountSQL, tableCountSQL, tableStatsSQL} {
+		for _, sql := range []string{SchemaCountSQL, TableCountSQL, tableStatsSQL} {
 			assert.Contains(t, sql, "pg_catalog")
 			assert.Contains(t, sql, "information_schema")
 			assert.Contains(t, sql, "pg_toast")
 			assert.Contains(t, sql, excludedSchemaRegex)
 		}
 
-		assert.True(t, strings.HasPrefix(dbSizeSQL, "SELECT pg_database_size"))
-		assert.Contains(t, tableCountSQL, "BASE TABLE")
+		assert.True(t, strings.HasPrefix(DBSizeSQL, "SELECT pg_database_size"))
+		assert.Contains(t, TableCountSQL, "BASE TABLE")
 		assert.Contains(t, tableStatsSQL, "LIMIT 100")
 	})
 }
@@ -87,9 +87,9 @@ func testConn() dbconn.Conn {
 
 func getHealthyDatabaseResults() map[string]containerexec.Result {
 	return map[string]containerexec.Result{
-		dbSizeSQL:      answer("10485760"),
-		schemaCountSQL: answer("2"),
-		tableCountSQL:  answer("3"),
+		DBSizeSQL:      answer("10485760"),
+		SchemaCountSQL: answer("2"),
+		TableCountSQL:  answer("3"),
 		"ANALYZE":      answer(""),
 		tableStatsSQL: answer(`[{"schema_name":"public","name":"orders, \"2026\"\nq1","row_count":120},` +
 			`{"schema_name":"audit","name":"log","row_count":7}]`),
@@ -138,7 +138,7 @@ func TestCollectStats(t *testing.T) {
 	t.Run("returns an error when the database size query fails", func(t *testing.T) {
 		t.Parallel()
 		results := getHealthyDatabaseResults()
-		delete(results, dbSizeSQL)
+		delete(results, DBSizeSQL)
 		exec := &scriptedExecRunner{results: results}
 
 		_, err := NewVerifier(slog.New(slog.DiscardHandler)).CollectStats(t.Context(), exec, testConn())
@@ -149,7 +149,7 @@ func TestCollectStats(t *testing.T) {
 	t.Run("keeps the other tiers when optional tiers fail", func(t *testing.T) {
 		t.Parallel()
 		results := getHealthyDatabaseResults()
-		delete(results, schemaCountSQL)
+		delete(results, SchemaCountSQL)
 		delete(results, fkCountSQL)
 		exec := &scriptedExecRunner{results: results}
 

@@ -1,3 +1,4 @@
+import type { VerificationSubject } from '@/pages/databases/verification/model/verificationContract';
 import { type ReadOptions, getApiClient, requireData } from '@/shared/api';
 
 export const verificationRunsApi = {
@@ -15,8 +16,8 @@ export const verificationRunsApi = {
       }),
     );
   },
-  async startVerification(backupId: string) {
-    return requireData(await getApiClient().POST('/verifications', { body: { backupId } }));
+  async startVerification(subject: VerificationSubject) {
+    return requireData(await getApiClient().POST('/verifications', { body: subject }));
   },
   async cancel(verificationId: string) {
     return requireData(

@@ -49,6 +49,7 @@ type Service struct {
 	runs                 *background.Group
 	streams              *walstreaming.Manager
 	health               *streamhealth.Service
+	lifecycle            *catalog.BackupLifecycle
 	cancellations        *background.CancellationRegistry
 	logger               *slog.Logger
 	appCtx               context.Context

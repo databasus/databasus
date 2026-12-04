@@ -147,6 +147,7 @@ Each module owns its part of the internal database. Integrity rules live in the 
 - **References between modules.** A foreign key to another module's table is `ON DELETE RESTRICT`. `CASCADE` is allowed only inside one module.
   - A copy row describes a file in a storage, for a logical backup and for a physical backup artifact alike. A cascade would delete the row without asking for the file's deletion. With `RESTRICT`, a missing cleanup fails loudly and leaves no orphan files. Copies reference their backup or artifact with `RESTRICT` for the same reason, although both tables belong to one module.
   - The database also refuses to delete a storage, notifier or database that is still referenced. The service answers that refusal with 409 `in_use`.
+  - A historical record that must outlive another module's row stores that row's ID without a foreign key. `RESTRICT` would block the deletion, and `CASCADE` or `SET NULL` would erase the history. Code never relies on the row still existing. The chosen backup of a manual physical verification is such a reference.
 - **Invariants live in the schema** when the schema can express them:
   - `NOT NULL` and `DEFAULT`;
   - `UNIQUE` and partial unique indexes for "at most one" rules;
@@ -488,6 +489,7 @@ The verification agent is a CLI worker on a machine the user provides. It proves
 - **New work** goes only to an agent with [assignment eligibility](glossary.md#product) (spec `backup-verification`).
   - The verification service checks it after authentication and request validation, before locking any pending row.
   - An ineligible agent gets the empty `204` of `claimVerification`, and the verification stays pending for another agent.
+- **Physical verification** restores a physical database the way a user restores it: with the same restore set and the same recovery script. The set is the latest restorable moment, a chosen backup with its chain, or the end of a chosen WAL range. The server fixes the set when the agent starts reading it and records the WAL position the restore must reach. The agent starts the cluster under its own rules and reports the position it reached, and the server compares the two. Only an agent that reports it can verify physical backups claims such work.
 - **Restore containers have no network.** A restore runs code from the backup as the database superuser, so the container gets only its loopback and publishes no port. It cannot reach the agent host, its local network or a cloud metadata endpoint. The agent reaches the restored database only through commands it runs inside the container, such as `pg_restore` and `psql`, over the Docker Engine API.
 - **Heartbeats and claims run independently.** A first claim may therefore find no accepted heartbeat yet, and it retries on its next poll.
 - **An agent whose eligibility has expired** stays listed, so an administrator can find and repair it. Work already running continues until the scheduler's stale-run pass requeues or fails it.

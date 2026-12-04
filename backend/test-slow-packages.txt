@@ -9,6 +9,7 @@ databasus-backend/internal/modules/backups/e2e/postgresqlphysical/patroni
 databasus-backend/internal/modules/backups/physicalapitests/walstreaming
 databasus-backend/internal/modules/storages/internal/providers/s3
 databasus-backend/internal/engines/postgresql/physical
+databasus-backend/internal/engines/postgresql/physical/recoveryscript
 databasus-backend/internal/modules/storages/internal/providers
 databasus-backend/internal/modules/backups/e2e/postgresqlphysical/pg17
 databasus-backend/internal/modules/backups/e2e/postgresql

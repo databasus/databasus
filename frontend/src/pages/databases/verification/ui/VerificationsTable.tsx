@@ -5,7 +5,9 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Verification } from '@/pages/databases/verification/model/verificationContract';
+import { VerificationMethod } from '@/pages/databases/verification/model/VerificationMethod';
 import { formatOptionalDuration } from '@/pages/databases/verification/ui/formatOptionalDuration';
+import { PhysicalVerificationSummary } from '@/pages/databases/verification/ui/PhysicalVerificationSummary';
 import {
   VerificationActions,
   type VerificationRowActions,
@@ -25,6 +27,11 @@ interface Props {
 export const VerificationsTable = ({ verifications, isLoading, actions }: Props): JSX.Element => {
   const { t } = useTranslation();
   const { formatRelativeTime } = useLocale();
+
+  // One database verifies by one method, so its list either has the restored-cluster column or not.
+  const isPhysicalList = verifications.some(
+    (verification) => verification.method === VerificationMethod.PHYSICAL,
+  );
 
   return (
     <div className="relative overflow-x-auto" aria-busy={isLoading}>
@@ -48,6 +55,11 @@ export const VerificationsTable = ({ verifications, isLoading, actions }: Props)
                 </Tooltip>
               </div>
             </th>
+            {isPhysicalList && (
+              <th scope="col" style={{ width: 240 }}>
+                {t('verification.runs.fields.restoredCluster')}
+              </th>
+            )}
             <th scope="col" style={{ width: 120 }}>
               {t('verification.runs.fields.actions')}
             </th>
@@ -69,7 +81,7 @@ export const VerificationsTable = ({ verifications, isLoading, actions }: Props)
                 <VerificationStatusLabel status={verification.status} />
               </td>
               <td>
-                <VerificationTriggerTag trigger={verification.trigger} />
+                <VerificationTriggerTag verification={verification} />
               </td>
               <td>
                 {(() => {
@@ -91,6 +103,11 @@ export const VerificationsTable = ({ verifications, isLoading, actions }: Props)
                   );
                 })()}
               </td>
+              {isPhysicalList && (
+                <td>
+                  <PhysicalVerificationSummary verification={verification} />
+                </td>
+              )}
               <td>
                 <VerificationActions verification={verification} actions={actions} />
               </td>
@@ -98,7 +115,7 @@ export const VerificationsTable = ({ verifications, isLoading, actions }: Props)
           ))}
           {verifications.length === 0 && !isLoading && (
             <tr>
-              <td colSpan={5}>
+              <td colSpan={isPhysicalList ? 6 : 5}>
                 <div className="py-8 text-center text-muted">{t('verification.runs.empty')}</div>
               </td>
             </tr>

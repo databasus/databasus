@@ -93,7 +93,7 @@ func (a *App) EnqueueVerification(tb testing.TB, member Session, backupID uuid.U
 	tb.Helper()
 	response, err := member.Client.StartVerificationWithResponse(
 		tb.Context(),
-		apiclient.StartVerificationInput{BackupId: backupID},
+		apiclient.StartVerificationInput{BackupId: &backupID, WalSegmentId: nil},
 	)
 	if err != nil {
 		tb.Fatal(err)

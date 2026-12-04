@@ -73,6 +73,9 @@ postgresql-pltcl-${PG_MAJOR}"
 # pass -c shared_preload_libraries, so this value stands at runtime.
 ARG PRELOAD_LIBRARIES="pg_stat_statements,pg_cron,pg_stat_kcache,pg_qualstats,pg_wait_sampling,pgaudit,set_user"
 
+# zstd decompresses the backups and WAL of a physical verification set, which the
+# recovery script unpacks inside the container.
+#
 # The build installs packages as root, the base image's user. At runtime the agent
 # starts the container as the postgres user, so nothing in it runs as root.
 RUN set -eux; \
@@ -90,7 +93,7 @@ RUN set -eux; \
     fi; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        ${EXTENSION_PACKAGES} ${version_specific_extension_packages}; \
+        zstd ${EXTENSION_PACKAGES} ${version_specific_extension_packages}; \
     if [ "${PG_MAJOR}" -ge 14 ] && [ "${PG_MAJOR}" -le 18 ]; then \
         apt-get install -y --no-install-recommends ca-certificates curl; \
         curl --fail --location --silent --show-error \

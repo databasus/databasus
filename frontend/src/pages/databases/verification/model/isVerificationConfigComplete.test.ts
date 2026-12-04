@@ -9,6 +9,7 @@ const buildConfig = (overrides: Partial<VerificationConfig>): VerificationConfig
   isAutomaticVerificationEnabled: true,
   scheduleType: 'INTERVAL',
   schedule: { type: 'HOURLY' },
+  afterBackupKinds: [],
   notificationTriggers: [],
   ...overrides,
 });
@@ -27,17 +28,22 @@ describe('isVerificationConfigComplete', () => {
 
   it('accepts an invalid schedule when verification is off', () => {
     expect(
-      isVerificationConfigComplete(
-        buildConfig({ isAutomaticVerificationEnabled: false, schedule: INVALID_CRON_SCHEDULE }),
-      ),
+      isVerificationConfigComplete({
+        config: buildConfig({
+          isAutomaticVerificationEnabled: false,
+          schedule: INVALID_CRON_SCHEDULE,
+        }),
+        isBackupKindRequired: true,
+      }),
     ).toBe(true);
   });
 
   it('accepts an invalid schedule when verification runs after a backup', () => {
     expect(
-      isVerificationConfigComplete(
-        buildConfig({ scheduleType: 'AFTER_BACKUP', schedule: INVALID_CRON_SCHEDULE }),
-      ),
+      isVerificationConfigComplete({
+        config: buildConfig({ scheduleType: 'AFTER_BACKUP', schedule: INVALID_CRON_SCHEDULE }),
+        isBackupKindRequired: false,
+      }),
     ).toBe(true);
   });
 
@@ -84,6 +90,29 @@ describe('isVerificationConfigComplete', () => {
       isComplete: false,
     },
   ])('$scenario when verification runs on a schedule', ({ schedule, isComplete }) => {
-    expect(isVerificationConfigComplete(buildConfig({ schedule }))).toBe(isComplete);
+    expect(
+      isVerificationConfigComplete({
+        config: buildConfig({ schedule }),
+        isBackupKindRequired: true,
+      }),
+    ).toBe(isComplete);
+  });
+
+  it('refuses no backup kinds when a physical database verifies after a backup', () => {
+    expect(
+      isVerificationConfigComplete({
+        config: buildConfig({ scheduleType: 'AFTER_BACKUP', afterBackupKinds: [] }),
+        isBackupKindRequired: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('accepts a chosen backup kind when a physical database verifies after a backup', () => {
+    expect(
+      isVerificationConfigComplete({
+        config: buildConfig({ scheduleType: 'AFTER_BACKUP', afterBackupKinds: ['FULL'] }),
+        isBackupKindRequired: true,
+      }),
+    ).toBe(true);
   });
 });

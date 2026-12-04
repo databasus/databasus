@@ -12,15 +12,17 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
 type gatewayOptions struct {
-	isClaimHeld  bool
-	isStreamHeld bool
-	diskCapMb    int
+	isClaimHeld             bool
+	isStreamHeld            bool
+	diskCapMb               int
+	isPhysicalSupportHidden bool
 }
 
 type gateway struct {
@@ -28,6 +30,7 @@ type gateway struct {
 	releaseClaims   func()
 	releaseStream   func()
 	streamRequested chan struct{}
+	claimCount      atomic.Int64
 }
 
 func newGateway(t *testing.T, backendURL string, options gatewayOptions) *gateway {
@@ -92,6 +95,14 @@ func newGateway(t *testing.T, backendURL string, options gatewayOptions) *gatewa
 		var release <-chan struct{}
 		if strings.HasSuffix(request.URL.Path, "/claim") && request.Method == http.MethodPost {
 			release = claims
+			gate.claimCount.Add(1)
+			if options.isPhysicalSupportHidden {
+				if err := removePhysicalSupport(request); err != nil {
+					http.Error(writer, err.Error(), http.StatusBadGateway)
+
+					return
+				}
+			}
 		}
 		if strings.HasSuffix(request.URL.Path, "/backup-stream") && request.Method == http.MethodGet {
 			requestedOnce.Do(func() { close(gate.streamRequested) })
@@ -113,4 +124,25 @@ func newGateway(t *testing.T, backendURL string, options gatewayOptions) *gatewa
 	gate.url = server.URL
 	t.Cleanup(server.Close)
 	return gate
+}
+
+func removePhysicalSupport(request *http.Request) error {
+	var claim map[string]json.RawMessage
+	err := json.NewDecoder(request.Body).Decode(&claim)
+	_ = request.Body.Close()
+	if err != nil {
+		return err
+	}
+
+	delete(claim, "canVerifyPhysicalBackups")
+	contents, err := json.Marshal(claim)
+	if err != nil {
+		return err
+	}
+
+	request.Body = io.NopCloser(bytes.NewReader(contents))
+	request.ContentLength = int64(len(contents))
+	request.Header.Set("Content-Length", strconv.Itoa(len(contents)))
+
+	return nil
 }

@@ -370,6 +370,7 @@ describe('DatabaseComponent', () => {
       isAutomaticVerificationEnabled: false,
       scheduleType: 'AFTER_BACKUP' as const,
       schedule: { type: 'DAILY' as const, timeOfDay: '00:00' },
+      afterBackupKinds: [],
       notificationTriggers: [],
     };
     let storedVerificationConfig = verificationConfig;
@@ -405,6 +406,7 @@ describe('DatabaseComponent', () => {
       isAutomaticVerificationEnabled: false,
       scheduleType: 'AFTER_BACKUP' as const,
       schedule: { type: 'DAILY' as const, timeOfDay: '00:00' },
+      afterBackupKinds: [],
       notificationTriggers: [],
     };
     let verificationConfigRequests = 0;
@@ -678,6 +680,7 @@ describe('DatabaseComponent backup configuration answers', () => {
   const buildCompletedBackup = (databaseId: string) => ({
     id: 'completed-backup',
     databaseId,
+    method: 'LOGICAL' as const,
     copies: [{ storageId: 'storage-id', status: 'STORED' as const }],
     status: 'COMPLETED' as const,
     sizeMb: 12,
@@ -691,6 +694,7 @@ describe('DatabaseComponent backup configuration answers', () => {
   const buildStartedVerification = (databaseId: string) => ({
     id: 'verification-id',
     databaseId,
+    method: 'LOGICAL' as const,
     backupId: 'completed-backup',
     trigger: 'MANUAL' as const,
     status: 'COMPLETED' as const,
@@ -810,6 +814,23 @@ describe('DatabaseComponent backup configuration answers', () => {
       view.rerender(renderSelectedDatabase(mysqlDatabase.id));
 
       await expectBackupsTabShown();
+    });
+
+    it('keeps the verifications tab when a physical database is selected on it', async () => {
+      const logicalDatabase = buildScreenDatabase('logical', DatabaseType.POSTGRES_LOGICAL);
+      const physicalDatabase = buildScreenDatabase('physical', DatabaseType.POSTGRES_PHYSICAL);
+      declareTabRequests([logicalDatabase, physicalDatabase]);
+      const view = renderScreen(renderSelectedDatabase(logicalDatabase.id));
+      await view.user.click(await screen.findByText('Verifications'));
+
+      view.rerender(renderSelectedDatabase(physicalDatabase.id));
+      await screen.findByRole('tab', { name: 'Verifications' });
+
+      await waitFor(() =>
+        expect(
+          screen.getByRole('tab', { name: 'Verifications' }).getAttribute('aria-selected'),
+        ).toBe('true'),
+      );
     });
 
     it('shows the backups of a database without monitoring selected on the monitoring tab', async () => {

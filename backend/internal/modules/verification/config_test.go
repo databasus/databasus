@@ -29,6 +29,7 @@ func TestVerificationConfig(t *testing.T) {
 			[]apiclient.VerificationNotificationTrigger{apiclient.VerificationNotificationTriggerVERIFICATIONFAILED},
 			config.NotificationTriggers,
 		)
+		assert.Empty(t, config.AfterBackupKinds)
 
 		var configCount int64
 		team.App.QuerySQL(
@@ -180,4 +181,116 @@ func TestVerificationConfig(t *testing.T) {
 		}
 		assert.Equal(t, original, team.config(t))
 	})
+
+	t.Run("returns a disabled daily preset verified after full backups for a physical database", func(t *testing.T) {
+		t.Parallel()
+
+		team := newPhysicalVerificationTeam(t)
+
+		config := team.config(t)
+
+		assert.False(t, config.IsAutomaticVerificationEnabled)
+		assert.Equal(t, apiclient.VerificationScheduleTypeINTERVAL, config.ScheduleType)
+		assert.Equal(t, apiclient.ScheduleTypeDAILY, config.Schedule.Type)
+		assert.Equal(t, "04:00", *config.Schedule.TimeOfDay)
+		assert.Equal(t, []apiclient.PhysicalBackupKind{apiclient.PhysicalBackupKindFULL}, config.AfterBackupKinds)
+		assert.Equal(
+			t,
+			[]apiclient.VerificationNotificationTrigger{apiclient.VerificationNotificationTriggerVERIFICATIONFAILED},
+			config.NotificationTriggers,
+		)
+	})
+
+	t.Run("persists full and incremental kinds of a physical database verified after each backup", func(t *testing.T) {
+		t.Parallel()
+
+		team := newPhysicalVerificationTeam(t)
+		config := configInput(team.config(t))
+		config.IsAutomaticVerificationEnabled = true
+		config.ScheduleType = apiclient.VerificationScheduleTypeAFTERBACKUP
+		config.AfterBackupKinds = []apiclient.PhysicalBackupKind{
+			apiclient.PhysicalBackupKindFULL,
+			apiclient.PhysicalBackupKindINCREMENTAL,
+		}
+
+		saved := team.saveConfig(t, config)
+
+		assert.Equal(t, config, configInput(saved))
+		assert.Equal(t, config, configInput(team.config(t)))
+	})
+
+	t.Run("accepts the incremental kind for a physical database that backs up only full", func(t *testing.T) {
+		t.Parallel()
+
+		team := newPhysicalVerificationTeam(t)
+		team.App.ExecuteSQL(t, "UPDATE databases_postgresql_physical SET backup_type = 'FULL' WHERE database_id = ?",
+			team.Database.Id)
+		config := configInput(team.config(t))
+		config.IsAutomaticVerificationEnabled = true
+		config.ScheduleType = apiclient.VerificationScheduleTypeAFTERBACKUP
+		config.AfterBackupKinds = []apiclient.PhysicalBackupKind{
+			apiclient.PhysicalBackupKindFULL,
+			apiclient.PhysicalBackupKindINCREMENTAL,
+		}
+
+		saved := team.saveConfig(t, config)
+
+		assert.Equal(t, config.AfterBackupKinds, saved.AfterBackupKinds)
+	})
+
+	refusedKindCases := []struct {
+		name             string
+		newTeam          func(t *testing.T) verificationTeam
+		afterBackupKinds []apiclient.PhysicalBackupKind
+	}{
+		{
+			name:             "no kind for a physical database verified after each backup",
+			newTeam:          newPhysicalVerificationTeam,
+			afterBackupKinds: []apiclient.PhysicalBackupKind{},
+		},
+		{
+			name:             "the WAL kind for a physical database",
+			newTeam:          newPhysicalVerificationTeam,
+			afterBackupKinds: []apiclient.PhysicalBackupKind{"WAL"},
+		},
+		{
+			name:             "an unknown kind for a physical database",
+			newTeam:          newPhysicalVerificationTeam,
+			afterBackupKinds: []apiclient.PhysicalBackupKind{"DIFFERENTIAL"},
+		},
+		{
+			name:             "a physical backup kind for a logical database",
+			newTeam:          newVerificationTeam,
+			afterBackupKinds: []apiclient.PhysicalBackupKind{apiclient.PhysicalBackupKindFULL},
+		},
+	}
+	for _, refusedKindCase := range refusedKindCases {
+		t.Run("refuses "+refusedKindCase.name+" without storing changes", func(t *testing.T) {
+			t.Parallel()
+
+			team := refusedKindCase.newTeam(t)
+			original := team.config(t)
+			config := configInput(original)
+			config.IsAutomaticVerificationEnabled = true
+			config.ScheduleType = apiclient.VerificationScheduleTypeAFTERBACKUP
+			config.AfterBackupKinds = refusedKindCase.afterBackupKinds
+
+			response, err := team.Owner.Client.UpdateVerificationConfigWithResponse(
+				t.Context(),
+				team.Database.Id,
+				config,
+			)
+			require.NoError(t, err)
+
+			requireProblem(
+				t,
+				response.StatusCode(),
+				response.Body,
+				http.StatusBadRequest,
+				apiclient.ProblemCodeInvalidRequest,
+			)
+			assert.Contains(t, string(response.Body), "afterBackupKinds")
+			assert.Equal(t, original, team.config(t))
+		})
+	}
 }

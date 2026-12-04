@@ -1141,6 +1141,8 @@ export const en = {
       afterBackup: 'After backup',
       afterBackupHint:
         'Runs automatically after each successful backup. If there are pending in the queue, they are canceled to not cause infinite queue when backups are faster than verifications.',
+      afterBackupKinds: 'Backup types',
+      afterBackupKindsRequired: 'Choose at least one backup type',
       notifications: 'Notifications',
       noNotifications: 'None',
     },
@@ -1155,10 +1157,18 @@ export const en = {
       attempt: 'attempt {{attempt}}',
       restoreDuration: 'restore {{duration}}',
       durationTooltip: 'Restore + verify time reported by the agent.',
+      walRange: 'WAL range',
+      restoredTo: 'Restored to {{time}}',
+      databaseCount: 'Databases: {{count}}',
+      checksums: {
+        verified: 'Data checksums verified',
+        disabledOnSource: 'Data checksums are off on the source and were not checked',
+      },
       fields: {
         createdAt: 'Created at',
         trigger: 'Trigger',
         duration: 'Duration',
+        restoredCluster: 'Restored cluster',
         actions: 'Actions',
       },
       actions: {
@@ -1191,6 +1201,9 @@ export const en = {
           schemas: 'Schemas',
           tables: 'Tables',
           pgRestoreExitCode: 'pg_restore exit code',
+          restoredToAt: 'Restored to',
+          databases: 'Databases',
+          checksums: 'Data checksums',
         },
         tableStats: {
           title: 'Per-table row counts',
@@ -1730,6 +1743,19 @@ export const en = {
           'Deleting this full backup removes its entire chain (all incrementals that depend on it). This cannot be undone. Continue?',
         deleteIncrementalConfirmation:
           'Deleting this incremental backup removes all later incrementals that depend on it. This cannot be undone. Continue?',
+        actions: {
+          verifyRestore:
+            'Verify restore - queue an agent to restore this backup into a temporary cluster and check it',
+        },
+        verifyRestore: {
+          title: 'Verify restore?',
+          description:
+            'An agent will restore this backup with its chain into a temporary cluster, check the data checksums and that every database opens. This may take a while depending on backup size. <docsLink>How it works?</docsLink>',
+          walDescription:
+            'An agent will restore the cluster to the last restorable moment of this WAL range in a temporary cluster, check the data checksums and that every database opens. The last transaction of the range is not part of that moment. <docsLink>How it works?</docsLink>',
+          queue: 'Queue check',
+          queued: 'Restore check queued',
+        },
       },
       config: {
         fullBackupCadence: 'Full backup cadence',

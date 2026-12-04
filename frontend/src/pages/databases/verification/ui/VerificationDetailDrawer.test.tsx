@@ -24,6 +24,7 @@ const mockServer = setUpMockApi();
 const buildDetails = (change: Partial<VerificationDetails> = {}): VerificationDetails => ({
   id: 'verification-id',
   databaseId: 'database-id',
+  method: 'LOGICAL',
   backupId: 'backup-id',
   trigger: 'MANUAL',
   status: 'COMPLETED',
@@ -290,5 +291,34 @@ describe('Verification failure diagnostics', () => {
     });
 
     expect(screen.queryByText(diagnosticCopy.copied)).toBeNull();
+  });
+
+  it('shows the restored cluster of a physical verification without table statistics', async () => {
+    mockServer.use(
+      mockApi.get(
+        '/verifications/{verificationId}',
+        200,
+        buildDetails({
+          method: 'PHYSICAL',
+          backupId: null,
+          physical: {
+            restoredToAt: '2026-10-27T09:00:00Z',
+            databaseCount: 4,
+            checksumsStatus: 'DISABLED_ON_SOURCE',
+          },
+        }),
+      ),
+    );
+
+    renderScreen(renderDrawer('physical'));
+
+    expect(await screen.findByText('Restored to')).toBeTruthy();
+    expect(screen.getByText('4')).toBeTruthy();
+    expect(
+      screen.getByText('Data checksums are off on the source and were not checked'),
+    ).toBeTruthy();
+    expect(screen.getByText('WAL range')).toBeTruthy();
+    expect(screen.queryByText('Per-table row counts')).toBeNull();
+    expect(screen.queryByText('Schemas')).toBeNull();
   });
 });
