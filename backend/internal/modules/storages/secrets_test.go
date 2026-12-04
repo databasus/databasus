@@ -22,6 +22,32 @@ const sftpPrivateKey = "-----BEGIN OPENSSH PRIVATE KEY-----\noriginal-private-ke
 func TestCreateStorage(t *testing.T) {
 	t.Parallel()
 
+	t.Run("returns the sub-path of a local storage in the response and in a read", func(t *testing.T) {
+		t.Parallel()
+
+		tm := newTeam(t)
+
+		createdStorage := createStorage(t, tm.owner, apiclient.StorageCreate{
+			WorkspaceId: tm.workspace.Id,
+			Name:        "NFS",
+			Settings:    newLocalSettingsWithSubPath(t, "nfs/team-a"),
+		})
+
+		assert.Equal(t, new("nfs/team-a"), getLocalSubPath(t, createdStorage))
+		assert.Equal(t, new("nfs/team-a"), getLocalSubPath(t, getStorage(t, tm.owner, createdStorage.Id)))
+	})
+
+	t.Run("returns no sub-path for a local storage created without one", func(t *testing.T) {
+		t.Parallel()
+
+		tm := newTeam(t)
+
+		createdStorage := tm.createLocalStorage(t, "Local")
+
+		assert.Nil(t, getLocalSubPath(t, createdStorage))
+		assert.Nil(t, getLocalSubPath(t, getStorage(t, tm.owner, createdStorage.Id)))
+	})
+
 	t.Run("returns the saved S3 storage without its keys", func(t *testing.T) {
 		t.Parallel()
 
@@ -56,6 +82,22 @@ func TestCreateStorage(t *testing.T) {
 
 func TestListStorages(t *testing.T) {
 	t.Parallel()
+
+	t.Run("lists a local storage with its sub-path", func(t *testing.T) {
+		t.Parallel()
+
+		tm := newTeam(t)
+		createStorage(t, tm.owner, apiclient.StorageCreate{
+			WorkspaceId: tm.workspace.Id,
+			Name:        "NFS",
+			Settings:    newLocalSettingsWithSubPath(t, "nfs/team-a"),
+		})
+
+		listedStorages := listStorages(t, tm.owner, tm.workspace.Id)
+
+		require.Len(t, listedStorages, 1)
+		assert.Equal(t, new("nfs/team-a"), getLocalSubPath(t, listedStorages[0]))
+	})
 
 	t.Run("lists an SFTP storage without its password and private key", func(t *testing.T) {
 		t.Parallel()

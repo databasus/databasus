@@ -1,5 +1,6 @@
 import type { ApiComponents } from '@/shared/api';
 
+export type LocalStorageSettings = ApiComponents['schemas']['LocalStorageSettings'];
 export type S3StorageSettings = ApiComponents['schemas']['S3StorageSettings'];
 export type NasStorageSettings = ApiComponents['schemas']['NasStorageSettings'];
 export type AzureBlobStorageSettings = ApiComponents['schemas']['AzureBlobStorageSettings'];

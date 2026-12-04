@@ -3,6 +3,7 @@ package storages_test
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"testing"
 
 	"github.com/google/uuid"
@@ -166,6 +167,40 @@ func newLocalSettings(t *testing.T) apiclient.StorageSettings {
 			Type: apiclient.LocalStorageSettingsTypeLOCAL,
 		})
 	})
+}
+
+func newLocalSettingsWithSubPath(t *testing.T, subPath string) apiclient.StorageSettings {
+	t.Helper()
+
+	return toSettings(t, func(settings *apiclient.StorageSettings) error {
+		return settings.FromLocalStorageSettings(apiclient.LocalStorageSettings{
+			Type:    apiclient.LocalStorageSettingsTypeLOCAL,
+			SubPath: &subPath,
+		})
+	})
+}
+
+func getLocalSubPath(t *testing.T, storage apiclient.Storage) *string {
+	t.Helper()
+
+	localSettings, err := storage.Settings.AsLocalStorageSettings()
+	require.NoError(t, err)
+
+	return localSettings.SubPath
+}
+
+func listFolderEntries(t *testing.T, folder string) []string {
+	t.Helper()
+
+	entries, err := os.ReadDir(folder)
+	require.NoError(t, err)
+
+	entryNames := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		entryNames = append(entryNames, entry.Name())
+	}
+
+	return entryNames
 }
 
 func newS3Settings(t *testing.T, s3 apiclient.S3StorageSettings) apiclient.StorageSettings {

@@ -135,6 +135,7 @@ func TestLoad(t *testing.T) {
 		assert.Equal(t, filepath.Join(dataDirectory, "secret.key"), loadedConfig.SecretKeyPath)
 		assert.Equal(t, filepath.Join(dataDirectory, "databasus.log"), loadedConfig.LogFilePath)
 		assert.Equal(t, filepath.Join(dataDirectory, "instance-recovery"), loadedConfig.RecoveryStateDirectory)
+		assert.Equal(t, filepath.Join(dataDirectory, "backups", "wal-queue"), loadedConfig.WalQueueFolder)
 		assert.Equal(t, filepath.Join(dataDirectory, "instance-backup-spool"), loadedConfig.InstanceBackupSpoolFolder)
 	})
 

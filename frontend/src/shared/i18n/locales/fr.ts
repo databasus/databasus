@@ -2696,6 +2696,7 @@ export const fr: typeof en = {
       secretKey: 'Clé secrète',
       endpoint: 'Endpoint',
       folderPrefix: 'Préfixe de dossier',
+      subPath: 'Sous-chemin',
       prefix: 'Préfixe',
       blobPrefix: 'Préfixe des blobs',
       virtualHost: 'Hôte virtuel',
@@ -2717,6 +2718,11 @@ export const fr: typeof en = {
       local: {
         sameMachineWarning:
           'Le stockage local conserve les sauvegardes sur la même machine que Databasus. Si cette machine tombe en panne, les sauvegardes sont perdues avec elle, et elles peuvent aussi remplir son disque. Utilisez plutôt un stockage cloud, comme S3',
+        subPathTooltip:
+          "Dossier facultatif dans le dossier de données pour les sauvegardes de ce stockage (par ex. 'nfs/team-a'). Non modifiable après la création (sinon les sauvegardes seront perdues).",
+        folderHint: 'Les sauvegardes sont stockées dans <folder/>',
+        mountHint:
+          'Pour les garder sur un autre disque, montez ce disque sur ce dossier. Sinon, elles restent sur le disque de Databasus.',
       },
       s3: {
         cloudflareR2Guide: 'Comment utiliser Cloudflare R2 ?',

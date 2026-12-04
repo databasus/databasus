@@ -490,7 +490,7 @@ The specs `databasus-backups`, `databasus-recovery`, `databasus-backup-alerts` a
   - The old installation must therefore be stopped before the recovery. Two installations running at once write to the same storages and databases.
   - Publication marks the database with the recovery that produced it, so a resumed publication recognizes its own staged database.
   - The lost server's unfinished work ends as interrupted. Its sessions and tokens are revoked, and its pending file deletions are dropped. The Databasus backups section names the dropped deletions.
-  - Recovered storages are used as they were, local ones included. The Databasus backup does not restore a local storage's folder, so the owner restores or recreates it on the new host. Until then, its writes fail with the folder's own error.
+  - Recovered storages are used as they were, local ones included. The Databasus backup does not restore a local storage's folder, so the owner restores or remounts it on the new host. Until then, a local storage without a sub-path fails its writes with the data folder's own error. A local storage with a sub-path recreates its folder on the next write, so its backups land on the Databasus disk until the owner mounts or restores the volume at that folder.
 
 ## Verification agent
 

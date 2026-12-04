@@ -3143,13 +3143,15 @@ export interface components {
         };
         /** @description The settings of the storage's provider; `type` tells the providers apart */
         StorageSettings: components["schemas"]["LocalStorageSettings"] | components["schemas"]["S3StorageSettings"] | components["schemas"]["NasStorageSettings"] | components["schemas"]["AzureBlobStorageSettings"] | components["schemas"]["FtpStorageSettings"] | components["schemas"]["SftpStorageSettings"];
-        /** @description The data folder of the Databasus instance */
+        /** @description The data folder of the Databasus instance, or a folder inside it */
         LocalStorageSettings: {
             /**
              * @description Always `LOCAL` (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             type: "LOCAL";
+            /** @description The folder of the stored files relative to the data folder, absent to store them in the data folder itself. Segments are separated by `/` and hold Latin letters, digits, `.`, `_` and `-`. Fixed when the storage is created */
+            subPath?: string;
         };
         /** @description A bucket of Amazon S3 or of a service compatible with it */
         S3StorageSettings: {

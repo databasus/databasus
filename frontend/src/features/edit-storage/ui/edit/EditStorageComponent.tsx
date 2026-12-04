@@ -256,7 +256,13 @@ export function EditStorageComponent({
           />
         )}
 
-        {settings.type === StorageType.LOCAL && <EditLocalStorageComponent />}
+        {settings.type === StorageType.LOCAL && (
+          <EditLocalStorageComponent
+            settings={settings}
+            isSaved={isSaved}
+            onChange={changeSettings}
+          />
+        )}
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">

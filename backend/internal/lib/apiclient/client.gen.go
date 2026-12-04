@@ -3490,8 +3490,11 @@ type LimitedUserCheck struct {
 	Privileges []string `json:"privileges"`
 }
 
-// LocalStorageSettings The data folder of the Databasus instance
+// LocalStorageSettings The data folder of the Databasus instance, or a folder inside it
 type LocalStorageSettings struct {
+	// SubPath The folder of the stored files relative to the data folder, absent to store them in the data folder itself. Segments are separated by `/` and hold Latin letters, digits, `.`, `_` and `-`. Fixed when the storage is created
+	SubPath *string `json:"subPath,omitempty"`
+
 	// Type Always `LOCAL`
 	Type LocalStorageSettingsType `json:"type"`
 }

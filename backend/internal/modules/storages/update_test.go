@@ -2,6 +2,7 @@ package storages_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,6 +13,48 @@ import (
 
 func TestUpdateStorage(t *testing.T) {
 	t.Parallel()
+
+	t.Run("returns 400 invalid_request and keeps the sub-path when another sub-path is sent", func(t *testing.T) {
+		t.Parallel()
+
+		tm := newTeam(t)
+		localStorage := createStorage(t, tm.owner, apiclient.StorageCreate{
+			WorkspaceId: tm.workspace.Id,
+			Name:        "Team A",
+			Settings:    newLocalSettingsWithSubPath(t, "team-a"),
+		})
+
+		response := updateStorage(t, tm.owner, localStorage.Id, apiclient.StorageUpdate{
+			Name:     "Team A",
+			Settings: newLocalSettingsWithSubPath(t, "team-b"),
+		})
+
+		requireProblem(t, response.StatusCode(), response.Body, http.StatusBadRequest,
+			apiclient.ProblemCodeInvalidRequest)
+		requireFieldError(t, response.Body, "settings.subPath")
+		assert.Equal(t, new("team-a"), getLocalSubPath(t, getStorage(t, tm.owner, localStorage.Id)))
+	})
+
+	t.Run("renames a local storage and keeps its sub-path when the same sub-path is sent", func(t *testing.T) {
+		t.Parallel()
+
+		tm := newTeam(t)
+		localStorage := createStorage(t, tm.owner, apiclient.StorageCreate{
+			WorkspaceId: tm.workspace.Id,
+			Name:        "Team A",
+			Settings:    newLocalSettingsWithSubPath(t, "team-a"),
+		})
+
+		response := updateStorage(t, tm.owner, localStorage.Id, apiclient.StorageUpdate{
+			Name:     "Team A on NFS",
+			Settings: newLocalSettingsWithSubPath(t, "team-a"),
+		})
+
+		require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
+		storedStorage := getStorage(t, tm.owner, localStorage.Id)
+		assert.Equal(t, "Team A on NFS", storedStorage.Name)
+		assert.Equal(t, new("team-a"), getLocalSubPath(t, storedStorage))
+	})
 
 	t.Run("returns 400 invalid_request and keeps the local storage when S3 settings are sent", func(t *testing.T) {
 		t.Parallel()
@@ -89,6 +132,42 @@ func TestUpdateStorage(t *testing.T) {
 
 func TestCreateInvalidStorage(t *testing.T) {
 	t.Parallel()
+
+	for _, testCase := range []struct {
+		name    string
+		subPath string
+	}{
+		{name: "climbs out of the data folder", subPath: "../secret.key"},
+		{name: "climbs out from a folder", subPath: "team/../../temp"},
+		{name: "is absolute", subPath: "/etc"},
+		{name: "has an empty folder name", subPath: "a//b"},
+		{name: "ends with a slash", subPath: "a/"},
+		{name: "has a dot folder name", subPath: "./a"},
+		{name: "has a space", subPath: "team a"},
+		{name: "is longer than 255 characters", subPath: strings.Repeat("a", 256)},
+		{name: "is the local WAL queue", subPath: "wal-queue"},
+		{name: "is inside the local WAL queue", subPath: "wal-queue/backups"},
+	} {
+		t.Run("returns 400 invalid_request and creates nothing when the local sub-path "+testCase.name,
+			func(t *testing.T) {
+				t.Parallel()
+
+				tm := newTeam(t)
+				dataFolderEntries := listFolderEntries(t, tm.app.GetDataFolder())
+
+				response, err := tm.owner.Client.CreateStorageWithResponse(t.Context(), apiclient.StorageCreate{
+					WorkspaceId: tm.workspace.Id,
+					Name:        "Local",
+					Settings:    newLocalSettingsWithSubPath(t, testCase.subPath),
+				})
+
+				require.NoError(t, err)
+				requireProblem(t, response.StatusCode(), response.Body, http.StatusBadRequest,
+					apiclient.ProblemCodeInvalidRequest)
+				assert.Empty(t, listStorages(t, tm.owner, tm.workspace.Id))
+				assert.Equal(t, dataFolderEntries, listFolderEntries(t, tm.app.GetDataFolder()))
+			})
+	}
 
 	t.Run("returns 400 invalid_request and creates nothing when the S3 storage has no bucket", func(t *testing.T) {
 		t.Parallel()

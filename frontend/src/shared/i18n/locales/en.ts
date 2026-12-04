@@ -2614,6 +2614,7 @@ export const en = {
       secretKey: 'Secret key',
       endpoint: 'Endpoint',
       folderPrefix: 'Folder prefix',
+      subPath: 'Sub-path',
       prefix: 'Prefix',
       blobPrefix: 'Blob prefix',
       virtualHost: 'Virtual host',
@@ -2635,6 +2636,11 @@ export const en = {
       local: {
         sameMachineWarning:
           'Local storage keeps backups on the same machine as Databasus. If that machine fails, the backups are lost with it, and they can also fill up its disk. Use cloud storage such as S3 instead',
+        subPathTooltip:
+          "Optional folder inside the data folder for the backups of this storage (e.g. 'nfs/team-a'). Cannot be changed after creation (otherwise backups will be lost).",
+        folderHint: 'Backups are stored in <folder/>',
+        mountHint:
+          'To keep them on another disk, mount that disk at this folder. Otherwise they stay on the Databasus disk.',
       },
       s3: {
         cloudflareR2Guide: 'How to use with Cloudflare R2?',

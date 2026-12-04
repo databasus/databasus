@@ -66,10 +66,12 @@ type SettingsRepository interface {
 }
 
 // LocalFolders are the folders a local storage writes through: a file is staged in TempFolder and
-// moved into DataFolder once it is complete.
+// moved into DataFolder, or the storage's sub-path inside it, once it is complete. ReservedFolders
+// lie inside DataFolder and belong to other parts of the instance, so no sub-path may reach them.
 type LocalFolders struct {
-	TempFolder string
-	DataFolder string
+	TempFolder      string
+	DataFolder      string
+	ReservedFolders []string
 }
 
 // CastSettings returns settings as the settings type S of one provider.

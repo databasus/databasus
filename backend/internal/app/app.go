@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"path/filepath"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -211,8 +210,9 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		Workspaces:     workspacesModule,
 		Clock:          environment.Clock,
 		LocalFolders: storages.LocalFolders{
-			TempFolder: environment.Config.TempFolder,
-			DataFolder: environment.Config.DataFolder,
+			TempFolder:      environment.Config.TempFolder,
+			DataFolder:      environment.Config.DataFolder,
+			ReservedFolders: []string{environment.Config.WalQueueFolder},
 		},
 		FileTimings: environment.StorageFileTimings,
 	})
@@ -243,7 +243,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		ClientToolsDir:              environment.ClientToolsDir,
 		TempDir:                     environment.Config.TempFolder,
 		SqliteReaderBuilds:          sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
-		WalQueueDir:                 filepath.Join(environment.Config.DataFolder, "wal-queue"),
+		WalQueueDir:                 environment.Config.WalQueueFolder,
 		WalStreamTimings:            environment.WalStreamTimings,
 		StorageWriteIncidentTimings: environment.StorageWriteIncidentTimings,
 		Cache:                       cacheStore,

@@ -2662,6 +2662,7 @@ export const pt: typeof en = {
       secretKey: 'Chave secreta',
       endpoint: 'Endpoint',
       folderPrefix: 'Prefixo da pasta',
+      subPath: 'Subcaminho',
       prefix: 'Prefixo',
       blobPrefix: 'Prefixo dos blobs',
       virtualHost: 'Host virtual',
@@ -2683,6 +2684,11 @@ export const pt: typeof en = {
       local: {
         sameMachineWarning:
           'O armazenamento local guarda os backups na mesma máquina que o Databasus. Se essa máquina falhar, os backups se perdem com ela, e eles também podem encher o disco. Use um armazenamento em nuvem, como o S3',
+        subPathTooltip:
+          "Pasta opcional dentro da pasta de dados para os backups deste armazenamento (por exemplo, 'nfs/team-a'). Não pode ser alterada depois da criação (caso contrário, os backups serão perdidos).",
+        folderHint: 'Os backups ficam em <folder/>',
+        mountHint:
+          'Para mantê-los em outro disco, monte esse disco nesta pasta. Caso contrário, eles ficam no disco do Databasus.',
       },
       s3: {
         cloudflareR2Guide: 'Como usar com o Cloudflare R2?',

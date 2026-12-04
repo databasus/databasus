@@ -12,7 +12,6 @@ import (
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
-// settingsRepository keeps the rows of local storages in storages_local, which hold no settings.
 type settingsRepository struct {
 	db *gorm.DB
 }
@@ -29,6 +28,7 @@ func NewRepositories(db *gorm.DB) Repositories {
 
 type settingsRow struct {
 	StorageID uuid.UUID `gorm:"column:storage_id;primaryKey"`
+	SubPath   string    `gorm:"column:sub_path"`
 }
 
 func (settingsRow) TableName() string {
@@ -36,14 +36,14 @@ func (settingsRow) TableName() string {
 }
 
 func (r *settingsRepository) Upsert(ctx context.Context, storageID uuid.UUID, settings providers.Settings) error {
-	_, err := providers.CastSettings[Settings](settings)
+	localSettings, err := providers.CastSettings[Settings](settings)
 	if err != nil {
 		return err
 	}
 
-	row := settingsRow{StorageID: storageID}
+	row := settingsRow{StorageID: storageID, SubPath: localSettings.SubPath}
 
-	err = database.Conn(ctx, r.db).Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error
+	err = database.Conn(ctx, r.db).Clauses(clause.OnConflict{UpdateAll: true}).Create(&row).Error
 	if err != nil {
 		return fmt.Errorf("upsert the local storage settings: %w", err)
 	}
@@ -64,7 +64,7 @@ func (r *settingsRepository) ListByStorageIDs(
 
 	settingsByStorageID := make(map[uuid.UUID]providers.Settings, len(rows))
 	for _, row := range rows {
-		settingsByStorageID[row.StorageID] = Settings{}
+		settingsByStorageID[row.StorageID] = Settings{SubPath: row.SubPath}
 	}
 
 	return settingsByStorageID, nil

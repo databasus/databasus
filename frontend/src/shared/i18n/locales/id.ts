@@ -2515,6 +2515,7 @@ export const id: typeof en = {
       secretKey: 'Secret key',
       endpoint: 'Endpoint',
       folderPrefix: 'Prefix folder',
+      subPath: 'Sub-path',
       prefix: 'Prefix',
       blobPrefix: 'Prefix blob',
       virtualHost: 'Virtual host',
@@ -2536,6 +2537,11 @@ export const id: typeof en = {
       local: {
         sameMachineWarning:
           'Penyimpanan lokal menyimpan backup di mesin yang sama dengan Databasus. Jika mesin itu rusak, backup ikut hilang, dan backup juga bisa memenuhi disknya. Sebaiknya gunakan penyimpanan cloud seperti S3',
+        subPathTooltip:
+          "Folder opsional di dalam folder data untuk backup penyimpanan ini (misalnya 'nfs/team-a'). Tidak bisa diubah setelah dibuat (jika diubah, backup akan hilang).",
+        folderHint: 'Backup disimpan di <folder/>',
+        mountHint:
+          'Agar backup berada di disk lain, mount disk itu ke folder ini. Jika tidak, backup tetap berada di disk Databasus.',
       },
       s3: {
         cloudflareR2Guide: 'Bagaimana cara menggunakan Cloudflare R2?',

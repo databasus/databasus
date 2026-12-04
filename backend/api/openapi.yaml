@@ -5845,13 +5845,20 @@ components:
           SFTP: "#/components/schemas/SftpStorageSettings"
     LocalStorageSettings:
       type: object
-      description: The data folder of the Databasus instance
+      description: The data folder of the Databasus instance, or a folder inside it
       required: [type]
       properties:
         type:
           type: string
           enum: [LOCAL]
           description: Always `LOCAL`
+        subPath:
+          type: string
+          maxLength: 255
+          description: >-
+            The folder of the stored files relative to the data folder, absent to store them in the data
+            folder itself. Segments are separated by `/` and hold Latin letters, digits, `.`, `_` and `-`.
+            Fixed when the storage is created
     S3StorageSettings:
       type: object
       description: A bucket of Amazon S3 or of a service compatible with it

@@ -2687,6 +2687,7 @@ export const es: typeof en = {
       secretKey: 'Clave secreta',
       endpoint: 'Endpoint',
       folderPrefix: 'Prefijo de carpeta',
+      subPath: 'Subruta',
       prefix: 'Prefijo',
       blobPrefix: 'Prefijo de blobs',
       virtualHost: 'Host virtual',
@@ -2709,6 +2710,11 @@ export const es: typeof en = {
       local: {
         sameMachineWarning:
           'El almacenamiento local guarda las copias de seguridad en la misma máquina que Databasus. Si esa máquina falla, las copias se pierden con ella, y además pueden llenar su disco. Use mejor un almacenamiento en la nube, como S3',
+        subPathTooltip:
+          "Carpeta opcional dentro de la carpeta de datos para las copias de seguridad de este almacenamiento (p. ej., 'nfs/team-a'). No se puede cambiar después de crearlo (si no, se perderán las copias de seguridad).",
+        folderHint: 'Las copias de seguridad se guardan en <folder/>',
+        mountHint:
+          'Para tenerlas en otro disco, monte ese disco en esta carpeta. Si no, se quedan en el disco de Databasus.',
       },
       s3: {
         cloudflareR2Guide: '¿Cómo usarlo con Cloudflare R2?',

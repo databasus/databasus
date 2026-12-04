@@ -54,8 +54,10 @@ type Config struct {
 	RecoveryMaxArchiveBytes int64 `env:"RECOVERY_MAX_ARCHIVE_BYTES" envDefault:"10737418240"`
 
 	// The paths below all live in DataDirectory, the one data volume.
-	DataDirectory         string `env:"-"`
-	DataFolder            string `env:"-"`
+	DataDirectory string `env:"-"`
+	DataFolder    string `env:"-"`
+	// WalQueueFolder is the local WAL queue inside DataFolder, which no local storage may use.
+	WalQueueFolder        string `env:"-"`
 	TempFolder            string `env:"-"`
 	SecretKeyPath         string `env:"-"`
 	TelemetryInstancePath string `env:"-"`

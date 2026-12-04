@@ -2486,6 +2486,7 @@ export const zh: typeof en = {
       secretKey: '秘密访问密钥',
       endpoint: '端点',
       folderPrefix: '文件夹前缀',
+      subPath: '子路径',
       prefix: '前缀',
       blobPrefix: 'Blob 前缀',
       virtualHost: '虚拟主机',
@@ -2507,6 +2508,11 @@ export const zh: typeof en = {
       local: {
         sameMachineWarning:
           '本地存储会把备份放在运行 Databasus 的同一台机器上。这台机器一旦损坏，备份也会随之丢失，而且备份还可能占满它的磁盘。建议改用 S3 等云存储',
+        subPathTooltip:
+          "数据文件夹内用于存放此存储备份的可选文件夹（例如 'nfs/team-a'）。创建后无法修改（否则会丢失备份）。",
+        folderHint: '备份保存在 <folder/>',
+        mountHint:
+          '如需放在另一块磁盘上，请把该磁盘挂载到此文件夹。否则备份会留在 Databasus 所在的磁盘上。',
       },
       s3: {
         cloudflareR2Guide: '如何配合 Cloudflare R2 使用？',
