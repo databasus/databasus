@@ -52,6 +52,11 @@ export default function LandingFooterComponent({
       href: getLocalizedHref(lang, "mongodb-backup"),
       isExternal: false,
     },
+    {
+      label: labels.sqliteBackup,
+      href: getLocalizedHref(lang, "sqlite-backup"),
+      isExternal: false,
+    },
   ];
   const resourceLinks: SiteLink[] = [
     {

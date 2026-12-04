@@ -120,7 +120,7 @@ export default function Index() {
               "开源且免费",
               "支持 PostgreSQL 12-19",
               "备份压缩与 AES-256-GCM 加密",
-              "支持 PostgreSQL、MySQL、MariaDB 和 MongoDB",
+              "支持 PostgreSQL、MySQL、MariaDB、MongoDB 和 SQLite",
               "保留策略：按时间段、数量、GFS 和大小限制",
               "基于 WAL 归档的时间点恢复（PITR）",
               "恢复验证：在真实数据库 Docker 容器中自动测试恢复",
@@ -234,7 +234,7 @@ export default function Index() {
                 name: "Databasus 支持哪些数据库？",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus 支持 PostgreSQL、MySQL、MariaDB 和 MongoDB。不过 Databasus 最初就是专为 PostgreSQL 打造的，并始终以它为核心，为 PostgreSQL 备份提供 100% 完善的支持和最高的效率。虽然也支持 MySQL、MariaDB 和 MongoDB，但 PostgreSQL 仍是首要重点，功能优化最充分，开发也在持续推进。例如，Databasus 为 PostgreSQL 灾难恢复原生支持物理备份和 WAL 备份。所以 Databasus 本质上是 PostgreSQL 备份工具，其他数据库只是扩展。",
+                  text: "Databasus 支持 PostgreSQL、MySQL、MariaDB、MongoDB 和 SQLite。不过 Databasus 最初就是专为 PostgreSQL 打造的，并始终以它为核心，为 PostgreSQL 备份提供 100% 完善的支持和最高的效率。虽然也支持 MySQL、MariaDB、MongoDB 和 SQLite，但 PostgreSQL 仍是首要重点，功能优化最充分，开发也在持续推进。例如，Databasus 为 PostgreSQL 灾难恢复原生支持物理备份和 WAL 备份。所以 Databasus 本质上是 PostgreSQL 备份工具，其他数据库只是扩展。",
                 },
               },
               {
@@ -831,16 +831,16 @@ export default function Index() {
             </h2>
 
             <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-              Databasus 支持 PostgreSQL、MySQL、MariaDB 和
-              MongoDB，你可以用同一个工具完成它们的备份与恢复。核心重点是
-              PostgreSQL，同时也支持 MySQL、MariaDB 和 MongoDB
+              Databasus 支持 PostgreSQL、MySQL、MariaDB、MongoDB 和
+              SQLite，你可以用同一个工具备份它们。核心重点是
+              PostgreSQL，同时也支持 MySQL、MariaDB、MongoDB 和 SQLite
             </p>
           </div>
 
           {/* Databases list */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 border border-[#ffffff20] rounded-xl">
             {/* PostgreSQL */}
-            <div className="border-b md:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -874,7 +874,7 @@ export default function Index() {
             </div>
 
             {/* MySQL */}
-            <div className="border-b lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -906,7 +906,7 @@ export default function Index() {
             </div>
 
             {/* MariaDB */}
-            <div className="border-b md:border-r lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -938,7 +938,7 @@ export default function Index() {
             </div>
 
             {/* MongoDB */}
-            <div className="p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -962,6 +962,37 @@ export default function Index() {
               <div className="text-center mt-auto">
                 <a
                   href="/zh/mongodb-backup"
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  阅读更多 →
+                </a>
+              </div>
+            </div>
+
+            {/* SQLite */}
+            <div className="md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-sqlite.svg"
+                    alt="SQLite"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                SQLite
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                SQLite 是全球部署最广泛的数据库。直接在服务器上备份你的应用所用的数据库，无需在那里安装任何东西
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="/zh/sqlite-backup"
                   className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
                 >
                   阅读更多 →
@@ -1439,12 +1470,12 @@ export default function Index() {
               question="Databasus 支持哪些数据库？"
               answer={
                 <>
-                  Databasus 支持 PostgreSQL、MySQL、MariaDB 和 MongoDB。不过
+                  Databasus 支持 PostgreSQL、MySQL、MariaDB、MongoDB 和 SQLite。不过
                   Databasus 最初就是专为 PostgreSQL 打造的，并始终以它为核心，为
                   PostgreSQL 备份提供 100% 完善的支持和最高的效率。
                   <br />
                   <br />
-                  虽然也支持 MySQL、MariaDB 和 MongoDB，但 PostgreSQL
+                  虽然也支持 MySQL、MariaDB、MongoDB 和 SQLite，但 PostgreSQL
                   仍是首要重点，功能优化最充分，开发也在持续推进。
                   <br />
                   <br />

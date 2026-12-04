@@ -17,7 +17,7 @@ The site is translated into 6 locales (`ru`, `es`, `pt`, `zh`, `fr`, `id`) by fu
 - **`app/components/SiteDocument.tsx`** is the shared document skeleton: head preloads, analytics script and body.
   - Both root layouts are thin wrappers over it.
   - Never duplicate head markup in a layout.
-- **`app/components/LandingHeaderComponent.tsx` and `LandingFooterComponent.tsx`** are the navbar and footer of the landing pages in every locale. The landing pages are home, `mysql-backup` and `mongodb-backup`.
+- **`app/components/LandingHeaderComponent.tsx` and `LandingFooterComponent.tsx`** are the navbar and footer of the landing pages in every locale. The landing pages are home, `mysql-backup`, `mongodb-backup` and `sqlite-backup`.
   - Their labels live in `landingLabels.ts`.
   - Each page passes only `lang` and its own in-page anchor links.
   - Never copy the navbar or footer markup back into a page.

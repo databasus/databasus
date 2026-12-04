@@ -120,7 +120,7 @@ export default function Index() {
               "Código abierto y gratuito",
               "Soporte para PostgreSQL 12-19",
               "Compresión de copias de seguridad y cifrado AES-256-GCM",
-              "Soporte para PostgreSQL, MySQL, MariaDB y MongoDB",
+              "Soporte para PostgreSQL, MySQL, MariaDB, MongoDB y SQLite",
               "Políticas de retención: por periodo de tiempo, cantidad, GFS y límites de tamaño",
               "Point-in-Time Recovery (PITR) con archivado de WAL",
               "Verificación de restauración: pruebas de restauración automatizadas en contenedores Docker con bases de datos reales",
@@ -234,7 +234,7 @@ export default function Index() {
                 name: "¿Qué bases de datos admite Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus admite PostgreSQL, MySQL, MariaDB y MongoDB. Sin embargo, Databasus fue creado originalmente para PostgreSQL y mantiene su enfoque principal en él: soporte excelente al 100% y la máxima eficiencia para las copias de seguridad de PostgreSQL. Aunque MySQL, MariaDB y MongoDB están soportados, PostgreSQL sigue siendo la prioridad central, con las funciones más optimizadas y desarrollo continuo. Por ejemplo, Databasus ofrece soporte nativo de copias físicas y de WAL para la recuperación ante desastres de PostgreSQL. En realidad, Databasus es una herramienta de copia de seguridad de PostgreSQL y las demás bases de datos son solo extensiones.",
+                  text: "Databasus admite PostgreSQL, MySQL, MariaDB, MongoDB y SQLite. Sin embargo, Databasus fue creado originalmente para PostgreSQL y mantiene su enfoque principal en él: soporte excelente al 100% y la máxima eficiencia para las copias de seguridad de PostgreSQL. Aunque MySQL, MariaDB, MongoDB y SQLite están soportados, PostgreSQL sigue siendo la prioridad central, con las funciones más optimizadas y desarrollo continuo. Por ejemplo, Databasus ofrece soporte nativo de copias físicas y de WAL para la recuperación ante desastres de PostgreSQL. En realidad, Databasus es una herramienta de copia de seguridad de PostgreSQL y las demás bases de datos son solo extensiones.",
                 },
               },
               {
@@ -865,17 +865,17 @@ export default function Index() {
             </h2>
 
             <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-              Databasus admite PostgreSQL, MySQL, MariaDB y MongoDB. Puede
-              respaldarlas y restaurarlas todas con la misma herramienta. El
-              enfoque principal está en PostgreSQL, pero MySQL, MariaDB y
-              MongoDB también están soportadas
+              Databasus admite PostgreSQL, MySQL, MariaDB, MongoDB y SQLite.
+              Puede respaldarlas todas con la misma herramienta. El enfoque
+              principal está en PostgreSQL, pero MySQL, MariaDB, MongoDB y
+              SQLite también están soportadas
             </p>
           </div>
 
           {/* Databases list */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 border border-[#ffffff20] rounded-xl">
             {/* PostgreSQL */}
-            <div className="border-b md:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -909,7 +909,7 @@ export default function Index() {
             </div>
 
             {/* MySQL */}
-            <div className="border-b lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -942,7 +942,7 @@ export default function Index() {
             </div>
 
             {/* MariaDB */}
-            <div className="border-b md:border-r lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -975,7 +975,7 @@ export default function Index() {
             </div>
 
             {/* MongoDB */}
-            <div className="p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -1000,6 +1000,39 @@ export default function Index() {
               <div className="text-center mt-auto">
                 <a
                   href="/es/mongodb-backup"
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  Leer más →
+                </a>
+              </div>
+            </div>
+
+            {/* SQLite */}
+            <div className="md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-sqlite.svg"
+                    alt="SQLite"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                SQLite
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                SQLite es la base de datos más usada del mundo. Respalde las
+                bases de datos de sus aplicaciones directamente en su servidor,
+                sin instalar nada en él
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="/es/sqlite-backup"
                   className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
                 >
                   Leer más →
@@ -1525,15 +1558,15 @@ export default function Index() {
               question="¿Qué bases de datos admite Databasus?"
               answer={
                 <>
-                  Databasus admite PostgreSQL, MySQL, MariaDB y MongoDB. Sin
-                  embargo, Databasus fue creado originalmente para PostgreSQL y
+                  Databasus admite PostgreSQL, MySQL, MariaDB, MongoDB y
+                  SQLite. Sin embargo, Databasus fue creado originalmente para PostgreSQL y
                   mantiene su enfoque principal en él: soporte excelente al 100%
                   y la máxima eficiencia para las copias de seguridad de
                   PostgreSQL.
                   <br />
                   <br />
-                  Aunque MySQL, MariaDB y MongoDB están soportados, PostgreSQL
-                  sigue siendo la prioridad central, con las funciones más
+                  Aunque MySQL, MariaDB, MongoDB y SQLite están soportados,
+                  PostgreSQL sigue siendo la prioridad central, con las funciones más
                   optimizadas y desarrollo continuo.
                   <br />
                   <br />

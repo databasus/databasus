@@ -31,6 +31,7 @@ export interface LandingLabels {
   postgresqlBackup: string;
   mysqlBackup: string;
   mongodbBackup: string;
+  sqliteBackup: string;
   documentation: string;
   developer: string;
   privacy: string;
@@ -50,6 +51,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     postgresqlBackup: "Backup PostgreSQL",
     mysqlBackup: "Backup MySQL dan MariaDB",
     mongodbBackup: "Backup MongoDB",
+    sqliteBackup: "Backup SQLite",
     documentation: "Dokumentasi",
     developer: "Pengembang",
     privacy: "Privasi",
@@ -67,6 +69,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     postgresqlBackup: "PostgreSQL backup",
     mysqlBackup: "MySQL and MariaDB backup",
     mongodbBackup: "MongoDB backup",
+    sqliteBackup: "SQLite backup",
     documentation: "Documentation",
     developer: "Developer",
     privacy: "Privacy",
@@ -84,6 +87,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     postgresqlBackup: "Резервное копирование PostgreSQL",
     mysqlBackup: "Резервное копирование MySQL и MariaDB",
     mongodbBackup: "Резервное копирование MongoDB",
+    sqliteBackup: "Резервное копирование SQLite",
     documentation: "Документация",
     developer: "Разработчик",
     privacy: "Конфиденциальность",
@@ -101,6 +105,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     postgresqlBackup: "Copia de seguridad de PostgreSQL",
     mysqlBackup: "Copia de seguridad de MySQL y MariaDB",
     mongodbBackup: "Copia de seguridad de MongoDB",
+    sqliteBackup: "Copia de seguridad de SQLite",
     documentation: "Documentación",
     developer: "Desarrollador",
     privacy: "Privacidad",
@@ -118,6 +123,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     postgresqlBackup: "Backup PostgreSQL",
     mysqlBackup: "Backup MySQL e MariaDB",
     mongodbBackup: "Backup MongoDB",
+    sqliteBackup: "Backup SQLite",
     documentation: "Documentação",
     developer: "Desenvolvedor",
     privacy: "Privacidade",
@@ -135,6 +141,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     postgresqlBackup: "PostgreSQL 备份",
     mysqlBackup: "MySQL 和 MariaDB 备份",
     mongodbBackup: "MongoDB 备份",
+    sqliteBackup: "SQLite 备份",
     documentation: "文档",
     developer: "开发者",
     privacy: "隐私政策",
@@ -152,6 +159,7 @@ export const LANDING_LABELS: Record<Locale | "en", LandingLabels> = {
     postgresqlBackup: "Sauvegarde PostgreSQL",
     mysqlBackup: "Sauvegarde MySQL et MariaDB",
     mongodbBackup: "Sauvegarde MongoDB",
+    sqliteBackup: "Sauvegarde SQLite",
     documentation: "Documentation",
     developer: "Développeur",
     privacy: "Confidentialité",
