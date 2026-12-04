@@ -6,7 +6,7 @@
 # chain, and wires up WAL replay / point-in-time recovery.
 #
 # Usage:
-#   sh databasus-recovery.sh [--pg-bin <dir>] [--combine-image <image>] [--target-time <utc-ts>] <bundle-url-or-path> [output-dir]
+#   sh databasus-recovery.sh [--pg-bin <dir>] [--combine-image <image>] [--target-time <utc-ts>] [--verify-backups] <bundle-url-or-path> [output-dir]
 #
 #   --pg-bin <dir>        directory holding the PostgreSQL tools (pg_combinebackup,
 #                         pg_ctl) when they are not on PATH.
@@ -19,6 +19,9 @@
 #                         timestamp (e.g. '2026-06-12 14:30:00+00:00'). Replays WAL
 #                         up to this point and promotes; omit to replay all shipped
 #                         WAL (latest). Ignored when the bundle ships no WAL.
+#   --verify-backups      check every unpacked backup against its backup_manifest with
+#                         pg_verifybackup before folding the chain, so a damaged file
+#                         fails here with the backup's name.
 #   <bundle-url-or-path>  an http(s):// restore-stream URL (with its token) or a
 #                         path to an already-downloaded .tar bundle.
 #   [output-dir]          where to build the restore (default: databasus-restore).
@@ -27,7 +30,7 @@ set -eu
 
 usage() {
     cat >&2 <<'USAGE'
-usage: sh databasus-recovery.sh [--pg-bin <dir>] [--combine-image <image>] [--target-time <utc-ts>] <bundle-url-or-path> [output-dir]
+usage: sh databasus-recovery.sh [--pg-bin <dir>] [--combine-image <image>] [--target-time <utc-ts>] [--verify-backups] <bundle-url-or-path> [output-dir]
 
   --pg-bin <dir>        directory holding the PostgreSQL tools (pg_combinebackup,
                         pg_ctl) when they are not on PATH
@@ -36,6 +39,8 @@ usage: sh databasus-recovery.sh [--pg-bin <dir>] [--combine-image <image>] [--ta
   --target-time <ts>    point-in-time recovery target, a PostgreSQL-parseable UTC
                         timestamp (e.g. '2026-06-12 14:30:00+00:00'); omit to
                         replay all shipped WAL. Ignored when the bundle ships no WAL
+  --verify-backups      check every backup against its manifest with pg_verifybackup
+                        before pg_combinebackup
   <bundle-url-or-path>  an http(s):// restore-stream URL (with its token) or a
                         path to an already-downloaded .tar bundle
   [output-dir]          where to build the restore (default: databasus-restore)
@@ -45,6 +50,7 @@ USAGE
 PG_BIN=""
 COMBINE_IMAGE=""
 TARGET_TIME=""
+IS_VERIFY_BACKUPS=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --pg-bin)
@@ -81,6 +87,10 @@ while [ $# -gt 0 ]; do
             ;;
         --target-time=*)
             TARGET_TIME="${1#*=}"
+            shift
+            ;;
+        --verify-backups)
+            IS_VERIFY_BACKUPS=1
             shift
             ;;
         -h | --help)
@@ -386,6 +396,10 @@ if [ -n "$COMBINE_IMAGE" ]; then
 else
     require_tool pg_combinebackup \
         "install the PostgreSQL client tools, pass --pg-bin <dir>, or use --combine-image <postgres-image>"
+    if [ -n "$IS_VERIFY_BACKUPS" ]; then
+        require_tool pg_verifybackup \
+            "install the PostgreSQL client tools, pass --pg-bin <dir>, or use --combine-image <postgres-image>"
+    fi
 fi
 
 require_empty_target "$OUT_DIR"
@@ -487,6 +501,31 @@ while [ -d "$BUNDLE_DIR/incr-$incr_number" ]; do
     set -- "$@" "$RECON_DIR/incr-$incr_number"
     incr_number=$((incr_number + 1))
 done
+
+# Checks one unpacked backup against its manifest. WAL is not parsed: the backup's own WAL is
+# replayed at startup, and the WAL after it is checked by recovery itself.
+verify_backup() {
+    backup_dir="$1"
+    if [ -n "$COMBINE_IMAGE" ]; then
+        verify_output="$(docker run --rm --user "$(id -u):$(id -g)" -v "$OUT_ABS:$OUT_ABS" -w "$OUT_ABS" \
+            "$COMBINE_IMAGE" pg_verifybackup --no-parse-wal "$backup_dir" 2>&1)" || verify_status=$?
+    else
+        verify_output="$(pg_verifybackup --no-parse-wal "$backup_dir" 2>&1)" || verify_status=$?
+    fi
+
+    if [ "${verify_status:-0}" -ne 0 ]; then
+        echo "error: backup '$(basename "$backup_dir")' does not match its manifest:" >&2
+        echo "$verify_output" >&2
+        exit 1
+    fi
+}
+
+if [ -n "$IS_VERIFY_BACKUPS" ]; then
+    echo "Verifying backups against their manifests..."
+    for backup_dir in "$@"; do
+        verify_backup "$backup_dir"
+    done
+fi
 
 # The backup's major version is its PG_VERSION (host-side file, so this works in --combine-image
 # mode too). It decides where the cluster goes under <out>, mirroring the image's PGDATA layout.

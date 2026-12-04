@@ -15,6 +15,9 @@ var ErrNoChainForRestore = errors.New("chain_view: no completed full backup to r
 // earliest FULL backup — an older chain would be needed but none exists.
 var ErrTargetBeforeEarliest = errors.New("chain_view: target time precedes the earliest full backup")
 
+// ErrWalSegmentNotFound means no committed WAL segment has the identifier.
+var ErrWalSegmentNotFound = errors.New("chain_view: wal segment not found")
+
 // WalGapBeforeTargetError means the contiguous WAL we can actually ship does not
 // reach the requested target: a missing/in-flight segment breaks the replay
 // run before the target. The restore is refused rather than silently truncated

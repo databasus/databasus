@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { PhysicalDatabaseBackupType } from '@/entities/databases';
 import { verificationConfigApi } from '@/pages/databases/verification/api/verificationConfigApi';
 import type { VerificationConfig } from '@/pages/databases/verification/model/verificationContract';
 import { EditVerificationConfigComponent } from '@/pages/databases/verification/ui/EditVerificationConfigComponent';
@@ -31,6 +32,7 @@ const buildConfig = (overrides: Partial<VerificationConfig> = {}): VerificationC
   isAutomaticVerificationEnabled: true,
   scheduleType: 'INTERVAL',
   schedule: weeklySchedule,
+  afterBackupKinds: [],
   notificationTriggers: [],
   ...overrides,
 });
@@ -51,12 +53,19 @@ const serveConfig = (config: VerificationConfig) => {
   return submitted;
 };
 
-const renderEditor = (config: VerificationConfig) => {
+const renderEditor = (
+  config: VerificationConfig,
+  physicalBackupType?: PhysicalDatabaseBackupType,
+) => {
   const submitted = serveConfig(config);
   const onClose = vi.fn();
 
   renderScreen(
-    <EditVerificationConfigComponent databaseId={config.databaseId} onClose={onClose} />,
+    <EditVerificationConfigComponent
+      databaseId={config.databaseId}
+      physicalBackupType={physicalBackupType}
+      onClose={onClose}
+    />,
   );
 
   return { submitted, onClose };
@@ -350,6 +359,7 @@ describe('EditVerificationConfigComponent', () => {
       isAutomaticVerificationEnabled: false,
       scheduleType: 'INTERVAL',
       schedule: weeklySchedule,
+      afterBackupKinds: [],
       notificationTriggers: ['VERIFICATION_SUCCESS'],
     });
   });
@@ -535,5 +545,101 @@ describe('EditVerificationConfigComponent', () => {
         expect(isDisabled(getSaveButton())).toBe(true);
       },
     );
+  });
+
+  describe('backup types of a physical database', () => {
+    const buildPhysicalConfig = (afterBackupKinds: VerificationConfig['afterBackupKinds']) =>
+      buildConfig({
+        isAutomaticVerificationEnabled: true,
+        scheduleType: 'AFTER_BACKUP',
+        afterBackupKinds,
+      });
+
+    const openBackupTypes = () => {
+      fireEvent.click(screen.getByLabelText('Backup types'));
+    };
+
+    // The dropdown keeps its options rendered while closed and marks the chosen ones as selected.
+    const getBackupTypeOptions = () =>
+      within(screen.getByText('Backup types').parentElement!).getAllByRole('option', {
+        hidden: true,
+      });
+
+    const getOfferedTypes = () => getBackupTypeOptions().map((option) => option.textContent);
+
+    const getChosenTypes = () =>
+      getBackupTypeOptions()
+        .filter((option) => option.getAttribute('aria-selected') === 'true')
+        .map((option) => option.textContent);
+
+    const toggleBackupType = async (typeTitle: string) => {
+      openBackupTypes();
+      fireEvent.click(
+        await within(screen.getByText('Backup types').parentElement!).findByRole('option', {
+          name: typeTitle,
+          hidden: true,
+        }),
+      );
+    };
+
+    it('shows only Full chosen and offers Incremental when after backup is chosen for an unsaved config', async () => {
+      renderEditor(
+        buildConfig({ isAutomaticVerificationEnabled: false, afterBackupKinds: ['FULL'] }),
+        'FULL_INCREMENTAL',
+      );
+      fireEvent.click(await screen.findByRole('switch', { name: 'Scheduled verification' }));
+
+      await chooseOption({ label: 'Verification interval', optionTitle: 'After backup' });
+
+      expect(getChosenTypes()).toEqual(['Full']);
+      expect(getOfferedTypes()).toEqual(['Full', 'Incremental']);
+    });
+
+    it('sends both backup types once Incremental is added', async () => {
+      const { submitted } = renderEditor(buildPhysicalConfig(['FULL']), 'FULL_INCREMENTAL');
+      await screen.findByText('Backup types');
+
+      await toggleBackupType('Incremental');
+
+      expect((await saveAndGetSubmittedConfig(submitted)).afterBackupKinds).toEqual([
+        'FULL',
+        'INCREMENTAL',
+      ]);
+    });
+
+    it('keeps saving unavailable once every backup type is removed', async () => {
+      renderEditor(buildPhysicalConfig(['FULL']), 'FULL_INCREMENTAL');
+      await screen.findByText('Backup types');
+
+      await toggleBackupType('Full');
+
+      expect(await screen.findByText('Choose at least one backup type')).toBeTruthy();
+      expect(isDisabled(getSaveButton())).toBe(true);
+    });
+
+    it('offers no Incremental to a database that makes only full backups', async () => {
+      renderEditor(buildPhysicalConfig(['FULL']), 'FULL');
+      await screen.findByText('Backup types');
+
+      expect(getOfferedTypes()).toEqual(['Full']);
+    });
+
+    it('keeps a saved Incremental of a database that makes only full backups removable', async () => {
+      const { submitted } = renderEditor(buildPhysicalConfig(['FULL', 'INCREMENTAL']), 'FULL');
+      await screen.findByText('Backup types');
+      expect(getChosenTypes()).toEqual(['Full', 'Incremental']);
+
+      await toggleBackupType('Incremental');
+
+      expect((await saveAndGetSubmittedConfig(submitted)).afterBackupKinds).toEqual(['FULL']);
+    });
+
+    it('shows no backup types for a logical database', async () => {
+      renderEditor(buildPhysicalConfig([]));
+      await screen.findByText('Verification interval');
+
+      expect(screen.queryByText('Backup types')).toBeNull();
+      expect(isDisabled(getSaveButton())).toBe(true);
+    });
   });
 });

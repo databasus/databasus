@@ -155,6 +155,7 @@ export const databaseFixtures = () =>
           isAutomaticVerificationEnabled: false,
           scheduleType: 'AFTER_BACKUP',
           schedule: { type: 'DAILY' },
+          afterBackupKinds: [],
           notificationTriggers: [],
         },
       }),

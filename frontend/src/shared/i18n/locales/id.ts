@@ -1133,6 +1133,8 @@ export const id: typeof en = {
       afterBackup: 'Setelah backup',
       afterBackupHint:
         'Berjalan otomatis setelah setiap backup berhasil. Verifikasi yang masih menunggu di antrean dibatalkan agar antrean tidak terus bertambah saat backup lebih cepat daripada verifikasi.',
+      afterBackupKinds: 'Jenis backup',
+      afterBackupKindsRequired: 'Pilih setidaknya satu jenis backup',
       notifications: 'Notifikasi',
       noNotifications: 'Tidak ada',
     },
@@ -1147,10 +1149,18 @@ export const id: typeof en = {
       attempt: 'percobaan {{attempt}}',
       restoreDuration: 'restore {{duration}}',
       durationTooltip: 'Waktu restore + verifikasi yang dilaporkan agen.',
+      walRange: 'Rentang WAL',
+      restoredTo: 'Di-restore ke {{time}}',
+      databaseCount: 'Database: {{count}}',
+      checksums: {
+        verified: 'Checksum data terverifikasi',
+        disabledOnSource: 'Checksum data nonaktif di sumber dan tidak diperiksa',
+      },
       fields: {
         createdAt: 'Dibuat pada',
         trigger: 'Pemicu',
         duration: 'Durasi',
+        restoredCluster: 'Cluster hasil restore',
         actions: 'Tindakan',
       },
       actions: { cancel: 'Batalkan verifikasi', viewDetails: 'Lihat detail' },
@@ -1176,6 +1186,9 @@ export const id: typeof en = {
           schemas: 'Schema',
           tables: 'Tabel',
           pgRestoreExitCode: 'Exit code pg_restore',
+          restoredToAt: 'Di-restore ke',
+          databases: 'Database',
+          checksums: 'Checksum data',
         },
         tableStats: {
           title: 'Jumlah baris per tabel',
@@ -1679,6 +1692,19 @@ export const id: typeof en = {
           'Menghapus backup penuh ini akan menghapus seluruh rantainya (semua backup inkremental yang bergantung padanya). Tindakan ini tidak bisa dibatalkan. Lanjutkan?',
         deleteIncrementalConfirmation:
           'Menghapus backup inkremental ini akan menghapus semua backup inkremental sesudahnya yang bergantung padanya. Tindakan ini tidak bisa dibatalkan. Lanjutkan?',
+        actions: {
+          verifyRestore:
+            'Verifikasi restore - antrekan agen untuk melakukan restore backup ini ke cluster sementara dan memeriksanya',
+        },
+        verifyRestore: {
+          title: 'Verifikasi restore?',
+          description:
+            'Agen akan melakukan restore backup ini beserta rantainya ke cluster sementara, memeriksa checksum data dan memastikan setiap database bisa dibuka. Proses ini bisa memakan waktu tergantung ukuran backup. <docsLink>Bagaimana cara kerjanya?</docsLink>',
+          walDescription:
+            'Agen akan melakukan restore cluster ke momen terakhir yang bisa di-restore dari rentang WAL ini di cluster sementara, memeriksa checksum data dan memastikan setiap database bisa dibuka. Transaksi terakhir rentang ini tidak termasuk dalam momen tersebut. <docsLink>Bagaimana cara kerjanya?</docsLink>',
+          queue: 'Antrekan verifikasi',
+          queued: 'Verifikasi restore masuk antrean',
+        },
       },
       config: {
         fullBackupCadence: 'Frekuensi backup penuh',

@@ -15,7 +15,11 @@ func (h *Handler) StartVerification(
 	if err != nil {
 		return nil, errNoActor
 	}
-	verification, err := h.verifications.StartVerification(ctx, actor, request.Body.BackupId)
+	verification, err := h.verifications.StartVerification(
+		ctx,
+		actor,
+		verifications.ManualTarget{BackupID: request.Body.BackupId, WalSegmentID: request.Body.WalSegmentId},
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -32,6 +32,7 @@ import (
 	"databasus-backend/internal/modules/backups/internal/module"
 	"databasus-backend/internal/modules/backups/internal/physical"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/backups/internal/physical/chains"
 	"databasus-backend/internal/modules/backups/internal/physical/copying"
 	"databasus-backend/internal/modules/backups/internal/physical/walstreaming"
 	"databasus-backend/internal/modules/backups/internal/pipeline"
@@ -70,6 +71,10 @@ const (
 // ErrUserStreamHeld answers 409 already_running while another stream of the user runs.
 var ErrUserStreamHeld = download.ErrUserStreamHeld
 
+// ErrPhysicalRestoreSetGone means the backups or the WAL a physical verification restores were
+// deleted.
+var ErrPhysicalRestoreSetGone = physical.ErrRestoreSetGone
+
 const (
 	MethodLogical  = config.MethodLogical
 	MethodPhysical = config.MethodPhysical
@@ -100,6 +105,23 @@ type Module interface {
 		databaseIDs []uuid.UUID,
 	) (map[uuid.UUID]PhysicalBackup, error)
 	GetLatestCompletedLogicalBackup(ctx context.Context, databaseID uuid.UUID) (LogicalBackup, bool, error)
+	// GetPhysicalBackups leaves out the IDs that match no backup.
+	GetPhysicalBackups(ctx context.Context, backupIDs []uuid.UUID) ([]PhysicalBackup, error)
+	// GetPhysicalRestoreSetEstimates answers in the order of subjects, with nil for a subject that has
+	// no restore set.
+	GetPhysicalRestoreSetEstimates(
+		ctx context.Context,
+		subjects []PhysicalRestoreSetSubject,
+	) ([]*PhysicalRestoreSetEstimate, error)
+	// GetPhysicalWalSegmentTargetTime is the moment a restore to the end of the segment reaches, from
+	// the newest backup that stopped before the segment. It answers false for an unknown segment.
+	GetPhysicalWalSegmentTargetTime(ctx context.Context, segmentID uuid.UUID) (PhysicalWalSegmentTarget, bool, error)
+	// OpenPhysicalRestoreSetForVerification streams the restore set of the subject to a verification
+	// agent. It answers ErrPhysicalRestoreSetGone when no restore set exists for the subject.
+	OpenPhysicalRestoreSetForVerification(
+		ctx context.Context,
+		subject PhysicalRestoreSetSubject,
+	) (PhysicalVerificationRestoreSet, error)
 	// OpenLogicalBackupFile opens the decrypted file of the backup.
 	OpenLogicalBackupFile(ctx context.Context, backupID uuid.UUID) (io.ReadCloser, error)
 	SetLogicalBackupVerificationStatus(
@@ -113,6 +135,9 @@ type Module interface {
 	SubscribeToLogicalBackupCompleted(handler LogicalBackupCompletedHandler)
 	// Deleting handlers run in the caller's transaction; an error rolls the deletion back.
 	SubscribeToLogicalBackupsDeleting(handler LogicalBackupsDeletingHandler)
+	// The handlers of PhysicalBackupCompleted run in the transaction that publishes the backup; an
+	// error rolls the publication back, and the backup fails instead of completing.
+	SubscribeToPhysicalBackupCompleted(handler PhysicalBackupCompletedHandler)
 }
 
 type Deps struct {
@@ -356,4 +381,18 @@ func ProductionStorageWriteIncidentTimings() StorageWriteIncidentTimings {
 	return storagewriteincidents.ProductionTimings()
 }
 
-type PhysicalBackup = catalog.Backup
+type (
+	PhysicalBackup             = catalog.Backup
+	PhysicalRestoreSetSubject  = chains.RestoreSetSubject
+	PhysicalRestoreSetEstimate = chains.RestoreSetEstimate
+	PhysicalWalSegmentTarget   = chains.WalSegmentTarget
+	// PhysicalVerificationRestoreSet carries the expected end of WAL replay and the restored moment.
+	PhysicalVerificationRestoreSet = physical.VerificationRestoreSet
+
+	PhysicalBackupCompleted        = catalog.BackupCompleted
+	PhysicalBackupCompletedHandler = catalog.BackupCompletedHandler
+)
+
+const (
+	PhysicalBackupStatusCompleted = catalog.BackupStatusCompleted
+)

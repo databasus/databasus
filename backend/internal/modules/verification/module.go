@@ -42,6 +42,8 @@ type Module interface {
 	RegisterRoutes(gin.IRouter, *apierror.Hooks)
 	GetJobs() []background.Job
 	OnLogicalBackupCompleted(context.Context, backups.LogicalBackupCompleted) error
+	// OnPhysicalBackupCompleted runs in the transaction that publishes the backup.
+	OnPhysicalBackupCompleted(context.Context, backups.PhysicalBackupCompleted) error
 	OnLogicalBackupsDeleting(context.Context, backups.LogicalBackupsDeleting) error
 	OnDatabaseCopied(context.Context, databases.DatabaseCopied) error
 	OnDatabaseDeleting(context.Context, databases.DatabaseDeleting) error
@@ -82,6 +84,16 @@ func New(deps Deps) Module {
 			Logger:       deps.Logger,
 		},
 	)
+	verificationRepositories := verifications.NewRepositories(deps.DB)
+	verificationMethods := verifications.NewMethods(
+		verifications.MethodDeps{
+			Repositories: verificationRepositories,
+			Databases:    deps.Databases,
+			Backups:      deps.Backups,
+			Clock:        deps.Clock,
+			Logger:       deps.Logger,
+		},
+	)
 	configService := configs.NewService(
 		configs.Deps{
 			Clock:        deps.Clock,
@@ -91,11 +103,12 @@ func New(deps Deps) Module {
 			Users:        deps.Users,
 			Workspaces:   deps.Workspaces,
 			Databases:    deps.Databases,
+			Methods:      verificationMethods,
 		},
 	)
 	verificationService := verifications.NewService(
 		verifications.Deps{
-			Repositories: verifications.NewRepositories(deps.DB),
+			Repositories: verificationRepositories,
 			Agents:       agentService,
 			Configs:      configService,
 			Transactor:   deps.Transactor,
@@ -106,6 +119,7 @@ func New(deps Deps) Module {
 			Databases:    deps.Databases,
 			Backups:      deps.Backups,
 			Notifiers:    deps.Notifiers,
+			Methods:      verificationMethods,
 			Logger:       deps.Logger,
 		},
 	)

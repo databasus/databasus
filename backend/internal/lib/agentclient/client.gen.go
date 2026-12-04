@@ -18,6 +18,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for PhysicalVerificationReportChecksumsStatus.
+const (
+	PhysicalVerificationReportChecksumsStatusDISABLEDONSOURCE PhysicalVerificationReportChecksumsStatus = "DISABLED_ON_SOURCE"
+	PhysicalVerificationReportChecksumsStatusVERIFIED         PhysicalVerificationReportChecksumsStatus = "VERIFIED"
+)
+
+// Valid indicates whether the value is a known member of the PhysicalVerificationReportChecksumsStatus enum.
+func (e PhysicalVerificationReportChecksumsStatus) Valid() bool {
+	switch e {
+	case PhysicalVerificationReportChecksumsStatusDISABLEDONSOURCE:
+		return true
+	case PhysicalVerificationReportChecksumsStatusVERIFIED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemCode.
 const (
 	ProblemCodeInternal         ProblemCode = "internal"
@@ -75,7 +93,10 @@ type AgentCapacity struct {
 type AssignedDatabase struct {
 	// PostgresqlLogical AssignedPostgresql
 	PostgresqlLogical *AssignedPostgresql `json:"postgresqlLogical,omitempty"`
-	Type              string              `json:"type"`
+
+	// PostgresqlPhysical The source cluster of a physical verification: its server version and the role Databasus connects as, which the restored cluster also has
+	PostgresqlPhysical *AssignedPostgresqlPhysical `json:"postgresqlPhysical,omitempty"`
+	Type               string                      `json:"type"`
 }
 
 // AssignedPostgresql AssignedPostgresql
@@ -83,9 +104,17 @@ type AssignedPostgresql struct {
 	Version string `json:"version"`
 }
 
+// AssignedPostgresqlPhysical The source cluster of a physical verification: its server version and the role Databasus connects as, which the restored cluster also has
+type AssignedPostgresqlPhysical struct {
+	Username string `json:"username"`
+	Version  string `json:"version"`
+}
+
 // ClaimRequest ClaimRequest
 type ClaimRequest struct {
-	Capacity AgentCapacity `json:"capacity"`
+	// CanVerifyPhysicalBackups Whether the agent can restore a physical backup set. An agent that omits it gets no physical verification
+	CanVerifyPhysicalBackups *bool         `json:"canVerifyPhysicalBackups,omitempty"`
+	Capacity                 AgentCapacity `json:"capacity"`
 }
 
 // FieldError A field of the request that breaks the contract or a validation rule
@@ -111,6 +140,20 @@ type HeartbeatResponse struct {
 	AbortVerificationIDs []openapi_types.UUID `json:"abortVerificationIds"`
 	LastSeenAt           time.Time            `json:"lastSeenAt"`
 }
+
+// PhysicalVerificationReport What a restored cluster showed. Sent with a COMPLETED report of a physical verification
+type PhysicalVerificationReport struct {
+	ChecksumsStatus PhysicalVerificationReportChecksumsStatus `json:"checksumsStatus"`
+
+	// DatabaseCount The number of databases the cluster holds, templates excluded
+	DatabaseCount int `json:"databaseCount"`
+
+	// ReachedLsn The last WAL position the restored cluster replayed
+	ReachedLsn string `json:"reachedLsn"`
+}
+
+// PhysicalVerificationReportChecksumsStatus defines model for PhysicalVerificationReport.ChecksumsStatus.
+type PhysicalVerificationReportChecksumsStatus string
 
 // Problem An error in the RFC 9457 format. The client chooses its text by `code`
 type Problem struct {
@@ -145,8 +188,9 @@ type ReportTableStat struct {
 
 // VerificationAssignment VerificationAssignment
 type VerificationAssignment struct {
-	BackupID     openapi_types.UUID `json:"backupId"`
-	BackupSizeMb float64            `json:"backupSizeMb"`
+	// BackupID The backup to restore: the logical backup of a logical verification or the chosen backup of a manual physical one. Null for a physical verification that restores the latest moment or a target time
+	BackupID     *openapi_types.UUID `json:"backupId"`
+	BackupSizeMb float64             `json:"backupSizeMb"`
 
 	// Database AssignedDatabase
 	Database AssignedDatabase `json:"database"`
@@ -155,7 +199,10 @@ type VerificationAssignment struct {
 	MaxContainerDiskMb float64 `json:"maxContainerDiskMb"`
 
 	// ParallelJobs How many parallel jobs the restore runs with. The server picks the most that the agent's per-job CPU budget allows and whose restore peak fits the agent's free disk.
-	ParallelJobs       int                `json:"parallelJobs"`
+	ParallelJobs int `json:"parallelJobs"`
+
+	// TargetTime The moment a physical verification of a WAL range restores to. The agent passes it to the recovery script
+	TargetTime         *time.Time         `json:"targetTime,omitempty"`
 	TimescaledbVersion string             `json:"timescaledbVersion"`
 	VerificationID     openapi_types.UUID `json:"verificationId"`
 }
@@ -177,12 +224,15 @@ type VerificationReport struct {
 	FailureDiagnostic *VerificationFailureDiagnostic `json:"failureDiagnostic,omitempty"`
 	FailureKind       *string                        `json:"failureKind,omitempty"`
 	PgRestoreExitCode *int                           `json:"pgRestoreExitCode,omitempty"`
-	RestoreDurationMs *int64                         `json:"restoreDurationMs,omitempty"`
-	SchemaCount       *int                           `json:"schemaCount,omitempty"`
-	Status            VerificationReportStatus       `json:"status"`
-	TableCount        *int                           `json:"tableCount,omitempty"`
-	TableStats        []ReportTableStat              `json:"tableStats,omitempty"`
-	VerifyDurationMs  *int64                         `json:"verifyDurationMs,omitempty"`
+
+	// Physical What a restored cluster showed. Sent with a COMPLETED report of a physical verification
+	Physical          *PhysicalVerificationReport `json:"physical,omitempty"`
+	RestoreDurationMs *int64                      `json:"restoreDurationMs,omitempty"`
+	SchemaCount       *int                        `json:"schemaCount,omitempty"`
+	Status            VerificationReportStatus    `json:"status"`
+	TableCount        *int                        `json:"tableCount,omitempty"`
+	TableStats        []ReportTableStat           `json:"tableStats,omitempty"`
+	VerifyDurationMs  *int64                      `json:"verifyDurationMs,omitempty"`
 }
 
 // VerificationReportStatus defines model for VerificationReport.Status.

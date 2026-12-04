@@ -85,6 +85,12 @@ func (e *DockerEngine) EnsureImage(ctx context.Context, ref string) error {
 		return nil
 	}
 
+	return e.PullImage(ctx, ref)
+}
+
+// PullImage pulls the reference even when a local image already holds it, so the tag moves to
+// what the registry publishes now.
+func (e *DockerEngine) PullImage(ctx context.Context, ref string) error {
 	reader, err := e.cli.ImagePull(ctx, ref, client.ImagePullOptions{})
 	if err != nil {
 		return fmt.Errorf("image pull: %w", err)

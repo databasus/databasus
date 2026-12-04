@@ -37,6 +37,8 @@ func TestListVerifications(t *testing.T) {
 		require.Len(t, first.JSON200.Items, 2)
 		assert.Equal(t, verifications[2].Id, first.JSON200.Items[0].Id)
 		assert.Equal(t, verifications[1].Id, first.JSON200.Items[1].Id)
+		assert.Equal(t, apiclient.VerificationMethodLOGICAL, first.JSON200.Items[0].Method)
+		assert.Equal(t, &backup.Id, first.JSON200.Items[0].BackupId)
 		require.NotNil(t, first.JSON200.NextCursor)
 		assert.NotContains(t, string(first.Body), "tableStats")
 

@@ -462,6 +462,32 @@ func (a *App) GetPostgresqlLogicalVersions(ctx context.Context, databaseIDs []uu
 	return a.databasesModule.GetPostgresqlLogicalVersions(ctx, databaseIDs)
 }
 
+func (a *App) GetPostgresqlPhysicalVerificationSettings(
+	ctx context.Context,
+	databaseIDs []uuid.UUID,
+) (map[uuid.UUID]databases.PostgresqlPhysicalVerificationSettings, error) {
+	return a.databasesModule.GetPostgresqlPhysicalVerificationSettings(ctx, databaseIDs)
+}
+
+func (a *App) GetPhysicalRestoreSetEstimates(
+	ctx context.Context,
+	subjects []backups.PhysicalRestoreSetSubject,
+) ([]*backups.PhysicalRestoreSetEstimate, error) {
+	return a.backupsModule.GetPhysicalRestoreSetEstimates(ctx, subjects)
+}
+
+func (a *App) GetPhysicalWalSegmentTargetTime(
+	ctx context.Context,
+	segmentID uuid.UUID,
+) (backups.PhysicalWalSegmentTarget, bool, error) {
+	return a.backupsModule.GetPhysicalWalSegmentTargetTime(ctx, segmentID)
+}
+
+// SubscribeToPhysicalBackupCompleted adds a handler next to the ones the wiring subscribes.
+func (a *App) SubscribeToPhysicalBackupCompleted(handler backups.PhysicalBackupCompletedHandler) {
+	a.backupsModule.SubscribeToPhysicalBackupCompleted(handler)
+}
+
 func (a *App) GetLatestCompletedLogicalBackups(
 	ctx context.Context,
 	databaseIDs []uuid.UUID,

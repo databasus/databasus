@@ -1223,6 +1223,8 @@ export const fr: typeof en = {
       afterBackup: 'Après chaque sauvegarde',
       afterBackupHint:
         'Se lance automatiquement après chaque sauvegarde réussie. Les vérifications encore en attente dans la file sont annulées, pour que la file ne grossisse pas sans fin quand les sauvegardes vont plus vite que les vérifications.',
+      afterBackupKinds: 'Types de sauvegarde',
+      afterBackupKindsRequired: 'Choisissez au moins un type de sauvegarde',
       notifications: 'Notifications',
       noNotifications: 'Aucune',
     },
@@ -1237,10 +1239,19 @@ export const fr: typeof en = {
       attempt: 'tentative {{attempt}}',
       restoreDuration: 'restauration : {{duration}}',
       durationTooltip: "Durée de restauration + vérification communiquée par l'agent.",
+      walRange: 'Plage de WAL',
+      restoredTo: 'Restauré à {{time}}',
+      databaseCount: 'Bases de données : {{count}}',
+      checksums: {
+        verified: 'Sommes de contrôle des données vérifiées',
+        disabledOnSource:
+          "Les sommes de contrôle des données sont désactivées sur la source et n'ont pas été vérifiées",
+      },
       fields: {
         createdAt: 'Créée le',
         trigger: 'Déclenchement',
         duration: 'Durée',
+        restoredCluster: 'Cluster restauré',
         actions: 'Actions',
       },
       actions: {
@@ -1275,6 +1286,9 @@ export const fr: typeof en = {
           schemas: 'Schémas',
           tables: 'Tables',
           pgRestoreExitCode: 'Code de sortie de pg_restore',
+          restoredToAt: 'Restauré à',
+          databases: 'Bases de données',
+          checksums: 'Sommes de contrôle des données',
         },
         tableStats: {
           title: 'Nombre de lignes par table',
@@ -1823,6 +1837,19 @@ export const fr: typeof en = {
           'Si vous supprimez cette sauvegarde complète, toute sa chaîne disparaît avec elle (toutes les sauvegardes incrémentales qui en dépendent). Cette action est irréversible. Continuer ?',
         deleteIncrementalConfirmation:
           'Si vous supprimez cette sauvegarde incrémentale, toutes les incrémentales suivantes qui en dépendent disparaissent avec elle. Cette action est irréversible. Continuer ?',
+        actions: {
+          verifyRestore:
+            'Vérifier la restauration : un agent restaurera cette sauvegarde dans un cluster temporaire et le vérifiera',
+        },
+        verifyRestore: {
+          title: 'Vérifier la restauration ?',
+          description:
+            "Un agent restaurera cette sauvegarde avec sa chaîne dans un cluster temporaire, vérifiera les sommes de contrôle des données et que chaque base de données s'ouvre. Selon la taille de la sauvegarde, cela peut prendre un moment. <docsLink>Comment ça marche ?</docsLink>",
+          walDescription:
+            "Un agent restaurera le cluster au dernier moment restaurable de cette plage de WAL dans un cluster temporaire, vérifiera les sommes de contrôle des données et que chaque base de données s'ouvre. La dernière transaction de la plage ne fait pas partie de ce moment. <docsLink>Comment ça marche ?</docsLink>",
+          queue: "Mettre en file d'attente",
+          queued: "Vérification de restauration mise en file d'attente",
+        },
       },
       config: {
         fullBackupCadence: 'Fréquence des sauvegardes complètes',

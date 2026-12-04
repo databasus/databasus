@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/app/apptest"
+	"databasus-backend/internal/engines/postgresql/physical/recoveryscript"
 	apiclient "databasus-backend/internal/lib/apiclient"
 )
 
@@ -68,6 +69,21 @@ func TestDownloadPhysicalRestoreSet(t *testing.T) {
 
 func TestGetRecoveryScript(t *testing.T) {
 	t.Parallel()
+
+	t.Run("serves the engine's recovery script byte for byte", func(t *testing.T) {
+		t.Parallel()
+
+		client := apptest.New(t).NewClient(t)
+
+		scriptResponse, err := client.GetRecoveryScriptWithResponse(
+			t.Context(),
+			apptest.WithAcceptEncoding("identity"),
+		)
+		require.NoError(t, err)
+
+		require.Equal(t, http.StatusOK, scriptResponse.StatusCode())
+		assert.Equal(t, recoveryscript.GetRecoveryScript(), string(scriptResponse.Body))
+	})
 
 	t.Run("compresses the script when the client accepts gzip", func(t *testing.T) {
 		t.Parallel()

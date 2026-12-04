@@ -31,6 +31,7 @@ type Deps struct {
 	Databases    databases.Module
 	Backups      backups.Module
 	Notifiers    notifiers.Module
+	Methods      *Methods
 	Logger       *slog.Logger
 }
 type Service struct {
@@ -45,6 +46,9 @@ type Service struct {
 	databases              databases.Module
 	backups                backups.Module
 	notifierService        notifiers.Module
+	methods                *methodRegistry
+	logicalMethod          *logicalMethod
+	physicalMethod         *physicalMethod
 	logger                 *slog.Logger
 }
 
@@ -61,6 +65,9 @@ func NewService(deps Deps) *Service {
 		databases:              deps.Databases,
 		backups:                deps.Backups,
 		notifierService:        deps.Notifiers,
+		methods:                deps.Methods.registry,
+		logicalMethod:          deps.Methods.logical,
+		physicalMethod:         deps.Methods.physical,
 		logger:                 deps.Logger,
 	}
 }
@@ -75,27 +82,35 @@ type Page struct {
 	NextCursor    *string
 }
 
-func (s *Service) StartVerification(ctx context.Context, actor users.Actor, backupID uuid.UUID) (*Verification, error) {
-	backup, isFound, err := s.getLogicalBackup(ctx, backupID)
+func (s *Service) StartVerification(
+	ctx context.Context,
+	actor users.Actor,
+	target ManualTarget,
+) (*Verification, error) {
+	if (target.BackupID == nil) == (target.WalSegmentID == nil) {
+		return nil, apierror.NewInvalidFieldsProblem([]apierror.FieldError{
+			{Field: "backupId", Detail: "exactly one of backupId and walSegmentId is required"},
+			{Field: "walSegmentId", Detail: "exactly one of backupId and walSegmentId is required"},
+		})
+	}
+
+	start, err := s.getManualStart(ctx, target)
 	if err != nil {
 		return nil, err
 	}
-	if !isFound {
-		return nil, ErrBackupNotFound
-	}
 
-	database, err := s.authorizeDatabase(ctx, actor, backup.DatabaseID, workspaces.ActionEditContent)
+	verification := start.Verification
+	database, err := s.authorizeDatabase(ctx, actor, verification.DatabaseID, workspaces.ActionEditContent)
 	if err != nil {
-		return nil, hideNotFound(err, ErrBackupNotFound)
+		return nil, hideNotFound(err, getTargetNotFoundError(target))
 	}
 
-	if backup.Status != backups.LogicalBackupStatusCompleted {
-		return nil, ErrBackupNotCompleted
+	if start.Refusal != nil {
+		return nil, start.Refusal
 	}
 
-	verification := s.newPending(backup, VerificationTriggerManual)
 	err = s.transactor.Transaction(ctx, func(ctx context.Context) error {
-		existing, err := s.verificationRepository.GetActiveForDatabase(ctx, backup.DatabaseID)
+		existing, err := s.verificationRepository.GetActiveForDatabase(ctx, verification.DatabaseID)
 		if err != nil {
 			return err
 		}
@@ -110,6 +125,14 @@ func (s *Service) StartVerification(ctx context.Context, actor users.Actor, back
 		return s.record(ctx, actor, database, "manual backup verification enqueued for database: "+database.Name)
 	})
 	return verification, err
+}
+
+func getTargetNotFoundError(target ManualTarget) error {
+	if target.WalSegmentID != nil {
+		return ErrWalSegmentNotFound
+	}
+
+	return ErrBackupNotFound
 }
 
 func (s *Service) CancelVerification(ctx context.Context, actor users.Actor, id uuid.UUID) (*Verification, error) {
@@ -232,25 +255,17 @@ func (s *Service) record(ctx context.Context, actor users.Actor, database databa
 	)
 }
 
-func (s *Service) newPending(backup backups.LogicalBackup, trigger VerificationTrigger) *Verification {
-	return &Verification{
-		ID:                        uuid.New(),
-		DatabaseID:                backup.DatabaseID,
-		BackupID:                  backup.ID,
-		AgentID:                   nil,
-		Trigger:                   trigger,
-		Status:                    VerificationStatusPending,
-		AttemptCount:              1,
-		CreatedAt:                 s.clock.Now(),
-		StartedAt:                 nil,
-		FinishedAt:                nil,
-		RestoreDurationMs:         nil,
-		VerifyDurationMs:          nil,
-		PgRestoreExitCode:         nil,
-		RestoredDatabaseSizeBytes: nil,
-		TableCount:                nil,
-		SchemaCount:               nil,
-		FailMessage:               nil,
-		TableStats:                nil,
+func (s *Service) getManualStart(ctx context.Context, target ManualTarget) (*manualStart, error) {
+	for _, method := range s.methods.getAll() {
+		start, err := method.getManualStart(ctx, target)
+		if err != nil {
+			return nil, err
+		}
+
+		if start != nil {
+			return start, nil
+		}
 	}
+
+	return nil, getTargetNotFoundError(target)
 }

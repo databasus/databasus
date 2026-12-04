@@ -73,6 +73,13 @@ func (m *Module) GetPhysicalBackupTypes(
 	return m.physicalDatabases.GetBackupTypes(ctx, databaseIDs)
 }
 
+func (m *Module) GetPostgresqlPhysicalVerificationSettings(
+	ctx context.Context,
+	databaseIDs []uuid.UUID,
+) (map[uuid.UUID]providers.PostgresqlPhysicalVerificationSettings, error) {
+	return m.physicalDatabases.GetVerificationSettings(ctx, databaseIDs)
+}
+
 func (m *Module) ListAllDatabases(ctx context.Context) ([]userdatabase.Database, error) {
 	return m.databases.ListAllDatabases(ctx)
 }

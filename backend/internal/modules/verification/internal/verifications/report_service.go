@@ -28,16 +28,26 @@ func (s *Service) GetBackupFile(
 		return nil, ErrVerificationGone
 	}
 
-	stream, err := s.backups.OpenLogicalBackupFile(ctx, verification.BackupID)
-	if err != nil {
-		var problem *apierror.Problem
-		if errors.As(err, &problem) && problem.Code == apierror.CodeNotFound {
-			return nil, ErrVerificationGone
-		}
-		//nolint:errorlint // The agent contract must not expose another module's Problem code.
-		return nil, fmt.Errorf("open verification backup: %v", err)
+	method, isFound := s.methods.getForVerification(verification)
+	if !isFound {
+		return nil, ErrVerificationGone
 	}
-	return stream, nil
+
+	stream, err := method.openStream(ctx, verification)
+
+	if goneError, isGone := errors.AsType[*restoreSetGoneError](err); isGone {
+		if failErr := s.RequeueOrFail(
+			ctx,
+			goneError.Failure,
+		); failErr != nil &&
+			!errors.Is(failErr, ErrVerificationGone) {
+			return nil, failErr
+		}
+
+		return nil, ErrVerificationGone
+	}
+
+	return stream, err
 }
 
 func (s *Service) SubmitReport(ctx context.Context, agent *agents.Agent, id uuid.UUID, report *ReportRequest) error {
@@ -96,15 +106,18 @@ func (s *Service) submitReport(
 		)
 	}
 
-	if restoredDbTooSmall, sizeMessage := s.isRestoredTooSmall(ctx, verification, req); restoredDbTooSmall {
-		return s.requeueOrFail(
-			ctx,
-			VerificationFailure{
-				Verification: verification,
-				Reason:       FailureReasonRestoredTooSmall,
-				Message:      &sizeMessage,
-			},
-		)
+	method, isFound := s.methods.getForVerification(verification)
+	if !isFound {
+		return ErrVerificationGone
+	}
+
+	failure, err := method.checkSuccessReport(ctx, verification, req)
+	if err != nil {
+		return err
+	}
+
+	if failure != nil {
+		return s.requeueOrFail(ctx, *failure)
 	}
 
 	if err := s.verificationRepository.WriteSuccessReport(
@@ -115,36 +128,7 @@ func (s *Service) submitReport(
 	}
 
 	return database.AfterCommit(ctx, func(ctx context.Context) {
-		s.syncBackupVerificationStatus(ctx, verification, VerificationStatusCompleted)
+		s.onTerminal(ctx, verification, VerificationStatusCompleted)
 		s.notifyTerminal(ctx, verification, VerificationStatusCompleted, nil)
 	})
-}
-
-func (s *Service) isRestoredTooSmall(
-	ctx context.Context,
-	verification *Verification,
-	req *ReportRequest,
-) (bool, string) {
-	if req.RestoredDatabaseSizeBytes == nil {
-		return false, ""
-	}
-
-	backup, isFound, err := s.getLogicalBackup(ctx, verification.BackupID)
-	if err != nil || !isFound || backup.BackupRawDbSizeMb <= 0 {
-		return false, ""
-	}
-
-	rawDbSizeBytes := int64(backup.BackupRawDbSizeMb * 1024 * 1024)
-	minAcceptableBytes := int64(float64(rawDbSizeBytes) * minRestoredSizeRatio)
-
-	if *req.RestoredDatabaseSizeBytes >= minAcceptableBytes {
-		return false, ""
-	}
-
-	message := fmt.Sprintf(
-		"restored database is %d bytes, which is less than %.0f%% of the original size (%d bytes)",
-		*req.RestoredDatabaseSizeBytes, minRestoredSizeRatio*100, rawDbSizeBytes,
-	)
-
-	return true, message
 }

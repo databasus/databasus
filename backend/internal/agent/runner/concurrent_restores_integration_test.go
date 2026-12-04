@@ -211,7 +211,7 @@ func (r *barrierRestorer) RunTimescalePostRestore(context.Context, containerexec
 func makeConcurrentAssignment(id uuid.UUID) *agentclient.VerificationAssignment {
 	return &agentclient.VerificationAssignment{
 		VerificationID:     id,
-		BackupID:           uuid.New(),
+		BackupID:           new(uuid.New()),
 		BackupSizeMb:       1,
 		MaxContainerDiskMb: 0,
 		Database: agentclient.AssignedDatabase{

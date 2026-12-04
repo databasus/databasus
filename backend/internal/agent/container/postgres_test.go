@@ -49,6 +49,21 @@ func TestBuildSpec(t *testing.T) {
 		assert.Equal(t, getRestoreTunedPostgresCmd(), spec.Cmd)
 		assert.Equal(t, "postgres", spec.Cmd[0])
 	})
+	t.Run("idles without initdb or password and keeps the hardening when the container is for a physical restore",
+		func(t *testing.T) {
+			containerManager := newTestManager(t)
+			plan := newTestSpawnPlan()
+			plan.isIdle = true
+
+			spec := containerManager.buildSpec(plan)
+
+			assert.Equal(t, []string{"sleep", "infinity"}, spec.Cmd)
+			assert.Empty(t, spec.Env)
+			assert.True(t, spec.CapDropAll)
+			assert.True(t, spec.IsNetworkDisabled)
+			assert.Equal(t, "postgres", spec.User)
+			assert.Equal(t, int64(1024)*1024*1024, spec.MemoryBytes)
+		})
 }
 
 func TestGetInContainerConn(t *testing.T) {
@@ -91,5 +106,6 @@ func newTestSpawnPlan() spawnPlan {
 		cpuPerJob:      2,
 		ramMbPerJob:    1024,
 		labels:         map[string]string{LabelAgentID: "agent-1"},
+		isIdle:         false,
 	}
 }

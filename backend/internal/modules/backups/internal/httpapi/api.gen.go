@@ -1425,6 +1425,9 @@ type PhysicalBackupListRow struct {
 	// Id id
 	Id openapi_types.UUID `json:"id"`
 
+	// LastWalSegmentId The last WAL segment of a WAL range, which a manual verification of the range names. Absent on backups
+	LastWalSegmentId *openapi_types.UUID `json:"lastWalSegmentId,omitempty"`
+
 	// ParentIncrementalBackupId parent incremental backup id
 	ParentIncrementalBackupId *openapi_types.UUID `json:"parentIncrementalBackupId,omitempty"`
 

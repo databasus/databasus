@@ -1147,6 +1147,24 @@ func (e PhysicalBackupCopyStatus) Valid() bool {
 	}
 }
 
+// Defines values for PhysicalBackupKind.
+const (
+	PhysicalBackupKindFULL        PhysicalBackupKind = "FULL"
+	PhysicalBackupKindINCREMENTAL PhysicalBackupKind = "INCREMENTAL"
+)
+
+// Valid indicates whether the value is a known member of the PhysicalBackupKind enum.
+func (e PhysicalBackupKind) Valid() bool {
+	switch e {
+	case PhysicalBackupKindFULL:
+		return true
+	case PhysicalBackupKindINCREMENTAL:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PhysicalBackupListRowType.
 const (
 	PhysicalBackupListRowTypeFULL        PhysicalBackupListRowType = "FULL"
@@ -2002,6 +2020,42 @@ func (e UserStatus) Valid() bool {
 	case UserStatusINACTIVE:
 		return true
 	case UserStatusINVITED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VerificationChecksumsStatus.
+const (
+	VerificationChecksumsStatusDISABLEDONSOURCE VerificationChecksumsStatus = "DISABLED_ON_SOURCE"
+	VerificationChecksumsStatusVERIFIED         VerificationChecksumsStatus = "VERIFIED"
+)
+
+// Valid indicates whether the value is a known member of the VerificationChecksumsStatus enum.
+func (e VerificationChecksumsStatus) Valid() bool {
+	switch e {
+	case VerificationChecksumsStatusDISABLEDONSOURCE:
+		return true
+	case VerificationChecksumsStatusVERIFIED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VerificationMethod.
+const (
+	VerificationMethodLOGICAL  VerificationMethod = "LOGICAL"
+	VerificationMethodPHYSICAL VerificationMethod = "PHYSICAL"
+)
+
+// Valid indicates whether the value is a known member of the VerificationMethod enum.
+func (e VerificationMethod) Valid() bool {
+	switch e {
+	case VerificationMethodLOGICAL:
+		return true
+	case VerificationMethodPHYSICAL:
 		return true
 	default:
 		return false
@@ -4074,6 +4128,9 @@ type PhysicalBackupCopy struct {
 // PhysicalBackupCopyStatus `STORED` once the file is in the storage; `PENDING` while the copy waits or is being copied and no attempt has failed; `FAILING` after a failed attempt until an attempt stores it
 type PhysicalBackupCopyStatus string
 
+// PhysicalBackupKind The kind of a physical backup whose completion can start a verification
+type PhysicalBackupKind string
+
 // PhysicalBackupListRow physical backup list row
 type PhysicalBackupListRow struct {
 	// CompletedAt completed at
@@ -4096,6 +4153,9 @@ type PhysicalBackupListRow struct {
 
 	// Id id
 	Id openapi_types.UUID `json:"id"`
+
+	// LastWalSegmentId The last WAL segment of a WAL range, which a manual verification of the range names. Absent on backups
+	LastWalSegmentId *openapi_types.UUID `json:"lastWalSegmentId,omitempty"`
 
 	// ParentIncrementalBackupId parent incremental backup id
 	ParentIncrementalBackupId *openapi_types.UUID `json:"parentIncrementalBackupId,omitempty"`
@@ -4240,6 +4300,18 @@ type PhysicalRetention struct {
 
 // PhysicalRetentionPolicy `CHAINS` keeps chains, `FULL_BACKUPS` keeps full backups, and `CHAINS_AND_FULL_BACKUPS` keeps both; a backup type without incremental backups takes only `FULL_BACKUPS`, and one with them takes the other two
 type PhysicalRetentionPolicy string
+
+// PhysicalVerificationDetails What a physical verification restored and what the restored cluster showed
+type PhysicalVerificationDetails struct {
+	// ChecksumsStatus `VERIFIED` when the restored cluster read every page with data checksums on; `DISABLED_ON_SOURCE` when the source cluster has data checksums off, so pages were read without them
+	ChecksumsStatus *VerificationChecksumsStatus `json:"checksumsStatus,omitempty"`
+
+	// DatabaseCount The number of databases the restored cluster holds, templates excluded
+	DatabaseCount *int `json:"databaseCount,omitempty"`
+
+	// RestoredToAt The moment the cluster is restored to. A verification of a WAL range knows it from its start, the others once the agent starts restoring
+	RestoredToAt *time.Time `json:"restoredToAt,omitempty"`
+}
 
 // PostgresqlLogicalSettings One PostgreSQL database backed up with pg_dump
 type PostgresqlLogicalSettings struct {
@@ -4794,9 +4866,10 @@ type SshTunnelSettings struct {
 	Username *string `json:"username,omitempty"`
 }
 
-// StartVerificationInput Start Verification Input
+// StartVerificationInput What a manual verification restores: exactly one of a backup, logical or physical, and a WAL segment of a physical database. A WAL segment restores the database to the last transaction WAL holds up to the segment's end
 type StartVerificationInput struct {
-	BackupId openapi_types.UUID `json:"backupId"`
+	BackupId     *openapi_types.UUID `json:"backupId,omitempty"`
+	WalSegmentId *openapi_types.UUID `json:"walSegmentId,omitempty"`
 }
 
 // Storage A place backups of a workspace are kept, without its secrets
@@ -5022,19 +5095,27 @@ type UserUpdate struct {
 
 // Verification Verification
 type Verification struct {
-	AgentId                   *openapi_types.UUID `json:"agentId,omitempty"`
-	AttemptCount              int                 `json:"attemptCount"`
-	BackupId                  openapi_types.UUID  `json:"backupId"`
-	CreatedAt                 time.Time           `json:"createdAt"`
-	DatabaseId                openapi_types.UUID  `json:"databaseId"`
-	FailMessage               *string             `json:"failMessage,omitempty"`
-	FinishedAt                *time.Time          `json:"finishedAt,omitempty"`
-	Id                        openapi_types.UUID  `json:"id"`
-	PgRestoreExitCode         *int                `json:"pgRestoreExitCode,omitempty"`
-	RestoreDurationMs         *int64              `json:"restoreDurationMs,omitempty"`
-	RestoredDatabaseSizeBytes *int64              `json:"restoredDatabaseSizeBytes,omitempty"`
-	SchemaCount               *int                `json:"schemaCount,omitempty"`
-	StartedAt                 *time.Time          `json:"startedAt,omitempty"`
+	AgentId      *openapi_types.UUID `json:"agentId,omitempty"`
+	AttemptCount int                 `json:"attemptCount"`
+
+	// BackupId The restored backup: the logical backup of a logical verification or the chosen backup of a manual physical one. Null for a physical verification that restores the latest moment or a WAL range
+	BackupId    *openapi_types.UUID `json:"backupId"`
+	CreatedAt   time.Time           `json:"createdAt"`
+	DatabaseId  openapi_types.UUID  `json:"databaseId"`
+	FailMessage *string             `json:"failMessage,omitempty"`
+	FinishedAt  *time.Time          `json:"finishedAt,omitempty"`
+	Id          openapi_types.UUID  `json:"id"`
+
+	// Method How the verified database is backed up, which decides what a verification restores: `LOGICAL` restores one logical backup, `PHYSICAL` restores a set of full, incremental and WAL backups into a cluster
+	Method            VerificationMethod `json:"method"`
+	PgRestoreExitCode *int               `json:"pgRestoreExitCode,omitempty"`
+
+	// Physical What a physical verification restored and what the restored cluster showed
+	Physical                  *PhysicalVerificationDetails `json:"physical,omitempty"`
+	RestoreDurationMs         *int64                       `json:"restoreDurationMs,omitempty"`
+	RestoredDatabaseSizeBytes *int64                       `json:"restoredDatabaseSizeBytes,omitempty"`
+	SchemaCount               *int                         `json:"schemaCount,omitempty"`
+	StartedAt                 *time.Time                   `json:"startedAt,omitempty"`
 
 	// Status Verification Status
 	Status     VerificationStatus `json:"status"`
@@ -5078,8 +5159,13 @@ type VerificationAgentToken struct {
 	Token string `json:"token"`
 }
 
+// VerificationChecksumsStatus `VERIFIED` when the restored cluster read every page with data checksums on; `DISABLED_ON_SOURCE` when the source cluster has data checksums off, so pages were read without them
+type VerificationChecksumsStatus string
+
 // VerificationConfig Verification Config
 type VerificationConfig struct {
+	// AfterBackupKinds The kinds of physical backups whose completion starts an automatic verification when it runs after each backup. Empty for a logical database
+	AfterBackupKinds               []PhysicalBackupKind              `json:"afterBackupKinds"`
 	DatabaseId                     openapi_types.UUID                `json:"databaseId"`
 	IsAutomaticVerificationEnabled bool                              `json:"isAutomaticVerificationEnabled"`
 	NotificationTriggers           []VerificationNotificationTrigger `json:"notificationTriggers"`
@@ -5093,6 +5179,8 @@ type VerificationConfig struct {
 
 // VerificationConfigInput Verification Config Input
 type VerificationConfigInput struct {
+	// AfterBackupKinds The kinds of physical backups whose completion starts an automatic verification when it runs after each backup. Empty for a logical database
+	AfterBackupKinds               []PhysicalBackupKind              `json:"afterBackupKinds"`
 	IsAutomaticVerificationEnabled bool                              `json:"isAutomaticVerificationEnabled"`
 	NotificationTriggers           []VerificationNotificationTrigger `json:"notificationTriggers"`
 
@@ -5107,20 +5195,28 @@ type VerificationConfigInput struct {
 type VerificationDetails struct {
 	AgentId      *openapi_types.UUID `json:"agentId,omitempty"`
 	AttemptCount int                 `json:"attemptCount"`
-	BackupId     openapi_types.UUID  `json:"backupId"`
-	CreatedAt    time.Time           `json:"createdAt"`
-	DatabaseId   openapi_types.UUID  `json:"databaseId"`
-	FailMessage  *string             `json:"failMessage,omitempty"`
+
+	// BackupId The restored backup: the logical backup of a logical verification or the chosen backup of a manual physical one. Null for a physical verification that restores the latest moment or a WAL range
+	BackupId    *openapi_types.UUID `json:"backupId"`
+	CreatedAt   time.Time           `json:"createdAt"`
+	DatabaseId  openapi_types.UUID  `json:"databaseId"`
+	FailMessage *string             `json:"failMessage,omitempty"`
 
 	// FailureDiagnostic Sanitized output of the final failed attempt, available only in verification details.
-	FailureDiagnostic         *VerificationFailureDiagnostic `json:"failureDiagnostic,omitempty"`
-	FinishedAt                *time.Time                     `json:"finishedAt,omitempty"`
-	Id                        openapi_types.UUID             `json:"id"`
-	PgRestoreExitCode         *int                           `json:"pgRestoreExitCode,omitempty"`
-	RestoreDurationMs         *int64                         `json:"restoreDurationMs,omitempty"`
-	RestoredDatabaseSizeBytes *int64                         `json:"restoredDatabaseSizeBytes,omitempty"`
-	SchemaCount               *int                           `json:"schemaCount,omitempty"`
-	StartedAt                 *time.Time                     `json:"startedAt,omitempty"`
+	FailureDiagnostic *VerificationFailureDiagnostic `json:"failureDiagnostic,omitempty"`
+	FinishedAt        *time.Time                     `json:"finishedAt,omitempty"`
+	Id                openapi_types.UUID             `json:"id"`
+
+	// Method How the verified database is backed up, which decides what a verification restores: `LOGICAL` restores one logical backup, `PHYSICAL` restores a set of full, incremental and WAL backups into a cluster
+	Method            VerificationMethod `json:"method"`
+	PgRestoreExitCode *int               `json:"pgRestoreExitCode,omitempty"`
+
+	// Physical What a physical verification restored and what the restored cluster showed
+	Physical                  *PhysicalVerificationDetails `json:"physical,omitempty"`
+	RestoreDurationMs         *int64                       `json:"restoreDurationMs,omitempty"`
+	RestoredDatabaseSizeBytes *int64                       `json:"restoredDatabaseSizeBytes,omitempty"`
+	SchemaCount               *int                         `json:"schemaCount,omitempty"`
+	StartedAt                 *time.Time                   `json:"startedAt,omitempty"`
 
 	// Status Verification Status
 	Status     VerificationStatus      `json:"status"`
@@ -5139,6 +5235,9 @@ type VerificationFailureDiagnostic struct {
 	// Output At most 65536 decoded UTF-8 bytes, including an omission marker when truncated.
 	Output string `json:"output"`
 }
+
+// VerificationMethod How the verified database is backed up, which decides what a verification restores: `LOGICAL` restores one logical backup, `PHYSICAL` restores a set of full, incremental and WAL backups into a cluster
+type VerificationMethod string
 
 // VerificationNotificationTrigger Verification Notification Trigger
 type VerificationNotificationTrigger string

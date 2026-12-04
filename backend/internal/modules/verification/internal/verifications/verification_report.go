@@ -23,6 +23,14 @@ type ReportRequest struct {
 	TableStats                []ReportTableStat
 	FailMessage               *string
 	FailureDiagnostic         *pgrestore.FailureDiagnostic
+	Physical                  *PhysicalReport
+}
+
+// PhysicalReport is what a restored cluster showed in a successful physical verification.
+type PhysicalReport struct {
+	ReachedLSN      string
+	DatabaseCount   int
+	ChecksumsStatus ChecksumsStatus
 }
 
 func (r *ReportRequest) validateAndSanitizeFailure() error {

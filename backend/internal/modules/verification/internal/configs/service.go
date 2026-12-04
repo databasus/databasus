@@ -23,6 +23,7 @@ type Deps struct {
 	Users        users.Module
 	Workspaces   workspaces.Module
 	Databases    databases.Module
+	Methods      MethodRules
 }
 type Service struct {
 	clock      clock.Source
@@ -32,6 +33,7 @@ type Service struct {
 	users      users.Module
 	workspaces workspaces.Module
 	databases  databases.Module
+	methods    MethodRules
 }
 
 func NewService(deps Deps) *Service {
@@ -43,6 +45,7 @@ func NewService(deps Deps) *Service {
 		users:      deps.Users,
 		workspaces: deps.Workspaces,
 		databases:  deps.Databases,
+		methods:    deps.Methods,
 	}
 }
 
@@ -58,10 +61,16 @@ func (s *Service) GetConfigWithoutAuth(ctx context.Context, id uuid.UUID) (Confi
 	if err != nil {
 		return Config{}, err
 	}
-	if !isFound {
-		return GetDefault(id), nil
+	if isFound {
+		return config, nil
 	}
-	return config, nil
+
+	database, err := s.getDatabase(ctx, id)
+	if err != nil {
+		return Config{}, err
+	}
+
+	return s.methods.GetDefaultConfig(database), nil
 }
 
 func (s *Service) SaveConfig(ctx context.Context, actor users.Actor, config Config) (Config, error) {
@@ -86,6 +95,9 @@ func (s *Service) SaveConfig(ctx context.Context, actor users.Actor, config Conf
 				apierror.FieldError{Field: "notificationTriggers", Detail: "unknown notification trigger"},
 			)
 		}
+	}
+	if fieldErrors := s.methods.ValidateConfig(database, config); len(fieldErrors) > 0 {
+		return Config{}, apierror.NewInvalidFieldsProblem(fieldErrors)
 	}
 
 	err = s.transactor.Transaction(ctx, func(ctx context.Context) error {
@@ -134,14 +146,10 @@ func (s *Service) authorize(
 	id uuid.UUID,
 	action workspaces.Action,
 ) (databases.Database, error) {
-	foundDatabases, err := s.databases.GetDatabases(ctx, []uuid.UUID{id})
+	database, err := s.getDatabase(ctx, id)
 	if err != nil {
 		return databases.Database{}, err
 	}
-	if len(foundDatabases) == 0 {
-		return databases.Database{}, ErrDatabaseNotFound
-	}
-	database := foundDatabases[0]
 	if err := s.workspaces.Authorize(ctx, actor, database.WorkspaceID, action); err != nil {
 		var problem *apierror.Problem
 		if errors.As(err, &problem) && problem.Code == apierror.CodeNotFound {
@@ -154,4 +162,16 @@ func (s *Service) authorize(
 
 func invalidField(field apierror.FieldError) error {
 	return apierror.NewInvalidFieldsProblem([]apierror.FieldError{field})
+}
+
+func (s *Service) getDatabase(ctx context.Context, id uuid.UUID) (databases.Database, error) {
+	foundDatabases, err := s.databases.GetDatabases(ctx, []uuid.UUID{id})
+	if err != nil {
+		return databases.Database{}, err
+	}
+	if len(foundDatabases) == 0 {
+		return databases.Database{}, ErrDatabaseNotFound
+	}
+
+	return foundDatabases[0], nil
 }

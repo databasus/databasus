@@ -2798,3 +2798,51 @@ describe('DatabaseConfigComponent action feedback', () => {
     heldTest.cancel();
   });
 });
+
+describe('DatabaseConfigComponent restore verification of a physical database', () => {
+  const physicalDatabase = buildSavedDatabase(DatabaseType.POSTGRES_PHYSICAL, {
+    backupType: 'FULL_INCREMENTAL',
+  } as Partial<DatabaseSettings>);
+  const unsavedConfig = {
+    databaseId: physicalDatabase.id,
+    isAutomaticVerificationEnabled: false,
+    scheduleType: 'AFTER_BACKUP' as const,
+    schedule: { type: 'DAILY' as const, timeOfDay: '04:00' },
+    afterBackupKinds: ['FULL' as const],
+    notificationTriggers: [],
+  };
+
+  it('closes the section and shows verification after each full backup once saved with the default kind', async () => {
+    let storedConfig = unsavedConfig;
+    const submittedConfigs: unknown[] = [];
+    renderSavedDatabaseConfig(physicalDatabase, [
+      http.get(`*${API_BASE_PATH}/verification-configs/:databaseId`, () =>
+        HttpResponse.json(storedConfig),
+      ),
+      http.put(`*${API_BASE_PATH}/verification-configs/:databaseId`, async ({ request }) => {
+        const submittedConfig = (await request.json()) as Omit<typeof unsavedConfig, 'databaseId'>;
+        submittedConfigs.push(submittedConfig);
+        storedConfig = { ...submittedConfig, databaseId: physicalDatabase.id };
+
+        return HttpResponse.json(storedConfig);
+      }),
+    ]);
+    const sectionTitle = await screen.findByText('Restore verification');
+
+    fireEvent.click(sectionTitle.parentElement!.querySelector(EDIT_ICON_SELECTOR)!.parentElement!);
+    fireEvent.click(await screen.findByRole('switch', { name: 'Scheduled verification' }));
+    expect(await screen.findByText('Backup types')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.queryByRole('switch')).toBeNull());
+    expect(submittedConfigs).toEqual([
+      expect.objectContaining({
+        isAutomaticVerificationEnabled: true,
+        scheduleType: 'AFTER_BACKUP',
+        afterBackupKinds: ['FULL'],
+      }),
+    ]);
+    expect(await screen.findByText('After backup')).toBeTruthy();
+    expect(screen.getByText('Full')).toBeTruthy();
+  });
+});

@@ -35,7 +35,7 @@ func testCapacity() config.Capacity {
 func postgresJob() *agentclient.VerificationAssignment {
 	return &agentclient.VerificationAssignment{
 		VerificationID:     uuid.New(),
-		BackupID:           uuid.New(),
+		BackupID:           new(uuid.New()),
 		BackupSizeMb:       50,
 		MaxContainerDiskMb: 200,
 		ParallelJobs:       2,

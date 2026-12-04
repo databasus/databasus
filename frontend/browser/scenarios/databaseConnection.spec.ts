@@ -158,6 +158,7 @@ test.use({
           isAutomaticVerificationEnabled: false,
           scheduleType: 'AFTER_BACKUP',
           schedule: { type: 'DAILY' },
+          afterBackupKinds: [],
           notificationTriggers: [],
         },
       }),

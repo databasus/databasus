@@ -57,6 +57,10 @@ func (m *Module) RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks) {
 	)
 }
 func (m *Module) GetJobs() []background.Job { return m.verifications.GetJobs() }
+func (m *Module) OnPhysicalBackupCompleted(ctx context.Context, event backups.PhysicalBackupCompleted) error {
+	return m.verifications.OnPhysicalBackupCompleted(ctx, event)
+}
+
 func (m *Module) OnLogicalBackupCompleted(ctx context.Context, event backups.LogicalBackupCompleted) error {
 	return m.verifications.OnLogicalBackupCompleted(ctx, event)
 }
@@ -70,6 +74,10 @@ func (m *Module) OnDatabaseCopied(ctx context.Context, event databases.DatabaseC
 }
 
 func (m *Module) OnDatabaseDeleting(ctx context.Context, event databases.DatabaseDeleting) error {
+	if err := m.verifications.OnDatabaseDeleting(ctx, event); err != nil {
+		return err
+	}
+
 	return m.configs.OnDatabaseDeleting(ctx, event)
 }
 

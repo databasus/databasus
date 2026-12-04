@@ -1,7 +1,7 @@
 package physical
 
-import "databasus-backend/internal/modules/backups/internal/physical/restorestream"
+import "databasus-backend/internal/engines/postgresql/physical/recoveryscript"
 
 func (s *Service) GetRecoveryScript() string {
-	return restorestream.GetRecoveryScript()
+	return recoveryscript.GetRecoveryScript()
 }

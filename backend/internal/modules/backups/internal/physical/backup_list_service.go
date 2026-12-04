@@ -90,6 +90,7 @@ func rowToListItem(row catalog.BackupListRow) PhysicalBackupListItem {
 		FromWalFilename:           row.FromWalFilename,
 		ToWalFilename:             row.ToWalFilename,
 		WalSegmentsCount:          row.WalSegmentsCount,
+		LastWalSegmentID:          row.LastWalSegmentID,
 		HasGapBefore:              row.HasGapBefore,
 		SizeMb:                    row.SizeMb,
 		FailMessage:               row.FailMessage,

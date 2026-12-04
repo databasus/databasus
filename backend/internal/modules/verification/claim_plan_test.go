@@ -121,7 +121,7 @@ func TestVerificationClaimRestorePlan(t *testing.T) {
 				verification := team.startSizedVerification(t, planCase.sizes)
 				if planCase.timescaledbVersion != "" {
 					team.App.ExecuteSQL(t, "UPDATE backups_logical SET timescaledb_version = ? WHERE id = ?",
-						planCase.timescaledbVersion, verification.BackupId)
+						planCase.timescaledbVersion, *verification.BackupId)
 				}
 
 				assignment := requireAssignment(t, newClaimingAgent(t, team), planCase.capacity)

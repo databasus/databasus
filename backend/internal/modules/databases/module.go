@@ -41,6 +41,8 @@ type (
 	HealthStatus = userdatabase.HealthStatus
 	// PhysicalBackupType is what the physical backups of a physical PostgreSQL database take.
 	PhysicalBackupType = providers.PhysicalBackupType
+
+	PostgresqlPhysicalVerificationSettings = providers.PostgresqlPhysicalVerificationSettings
 	// Database is a database as other modules see it, without its settings.
 	Database = userdatabase.Database
 	// TelemetryEntry is what the anonymous usage statistics report about one database.
@@ -109,6 +111,12 @@ type Module interface {
 	// the IDs that match no physical PostgreSQL database.
 	GetPhysicalBackupTypes(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID]PhysicalBackupType, error)
 	GetPostgresqlLogicalVersions(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID]string, error)
+	// GetPostgresqlPhysicalVerificationSettings decrypts nothing and leaves out the IDs that match no
+	// physical PostgreSQL database.
+	GetPostgresqlPhysicalVerificationSettings(
+		ctx context.Context,
+		databaseIDs []uuid.UUID,
+	) (map[uuid.UUID]PostgresqlPhysicalVerificationSettings, error)
 	ListAllDatabases(ctx context.Context) ([]Database, error)
 	GetTelemetry(ctx context.Context) ([]TelemetryEntry, error)
 

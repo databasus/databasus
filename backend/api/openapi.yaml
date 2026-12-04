@@ -4508,7 +4508,7 @@ components:
     VerificationConfigInput:
       description: Verification Config Input
       type: object
-      required: [isAutomaticVerificationEnabled, scheduleType, schedule, notificationTriggers]
+      required: [isAutomaticVerificationEnabled, scheduleType, schedule, afterBackupKinds, notificationTriggers]
       properties:
         isAutomaticVerificationEnabled:
           type: boolean
@@ -4516,6 +4516,13 @@ components:
           $ref: "#/components/schemas/VerificationScheduleType"
         schedule:
           $ref: "#/components/schemas/Schedule"
+        afterBackupKinds:
+          description: >-
+            The kinds of physical backups whose completion starts an automatic verification when it
+            runs after each backup. Empty for a logical database
+          type: array
+          items:
+            $ref: "#/components/schemas/PhysicalBackupKind"
         notificationTriggers:
           type: array
           items:
@@ -4523,7 +4530,7 @@ components:
     VerificationConfig:
       description: Verification Config
       type: object
-      required: [databaseId, isAutomaticVerificationEnabled, scheduleType, schedule, notificationTriggers]
+      required: [databaseId, isAutomaticVerificationEnabled, scheduleType, schedule, afterBackupKinds, notificationTriggers]
       properties:
         databaseId:
           type: string
@@ -4534,22 +4541,67 @@ components:
           $ref: "#/components/schemas/VerificationScheduleType"
         schedule:
           $ref: "#/components/schemas/Schedule"
+        afterBackupKinds:
+          description: >-
+            The kinds of physical backups whose completion starts an automatic verification when it
+            runs after each backup. Empty for a logical database
+          type: array
+          items:
+            $ref: "#/components/schemas/PhysicalBackupKind"
         notificationTriggers:
           type: array
           items:
             $ref: "#/components/schemas/VerificationNotificationTrigger"
     StartVerificationInput:
-      description: Start Verification Input
+      description: >-
+        What a manual verification restores: exactly one of a backup, logical or physical, and a WAL
+        segment of a physical database. A WAL segment restores the database to the last transaction
+        WAL holds up to the segment's end
       type: object
-      required: [backupId]
       properties:
         backupId:
           type: string
           format: uuid
+        walSegmentId:
+          type: string
+          format: uuid
+    PhysicalBackupKind:
+      description: The kind of a physical backup whose completion can start a verification
+      type: string
+      enum: [FULL, INCREMENTAL]
+    VerificationMethod:
+      description: >-
+        How the verified database is backed up, which decides what a verification restores:
+        `LOGICAL` restores one logical backup, `PHYSICAL` restores a set of full, incremental and WAL
+        backups into a cluster
+      type: string
+      enum: [LOGICAL, PHYSICAL]
+    VerificationChecksumsStatus:
+      description: >-
+        `VERIFIED` when the restored cluster read every page with data checksums on;
+        `DISABLED_ON_SOURCE` when the source cluster has data checksums off, so pages were read
+        without them
+      type: string
+      enum: [VERIFIED, DISABLED_ON_SOURCE]
+    PhysicalVerificationDetails:
+      description: What a physical verification restored and what the restored cluster showed
+      type: object
+      properties:
+        restoredToAt:
+          description: >-
+            The moment the cluster is restored to. A verification of a WAL range knows it from its
+            start, the others once the agent starts restoring
+          type: string
+          format: date-time
+        databaseCount:
+          description: The number of databases the restored cluster holds, templates excluded
+          type: integer
+        checksumsStatus:
+          $ref: "#/components/schemas/VerificationChecksumsStatus"
     Verification:
       description: Verification
       type: object
-      required: [id, databaseId, backupId, trigger, status, attemptCount, createdAt]
+      required: [id, databaseId, method, backupId, trigger, status, attemptCount, createdAt]
       properties:
         id:
           type: string
@@ -4557,9 +4609,18 @@ components:
         databaseId:
           type: string
           format: uuid
+        method:
+          $ref: "#/components/schemas/VerificationMethod"
         backupId:
+          description: >-
+            The restored backup: the logical backup of a logical verification or the chosen backup
+            of a manual physical one. Null for a physical verification that restores the latest
+            moment or a WAL range
           type: string
           format: uuid
+          nullable: true
+        physical:
+          $ref: "#/components/schemas/PhysicalVerificationDetails"
         agentId:
           type: string
           format: uuid
@@ -7897,6 +7958,12 @@ components:
         walSegmentsCount:
           type: "integer"
           description: "wal segments count"
+        lastWalSegmentId:
+          type: "string"
+          format: "uuid"
+          description: >-
+            The last WAL segment of a WAL range, which a manual verification of the range names.
+            Absent on backups
         hasGapBefore:
           type: "boolean"
           description: "Whether a WAL gap precedes the range"

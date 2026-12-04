@@ -29,11 +29,11 @@ const (
 	// SchemaCount / TableCount / tableStats stay consistent across majors.
 	excludedSchemaRegex = `^pg_(temp|toast_temp)_`
 
-	dbSizeSQL      = `SELECT pg_database_size(current_database())`
-	schemaCountSQL = `SELECT count(*) FROM information_schema.schemata ` +
+	DBSizeSQL      = `SELECT pg_database_size(current_database())`
+	SchemaCountSQL = `SELECT count(*) FROM information_schema.schemata ` +
 		`WHERE schema_name NOT IN (` + excludedSchemas + `) ` +
 		`AND schema_name !~ '` + excludedSchemaRegex + `'`
-	tableCountSQL = `SELECT count(*) FROM information_schema.tables ` +
+	TableCountSQL = `SELECT count(*) FROM information_schema.tables ` +
 		`WHERE table_schema NOT IN (` + excludedSchemas + `) ` +
 		`AND table_schema !~ '` + excludedSchemaRegex + `' ` +
 		`AND table_type = 'BASE TABLE'`
@@ -77,14 +77,14 @@ func (v *Verifier) CollectStats(ctx context.Context, exec containerexec.Runner, 
 
 	var stats Stats
 
-	dbSizeBytes, err := queryInt(ctx, client, dbSizeSQL)
+	dbSizeBytes, err := queryInt(ctx, client, DBSizeSQL)
 	if err != nil {
 		return Stats{}, fmt.Errorf("tier 1 database size: %w", err)
 	}
 
 	stats.DBSizeBytes = dbSizeBytes
-	stats.SchemaCount = int(v.queryOptionalInt(ctx, client, schemaCountSQL, "tier 2 schema count unavailable"))
-	stats.TableCount = int(v.queryOptionalInt(ctx, client, tableCountSQL, "tier 3 table count unavailable"))
+	stats.SchemaCount = int(v.queryOptionalInt(ctx, client, SchemaCountSQL, "tier 2 schema count unavailable"))
+	stats.TableCount = int(v.queryOptionalInt(ctx, client, TableCountSQL, "tier 3 table count unavailable"))
 	stats.TableStats = v.collectTableStats(ctx, client, stats.DBSizeBytes)
 	stats.FKCount = int(v.queryOptionalInt(ctx, client, fkCountSQL, "tier 5 fk metadata unavailable"))
 

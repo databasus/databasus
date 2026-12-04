@@ -64,6 +64,25 @@ func TestQueryValue(t *testing.T) {
 		},
 	)
 
+	t.Run("passes the session settings after the statement timeout when the client has them", func(t *testing.T) {
+		t.Parallel()
+		runner := &fakeExecRunner{result: containerexec.Result{ExitCode: 0, Stdout: "postgres\n"}}
+		client := NewSessionClient(
+			runner,
+			testConn(),
+			[]string{"local_preload_libraries=", "search_path=pg_catalog"},
+		)
+
+		_, err := client.QueryValue(t.Context(), "SELECT current_user", 30*time.Second)
+
+		require.NoError(t, err)
+		require.Len(t, runner.recorded, 1)
+		assert.Contains(
+			t,
+			runner.recorded[0].env,
+			"PGOPTIONS=-c statement_timeout=30000 -c local_preload_libraries= -c search_path=pg_catalog",
+		)
+	})
 	t.Run("keeps inner newlines when the value spans several lines", func(t *testing.T) {
 		t.Parallel()
 		runner := &fakeExecRunner{result: containerexec.Result{ExitCode: 0, Stdout: "first line\nsecond line\n"}}

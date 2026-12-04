@@ -1,15 +1,21 @@
-import { Alert, Button, Checkbox, Loader, Switch, Tooltip } from '@mantine/core';
+import { Alert, Button, Checkbox, Loader, MultiSelect, Switch, Tooltip } from '@mantine/core';
 import { CircleAlert, Info } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
+import { type PhysicalDatabaseBackupType } from '@/entities/databases';
 import {
   SCHEDULE_TYPE_LABEL_KEYS,
   ScheduleDetailsFields,
   ScheduleType,
 } from '@/entities/schedules';
 import { verificationConfigApi } from '@/pages/databases/verification/api/verificationConfigApi';
+import {
+  type AfterBackupKind,
+  AFTER_BACKUP_KIND_LABEL_KEYS,
+} from '@/pages/databases/verification/model/AfterBackupKind';
 import { buildVerificationConfigForSave } from '@/pages/databases/verification/model/buildVerificationConfigForSave';
+import { getOfferedAfterBackupKinds } from '@/pages/databases/verification/model/getOfferedAfterBackupKinds';
 import { isVerificationConfigChanged } from '@/pages/databases/verification/model/isVerificationConfigChanged';
 import { isVerificationConfigComplete } from '@/pages/databases/verification/model/isVerificationConfigComplete';
 import { type VerificationConfig } from '@/pages/databases/verification/model/verificationContract';
@@ -28,10 +34,16 @@ type VerificationScheduleChoice = typeof VerificationScheduleType.AFTER_BACKUP |
 
 interface Props {
   databaseId: string;
+  // Present only for a physical database, which chooses the backup kinds it verifies after.
+  physicalBackupType?: PhysicalDatabaseBackupType;
   onClose: () => void;
 }
 
-export const EditVerificationConfigComponent = ({ databaseId, onClose }: Props) => {
+export const EditVerificationConfigComponent = ({
+  databaseId,
+  physicalBackupType,
+  onClose,
+}: Props) => {
   const saveMutation = useSessionMutation({
     mutationFn: (parameters: Parameters<typeof verificationConfigApi.save>) =>
       verificationConfigApi.save(...parameters),
@@ -43,6 +55,7 @@ export const EditVerificationConfigComponent = ({ databaseId, onClose }: Props) 
   const isActive = useSessionGuard();
   const shownDatabaseId = useLatestRef(databaseId);
   const scheduleChoiceControlId = useId();
+  const afterBackupKindsControlId = useId();
 
   const [acknowledgedConfig, setAcknowledgedConfig] = useState<VerificationConfig>();
   const [draft, setDraft] = useState<VerificationConfig>();
@@ -140,10 +153,18 @@ export const EditVerificationConfigComponent = ({ databaseId, onClose }: Props) 
   }
 
   const isAfterBackup = draft.scheduleType === VerificationScheduleType.AFTER_BACKUP;
+  const isPhysicalDatabase = physicalBackupType !== undefined;
+
+  const offeredAfterBackupKinds = isPhysicalDatabase
+    ? getOfferedAfterBackupKinds({
+        databaseBackupType: physicalBackupType,
+        savedKinds: acknowledgedConfig.afterBackupKinds,
+      })
+    : [];
 
   const canSave =
     isVerificationConfigChanged({ acknowledged: acknowledgedConfig, shown: draft }) &&
-    isVerificationConfigComplete(draft);
+    isVerificationConfigComplete({ config: draft, isBackupKindRequired: isPhysicalDatabase });
 
   return (
     <div className="space-y-3">
@@ -205,6 +226,33 @@ export const EditVerificationConfigComponent = ({ databaseId, onClose }: Props) 
               ]}
             />
           </div>
+
+          {isAfterBackup && isPhysicalDatabase && (
+            <div className="mb-1 flex w-full flex-col items-start sm:flex-row sm:items-center">
+              <label
+                htmlFor={afterBackupKindsControlId}
+                className="mb-1 min-w-[150px] sm:mb-0 sm:pr-2"
+              >
+                {t('verification.config.afterBackupKinds')}
+              </label>
+              <MultiSelect
+                id={afterBackupKindsControlId}
+                value={draft.afterBackupKinds}
+                onChange={(kinds: AfterBackupKind[]) => updateDraft({ afterBackupKinds: kinds })}
+                data={offeredAfterBackupKinds.map((kind) => ({
+                  label: t(AFTER_BACKUP_KIND_LABEL_KEYS[kind]),
+                  value: kind,
+                }))}
+                error={
+                  draft.afterBackupKinds.length === 0
+                    ? t('verification.config.afterBackupKindsRequired')
+                    : undefined
+                }
+                size="xs"
+                className="w-full max-w-[200px] grow"
+              />
+            </div>
+          )}
 
           {isAfterBackup ? (
             <div className="mb-1 flex w-full flex-col items-start text-xs text-muted sm:flex-row sm:items-center">

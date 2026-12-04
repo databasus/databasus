@@ -58,9 +58,13 @@ func (h *Handler) ClaimVerification(
 	assignment, err := h.verifications.ClaimVerification(
 		ctx,
 		getAgent(ctx),
-		verifications.AgentCapacity{
-			MaxCPU: request.Body.Capacity.MaxCPU, MaxRAMMb: request.Body.Capacity.MaxRAMMb,
-			MaxDiskGb: request.Body.Capacity.MaxDiskGb, MaxConcurrentJobs: request.Body.Capacity.MaxConcurrentJobs,
+		verifications.ClaimRequest{
+			Capacity: verifications.AgentCapacity{
+				MaxCPU: request.Body.Capacity.MaxCPU, MaxRAMMb: request.Body.Capacity.MaxRAMMb,
+				MaxDiskGb: request.Body.Capacity.MaxDiskGb, MaxConcurrentJobs: request.Body.Capacity.MaxConcurrentJobs,
+			},
+			CanVerifyPhysicalBackups: request.Body.CanVerifyPhysicalBackups != nil &&
+				*request.Body.CanVerifyPhysicalBackups,
 		},
 	)
 	if err != nil {
@@ -72,15 +76,29 @@ func (h *Handler) ClaimVerification(
 	return ClaimVerification200JSONResponse{
 		VerificationID:     assignment.VerificationID,
 		BackupID:           assignment.BackupID,
+		TargetTime:         assignment.TargetTime,
 		BackupSizeMb:       assignment.BackupSizeMb,
 		MaxContainerDiskMb: assignment.MaxContainerDiskMb,
 		ParallelJobs:       assignment.ParallelJobs,
 		TimescaledbVersion: assignment.TimescaledbVersion,
-		Database: AssignedDatabase{
-			Type:              string(assignment.Database.Type),
-			PostgresqlLogical: &AssignedPostgresql{Version: string(assignment.Database.PostgresqlLogical.Version)},
-		},
+		Database:           fromAssignedDatabase(assignment.Database),
 	}, nil
+}
+
+func fromAssignedDatabase(database verifications.AssignedDatabase) AssignedDatabase {
+	assigned := AssignedDatabase{Type: string(database.Type), PostgresqlLogical: nil, PostgresqlPhysical: nil}
+	if database.PostgresqlLogical != nil {
+		assigned.PostgresqlLogical = &AssignedPostgresql{Version: string(database.PostgresqlLogical.Version)}
+	}
+
+	if database.PostgresqlPhysical != nil {
+		assigned.PostgresqlPhysical = &AssignedPostgresqlPhysical{
+			Version:  string(database.PostgresqlPhysical.Version),
+			Username: database.PostgresqlPhysical.Username,
+		}
+	}
+
+	return assigned
 }
 
 func (h *Handler) StreamVerificationBackup(
@@ -95,12 +113,13 @@ func (h *Handler) StreamVerificationBackup(
 	if err != nil {
 		return nil, err
 	}
-	return StreamVerificationBackup200ApplicationoctetStreamResponse{
+	return verificationBackupStreamResponse{response: StreamVerificationBackup200ApplicationoctetStreamResponse{
 		Body: stream,
 		Headers: StreamVerificationBackup200ResponseHeaders{
 			ContentDisposition: fmt.Sprintf(`attachment; filename="verification-%s.dump"`, request.VerificationId),
 		},
-	}, nil
+		ContentLength: 0,
+	}}, nil
 }
 
 func (h *Handler) ReportVerification(
@@ -146,5 +165,18 @@ func toReport(report VerificationReport) *verifications.ReportRequest {
 		TableStats:                tables,
 		FailMessage:               report.FailMessage,
 		FailureDiagnostic:         diagnostic,
+		Physical:                  toPhysicalReport(report.Physical),
+	}
+}
+
+func toPhysicalReport(report *PhysicalVerificationReport) *verifications.PhysicalReport {
+	if report == nil {
+		return nil
+	}
+
+	return &verifications.PhysicalReport{
+		ReachedLSN:      report.ReachedLsn,
+		DatabaseCount:   report.DatabaseCount,
+		ChecksumsStatus: verifications.ChecksumsStatus(report.ChecksumsStatus),
 	}
 }

@@ -614,6 +614,7 @@ describe('LogicalBackupsComponent failures', () => {
       body: {
         id: 'verification-id',
         databaseId: backedUpDatabase.id,
+        method: 'LOGICAL' as const,
         backupId: 'completed-backup',
         trigger: 'MANUAL',
         status: 'COMPLETED',
@@ -974,6 +975,7 @@ describe('LogicalBackupsComponent row actions', () => {
   const startedVerification = {
     id: 'verification-id',
     databaseId: backedUpDatabase.id,
+    method: 'LOGICAL' as const,
     backupId: 'completed-backup',
     trigger: 'MANUAL' as const,
     status: 'PENDING' as const,

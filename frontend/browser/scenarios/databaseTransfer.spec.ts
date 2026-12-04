@@ -126,6 +126,7 @@ test.use({
           isAutomaticVerificationEnabled: false,
           scheduleType: 'AFTER_BACKUP',
           schedule: { type: 'DAILY', timeOfDay: '00:00' },
+          afterBackupKinds: [],
           notificationTriggers: [],
         },
       }),

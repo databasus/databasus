@@ -160,3 +160,35 @@ func (r *settingsRepository) listBackupTypes(
 
 	return backupTypesByDatabaseID, nil
 }
+
+// listVerificationSettings reads only columns that hold no secret, so nothing is decrypted.
+func (r *settingsRepository) listVerificationSettings(
+	ctx context.Context,
+	databaseIDs []uuid.UUID,
+) (map[uuid.UUID]providers.PostgresqlPhysicalVerificationSettings, error) {
+	var rows []struct {
+		DatabaseID          uuid.UUID        `gorm:"column:database_id"`
+		Version             pgshared.Version `gorm:"column:version"`
+		Username            string           `gorm:"column:username"`
+		WalSegmentSizeBytes *int64           `gorm:"column:wal_segment_size_bytes"`
+	}
+
+	err := database.Conn(ctx, r.db).
+		Raw(`SELECT database_id, version, username, wal_segment_size_bytes
+			FROM databases_postgresql_physical WHERE database_id IN ?`, databaseIDs).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("list the physical verification settings: %w", err)
+	}
+
+	settingsByDatabaseID := make(map[uuid.UUID]providers.PostgresqlPhysicalVerificationSettings, len(rows))
+	for _, row := range rows {
+		settingsByDatabaseID[row.DatabaseID] = providers.PostgresqlPhysicalVerificationSettings{
+			Version:             row.Version,
+			Username:            row.Username,
+			WalSegmentSizeBytes: row.WalSegmentSizeBytes,
+		}
+	}
+
+	return settingsByDatabaseID, nil
+}

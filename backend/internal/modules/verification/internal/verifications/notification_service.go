@@ -6,37 +6,18 @@ import (
 	"log/slog"
 	"slices"
 
-	"databasus-backend/internal/modules/backups"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/notifiers"
 	"databasus-backend/internal/modules/verification/internal/configs"
 )
 
-func (s *Service) syncBackupVerificationStatus(
-	ctx context.Context,
-	verification *Verification,
-	terminalStatus VerificationStatus,
-) {
-	var status backups.LogicalBackupVerificationStatus
-
-	switch terminalStatus {
-	case VerificationStatusCompleted:
-		status = backups.LogicalBackupVerificationStatusVerifiedSuccessful
-	case VerificationStatusFailed:
-		status = backups.LogicalBackupVerificationStatusVerificationFailed
-	case VerificationStatusPending, VerificationStatusRunning, VerificationStatusCanceled:
+func (s *Service) onTerminal(ctx context.Context, verification *Verification, terminalStatus VerificationStatus) {
+	method, isFound := s.methods.getForVerification(verification)
+	if !isFound {
 		return
 	}
 
-	if err := s.backups.SetLogicalBackupVerificationStatus(ctx, verification.BackupID, status); err != nil {
-		s.logger.ErrorContext(
-			ctx,
-			"failed to sync backup restore-verification status",
-			slog.Any("error", err),
-			slog.Any("verification_id", verification.ID),
-			slog.Any("backup_id", verification.BackupID),
-		)
-	}
+	method.onTerminal(ctx, verification, terminalStatus)
 }
 
 func (s *Service) notifyTerminal(
@@ -80,7 +61,16 @@ func (s *Service) notifyTerminal(
 		return
 	}
 
-	title, body := buildNotificationCopy(verification, database, terminalStatus, failMessage)
+	var methodLines []string
+	if method, isFound := s.methods.getForVerification(verification); isFound {
+		methodLines = method.getNotificationLines(verification)
+	}
+
+	title, body := buildNotificationCopy(
+		notificationSubject{Verification: verification, Database: database, MethodLines: methodLines},
+		terminalStatus,
+		failMessage,
+	)
 
 	sentNotificationType := notifiers.CategoryVerificationSuccess
 	if wantedType == configs.NotificationVerificationFailed {
@@ -94,12 +84,20 @@ func (s *Service) notifyTerminal(
 	})
 }
 
+type notificationSubject struct {
+	Verification *Verification
+	Database     databases.Database
+	// MethodLines are what the verification's method adds to the message, such as the restored
+	// backup.
+	MethodLines []string
+}
+
 func buildNotificationCopy(
-	verification *Verification,
-	database databases.Database,
+	subject notificationSubject,
 	terminalStatus VerificationStatus,
 	failMessage *string,
 ) (title, body string) {
+	verification, database := subject.Verification, subject.Database
 	workspaceLabel := fmt.Sprintf(" (workspace %q)", database.WorkspaceID.String())
 
 	if terminalStatus == VerificationStatusCompleted {
@@ -111,11 +109,9 @@ func buildNotificationCopy(
 		)
 	}
 
-	bodyParts := []string{
-		fmt.Sprintf("verification id: %s", verification.ID),
-		fmt.Sprintf("backup id: %s", verification.BackupID),
-		fmt.Sprintf("attempt: %d", verification.AttemptCount),
-	}
+	bodyParts := []string{fmt.Sprintf("verification id: %s", verification.ID)}
+	bodyParts = append(bodyParts, subject.MethodLines...)
+	bodyParts = append(bodyParts, fmt.Sprintf("attempt: %d", verification.AttemptCount))
 
 	if verification.RestoreDurationMs != nil {
 		bodyParts = append(bodyParts, fmt.Sprintf("restore duration: %d ms", *verification.RestoreDurationMs))

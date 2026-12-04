@@ -123,6 +123,10 @@ func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 		}
 
 		logger.ErrorContext(ctx, "failed to persist physical result", slog.Any("error", err))
+		if errors.Is(err, catalog.ErrCompletedHandlerFailed) {
+			b.failUnpublished(ctx, backup, err)
+		}
+
 		return
 	}
 
@@ -133,5 +137,17 @@ func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 
 	if options.IsCallNotifier {
 		b.sendBackupNotification(ctx, backupCtx.Config, backupCtx.Database, backup, backupResult)
+	}
+}
+
+// failUnpublished ends a backup whose completion handler rolled its publication back, so its row
+// does not stay running and block the next backups until a restart.
+func (b *Backuper) failUnpublished(ctx context.Context, backup *catalog.Backup, publicationErr error) {
+	backup.Status = catalog.BackupStatusError
+	backup.ErrorReason = nil
+	backup.FailMessage = new("the backup could not be published: " + publicationErr.Error())
+
+	if _, err := b.lifecycle.Fail(ctx, backup); err != nil {
+		b.logger.ErrorContext(ctx, "failed to fail an unpublished physical backup", slog.Any("error", err))
 	}
 }

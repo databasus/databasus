@@ -130,6 +130,10 @@ func (m *Manager) RemoveSupersededImages(ctx context.Context) {
 // Spawn's every failure is pre-pg_restore — the runner reports it with no exit
 // code (retryable AgentSetupFailed), never BackupRejected.
 func (m *Manager) Spawn(jobCtx context.Context, req SpawnRequest) (*PostgresContainer, error) {
+	if req.IsPhysical {
+		return m.spawnPhysical(jobCtx, req)
+	}
+
 	image, err := ensureJobImage(jobCtx, m.engine, jobImageRequest{
 		spawn:           req,
 		engineImageRepo: m.engineImageRepo,
@@ -161,6 +165,7 @@ func (m *Manager) Spawn(jobCtx context.Context, req SpawnRequest) (*PostgresCont
 		cpuPerJob:      req.CPUPerJob,
 		ramMbPerJob:    req.RAMMbPerJob,
 		labels:         labels,
+		isIdle:         false,
 	})
 
 	containerID, err := m.engine.CreateContainer(jobCtx, spec)
@@ -184,12 +189,37 @@ func (m *Manager) Spawn(jobCtx context.Context, req SpawnRequest) (*PostgresCont
 	return c, nil
 }
 
+// spawnPhysical starts the container without waiting for a server: the restored cluster answers
+// only after its recovery, which the runner waits for while the server process lives.
+func (m *Manager) spawnPhysical(jobCtx context.Context, req SpawnRequest) (*PostgresContainer, error) {
+	image, err := physicalImageForJob(jobImageRequest{
+		spawn:           req,
+		engineImageRepo: m.engineImageRepo,
+		pinnedVersions:  m.pinnedVersions,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	labels := attemptLabels(m.agentID, req.VerificationID.String())
+	host := physicalContainerHost{manager: m, request: req, labels: labels}
+
+	return startPhysicalContainer(jobCtx, host, image)
+}
+
 func (m *Manager) buildSpec(plan spawnPlan) SpawnSpec {
+	cmd := getRestoreTunedPostgresCmd()
+	env := []string{"POSTGRES_PASSWORD=" + plan.password}
+	if plan.isIdle {
+		cmd = getIdleContainerCmd()
+		env = nil
+	}
+
 	return SpawnSpec{
 		Name:        "databasus-verif-" + plan.verificationID.String(),
 		Image:       plan.image,
-		Cmd:         getRestoreTunedPostgresCmd(),
-		Env:         []string{"POSTGRES_PASSWORD=" + plan.password},
+		Cmd:         cmd,
+		Env:         env,
 		Labels:      plan.labels,
 		NanoCPUs:    m.getNanoCPUs(plan.cpuPerJob),
 		MemoryBytes: int64(plan.ramMbPerJob) * 1024 * 1024,

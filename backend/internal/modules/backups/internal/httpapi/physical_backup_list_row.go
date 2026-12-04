@@ -43,6 +43,7 @@ func toPhysicalBackupListRow(backup physical.PhysicalBackupListItem) (PhysicalBa
 
 	body.Type = PhysicalBackupListRowType(backup.Type)
 	body.WalSegmentsCount = backup.WalSegmentsCount
+	body.LastWalSegmentId = backup.LastWalSegmentID
 
 	return body, nil
 }

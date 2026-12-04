@@ -1206,6 +1206,8 @@ export const pt: typeof en = {
       afterBackup: 'Após o backup',
       afterBackupHint:
         'Roda automaticamente após cada backup bem-sucedido. Se houver verificações pendentes na fila, elas são canceladas para que a fila não cresça sem parar quando os backups forem mais rápidos que as verificações.',
+      afterBackupKinds: 'Tipos de backup',
+      afterBackupKindsRequired: 'Escolha pelo menos um tipo de backup',
       notifications: 'Notificações',
       noNotifications: 'Nenhuma',
     },
@@ -1220,10 +1222,19 @@ export const pt: typeof en = {
       attempt: 'tentativa {{attempt}}',
       restoreDuration: 'restauração: {{duration}}',
       durationTooltip: 'Tempo de restauração + verificação informado pelo agente.',
+      walRange: 'Intervalo de WAL',
+      restoredTo: 'Restaurado para {{time}}',
+      databaseCount: 'Bancos de dados: {{count}}',
+      checksums: {
+        verified: 'Checksums de dados verificados',
+        disabledOnSource:
+          'Os checksums de dados estão desativados na origem e não foram verificados',
+      },
       fields: {
         createdAt: 'Criada em',
         trigger: 'Execução',
         duration: 'Duração',
+        restoredCluster: 'Cluster restaurado',
         actions: 'Ações',
       },
       actions: {
@@ -1257,6 +1268,9 @@ export const pt: typeof en = {
           schemas: 'Schemas',
           tables: 'Tabelas',
           pgRestoreExitCode: 'Código de saída do pg_restore',
+          restoredToAt: 'Restaurado para',
+          databases: 'Bancos de dados',
+          checksums: 'Checksums de dados',
         },
         tableStats: {
           title: 'Linhas por tabela',
@@ -1800,6 +1814,19 @@ export const pt: typeof en = {
           'Excluir este backup completo remove toda a cadeia dele (todos os incrementais que dependem dele). Esta ação não pode ser desfeita. Continuar?',
         deleteIncrementalConfirmation:
           'Excluir este backup incremental remove todos os incrementais posteriores que dependem dele. Esta ação não pode ser desfeita. Continuar?',
+        actions: {
+          verifyRestore:
+            'Verificar a restauração: coloca na fila um agente que restaura este backup em um cluster temporário e o verifica',
+        },
+        verifyRestore: {
+          title: 'Verificar a restauração?',
+          description:
+            'Um agente vai restaurar este backup com a sua cadeia em um cluster temporário, verificar os checksums de dados e se cada banco de dados abre. Isso pode levar algum tempo, dependendo do tamanho do backup. <docsLink>Como funciona?</docsLink>',
+          walDescription:
+            'Um agente vai restaurar o cluster para o último momento restaurável deste intervalo de WAL em um cluster temporário, verificar os checksums de dados e se cada banco de dados abre. A última transação do intervalo não faz parte desse momento. <docsLink>Como funciona?</docsLink>',
+          queue: 'Colocar na fila',
+          queued: 'Verificação de restauração na fila',
+        },
       },
       config: {
         fullBackupCadence: 'Frequência dos backups completos',

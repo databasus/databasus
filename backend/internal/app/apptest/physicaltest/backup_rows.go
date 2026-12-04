@@ -23,6 +23,7 @@ type backupRow struct {
 	CreatedAt        time.Time    `json:"createdAt"`
 	CompletedAt      *time.Time   `json:"completedAt"`
 	Copies           []backupCopy `json:"copies"`
+	LastWalSegmentID *uuid.UUID   `json:"lastWalSegmentId"`
 }
 
 type backupCopy struct {

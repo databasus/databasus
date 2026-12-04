@@ -25,12 +25,20 @@ const (
 )
 
 type Client struct {
-	runner containerexec.Runner
-	conn   dbconn.Conn
+	runner          containerexec.Runner
+	conn            dbconn.Conn
+	sessionSettings []string
 }
 
 func NewClient(runner containerexec.Runner, conn dbconn.Conn) *Client {
-	return &Client{runner: runner, conn: conn}
+	return &Client{runner: runner, conn: conn, sessionSettings: nil}
+}
+
+// NewSessionClient passes each "name=value" setting at connection start, so it overrides what the
+// database's configuration, ALTER ROLE ... SET and ALTER DATABASE ... SET give the session. An
+// empty value clears a list setting such as local_preload_libraries.
+func NewSessionClient(runner containerexec.Runner, conn dbconn.Conn, sessionSettings []string) *Client {
+	return &Client{runner: runner, conn: conn, sessionSettings: sessionSettings}
 }
 
 // QueryValue returns the single value of a query that yields one row with one column.
@@ -100,9 +108,14 @@ func (c *Client) buildCommand(statements []string) []string {
 }
 
 func (c *Client) buildEnv(statementTimeout time.Duration) []string {
+	options := []string{fmt.Sprintf("-c statement_timeout=%d", statementTimeout.Milliseconds())}
+	for _, setting := range c.sessionSettings {
+		options = append(options, "-c "+setting)
+	}
+
 	return []string{
 		"PGPASSWORD=" + c.conn.Password,
 		"PGCONNECT_TIMEOUT=" + strconv.Itoa(connectTimeoutSeconds),
-		fmt.Sprintf("PGOPTIONS=-c statement_timeout=%d", statementTimeout.Milliseconds()),
+		"PGOPTIONS=" + strings.Join(options, " "),
 	}
 }

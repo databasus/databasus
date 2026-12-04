@@ -194,6 +194,7 @@ func TestTelemetryReport(t *testing.T) {
 					Type:      apiclient.ScheduleTypeDAILY,
 					TimeOfDay: new("10:00"),
 				},
+				AfterBackupKinds:     []apiclient.PhysicalBackupKind{},
 				NotificationTriggers: []apiclient.VerificationNotificationTrigger{},
 			},
 		)
