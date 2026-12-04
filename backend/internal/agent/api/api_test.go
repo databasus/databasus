@@ -21,7 +21,7 @@ import (
 )
 
 func TestClaimVerification(t *testing.T) {
-	t.Run("sends nested max ram mb and deserializes when the server returns 200", func(t *testing.T) {
+	t.Run("sends capacity with physical support and deserializes when the server returns 200", func(t *testing.T) {
 		var capturedPath, capturedAuth string
 		var capturedBody map[string]any
 
@@ -72,9 +72,10 @@ func TestClaimVerification(t *testing.T) {
 		capacity, ok := capturedBody["capacity"].(map[string]any)
 		require.True(t, ok, "claim body must nest capacity under \"capacity\"")
 		assert.InDelta(t, float64(4096), capacity["maxRamMb"], 0.001)
+		assert.Equal(t, true, capturedBody["canVerifyPhysicalBackups"])
 
 		assert.Equal(t, verificationID, assignment.VerificationID)
-		assert.Equal(t, backupID, assignment.BackupID)
+		assert.Equal(t, &backupID, assignment.BackupID)
 		assert.InDelta(t, 120.5, assignment.BackupSizeMb, 0.001)
 		assert.InDelta(t, 800.25, assignment.MaxContainerDiskMb, 0.001)
 		assert.Equal(t, "POSTGRES_LOGICAL", assignment.Database.Type)

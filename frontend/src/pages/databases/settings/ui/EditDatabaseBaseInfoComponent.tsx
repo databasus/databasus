@@ -30,6 +30,7 @@ const databaseEngineTypes = [
   DatabaseType.MYSQL,
   DatabaseType.MARIADB,
   DatabaseType.MONGODB,
+  DatabaseType.SQLITE,
 ];
 
 const managedProviders: ManagedPostgresqlProvider[] = ['neon', 'supabase'];

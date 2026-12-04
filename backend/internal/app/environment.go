@@ -26,6 +26,8 @@ import (
 type Environment struct {
 	Config           config.Config
 	AgentBinariesDir string
+	// SqliteReaderBuildsDir holds the builds of the SQLite reader that Databasus sends over SSH.
+	SqliteReaderBuildsDir string
 	// ClientToolsDir is the client tool bundle root of this architecture. It is empty when
 	// clientToolsDirErr says why the root was not found: the console commands run no client tool,
 	// so only the server refuses to start without it.
@@ -135,13 +137,14 @@ func NewEnvironment(ctx context.Context, loadedConfig config.Config, clockSource
 	clientToolsDir, clientToolsDirErr := findClientToolsDir()
 
 	return &Environment{
-		Config:             loadedConfig,
-		AgentBinariesDir:   "agent-binaries",
-		ClientToolsDir:     clientToolsDir,
-		clientToolsDirErr:  clientToolsDirErr,
-		clientToolsChecker: nil,
-		Logging:            loadedLogging,
-		Clock:              clockSource,
+		Config:                loadedConfig,
+		AgentBinariesDir:      "agent-binaries",
+		SqliteReaderBuildsDir: "sqlite-reader-binaries",
+		ClientToolsDir:        clientToolsDir,
+		clientToolsDirErr:     clientToolsDirErr,
+		clientToolsChecker:    nil,
+		Logging:               loadedLogging,
+		Clock:                 clockSource,
 		Mailer: mailer.NewInstanceSender(mailer.Deps{
 			Settings: loadedConfig.GetInstanceMailSettings(),
 			Logger:   loadedLogging.GetLogger(),

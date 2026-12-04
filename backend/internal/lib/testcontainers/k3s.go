@@ -92,6 +92,12 @@ type K3sSpec struct {
 	ShouldRunUnprivileged       bool
 	ShouldUseUnreachableAddress bool
 	ExtraImages                 []K3sImage
+	// HostMarkerDirectory is shared by every k3s start of one package run, child processes included.
+	// After one start there exceeds its limit, the others fail at once instead of each waiting out
+	// its own limit on the same overloaded host.
+	HostMarkerDirectory string
+	// StartLimit bounds the whole startup; zero means k3sTotalStartLimit.
+	StartLimit time.Duration
 }
 
 type K3sResources struct {
@@ -112,12 +118,17 @@ type K3s struct {
 	container   testcontainers.Container
 	network     *testcontainers.DockerNetwork
 	logf        func(format string, arguments ...any)
+	hostMarker  k3sHostMarker
 }
 
 // StartK3s starts k3s with the pinned images and the CloudNativePG operator. On any failure it removes
 // what it created and returns the cause with bounded diagnostics.
 func StartK3s(ctx context.Context, spec K3sSpec) (*K3s, error) {
-	fixture := &K3s{ID: spec.ID, logf: spec.Logf}
+	fixture := &K3s{ID: spec.ID, logf: spec.Logf, hostMarker: k3sHostMarker{directory: spec.HostMarkerDirectory}}
+	if err := fixture.hostMarker.getRecordedFailure(); err != nil {
+		return nil, err
+	}
+
 	if fixture.ID == "" {
 		fixture.ID = uuid.NewString()
 	}
@@ -129,12 +140,18 @@ func StartK3s(ctx context.Context, spec K3sSpec) (*K3s, error) {
 	startedAt := time.Now()
 	// Every startup step has its own limit, so on a CPU-starved host the steps add up to a wait of
 	// many minutes before anything fails. One limit for the whole startup reports that host early.
-	startCtx, cancel := context.WithTimeoutCause(ctx, k3sTotalStartLimit, ErrK3sStartTimedOut)
+	startLimit := spec.StartLimit
+	if startLimit == 0 {
+		startLimit = k3sTotalStartLimit
+	}
+
+	startCtx, cancel := context.WithTimeoutCause(ctx, startLimit, ErrK3sStartTimedOut)
 	defer cancel()
 
 	err := fixture.start(startCtx, spec)
 	if err != nil && errors.Is(context.Cause(startCtx), ErrK3sStartTimedOut) {
-		err = fmt.Errorf("%w within %s: %w", ErrK3sStartTimedOut, k3sTotalStartLimit, err)
+		err = fmt.Errorf("%w within %s: %w", ErrK3sStartTimedOut, startLimit, err)
+		err = errors.Join(err, fixture.hostMarker.record(err))
 	}
 
 	if err != nil {

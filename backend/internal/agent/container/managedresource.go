@@ -1,6 +1,6 @@
 package container
 
-// ManagedResource is a container or network this agent labeled.
+// ManagedResource is a container this agent labeled.
 type ManagedResource struct {
 	ID             string
 	VerificationID string

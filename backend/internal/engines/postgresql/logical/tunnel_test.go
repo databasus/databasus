@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
-	"databasus-backend/internal/lib/sshtunnel"
+	"databasus-backend/internal/lib/sshclient"
 	containers "databasus-backend/internal/lib/testcontainers"
 )
 
@@ -24,11 +24,11 @@ func newTunnelSettings() Settings {
 		Password: "testpassword",
 		Database: "testdb",
 		TLS:      pgshared.TLS{Mode: pgshared.SslModeDisable},
-		SSHTunnel: &sshtunnel.Settings{
+		SSHTunnel: &sshclient.Settings{
 			Host:                 "bastion.example.com",
 			Port:                 22,
 			Username:             "tunneluser",
-			AuthType:             sshtunnel.AuthTypePassword,
+			AuthType:             sshclient.AuthTypePassword,
 			Password:             "tunnelpassword",
 			PrivateKey:           "",
 			PrivateKeyPassphrase: "",
@@ -89,11 +89,11 @@ func TestOpenTunnel(t *testing.T) {
 	t.Run("reaches database through bastion and keeps the real host", func(t *testing.T) {
 		t.Parallel()
 		bastionedDatabase := containers.StartPostgresBehindSSHBastion(t, "postgres:17")
-		tunnelSettings := sshtunnel.Settings{
+		tunnelSettings := sshclient.Settings{
 			Host:                 bastionedDatabase.Bastion.Host,
 			Port:                 bastionedDatabase.Bastion.Port,
 			Username:             containers.SSHBastionUsername,
-			AuthType:             sshtunnel.AuthTypePassword,
+			AuthType:             sshclient.AuthTypePassword,
 			Password:             containers.SSHBastionPassword,
 			PrivateKey:           "",
 			PrivateKeyPassphrase: "",

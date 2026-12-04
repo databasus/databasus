@@ -10,6 +10,7 @@ export {
 export { NAME_LIST_TOKEN_SEPARATORS, normalizeNameList } from '@/shared/lib/normalizeNameList';
 export { compareVersions, parseGitHubTag } from '@/shared/lib/version';
 export { toOptionalValue } from '@/shared/lib/toOptionalValue';
+export { trimTextValues } from '@/shared/lib/trimTextValues';
 export { formatCompactSizeMb } from '@/shared/lib/formatCompactSizeMb';
 export { followFileLink } from '@/shared/lib/followFileLink';
 export { saveTextFile } from '@/shared/lib/saveTextFile';

@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 
@@ -31,6 +32,8 @@ type BackupLifecycle struct {
 	storages   storages.Module
 	transactor *database.Transactor
 	clock      clock.Source
+
+	completedHandlers []BackupCompletedHandler
 }
 
 func NewBackupLifecycle(deps BackupLifecycleDeps) *BackupLifecycle {
@@ -38,7 +41,14 @@ func NewBackupLifecycle(deps BackupLifecycleDeps) *BackupLifecycle {
 		configs: deps.Configs, backups: deps.Backups, copies: deps.Copies, databases: deps.Databases,
 		storages:   deps.Storages,
 		transactor: deps.Transactor, clock: deps.Clock,
+		completedHandlers: nil,
 	}
+}
+
+// SubscribeToBackupCompleted adds a handler after the ones subscribed before it. internal/app
+// subscribes while it builds the application.
+func (s *BackupLifecycle) SubscribeToBackupCompleted(handler BackupCompletedHandler) {
+	s.completedHandlers = append(s.completedHandlers, handler)
 }
 
 // Start inserts the running backup with the copy its attempt writes, in the storage that is primary
@@ -235,7 +245,22 @@ func (s *BackupLifecycle) publish(ctx context.Context, spec backupTransition) er
 		return err
 	}
 
-	return s.storages.ConfirmFileWrites(ctx, spec.Receipts)
+	if err := s.storages.ConfirmFileWrites(ctx, spec.Receipts); err != nil {
+		return err
+	}
+
+	return s.publishCompleted(ctx, spec.Backup)
+}
+
+func (s *BackupLifecycle) publishCompleted(ctx context.Context, backup *Backup) error {
+	event := BackupCompleted{BackupID: backup.ID, DatabaseID: backup.DatabaseID, Kind: backup.Kind}
+	for _, handler := range s.completedHandlers {
+		if err := handler(ctx, event); err != nil {
+			return fmt.Errorf("%w: backup %s: %w", ErrCompletedHandlerFailed, backup.ID, err)
+		}
+	}
+
+	return nil
 }
 
 // requireParent runs under the fence's locks, which a storage list change also takes, so the

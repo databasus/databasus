@@ -40,6 +40,7 @@ const storedConfig: VerificationConfig = {
   isAutomaticVerificationEnabled: true,
   scheduleType: 'INTERVAL',
   schedule: { type: 'CRON', cronExpression: '0 2 * * *' },
+  afterBackupKinds: [],
   notificationTriggers: [],
 };
 

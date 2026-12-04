@@ -27,7 +27,53 @@ func (r *verificationRepository) Create(ctx context.Context, verification *Verif
 		verification.ID = uuid.New()
 	}
 
-	return database.Conn(ctx, r.db).Create(verification).Error
+	if err := database.Conn(ctx, r.db).Create(verification).Error; err != nil {
+		return err
+	}
+
+	if verification.Physical == nil {
+		return nil
+	}
+
+	verification.Physical.VerificationID = verification.ID
+	verification.Physical.Method = VerificationMethodPhysical
+
+	return database.Conn(ctx, r.db).Create(verification.Physical).Error
+}
+
+// PhysicalSummary is what the server learns about a physical verification's set when its agent
+// opens it.
+type PhysicalSummary struct {
+	VerificationID uuid.UUID
+	ExpectedEndLSN string
+	RestoredToAt   *time.Time
+}
+
+func (r *verificationRepository) WritePhysicalSummary(ctx context.Context, summary PhysicalSummary) error {
+	return database.Conn(ctx, r.db).Model(&PhysicalDetails{}).
+		Where("run_id = ?", summary.VerificationID).
+		Updates(map[string]any{
+			"expected_end_lsn": summary.ExpectedEndLSN,
+			"restored_to_at":   summary.RestoredToAt,
+		}).Error
+}
+
+// PhysicalOutcome is what the agent saw in the restored cluster.
+type PhysicalOutcome struct {
+	VerificationID  uuid.UUID
+	ReachedLSN      string
+	DatabaseCount   *int
+	ChecksumsStatus *ChecksumsStatus
+}
+
+func (r *verificationRepository) WritePhysicalOutcome(ctx context.Context, outcome PhysicalOutcome) error {
+	return database.Conn(ctx, r.db).Model(&PhysicalDetails{}).
+		Where("run_id = ?", outcome.VerificationID).
+		Updates(map[string]any{
+			"reached_lsn":      outcome.ReachedLSN,
+			"database_count":   outcome.DatabaseCount,
+			"checksums_status": outcome.ChecksumsStatus,
+		}).Error
 }
 
 func (r *verificationRepository) GetVerification(ctx context.Context, id uuid.UUID) (*Verification, bool, error) {
@@ -51,6 +97,11 @@ func (r *verificationRepository) GetVerification(ctx context.Context, id uuid.UU
 		Error; err != nil {
 		return nil, false, fmt.Errorf("get verification table stats: %w", err)
 	}
+
+	if err := r.attachPhysicalDetails(ctx, []*Verification{&verification}); err != nil {
+		return nil, false, err
+	}
+
 	return &verification, true, nil
 }
 
@@ -77,8 +128,11 @@ func (r *verificationRepository) LockOldestPendingTop100(ctx context.Context) ([
 		Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
 		Limit(100).
 		Find(&verifications).Error
+	if err != nil {
+		return nil, wrapQueryError(err)
+	}
 
-	return verifications, wrapQueryError(err)
+	return verifications, r.attachPhysicalDetails(ctx, verifications)
 }
 
 type ClaimUpdate struct {
@@ -322,6 +376,10 @@ func (r *verificationRepository) DeleteByBackupIDs(ctx context.Context, backupID
 	return database.Conn(ctx, r.db).Where("backup_id IN ?", backupIDs).Delete(&Verification{}).Error
 }
 
+func (r *verificationRepository) DeleteByDatabaseID(ctx context.Context, databaseID uuid.UUID) error {
+	return database.Conn(ctx, r.db).Where("database_id = ?", databaseID).Delete(&Verification{}).Error
+}
+
 type VerificationPageQuery struct {
 	DatabaseID uuid.UUID
 	Limit      int
@@ -337,7 +395,11 @@ func (r *verificationRepository) ListPage(ctx context.Context, query Verificatio
 		statement = statement.Where("(created_at, id) < (?, ?)", query.After.Time, query.After.ID)
 	}
 	err := statement.Order("created_at DESC, id DESC").Limit(query.Limit).Find(&verifications).Error
-	return verifications, wrapQueryError(err)
+	if err != nil {
+		return nil, wrapQueryError(err)
+	}
+
+	return verifications, r.attachPhysicalDetails(ctx, verifications)
 }
 
 func (r *verificationRepository) LockVerification(ctx context.Context, id uuid.UUID) (*Verification, bool, error) {
@@ -353,6 +415,10 @@ func (r *verificationRepository) LockVerification(ctx context.Context, id uuid.U
 	}
 
 	if err != nil {
+		return nil, false, err
+	}
+
+	if err := r.attachPhysicalDetails(ctx, []*Verification{&verification}); err != nil {
 		return nil, false, err
 	}
 
@@ -385,5 +451,38 @@ func wrapQueryError(err error) error {
 	if err != nil {
 		return fmt.Errorf("query verifications: %w", err)
 	}
+	return nil
+}
+
+// attachPhysicalDetails reads the details of the physical verifications among verifications in one
+// query.
+func (r *verificationRepository) attachPhysicalDetails(ctx context.Context, verifications []*Verification) error {
+	physicalIDs := make([]uuid.UUID, 0, len(verifications))
+	for _, verification := range verifications {
+		if verification.Method == VerificationMethodPhysical {
+			physicalIDs = append(physicalIDs, verification.ID)
+		}
+	}
+
+	if len(physicalIDs) == 0 {
+		return nil
+	}
+
+	details := make([]*PhysicalDetails, 0, len(physicalIDs))
+	if err := database.Conn(ctx, r.db).Where("run_id IN ?", physicalIDs).Find(&details).Error; err != nil {
+		return fmt.Errorf("query physical verification details: %w", err)
+	}
+
+	detailsByID := make(map[uuid.UUID]*PhysicalDetails, len(details))
+	for _, detail := range details {
+		detailsByID[detail.VerificationID] = detail
+	}
+
+	for _, verification := range verifications {
+		if verification.Method == VerificationMethodPhysical {
+			verification.Physical = detailsByID[verification.ID]
+		}
+	}
+
 	return nil
 }

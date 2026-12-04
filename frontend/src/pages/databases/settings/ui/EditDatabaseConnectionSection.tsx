@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import {
   type Database,
   type DatabaseEditDraft,
+  DatabaseType,
+  applyLimitedUserCredentials,
   databaseApi,
   toDatabaseSettingsTarget,
   getManagedPostgresqlProviderFromHost,
@@ -100,11 +102,7 @@ export const EditDatabaseConnectionSection = ({ database, onDatabaseSaved, onClo
           onLimitedUserCreated={(limitedUser) => {
             setDraft({
               ...draft,
-              settings: {
-                ...draft.settings,
-                username: limitedUser.username,
-                password: limitedUser.password,
-              },
+              settings: applyLimitedUserCredentials(draft.settings, limitedUser),
             });
             setIsShowLimitedUserDialog(false);
           }}
@@ -123,7 +121,11 @@ export const EditDatabaseConnectionSection = ({ database, onDatabaseSaved, onClo
     <DatabaseConnectionForm
       draft={draft}
       onDraftChange={setDraft}
-      managedPostgresqlProvider={getManagedPostgresqlProviderFromHost(draft.savedSettings.host)}
+      managedPostgresqlProvider={
+        draft.savedSettings.type === DatabaseType.SQLITE
+          ? undefined
+          : getManagedPostgresqlProviderFromHost(draft.savedSettings.host)
+      }
       onSubmit={saveDraft}
       submitLabel={t('common.actions.save')}
       secondaryActions={<Button onClick={onClose}>{t('common.actions.cancel')}</Button>}

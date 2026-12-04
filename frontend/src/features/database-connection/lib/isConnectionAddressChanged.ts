@@ -1,4 +1,8 @@
-import { type DatabaseConnectionDraft, DatabaseType } from '@/entities/databases';
+import {
+  type DatabaseConnectionDraft,
+  DatabaseType,
+  toEnabledSshTunnel,
+} from '@/entities/databases';
 import { isSshTunnelAddressChanged } from '@/features/database-connection/lib/isSshTunnelAddressChanged';
 import { isOptionalValueChanged } from '@/shared/lib';
 
@@ -8,6 +12,18 @@ export const isConnectionAddressChanged = (draft: DatabaseConnectionDraft): bool
   if (draft.scenario !== 'edit') return false;
 
   const { settings, savedSettings } = draft;
+
+  // A SQLite database is addressed by its SSH host and port alone; the file path is not part of it.
+  if (settings.type === DatabaseType.SQLITE && savedSettings.type === DatabaseType.SQLITE) {
+    return isSshTunnelAddressChanged(
+      toEnabledSshTunnel(settings.sshConnection),
+      toEnabledSshTunnel(savedSettings.sshConnection),
+    );
+  }
+
+  if (settings.type === DatabaseType.SQLITE || savedSettings.type === DatabaseType.SQLITE) {
+    return true;
+  }
 
   return (
     isOptionalValueChanged(settings.host, savedSettings.host) ||

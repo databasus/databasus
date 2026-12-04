@@ -120,7 +120,7 @@ export default function Index() {
               "Open source et gratuit",
               "Prise en charge de PostgreSQL 12-19",
               "Compression des sauvegardes et chiffrement AES-256-GCM",
-              "Prise en charge de PostgreSQL, MySQL, MariaDB et MongoDB",
+              "Prise en charge de PostgreSQL, MySQL, MariaDB, MongoDB et SQLite",
               "Politiques de rétention : période, nombre, GFS et limites de taille",
               "Point-in-Time Recovery (PITR) avec archivage WAL",
               "Vérification de restauration : tests de restauration automatisés dans de vrais conteneurs Docker de base de données",
@@ -234,7 +234,7 @@ export default function Index() {
                 name: "Quelles bases de données sont prises en charge par Databasus ?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus prend en charge PostgreSQL, MySQL, MariaDB et MongoDB. Il a cependant été créé à l'origine pour PostgreSQL et reste centré sur celui-ci, avec une prise en charge complète et une efficacité maximale pour les sauvegardes PostgreSQL. PostgreSQL garde la priorité, avec les fonctionnalités les plus abouties et un développement continu. Par exemple, Databasus offre un support natif des sauvegardes physiques et WAL pour la reprise après sinistre de PostgreSQL. Databasus est donc avant tout un outil de sauvegarde PostgreSQL ; les autres bases viennent en complément.",
+                  text: "Databasus prend en charge PostgreSQL, MySQL, MariaDB, MongoDB et SQLite. Il a cependant été créé à l'origine pour PostgreSQL et reste centré sur celui-ci, avec une prise en charge complète et une efficacité maximale pour les sauvegardes PostgreSQL. PostgreSQL garde la priorité, avec les fonctionnalités les plus abouties et un développement continu. Par exemple, Databasus offre un support natif des sauvegardes physiques et WAL pour la reprise après sinistre de PostgreSQL. Databasus est donc avant tout un outil de sauvegarde PostgreSQL ; les autres bases viennent en complément.",
                 },
               },
               {
@@ -867,16 +867,16 @@ export default function Index() {
             </h2>
 
             <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-              Databasus prend en charge PostgreSQL, MySQL, MariaDB et MongoDB.
-              Vous pouvez toutes les sauvegarder et les restaurer avec le même
-              outil. PostgreSQL reste néanmoins la priorité principale
+              Databasus prend en charge PostgreSQL, MySQL, MariaDB, MongoDB et
+              SQLite. Vous pouvez toutes les sauvegarder avec le même outil.
+              PostgreSQL reste néanmoins la priorité principale
             </p>
           </div>
 
           {/* Databases list */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 border border-[#ffffff20] rounded-xl">
             {/* PostgreSQL */}
-            <div className="border-b md:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -910,7 +910,7 @@ export default function Index() {
             </div>
 
             {/* MySQL */}
-            <div className="border-b lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -943,7 +943,7 @@ export default function Index() {
             </div>
 
             {/* MariaDB */}
-            <div className="border-b md:border-r lg:border-r lg:border-b-0 border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-r lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -976,7 +976,7 @@ export default function Index() {
             </div>
 
             {/* MongoDB */}
-            <div className="p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -1001,6 +1001,39 @@ export default function Index() {
               <div className="text-center mt-auto">
                 <a
                   href="/fr/mongodb-backup"
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  En savoir plus →
+                </a>
+              </div>
+            </div>
+
+            {/* SQLite */}
+            <div className="md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-sqlite.svg"
+                    alt="SQLite"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                SQLite
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                SQLite est la base de données la plus déployée au monde.
+                Sauvegardez les bases de vos applications directement sur leur
+                serveur, sans rien y installer
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="/fr/sqlite-backup"
                   className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
                 >
                   En savoir plus →
@@ -1535,8 +1568,8 @@ export default function Index() {
               question="Quelles bases de données Databasus prend-il en charge ?"
               answer={
                 <>
-                  Databasus prend en charge PostgreSQL, MySQL, MariaDB et
-                  MongoDB. Il a cependant été créé à l&apos;origine pour
+                  Databasus prend en charge PostgreSQL, MySQL, MariaDB, MongoDB
+                  et SQLite. Il a cependant été créé à l&apos;origine pour
                   PostgreSQL et reste centré sur celui-ci, avec une prise en
                   charge complète et une efficacité maximale pour les
                   sauvegardes PostgreSQL.

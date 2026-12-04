@@ -2,6 +2,7 @@ package cnpg_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,8 @@ type cnpgChildSpec struct {
 	RunID                string
 	DockerHost           string
 	ShouldWaitForRelease bool
+	// HostMarkerDirectory replaces the run's marker directory for a child that must not share it.
+	HostMarkerDirectory string
 }
 
 // cnpgChild is a child test process that owns one k3s fixture. Its parent registers a cleanup by the
@@ -93,6 +96,7 @@ func startCNPGChild(t *testing.T, spec cnpgChildSpec) *cnpgChild {
 		childModeVariable+"="+spec.Mode,
 		childManifestVariable+"="+child.ManifestPath,
 		childIDVariable+"="+child.FixtureID,
+		hostMarkerVariable+"="+cmp.Or(spec.HostMarkerDirectory, hostMarkerDirectory),
 	)
 	variables, _, err := config.ReadVariables(config.LoadSpec{})
 	require.NoError(t, err)

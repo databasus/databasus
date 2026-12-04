@@ -10,7 +10,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | --- | --- |
 | Database | A user's database that Databasus connects to and backs up. The term never means Databasus's own database. |
 | Internal database | The embedded PostgreSQL inside the Databasus container that holds Databasus's own state. |
-| Engine | A kind of database server Databasus supports: PostgreSQL, MySQL, MariaDB or MongoDB. The term also names the code in `internal/engines` that drives it. |
+| Engine | A kind of database Databasus supports: PostgreSQL, MySQL, MariaDB, MongoDB or SQLite. The term also names the code in `internal/engines` that drives it. |
 | Storage | A place where backups are kept: local disk, S3, NAS, Azure Blob, FTP or SFTP. |
 | Primary storage | The first storage of a backup config's list, the one new data is written to: the dump of a logical backup, and every physical backup artifact of a physical one. The other storages of the list receive copies. It is not the PostgreSQL Primary node below. |
 | Backup copy | The file of one logical backup, or the files of one physical backup artifact, in one storage of its config's list, with its own status: stored, waiting or copying, or failing. Every copy holds the same bytes. It is not a Databasus backup below. |
@@ -23,6 +23,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Provider | One implementation of a database, storage or notifier type, with its own settings table. |
 | Managed object storage service | An S3-compatible object storage that a provider runs for the user, such as Neon Object Storage. Databasus saves it as an ordinary S3 storage. The storage form merely offers it as a separate choice, with its own credential paste and guide. Such a service may accept fewer S3 requests and smaller objects than AWS S3. |
 | Managed PostgreSQL service | A PostgreSQL server a provider runs for the user, such as Neon, Supabase, Amazon RDS or Azure. The user gets an owner role that is not a superuser and cannot change the server's files. Some settings and physical replication therefore depend on what the provider allows. |
+| SSH connection | The SSH login to the server that holds a SQLite database, on which Databasus runs commands. It is not an SSH tunnel, which only forwards a connection to a database server. |
+| SQLite reader | The program Databasus sends over an SSH connection for one check or one copy of a SQLite database. It deletes itself as it starts and exits when its input ends. |
 | Neon host | The configured host of a database when that host is `neon.tech` or a subdomain of it. The SSH tunnel's address does not count. It matters for two reasons: Neon accepts no physical replication, and it suspends idle compute and bills compute only while it runs. |
 | Transaction-mode pooler | A connection pooler, such as PgBouncer in transaction mode, that may hand a client to another server process between transactions. Settings made once per session can be lost there, and `pg_dump` and `pg_restore` rely on such settings. A session-mode pooler keeps one server process for the whole client session, like a direct connection. Neon's `-pooler` hosts and the Supabase pooler on port 6543 are transaction-mode poolers. |
 | DocumentDB collection | A MongoDB-style collection that the `documentdb` extension keeps in a PostgreSQL database, as a table of the schema `documentdb_data`, while the extension's own catalog holds the collection's name and indexes. FerretDB or DocumentDB's own gateway serves such collections over the MongoDB protocol. A PostgreSQL logical backup keeps the tables but not the catalog, so Databasus backs these collections up only through the MongoDB protocol. |
@@ -59,10 +61,11 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Audit author | The user an audit event names as the one who acted. The event keeps a snapshot of their user ID, email and name. |
 | Backup config | The settings that say how a database is backed up. They cover whether backups run, the ordered list of storages, the encryption and the notification triggers. They also hold the schedule and retention of its backup method. A database has one backup config, of the method its type implies. |
 | Backup usage | The stored size of the retained completed backups and committed archived WAL of a database or storage, as the catalog records it. Every stored copy counts in its own storage. It is not the provider's actual consumption. |
-| Backup method | How a database is backed up: a physical PostgreSQL database physically, every other database logically. |
+| Backup method | How a database is backed up: a physical PostgreSQL database physically, every other database logically. A verification carries the method of its database. |
 | Notification trigger | A backup or verification outcome that makes its config send a notification through the database's notifiers. |
 | Row-level security (RLS) | PostgreSQL policies that restrict which table rows a role can access. |
-| Logical backup | A dump produced by the engine's dump tool (`pg_dump`, `mysqldump`, `mariadb-dump`, `mongodump`). |
+| Logical backup | A backup of one database that its engine produces as one file: a dump by the engine's dump tool (`pg_dump`, `mysqldump`, `mariadb-dump`, `mongodump`), or a consistent SQLite copy. |
+| Consistent SQLite copy | The pages of a SQLite database read in one read transaction, so the copy is the database as one moment saw it, changes that lie only in its `-wal` file included. It is a `.db` file the user's application opens as it is. Databasus stores it compressed and does not restore it itself. |
 | Physical backup | A copy of a PostgreSQL cluster's files taken over the replication protocol. It is either full or incremental. |
 | Base backup | The `pg_basebackup` stream of one full or incremental physical backup. |
 | Full backup | A physical backup that contains the whole cluster. |
@@ -102,7 +105,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | GFS representative | The newest successful eligible backup selected for a calendar period. A completed weekly, monthly or yearly representative occupies a completed-period slot. The protected selection for a current long period is a GFS candidate. |
 | GFS reference instant | The creation time of the newest successful eligible backup. It determines the current UTC calendar periods. Logical retention uses completed logical backups, and physical full-backup retention uses completed full backups. Failed, cancelled and running backups do not advance it. For full-backup retention, incremental backups do not advance it either. |
 | Schedule | When something runs: every N hours, daily, weekly, monthly or a cron expression. |
-| Verification | A check that a backup restores. The agent restores it into a disposable container and compares what it finds. One execution of this check is a verification run. |
+| Verification | A check that a backup restores. The agent restores a backup of a logical database, or a restore set of a physical one, into a disposable container and checks what it finds. One execution of this check is a verification run. |
+| Physical verification | A verification of a physical database. An automatic one restores the database to its latest restorable moment and belongs to no single backup. A manual one restores a chosen backup with its chain, or the database to the end of a chosen WAL range. |
 | Failure diagnostic | The bounded, sanitized diagnostic of a verification's final failed attempt. It is separate from the short failure summary (`failMessage`) used in lists and notifications. |
 | Verification config | The settings of a database that decide when its backups are verified automatically and which outcomes notify. |
 | Verification trigger | What started a verification: a user, the interval schedule or a completed backup. |
@@ -110,8 +114,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Verification image | The container image a verification restores a PostgreSQL backup into. It is a PostgreSQL server with the extensions backups commonly use. The agent pulls it from its verification image repository: the Databasus one or another one its owner configures. The agent cleans up only that repository. |
 | Pinned PostgreSQL version | The exact PostgreSQL server version, such as 18.7, that one release of the verification agent restores into for a given major version. A verification image of any other version is superseded. |
 | Assignment eligibility | Whether a verification agent has contacted the server recently enough to receive new work. Registration keeps the agent listed regardless of contact. Capacity determines whether a particular verification fits its resource budget. |
-| Restore peak | The most disk a verification's restore is expected to occupy at once. It counts the backup file, the restored database and a reserve for WAL and the empty cluster. It also counts the largest indexes built at the same time, one per parallel restore job. |
-| Disk budget | The disk a verification may use on its agent, set from its restore peak. It is reserved from the assignment until the verification stops running. The agent stops a restore that reaches it. |
+| Restore peak | The most disk a logical verification's restore is expected to occupy at once. It counts the backup file, the restored database and a reserve for WAL and the empty cluster. It also counts the largest indexes built at the same time, one per parallel restore job. |
+| Disk budget | The disk a verification may use on its agent. A logical verification sets it from its restore peak. A physical one counts the copies of its restore set on disk, without parallel jobs. It is reserved from the assignment until the verification stops running. The agent stops a restore that reaches it. |
 | Instance health | Whether this instance’s local dependencies, verification-agent freshness and periodic work pass their monitoring checks. It is distinct from a healthcheck of a user’s database. |
 | Healthcheck | A scheduled check that a user's database answers. |
 | Healthcheck config | The settings of a database that decide whether and how often it is checked and how many failed checks make it unavailable. They also decide whether status changes notify and how long attempts are kept. |

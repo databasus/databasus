@@ -66,6 +66,7 @@ export const TRANSLATED_PATHS = [
   "databasus-vs-wal-g",
   "mysql-backup",
   "mongodb-backup",
+  "sqlite-backup",
   "how-to-recover-without-databasus",
   "restore-verification",
 ] as const;

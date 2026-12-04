@@ -4,7 +4,9 @@ import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Verification } from '@/pages/databases/verification/model/verificationContract';
+import { VerificationMethod } from '@/pages/databases/verification/model/VerificationMethod';
 import { VerificationStatus } from '@/pages/databases/verification/model/VerificationStatus';
+import { PhysicalVerificationSummary } from '@/pages/databases/verification/ui/PhysicalVerificationSummary';
 import {
   VerificationActions,
   type VerificationRowActions,
@@ -53,13 +55,19 @@ export const VerificationCards = ({ verifications, isLoading, actions }: Props):
           </div>
 
           <div className="mt-3 flex items-center gap-2">
-            <VerificationTriggerTag trigger={verification.trigger} />
+            <VerificationTriggerTag verification={verification} />
             {verification.attemptCount > 1 && (
               <span className="text-xs text-muted">
                 {t('verification.runs.attempt', { attempt: verification.attemptCount })}
               </span>
             )}
           </div>
+
+          {verification.method === VerificationMethod.PHYSICAL && (
+            <div className="mt-2">
+              <PhysicalVerificationSummary verification={verification} />
+            </div>
+          )}
 
           {verification.failMessage && (
             <div

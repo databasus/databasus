@@ -315,7 +315,13 @@ export const id: typeof en = {
     },
   },
   databases: {
-    types: { postgresql: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mongodb: 'MongoDB' },
+    types: {
+      postgresql: 'PostgreSQL',
+      mysql: 'MySQL',
+      mariadb: 'MariaDB',
+      mongodb: 'MongoDB',
+      sqlite: 'SQLite',
+    },
     sslModes: {
       disable: 'Nonaktif',
       require: 'Wajib',
@@ -507,6 +513,13 @@ export const id: typeof en = {
       },
     },
     show: { galeraDisableSkipped: 'Lewati penonaktifan saat restore' },
+    sqlite: {
+      filePath: 'File database',
+      filePathTooltip:
+        'Path absolut file database SQLite di server. User SSH harus bisa membaca file ini, dan dalam mode WAL juga file -wal dan -shm-nya.',
+      hostTooltip:
+        'Server tempat file database berada. Databasus masuk lewat SSH dan menyalin file dengan programnya sendiri, jadi server tidak perlu sqlite3. Server Linux dengan amd64 dan arm64 didukung.',
+    },
     sshTunnel: {
       authTypes: { password: 'Kata sandi', privateKey: 'Private key' },
       title: 'SSH tunnel',
@@ -650,6 +663,40 @@ export const id: typeof en = {
             'Nama database tidak ada dalam connection string. Gunakan dbname=database',
           parseFailed: 'Gagal membaca connection string libpq',
         },
+      },
+    },
+    sqliteConnectionErrors: {
+      connectionFailed: {
+        step: 'Tidak bisa terhubung ke server SSH',
+        hint: 'Periksa host dan port SSH, serta pastikan server menerima koneksi dari Databasus.',
+      },
+      badCredentials: {
+        step: 'Server SSH menolak login',
+        hint: 'Periksa username SSH beserta password atau private key-nya.',
+      },
+      hostPlatformUnsupported: {
+        step: 'Platform server tidak didukung',
+        hint: 'Databasus hanya bisa mem-backup SQLite di server Linux dengan prosesor amd64 atau arm64.',
+      },
+      readerNotStarted: {
+        step: 'Databasus tidak bisa menjalankan pembacanya di server',
+        hint: 'Databasus menaruh program kecil di direktori home user SSH dan menjalankannya dari sana. Pastikan direktori itu bisa ditulisi dan tidak di-mount dengan noexec.',
+      },
+      fileNotFound: {
+        step: 'File database tidak ditemukan',
+        hint: 'Periksa path-nya. Path harus absolut dan menunjuk ke file database itu sendiri.',
+      },
+      fileNotReadable: {
+        step: 'User SSH tidak bisa membaca file database',
+        hint: 'Beri user SSH izin baca untuk file tersebut, atau masuk sebagai user aplikasi pemilik file.',
+      },
+      walShmNotAccessible: {
+        step: 'User SSH tidak bisa membaca file -wal atau -shm',
+        hint: 'Database dalam mode WAL, jadi untuk membacanya juga perlu izin baca file -wal dan -shm-nya. Masuk sebagai user aplikasi, atau pasang bit setgid pada direktori database agar file-file itu mendapat grup direktori tersebut.',
+      },
+      notSqliteDatabase: {
+        step: 'File ini bukan database SQLite',
+        hint: 'Pastikan path menunjuk ke file database SQLite 3, bukan backup, journal, atau file lain.',
       },
     },
     logicalConnectionErrors: {
@@ -1086,6 +1133,8 @@ export const id: typeof en = {
       afterBackup: 'Setelah backup',
       afterBackupHint:
         'Berjalan otomatis setelah setiap backup berhasil. Verifikasi yang masih menunggu di antrean dibatalkan agar antrean tidak terus bertambah saat backup lebih cepat daripada verifikasi.',
+      afterBackupKinds: 'Jenis backup',
+      afterBackupKindsRequired: 'Pilih setidaknya satu jenis backup',
       notifications: 'Notifikasi',
       noNotifications: 'Tidak ada',
     },
@@ -1100,10 +1149,18 @@ export const id: typeof en = {
       attempt: 'percobaan {{attempt}}',
       restoreDuration: 'restore {{duration}}',
       durationTooltip: 'Waktu restore + verifikasi yang dilaporkan agen.',
+      walRange: 'Rentang WAL',
+      restoredTo: 'Di-restore ke {{time}}',
+      databaseCount: 'Database: {{count}}',
+      checksums: {
+        verified: 'Checksum data terverifikasi',
+        disabledOnSource: 'Checksum data nonaktif di sumber dan tidak diperiksa',
+      },
       fields: {
         createdAt: 'Dibuat pada',
         trigger: 'Pemicu',
         duration: 'Durasi',
+        restoredCluster: 'Cluster hasil restore',
         actions: 'Tindakan',
       },
       actions: { cancel: 'Batalkan verifikasi', viewDetails: 'Lihat detail' },
@@ -1129,6 +1186,9 @@ export const id: typeof en = {
           schemas: 'Schema',
           tables: 'Tabel',
           pgRestoreExitCode: 'Exit code pg_restore',
+          restoredToAt: 'Di-restore ke',
+          databases: 'Database',
+          checksums: 'Checksum data',
         },
         tableStats: {
           title: 'Jumlah baris per tabel',
@@ -1542,6 +1602,8 @@ export const id: typeof en = {
               'Unduh file backup. File bisa di-restore secara manual melalui klien mariadb (dari dump SQL)',
             mongodb:
               'Unduh file backup. File bisa di-restore secara manual melalui mongorestore (dari arsip)',
+            sqlite:
+              'Unduh file database. Untuk me-restore, hentikan aplikasi, lalu ganti file database-nya dengan file yang diunduh',
             other: 'Unduh file backup',
           },
         },
@@ -1630,6 +1692,19 @@ export const id: typeof en = {
           'Menghapus backup penuh ini akan menghapus seluruh rantainya (semua backup inkremental yang bergantung padanya). Tindakan ini tidak bisa dibatalkan. Lanjutkan?',
         deleteIncrementalConfirmation:
           'Menghapus backup inkremental ini akan menghapus semua backup inkremental sesudahnya yang bergantung padanya. Tindakan ini tidak bisa dibatalkan. Lanjutkan?',
+        actions: {
+          verifyRestore:
+            'Verifikasi restore - antrekan agen untuk melakukan restore backup ini ke cluster sementara dan memeriksanya',
+        },
+        verifyRestore: {
+          title: 'Verifikasi restore?',
+          description:
+            'Agen akan melakukan restore backup ini beserta rantainya ke cluster sementara, memeriksa checksum data dan memastikan setiap database bisa dibuka. Proses ini bisa memakan waktu tergantung ukuran backup. <docsLink>Bagaimana cara kerjanya?</docsLink>',
+          walDescription:
+            'Agen akan melakukan restore cluster ke momen terakhir yang bisa di-restore dari rentang WAL ini di cluster sementara, memeriksa checksum data dan memastikan setiap database bisa dibuka. Transaksi terakhir rentang ini tidak termasuk dalam momen tersebut. <docsLink>Bagaimana cara kerjanya?</docsLink>',
+          queue: 'Antrekan verifikasi',
+          queued: 'Verifikasi restore masuk antrean',
+        },
       },
       config: {
         fullBackupCadence: 'Frekuensi backup penuh',

@@ -279,6 +279,29 @@ describe('Browser shard selection', () => {
       runBrowser({ frontendRoot: '/missing-browser-fixture', args: ['--project=ui', ...options] }),
     ).rejects.toThrow(/Invalid browser shard|complete UI suite|Unsupported browser argument/);
   });
+  it.each([
+    ['the complete suite', ['--project=ui']],
+    ['shard 1/3', ['--project=ui', '--shard=1/3']],
+  ])('runs the runner self-checks before %s', async (_, args) => {
+    const execution = await runFixture({ mode: 'success', args });
+
+    expect(execution.exitCode).toBe(0);
+    expect(execution.output).toContain('BROWSER_SELF_CHECKS=1');
+    expect(execution.output).toContain(
+      'node tooling/verifyBrowserShardExecution.ts && node tooling/browserInside.ts',
+    );
+  });
+  it.each(['2/3', '3/3'])('starts shard %s without the runner self-checks', async (shard) => {
+    const execution = await runFixture({
+      mode: 'success',
+      args: ['--project=ui', `--shard=${shard}`],
+    });
+
+    expect(execution.exitCode).toBe(0);
+    expect(execution.output).toContain('BROWSER_SELF_CHECKS=0');
+    expect(execution.output).not.toContain('verifyBrowserShardExecution');
+    expect(execution.output).toContain('node tooling/browserInside.ts');
+  });
   it('preserves failures and cleanup for a shard', async () => {
     const failure = await runFixture({ mode: 'scenario', args: ['--project=ui', '--shard=2/3'] });
     expect(failure.exitCode).toBe(17);

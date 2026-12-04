@@ -17,4 +17,5 @@ var (
 	ErrKubernetesCommandFailed = errors.New("kubernetes command failed")
 	ErrCNPGManifestChanged     = errors.New("the pinned CloudNativePG manifest does not have the expected content")
 	ErrK3sStartTimedOut        = errors.New("k3s did not start; the host is likely short of CPU")
+	ErrK3sHostStarved          = errors.New("k3s is not started again on a host that could not start it")
 )

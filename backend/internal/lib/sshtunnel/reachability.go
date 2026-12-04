@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"databasus-backend/internal/lib/sshclient"
 )
 
 // Asking must not change anything: a cached session is probed in place, and with no session this
@@ -16,7 +18,7 @@ func (f *Forwarder) IsBastionReachable(ctx context.Context) bool {
 	f.clientMutex.Unlock()
 
 	if client != nil {
-		return f.isKeepaliveAnsweredWithin(budgetUntil(ctx), client)
+		return sshclient.IsKeepaliveAnsweredWithin(client, budgetUntil(ctx), f.done)
 	}
 
 	bastionConn, err := f.dialBastionConn(ctx, f.bastionAddress)
@@ -36,7 +38,7 @@ func (f *Forwarder) IsBastionReachable(ctx context.Context) bool {
 func budgetUntil(ctx context.Context) time.Duration {
 	deadline, hasDeadline := ctx.Deadline()
 	if !hasDeadline {
-		return bastionDialTimeout
+		return sshclient.DialTimeout
 	}
 
 	return max(time.Until(deadline), 0)

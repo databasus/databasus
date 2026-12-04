@@ -1,5 +1,6 @@
 """Every network a test creates itself takes a subnet from the test network range that docs/testing.md
-names, outside Docker's default address pools, so those pools stay free for the verification agent.
+names, outside Docker's default address pools, so those pools stay free for networks that cannot
+choose their range, such as those of the earlier agent release in the upgrade test.
 The backend container fixtures follow the same range; this suite imports no backend code."""
 
 import ipaddress

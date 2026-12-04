@@ -91,6 +91,7 @@ func backupListPageQuery(filterClause, pageClause string) string {
 			       NULL::text AS from_wal_filename,
 			       NULL::text AS to_wal_filename,
 			       NULL::int AS wal_segments_count,
+			       NULL::uuid AS last_wal_segment_id,
 			       FALSE AS has_gap_before,
 			       size_mb, fail_message, created_at, completed_at,
 			       created_at AS sort_time,
@@ -104,6 +105,7 @@ func backupListPageQuery(filterClause, pageClause string) string {
 			       (ARRAY_AGG(wal_filename ORDER BY start_lsn))[1],
 			       (ARRAY_AGG(wal_filename ORDER BY start_lsn DESC))[1],
 			       COUNT(*)::int,
+			       (ARRAY_AGG(id ORDER BY start_lsn DESC))[1],
 			       (ARRAY_AGG(is_gap_start ORDER BY start_lsn))[1],
 			       SUM(size_mb), NULL::text, MIN(created_at), MAX(created_at),
 			       MAX(created_at),
@@ -154,7 +156,7 @@ func backupListPageQuery(filterClause, pageClause string) string {
 		)
 		SELECT page.id, type, page.status, timeline_id, start_lsn, stop_lsn,
 		       root_full_backup_id, parent_incremental_backup_id,
-		       from_wal_filename, to_wal_filename, wal_segments_count, has_gap_before,
+		       from_wal_filename, to_wal_filename, wal_segments_count, last_wal_segment_id, has_gap_before,
 		       size_mb, fail_message, page.created_at, completed_at, sort_time,
 		       COALESCE(row_copies.copies, '[]'::json)::text AS copies
 		FROM page

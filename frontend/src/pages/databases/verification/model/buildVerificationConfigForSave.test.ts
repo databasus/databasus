@@ -9,6 +9,7 @@ const acknowledgedConfig: VerificationConfig = {
   isAutomaticVerificationEnabled: true,
   scheduleType: 'INTERVAL',
   schedule: { type: 'WEEKLY', timeOfDay: '04:00', weekday: 1 },
+  afterBackupKinds: ['FULL'],
   notificationTriggers: ['VERIFICATION_FAILED'],
 };
 const invalidCronSchedule: Schedule = { type: 'CRON', cronExpression: '0 0 31 2 *' };
@@ -30,6 +31,7 @@ describe('buildVerificationConfigForSave', () => {
       isAutomaticVerificationEnabled: true,
       scheduleType: 'INTERVAL',
       schedule: editedSchedule,
+      afterBackupKinds: ['FULL'],
       notificationTriggers: ['VERIFICATION_SUCCESS'],
     });
   });
@@ -42,6 +44,7 @@ describe('buildVerificationConfigForSave', () => {
           ...acknowledgedConfig,
           scheduleType: 'AFTER_BACKUP',
           schedule: invalidCronSchedule,
+          afterBackupKinds: ['FULL', 'INCREMENTAL'],
           notificationTriggers: ['VERIFICATION_SUCCESS'],
         },
       }),
@@ -49,6 +52,7 @@ describe('buildVerificationConfigForSave', () => {
       isAutomaticVerificationEnabled: true,
       scheduleType: 'AFTER_BACKUP',
       schedule: acknowledgedConfig.schedule,
+      afterBackupKinds: ['FULL', 'INCREMENTAL'],
       notificationTriggers: ['VERIFICATION_SUCCESS'],
     });
   });
@@ -62,6 +66,7 @@ describe('buildVerificationConfigForSave', () => {
           isAutomaticVerificationEnabled: false,
           scheduleType: 'AFTER_BACKUP',
           schedule: invalidCronSchedule,
+          afterBackupKinds: [],
           notificationTriggers: [],
         },
       }),
@@ -69,7 +74,17 @@ describe('buildVerificationConfigForSave', () => {
       isAutomaticVerificationEnabled: false,
       scheduleType: 'INTERVAL',
       schedule: acknowledgedConfig.schedule,
+      afterBackupKinds: ['FULL'],
       notificationTriggers: ['VERIFICATION_FAILED'],
     });
+  });
+
+  it('sends the acknowledged backup kinds when verification runs on a schedule', () => {
+    expect(
+      buildVerificationConfigForSave({
+        acknowledgedConfig,
+        draft: { ...acknowledgedConfig, afterBackupKinds: [] },
+      }).afterBackupKinds,
+    ).toEqual(['FULL']);
   });
 });

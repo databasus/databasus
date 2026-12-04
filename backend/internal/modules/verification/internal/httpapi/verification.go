@@ -6,7 +6,9 @@ func fromVerification(verification *verifications.Verification) Verification {
 	return Verification{
 		AgentId:                   verification.AgentID,
 		AttemptCount:              verification.AttemptCount,
-		BackupId:                  verification.BackupID,
+		Method:                    VerificationMethod(verification.Method),
+		BackupId:                  verification.GetChosenBackupID(),
+		Physical:                  fromPhysicalDetails(verification.Physical),
 		CreatedAt:                 verification.CreatedAt,
 		DatabaseId:                verification.DatabaseID,
 		FailMessage:               verification.FailMessage,
@@ -50,7 +52,9 @@ func fromDetails(verification *verifications.Verification) VerificationDetails {
 		FailureDiagnostic:         diagnostic,
 		AgentId:                   verification.AgentID,
 		AttemptCount:              verification.AttemptCount,
-		BackupId:                  verification.BackupID,
+		Method:                    VerificationMethod(verification.Method),
+		BackupId:                  verification.GetChosenBackupID(),
+		Physical:                  fromPhysicalDetails(verification.Physical),
 		CreatedAt:                 verification.CreatedAt,
 		DatabaseId:                verification.DatabaseID,
 		FailMessage:               verification.FailMessage,
@@ -66,5 +70,22 @@ func fromDetails(verification *verifications.Verification) VerificationDetails {
 		Trigger:                   VerificationTrigger(verification.Trigger),
 		VerifyDurationMs:          verification.VerifyDurationMs,
 		TableStats:                stats,
+	}
+}
+
+func fromPhysicalDetails(details *verifications.PhysicalDetails) *PhysicalVerificationDetails {
+	if details == nil {
+		return nil
+	}
+
+	var checksumsStatus *VerificationChecksumsStatus
+	if details.ChecksumsStatus != nil {
+		checksumsStatus = new(VerificationChecksumsStatus(*details.ChecksumsStatus))
+	}
+
+	return &PhysicalVerificationDetails{
+		RestoredToAt:    details.GetRestoredToAt(),
+		DatabaseCount:   details.DatabaseCount,
+		ChecksumsStatus: checksumsStatus,
 	}
 }

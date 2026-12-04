@@ -3,10 +3,10 @@ package verifications
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	"github.com/google/uuid"
 
-	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/verification/internal/agents"
@@ -15,8 +15,9 @@ import (
 func (s *Service) ClaimVerification(
 	ctx context.Context,
 	agent *agents.Agent,
-	capacity AgentCapacity,
+	claim ClaimRequest,
 ) (*VerificationAssignment, error) {
+	capacity := claim.Capacity
 	if capacity.MaxCPU < 0 || capacity.MaxRAMMb < 0 || capacity.MaxDiskGb < 0 || capacity.MaxConcurrentJobs < 0 {
 		return nil, apierror.NewInvalidFieldsProblem(
 			[]apierror.FieldError{{Field: "capacity", Detail: "must be nonnegative"}},
@@ -27,7 +28,7 @@ func (s *Service) ClaimVerification(
 		return nil, nil
 	}
 
-	assignment, err := s.claimVerification(ctx, agent, capacity)
+	assignment, err := s.claimVerification(ctx, agent, claim)
 	if err != nil {
 		//nolint:errorlint // The agent contract must not expose another module's Problem code.
 		return nil, fmt.Errorf("claim verification: %v", err)
@@ -38,7 +39,7 @@ func (s *Service) ClaimVerification(
 func (s *Service) claimVerification(
 	ctx context.Context,
 	agent *agents.Agent,
-	capacity AgentCapacity,
+	claim ClaimRequest,
 ) (*VerificationAssignment, error) {
 	var assignment *VerificationAssignment
 	err := s.transactor.Transaction(ctx, func(ctx context.Context) error {
@@ -51,65 +52,97 @@ func (s *Service) claimVerification(
 		if err != nil {
 			return err
 		}
-		candidates, err := s.pairWithBackups(ctx, pending)
+
+		plans, err := s.planClaims(ctx, pending, claimBatch{
+			Verifications:            nil,
+			Databases:                nil,
+			Capacity:                 claim.Capacity,
+			ReservedDiskMb:           reservedDiskMb,
+			CanVerifyPhysicalBackups: claim.CanVerifyPhysicalBackups,
+		})
 		if err != nil {
 			return err
 		}
 
-		databaseIDs := make([]uuid.UUID, len(candidates))
-		for index, candidate := range candidates {
-			databaseIDs[index] = candidate.Verification.DatabaseID
-		}
-		foundDatabases, err := s.databases.GetDatabases(ctx, databaseIDs)
-		if err != nil {
-			return err
-		}
-		versions, err := s.databases.GetPostgresqlLogicalVersions(ctx, databaseIDs)
-		if err != nil {
-			return err
+		for _, failure := range plans.Failures {
+			if err := s.requeueOrFail(ctx, failure); err != nil {
+				return err
+			}
 		}
 
-		databasesByID := make(map[uuid.UUID]databases.Database, len(foundDatabases))
-		for _, database := range foundDatabases {
-			databasesByID[database.ID] = database
-		}
-
-		for _, candidate := range candidates {
-			restorePlan, isFit := PlanRestore(capacity, reservedDiskMb, candidate.Backup)
-			if !isFit {
+		for _, verification := range pending {
+			plan, isPlanned := plans.Plans[verification.ID]
+			if !isPlanned {
 				continue
 			}
-			database, isFound := databasesByID[candidate.Verification.DatabaseID]
-			version := versions[database.ID]
-			if !isFound || version == "" {
-				continue
-			}
+
 			if err := s.verificationRepository.UpdateClaim(
 				ctx,
 				ClaimUpdate{
-					VerificationID: candidate.Verification.ID,
+					VerificationID: verification.ID,
 					AgentID:        agent.ID,
 					StartedAt:      s.clock.Now(),
-					ReservedDiskMb: restorePlan.DiskBudgetMb,
+					ReservedDiskMb: plan.DiskBudgetMb,
 				},
 			); err != nil {
 				return err
 			}
-			assignment = &VerificationAssignment{
-				VerificationID:     candidate.Verification.ID,
-				BackupID:           candidate.Backup.ID,
-				BackupSizeMb:       candidate.Backup.BackupSizeMb,
-				MaxContainerDiskMb: float64(restorePlan.DiskBudgetMb),
-				ParallelJobs:       restorePlan.ParallelJobs,
-				Database: AssignedDatabase{
-					Type:              database.Type,
-					PostgresqlLogical: &AssignedPostgresql{Version: pgshared.Version(version)},
-				},
-				TimescaledbVersion: candidate.Backup.TimescaledbVersion,
-			}
-			break
+
+			assignment = &plan.Assignment
+			return nil
 		}
+
 		return nil
 	})
 	return assignment, err
+}
+
+// planClaims plans every pending verification through its method. The caller takes the oldest
+// planned one, so the queue keeps its order across methods.
+func (s *Service) planClaims(
+	ctx context.Context,
+	pending []*Verification,
+	batchTemplate claimBatch,
+) (claimPlans, error) {
+	databaseIDs := make([]uuid.UUID, len(pending))
+	for index, verification := range pending {
+		databaseIDs[index] = verification.DatabaseID
+	}
+
+	foundDatabases, err := s.databases.GetDatabases(ctx, databaseIDs)
+	if err != nil {
+		return claimPlans{}, err
+	}
+
+	databasesByID := make(map[uuid.UUID]databases.Database, len(foundDatabases))
+	for _, database := range foundDatabases {
+		databasesByID[database.ID] = database
+	}
+
+	pendingByMethod := map[verificationMethod][]*Verification{}
+	for _, verification := range pending {
+		method, isFound := s.methods.getForVerification(verification)
+		if !isFound {
+			continue
+		}
+
+		pendingByMethod[method] = append(pendingByMethod[method], verification)
+	}
+
+	plans := claimPlans{Plans: map[uuid.UUID]claimPlan{}, Failures: nil}
+	for method, methodPending := range pendingByMethod {
+		batch := batchTemplate
+		batch.Verifications = methodPending
+		batch.Databases = databasesByID
+
+		methodPlans, err := method.planClaims(ctx, batch)
+		if err != nil {
+			return claimPlans{}, err
+		}
+
+		maps.Copy(plans.Plans, methodPlans.Plans)
+		plans.Failures = append(plans.Failures, methodPlans.Failures...)
+	}
+
+	return plans, nil
 }

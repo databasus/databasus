@@ -7,6 +7,7 @@ export {
   type MysqlSettings,
   type PostgresqlLogicalSettings,
   type PostgresqlPhysicalSettings,
+  type SqliteSettings,
 } from '@/entities/databases/model/ProviderDatabaseSettings';
 export {
   type DatabaseConnectionDraft,
@@ -40,9 +41,21 @@ export { POSTGRESQL_SHORT_NAME } from '@/entities/databases/model/postgresql/pos
 export { PhysicalDatabaseBackupType } from '@/entities/databases/model/postgresql/physical/PhysicalDatabaseBackupType';
 export { PHYSICAL_DATABASE_BACKUP_TYPE_LABEL_KEYS } from '@/entities/databases/model/postgresql/physical/PhysicalDatabaseBackupTypeLabelKeys';
 export { ConnectionErrorCode } from '@/entities/databases/model/postgresql/ConnectionErrorCode';
-export { postgresqlConnectionErrorContent } from '@/entities/databases/model/postgresql/postgresqlConnectionErrorContent';
+export {
+  isPostgresqlConnectionErrorCode,
+  postgresqlConnectionErrorContent,
+} from '@/entities/databases/model/postgresql/postgresqlConnectionErrorContent';
+export {
+  type SqliteConnectionFailure,
+  isSqliteConnectionFailure,
+  sqliteConnectionFailureContent,
+} from '@/entities/databases/model/sqlite/sqliteConnectionFailureContent';
+export { applyLimitedUserCredentials } from '@/entities/databases/model/applyLimitedUserCredentials';
 export { type SshTunnelSettings } from '@/entities/databases/model/sshtunnel/SshTunnelSettings';
+export { type SshConnectionSettings } from '@/entities/databases/model/sshtunnel/SshConnectionSettings';
 export { SshTunnelAuthType } from '@/entities/databases/model/sshtunnel/SshTunnelAuthType';
+export { createEmptySshConnectionSettings } from '@/entities/databases/model/sshtunnel/createEmptySshConnectionSettings';
+export { toEnabledSshTunnel } from '@/entities/databases/model/sshtunnel/toEnabledSshTunnel';
 export {
   DEFAULT_SSH_PORT,
   createEmptySshTunnelSettings,

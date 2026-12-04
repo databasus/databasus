@@ -71,8 +71,8 @@ func TestRemovePhysicalBackupStorage(t *testing.T) {
 		waitGroup.Go(func() {
 			stream = catalog.downloadRestoreSet(t, token)
 		})
-		saveSentAt := time.Now()
 		saved := catalog.sendStorageList(t, removalOfB)
+		saveAnsweredAt := time.Now()
 		waitGroup.Wait()
 
 		require.NoError(t, stream.Err)
@@ -92,9 +92,11 @@ func TestRemovePhysicalBackupStorage(t *testing.T) {
 			return
 		}
 
-		// A stream that ended before the save was sent selected its set before the removal.
+		// A running stream refuses the removal, so a saved removal and a served full mean the server
+		// finished the stream before the save. Its headers then arrived before the save's answer;
+		// the client may still drain the body after it.
 		if stream.StatusCode == http.StatusOK {
-			assert.True(t, stream.EndedAt.Before(saveSentAt),
+			assert.True(t, stream.RespondedAt.Before(saveAnsweredAt),
 				"the stream served the full kept only in B while the removal of B was saved")
 
 			return
@@ -106,12 +108,12 @@ func TestRemovePhysicalBackupStorage(t *testing.T) {
 }
 
 // restoreSetStream is what a download of a restore set returned: its status and the whole body, or
-// the error that ended the request.
+// the error that ended the request, and when its headers arrived.
 type restoreSetStream struct {
-	StatusCode int
-	Body       []byte
-	Err        error
-	EndedAt    time.Time
+	StatusCode  int
+	Body        []byte
+	Err         error
+	RespondedAt time.Time
 }
 
 func (catalog *catalogFixture) downloadRestoreSet(t *testing.T, token string) restoreSetStream {
@@ -119,13 +121,14 @@ func (catalog *catalogFixture) downloadRestoreSet(t *testing.T, token string) re
 
 	response, err := apptest.PhysicalDownloadRequest(token)(t.Context(), catalog.App.NewSessionClient(t, ""))
 	if err != nil {
-		return restoreSetStream{StatusCode: 0, Body: nil, Err: err, EndedAt: time.Now()}
+		return restoreSetStream{StatusCode: 0, Body: nil, Err: err, RespondedAt: time.Now()}
 	}
+	respondedAt := time.Now()
 	defer func() { _ = response.Body.Close() }()
 
 	body, err := io.ReadAll(response.Body)
 
-	return restoreSetStream{StatusCode: response.StatusCode, Body: body, Err: err, EndedAt: time.Now()}
+	return restoreSetStream{StatusCode: response.StatusCode, Body: body, Err: err, RespondedAt: respondedAt}
 }
 
 func (catalog *catalogFixture) issueBackupToken(t *testing.T, backupID uuid.UUID) string {

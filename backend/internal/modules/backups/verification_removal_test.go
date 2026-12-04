@@ -157,6 +157,7 @@ func saveVerificationConfig(t *testing.T, tm team, databaseID uuid.UUID) apiclie
 			IsAutomaticVerificationEnabled: config.IsAutomaticVerificationEnabled,
 			ScheduleType:                   config.ScheduleType,
 			Schedule:                       config.Schedule,
+			AfterBackupKinds:               config.AfterBackupKinds,
 			NotificationTriggers:           config.NotificationTriggers,
 		},
 	)

@@ -106,6 +106,7 @@ linters:
             - "!**/internal/lib/contracttest/**"
             - "!**/internal/lib/agentclienttest/**"
             - "!**/internal/app/apptest/**"
+            - "!**/internal/engines/sqlite/sqlitetest/**"
           deny:
             - pkg: github.com/stretchr/testify
               desc: test libraries belong in test files and test-only packages
@@ -120,6 +121,26 @@ linters:
               desc: the verification agent has no HTTP server
             - pkg: gorm.io
               desc: the verification agent has no database schema
+        sqlite-driver:
+          files:
+            - "$all"
+            - "!$test"
+            - "!**/internal/engines/sqlite/reader/**"
+            - "!**/internal/engines/sqlite/sqlitetest/**"
+          deny:
+            - pkg: modernc.org/sqlite
+              desc: only the SQLite reader opens SQLite files, so the server binary never contains the driver
+        sqlite-reader:
+          list-mode: strict
+          files:
+            - "**/cmd/sqlite-reader/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - databasus-backend/internal/engines/sqlite/reader
+            - databasus-backend/internal/engines/sqlite/readerprotocol
+            - databasus-backend/internal/lib
+            - github.com/klauspost/compress
         engines:
           files:
             - "**/internal/engines/**"
@@ -177,8 +198,8 @@ linters:
         linters: [forbidigo]
         text: wait for a condition with testwait.Until or move the clock
       # Test files start the binary under test or re-execute the test binary, not an external tool a
-      # cancelled operation could strand.
-      - path: (^internal/lib/process/|_test\.go$)
+      # cancelled operation could strand. sqlitetest runs go build for the tests that need the reader.
+      - path: (^internal/lib/process/|^internal/engines/sqlite/sqlitetest/|_test\.go$)
         linters: [forbidigo]
         text: start external tools through lib/process
       - path: (^internal/(app|lib)/|(^|/)module\.go$|(^|/)([a-z0-9_]+_)?repository(_test)?\.go$|_test\.go$)

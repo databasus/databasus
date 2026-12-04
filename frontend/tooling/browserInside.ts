@@ -36,7 +36,7 @@ try {
     throw new Error('Production preview readiness failed');
 
   process.env.BROWSER_BASE_URL = baseURL;
-  await verifyBrowserProbes();
+  if (process.env.BROWSER_SELF_CHECKS !== '0') await verifyBrowserProbes();
   process.exitCode = await runChild('pnpm', [
     'exec',
     'playwright',

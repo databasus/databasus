@@ -11,23 +11,10 @@ type Config struct {
 	IsAutomaticVerificationEnabled bool
 	ScheduleType                   VerificationScheduleType
 	Schedule                       schedule.Schedule
-	NotificationTriggers           []VerificationNotificationType
-}
-
-func GetDefault(databaseID uuid.UUID) Config {
-	return Config{
-		DatabaseID:                     databaseID,
-		IsAutomaticVerificationEnabled: false,
-		ScheduleType:                   VerificationScheduleAfterBackup,
-		Schedule: schedule.Schedule{
-			Type:           schedule.TypeWeekly,
-			TimeOfDay:      new("04:00"),
-			Weekday:        new(0),
-			DayOfMonth:     nil,
-			CronExpression: nil,
-		},
-		NotificationTriggers: []VerificationNotificationType{NotificationVerificationFailed},
-	}
+	// AfterBackupKinds are the kinds of physical backups whose completion starts a verification in
+	// the after-backup mode. A logical database has none.
+	AfterBackupKinds     []BackupKind
+	NotificationTriggers []VerificationNotificationType
 }
 
 type VerificationNotificationType string
@@ -42,4 +29,12 @@ type VerificationScheduleType string
 const (
 	VerificationScheduleInterval    VerificationScheduleType = "INTERVAL"
 	VerificationScheduleAfterBackup VerificationScheduleType = "AFTER_BACKUP"
+)
+
+// BackupKind is the kind of a physical backup whose completion can start a verification.
+type BackupKind string
+
+const (
+	BackupKindFull        BackupKind = "FULL"
+	BackupKindIncremental BackupKind = "INCREMENTAL"
 )

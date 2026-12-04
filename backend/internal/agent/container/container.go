@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/agent/dbconn"
-	"databasus-backend/internal/agent/restore"
 )
 
 const (
@@ -20,37 +20,25 @@ const (
 	restoreDB   = "postgres"
 )
 
-// PostgresContainer exposes two distinct Postgres conns. pg_restore runs
-// INSIDE the container and reaches the DB on the container's own loopback
-// (GetInContainerConn). The agent-process verifier runs OUTSIDE the container
-// and reaches the DB via the random 127.0.0.1 host port the container's 5432
-// was published to (GetVerifierConn) — populated by Manager.Spawn after the
-// container starts.
+// PostgresContainer has no network, so every client of the restored database,
+// pg_restore and psql alike, runs inside it and reaches the server on the
+// container's own loopback (GetInContainerConn).
 type PostgresContainer struct {
-	engine    *DockerEngine
-	id        string
-	networkID string
-	hostPort  int
-	password  string
-	log       *slog.Logger
+	engine   *DockerEngine
+	id       string
+	password string
+	log      *slog.Logger
 }
 
 func (c *PostgresContainer) Exec(
 	ctx context.Context, cmd []string, stdin io.Reader, env []string,
-) (restore.ExecResult, error) {
+) (containerexec.Result, error) {
 	return c.engine.Exec(ctx, c.id, cmd, stdin, env)
 }
 
 func (c *PostgresContainer) GetInContainerConn() dbconn.Conn {
 	return dbconn.Conn{
 		Host: "127.0.0.1", Port: pgInternalPort,
-		User: restoreUser, Password: c.password, Database: restoreDB,
-	}
-}
-
-func (c *PostgresContainer) GetVerifierConn() dbconn.Conn {
-	return dbconn.Conn{
-		Host: "127.0.0.1", Port: c.hostPort,
 		User: restoreUser, Password: c.password, Database: restoreDB,
 	}
 }
@@ -92,13 +80,5 @@ func (c *PostgresContainer) Terminate(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), containerTerminateTimeout)
 	defer cancel()
 
-	rmErr := c.engine.RemoveContainer(ctx, c.id)
-
-	if c.networkID != "" {
-		if netErr := c.engine.RemoveNetwork(ctx, c.networkID); netErr != nil && rmErr == nil {
-			rmErr = netErr
-		}
-	}
-
-	return rmErr
+	return c.engine.RemoveContainer(ctx, c.id)
 }

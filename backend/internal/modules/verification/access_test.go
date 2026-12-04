@@ -50,7 +50,7 @@ func TestVerificationAccess(t *testing.T) {
 
 		started, err := viewer.Client.StartVerificationWithResponse(
 			t.Context(),
-			apiclient.StartVerificationInput{BackupId: backup.Id},
+			apiclient.StartVerificationInput{BackupId: &backup.Id, WalSegmentId: nil},
 		)
 		require.NoError(t, err)
 		requireProblem(
@@ -103,12 +103,12 @@ func TestVerificationAccess(t *testing.T) {
 
 		started, err := stranger.Client.StartVerificationWithResponse(
 			t.Context(),
-			apiclient.StartVerificationInput{BackupId: backup.Id},
+			apiclient.StartVerificationInput{BackupId: &backup.Id, WalSegmentId: nil},
 		)
 		require.NoError(t, err)
 		missingStart, err := stranger.Client.StartVerificationWithResponse(
 			t.Context(),
-			apiclient.StartVerificationInput{BackupId: uuid.New()},
+			apiclient.StartVerificationInput{BackupId: new(uuid.New()), WalSegmentId: nil},
 		)
 		require.NoError(t, err)
 		requireProblem(t, started.StatusCode(), started.Body, http.StatusNotFound, apiclient.ProblemCodeNotFound)
@@ -149,7 +149,7 @@ func TestVerificationAccess(t *testing.T) {
 		assert.Equal(t, http.StatusOK, saved.StatusCode())
 		started, err := team.Admin.Client.StartVerificationWithResponse(
 			t.Context(),
-			apiclient.StartVerificationInput{BackupId: backup.Id},
+			apiclient.StartVerificationInput{BackupId: &backup.Id, WalSegmentId: nil},
 		)
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusAccepted, started.StatusCode())
@@ -180,7 +180,7 @@ func TestVerificationAccess(t *testing.T) {
 		requireProblem(t, saved.StatusCode(), saved.Body, http.StatusUnauthorized, apiclient.ProblemCodeUnauthenticated)
 		start, err := client.StartVerificationWithResponse(
 			t.Context(),
-			apiclient.StartVerificationInput{BackupId: backup.Id},
+			apiclient.StartVerificationInput{BackupId: &backup.Id, WalSegmentId: nil},
 		)
 		require.NoError(t, err)
 		requireProblem(t, start.StatusCode(), start.Body, http.StatusUnauthorized, apiclient.ProblemCodeUnauthenticated)

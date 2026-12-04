@@ -8,12 +8,20 @@ PACKAGE = "databasus-backend/internal/modules/notifiers"
 OTHER_PACKAGE = "databasus-backend/internal/lib/process"
 
 
-def event(action: str, package: str = PACKAGE, test: str = "", output: str = "") -> str:
-    fields: dict[str, str] = {"Action": action, "Package": package}
+def event(
+    action: str,
+    package: str = PACKAGE,
+    test: str = "",
+    output: str = "",
+    elapsed: float | None = None,
+) -> str:
+    fields: dict[str, str | float] = {"Action": action, "Package": package}
     if test:
         fields["Test"] = test
     if output:
         fields["Output"] = output
+    if elapsed is not None:
+        fields["Elapsed"] = elapsed
     return json.dumps(fields) + "\n"
 
 
@@ -28,6 +36,22 @@ def report_stream(lines: list[str]) -> tuple[str, list[str]]:
 
 
 class GoTestReportTest(unittest.TestCase):
+    def test_records_the_elapsed_seconds_of_a_top_level_test_and_its_parallel_subtest(self) -> None:
+        _, ran_tests = report_stream(
+            [
+                event("pass", test="TestSource/postgres:17", elapsed=12.345),
+                event("pass", test="TestSource", elapsed=12.5),
+            ]
+        )
+
+        self.assertEqual(
+            ran_tests,
+            [
+                f"{PACKAGE}\tTestSource/postgres:17\tpass\t12.35",
+                f"{PACKAGE}\tTestSource\tpass\t12.50",
+            ],
+        )
+
     def test_prints_only_the_result_of_a_passing_package(self) -> None:
         printed, ran_tests = report_stream(
             [
@@ -44,7 +68,7 @@ class GoTestReportTest(unittest.TestCase):
         )
 
         self.assertEqual(printed, f"ok  \t{PACKAGE}\t0.02s\n")
-        self.assertEqual(ran_tests, [f"{PACKAGE}\tTestSend\tpass"])
+        self.assertEqual(ran_tests, [f"{PACKAGE}\tTestSend\tpass\t0.00"])
 
     def test_prints_the_output_of_a_failing_test(self) -> None:
         printed, ran_tests = report_stream(
@@ -65,7 +89,7 @@ class GoTestReportTest(unittest.TestCase):
             "    send_test.go:12: broken\n--- FAIL: TestSend (0.01s)\nFAIL\n"
             f"FAIL\t{PACKAGE}\t0.02s\n",
         )
-        self.assertEqual(ran_tests, [f"{PACKAGE}\tTestSend\tfail"])
+        self.assertEqual(ran_tests, [f"{PACKAGE}\tTestSend\tfail\t0.00"])
 
     def test_records_a_top_level_test_whose_subtests_were_filtered_out(self) -> None:
         _, ran_tests = report_stream(
@@ -75,7 +99,7 @@ class GoTestReportTest(unittest.TestCase):
             ]
         )
 
-        self.assertEqual(ran_tests, [f"{PACKAGE}\tTestBackupAndRestorePostgresql\tpass"])
+        self.assertEqual(ran_tests, [f"{PACKAGE}\tTestBackupAndRestorePostgresql\tpass\t0.00"])
 
     def test_records_subtests_by_their_full_name(self) -> None:
         _, ran_tests = report_stream(
@@ -89,9 +113,9 @@ class GoTestReportTest(unittest.TestCase):
         self.assertEqual(
             ran_tests,
             [
-                f"{PACKAGE}\tTestSource/postgres:17/TestConnection\tpass",
-                f"{PACKAGE}\tTestSource/postgres:17\tpass",
-                f"{PACKAGE}\tTestSource\tpass",
+                f"{PACKAGE}\tTestSource/postgres:17/TestConnection\tpass\t0.00",
+                f"{PACKAGE}\tTestSource/postgres:17\tpass\t0.00",
+                f"{PACKAGE}\tTestSource\tpass\t0.00",
             ],
         )
 
@@ -113,7 +137,7 @@ class GoTestReportTest(unittest.TestCase):
             printed,
             "    neon_test.go:20: TEST_NEON_DATABASE_URL is empty\n--- SKIP: TestNeon (0.00s)\n",
         )
-        self.assertEqual(ran_tests, [f"{PACKAGE}\tTestNeon\tskip"])
+        self.assertEqual(ran_tests, [f"{PACKAGE}\tTestNeon\tskip\t0.00"])
 
     def test_keeps_interleaved_packages_apart(self) -> None:
         printed, ran_tests = report_stream(
@@ -129,7 +153,8 @@ class GoTestReportTest(unittest.TestCase):
 
         self.assertEqual(printed, "    process detail\n")
         self.assertEqual(
-            ran_tests, [f"{PACKAGE}\tTestSend\tpass", f"{OTHER_PACKAGE}\tTestSend\tfail"]
+            ran_tests,
+            [f"{PACKAGE}\tTestSend\tpass\t0.00", f"{OTHER_PACKAGE}\tTestSend\tfail\t0.00"],
         )
 
     def test_prints_build_errors_and_lines_that_are_not_json(self) -> None:

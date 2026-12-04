@@ -8,7 +8,7 @@ import {
   toLogicalBackupConfigInput,
   toPhysicalBackupConfigInput,
 } from '@/entities/backup-configs';
-import { type Database, DatabaseType, databaseApi } from '@/entities/databases';
+import { type Database, DatabaseType, databaseApi, isPostgresType } from '@/entities/databases';
 import { EditLogicalBackupConfigSection } from '@/pages/databases/backup-config/ui/EditLogicalBackupConfigSection';
 import { EditPhysicalBackupConfigSection } from '@/pages/databases/backup-config/ui/EditPhysicalBackupConfigSection';
 import { ShowLogicalBackupConfigComponent } from '@/pages/databases/backup-config/ui/ShowLogicalBackupConfigComponent';
@@ -234,7 +234,7 @@ export const DatabaseConfigComponent = ({
     });
 
   const isPhysicalDatabase = database.settings.type === DatabaseType.POSTGRES_PHYSICAL;
-  const isLogicalDatabase = database.settings.type === DatabaseType.POSTGRES_LOGICAL;
+  const isVerifiableDatabase = isPostgresType(database.settings.type);
   const isSectionEditable = isCanManageDBs && editingSection === undefined;
   const isNameUnsaved = nameDraft !== database.name;
   const physicalBackupConfig =
@@ -439,14 +439,22 @@ export const DatabaseConfigComponent = ({
           )}
         </DatabaseSettingsSection>
 
-        {isLogicalDatabase && (
+        {isVerifiableDatabase && (
           <DatabaseSettingsSection
             title={t('databases.config.sections.restoreVerification')}
             isEditable={isSectionEditable}
             onEdit={() => startEdit('verification')}
           >
             {editingSection === 'verification' ? (
-              <EditVerificationConfigComponent databaseId={database.id} onClose={closeSection} />
+              <EditVerificationConfigComponent
+                databaseId={database.id}
+                physicalBackupType={
+                  database.settings.type === DatabaseType.POSTGRES_PHYSICAL
+                    ? database.settings.backupType
+                    : undefined
+                }
+                onClose={closeSection}
+              />
             ) : (
               <ShowVerificationConfigComponent databaseId={database.id} />
             )}

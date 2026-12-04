@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/agent/api"
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/agent/dbconn"
 	"databasus-backend/internal/agent/heartbeat"
 	"databasus-backend/internal/agent/restore"
@@ -116,22 +117,20 @@ func (b *concurrentRestoreBackend) reportsSnapshot() map[uuid.UUID]agentclient.V
 type recordingContainer struct {
 	id              int
 	inContainerConn dbconn.Conn
-	verifierConn    dbconn.Conn
 	terminated      atomic.Bool
 }
 
 func (c *recordingContainer) Exec(
 	_ context.Context, _ []string, stdin io.Reader, _ []string,
-) (restore.ExecResult, error) {
+) (containerexec.Result, error) {
 	if stdin != nil {
 		_, _ = io.Copy(io.Discard, stdin)
 	}
 
-	return restore.ExecResult{}, nil
+	return containerexec.Result{}, nil
 }
 
 func (c *recordingContainer) GetInContainerConn() dbconn.Conn { return c.inContainerConn }
-func (c *recordingContainer) GetVerifierConn() dbconn.Conn    { return c.verifierConn }
 
 func (c *recordingContainer) GetDiskUsageBytes(context.Context) (int64, error) {
 	return 0, nil
@@ -153,7 +152,6 @@ func (s *recordingSpawner) Spawn(_ context.Context, _ SpawnRequest) (JobContaine
 	c := &recordingContainer{
 		id:              int(s.nextID.Add(1)),
 		inContainerConn: testConn(),
-		verifierConn:    testConn(),
 	}
 
 	s.mu.Lock()
@@ -178,7 +176,7 @@ type barrierRestorer struct {
 }
 
 func (r *barrierRestorer) StageBackupViaExec(
-	_ context.Context, _ restore.ExecRunner, body io.Reader, _ string,
+	_ context.Context, _ containerexec.Runner, body io.Reader, _ string,
 ) error {
 	if body != nil {
 		_, _ = io.Copy(io.Discard, body)
@@ -188,7 +186,7 @@ func (r *barrierRestorer) StageBackupViaExec(
 }
 
 func (r *barrierRestorer) RunPgRestore(
-	_ context.Context, _ restore.ExecRunner, _ restore.PgRestoreSpec,
+	_ context.Context, _ containerexec.Runner, _ restore.PgRestoreSpec,
 ) (restore.Result, error) {
 	r.barrier.Done()
 	r.barrier.Wait()
@@ -197,18 +195,23 @@ func (r *barrierRestorer) RunPgRestore(
 }
 
 func (r *barrierRestorer) EnsureArchiveOwnerRoles(
-	_ context.Context, _ restore.ExecRunner, _ string, _ dbconn.Conn,
+	_ context.Context, _ containerexec.Runner, _ string, _ dbconn.Conn,
 ) ([]string, error) {
 	return nil, nil
 }
 
-func (r *barrierRestorer) RunTimescalePreRestore(context.Context, dbconn.Conn) error  { return nil }
-func (r *barrierRestorer) RunTimescalePostRestore(context.Context, dbconn.Conn) error { return nil }
+func (r *barrierRestorer) RunTimescalePreRestore(context.Context, containerexec.Runner, dbconn.Conn) error {
+	return nil
+}
+
+func (r *barrierRestorer) RunTimescalePostRestore(context.Context, containerexec.Runner, dbconn.Conn) error {
+	return nil
+}
 
 func makeConcurrentAssignment(id uuid.UUID) *agentclient.VerificationAssignment {
 	return &agentclient.VerificationAssignment{
 		VerificationID:     id,
-		BackupID:           uuid.New(),
+		BackupID:           new(uuid.New()),
 		BackupSizeMb:       1,
 		MaxContainerDiskMb: 0,
 		Database: agentclient.AssignedDatabase{
@@ -255,7 +258,7 @@ func TestRunConcurrentRestores(t *testing.T) {
 				Group:     newTestGroup(t),
 			},
 		)
-		runnerUnderTest.connAlive = func(context.Context, dbconn.Conn) bool { return true }
+		runnerUnderTest.isRestoredDatabaseAlive = func(context.Context, containerexec.Runner, dbconn.Conn) bool { return true }
 
 		runCtx, runCancel := context.WithCancel(t.Context())
 		runDone := make(chan error, 1)

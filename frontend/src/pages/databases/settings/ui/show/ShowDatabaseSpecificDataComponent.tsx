@@ -4,6 +4,7 @@ import { ShowMongoDbSpecificDataComponent } from '@/pages/databases/settings/ui/
 import { ShowMySqlSpecificDataComponent } from '@/pages/databases/settings/ui/show/ShowMySqlSpecificDataComponent';
 import { ShowPostgreSqlLogicalSpecificDataComponent } from '@/pages/databases/settings/ui/show/ShowPostgreSqlLogicalSpecificDataComponent';
 import { ShowPostgreSqlPhysicalSpecificDataComponent } from '@/pages/databases/settings/ui/show/ShowPostgreSqlPhysicalSpecificDataComponent';
+import { ShowSqliteSpecificDataComponent } from '@/pages/databases/settings/ui/show/ShowSqliteSpecificDataComponent';
 
 interface Props {
   database: Database;
@@ -23,5 +24,7 @@ export const ShowDatabaseSpecificDataComponent = ({ database }: Props) => {
       return <ShowMariaDbSpecificDataComponent settings={settings} />;
     case DatabaseType.MONGODB:
       return <ShowMongoDbSpecificDataComponent settings={settings} />;
+    case DatabaseType.SQLITE:
+      return <ShowSqliteSpecificDataComponent settings={settings} />;
   }
 };

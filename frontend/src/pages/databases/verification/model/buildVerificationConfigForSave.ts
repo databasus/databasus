@@ -18,6 +18,7 @@ export const buildVerificationConfigForSave = ({
       isAutomaticVerificationEnabled: false,
       scheduleType: acknowledgedConfig.scheduleType,
       schedule: acknowledgedConfig.schedule,
+      afterBackupKinds: acknowledgedConfig.afterBackupKinds,
       notificationTriggers: acknowledgedConfig.notificationTriggers,
     };
   }
@@ -29,6 +30,10 @@ export const buildVerificationConfigForSave = ({
       draft.scheduleType === VerificationScheduleType.AFTER_BACKUP
         ? acknowledgedConfig.schedule
         : draft.schedule,
+    afterBackupKinds:
+      draft.scheduleType === VerificationScheduleType.AFTER_BACKUP
+        ? draft.afterBackupKinds
+        : acknowledgedConfig.afterBackupKinds,
     notificationTriggers: draft.notificationTriggers,
   };
 };

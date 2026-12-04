@@ -73,6 +73,13 @@ func (m *Module) GetPhysicalBackupTypes(
 	return m.physicalDatabases.GetBackupTypes(ctx, databaseIDs)
 }
 
+func (m *Module) GetPostgresqlPhysicalVerificationSettings(
+	ctx context.Context,
+	databaseIDs []uuid.UUID,
+) (map[uuid.UUID]providers.PostgresqlPhysicalVerificationSettings, error) {
+	return m.physicalDatabases.GetVerificationSettings(ctx, databaseIDs)
+}
+
 func (m *Module) ListAllDatabases(ctx context.Context) ([]userdatabase.Database, error) {
 	return m.databases.ListAllDatabases(ctx)
 }
@@ -114,6 +121,13 @@ func (m *Module) GetMongodbConnectionSettings(
 	databaseID uuid.UUID,
 ) (providers.MongodbConnectionSettings, error) {
 	return getConnectionSettings[providers.MongodbConnectionSettings](ctx, m.databases, databaseID)
+}
+
+func (m *Module) GetSqliteConnectionSettings(
+	ctx context.Context,
+	databaseID uuid.UUID,
+) (providers.SqliteConnectionSettings, error) {
+	return getConnectionSettings[providers.SqliteConnectionSettings](ctx, m.databases, databaseID)
 }
 
 func (m *Module) IsNeonHost(ctx context.Context, databaseID uuid.UUID) (bool, error) {

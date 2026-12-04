@@ -8,6 +8,9 @@ type SpawnRequest struct {
 	RAMMbPerJob        int
 	VerificationID     uuid.UUID
 	TimescaledbVersion string
+	// IsPhysical starts an idle container without initdb, in which the agent itself starts the
+	// cluster restored from a physical backup set.
+	IsPhysical bool
 }
 
 type spawnPlan struct {
@@ -16,8 +19,8 @@ type spawnPlan struct {
 	password       string
 	cpuPerJob      int
 	ramMbPerJob    int
-	networkID      string
 	labels         map[string]string
+	isIdle         bool
 }
 
 // SpawnSpec is the security-hardened container request. Every clause is a
@@ -33,11 +36,11 @@ type SpawnSpec struct {
 	NanoCPUs    int64
 	MemoryBytes int64
 	PidsLimit   int64
-	NetworkID   string
 
 	// The hardening invariants, explicit so a unit test asserts them and the
 	// engine translation cannot silently drop one.
-	CapDropAll     bool
-	ReadonlyRootfs bool
-	User           string
+	CapDropAll        bool
+	ReadonlyRootfs    bool
+	IsNetworkDisabled bool
+	User              string
 }

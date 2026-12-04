@@ -13,6 +13,10 @@ const areTriggersChanged = ({ acknowledged, shown }: VerificationConfigCompariso
     (trigger) => !acknowledged.notificationTriggers.includes(trigger),
   );
 
+const areBackupKindsChanged = ({ acknowledged, shown }: VerificationConfigComparison): boolean =>
+  acknowledged.afterBackupKinds.length !== shown.afterBackupKinds.length ||
+  shown.afterBackupKinds.some((kind) => !acknowledged.afterBackupKinds.includes(kind));
+
 // Compares what the form shows, so an edit it no longer shows never counts as a difference.
 export const isVerificationConfigChanged = ({
   acknowledged,
@@ -31,8 +35,9 @@ export const isVerificationConfigChanged = ({
     return true;
   }
 
-  return (
-    shown.scheduleType === VerificationScheduleType.INTERVAL &&
-    isScheduleChanged({ acknowledged: acknowledged.schedule, shown: shown.schedule })
-  );
+  if (shown.scheduleType === VerificationScheduleType.AFTER_BACKUP) {
+    return areBackupKindsChanged({ acknowledged, shown });
+  }
+
+  return isScheduleChanged({ acknowledged: acknowledged.schedule, shown: shown.schedule });
 };

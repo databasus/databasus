@@ -1,7 +1,7 @@
 import { ActionIcon, Button, Loader, Menu } from '@mantine/core';
-import { ChevronDown, ListFilter } from 'lucide-react';
+import { ChevronDown, Info, ListFilter } from 'lucide-react';
 import { type JSX, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 
 import { type Database, DatabaseType, PhysicalDatabaseBackupType } from '@/entities/databases';
 import { storageApi } from '@/entities/storages';
@@ -19,7 +19,7 @@ import { PhysicalRestoreComponent } from '@/pages/databases/physical-backups/ui/
 import { usePhysicalBackupActions } from '@/pages/databases/physical-backups/ui/usePhysicalBackupActions';
 import { useSessionQuery } from '@/shared/api';
 import { usePersistentState, usePolledPagedList } from '@/shared/hooks';
-import { translateApiError, useLocale } from '@/shared/i18n';
+import { getWebsitePageUrl, translateApiError, useLocale } from '@/shared/i18n';
 import { formatCompactSizeMb } from '@/shared/lib';
 import { useFeedback } from '@/shared/lib/feedback';
 import { Dialog, ConfirmationComponent, LoadFailure } from '@/shared/ui';
@@ -30,18 +30,21 @@ interface Props {
   database: Database;
   isCanManageDBs: boolean;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
+  onNavigateToVerifications?: () => void;
 }
 
 export const PhysicalBackupsComponent = ({
   database,
   isCanManageDBs,
   scrollContainerRef,
+  onNavigateToVerifications,
 }: Props): JSX.Element => {
   const { t } = useTranslation();
-  const { formatNumber } = useLocale();
+  const { formatNumber, locale } = useLocale();
   const notify = useFeedback();
   const [backupToDelete, setBackupToDelete] = useState<PhysicalBackupListItem | undefined>();
   const [restoringBackup, setRestoringBackup] = useState<PhysicalBackupListItem | undefined>();
+  const [backupToVerify, setBackupToVerify] = useState<PhysicalBackupListItem | undefined>();
   const [isPitrModalOpen, setIsPitrModalOpen] = useState(false);
   const [showingBackupError, setShowingBackupError] = useState<
     PhysicalBackupListItem | undefined
@@ -107,6 +110,7 @@ export const PhysicalBackupsComponent = ({
     databaseId: database.id,
     refreshBackups,
     reloadBackups,
+    onNavigateToVerifications,
   });
 
   const isIncrementalAllowed =
@@ -121,9 +125,11 @@ export const PhysicalBackupsComponent = ({
     isCanManageDBs,
     cancellingBackupId: backupActions.cancellingBackupId,
     deletingBackupId: backupActions.deletingBackupId,
+    verifyingBackupId: backupActions.verifyingBackupId,
     onCancel: (backupId) => void backupActions.cancelBackup(backupId),
     onDelete: setBackupToDelete,
     onRestore: setRestoringBackup,
+    onVerify: setBackupToVerify,
   };
 
   const isStartRefusedByConfig =
@@ -306,6 +312,52 @@ export const PhysicalBackupsComponent = ({
           isDestructive
           actionText={t('common.actions.delete')}
         />
+      )}
+
+      {backupToVerify && (
+        <Dialog
+          opened
+          title={t('backups.physical.list.verifyRestore.title')}
+          onClose={() => setBackupToVerify(undefined)}
+        >
+          <div className="flex items-start gap-3">
+            <Info aria-hidden size={20} className="shrink-0 text-accent" />
+            <div>
+              <Trans
+                i18nKey={
+                  backupToVerify.type === PhysicalBackupType.WAL
+                    ? 'backups.physical.list.verifyRestore.walDescription'
+                    : 'backups.physical.list.verifyRestore.description'
+                }
+                components={{
+                  docsLink: (
+                    <a
+                      href={getWebsitePageUrl('restoreVerification', locale)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    />
+                  ),
+                }}
+              />
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <Button onClick={() => setBackupToVerify(undefined)}>
+              {t('common.actions.cancel')}
+            </Button>
+            <Button
+              variant="filled"
+              loading={backupActions.verifyingBackupId === backupToVerify.id}
+              onClick={async () => {
+                await backupActions.startVerification(backupToVerify);
+                setBackupToVerify(undefined);
+              }}
+              aria-busy={backupActions.verifyingBackupId === backupToVerify.id}
+            >
+              {t('backups.physical.list.verifyRestore.queue')}
+            </Button>
+          </div>
+        </Dialog>
       )}
 
       {/* These three dialogs stay mounted while closed, so their close animation can hand the focus

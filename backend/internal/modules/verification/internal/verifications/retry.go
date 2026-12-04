@@ -51,6 +51,12 @@ func failureMessageFor(reason FailureReason, agentMessage *string) string {
 		}
 
 		return "restored database is smaller than expected vs the original raw size"
+	case FailureReasonNoRestorableSet:
+		if hasAgentMessage {
+			return *agentMessage
+		}
+
+		return "the database has no restorable backup"
 	case FailureReasonAgentLostContact:
 		return "verification stalled: agent went silent"
 	case FailureReasonAgentRemoved:
@@ -79,4 +85,7 @@ const (
 	FailureReasonDiskLimitExceeded FailureReason = "DISK_LIMIT_EXCEEDED"
 	FailureReasonRestoredTooSmall  FailureReason = "RESTORED_TOO_SMALL"
 	FailureReasonUnclaimedTooLong  FailureReason = "UNCLAIMED_TOO_LONG"
+	// FailureReasonNoRestorableSet ends a physical verification whose restore set is gone. A retry
+	// cannot bring the deleted backups back.
+	FailureReasonNoRestorableSet FailureReason = "NO_RESTORABLE_SET"
 )

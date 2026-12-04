@@ -23,6 +23,7 @@ type backupRow struct {
 	FromWalFilename           *string    `json:"fromWalFilename"`
 	ToWalFilename             *string    `json:"toWalFilename"`
 	WalSegmentsCount          *int       `json:"walSegmentsCount"`
+	LastWalSegmentID          *uuid.UUID `json:"lastWalSegmentId"`
 	HasGapBefore              bool       `json:"hasGapBefore"`
 	SizeMb                    float64    `json:"sizeMb"`
 	FailMessage               *string    `json:"failMessage"`

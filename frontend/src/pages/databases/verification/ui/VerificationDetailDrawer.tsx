@@ -5,8 +5,11 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { verificationRunsApi } from '@/pages/databases/verification/api/verificationRunsApi';
+import { VERIFICATION_CHECKSUMS_STATUS_LABEL_KEYS } from '@/pages/databases/verification/model/VerificationChecksumsStatus';
+import { VerificationMethod } from '@/pages/databases/verification/model/VerificationMethod';
 import { VerificationStatus } from '@/pages/databases/verification/model/VerificationStatus';
 import { formatOptionalDuration } from '@/pages/databases/verification/ui/formatOptionalDuration';
+import { formatSizeBytes } from '@/pages/databases/verification/ui/formatSizeBytes';
 import { VerificationFailureDetails } from '@/pages/databases/verification/ui/VerificationFailureDetails';
 import { VerificationStatusLabel } from '@/pages/databases/verification/ui/VerificationStatusLabel';
 import { VerificationTriggerTag } from '@/pages/databases/verification/ui/VerificationTriggerTag';
@@ -22,23 +25,6 @@ interface Props {
   onClose: () => void;
   onClosed: () => void;
 }
-
-const formatSizeBytes = (
-  sizeBytes: number | undefined,
-  formatNumber: LocaleContextValue['formatNumber'],
-) => {
-  if (sizeBytes === undefined || sizeBytes === null || sizeBytes <= 0) {
-    return '-';
-  }
-
-  const sizeMb = sizeBytes / (1024 * 1024);
-
-  if (sizeMb >= 1024) {
-    return `${formatNumber(Number((sizeMb / 1024).toFixed(2)))} GB`;
-  }
-
-  return `${formatNumber(Number(sizeMb.toFixed(2)))} MB`;
-};
 
 const renderTimestamp = (
   iso: string,
@@ -75,6 +61,9 @@ export const VerificationDetailDrawer = ({ verificationId, isOpen, onClose, onCl
   const isLoading = query.isPending;
   const loadError = query.error ?? undefined;
   const loadVerification = () => query.refetch();
+
+  const isPhysical = verification?.method === VerificationMethod.PHYSICAL;
+  const physical = verification?.physical;
 
   const sortedStats = useMemo(
     () => [...(verification?.tableStats ?? [])].sort((a, b) => b.rowCount - a.rowCount),
@@ -155,7 +144,7 @@ export const VerificationDetailDrawer = ({ verificationId, isOpen, onClose, onCl
               )}
               {renderInfoRow(
                 t('verification.runs.fields.trigger'),
-                <VerificationTriggerTag trigger={verification.trigger} />,
+                <VerificationTriggerTag verification={verification} />,
               )}
               {renderInfoRow(
                 t('verification.runs.details.fields.attempt'),
@@ -199,98 +188,122 @@ export const VerificationDetailDrawer = ({ verificationId, isOpen, onClose, onCl
                 t('verification.runs.details.fields.restoredDbSize'),
                 formatSizeBytes(verification.restoredDatabaseSizeBytes, formatNumber),
               )}
-              {renderInfoRow(
-                t('verification.runs.details.fields.schemas'),
-                verification.schemaCount ?? '-',
+              {isPhysical ? (
+                <>
+                  {physical?.restoredToAt &&
+                    renderInfoRow(
+                      t('verification.runs.details.fields.restoredToAt'),
+                      renderTimestamp(physical.restoredToAt, formatRelativeTime),
+                    )}
+                  {renderInfoRow(
+                    t('verification.runs.details.fields.databases'),
+                    physical?.databaseCount ?? '-',
+                  )}
+                  {renderInfoRow(
+                    t('verification.runs.details.fields.checksums'),
+                    physical?.checksumsStatus
+                      ? t(VERIFICATION_CHECKSUMS_STATUS_LABEL_KEYS[physical.checksumsStatus])
+                      : '-',
+                  )}
+                </>
+              ) : (
+                <>
+                  {renderInfoRow(
+                    t('verification.runs.details.fields.schemas'),
+                    verification.schemaCount ?? '-',
+                  )}
+                  {renderInfoRow(
+                    t('verification.runs.details.fields.tables'),
+                    verification.tableCount ?? '-',
+                  )}
+                  {verification.pgRestoreExitCode !== undefined &&
+                    verification.pgRestoreExitCode !== null &&
+                    renderInfoRow(
+                      t('verification.runs.details.fields.pgRestoreExitCode'),
+                      verification.pgRestoreExitCode,
+                    )}
+                </>
               )}
-              {renderInfoRow(
-                t('verification.runs.details.fields.tables'),
-                verification.tableCount ?? '-',
-              )}
-              {verification.pgRestoreExitCode !== undefined &&
-                verification.pgRestoreExitCode !== null &&
-                renderInfoRow(
-                  t('verification.runs.details.fields.pgRestoreExitCode'),
-                  verification.pgRestoreExitCode,
-                )}
             </>,
           )}
 
-          <div className="space-y-2">
-            <h3 className="text-base font-semibold">
-              {t('verification.runs.details.tableStats.title')}
-            </h3>
-            {sortedStats.length === 0 ? (
-              <div className="text-sm text-muted">
-                {t('verification.runs.details.tableStats.empty')}
-              </div>
-            ) : (
-              <div
-                className="relative overflow-x-auto"
-                role="region"
-                aria-label={t('verification.runs.details.tableStats.title')}
-                tabIndex={0}
-              >
-                <table className={`${tableStyles.table} ${tableStyles.bordered}`}>
-                  <thead>
-                    <tr>
-                      <th scope="col">{t('verification.runs.details.tableStats.schema')}</th>
-                      <th scope="col">{t('verification.runs.details.tableStats.table')}</th>
-                      <th
-                        scope="col"
-                        style={{ textAlign: 'right' }}
-                        aria-sort={
-                          sortDirection === 'ascend'
-                            ? 'ascending'
-                            : sortDirection === 'descend'
-                              ? 'descending'
-                              : 'none'
-                        }
-                      >
-                        <button
-                          type="button"
-                          className="inline-flex max-w-full items-center gap-1 text-start"
-                          onClick={() =>
-                            setSortDirection((direction) =>
-                              direction === 'ascend'
-                                ? 'descend'
-                                : direction === 'descend'
-                                  ? null
-                                  : 'ascend',
-                            )
+          {!isPhysical && (
+            <div className="space-y-2">
+              <h3 className="text-base font-semibold">
+                {t('verification.runs.details.tableStats.title')}
+              </h3>
+              {sortedStats.length === 0 ? (
+                <div className="text-sm text-muted">
+                  {t('verification.runs.details.tableStats.empty')}
+                </div>
+              ) : (
+                <div
+                  className="relative overflow-x-auto"
+                  role="region"
+                  aria-label={t('verification.runs.details.tableStats.title')}
+                  tabIndex={0}
+                >
+                  <table className={`${tableStyles.table} ${tableStyles.bordered}`}>
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('verification.runs.details.tableStats.schema')}</th>
+                        <th scope="col">{t('verification.runs.details.tableStats.table')}</th>
+                        <th
+                          scope="col"
+                          style={{ textAlign: 'right' }}
+                          aria-sort={
+                            sortDirection === 'ascend'
+                              ? 'ascending'
+                              : sortDirection === 'descend'
+                                ? 'descending'
+                                : 'none'
                           }
                         >
-                          {t('verification.runs.details.tableStats.rows')}
-                          <SortIcon
-                            aria-hidden
-                            size={12}
-                            className={
-                              sortDirection ? 'shrink-0 text-accent' : 'shrink-0 text-muted'
+                          <button
+                            type="button"
+                            className="inline-flex max-w-full items-center gap-1 text-start"
+                            onClick={() =>
+                              setSortDirection((direction) =>
+                                direction === 'ascend'
+                                  ? 'descend'
+                                  : direction === 'descend'
+                                    ? null
+                                    : 'ascend',
+                              )
                             }
-                          />
-                        </button>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleStats.map((stat) => (
-                      <tr key={((stat) => `${stat.schemaName}.${stat.name}`)(stat)}>
-                        <td>
-                          <span className="font-mono text-xs">{stat.schemaName}</span>
-                        </td>
-                        <td>
-                          <span className="font-mono text-xs">{stat.name}</span>
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <span className="tabular-nums">{formatNumber(stat.rowCount)}</span>
-                        </td>
+                          >
+                            {t('verification.runs.details.tableStats.rows')}
+                            <SortIcon
+                              aria-hidden
+                              size={12}
+                              className={
+                                sortDirection ? 'shrink-0 text-accent' : 'shrink-0 text-muted'
+                              }
+                            />
+                          </button>
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                    </thead>
+                    <tbody>
+                      {visibleStats.map((stat) => (
+                        <tr key={((stat) => `${stat.schemaName}.${stat.name}`)(stat)}>
+                          <td>
+                            <span className="font-mono text-xs">{stat.schemaName}</span>
+                          </td>
+                          <td>
+                            <span className="font-mono text-xs">{stat.name}</span>
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <span className="tabular-nums">{formatNumber(stat.rowCount)}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </Drawer>

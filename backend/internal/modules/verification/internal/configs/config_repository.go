@@ -30,6 +30,7 @@ type (
 		Weekday                        *int
 		DayOfMonth                     *int
 		CronExpression                 *string
+		AfterBackupKinds               pq.StringArray `gorm:"type:text[]"`
 		SendNotificationsOn            pq.StringArray `gorm:"type:text[]"`
 	}
 )
@@ -52,8 +53,12 @@ func (r *configRepository) save(ctx context.Context, config Config, now time.Tim
 	for index, trigger := range config.NotificationTriggers {
 		notifications[index] = string(trigger)
 	}
+	afterBackupKinds := make([]string, len(config.AfterBackupKinds))
+	for index, kind := range config.AfterBackupKinds {
+		afterBackupKinds[index] = string(kind)
+	}
 	err := database.Conn(ctx, r.db).
-		Exec(`INSERT INTO verification_configs (database_id,is_scheduled_verification_enabled,schedule_type,interval_type,time_of_day,weekday,day_of_month,cron_expression,send_notifications_on,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (database_id) DO UPDATE SET is_scheduled_verification_enabled=EXCLUDED.is_scheduled_verification_enabled,schedule_type=EXCLUDED.schedule_type,interval_type=EXCLUDED.interval_type,time_of_day=EXCLUDED.time_of_day,weekday=EXCLUDED.weekday,day_of_month=EXCLUDED.day_of_month,cron_expression=EXCLUDED.cron_expression,send_notifications_on=EXCLUDED.send_notifications_on,updated_at=EXCLUDED.updated_at`, config.DatabaseID, config.IsAutomaticVerificationEnabled, config.ScheduleType, config.Schedule.Type, config.Schedule.TimeOfDay, config.Schedule.Weekday, config.Schedule.DayOfMonth, config.Schedule.CronExpression, pq.StringArray(notifications), now, now).
+		Exec(`INSERT INTO verification_configs (database_id,is_scheduled_verification_enabled,schedule_type,interval_type,time_of_day,weekday,day_of_month,cron_expression,after_backup_kinds,send_notifications_on,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (database_id) DO UPDATE SET is_scheduled_verification_enabled=EXCLUDED.is_scheduled_verification_enabled,schedule_type=EXCLUDED.schedule_type,interval_type=EXCLUDED.interval_type,time_of_day=EXCLUDED.time_of_day,weekday=EXCLUDED.weekday,day_of_month=EXCLUDED.day_of_month,cron_expression=EXCLUDED.cron_expression,after_backup_kinds=EXCLUDED.after_backup_kinds,send_notifications_on=EXCLUDED.send_notifications_on,updated_at=EXCLUDED.updated_at`, config.DatabaseID, config.IsAutomaticVerificationEnabled, config.ScheduleType, config.Schedule.Type, config.Schedule.TimeOfDay, config.Schedule.Weekday, config.Schedule.DayOfMonth, config.Schedule.CronExpression, pq.StringArray(afterBackupKinds), pq.StringArray(notifications), now, now).
 		Error
 	if err != nil {
 		return fmt.Errorf("save verification config: %w", err)
@@ -87,6 +92,10 @@ func (r configRow) toConfig() Config {
 	for index, trigger := range r.SendNotificationsOn {
 		notifications[index] = VerificationNotificationType(trigger)
 	}
+	afterBackupKinds := make([]BackupKind, len(r.AfterBackupKinds))
+	for index, kind := range r.AfterBackupKinds {
+		afterBackupKinds[index] = BackupKind(kind)
+	}
 	return Config{
 		DatabaseID:                     r.DatabaseID,
 		IsAutomaticVerificationEnabled: r.IsScheduledVerificationEnabled,
@@ -98,6 +107,7 @@ func (r configRow) toConfig() Config {
 			DayOfMonth:     r.DayOfMonth,
 			CronExpression: r.CronExpression,
 		},
+		AfterBackupKinds:     afterBackupKinds,
 		NotificationTriggers: notifications,
 	}
 }

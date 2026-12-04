@@ -357,6 +357,7 @@ export const fr: typeof en = {
       mysql: 'MySQL',
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
+      sqlite: 'SQLite',
     },
     sslModes: {
       disable: 'Désactivé',
@@ -559,6 +560,13 @@ export const fr: typeof en = {
     show: {
       galeraDisableSkipped: 'Non désactivée à la restauration',
     },
+    sqlite: {
+      filePath: 'Fichier de la base',
+      filePathTooltip:
+        'Le chemin absolu du fichier de la base SQLite sur le serveur. L’utilisateur SSH doit pouvoir le lire et, en mode WAL, lire aussi ses fichiers -wal et -shm.',
+      hostTooltip:
+        'Le serveur qui contient le fichier de la base. Databasus s’y connecte en SSH et copie le fichier avec son propre programme : le serveur n’a pas besoin de sqlite3. Les serveurs Linux en amd64 et arm64 sont pris en charge.',
+    },
     sshTunnel: {
       authTypes: {
         password: 'Mot de passe',
@@ -710,6 +718,40 @@ export const fr: typeof en = {
             'La chaîne de connexion ne contient pas le nom de la base de données. Utilisez dbname=database',
           parseFailed: "Impossible d'analyser la chaîne de connexion libpq",
         },
+      },
+    },
+    sqliteConnectionErrors: {
+      connectionFailed: {
+        step: 'Connexion au serveur SSH impossible',
+        hint: 'Vérifiez l’hôte et le port SSH, et que le serveur accepte les connexions de Databasus.',
+      },
+      badCredentials: {
+        step: 'Le serveur SSH a refusé la connexion',
+        hint: 'Vérifiez le nom d’utilisateur SSH et son mot de passe ou sa clé privée.',
+      },
+      hostPlatformUnsupported: {
+        step: 'La plateforme du serveur n’est pas prise en charge',
+        hint: 'Databasus sauvegarde SQLite uniquement sur des serveurs Linux à processeur amd64 ou arm64.',
+      },
+      readerNotStarted: {
+        step: 'Databasus n’a pas pu lancer son lecteur sur le serveur',
+        hint: 'Databasus dépose un petit programme dans le répertoire personnel de l’utilisateur SSH et le lance depuis cet endroit. Vérifiez que ce répertoire est accessible en écriture et n’est pas monté avec noexec.',
+      },
+      fileNotFound: {
+        step: 'Fichier de la base introuvable',
+        hint: 'Vérifiez le chemin. Il doit être absolu et désigner le fichier de la base lui-même.',
+      },
+      fileNotReadable: {
+        step: 'L’utilisateur SSH ne peut pas lire le fichier de la base',
+        hint: 'Donnez à l’utilisateur SSH le droit de lire le fichier, ou connectez-vous avec l’utilisateur de l’application à qui il appartient.',
+      },
+      walShmNotAccessible: {
+        step: 'L’utilisateur SSH ne peut pas lire le fichier -wal ou -shm',
+        hint: 'La base est en mode WAL : pour la lire, il faut aussi pouvoir lire ses fichiers -wal et -shm. Connectez-vous avec l’utilisateur de l’application, ou activez le bit setgid sur le répertoire de la base pour que ces fichiers reçoivent son groupe.',
+      },
+      notSqliteDatabase: {
+        step: 'Ce fichier n’est pas une base SQLite',
+        hint: 'Vérifiez que le chemin désigne un fichier de base SQLite 3 et non une sauvegarde, un journal ou un autre fichier.',
       },
     },
     logicalConnectionErrors: {
@@ -1181,6 +1223,8 @@ export const fr: typeof en = {
       afterBackup: 'Après chaque sauvegarde',
       afterBackupHint:
         'Se lance automatiquement après chaque sauvegarde réussie. Les vérifications encore en attente dans la file sont annulées, pour que la file ne grossisse pas sans fin quand les sauvegardes vont plus vite que les vérifications.',
+      afterBackupKinds: 'Types de sauvegarde',
+      afterBackupKindsRequired: 'Choisissez au moins un type de sauvegarde',
       notifications: 'Notifications',
       noNotifications: 'Aucune',
     },
@@ -1195,10 +1239,19 @@ export const fr: typeof en = {
       attempt: 'tentative {{attempt}}',
       restoreDuration: 'restauration : {{duration}}',
       durationTooltip: "Durée de restauration + vérification communiquée par l'agent.",
+      walRange: 'Plage de WAL',
+      restoredTo: 'Restauré à {{time}}',
+      databaseCount: 'Bases de données : {{count}}',
+      checksums: {
+        verified: 'Sommes de contrôle des données vérifiées',
+        disabledOnSource:
+          "Les sommes de contrôle des données sont désactivées sur la source et n'ont pas été vérifiées",
+      },
       fields: {
         createdAt: 'Créée le',
         trigger: 'Déclenchement',
         duration: 'Durée',
+        restoredCluster: 'Cluster restauré',
         actions: 'Actions',
       },
       actions: {
@@ -1233,6 +1286,9 @@ export const fr: typeof en = {
           schemas: 'Schémas',
           tables: 'Tables',
           pgRestoreExitCode: 'Code de sortie de pg_restore',
+          restoredToAt: 'Restauré à',
+          databases: 'Bases de données',
+          checksums: 'Sommes de contrôle des données',
         },
         tableStats: {
           title: 'Nombre de lignes par table',
@@ -1684,6 +1740,8 @@ export const fr: typeof en = {
               'Télécharger le fichier de sauvegarde. Il peut être restauré manuellement avec le client mariadb (dump SQL)',
             mongodb:
               'Télécharger le fichier de sauvegarde. Il peut être restauré manuellement avec mongorestore (archive)',
+            sqlite:
+              'Télécharger le fichier de la base. Pour la restaurer, arrêtez l’application et mettez le fichier téléchargé à la place de son fichier de base',
             other: 'Télécharger le fichier de sauvegarde',
           },
         },
@@ -1779,6 +1837,19 @@ export const fr: typeof en = {
           'Si vous supprimez cette sauvegarde complète, toute sa chaîne disparaît avec elle (toutes les sauvegardes incrémentales qui en dépendent). Cette action est irréversible. Continuer ?',
         deleteIncrementalConfirmation:
           'Si vous supprimez cette sauvegarde incrémentale, toutes les incrémentales suivantes qui en dépendent disparaissent avec elle. Cette action est irréversible. Continuer ?',
+        actions: {
+          verifyRestore:
+            'Vérifier la restauration : un agent restaurera cette sauvegarde dans un cluster temporaire et le vérifiera',
+        },
+        verifyRestore: {
+          title: 'Vérifier la restauration ?',
+          description:
+            "Un agent restaurera cette sauvegarde avec sa chaîne dans un cluster temporaire, vérifiera les sommes de contrôle des données et que chaque base de données s'ouvre. Selon la taille de la sauvegarde, cela peut prendre un moment. <docsLink>Comment ça marche ?</docsLink>",
+          walDescription:
+            "Un agent restaurera le cluster au dernier moment restaurable de cette plage de WAL dans un cluster temporaire, vérifiera les sommes de contrôle des données et que chaque base de données s'ouvre. La dernière transaction de la plage ne fait pas partie de ce moment. <docsLink>Comment ça marche ?</docsLink>",
+          queue: "Mettre en file d'attente",
+          queued: "Vérification de restauration mise en file d'attente",
+        },
       },
       config: {
         fullBackupCadence: 'Fréquence des sauvegardes complètes',

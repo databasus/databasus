@@ -20,8 +20,10 @@ import (
 
 type restoreTimeline struct{ base time.Time }
 
+// newRestoreTimeline starts at a whole microsecond, the precision PostgreSQL keeps, so a time read
+// back from the catalog equals the one the test seeded.
 func newRestoreTimeline() *restoreTimeline {
-	return &restoreTimeline{base: time.Now().UTC().Add(-2 * time.Hour)}
+	return &restoreTimeline{base: time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Microsecond)}
 }
 
 func (timeline *restoreTimeline) at(minutes int) time.Time {

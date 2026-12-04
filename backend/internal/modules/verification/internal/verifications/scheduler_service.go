@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 
 	"databasus-backend/internal/lib/background"
-	"databasus-backend/internal/modules/backups"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/verification/internal/configs"
 )
@@ -32,50 +31,54 @@ func (s *Service) createScheduledRuns(ctx context.Context, logger *slog.Logger) 
 		return err
 	}
 
-	databaseIDs := make([]uuid.UUID, len(enabledConfigs))
-	for index, config := range enabledConfigs {
-		databaseIDs[index] = config.DatabaseID
+	intervalConfigs := make(map[uuid.UUID]configs.Config, len(enabledConfigs))
+	databaseIDs := make([]uuid.UUID, 0, len(enabledConfigs))
+	for _, config := range enabledConfigs {
+		if config.ScheduleType == configs.VerificationScheduleAfterBackup {
+			continue
+		}
+
+		intervalConfigs[config.DatabaseID] = config
+		databaseIDs = append(databaseIDs, config.DatabaseID)
 	}
+
 	foundDatabases, err := s.databases.GetDatabases(ctx, databaseIDs)
 	if err != nil {
 		return err
 	}
-	versions, err := s.databases.GetPostgresqlLogicalVersions(ctx, databaseIDs)
-	if err != nil {
-		return err
-	}
-	latestBackups, err := s.backups.GetLatestCompletedLogicalBackups(ctx, databaseIDs)
-	if err != nil {
-		return err
-	}
 
-	databasesByID := make(map[uuid.UUID]databases.Database, len(foundDatabases))
+	databasesByMethod := map[verificationMethod][]databases.Database{}
 	for _, database := range foundDatabases {
-		databasesByID[database.ID] = database
-	}
-
-	for _, config := range enabledConfigs {
-		database, isFound := databasesByID[config.DatabaseID]
-		backup, hasBackup := latestBackups[config.DatabaseID]
-		if !isFound || !hasBackup || versions[database.ID] == "" {
+		method, isFound := s.methods.getForDatabase(database.Type)
+		if !isFound {
 			continue
 		}
-		if err := s.createScheduledRun(ctx, config, backup); err != nil {
-			logger.ErrorContext(
-				ctx,
-				"failed to create scheduled verification",
-				slog.Any("database_id", config.DatabaseID),
-				slog.Any("error", err),
-			)
+
+		databasesByMethod[method] = append(databasesByMethod[method], database)
+	}
+
+	for method, methodDatabases := range databasesByMethod {
+		scheduled, err := method.getScheduledVerifications(ctx, methodDatabases)
+		if err != nil {
+			return err
+		}
+
+		for databaseID, verification := range scheduled {
+			if err := s.createScheduledRun(ctx, intervalConfigs[databaseID], verification); err != nil {
+				logger.ErrorContext(
+					ctx,
+					"failed to create scheduled verification",
+					slog.Any("database_id", databaseID),
+					slog.Any("error", err),
+				)
+			}
 		}
 	}
+
 	return nil
 }
 
-func (s *Service) createScheduledRun(ctx context.Context, config configs.Config, backup backups.LogicalBackup) error {
-	if config.ScheduleType == configs.VerificationScheduleAfterBackup {
-		return nil
-	}
+func (s *Service) createScheduledRun(ctx context.Context, config configs.Config, verification *Verification) error {
 	return s.transactor.Transaction(ctx, func(ctx context.Context) error {
 		existing, err := s.verificationRepository.GetActiveForDatabase(ctx, config.DatabaseID)
 		if err != nil {
@@ -93,7 +96,7 @@ func (s *Service) createScheduledRun(ctx context.Context, config configs.Config,
 		if !config.Schedule.IsDue(s.clock.Now(), lastFinished) {
 			return nil
 		}
-		return s.verificationRepository.Create(ctx, s.newPending(backup, VerificationTriggerScheduled))
+		return s.verificationRepository.Create(ctx, verification)
 	})
 }
 

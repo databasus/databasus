@@ -8,6 +8,7 @@ const acknowledged: VerificationConfig = {
   isAutomaticVerificationEnabled: true,
   scheduleType: 'INTERVAL',
   schedule: { type: 'WEEKLY', timeOfDay: '04:00', weekday: 1 },
+  afterBackupKinds: ['FULL'],
   notificationTriggers: ['VERIFICATION_FAILED', 'VERIFICATION_SUCCESS'],
 };
 
@@ -96,6 +97,35 @@ describe('isVerificationConfigChanged', () => {
           schedule: { type: 'HOURLY' },
           notificationTriggers: [],
         },
+      }),
+    ).toBe(false);
+  });
+
+  it('reports different backup kinds while verification runs after a backup', () => {
+    const acknowledgedAfterBackup: VerificationConfig = {
+      ...acknowledged,
+      scheduleType: 'AFTER_BACKUP',
+    };
+
+    expect(
+      isVerificationConfigChanged({
+        acknowledged: acknowledgedAfterBackup,
+        shown: { ...acknowledgedAfterBackup, afterBackupKinds: ['INCREMENTAL', 'FULL'] },
+      }),
+    ).toBe(true);
+    expect(
+      isVerificationConfigChanged({
+        acknowledged: { ...acknowledgedAfterBackup, afterBackupKinds: ['FULL', 'INCREMENTAL'] },
+        shown: { ...acknowledgedAfterBackup, afterBackupKinds: ['INCREMENTAL', 'FULL'] },
+      }),
+    ).toBe(false);
+  });
+
+  it('ignores backup kinds hidden by running on a schedule', () => {
+    expect(
+      isVerificationConfigChanged({
+        acknowledged,
+        shown: { ...acknowledged, afterBackupKinds: [] },
       }),
     ).toBe(false);
   });

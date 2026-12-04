@@ -19,6 +19,25 @@ import (
 
 func recordNotifications(t *testing.T, team verificationTeam) <-chan string {
 	t.Helper()
+	messages, notifierID := createRecordingNotifier(t, team)
+
+	updated, err := team.Owner.Client.UpdateDatabaseWithResponse(
+		t.Context(),
+		team.Database.Id,
+		apiclient.DatabaseUpdate{
+			Name:        team.Database.Name,
+			NotifierIds: []uuid.UUID{notifierID},
+			Settings:    team.Database.Settings,
+		},
+	)
+	require.NoError(t, err)
+	require.NotNil(t, updated.JSON200, string(updated.Body))
+	return messages
+}
+
+// createRecordingNotifier is a webhook notifier of the team's workspace whose messages the test reads.
+func createRecordingNotifier(t *testing.T, team verificationTeam) (<-chan string, uuid.UUID) {
+	t.Helper()
 	messages := make(chan string, 10)
 	endpoint := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		body, err := io.ReadAll(request.Body)
@@ -45,18 +64,7 @@ func recordNotifications(t *testing.T, team verificationTeam) <-chan string {
 	)
 
 	notifier := apptest.CreateNotifier(t, team.Owner, team.Workspace.Id, settings)
-	updated, err := team.Owner.Client.UpdateDatabaseWithResponse(
-		t.Context(),
-		team.Database.Id,
-		apiclient.DatabaseUpdate{
-			Name:        team.Database.Name,
-			NotifierIds: []uuid.UUID{notifier.Id},
-			Settings:    team.Database.Settings,
-		},
-	)
-	require.NoError(t, err)
-	require.NotNil(t, updated.JSON200, string(updated.Body))
-	return messages
+	return messages, notifier.Id
 }
 
 func TestVerificationNotifications(t *testing.T) {

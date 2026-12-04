@@ -15,7 +15,7 @@ func TestDatabaseEntry(t *testing.T) {
 	t.Parallel()
 	t.Run("keeps engine facts when mapping each supported database type", func(t *testing.T) {
 		t.Parallel()
-		for _, databaseType := range []databases.Type{databases.TypePostgresqlLogical, databases.TypePostgresqlPhysical, databases.TypeMysql, databases.TypeMariadb, databases.TypeMongodb} {
+		for _, databaseType := range []databases.Type{databases.TypePostgresqlLogical, databases.TypePostgresqlPhysical, databases.TypeMysql, databases.TypeMariadb, databases.TypeMongodb, databases.TypeSqlite} {
 			database := databases.TelemetryEntry{
 				Type:               databaseType,
 				Version:            "server-version",

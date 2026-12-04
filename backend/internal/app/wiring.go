@@ -66,4 +66,5 @@ func subscribeToDatabaseEvents(subscriptions databaseSubscriptions) {
 func subscribeToLogicalBackupEvents(backupsModule backups.Module, verificationModule verification.Module) {
 	backupsModule.SubscribeToLogicalBackupCompleted(verificationModule.OnLogicalBackupCompleted)
 	backupsModule.SubscribeToLogicalBackupsDeleting(verificationModule.OnLogicalBackupsDeleting)
+	backupsModule.SubscribeToPhysicalBackupCompleted(verificationModule.OnPhysicalBackupCompleted)
 }

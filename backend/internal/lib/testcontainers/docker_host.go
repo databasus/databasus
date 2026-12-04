@@ -63,7 +63,8 @@ func (d *DockerHost) GetLabels() map[string]string {
 }
 
 // CreateNetwork takes the network's subnet from the test network range, so the default address pools
-// stay free for the verification agents, which cannot choose theirs.
+// stay free for networks that cannot choose theirs, such as those of the earlier agent release in
+// the upgrade test.
 func (d *DockerHost) CreateNetwork(ctx context.Context, networkName string) error {
 	err := WithFreeSubnet(ctx, func(ipam *network.IPAM) error {
 		_, createErr := d.client.NetworkCreate(

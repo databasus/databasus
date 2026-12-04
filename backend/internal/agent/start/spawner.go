@@ -20,6 +20,7 @@ func (s containerManagerSpawner) Spawn(
 		RAMMbPerJob:        req.RAMMbPerJob,
 		VerificationID:     req.VerificationID,
 		TimescaledbVersion: req.TimescaledbVersion,
+		IsPhysical:         req.IsPhysical,
 	})
 	if err != nil {
 		return nil, err

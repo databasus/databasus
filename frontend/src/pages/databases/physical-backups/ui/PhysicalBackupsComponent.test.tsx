@@ -1101,3 +1101,117 @@ describe('PhysicalBackupsComponent copy marks', () => {
     expect(screen.queryAllByRole('img', { name: /^Stored in / })).toHaveLength(0);
   });
 });
+
+describe('PhysicalBackupsComponent restore verification', () => {
+  const verifyCopy = physicalListCopy.verifyRestore;
+  const VERIFY_ACTION = physicalListCopy.actions.verifyRestore;
+
+  const startedVerification = {
+    id: 'verification-id',
+    databaseId: database.id,
+    method: 'PHYSICAL' as const,
+    backupId: null,
+    trigger: 'MANUAL' as const,
+    status: 'PENDING' as const,
+    attemptCount: 1,
+    createdAt: '2026-10-27T10:00:00Z',
+  };
+
+  const serveListedRows = (rows: PhysicalBackupListItem[]) => {
+    const startedSubjects: unknown[] = [];
+    server.use(
+      mockApi.get('/backup-configs/{databaseId}', 200, config),
+      mockApi.get('/physical-backups', 200, { items: rows, totalUsageMb: 10 }),
+      http.post(`*${API_BASE_PATH}/verifications`, async ({ request }) => {
+        startedSubjects.push(await request.json());
+
+        return HttpResponse.json(startedVerification, { status: 202 });
+      }),
+    );
+
+    return startedSubjects;
+  };
+
+  const renderList = (isCanManageDBs = true) => {
+    const onNavigateToVerifications = vi.fn();
+    renderScreen(
+      <PhysicalBackupsComponent
+        database={database}
+        isCanManageDBs={isCanManageDBs}
+        onNavigateToVerifications={onNavigateToVerifications}
+      />,
+    );
+
+    return onNavigateToVerifications;
+  };
+
+  const walRange = buildBackup({
+    id: 'wal-range',
+    type: 'WAL',
+    fromWalFilename: '000000010000000000000010',
+    toWalFilename: '000000010000000000000012',
+    walSegmentsCount: 3,
+    lastWalSegmentId: 'last-wal-segment',
+  });
+
+  it('starts the verification of a completed incremental, reports it and opens the Verifications tab', async () => {
+    const startedSubjects = serveListedRows([
+      buildBackup({ id: 'incremental-backup', type: 'INCREMENTAL' }),
+    ]);
+    const onNavigateToVerifications = renderList();
+    await screen.findAllByText('111 MB');
+
+    fireEvent.click(getRowAction(VERIFY_ACTION));
+    expect(await screen.findByText(/with its chain into a temporary cluster/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: verifyCopy.queue }));
+
+    expect(await screen.findByText(verifyCopy.queued)).toBeTruthy();
+    expect(onNavigateToVerifications).toHaveBeenCalledTimes(1);
+    expect(startedSubjects).toEqual([{ backupId: 'incremental-backup' }]);
+  });
+
+  it('starts the verification of a WAL range with its last segment after the confirmation names the last restorable moment', async () => {
+    const startedSubjects = serveListedRows([walRange]);
+    const onNavigateToVerifications = renderList();
+    await screen.findAllByRole('button', { name: VERIFY_ACTION });
+
+    fireEvent.click(getRowAction(VERIFY_ACTION));
+    expect(await screen.findByText(/to the last restorable moment of this WAL range/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: verifyCopy.queue }));
+
+    await waitFor(() => expect(onNavigateToVerifications).toHaveBeenCalledTimes(1));
+    expect(startedSubjects).toEqual([{ walSegmentId: 'last-wal-segment' }]);
+  });
+
+  it('reports a start refused for no restorable backup and stays on the list', async () => {
+    serveListedRows([walRange]);
+    server.use(mockApi.post('/verifications', 409, buildProblem('no_restorable_backup', 409)));
+    const onNavigateToVerifications = renderList();
+    await screen.findAllByRole('button', { name: VERIFY_ACTION });
+
+    fireEvent.click(getRowAction(VERIFY_ACTION));
+    fireEvent.click(await screen.findByRole('button', { name: verifyCopy.queue }));
+
+    expect(await screen.findByText(DICTIONARIES.en.errors.noRestorableBackup)).toBeTruthy();
+    expect(onNavigateToVerifications).not.toHaveBeenCalled();
+  });
+
+  it('offers no restore verification on a running full or a failed incremental', async () => {
+    serveListedRows([
+      buildBackup({ id: 'running-full', status: 'IN_PROGRESS', sizeMb: 222 }),
+      buildBackup({ id: 'failed-incremental', type: 'INCREMENTAL', status: 'ERROR' }),
+    ]);
+    renderList();
+    await screen.findAllByText('111 MB');
+
+    expect(screen.queryAllByRole('button', { name: VERIFY_ACTION })).toHaveLength(0);
+  });
+
+  it('offers no restore verification to a member who cannot manage the database', async () => {
+    serveListedRows([buildBackup({ type: 'INCREMENTAL' }), walRange]);
+    renderList(false);
+    await screen.findAllByText('111 MB');
+
+    expect(screen.queryAllByRole('button', { name: VERIFY_ACTION })).toHaveLength(0);
+  });
+});

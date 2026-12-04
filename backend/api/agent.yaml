@@ -221,12 +221,28 @@ components:
           x-go-type-skip-optional-pointer: true
           allOf:
             - $ref: "#/components/schemas/AgentCapacity"
+        canVerifyPhysicalBackups:
+          description: >-
+            Whether the agent can restore a physical backup set. An agent that omits it gets no
+            physical verification
+          type: boolean
     AssignedPostgresql:
       type: object
       description: AssignedPostgresql
       required: [version]
       properties:
         version:
+          type: string
+    AssignedPostgresqlPhysical:
+      type: object
+      description: >-
+        The source cluster of a physical verification: its server version and the role Databasus
+        connects as, which the restored cluster also has
+      required: [version, username]
+      properties:
+        version:
+          type: string
+        username:
           type: string
     AssignedDatabase:
       type: object
@@ -237,6 +253,8 @@ components:
           type: string
         postgresqlLogical:
           $ref: "#/components/schemas/AssignedPostgresql"
+        postgresqlPhysical:
+          $ref: "#/components/schemas/AssignedPostgresqlPhysical"
     VerificationAssignment:
       type: object
       description: VerificationAssignment
@@ -248,8 +266,19 @@ components:
           format: uuid
         backupId:
           x-go-name: BackupID
+          description: >-
+            The backup to restore: the logical backup of a logical verification or the chosen
+            backup of a manual physical one. Null for a physical verification that restores the
+            latest moment or a target time
           type: string
           format: uuid
+          nullable: true
+        targetTime:
+          description: >-
+            The moment a physical verification of a WAL range restores to. The agent passes it to
+            the recovery script
+          type: string
+          format: date-time
         backupSizeMb:
           type: number
           format: double
@@ -327,6 +356,24 @@ components:
           nullable: true
         failureDiagnostic:
           $ref: "#/components/schemas/VerificationFailureDiagnostic"
+        physical:
+          $ref: "#/components/schemas/PhysicalVerificationReport"
+    PhysicalVerificationReport:
+      type: object
+      description: What a restored cluster showed. Sent with a COMPLETED report of a physical verification
+      required: [reachedLsn, databaseCount, checksumsStatus]
+      properties:
+        reachedLsn:
+          description: The last WAL position the restored cluster replayed
+          type: string
+          minLength: 1
+        databaseCount:
+          description: The number of databases the cluster holds, templates excluded
+          type: integer
+          minimum: 0
+        checksumsStatus:
+          type: string
+          enum: [VERIFIED, DISABLED_ON_SOURCE]
     VerificationFailureDiagnostic:
       description: Sanitized failure output for FAILED reports only. Omit when unavailable. Limited to 65536 decoded UTF-8 bytes including omission markers.
       type: object

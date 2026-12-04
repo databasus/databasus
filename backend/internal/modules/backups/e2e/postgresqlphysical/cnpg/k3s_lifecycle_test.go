@@ -80,6 +80,7 @@ func startK3s(t *testing.T, spec containers.K3sSpec) *containers.K3s {
 	t.Helper()
 
 	spec.Logf = t.Logf
+	spec.HostMarkerDirectory = hostMarkerDirectory
 	fixture, err := containers.StartK3s(t.Context(), spec)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, fixture.Terminate(context.WithoutCancel(t.Context()))) })

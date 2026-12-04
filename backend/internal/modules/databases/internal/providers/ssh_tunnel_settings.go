@@ -4,12 +4,11 @@ import (
 	"fmt"
 
 	"databasus-backend/internal/lib/crypto"
-	"databasus-backend/internal/lib/sshtunnel"
+	"databasus-backend/internal/lib/sshclient"
 )
 
 const maxPort = 65535
 
-// SSHAuthType is how Databasus signs in to the SSH bastion.
 type SSHAuthType string
 
 const (
@@ -38,34 +37,40 @@ func ValidateSSHTunnel(settings SSHTunnelSettings) error {
 		return nil
 	}
 
+	return ValidateSSHLogin(settings, "sshTunnel")
+}
+
+// ValidateSSHLogin checks the address and the credentials of an SSH login whatever IsEnabled says, and
+// names a refused setting under field, such as sshTunnel or sshConnection.
+func ValidateSSHLogin(settings SSHTunnelSettings, field string) error {
 	switch {
 	case settings.Host == "":
-		return NewInvalidSettingError("sshTunnel.host", "is required")
+		return NewInvalidSettingError(field+".host", "is required")
 	case settings.Port <= 0 || settings.Port > maxPort:
-		return NewInvalidSettingError("sshTunnel.port", "must be between 1 and 65535")
+		return NewInvalidSettingError(field+".port", "must be between 1 and 65535")
 	case settings.Username == "":
-		return NewInvalidSettingError("sshTunnel.username", "is required")
+		return NewInvalidSettingError(field+".username", "is required")
 	}
 
 	switch settings.AuthType {
 	case SSHAuthTypePassword:
 		if settings.Password == "" {
-			return NewInvalidSettingError("sshTunnel.password", "is required")
+			return NewInvalidSettingError(field+".password", "is required")
 		}
 
 		if settings.PrivateKey != "" || settings.PrivateKeyPassphrase != "" {
-			return NewInvalidSettingError("sshTunnel.privateKey", "must be empty with password authentication")
+			return NewInvalidSettingError(field+".privateKey", "must be empty with password authentication")
 		}
 	case SSHAuthTypePrivateKey:
 		if settings.PrivateKey == "" {
-			return NewInvalidSettingError("sshTunnel.privateKey", "is required")
+			return NewInvalidSettingError(field+".privateKey", "is required")
 		}
 
 		if settings.Password != "" {
-			return NewInvalidSettingError("sshTunnel.password", "must be empty with private key authentication")
+			return NewInvalidSettingError(field+".password", "must be empty with private key authentication")
 		}
 	default:
-		return NewInvalidSettingError("sshTunnel.authType", "must be PASSWORD or PRIVATE_KEY")
+		return NewInvalidSettingError(field+".authType", "must be PASSWORD or PRIVATE_KEY")
 	}
 
 	return nil
@@ -120,7 +125,7 @@ func MergeStoredSSHTunnel(incoming, stored SSHTunnelSettings) SSHTunnelSettings 
 
 // DecryptSSHTunnel returns nil when the tunnel is disabled, which is how the engines tell a direct
 // connection.
-func DecryptSSHTunnel(fieldEncryptor *crypto.FieldEncryptor, settings SSHTunnelSettings) (*sshtunnel.Settings, error) {
+func DecryptSSHTunnel(fieldEncryptor *crypto.FieldEncryptor, settings SSHTunnelSettings) (*sshclient.Settings, error) {
 	if !settings.IsEnabled {
 		return nil, nil
 	}
@@ -140,11 +145,11 @@ func DecryptSSHTunnel(fieldEncryptor *crypto.FieldEncryptor, settings SSHTunnelS
 		return nil, err
 	}
 
-	return &sshtunnel.Settings{
+	return &sshclient.Settings{
 		Host:                 settings.Host,
 		Port:                 settings.Port,
 		Username:             settings.Username,
-		AuthType:             sshtunnel.AuthType(settings.AuthType),
+		AuthType:             sshclient.AuthType(settings.AuthType),
 		Password:             password,
 		PrivateKey:           privateKey,
 		PrivateKeyPassphrase: passphrase,

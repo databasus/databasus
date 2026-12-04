@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	sqliteengine "databasus-backend/internal/engines/sqlite"
 	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/lib/audit"
 	"databasus-backend/internal/lib/crypto"
@@ -26,6 +27,7 @@ import (
 	"databasus-backend/internal/modules/databases/internal/providers/mysql"
 	"databasus-backend/internal/modules/databases/internal/providers/postgresqllogical"
 	"databasus-backend/internal/modules/databases/internal/providers/postgresqlphysical"
+	"databasus-backend/internal/modules/databases/internal/providers/sqlite"
 	"databasus-backend/internal/modules/databases/internal/userdatabase"
 	"databasus-backend/internal/modules/notifiers"
 	"databasus-backend/internal/modules/users"
@@ -39,6 +41,8 @@ type (
 	HealthStatus = userdatabase.HealthStatus
 	// PhysicalBackupType is what the physical backups of a physical PostgreSQL database take.
 	PhysicalBackupType = providers.PhysicalBackupType
+
+	PostgresqlPhysicalVerificationSettings = providers.PostgresqlPhysicalVerificationSettings
 	// Database is a database as other modules see it, without its settings.
 	Database = userdatabase.Database
 	// TelemetryEntry is what the anonymous usage statistics report about one database.
@@ -51,6 +55,7 @@ type (
 	MysqlConnectionSettings              = providers.MysqlConnectionSettings
 	MariadbConnectionSettings            = providers.MariadbConnectionSettings
 	MongodbConnectionSettings            = providers.MongodbConnectionSettings
+	SqliteConnectionSettings             = providers.SqliteConnectionSettings
 
 	// DatabaseCreated is published inside the transaction that creates a database, a copy included.
 	DatabaseCreated = userdatabase.Created
@@ -84,6 +89,7 @@ const (
 	TypeMysql              = providers.TypeMysql
 	TypeMariadb            = providers.TypeMariadb
 	TypeMongodb            = providers.TypeMongodb
+	TypeSqlite             = providers.TypeSqlite
 
 	HealthStatusAvailable   = userdatabase.HealthStatusAvailable
 	HealthStatusUnavailable = userdatabase.HealthStatusUnavailable
@@ -105,6 +111,12 @@ type Module interface {
 	// the IDs that match no physical PostgreSQL database.
 	GetPhysicalBackupTypes(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID]PhysicalBackupType, error)
 	GetPostgresqlLogicalVersions(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID]string, error)
+	// GetPostgresqlPhysicalVerificationSettings decrypts nothing and leaves out the IDs that match no
+	// physical PostgreSQL database.
+	GetPostgresqlPhysicalVerificationSettings(
+		ctx context.Context,
+		databaseIDs []uuid.UUID,
+	) (map[uuid.UUID]PostgresqlPhysicalVerificationSettings, error)
 	ListAllDatabases(ctx context.Context) ([]Database, error)
 	GetTelemetry(ctx context.Context) ([]TelemetryEntry, error)
 
@@ -119,6 +131,7 @@ type Module interface {
 	GetMysqlConnectionSettings(ctx context.Context, databaseID uuid.UUID) (MysqlConnectionSettings, error)
 	GetMariadbConnectionSettings(ctx context.Context, databaseID uuid.UUID) (MariadbConnectionSettings, error)
 	GetMongodbConnectionSettings(ctx context.Context, databaseID uuid.UUID) (MongodbConnectionSettings, error)
+	GetSqliteConnectionSettings(ctx context.Context, databaseID uuid.UUID) (SqliteConnectionSettings, error)
 
 	// IsNeonHost tells whether the configured host of the database, not its tunnel address, belongs to
 	// Neon. It reads the stored settings and neither decrypts nor connects.
@@ -160,9 +173,11 @@ type Deps struct {
 	// ClientToolsDir holds the client tool bundles; the MySQL and MariaDB version detection refuses a
 	// server version without one.
 	ClientToolsDir string
-	Users          users.Module
-	Workspaces     workspaces.Module
-	Notifiers      notifiers.Module
+	// SqliteReaderBuilds holds the SQLite reader that a check of a SQLite database sends over SSH.
+	SqliteReaderBuilds sqliteengine.ReaderBuilds
+	Users              users.Module
+	Workspaces         workspaces.Module
+	Notifiers          notifiers.Module
 }
 
 func New(deps Deps) Module {
@@ -197,6 +212,12 @@ func New(deps Deps) Module {
 		mongodb.New(mongodb.Deps{
 			Repositories:   mongodb.NewRepositories(deps.DB, deps.FieldEncryptor),
 			FieldEncryptor: deps.FieldEncryptor,
+			Logger:         deps.Logger,
+		}),
+		sqlite.New(sqlite.Deps{
+			Repositories:   sqlite.NewRepositories(deps.DB, deps.FieldEncryptor),
+			FieldEncryptor: deps.FieldEncryptor,
+			ReaderBuilds:   deps.SqliteReaderBuilds,
 			Logger:         deps.Logger,
 		}),
 	)

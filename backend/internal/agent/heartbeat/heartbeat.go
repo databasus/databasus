@@ -75,7 +75,7 @@ func (h *Heartbeater) Run(ctx context.Context) {
 	}
 }
 
-// TrackVerification must be called before the container/network exists so the
+// TrackVerification must be called before the container exists so the
 // ID rides the heartbeat envelope and is reachable by an abort the instant it
 // has any artifact.
 func (h *Heartbeater) TrackVerification(id uuid.UUID, cancel context.CancelFunc) {

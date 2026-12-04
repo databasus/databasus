@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -93,4 +94,37 @@ func TestGetPhysicalBackupWalRanges(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("names the newest segment of a range as it grows and none on backups", func(t *testing.T) {
+		t.Parallel()
+
+		catalog := newCatalog(t)
+		_, full, newerSegments := seedWalAroundFull(t, catalog)
+
+		firstPage := getBackups(t, catalog, "")
+		fullRow := findBackupRow(t, firstPage, full.ID)
+		newerRange := findBackupRow(t, firstPage, newerSegments[0].ID)
+		assert.Nil(t, fullRow.LastWalSegmentID)
+		assert.Equal(t, &newerSegments[1].ID, newerRange.LastWalSegmentID)
+
+		grownSegment := seedWalSegmentReceivedAt(t, catalog, 5, time.Now().UTC().Add(-time.Minute))
+		grownRange := findBackupRow(t, getBackups(t, catalog, ""), newerSegments[0].ID)
+
+		assert.Equal(t, 3, *grownRange.WalSegmentsCount)
+		assert.Equal(t, &grownSegment.ID, grownRange.LastWalSegmentID)
+	})
+}
+
+func findBackupRow(t *testing.T, page backupPage, rowID uuid.UUID) backupRow {
+	t.Helper()
+
+	for _, row := range page.Backups {
+		if row.ID == rowID {
+			return row
+		}
+	}
+
+	require.Failf(t, "row not listed", "row %s", rowID)
+
+	return backupRow{}
 }

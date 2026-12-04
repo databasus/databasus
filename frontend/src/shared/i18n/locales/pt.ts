@@ -353,6 +353,7 @@ export const pt: typeof en = {
       mysql: 'MySQL',
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
+      sqlite: 'SQLite',
     },
     sslModes: {
       disable: 'Desativado',
@@ -555,6 +556,13 @@ export const pt: typeof en = {
     show: {
       galeraDisableSkipped: 'Não desativar na restauração',
     },
+    sqlite: {
+      filePath: 'Arquivo do banco de dados',
+      filePathTooltip:
+        'O caminho absoluto do arquivo do banco de dados SQLite no servidor. O usuário SSH precisa conseguir lê-lo e, no modo WAL, também os arquivos -wal e -shm.',
+      hostTooltip:
+        'O servidor que guarda o arquivo do banco de dados. O Databasus entra por SSH e copia o arquivo com um programa próprio, então o servidor não precisa do sqlite3. Servidores Linux com amd64 e arm64 são suportados.',
+    },
     sshTunnel: {
       authTypes: {
         password: 'Senha',
@@ -700,6 +708,40 @@ export const pt: typeof en = {
             'Falta o nome do banco de dados na string de conexão. Use dbname=database',
           parseFailed: 'Não foi possível interpretar a string de conexão libpq',
         },
+      },
+    },
+    sqliteConnectionErrors: {
+      connectionFailed: {
+        step: 'Não foi possível conectar ao servidor SSH',
+        hint: 'Confira o host e a porta SSH e se o servidor aceita conexões do Databasus.',
+      },
+      badCredentials: {
+        step: 'O servidor SSH recusou o login',
+        hint: 'Confira o usuário SSH e a senha ou a chave privada dele.',
+      },
+      hostPlatformUnsupported: {
+        step: 'A plataforma do servidor não é suportada',
+        hint: 'O Databasus só faz backup de SQLite em servidores Linux com processadores amd64 ou arm64.',
+      },
+      readerNotStarted: {
+        step: 'O Databasus não conseguiu executar o leitor no servidor',
+        hint: 'O Databasus coloca um pequeno programa no diretório home do usuário SSH e o executa de lá. Confira se o diretório aceita gravação e não está montado com noexec.',
+      },
+      fileNotFound: {
+        step: 'O arquivo do banco de dados não foi encontrado',
+        hint: 'Confira o caminho. Ele precisa ser absoluto e apontar para o próprio arquivo do banco de dados.',
+      },
+      fileNotReadable: {
+        step: 'O usuário SSH não consegue ler o arquivo do banco de dados',
+        hint: 'Dê ao usuário SSH permissão de leitura no arquivo ou entre com o usuário da aplicação dona dele.',
+      },
+      walShmNotAccessible: {
+        step: 'O usuário SSH não consegue ler o arquivo -wal ou -shm',
+        hint: 'O banco de dados está no modo WAL, então para lê-lo também é preciso permissão de leitura nos arquivos -wal e -shm. Entre com o usuário da aplicação ou ative o bit setgid no diretório do banco para que esses arquivos recebam o grupo dele.',
+      },
+      notSqliteDatabase: {
+        step: 'O arquivo não é um banco de dados SQLite',
+        hint: 'Confira se o caminho aponta para um arquivo de banco de dados SQLite 3, e não para um backup, um journal ou outro arquivo.',
       },
     },
     logicalConnectionErrors: {
@@ -1164,6 +1206,8 @@ export const pt: typeof en = {
       afterBackup: 'Após o backup',
       afterBackupHint:
         'Roda automaticamente após cada backup bem-sucedido. Se houver verificações pendentes na fila, elas são canceladas para que a fila não cresça sem parar quando os backups forem mais rápidos que as verificações.',
+      afterBackupKinds: 'Tipos de backup',
+      afterBackupKindsRequired: 'Escolha pelo menos um tipo de backup',
       notifications: 'Notificações',
       noNotifications: 'Nenhuma',
     },
@@ -1178,10 +1222,19 @@ export const pt: typeof en = {
       attempt: 'tentativa {{attempt}}',
       restoreDuration: 'restauração: {{duration}}',
       durationTooltip: 'Tempo de restauração + verificação informado pelo agente.',
+      walRange: 'Intervalo de WAL',
+      restoredTo: 'Restaurado para {{time}}',
+      databaseCount: 'Bancos de dados: {{count}}',
+      checksums: {
+        verified: 'Checksums de dados verificados',
+        disabledOnSource:
+          'Os checksums de dados estão desativados na origem e não foram verificados',
+      },
       fields: {
         createdAt: 'Criada em',
         trigger: 'Execução',
         duration: 'Duração',
+        restoredCluster: 'Cluster restaurado',
         actions: 'Ações',
       },
       actions: {
@@ -1215,6 +1268,9 @@ export const pt: typeof en = {
           schemas: 'Schemas',
           tables: 'Tabelas',
           pgRestoreExitCode: 'Código de saída do pg_restore',
+          restoredToAt: 'Restaurado para',
+          databases: 'Bancos de dados',
+          checksums: 'Checksums de dados',
         },
         tableStats: {
           title: 'Linhas por tabela',
@@ -1662,6 +1718,8 @@ export const pt: typeof en = {
               'Baixar o arquivo de backup. Ele pode ser restaurado manualmente com o cliente mariadb (dump SQL)',
             mongodb:
               'Baixar o arquivo de backup. Ele pode ser restaurado manualmente com o mongorestore (formato archive)',
+            sqlite:
+              'Baixar o arquivo do banco de dados. Para restaurá-lo, pare a aplicação e coloque o arquivo baixado no lugar do arquivo do banco dela',
             other: 'Baixar o arquivo de backup',
           },
         },
@@ -1756,6 +1814,19 @@ export const pt: typeof en = {
           'Excluir este backup completo remove toda a cadeia dele (todos os incrementais que dependem dele). Esta ação não pode ser desfeita. Continuar?',
         deleteIncrementalConfirmation:
           'Excluir este backup incremental remove todos os incrementais posteriores que dependem dele. Esta ação não pode ser desfeita. Continuar?',
+        actions: {
+          verifyRestore:
+            'Verificar a restauração: coloca na fila um agente que restaura este backup em um cluster temporário e o verifica',
+        },
+        verifyRestore: {
+          title: 'Verificar a restauração?',
+          description:
+            'Um agente vai restaurar este backup com a sua cadeia em um cluster temporário, verificar os checksums de dados e se cada banco de dados abre. Isso pode levar algum tempo, dependendo do tamanho do backup. <docsLink>Como funciona?</docsLink>',
+          walDescription:
+            'Um agente vai restaurar o cluster para o último momento restaurável deste intervalo de WAL em um cluster temporário, verificar os checksums de dados e se cada banco de dados abre. A última transação do intervalo não faz parte desse momento. <docsLink>Como funciona?</docsLink>',
+          queue: 'Colocar na fila',
+          queued: 'Verificação de restauração na fila',
+        },
       },
       config: {
         fullBackupCadence: 'Frequência dos backups completos',

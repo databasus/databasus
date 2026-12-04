@@ -18,6 +18,12 @@ var (
 	ErrTargetOfAnotherEngine = apierror.NewInvalidFieldsProblem([]apierror.FieldError{
 		{Field: "target.type", Detail: "must be the engine of the backup's database"},
 	})
+	ErrBackupNotRestorable = apierror.NewInvalidFieldsProblem([]apierror.FieldError{
+		{
+			Field:  "backupId",
+			Detail: "must name a backup Databasus restores; a SQLite backup is restored by downloading it",
+		},
+	})
 	ErrRestoreAlreadyRunning = &apierror.Problem{
 		Code:   apierror.CodeAlreadyRunning,
 		Detail: "a restore of a backup of the same database is already running",

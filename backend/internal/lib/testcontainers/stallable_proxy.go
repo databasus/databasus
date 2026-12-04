@@ -1,0 +1,164 @@
+package containers
+
+import (
+	"context"
+	"net"
+	"strconv"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+// StartStallableProxy forwards TCP to target until the returned flag is set. From then on it neither
+// answers nor hangs up, the way a network that died without a FIN behaves, so a test can check that a
+// client notices through its keepalive rather than waiting forever.
+func StartStallableProxy(t *testing.T, target Endpoint) (Endpoint, *atomic.Bool) {
+	t.Helper()
+
+	stall := proxyStall{
+		isStalled:            &atomic.Bool{},
+		resumed:              nil,
+		downloadedBytes:      &atomic.Int64{},
+		downloadedBytesLimit: 0,
+	}
+
+	return startProxy(t, target, stall), stall.isStalled
+}
+
+// PausingProxy forwards TCP to its target and pauses every connection once the target has sent more
+// than a set number of bytes, so a test holds a transfer midway without racing it. While paused it
+// behaves as a stalled StartStallableProxy; Resume lets the held data through and never pauses again.
+type PausingProxy struct {
+	Endpoint Endpoint
+	stall    proxyStall
+}
+
+func StartPausingProxy(t *testing.T, target Endpoint, downloadedBytesLimit int64) PausingProxy {
+	t.Helper()
+
+	stall := proxyStall{
+		isStalled:            &atomic.Bool{},
+		resumed:              make(chan struct{}),
+		downloadedBytes:      &atomic.Int64{},
+		downloadedBytesLimit: downloadedBytesLimit,
+	}
+
+	return PausingProxy{Endpoint: startProxy(t, target, stall), stall: stall}
+}
+
+// IsPaused tells whether the target has sent more than the limit, so the transfer is held.
+func (p PausingProxy) IsPaused() bool {
+	return p.stall.isStalled.Load()
+}
+
+func (p PausingProxy) Resume() {
+	p.stall.isStalled.Store(false)
+	close(p.stall.resumed)
+}
+
+// proxyStall stalls every connection of a proxy at once. A zero downloadedBytesLimit stalls only on
+// the flag, and a nil resumed never lets a stalled connection go on.
+type proxyStall struct {
+	isStalled            *atomic.Bool
+	resumed              chan struct{}
+	downloadedBytes      *atomic.Int64
+	downloadedBytesLimit int64
+}
+
+func (s proxyStall) countDownloaded(byteCount int) {
+	if s.downloadedBytesLimit == 0 {
+		return
+	}
+
+	downloadedBytes := s.downloadedBytes.Add(int64(byteCount))
+	if downloadedBytes > s.downloadedBytesLimit && downloadedBytes-int64(byteCount) <= s.downloadedBytesLimit {
+		s.isStalled.Store(true)
+	}
+}
+
+// waitWhileStalled reports whether the connection goes on: at once when it is not stalled, after
+// Resume when it is, and never before the test ends otherwise.
+func (s proxyStall) waitWhileStalled(ctx context.Context) bool {
+	if !s.isStalled.Load() {
+		return true
+	}
+
+	select {
+	case <-ctx.Done():
+		return false
+	case <-s.resumed:
+		return true
+	}
+}
+
+func startProxy(t *testing.T, target Endpoint, stall proxyStall) Endpoint {
+	t.Helper()
+
+	var listenConfig net.ListenConfig
+
+	proxy, err := listenConfig.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = proxy.Close() })
+
+	go func() {
+		for {
+			clientConn, acceptErr := proxy.Accept()
+			if acceptErr != nil {
+				return
+			}
+
+			go pipeUntilStalled(t.Context(), clientConn, target, stall)
+		}
+	}()
+
+	proxyAddr, isTCPAddr := proxy.Addr().(*net.TCPAddr)
+	require.True(t, isTCPAddr)
+
+	return Endpoint{Host: "127.0.0.1", Port: proxyAddr.Port}
+}
+
+func pipeUntilStalled(
+	ctx context.Context,
+	clientConn net.Conn,
+	target Endpoint,
+	stall proxyStall,
+) {
+	defer func() { _ = clientConn.Close() }()
+
+	dialer := net.Dialer{Timeout: 10 * time.Second}
+
+	targetConn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(target.Host, strconv.Itoa(target.Port)))
+	if err != nil {
+		return
+	}
+	defer func() { _ = targetConn.Close() }()
+
+	copyUntilStalled := func(dst, src net.Conn, countCopied func(int)) {
+		buffer := make([]byte, 32*1024)
+		for {
+			readCount, readErr := src.Read(buffer)
+			// Neither answering nor hanging up is the whole point; unwinding at test end keeps that
+			// from outliving the test.
+			if !stall.waitWhileStalled(ctx) {
+				return
+			}
+
+			if readCount > 0 {
+				if _, writeErr := dst.Write(buffer[:readCount]); writeErr != nil {
+					return
+				}
+
+				countCopied(readCount)
+			}
+
+			if readErr != nil {
+				return
+			}
+		}
+	}
+
+	go copyUntilStalled(targetConn, clientConn, func(int) {})
+	copyUntilStalled(clientConn, targetConn, stall.countDownloaded)
+}

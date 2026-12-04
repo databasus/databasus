@@ -31,4 +31,5 @@ keywords:
   - mysql
   - mongodb
   - mariadb
+  - sqlite
 license: Apache-2.0

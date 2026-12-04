@@ -3,7 +3,7 @@ import { CancelledError, useQueryClient } from '@tanstack/react-query';
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { type Database, DatabaseType, databaseApi } from '@/entities/databases';
+import { type Database, DatabaseType, databaseApi, isPostgresType } from '@/entities/databases';
 import { HealthcheckAttemptsComponent } from '@/pages/databases/healthcheck/ui';
 import { getDatabaseTab } from '@/pages/databases/lib/getDatabaseTab';
 import { LogicalBackupsComponent } from '@/pages/databases/logical-backups/ui/LogicalBackupsComponent';
@@ -101,7 +101,7 @@ export const DatabaseComponent = ({
     onDatabaseChanged(changedDatabase);
   };
 
-  const isLogicalDatabase = database?.settings.type === DatabaseType.POSTGRES_LOGICAL;
+  const isVerifiableDatabase = database !== undefined && isPostgresType(database.settings.type);
   const isPhysicalDatabase = database?.settings.type === DatabaseType.POSTGRES_PHYSICAL;
   const isMonitoringShown = database !== undefined && isMonitoringTabShown(database);
   const shownTab = database ? getDatabaseTab(database, currentTab) : currentTab;
@@ -132,7 +132,7 @@ export const DatabaseComponent = ({
         <Tabs.List className="gap-2">
           <Tabs.Tab value="config">{t('databases.tabs.config')}</Tabs.Tab>
           <Tabs.Tab value="backups">{t('databases.tabs.backups')}</Tabs.Tab>
-          {isLogicalDatabase && (
+          {isVerifiableDatabase && (
             <Tabs.Tab value="verifications">{t('databases.tabs.verifications')}</Tabs.Tab>
           )}
           {isMonitoringShown && (
@@ -162,6 +162,7 @@ export const DatabaseComponent = ({
                     database={database}
                     isCanManageDBs={isCanManageDBs}
                     scrollContainerRef={scrollContainerRef}
+                    onNavigateToVerifications={() => onTabChange('verifications')}
                   />
                 ) : (
                   <LogicalBackupsComponent

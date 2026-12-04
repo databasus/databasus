@@ -81,3 +81,33 @@ describe('notifierApi.listAllNotifiers', () => {
     ]);
   });
 });
+
+describe('notifierApi with entered settings', () => {
+  it('sends the webhook settings without surrounding spaces but keeps the body template as typed', async () => {
+    const sentBodies: unknown[] = [];
+    mockServer.use(
+      http.post(`*${API_BASE_PATH}/notifier-tests`, async ({ request }) => {
+        sentBodies.push(await request.json());
+        return HttpResponse.json({ isDelivered: true });
+      }),
+    );
+    const bodyTemplate = '\n{"text": "{{message}}"}\n';
+
+    await notifierApi.testNotifierSettings('workspace-id', {
+      type: 'WEBHOOK',
+      webhookUrl: ' https://hooks.example.com/backup ',
+      webhookMethod: 'POST',
+      bodyTemplate,
+      headers: [{ name: ' Authorization ', value: ' Bearer token ' }],
+      acceptedCategories: ['ALL'],
+    });
+
+    expect(sentBodies[0]).toMatchObject({
+      settings: {
+        webhookUrl: 'https://hooks.example.com/backup',
+        bodyTemplate,
+        headers: [{ name: 'Authorization', value: 'Bearer token' }],
+      },
+    });
+  });
+});

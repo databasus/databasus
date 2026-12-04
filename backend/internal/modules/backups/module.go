@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	sqliteengine "databasus-backend/internal/engines/sqlite"
 	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/lib/audit"
 	"databasus-backend/internal/lib/background"
@@ -31,6 +32,7 @@ import (
 	"databasus-backend/internal/modules/backups/internal/module"
 	"databasus-backend/internal/modules/backups/internal/physical"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/backups/internal/physical/chains"
 	"databasus-backend/internal/modules/backups/internal/physical/copying"
 	"databasus-backend/internal/modules/backups/internal/physical/walstreaming"
 	"databasus-backend/internal/modules/backups/internal/pipeline"
@@ -69,6 +71,10 @@ const (
 // ErrUserStreamHeld answers 409 already_running while another stream of the user runs.
 var ErrUserStreamHeld = download.ErrUserStreamHeld
 
+// ErrPhysicalRestoreSetGone means the backups or the WAL a physical verification restores were
+// deleted.
+var ErrPhysicalRestoreSetGone = physical.ErrRestoreSetGone
+
 const (
 	MethodLogical  = config.MethodLogical
 	MethodPhysical = config.MethodPhysical
@@ -99,6 +105,23 @@ type Module interface {
 		databaseIDs []uuid.UUID,
 	) (map[uuid.UUID]PhysicalBackup, error)
 	GetLatestCompletedLogicalBackup(ctx context.Context, databaseID uuid.UUID) (LogicalBackup, bool, error)
+	// GetPhysicalBackups leaves out the IDs that match no backup.
+	GetPhysicalBackups(ctx context.Context, backupIDs []uuid.UUID) ([]PhysicalBackup, error)
+	// GetPhysicalRestoreSetEstimates answers in the order of subjects, with nil for a subject that has
+	// no restore set.
+	GetPhysicalRestoreSetEstimates(
+		ctx context.Context,
+		subjects []PhysicalRestoreSetSubject,
+	) ([]*PhysicalRestoreSetEstimate, error)
+	// GetPhysicalWalSegmentTargetTime is the moment a restore to the end of the segment reaches, from
+	// the newest backup that stopped before the segment. It answers false for an unknown segment.
+	GetPhysicalWalSegmentTargetTime(ctx context.Context, segmentID uuid.UUID) (PhysicalWalSegmentTarget, bool, error)
+	// OpenPhysicalRestoreSetForVerification streams the restore set of the subject to a verification
+	// agent. It answers ErrPhysicalRestoreSetGone when no restore set exists for the subject.
+	OpenPhysicalRestoreSetForVerification(
+		ctx context.Context,
+		subject PhysicalRestoreSetSubject,
+	) (PhysicalVerificationRestoreSet, error)
 	// OpenLogicalBackupFile opens the decrypted file of the backup.
 	OpenLogicalBackupFile(ctx context.Context, backupID uuid.UUID) (io.ReadCloser, error)
 	SetLogicalBackupVerificationStatus(
@@ -112,6 +135,9 @@ type Module interface {
 	SubscribeToLogicalBackupCompleted(handler LogicalBackupCompletedHandler)
 	// Deleting handlers run in the caller's transaction; an error rolls the deletion back.
 	SubscribeToLogicalBackupsDeleting(handler LogicalBackupsDeletingHandler)
+	// The handlers of PhysicalBackupCompleted run in the transaction that publishes the backup; an
+	// error rolls the publication back, and the backup fails instead of completing.
+	SubscribeToPhysicalBackupCompleted(handler PhysicalBackupCompletedHandler)
 }
 
 type Deps struct {
@@ -126,9 +152,11 @@ type Deps struct {
 	// ClientToolsDir holds the client tool bundles of every engine.
 	ClientToolsDir string
 	// TempDir holds the archive of a PostgreSQL restore that needs it as a file.
-	TempDir          string
-	WalQueueDir      string
-	WalStreamTimings WalStreamTimings
+	TempDir string
+	// SqliteReaderBuilds holds the SQLite reader a backup of a SQLite database sends over SSH.
+	SqliteReaderBuilds sqliteengine.ReaderBuilds
+	WalQueueDir        string
+	WalStreamTimings   WalStreamTimings
 	// StorageWriteIncidentTimings decide when a storage that refuses writes notifies. A test with live
 	// physical loops, whose clock it cannot move, shortens them.
 	StorageWriteIncidentTimings StorageWriteIncidentTimings
@@ -176,12 +204,13 @@ func New(deps Deps) Module {
 	runs := background.New(background.Deps{Logger: deps.Logger})
 
 	backupPipeline := pipeline.New(pipeline.Deps{
-		ShutdownBudget: deps.ShutdownBudget,
-		Databases:      deps.Databases,
-		Storages:       deps.Storages,
-		MasterKey:      deps.MasterKey,
-		ClientToolsDir: deps.ClientToolsDir,
-		TempDir:        deps.TempDir,
+		ShutdownBudget:     deps.ShutdownBudget,
+		Databases:          deps.Databases,
+		Storages:           deps.Storages,
+		MasterKey:          deps.MasterKey,
+		ClientToolsDir:     deps.ClientToolsDir,
+		TempDir:            deps.TempDir,
+		SqliteReaderBuilds: deps.SqliteReaderBuilds,
 	})
 	restoreRepositories := restore.NewRepositories(deps.DB)
 	recorder := auditing.NewRecorder(deps.AuditLog, deps.Users)
@@ -352,4 +381,18 @@ func ProductionStorageWriteIncidentTimings() StorageWriteIncidentTimings {
 	return storagewriteincidents.ProductionTimings()
 }
 
-type PhysicalBackup = catalog.Backup
+type (
+	PhysicalBackup             = catalog.Backup
+	PhysicalRestoreSetSubject  = chains.RestoreSetSubject
+	PhysicalRestoreSetEstimate = chains.RestoreSetEstimate
+	PhysicalWalSegmentTarget   = chains.WalSegmentTarget
+	// PhysicalVerificationRestoreSet carries the expected end of WAL replay and the restored moment.
+	PhysicalVerificationRestoreSet = physical.VerificationRestoreSet
+
+	PhysicalBackupCompleted        = catalog.BackupCompleted
+	PhysicalBackupCompletedHandler = catalog.BackupCompletedHandler
+)
+
+const (
+	PhysicalBackupStatusCompleted = catalog.BackupStatusCompleted
+)

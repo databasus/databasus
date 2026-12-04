@@ -83,9 +83,8 @@ Tests from every worktree on a machine share one Docker daemon. Nothing a test c
   - The servers keep data in memory with durability off.
   - Tests sharing a server give a unique name to every database, role, schema and replication slot.
 - **Storages.** Each test uses its own bucket, container or directory.
-- **Docker networks.** Every network a test creates itself takes a random `/24` subnet from the test network range `10.160.0.0/11`. That range lies outside Docker's default address pools. On an overlap, the test retries.
+- **Docker networks.** Every network a test creates itself takes a random `/24` subnet from the test network range `10.160.0.0/11`. That range lies outside Docker's default address pools, which stay free for networks that cannot choose a range, such as those of the earlier agent release in the upgrade test. On an overlap, the test retries.
   - This holds for backend tests, the upgrade test and browser end-to-end runs.
-  - The verification agent cannot choose a range. It allocates its restore networks from the default pools, so those pools stay free for it.
   - The backend [container fixtures](../backend/internal/lib/testcontainers) and the browser suite's [supervisor](../e2e/browser) each follow the convention separately, because the browser suite imports no backend code.
   - Stale networks are collected automatically. A killed run or a Docker restart can leave networks behind. Each backend test process removes them once: the networks in the test range that are older than an hour and have no running container.
   - With Docker on firewalld, every network is an interface in the firewall zone, and each one slows network creation further.
@@ -166,7 +165,7 @@ CI combines parallel jobs with parallel tests:
 - Runners are available with up to 16 vCPUs and 32 GB RAM. Substantial aggregate concurrency is available, so use a 16-vCPU runner when a suite benefits from it.
 - Small jobs use small runners, so they consume less of the paid runners' shared vCPU concurrency quota.
 - Larger runners and higher test parallelism are chosen from measured runtime and peak memory, within the runner's 32 GB budget. Two concurrent tests is not a general limit.
-- A long package is split into several top-level tests. Their [recorded weights](../backend/test-shard-weights.txt) let the shards balance it.
+- A long package is split into several top-level tests. Their [recorded weights](../backend/test-shard-weights.txt) let the shards balance it. The weights are arm64 durations from one CI run: every backend check keeps its test durations as an artifact, and `mise run backend:refresh-shard-weights <run id>` rewrites the file from them.
 
 [CI](#ci) describes groups and shards.
 
@@ -228,6 +227,7 @@ Each package run owns disposable Kubernetes clusters running k3s, a lightweight 
 - The suite never uses or changes the developer's Kubernetes configuration.
 - Independent scenarios run in parallel up to the runner's limit. When a shared k3s reaches capacity, the suite starts another one instead of limiting scenario concurrency.
 - CI shards split scenarios by family and PostgreSQL major version.
+- A k3s start that exceeds its startup limit marks the host as overloaded for the rest of the package run, child processes included. Every later k3s start then fails at once and names the first failure, and cluster cleanup gets a two-minute limit, so a starved runner fails the shard in about one startup limit.
 
 The suite needs:
 
@@ -285,6 +285,15 @@ The tests run the candidate application image, the image under test, in containe
 
 [Commands](#commands) lists the run.
 
+## SQLite host tests
+
+SQLite has no server, so its tests run against SSH servers that hold the database file instead of against server versions. The images live in `internal/lib/testcontainers/testdata/sqlite_host`, and their README lists the accounts.
+
+- **Hosts instead of versions.** Debian brings glibc with GNU coreutils and findutils. Alpine brings musl with the busybox tools. Neither has `sqlite3`, because a backup must work without it. The SQLite engine tests and the SQLite backup tests run each scenario that depends on the host on both.
+- **Variants.** A Debian variant adds `sqlite3` for an application that writes during a backup. Another reports a different platform through `uname`. A run option mounts the owner's home without the right to run files.
+- **Permissions.** Three accounts stand for the owner of the database files, a member of their group and an outsider, so a test sets the file modes and checks what each one may copy.
+- **Database files.** A test creates the database on the test machine and copies it into the container, or writes it with the variant's `sqlite3`.
+
 ## Verification agent end-to-end tests
 
 These tests run the real agent binary against a real backend. They prove that the two agree on the contract and can restore a backup.
@@ -292,8 +301,8 @@ These tests run the real agent binary against a real backend. They prove that th
 The separate agent unit-test command needs neither a container engine nor the test database. [Commands](#commands) lists both runs and the rootful Podman subset. Source servers still use Docker in that subset.
 
 - **Allowed stand-in.** A forwarding gateway may delay traffic or reduce a claimed resource budget. It never creates verifications or accepts reports in the backend's place.
-- **Concurrency.** Tests and separate runs may overlap through unique resources. The scenarios of `TestVerifyBackup` stay sequential, because each agent allocates networks from Docker's default address pools.
-- **Cleanup.** Each scenario waits for its containers and networks to disappear and explicitly cleans up detached daemon PIDs. Failed scenarios print agent output and logs.
+- **Concurrency.** Tests and separate runs may overlap through unique resources, and the scenarios of `TestVerifyBackup` run in parallel. Restore containers have no network, so the agents take nothing from Docker's address pools.
+- **Cleanup.** Each scenario waits for its containers to disappear and explicitly cleans up detached daemon PIDs. Failed scenarios print agent output and logs.
 
 ## Frontend tests
 
@@ -394,7 +403,7 @@ Selectors name tests, never commands, flags, limits or timeouts. The runner appl
 
 A selector that runs no test fails the run and is named in its output. A backend selector fails when its pattern matches or loads no package, or when no test at the depth of its `-run` filter passed, failed or skipped: one level without a filter, two for `TestA/sub`. A selector whose tests all skipped, such as the Neon tests without their settings, passes, and the run prints the skips and names the selector. A frontend selector fails when its path does not exist or no test under it passed or failed; a directory matches only the files inside it, not a sibling that shares its name as a prefix. A mistyped filter therefore cannot pass by running nothing. When two selectors overlap, the tests they share run once for each.
 
-**Engine versions.** Engine tests run each supported version as a subtest, so `-run` selects versions. Select the versions where the behavior under test differs. When nothing in the changed path depends on the version, select the oldest and the newest supported version of each affected engine. Read the subtest names in the package before writing the filter: they differ between packages, such as `postgres:17` in the engine tests and `PostgreSQL 17` in the backup tests, and Go replaces spaces in subtest names with underscores.
+**Engine versions.** Engine tests run each supported version as a subtest, so `-run` selects versions. SQLite has no versions; its tests run per [host](#sqlite-host-tests) instead. Select the versions where the behavior under test differs. When nothing in the changed path depends on the version, select the oldest and the newest supported version of each affected engine. Read the subtest names in the package before writing the filter: they differ between packages, such as `postgres:17` in the engine tests and `PostgreSQL 17` in the backup tests, and Go replaces spaces in subtest names with underscores.
 
 **End-to-end code.** A change selects the suites that repeat its end-to-end code:
 
@@ -467,7 +476,7 @@ The upgrade test starts from the newest release tag by version. It checks the im
 
 After the server assertions, the test checks self-update and manual replacement. It uses an actual older agent, pinned by image digest. The `upgrade-test` spec defines that fixture and its acceptance criteria.
 
-The agent scenarios require a local Unix Docker socket and Linux host networking. Cleanup removes their containers, labeled restore resources and anonymous volumes.
+The agent scenarios require a local Unix Docker socket and Linux host networking. Cleanup removes their containers, labeled restore containers, the restore networks the older agent still creates and anonymous volumes.
 
 #### Manual agent recovery
 
@@ -535,7 +544,7 @@ pattern=$(mise run --quiet backend:test-group-tests other-1-of-3)
 TESTCONTAINERS_RYUK_DISABLED=true go -C backend test -race -p=8 -parallel=2 -count=1 -timeout 40m -run "$pattern" $packages
 ```
 
-Use `other-2-of-3` and `other-3-of-3` for the remaining selections. The same commands repeat a shard of another sharded group by its name, such as `patroni-2-of-5`. For a `cnpg` shard, use `-parallel=4`, as its CI runner does. For a `physical` shard, use `-p=2`, so only two PostgreSQL version packages run at once, as on its CI runner.
+Use `other-2-of-3` and `other-3-of-3` for the remaining selections. The same commands repeat a shard of another sharded group by its name, such as `patroni-2-of-6`. For a `cnpg` shard, use `-parallel=4`, as its CI runner does. For a `physical` shard, use `-p=2`, so only two PostgreSQL version packages run at once, as on its CI runner.
 
 The provider root runs separately, without overlapping test work:
 

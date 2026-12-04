@@ -325,6 +325,7 @@ export const zh: typeof en = {
       mysql: 'MySQL',
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
+      sqlite: 'SQLite',
     },
     sslModes: {
       disable: '禁用',
@@ -515,6 +516,13 @@ export const zh: typeof en = {
     show: {
       galeraDisableSkipped: '恢复时不禁用',
     },
+    sqlite: {
+      filePath: '数据库文件',
+      filePathTooltip:
+        '服务器上 SQLite 数据库文件的绝对路径。SSH 用户需要能读取这个文件；在 WAL 模式下还需要能读取它的 -wal 和 -shm 文件。',
+      hostTooltip:
+        '存放数据库文件的服务器。Databasus 通过 SSH 登录，并用自己的程序复制文件，所以服务器上不需要 sqlite3。支持 amd64 和 arm64 架构的 Linux 服务器。',
+    },
     sshTunnel: {
       authTypes: {
         password: '密码',
@@ -652,6 +660,40 @@ export const zh: typeof en = {
           databaseMissing: '连接字符串中缺少数据库名。请使用 dbname=database',
           parseFailed: '无法解析 libpq 连接字符串',
         },
+      },
+    },
+    sqliteConnectionErrors: {
+      connectionFailed: {
+        step: '无法连接到 SSH 服务器',
+        hint: '请检查 SSH 主机和端口，并确认服务器接受来自 Databasus 的连接。',
+      },
+      badCredentials: {
+        step: 'SSH 服务器拒绝了登录',
+        hint: '请检查 SSH 用户名及其密码或私钥。',
+      },
+      hostPlatformUnsupported: {
+        step: '不支持该服务器平台',
+        hint: 'Databasus 只能备份运行在 amd64 或 arm64 处理器 Linux 服务器上的 SQLite。',
+      },
+      readerNotStarted: {
+        step: 'Databasus 无法在服务器上运行读取程序',
+        hint: 'Databasus 会把一个小程序放到 SSH 用户的主目录并从那里运行。请确认主目录可写，并且没有以 noexec 方式挂载。',
+      },
+      fileNotFound: {
+        step: '找不到数据库文件',
+        hint: '请检查路径。它必须是绝对路径，并指向数据库文件本身。',
+      },
+      fileNotReadable: {
+        step: 'SSH 用户无法读取数据库文件',
+        hint: '请给 SSH 用户这个文件的读取权限，或者用拥有该文件的应用用户登录。',
+      },
+      walShmNotAccessible: {
+        step: 'SSH 用户无法读取 -wal 或 -shm 文件',
+        hint: '数据库处于 WAL 模式，读取它还需要它的 -wal 和 -shm 文件的读取权限。请用应用用户登录，或者在数据库目录上设置 setgid 位，让这些文件继承目录的用户组。',
+      },
+      notSqliteDatabase: {
+        step: '该文件不是 SQLite 数据库',
+        hint: '请确认路径指向 SQLite 3 数据库文件，而不是备份、日志或其他文件。',
       },
     },
     logicalConnectionErrors: {
@@ -1086,6 +1128,8 @@ export const zh: typeof en = {
       afterBackup: '备份后',
       afterBackupHint:
         '每次备份成功后自动运行。如果队列中还有待处理的验证，会将其取消，以免备份快于验证时队列无限增长。',
+      afterBackupKinds: '备份类型',
+      afterBackupKindsRequired: '请至少选择一种备份类型',
       notifications: '通知',
       noNotifications: '无',
     },
@@ -1099,10 +1143,18 @@ export const zh: typeof en = {
       attempt: '第 {{attempt}} 次尝试',
       restoreDuration: '恢复耗时 {{duration}}',
       durationTooltip: '代理报告的恢复与验证总时长。',
+      walRange: 'WAL 范围',
+      restoredTo: '已恢复到 {{time}}',
+      databaseCount: '数据库数：{{count}}',
+      checksums: {
+        verified: '数据校验和已验证',
+        disabledOnSource: '源端未启用数据校验和，因此未检查',
+      },
       fields: {
         createdAt: '创建时间',
         trigger: '触发方式',
         duration: '耗时',
+        restoredCluster: '恢复的集群',
         actions: '操作',
       },
       actions: {
@@ -1135,6 +1187,9 @@ export const zh: typeof en = {
           schemas: '模式',
           tables: '表',
           pgRestoreExitCode: 'pg_restore 退出码',
+          restoredToAt: '恢复到',
+          databases: '数据库数',
+          checksums: '数据校验和',
         },
         tableStats: {
           title: '各表行数',
@@ -1565,6 +1620,7 @@ export const zh: typeof en = {
             mysql: '下载备份文件。可以用 mysql 客户端手动恢复（SQL 转储）',
             mariadb: '下载备份文件。可以用 mariadb 客户端手动恢复（SQL 转储）',
             mongodb: '下载备份文件。可以用 mongorestore 手动恢复（归档格式）',
+            sqlite: '下载数据库文件。恢复时，先停止应用，再用下载的文件替换它的数据库文件',
             other: '下载备份文件',
           },
         },
@@ -1653,6 +1709,18 @@ export const zh: typeof en = {
           '删除这个全量备份会移除它的整条备份链（所有依赖它的增量备份）。此操作无法撤销。确定继续吗？',
         deleteIncrementalConfirmation:
           '删除这个增量备份会移除所有依赖它的后续增量备份。此操作无法撤销。确定继续吗？',
+        actions: {
+          verifyRestore: '验证恢复：安排代理把这个备份恢复到临时集群并进行检查',
+        },
+        verifyRestore: {
+          title: '验证恢复？',
+          description:
+            '代理会把这个备份连同其链恢复到临时集群，检查数据校验和以及每个数据库能否打开。视备份大小，这可能需要一些时间。<docsLink>了解工作原理</docsLink>',
+          walDescription:
+            '代理会在临时集群中把集群恢复到这个 WAL 范围最后一个可恢复的时刻，检查数据校验和以及每个数据库能否打开。该范围的最后一个事务不包含在这个时刻内。<docsLink>了解工作原理</docsLink>',
+          queue: '加入队列',
+          queued: '恢复验证已加入队列',
+        },
       },
       config: {
         fullBackupCadence: '全量备份频率',

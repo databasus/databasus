@@ -7,10 +7,13 @@ import (
 )
 
 type Verification struct {
-	ID         uuid.UUID  `gorm:"column:id;type:uuid;primaryKey"`
-	DatabaseID uuid.UUID  `gorm:"column:database_id;type:uuid;not null"`
-	BackupID   uuid.UUID  `gorm:"column:backup_id;type:uuid;not null"`
-	AgentID    *uuid.UUID `gorm:"column:agent_id;type:uuid"`
+	ID         uuid.UUID          `gorm:"column:id;type:uuid;primaryKey"`
+	DatabaseID uuid.UUID          `gorm:"column:database_id;type:uuid;not null"`
+	Method     VerificationMethod `gorm:"column:method;type:text;not null"`
+	// BackupID names the logical backup a logical verification restores. A physical verification
+	// keeps its chosen backup in Physical.
+	BackupID *uuid.UUID `gorm:"column:backup_id;type:uuid"`
+	AgentID  *uuid.UUID `gorm:"column:agent_id;type:uuid"`
 
 	Trigger VerificationTrigger `gorm:"column:trigger;type:text;not null"`
 	Status  VerificationStatus  `gorm:"column:status;type:text;not null"`
@@ -33,12 +36,33 @@ type Verification struct {
 	FailureDiagnosticOutput      *string `gorm:"column:failure_diagnostic_output"`
 	IsFailureDiagnosticTruncated bool    `gorm:"column:is_failure_diagnostic_truncated"`
 
-	TableStats []TableStat `gorm:"-"`
+	TableStats []TableStat      `gorm:"-"`
+	Physical   *PhysicalDetails `gorm:"-"`
+}
+
+// GetChosenBackupID is the backup a verification restores: the logical backup of a logical
+// verification, the chosen backup of a manual physical one and nil for a physical verification
+// that restores the latest moment or a target time.
+func (v *Verification) GetChosenBackupID() *uuid.UUID {
+	if v.Physical != nil {
+		return v.Physical.BackupID
+	}
+
+	return v.BackupID
 }
 
 func (Verification) TableName() string {
 	return "verification_runs"
 }
+
+// VerificationMethod is the backup method of the verified database, which decides how its backups
+// restore.
+type VerificationMethod string
+
+const (
+	VerificationMethodLogical  VerificationMethod = "LOGICAL"
+	VerificationMethodPhysical VerificationMethod = "PHYSICAL"
+)
 
 type VerificationStatus string
 
@@ -57,3 +81,38 @@ const (
 	VerificationTriggerScheduled   VerificationTrigger = "SCHEDULED"
 	VerificationTriggerAfterBackup VerificationTrigger = "AFTER_BACKUP"
 )
+
+type pendingSpec struct {
+	DatabaseID uuid.UUID
+	Method     VerificationMethod
+	BackupID   *uuid.UUID
+	Physical   *PhysicalDetails
+	Trigger    VerificationTrigger
+}
+
+func newPendingVerification(now time.Time, spec pendingSpec) *Verification {
+	return &Verification{
+		ID:                           uuid.New(),
+		DatabaseID:                   spec.DatabaseID,
+		Method:                       spec.Method,
+		BackupID:                     spec.BackupID,
+		AgentID:                      nil,
+		Trigger:                      spec.Trigger,
+		Status:                       VerificationStatusPending,
+		AttemptCount:                 1,
+		CreatedAt:                    now,
+		StartedAt:                    nil,
+		FinishedAt:                   nil,
+		RestoreDurationMs:            nil,
+		VerifyDurationMs:             nil,
+		PgRestoreExitCode:            nil,
+		RestoredDatabaseSizeBytes:    nil,
+		TableCount:                   nil,
+		SchemaCount:                  nil,
+		FailMessage:                  nil,
+		FailureDiagnosticOutput:      nil,
+		IsFailureDiagnosticTruncated: false,
+		TableStats:                   nil,
+		Physical:                     spec.Physical,
+	}
+}

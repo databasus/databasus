@@ -5,14 +5,6 @@ import (
 	"databasus-backend/internal/engines/postgresql/logical/pgrestore"
 )
 
-// A non-zero ExitCode is not a Go error here — only failing to create, start,
-// or attach the exec is.
-type ExecResult struct {
-	ExitCode int
-	Stdout   string
-	Stderr   string
-}
-
 type PgRestoreSpec struct {
 	DiagnosticSecrets []string
 	ArchivePath       string

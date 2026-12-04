@@ -66,7 +66,7 @@ func (s *Service) requeueOrFail(ctx context.Context, failure VerificationFailure
 	}
 
 	return database.AfterCommit(ctx, func(ctx context.Context) {
-		s.syncBackupVerificationStatus(ctx, row, VerificationStatusFailed)
+		s.onTerminal(ctx, row, VerificationStatusFailed)
 		s.notifyTerminal(ctx, row, VerificationStatusFailed, &failMessage)
 	})
 }

@@ -2,7 +2,7 @@ package mariadb
 
 import (
 	"databasus-backend/internal/engines/mysqlfamily"
-	"databasus-backend/internal/lib/sshtunnel"
+	"databasus-backend/internal/lib/sshclient"
 )
 
 // Settings reach one MariaDB database. The password and the tunnel secrets are in clear text.
@@ -15,7 +15,7 @@ type Settings struct {
 	// IsHTTPS encrypts the connection without verifying the server certificate.
 	IsHTTPS bool
 	// SSHTunnel is nil when the database is reached directly.
-	SSHTunnel *sshtunnel.Settings
+	SSHTunnel *sshclient.Settings
 }
 
 // Validate refuses a value that the client tools or the driver could read as more than a value,

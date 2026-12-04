@@ -5,6 +5,10 @@ import {
   type TriggerPhysicalBackupType,
   physicalBackupsApi,
 } from '@/pages/databases/physical-backups/api/physicalBackupsApi';
+import type { PhysicalBackupListItem } from '@/pages/databases/physical-backups/model/PhysicalBackupListItem';
+import { PhysicalBackupType } from '@/pages/databases/physical-backups/model/PhysicalBackupType';
+import { verificationRunsApi } from '@/pages/databases/verification/api/verificationRunsApi';
+import type { VerificationSubject } from '@/pages/databases/verification/model/verificationContract';
 import { useSessionMutation } from '@/shared/api';
 import { useSessionGuard } from '@/shared/auth';
 import { translateApiError } from '@/shared/i18n';
@@ -14,9 +18,22 @@ interface Params {
   databaseId: string;
   refreshBackups: () => Promise<void>;
   reloadBackups: () => Promise<void>;
+  onNavigateToVerifications?: () => void;
 }
 
-export const usePhysicalBackupActions = ({ databaseId, refreshBackups, reloadBackups }: Params) => {
+// A WAL range has no backup of its own: its verification names the range's last segment, and the
+// server restores the cluster to the last transaction that segment holds.
+const getVerificationSubject = (backup: PhysicalBackupListItem): VerificationSubject =>
+  backup.type === PhysicalBackupType.WAL
+    ? { walSegmentId: backup.lastWalSegmentId }
+    : { backupId: backup.id };
+
+export const usePhysicalBackupActions = ({
+  databaseId,
+  refreshBackups,
+  reloadBackups,
+  onNavigateToVerifications,
+}: Params) => {
   const triggerPhysicalBackupMutation = useSessionMutation({
     mutationFn: (parameters: Parameters<typeof physicalBackupsApi.triggerPhysicalBackup>) =>
       physicalBackupsApi.triggerPhysicalBackup(...parameters),
@@ -29,6 +46,10 @@ export const usePhysicalBackupActions = ({ databaseId, refreshBackups, reloadBac
     mutationFn: (parameters: Parameters<typeof physicalBackupsApi.deletePhysicalBackup>) =>
       physicalBackupsApi.deletePhysicalBackup(...parameters),
   });
+  const startVerificationMutation = useSessionMutation({
+    mutationFn: (parameters: Parameters<typeof verificationRunsApi.startVerification>) =>
+      verificationRunsApi.startVerification(...parameters),
+  });
 
   const { t } = useTranslation();
   const notify = useFeedback();
@@ -37,6 +58,7 @@ export const usePhysicalBackupActions = ({ databaseId, refreshBackups, reloadBac
   const isStartingBackup = triggerPhysicalBackupMutation.isPending;
   const [cancellingBackupId, setCancellingBackupId] = useState<string | undefined>();
   const [deletingBackupId, setDeletingBackupId] = useState<string | undefined>();
+  const [verifyingBackupId, setVerifyingBackupId] = useState<string | undefined>();
 
   const showFailure = (error: unknown) => {
     if (isActive()) notify({ kind: 'error', title: translateApiError(error, t) });
@@ -82,12 +104,30 @@ export const usePhysicalBackupActions = ({ databaseId, refreshBackups, reloadBac
     setDeletingBackupId(undefined);
   };
 
+  const startVerification = async (backup: PhysicalBackupListItem) => {
+    setVerifyingBackupId(backup.id);
+
+    try {
+      await startVerificationMutation.mutateAsync([getVerificationSubject(backup)]);
+      if (isActive()) {
+        notify({ kind: 'success', title: t('backups.physical.list.verifyRestore.queued') });
+        onNavigateToVerifications?.();
+      }
+    } catch (error) {
+      showFailure(error);
+    }
+
+    setVerifyingBackupId(undefined);
+  };
+
   return {
     isStartingBackup,
     cancellingBackupId,
     deletingBackupId,
+    verifyingBackupId,
     startBackup,
     cancelBackup,
     deleteBackup,
+    startVerification,
   };
 };

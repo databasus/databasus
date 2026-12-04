@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"databasus-backend/internal/agent/physicalrestore"
 	"databasus-backend/internal/agent/restore"
 	"databasus-backend/internal/agent/verifier"
 	"databasus-backend/internal/engines/postgresql/logical/pgrestore"
@@ -25,9 +26,10 @@ type verificationJobSpec struct {
 
 type verificationRestoreSpec struct {
 	verificationJobSpec
-	Container            JobContainer
-	ArchivePath          string
-	ReportIfDiskLimitHit func() bool
+	Container             JobContainer
+	ArchivePath           string
+	DiskBudgetFailMessage string
+	ReportIfDiskLimitHit  func() bool
 }
 
 func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAssignment) {
@@ -59,11 +61,7 @@ func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAs
 		return
 	}
 
-	diagnosticSecrets = append(
-		diagnosticSecrets,
-		jobContainer.GetVerifierConn().Password,
-		jobContainer.GetInContainerConn().Password,
-	)
+	diagnosticSecrets = append(diagnosticSecrets, jobContainer.GetInContainerConn().Password)
 
 	defer func() {
 		if termErr := jobContainer.Terminate(ctx); termErr != nil {
@@ -75,9 +73,14 @@ func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAs
 	// many jobs. The agent enforces the budget by watching the container's written bytes and
 	// aborting the instant it is reached — uniform on every storage driver, unlike a Docker
 	// --storage-opt cap.
+	isPhysical := job.Database.Type == physicalDatabaseType
 	diskBudgetMb := int64(job.MaxContainerDiskMb)
 	parallelJobs := getAssignedParallelJobs(job)
 	diskBudgetFailMessage := getDiskBudgetFailMessage(diskBudgetMb, parallelJobs)
+	if isPhysical {
+		diskBudgetFailMessage = getPhysicalDiskBudgetFailMessage(diskBudgetMb)
+	}
+
 	runLogger.InfoContext(ctx, "restore planned",
 		slog.Int("parallel_jobs", parallelJobs), slog.Int64("disk_budget_mb", diskBudgetMb))
 
@@ -90,6 +93,12 @@ func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAs
 	reportIfDiskLimitHit := func() bool {
 		if !isDiskLimitHit.Load() {
 			return false
+		}
+
+		if isPhysical {
+			r.reportPhysicalDiskLimitHit(ctx, jobSpec, diskBudgetFailMessage)
+
+			return true
 		}
 
 		r.reportDiskLimitExceeded(ctx, job.VerificationID, diskBudgetFailMessage, runLogger)
@@ -119,15 +128,25 @@ func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAs
 	}
 
 	archivePath := fmt.Sprintf("%s/%s.dump", inContainerArchiveDir, job.VerificationID)
+	if isPhysical {
+		archivePath = physicalrestore.GetBundlePath(job.VerificationID)
+	}
 
 	jobSpec.DiagnosticSecrets = diagnosticSecrets
 	execution := verificationRestoreSpec{
-		verificationJobSpec:  jobSpec,
-		Container:            jobContainer,
-		ArchivePath:          archivePath,
-		ReportIfDiskLimitHit: reportIfDiskLimitHit,
+		verificationJobSpec:   jobSpec,
+		Container:             jobContainer,
+		ArchivePath:           archivePath,
+		DiskBudgetFailMessage: diskBudgetFailMessage,
+		ReportIfDiskLimitHit:  reportIfDiskLimitHit,
 	}
 	if !r.downloadVerificationBackup(ctx, execution) {
+		return
+	}
+
+	if isPhysical {
+		r.verifyPhysicalSet(ctx, execution)
+
 		return
 	}
 
@@ -177,6 +196,7 @@ func (r *Runner) prepareVerificationContainer(ctx context.Context, spec verifica
 		RAMMbPerJob:        r.capacity.RAMMbPerJob,
 		VerificationID:     spec.Assignment.VerificationID,
 		TimescaledbVersion: spec.Assignment.TimescaledbVersion,
+		IsPhysical:         spec.Assignment.Database.Type == physicalDatabaseType,
 	})
 	if err != nil {
 		if spec.JobContext.Err() != nil {
@@ -237,7 +257,7 @@ func (r *Runner) downloadVerificationBackup(ctx context.Context, spec verificati
 
 func (r *Runner) prepareVerificationRestore(ctx context.Context, spec verificationRestoreSpec) bool {
 	archiveOwnerRoleNames, err := r.restorer.EnsureArchiveOwnerRoles(
-		spec.JobContext, spec.Container, spec.ArchivePath, spec.Container.GetVerifierConn(),
+		spec.JobContext, spec.Container, spec.ArchivePath, spec.Container.GetInContainerConn(),
 	)
 	if err != nil {
 		if spec.ReportIfDiskLimitHit() {
@@ -275,7 +295,9 @@ func (r *Runner) prepareVerificationRestore(ctx context.Context, spec verificati
 
 	// On failure the container is discarded. The post step is needed only before collecting stats.
 	if isTimescaleDB {
-		if err := r.restorer.RunTimescalePreRestore(spec.JobContext, spec.Container.GetVerifierConn()); err != nil {
+		if err := r.restorer.RunTimescalePreRestore(
+			spec.JobContext, spec.Container, spec.Container.GetInContainerConn(),
+		); err != nil {
 			if spec.ReportIfDiskLimitHit() {
 				return false
 			}
@@ -406,7 +428,9 @@ func (r *Runner) restoreVerificationBackup(ctx context.Context, spec verificatio
 	}
 
 	if spec.Assignment.TimescaledbVersion != "" {
-		if err := r.restorer.RunTimescalePostRestore(spec.JobContext, spec.Container.GetVerifierConn()); err != nil {
+		if err := r.restorer.RunTimescalePostRestore(
+			spec.JobContext, spec.Container, spec.Container.GetInContainerConn(),
+		); err != nil {
 			if spec.ReportIfDiskLimitHit() {
 				return restoreResult, false
 			}
@@ -439,9 +463,9 @@ func (r *Runner) collectVerificationStats(
 	spec verificationRestoreSpec,
 	restoreResult restore.Result,
 ) (verifier.Stats, bool) {
-	verifierConn := spec.Container.GetVerifierConn()
+	restoredDatabaseConn := spec.Container.GetInContainerConn()
 
-	stats, err := r.verifier.CollectStats(spec.JobContext, verifierConn)
+	stats, err := r.verifier.CollectStats(spec.JobContext, spec.Container, restoredDatabaseConn)
 	if err != nil {
 		if spec.ReportIfDiskLimitHit() {
 			return stats, false
@@ -451,7 +475,7 @@ func (r *Runner) collectVerificationStats(
 			return stats, false
 		}
 
-		if !r.connAlive(spec.JobContext, verifierConn) {
+		if !r.isRestoredDatabaseAlive(spec.JobContext, spec.Container, restoredDatabaseConn) {
 			r.reportFailure(
 				ctx,
 				failureReport{
@@ -459,7 +483,7 @@ func (r *Runner) collectVerificationStats(
 					Secrets:        spec.DiagnosticSecrets,
 					VerificationID: spec.Assignment.VerificationID,
 					RestoreResult:  nil,
-					Message:        fmt.Sprintf("verify (conn dead): %v", err),
+					Message:        fmt.Sprintf("verify (restored database unreachable): %v", err),
 					Logger:         spec.Logger,
 				},
 			)

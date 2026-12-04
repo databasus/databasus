@@ -123,6 +123,23 @@ class FrontendCiTest(unittest.TestCase):
             },
         )
 
+    def test_every_browser_shard_runs_one_local_command_that_selects_its_self_checks(self) -> None:
+        job = get_jobs(self.workflow)["test-frontend-browser-ui"]
+        shards = re.findall(r"- arch: (\S+)\n\s+shard: (\d+)\n", job)
+        verify_step = job.split("- name: Verify production browser UI\n", 1)[1].split(
+            "\n      - name:", 1
+        )[0]
+
+        self.assertCountEqual(
+            shards,
+            [(arch, shard) for arch in ("amd64", "arm64") for shard in ("1", "2", "3")],
+        )
+        self.assertEqual(
+            verify_step.strip(),
+            "run: pnpm --dir frontend test:browser --project=ui --shard=${{ matrix.shard }}/3",
+        )
+        self.assertNotIn("BROWSER_SELF_CHECKS", job)
+
     def test_browser_job_uses_the_local_command_and_keeps_failure_artifacts(self) -> None:
         job = get_jobs(self.workflow)["test-frontend-browser-ui"]
         self.assertIn(

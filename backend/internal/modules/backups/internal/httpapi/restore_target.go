@@ -6,7 +6,7 @@ import (
 	mysql_engine "databasus-backend/internal/engines/mysql"
 	pglogical "databasus-backend/internal/engines/postgresql/logical"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
-	"databasus-backend/internal/lib/sshtunnel"
+	"databasus-backend/internal/lib/sshclient"
 	"databasus-backend/internal/modules/backups/internal/pipeline"
 )
 
@@ -85,16 +85,16 @@ func toRestoreTarget(body RestoreTarget) (pipeline.RestoreTarget, error) {
 	}
 }
 
-func toSSHTunnelSettings(body SshTunnelSettings) *sshtunnel.Settings {
+func toSSHTunnelSettings(body SshTunnelSettings) *sshclient.Settings {
 	if !body.IsEnabled {
 		return nil
 	}
 
-	return &sshtunnel.Settings{
+	return &sshclient.Settings{
 		Host:                 getValueOrZero(body.Host),
 		Port:                 getValueOrZero(body.Port),
 		Username:             getValueOrZero(body.Username),
-		AuthType:             sshtunnel.AuthType(getValueOrZero(body.AuthType)),
+		AuthType:             sshclient.AuthType(getValueOrZero(body.AuthType)),
 		Password:             getValueOrZero(body.Password),
 		PrivateKey:           getValueOrZero(body.PrivateKey),
 		PrivateKeyPassphrase: getValueOrZero(body.PrivateKeyPassphrase),

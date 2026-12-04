@@ -24,7 +24,7 @@ When CI runs the backend lint and the backend tests for a commit, the backend te
 
 For each required processor architecture, CI SHALL run the backend suite as separate checks on separate runners without introducing dependencies between the groups. The `physical` group SHALL run physical backup end-to-end tests except the Patroni and CloudNativePG suites, and `logical` SHALL run logical backup end-to-end tests. The `patroni` group SHALL select only the Patroni physical backup suite and the packages nested under it, including newly added ones without a CI configuration change. The `cnpg` group SHALL select only the CloudNativePG physical backup suite and the packages nested under it, including newly added ones without a CI configuration change. The `physical-api` group SHALL select the physical-backup API test subtree, including newly added packages without a CI configuration change. The `agent-e2e` group SHALL select the verification agent's Docker end-to-end test subtree, including newly added packages without a CI configuration change. The `storage-providers` group SHALL select only the root storage-provider test package. The `other` group SHALL select from the whole backend module and run all remaining packages except that root package, the upgrade suite and its comparison helper. Every package other than the two upgrade packages SHALL belong to exactly one logical group on each architecture, with only the explicitly unavailable version scenarios excluded on arm64. New packages outside the named groups SHALL join `other` automatically, including nested storage-provider packages. A new package of physical backup end-to-end tests SHALL join `physical` automatically.
 
-Every top-level test of a sharded group's packages SHALL be assigned to exactly one shard per architecture. New tests SHALL join a shard without a CI configuration change. The same sources and duration weights SHALL produce the same shard assignment regardless of runner locale. Missing or stale recorded durations SHALL affect assignment only, never inclusion. Every check SHALL have the tools its tests invoke at repository-pinned versions. `physical`, `physical-api` and `other` SHALL each have three shards, `patroni` SHALL have five and `cnpg` SHALL have five; `logical`, `agent-e2e` and `storage-providers` SHALL run whole on both architectures. The Patroni backup scenarios SHALL be divided into several top-level tests, each with a recorded duration weight, so that no single top-level test holds the whole scenario matrix and every `patroni` shard receives a part of it. The CloudNativePG backup scenarios SHALL be divided the same way, so that every `cnpg` shard receives a part of them. The `cnpg` runner size and scenario parallelism SHALL be chosen from measured duration and peak memory, using runners up to 16 vCPUs and 32 GB RAM without a fixed two-test limit. The `cnpg` check SHALL allow privileged containers and SHALL raise the inotify instance and watch limits before its tests, because its disposable Kubernetes clusters need both. It SHALL fail rather than skip scenarios when either is unavailable; a failure to raise the inotify limits SHALL fail the check before any test runs. The `storage-providers` check SHALL run its complete package alone on its runner with one package and one scenario at a time, retaining race detection and failure propagation.
+Every top-level test of a sharded group's packages SHALL be assigned to exactly one shard per architecture. New tests SHALL join a shard without a CI configuration change. The same sources and duration weights SHALL produce the same shard assignment regardless of runner locale. Missing or stale recorded durations SHALL affect assignment only, never inclusion. Every check SHALL have the tools its tests invoke at repository-pinned versions. `physical` and `other` SHALL each have three shards, `physical-api` SHALL have four, `patroni` SHALL have six and `cnpg` SHALL have five; `logical`, `agent-e2e` and `storage-providers` SHALL run whole on both architectures. The Patroni backup scenarios SHALL be divided into several top-level tests, each with a recorded duration weight, so that no single top-level test holds the whole scenario matrix and every `patroni` shard receives a part of it. The CloudNativePG backup scenarios SHALL be divided the same way, so that every `cnpg` shard receives a part of them. The `cnpg` runner size and scenario parallelism SHALL be chosen from measured duration and peak memory, using runners up to 16 vCPUs and 32 GB RAM without a fixed two-test limit. The `cnpg` check SHALL allow privileged containers and SHALL raise the inotify instance and watch limits before its tests, because its disposable Kubernetes clusters need both. It SHALL fail rather than skip scenarios when either is unavailable; a failure to raise the inotify limits SHALL fail the check before any test runs. The `storage-providers` check SHALL run its complete package alone on its runner with one package and one scenario at a time, retaining race detection and failure propagation.
 
 The upgrade suite and its comparison helper SHALL run only in `test-upgrade`, separately for each architecture against that architecture's candidate. Each upgrade check SHALL start after its candidate is available without depending on backend-group results.
 
@@ -56,7 +56,7 @@ The upgrade suite and its comparison helper SHALL run only in `test-upgrade`, se
 
 #### Scenario: The Patroni matrix spreads across its shards
 
-- **WHEN** the five `patroni` shard selections are computed from the recorded duration weights
+- **WHEN** the six `patroni` shard selections are computed from the recorded duration weights
 - **THEN** every shard contains at least one top-level test with Patroni backup scenarios
 - **AND** each top-level test with Patroni scenarios has a recorded duration weight
 
@@ -117,7 +117,7 @@ The upgrade suite and its comparison helper SHALL run only in `test-upgrade`, se
 #### Scenario: Checks are reported per group
 
 - **WHEN** CI reports backend checks
-- **THEN** each architecture has separate `storage-providers`, `logical`, `agent-e2e`, three `other` shard, three `physical` shard, five `patroni` shard, five `cnpg` shard and three `physical-api` shard results
+- **THEN** each architecture has separate `storage-providers`, `logical`, `agent-e2e`, three `other` shard, three `physical` shard, six `patroni` shard, five `cnpg` shard and four `physical-api` shard results
 
 #### Scenario: The upgrade test runs on its own
 
@@ -337,9 +337,9 @@ Frontend lint, build and test checks SHALL use the same runtime and package-mana
 
 ### Requirement: Browser UI verification gates frontend release
 
-CI SHALL run the browser UI suite as three `test-frontend-browser-ui` shards on each required architecture, using the same entry point, pinned toolchain and visual environment as local verification. Dependency installation SHALL preserve the committed lockfile. Each UI test SHALL run in exactly one shard per architecture, and newly added tests SHALL be included without changing the workflow. Checks and retained failure artifacts SHALL identify the architecture and shard. Each shard SHALL retain two workers, zero retries and exact screenshot comparison. Release version selection and subsequent release publication SHALL require all six shard results to pass alongside their existing requirements. A failed, cancelled, skipped, missing or timed-out required shard SHALL prevent these operations. The checks SHALL not require the shared development application or a real-backend test service.
+CI SHALL run the browser UI suite as three `test-frontend-browser-ui` shards on each required architecture, using the same entry point, pinned toolchain and visual environment as local verification. Dependency installation SHALL preserve the committed lockfile. Each UI test SHALL run in exactly one shard per architecture, and newly added tests SHALL be included without changing the workflow. Checks and retained failure artifacts SHALL identify the architecture and shard. Each shard SHALL retain two workers, zero retries and exact screenshot comparison. The self-checks of the browser runner, which prove that shard selection covers the suite and that the harness catches unexpected requests and page errors, SHALL run in the first shard of each architecture and not in the others. Release version selection and subsequent release publication SHALL require all six shard results to pass alongside their existing requirements. A failed, cancelled, skipped, missing or timed-out required shard SHALL prevent these operations. The checks SHALL not require the shared development application or a real-backend test service.
 
-The local command without shard selection SHALL continue to run the complete UI suite. Invalid or repeated shard selection SHALL fail before starting the browser environment. A shard selection combined with reference updates SHALL be rejected.
+The local command without shard selection SHALL continue to run the complete UI suite and the runner's self-checks. Invalid or repeated shard selection SHALL fail before starting the browser environment. A shard selection combined with reference updates SHALL be rejected.
 
 #### Scenario: Browser UI verification fails on main
 
@@ -358,6 +358,12 @@ The local command without shard selection SHALL continue to run the complete UI 
 - **THEN** every test from the complete UI suite appears exactly once
 - **AND** a newly added test requires no hand-maintained file-list change
 
+#### Scenario: The runner's self-checks run once per architecture
+
+- **WHEN** CI runs the three browser UI shards of one architecture
+- **THEN** the first shard runs the runner's self-checks before its tests and fails if any of them fails
+- **AND** the second and third shards start their tests without running the self-checks
+
 #### Scenario: One UI shard is unavailable
 
 - **WHEN** five UI shard results pass and the sixth is cancelled, skipped, missing or times out
@@ -366,7 +372,7 @@ The local command without shard selection SHALL continue to run the complete UI 
 #### Scenario: A developer runs the whole UI suite
 
 - **WHEN** the local UI command is invoked without shard selection
-- **THEN** it runs the complete suite with the same assertions and reference images
+- **THEN** it runs the runner's self-checks and the complete suite with the same assertions and reference images
 
 #### Scenario: A developer supplies an invalid shard
 
@@ -875,3 +881,54 @@ The Neon Object Storage endpoint, region, bucket, access key and secret key SHAL
 
 - **WHEN** a reader inspects the workflow definition
 - **THEN** each Neon Object Storage secret appears only in the environment of the backend test step, and only for the `storage-providers` group
+
+### Requirement: CI keeps backend test durations
+
+Every backend test check SHALL keep, as an artifact named by its architecture and its matrix group, including any shard suffix, the duration of each test it ran. The check SHALL keep it when its tests pass and when they fail. Keeping it SHALL NOT change which tests run or the check's result.
+
+#### Scenario: A backend shard passes
+
+- **WHEN** a backend shard finishes its tests successfully on either architecture
+- **THEN** the run holds an artifact for that architecture and shard with the duration of every top-level test and subtest it ran
+
+#### Scenario: A backend shard fails
+
+- **WHEN** a test fails in a backend shard
+- **THEN** the shard still keeps its artifact with the durations of the tests that finished
+- **AND** the shard reports the failure as before
+
+### Requirement: Shard weights are refreshed from a CI run
+
+A repository command SHALL rewrite the shard duration weights from the artifacts of one finished CI run, using the arm64 durations. The rewrite SHALL give every top-level test of every sharded group a weight and SHALL be deterministic for the same artifacts. When an arm64 shard of a sharded group has no artifact, the command SHALL fail, name that shard and leave the recorded weights unchanged.
+
+#### Scenario: Weights are refreshed
+
+- **WHEN** a maintainer refreshes the weights from a CI run in which every backend check kept its artifact
+- **THEN** every top-level test of every sharded group has a weight taken from that run's arm64 durations
+- **AND** running the command again on the same run produces the same weights
+
+#### Scenario: A test runs its scenarios as parallel subtests
+
+- **WHEN** a top-level test of a sharded group ran its scenarios as parallel subtests in the arm64 artifacts
+- **THEN** its refreshed weight is the sum of its subtest durations, without the time its subtests waited for a parallel slot
+
+#### Scenario: A run lacks an artifact
+
+- **WHEN** a maintainer refreshes the weights from a run in which an arm64 shard kept no artifact
+- **THEN** the command fails, names the missing shard and leaves the recorded weights unchanged
+
+### Requirement: A CloudNativePG check fails fast on a host that cannot start k3s
+
+When one k3s start of a `cnpg` package run exceeds its total startup limit, the rest of that package run, including its fixture child processes, SHALL start no further k3s. Every later start SHALL fail at once and name the earlier timed-out start, and cleanup of the clusters already started SHALL use a shortened limit.
+
+#### Scenario: The first cluster start times out on an overloaded host
+
+- **WHEN** a k3s start in a `cnpg` package run exceeds its total startup limit
+- **THEN** every later k3s start of that package run, in the test process or a fixture child process, fails without waiting for its own startup limit
+- **AND** the failure names the time and the error of the earlier timed-out start
+- **AND** the cleanup of a cluster on an already started k3s uses the shortened limit
+
+#### Scenario: A healthy host
+
+- **WHEN** every k3s start of a `cnpg` package run finishes within its limit
+- **THEN** every selected scenario runs as before, and cleanup keeps its current limit
