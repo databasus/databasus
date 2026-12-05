@@ -1249,7 +1249,7 @@ type LogicalBackupPage struct {
 	TotalUsageMb float64 `json:"totalUsageMb"`
 }
 
-// LogicalBackupSettings The settings of a logical backup: a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database, or a consistent copy of a SQLite database
+// LogicalBackupSettings The settings of a logical backup: a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database, a consistent copy of a SQLite database, or a `.tar.gz` archive of the paths of a Files database
 type LogicalBackupSettings struct {
 	// IsRetryIfFailed Whether a failed backup is retried
 	IsRetryIfFailed bool `json:"isRetryIfFailed"`
@@ -2200,6 +2200,9 @@ type BackupId = openapi_types.UUID
 
 // DatabaseId defines model for DatabaseId.
 type DatabaseId = openapi_types.UUID
+
+// FileScanId defines model for FileScanId.
+type FileScanId = openapi_types.UUID
 
 // InstanceBackupId defines model for InstanceBackupId.
 type InstanceBackupId = openapi_types.UUID

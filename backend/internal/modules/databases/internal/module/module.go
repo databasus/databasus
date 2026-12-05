@@ -10,6 +10,7 @@ import (
 
 	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/modules/databases/internal/connection"
+	"databasus-backend/internal/modules/databases/internal/filescan"
 	databaseshttpapi "databasus-backend/internal/modules/databases/internal/httpapi"
 	"databasus-backend/internal/modules/databases/internal/providers"
 	"databasus-backend/internal/modules/databases/internal/providers/postgresqlphysical"
@@ -24,6 +25,7 @@ type Deps struct {
 	Connections       *connection.Service
 	PhysicalDatabases *postgresqlphysical.Provider
 	Handler           *databaseshttpapi.Handler
+	FileScans         *filescan.Service
 }
 
 type Module struct {
@@ -31,6 +33,7 @@ type Module struct {
 	connections       *connection.Service
 	physicalDatabases *postgresqlphysical.Provider
 	handler           *databaseshttpapi.Handler
+	fileScans         *filescan.Service
 }
 
 func New(deps Deps) *Module {
@@ -39,7 +42,16 @@ func New(deps Deps) *Module {
 		connections:       deps.Connections,
 		physicalDatabases: deps.PhysicalDatabases,
 		handler:           deps.Handler,
+		fileScans:         deps.FileScans,
 	}
+}
+
+func (m *Module) Start(ctx context.Context) {
+	m.fileScans.Start(ctx)
+}
+
+func (m *Module) WaitForFileScans(ctx context.Context) error {
+	return m.fileScans.Wait(ctx)
 }
 
 func (m *Module) RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks) {
@@ -117,6 +129,13 @@ func (m *Module) GetMongodbConnectionSettings(
 	databaseID uuid.UUID,
 ) (providers.MongodbConnectionSettings, error) {
 	return getConnectionSettings[providers.MongodbConnectionSettings](ctx, m.databases, databaseID)
+}
+
+func (m *Module) GetFilesConnectionSettings(
+	ctx context.Context,
+	databaseID uuid.UUID,
+) (providers.FilesConnectionSettings, error) {
+	return getConnectionSettings[providers.FilesConnectionSettings](ctx, m.databases, databaseID)
 }
 
 func (m *Module) GetSqliteConnectionSettings(

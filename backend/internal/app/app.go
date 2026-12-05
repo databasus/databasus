@@ -225,6 +225,8 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		FieldEncryptor:     fieldEncryptor,
 		ClientToolsDir:     environment.ClientToolsDir,
 		SqliteReaderBuilds: sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
+		Clock:              environment.Clock,
+		FileScanTimeLimit:  environment.FileScanTimeLimit,
 		Users:              usersModule,
 		Workspaces:         workspacesModule,
 		Notifiers:          notifiersModule,
@@ -365,11 +367,17 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 // StartModules runs the startup work of the modules on ctx, which ends when the application stops.
 // Serve calls it before it accepts requests, and a test application before its first request.
 func (a *App) StartModules(ctx context.Context) error {
+	a.databasesModule.Start(ctx)
+
 	if err := a.backupsModule.Start(ctx); err != nil {
 		return err
 	}
 
 	return a.instanceBackups.Start(ctx)
+}
+
+func (a *App) WaitForFileScans(ctx context.Context) error {
+	return a.databasesModule.WaitForFileScans(ctx)
 }
 
 // WaitForBackupRuns returns once every backup run has written its outcome, or with ctx's error.

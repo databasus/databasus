@@ -10,4 +10,5 @@ const (
 	TypeMariadb            Type = "MARIADB"
 	TypeMongodb            Type = "MONGODB"
 	TypeSqlite             Type = "SQLITE"
+	TypeFiles              Type = "FILES"
 )

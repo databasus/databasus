@@ -8,4 +8,5 @@ export const DATABASE_TYPE_LABEL_KEYS: Record<DatabaseType, TranslationKey> = {
   [DatabaseType.MARIADB]: 'databases.types.mariadb',
   [DatabaseType.MONGODB]: 'databases.types.mongodb',
   [DatabaseType.SQLITE]: 'databases.types.sqlite',
+  [DatabaseType.FILES]: 'databases.types.files',
 };

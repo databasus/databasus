@@ -17,6 +17,7 @@ import { LogicalBackupsComponent } from '@/pages/databases/logical-backups/ui/Lo
 import { verificationRunsApi } from '@/pages/databases/verification/api/verificationRunsApi';
 import { API_BASE_PATH } from '@/shared/api';
 import { en } from '@/shared/i18n/locales/en';
+import { ru } from '@/shared/i18n/locales/ru';
 import { advanceClockUntil } from '@/shared/lib/test/advanceClockUntil';
 import { advanceFakeClock } from '@/shared/lib/test/advanceFakeClock';
 import { waitForCondition } from '@/shared/lib/test/conditionWait';
@@ -1024,6 +1025,53 @@ describe('LogicalBackupsComponent row actions', () => {
         name: en.backups.logical.list.actions.download.sqlite,
       }),
     ).toHaveLength(2);
+  });
+
+  it.each([
+    { locale: 'en', downloadName: en.backups.logical.list.actions.download.files },
+    { locale: 'ru', downloadName: ru.backups.logical.list.actions.download.files },
+  ] as const)(
+    'offers the download of the archive and no restore with a Files backup in $locale',
+    async ({ locale, downloadName }) => {
+      declareListedBackups([buildBackup('completed-backup', 'COMPLETED')]);
+      renderScreen(
+        <LogicalBackupsComponent
+          database={{
+            ...backedUpDatabase,
+            settings: createDefaultDatabaseSettings(DatabaseType.FILES),
+          }}
+          isCanManageDBs
+        />,
+        { locale },
+      );
+
+      const [downloadButton] = await screen.findAllByRole('button', { name: downloadName });
+
+      const shownTooltip = downloadButton.getAttribute('aria-label') ?? '';
+      for (const requiredFact of ['.tar.gz', 'Windows 11', 'macOS', 'tar -xzf', 'root']) {
+        expect(shownTooltip).toContain(requiredFact);
+      }
+      expect(screen.queryAllByRole('button', { name: ROW_ACTION_NAMES.restore })).toHaveLength(0);
+      expect(
+        screen.queryAllByRole('button', { name: ru.backups.logical.list.actions.restore }),
+      ).toHaveLength(0);
+    },
+  );
+
+  it('calls the size of a Files backup its raw size rather than the database size', async () => {
+    declareListedBackups([buildBackup('completed-backup', 'COMPLETED')]);
+    renderScreen(
+      <LogicalBackupsComponent
+        database={{
+          ...backedUpDatabase,
+          settings: createDefaultDatabaseSettings(DatabaseType.FILES),
+        }}
+        isCanManageDBs
+      />,
+    );
+
+    expect((await screen.findAllByText('40 MB raw')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/\(DB size\)$/)).toBeNull();
   });
 
   // The server lets a viewer start a backup (logical_backup_access_test.go), unlike a physical one.

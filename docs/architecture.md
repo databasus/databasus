@@ -1,11 +1,11 @@
 # Architecture
 
-Databasus backs up and restores the user's PostgreSQL, MySQL, MariaDB and MongoDB databases. It also backs up SQLite databases, which it does not restore itself. It keeps the backups in storages the user picks, such as S3 or a local disk. It reports results through notifiers, such as Slack or email. Users run it themselves, as one Docker container.
+Databasus backs up and restores the user's PostgreSQL, MySQL, MariaDB and MongoDB databases. It also backs up SQLite databases and files and directories of the user's servers, which it does not restore itself. It keeps the backups in storages the user picks, such as S3 or a local disk. It reports results through notifiers, such as Slack or email. Users run it themselves, as one Docker container.
 
 A backup travels through the system like this:
 
 1. A schedule makes a background job start the backup.
-2. The backend connects to the user's database over the network or through an SSH tunnel. It runs the dump or replication tool from its own container. A SQLite database is a file on the user's server, so the backend reaches that server over SSH instead, as [Engines](#engines) describes.
+2. The backend connects to the user's database over the network or through an SSH tunnel. It runs the dump or replication tool from its own container. A SQLite database and the files of a Files database live on the user's server, so the backend reaches that server over SSH instead, as [Engines](#engines) describes.
 3. The data streams into the storage in small chunks.
 4. The backend records the outcome and sends a notification.
 5. Later, a separate verification agent can restore the backup into a disposable container to prove that it works.
@@ -47,6 +47,7 @@ This document explains the system's boundaries, data flow and the reasons behind
   - each operation sends the build from the running image, so there is no second release to keep in step.
 
   The `sqlite3` shell of the host was rejected. Many servers lack it, every version met would widen the test matrix, and distribution builds may lack the page access a binary copy needs. Copying the file over SFTP was rejected too, because it takes no SQLite lock and can copy a torn database.
+- **File backups need no exception.** Plain files have no lock to take, so reading them over SFTP gives what a program on the host would read. Databasus therefore runs nothing on the server for them and works with an account restricted to SFTP.
 
 ## Backend layout
 
@@ -107,7 +108,7 @@ The [architecture linter](../backend/tools/archlint) checks these contract bound
 | `workspaces`   | workspaces, members, workspace roles, invitations, ownership transfer, `Authorize`, every audit log view: the global one, a user's and a workspace's                             |
 | `notifiers`    | notifiers and sending a notification                                                                                                                                             |
 | `storages`     | storages, the file lifecycle (write receipts, pending deletions and the deletion worker)                                                                                         |
-| `databases`    | connections to user databases, the notifiers attached to a database, connection tests, read-only and replication users, the last backup time and health status shown in the list |
+| `databases`    | connections to user databases, the notifiers attached to a database, connection tests, file scans, read-only and replication users, the last backup time and health status shown in the list |
 | `backups`      | backup configs, logical backups, physical backups and WAL, restores, downloads and restore streams, retention                                                                    |
 | `instancebackups` | Databasus backups of the internal database: destinations, runs, copies, retention, Databasus backup health and incident mail, master-key export, Databasus recovery and root admin onboarding steps |
 | `verification` | verification agents, verification configs and verifications                                                                                                                      |
@@ -202,9 +203,11 @@ Databasus has three families of interchangeable implementations: database engine
 
 ### Engines
 
-Engines live in `internal/engines/<engine>`: `postgresql`, `mysql`, `mariadb`, `mongodb` and `sqlite`. An engine connects, inspects privileges, provisions limited users, dumps, restores and finds its client tool. PostgreSQL also streams base backups, rebuilds their manifests and receives WAL.
+Engines live in `internal/engines/<engine>`: `postgresql`, `mysql`, `mariadb`, `mongodb`, `sqlite` and `files`. An engine connects, inspects privileges, provisions limited users, dumps, restores and finds its client tool. PostgreSQL also streams base backups, rebuilds their manifests and receives WAL.
 
 `sqlite` differs from the others. It opens an SSH connection to the server that holds the file, rather than an SSH tunnel to a database server, and runs the SQLite reader there in one SSH session. The reader copies the pages of the database in one read transaction and streams them back as one zstd frame. `sqlite` neither restores nor provisions users.
+
+`files` reads the listed paths of a Files database over SFTP, through `lib/sftpsession`. It only stats, lists, reads links and reads files, and it writes a PAX tar archive compressed with gzip while it reads. The same walk feeds a file scan, which counts instead of archiving, so a scan and a backup agree on what is included. `files` neither restores nor provisions users.
 
 - `postgresql` is split into `logical`, `physical` and `shared`. `mysqlfamily` holds what MySQL and MariaDB share. `clienttools` holds what the client tool sets of every engine share.
 - An engine's sources offer small sets of methods, because a physical PostgreSQL source and a logical one support different sets.
@@ -256,7 +259,7 @@ The `api-design` skill holds the rules for designing an operation.
 - **Access to the user API.** The `users` middleware authenticates a request and puts the `Actor` into its context. It also enforces the instance admin mark from `openapi.yaml`. `Authorize` checks workspace access, as [Modules](#modules) describes.
 - **Access to the agent API.** Its operations run on a separate route group behind their own contract guard. The verification module authenticates each with the agent token.
 - **Lists** are paged with a cursor through `limit` and `after`.
-- **Long operations**, such as a backup, a restore or a verification, answer 202 with the resource in its in-progress state.
+- **Long operations**, such as a backup, a restore, a verification or a file scan, answer 202 with the resource in its in-progress state.
 - **Starting a physical backup** is the exception and answers 202 with no body.
   - All triggers record requests for one background dispatch path. Starts can therefore wait for an earlier process to drain without creating competing lifecycle owners.
   - The client observes the resulting backup through the list. [Physical backup operations](../openspec/specs/physical-backups/operations/spec.md) define the behavior.
@@ -282,7 +285,8 @@ Backups, restores and periodic jobs outlive any single request. They follow one 
 - **External tools** (`pg_dump`, `pg_basebackup`, `pg_receivewal`, `mysqldump` and others) run through `lib/process`. It kills the whole process group when the operation's context ends.
   - The one exception is the verification agent's detached daemon start, because the daemon must outlive the command that starts it.
   - After a tool exits, the limit on its standard output covers only waiting for more output. The writer's time to accept it does not count, so a slow storage cannot fail a finished dump.
-- **Remote commands** run in an SSH session through `lib/sshexec`. The session closes when the operation's context ends, and keepalive closes it when the network goes silent. The SQLite reader on the other side exits as soon as its stdin ends, so a cancelled or cut backup releases the user's database at once.
+- **Remote commands** run in an SSH session through `lib/sshexec`, and SFTP reads in an SFTP session through `lib/sftpsession`. Either session closes when the operation's context ends, and keepalive closes it when the network goes silent. The SQLite reader on the other side exits as soon as its stdin ends, so a cancelled or cut backup releases the user's database at once.
+- **File scans** run in a goroutine group of the `databases` module and live only in memory. A scan ends when it is cancelled, after 30 minutes, when its user starts another or at shutdown, and a finished scan is dropped 10 minutes later on the next access, so no periodic job cleans them up.
 - **Goroutines** start only through `lib` helpers. The helpers tie them to a context and recover a panic into an error. A bare `go` statement exists only inside `lib` and in tests.
 - **Cancellation.** A running backup, restore or verification is registered under its ID, and a cancel request ends its context.
 - **TimescaleDB restore cleanup** finishes before the result is recorded and the target tunnel closes.

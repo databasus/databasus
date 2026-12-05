@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"databasus-backend/internal/modules/databases/internal/providers"
+	"databasus-backend/internal/modules/databases/internal/providers/files"
 	"databasus-backend/internal/modules/databases/internal/providers/mariadb"
 	"databasus-backend/internal/modules/databases/internal/providers/mongodb"
 	"databasus-backend/internal/modules/databases/internal/providers/mysql"
@@ -33,6 +34,8 @@ func toProviderSettings(body DatabaseSettings) (providers.Settings, error) {
 		return toMongodbSettings(typedBody), nil
 	case SqliteSettings:
 		return toSqliteSettings(typedBody), nil
+	case FilesSettings:
+		return toFilesSettings(typedBody), nil
 	}
 
 	return nil, errUnknownSettingsValue
@@ -57,6 +60,8 @@ func fromProviderSettings(settings providers.Settings) (DatabaseSettings, error)
 		err = body.FromMongodbSettings(fromMongodbSettings(typedSettings))
 	case sqlite.Settings:
 		err = body.FromSqliteSettings(fromSqliteSettings(typedSettings))
+	case files.Settings:
+		err = body.FromFilesSettings(fromFilesSettings(typedSettings))
 	default:
 		return DatabaseSettings{}, fmt.Errorf("%w: %T", errUnknownSettingsType, settings)
 	}

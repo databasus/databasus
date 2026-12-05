@@ -321,6 +321,7 @@ export const id: typeof en = {
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
       sqlite: 'SQLite',
+      files: 'File',
     },
     sslModes: {
       disable: 'Nonaktif',
@@ -520,6 +521,76 @@ export const id: typeof en = {
       hostTooltip:
         'Server tempat file database berada. Databasus masuk lewat SSH dan menyalin file dengan programnya sendiri, jadi server tidak perlu sqlite3. Server Linux dengan amd64 dan arm64 didukung.',
     },
+    files: {
+      hostTooltip:
+        'Server yang menyimpan file. Databasus masuk lewat SSH dan membacanya melalui SFTP, jadi server tidak memerlukan program tambahan.',
+      paths: {
+        label: 'Path',
+        tooltip:
+          'Path absolut file dan folder yang akan dicadangkan. Folder dicadangkan beserta seluruh isinya. Anda bisa menempelkan beberapa path, satu per baris.',
+        add: 'Tambah path',
+        remove: 'Hapus path {{number}}',
+        rowLabel: 'Path {{number}}',
+        mustBeAbsolute: 'Path harus absolut dan diawali /',
+      },
+      patterns: {
+        label: 'Kecualikan',
+        placeholder: 'node_modules, *.log, /srv/app/cache',
+        common: {
+          nodeModules: 'Dependensi JavaScript, dipasang ulang oleh npm',
+          git: 'Riwayat repositori Git',
+          log: 'File log',
+          cache: 'Cache aplikasi',
+          tmp: 'File sementara',
+          pycache: 'File Python terkompilasi',
+        },
+        help: {
+          open: 'Cara kerja pola pengecualian',
+          title: 'Pola pengecualian',
+          name: 'Nama tanpa garis miring cocok dengan file atau folder bernama sama di mana saja: node_modules, *.log. Tanda * menggantikan karakter apa pun, tanda ? menggantikan satu karakter.',
+          wholePath: 'Pola yang diawali / cocok dengan satu path lengkap: /srv/app/cache.',
+          anySegments:
+            'Dalam path lengkap, ** cocok dengan sejumlah folder berapa pun: /srv/**/cache.',
+          caseSensitive:
+            'Pola membedakan huruf besar dan kecil. Folder yang dikecualikan dilewati beserta seluruh isinya.',
+        },
+        problems: {
+          tooLong: 'Pola lebih panjang dari 1024 byte',
+          controlCharacter: 'Pola berisi karakter kontrol',
+          reservedCharacter: 'Karakter [ dan \\ tidak didukung dalam pola',
+          relativeWithSlash:
+            'Pola dengan garis miring harus diawali /. Tulis {{name}} untuk mengecualikan nama itu di mana saja, atau path lengkap seperti {{wholePath}}',
+          anySegmentsInName: '** hanya berlaku dalam path lengkap yang diawali /',
+          anySegmentsNotWhole:
+            '** harus mengisi satu bagian path secara utuh, seperti /srv/**/cache',
+        },
+      },
+      scan: {
+        title: 'Penghitungan file',
+        running: 'Menghitung file...',
+        stop: 'Hentikan',
+        scanAgain: 'Hitung ulang',
+        stopped: 'Penghitungan dihentikan, jadi angka ini belum lengkap.',
+        failed: 'Penghitungan gagal',
+        labels: {
+          files: 'File',
+          size: 'Ukuran',
+          reading: 'Membaca',
+        },
+        result: {
+          toBackUp: 'Akan dicadangkan',
+          files: 'File',
+          excluded: 'Dikecualikan',
+          excludedFiles: 'File dikecualikan',
+          excludedFolders: 'Folder dikecualikan',
+          unmatchedPatterns: 'Pola ini tidak cocok dengan apa pun. Periksa apakah ada salah ketik:',
+          unreadableTitle: 'Tidak bisa dibaca: {{count}}',
+          unreadableHint:
+            'Pencadangan akan gagal pada entri ini. Beri pengguna SSH akses baca, atau kecualikan.',
+          excludeUnreadable: 'Kecualikan',
+        },
+      },
+    },
     sshTunnel: {
       authTypes: { password: 'Kata sandi', privateKey: 'Private key' },
       title: 'SSH tunnel',
@@ -697,6 +768,28 @@ export const id: typeof en = {
       notSqliteDatabase: {
         step: 'File ini bukan database SQLite',
         hint: 'Pastikan path menunjuk ke file database SQLite 3, bukan backup, journal, atau file lain.',
+      },
+    },
+    filesConnectionErrors: {
+      connectionFailed: {
+        step: 'Tidak dapat terhubung ke server SSH',
+        hint: 'Periksa host dan port SSH, serta pastikan server menerima koneksi dari Databasus.',
+      },
+      badCredentials: {
+        step: 'Server SSH menolak login',
+        hint: 'Periksa nama pengguna SSH serta kata sandi atau kunci privatnya.',
+      },
+      sftpUnavailable: {
+        step: 'Server tidak menyediakan SFTP',
+        hint: 'Aktifkan subsistem SFTP pada server SSH, misalnya baris Subsystem sftp di sshd_config.',
+      },
+      fileNotFound: {
+        step: 'Sebuah path tidak ditemukan',
+        hint: 'Pastikan setiap path absolut dan ada di server.',
+      },
+      fileNotReadable: {
+        step: 'Pengguna SSH tidak dapat membaca sebuah path',
+        hint: 'Beri pengguna SSH izin baca pada path tersebut, atau masuk sebagai pengguna yang memilikinya.',
       },
     },
     logicalConnectionErrors: {
@@ -1588,6 +1681,9 @@ export const id: typeof en = {
         sizeTooltip:
           'Atas: ukuran file backup terkompresi yang benar-benar disimpan di penyimpanan (lokal, S3, dll.). Bawah (abu-abu): ukuran asli database tanpa kompresi saat backup dibuat. Backup biasanya dikompresi sekitar 5x.',
         databaseSize: '{{size}} (ukuran database)',
+        filesSize: '{{size}} asli',
+        filesSizeTooltip:
+          'Atas: arsip terkompresi yang kami simpan di penyimpanan (lokal, S3, dll.). Bawah (abu-abu): ukuran file sebelum dikompresi. Media dan file yang sudah terkompresi hampir tidak mengecil.',
         deleteConfirmation: 'Yakin ingin menghapus backup ini?',
         actions: {
           restore: 'Restore dari backup',
@@ -1604,6 +1700,8 @@ export const id: typeof en = {
               'Unduh file backup. File bisa di-restore secara manual melalui mongorestore (dari arsip)',
             sqlite:
               'Unduh file database. Untuk me-restore, hentikan aplikasi, lalu ganti file database-nya dengan file yang diunduh',
+            files:
+              'Unduh arsip .tar.gz. Windows 11 dan macOS membukanya dengan alat bawaan; di Linux, ekstrak dengan tar -xzf sebagai root agar pemilik dan izin tetap terjaga',
             other: 'Unduh file backup',
           },
         },

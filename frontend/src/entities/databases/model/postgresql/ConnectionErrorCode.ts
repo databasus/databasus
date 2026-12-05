@@ -23,4 +23,5 @@ export const ConnectionErrorCode = {
   FileNotReadable: 'FILE_NOT_READABLE',
   WalShmNotAccessible: 'WAL_SHM_NOT_ACCESSIBLE',
   NotSqliteDatabase: 'NOT_SQLITE_DATABASE',
+  SftpUnavailable: 'SFTP_UNAVAILABLE',
 } as const satisfies Record<string, ConnectionErrorCode>;

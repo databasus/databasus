@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import {
   type Database,
   type DatabaseEditDraft,
-  DatabaseType,
+  isSshServerSettings,
   applyLimitedUserCredentials,
   databaseApi,
   toDatabaseSettingsTarget,
@@ -122,7 +122,7 @@ export const EditDatabaseConnectionSection = ({ database, onDatabaseSaved, onClo
       draft={draft}
       onDraftChange={setDraft}
       managedPostgresqlProvider={
-        draft.savedSettings.type === DatabaseType.SQLITE
+        isSshServerSettings(draft.savedSettings)
           ? undefined
           : getManagedPostgresqlProviderFromHost(draft.savedSettings.host)
       }

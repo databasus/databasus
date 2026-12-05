@@ -5,8 +5,10 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -288,6 +290,61 @@ func TestDownloadSqliteBackup(t *testing.T) {
 			},
 		)
 	}
+}
+
+//nolint:tparallel // The subtests share one source server.
+func TestDownloadFilesBackup(t *testing.T) {
+	t.Parallel()
+
+	host := startFilesSource(t)
+
+	for _, storageEncryption := range []struct {
+		name       string
+		encryption apiclient.BackupEncryption
+	}{
+		{name: "unencrypted", encryption: apiclient.BackupEncryptionNONE},
+		{name: "encrypted", encryption: apiclient.BackupEncryptionENCRYPTED},
+	} {
+		t.Run("returns a .tar.gz that tar extracts with its exact length when storage is "+storageEncryption.name,
+			func(t *testing.T) {
+				tm := newTeam(t)
+				backup := completeFilesBackup(t, tm, host, storageEncryption.encryption)
+				issuedToken := issueDownloadToken(t, tm.owner, backup.Id)
+
+				response, err := tm.app.NewClient(t).DownloadLogicalBackupWithResponse(
+					t.Context(), backup.Id, &apiclient.DownloadLogicalBackupParams{Token: issuedToken.Token},
+					apptest.WithAcceptEncoding("gzip"),
+				)
+				require.NoError(t, err)
+
+				require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
+				assert.Equal(t, strconv.Itoa(len(response.Body)), response.HTTPResponse.Header.Get("Content-Length"))
+				assert.Empty(t, response.HTTPResponse.Header.Get("Content-Encoding"))
+				assert.True(t, strings.HasSuffix(issuedToken.FileName, ".tar.gz"), issuedToken.FileName)
+				assert.Contains(t, response.HTTPResponse.Header.Get("Content-Disposition"), issuedToken.FileName)
+				extractedDir := extractTarGz(t, response.Body)
+				extractedFile, err := os.ReadFile(filepath.Join(extractedDir, "srv", "app", "attachments", "a.txt"))
+				require.NoError(t, err)
+				assert.Equal(t, filesSourceContent, string(extractedFile))
+			},
+		)
+	}
+}
+
+// extractTarGz runs tar -xzf on the archive, as a user does with a downloaded copy.
+func extractTarGz(t *testing.T, archive []byte) string {
+	t.Helper()
+
+	workDir := t.TempDir()
+	archivePath := filepath.Join(workDir, "backup.tar.gz")
+	require.NoError(t, os.WriteFile(archivePath, archive, 0o600))
+	extractedDir := filepath.Join(workDir, "extracted")
+	require.NoError(t, os.Mkdir(extractedDir, 0o700))
+
+	tarOutput, err := exec.CommandContext(t.Context(), "tar", "-xzf", archivePath, "-C", extractedDir).CombinedOutput()
+	require.NoError(t, err, string(tarOutput))
+
+	return extractedDir
 }
 
 //nolint:tparallel // The subtests share one source server.

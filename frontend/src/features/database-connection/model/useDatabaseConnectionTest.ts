@@ -15,7 +15,7 @@ export type DatabaseConnectionTestFailure =
 
 interface Options<Change> {
   onChange: (change: Change) => void;
-  onTestSucceeded: () => void;
+  onTestSucceeded: (target: DatabaseSettingsTarget) => void;
 }
 
 export function useDatabaseConnectionTest<Change>(options: Options<Change>) {
@@ -71,7 +71,7 @@ export function useDatabaseConnectionTest<Change>(options: Options<Change>) {
 
       if (testResult.isConnected) {
         setIsTested(true);
-        callbacks.current.onTestSucceeded();
+        callbacks.current.onTestSucceeded(target);
       } else {
         setFailure({ kind: 'result', result: testResult });
       }

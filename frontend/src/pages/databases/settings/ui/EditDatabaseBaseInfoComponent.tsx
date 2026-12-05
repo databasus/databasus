@@ -31,6 +31,7 @@ const databaseEngineTypes = [
   DatabaseType.MARIADB,
   DatabaseType.MONGODB,
   DatabaseType.SQLITE,
+  DatabaseType.FILES,
 ];
 
 const managedProviders: ManagedPostgresqlProvider[] = ['neon', 'supabase'];
@@ -50,9 +51,9 @@ const EngineCard = ({
     type="button"
     aria-pressed={isSelected}
     onClick={onSelect}
-    className={`flex min-h-24 min-w-0 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border text-center text-xs transition hover:border-accent ${isSelected ? 'border-accent bg-selected' : 'border-border bg-surface'}`}
+    className={`flex min-h-20 min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border py-2 text-center text-xs transition hover:border-accent ${isSelected ? 'border-accent bg-selected' : 'border-border bg-surface'}`}
   >
-    <img src={logo} alt="" className="h-7 w-7" />
+    <img src={logo} alt="" className="h-6 w-6" />
 
     <span className="px-1 leading-tight [overflow-wrap:anywhere]">{label}</span>
   </button>
@@ -106,7 +107,7 @@ export const EditDatabaseBaseInfoComponent = ({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {databaseEngineTypes.map((engineType) => (
           <EngineCard
             key={engineType}

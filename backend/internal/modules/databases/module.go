@@ -1,6 +1,7 @@
 // Package databases owns the user databases that Databasus backs up: their settings per type, their
-// connection tests, the limited users created on them, the notifiers attached to them, and their last
-// backup time, last backup error and health status. Other modules reach it only through this file.
+// connection tests and file scans, the limited users created on them, the notifiers attached to them,
+// and their last backup time, last backup error and health status. Other modules reach it only
+// through this file.
 package databases
 
 import (
@@ -15,13 +16,16 @@ import (
 	sqliteengine "databasus-backend/internal/engines/sqlite"
 	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/lib/audit"
+	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/databases/internal/connection"
+	"databasus-backend/internal/modules/databases/internal/filescan"
 	databaseshttpapi "databasus-backend/internal/modules/databases/internal/httpapi"
 	"databasus-backend/internal/modules/databases/internal/limiteduser"
 	"databasus-backend/internal/modules/databases/internal/module"
 	"databasus-backend/internal/modules/databases/internal/providers"
+	"databasus-backend/internal/modules/databases/internal/providers/files"
 	"databasus-backend/internal/modules/databases/internal/providers/mariadb"
 	"databasus-backend/internal/modules/databases/internal/providers/mongodb"
 	"databasus-backend/internal/modules/databases/internal/providers/mysql"
@@ -58,6 +62,7 @@ type (
 	MariadbConnectionSettings            = providers.MariadbConnectionSettings
 	MongodbConnectionSettings            = providers.MongodbConnectionSettings
 	SqliteConnectionSettings             = providers.SqliteConnectionSettings
+	FilesConnectionSettings              = providers.FilesConnectionSettings
 
 	// DatabaseCreated is published inside the transaction that creates a database, a copy included.
 	DatabaseCreated = userdatabase.Created
@@ -92,6 +97,7 @@ const (
 	TypeMariadb            = providers.TypeMariadb
 	TypeMongodb            = providers.TypeMongodb
 	TypeSqlite             = providers.TypeSqlite
+	TypeFiles              = providers.TypeFiles
 
 	HealthStatusAvailable   = userdatabase.HealthStatusAvailable
 	HealthStatusUnavailable = userdatabase.HealthStatusUnavailable
@@ -103,6 +109,10 @@ const (
 
 type Module interface {
 	RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks)
+	// Start begins a lifetime of the application: file scans run until ctx ends, and none started
+	// before is known.
+	Start(ctx context.Context)
+	WaitForFileScans(ctx context.Context) error
 
 	// GetDatabases leaves out the IDs that match no database.
 	GetDatabases(ctx context.Context, databaseIDs []uuid.UUID) ([]Database, error)
@@ -133,6 +143,7 @@ type Module interface {
 	GetMariadbConnectionSettings(ctx context.Context, databaseID uuid.UUID) (MariadbConnectionSettings, error)
 	GetMongodbConnectionSettings(ctx context.Context, databaseID uuid.UUID) (MongodbConnectionSettings, error)
 	GetSqliteConnectionSettings(ctx context.Context, databaseID uuid.UUID) (SqliteConnectionSettings, error)
+	GetFilesConnectionSettings(ctx context.Context, databaseID uuid.UUID) (FilesConnectionSettings, error)
 
 	// IsNeonHost tells whether the configured host of the database, not its tunnel address, belongs to
 	// Neon. It reads the stored settings and neither decrypts nor connects.
@@ -188,9 +199,12 @@ type Deps struct {
 	ClientToolsDir string
 	// SqliteReaderBuilds holds the SQLite reader that a check of a SQLite database sends over SSH.
 	SqliteReaderBuilds sqliteengine.ReaderBuilds
-	Users              users.Module
-	Workspaces         workspaces.Module
-	Notifiers          notifiers.Module
+	// Clock dates the end of a file scan, from which its expiry counts.
+	Clock             clock.Source
+	FileScanTimeLimit time.Duration
+	Users             users.Module
+	Workspaces        workspaces.Module
+	Notifiers         notifiers.Module
 }
 
 func New(deps Deps) Module {
@@ -233,6 +247,11 @@ func New(deps Deps) Module {
 			ReaderBuilds:   deps.SqliteReaderBuilds,
 			Logger:         deps.Logger,
 		}),
+		files.New(files.Deps{
+			Repositories:   files.NewRepositories(deps.DB, deps.FieldEncryptor),
+			FieldEncryptor: deps.FieldEncryptor,
+			Logger:         deps.Logger,
+		}),
 	)
 
 	databaseService := userdatabase.NewService(userdatabase.Deps{
@@ -253,6 +272,15 @@ func New(deps Deps) Module {
 		Logger:    deps.Logger,
 	})
 
+	fileScans := filescan.NewService(filescan.Deps{
+		Databases:  databaseService,
+		Registry:   registry,
+		Workspaces: deps.Workspaces,
+		Clock:      deps.Clock,
+		Logger:     deps.Logger,
+		TimeLimit:  deps.FileScanTimeLimit,
+	})
+
 	return module.New(module.Deps{
 		Databases:         databaseService,
 		Connections:       connectionService,
@@ -265,6 +293,8 @@ func New(deps Deps) Module {
 				Registry:  registry,
 				Logger:    deps.Logger,
 			}),
+			FileScans: fileScans,
 		}),
+		FileScans: fileScans,
 	})
 }

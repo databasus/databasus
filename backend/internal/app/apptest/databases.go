@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 
 	apiclient "databasus-backend/internal/lib/apiclient"
 	"databasus-backend/internal/modules/databases"
@@ -89,6 +90,27 @@ func (a *App) InsertSqliteDatabase(tb testing.TB, workspaceID uuid.UUID) uuid.UU
 		`INSERT INTO databases_sqlite (database_id, file_path, ssh_host, ssh_port, ssh_username, ssh_password)
 		VALUES (?, '/srv/app.db', '127.0.0.1', 1, 'owner', 'password')`,
 		databaseID)
+
+	return databaseID
+}
+
+// InsertFilesDatabase writes a Files database of the workspace directly, with an SSH address where
+// nothing listens, because creating a database through the API connects to a real server.
+func (a *App) InsertFilesDatabase(tb testing.TB, workspaceID uuid.UUID, paths, exclusionPatterns []string) uuid.UUID {
+	tb.Helper()
+
+	databaseID := uuid.New()
+	a.ExecuteSQL(tb,
+		"INSERT INTO databases (id, workspace_id, name, type, health_status) VALUES (?, ?, ?, ?, ?)",
+		databaseID, workspaceID, "Database "+databaseID.String()[:8], "FILES", "AVAILABLE")
+	a.ExecuteSQL(
+		tb,
+		`INSERT INTO databases_files (database_id, paths, exclusion_patterns, ssh_host, ssh_port, ssh_username, ssh_password)
+		VALUES (?, ?, ?, '127.0.0.1', 1, 'owner', 'password')`,
+		databaseID,
+		pq.StringArray(paths),
+		pq.StringArray(exclusionPatterns),
+	)
 
 	return databaseID
 }

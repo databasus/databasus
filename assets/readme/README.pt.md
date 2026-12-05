@@ -127,6 +127,7 @@ O Databasus faz uma restauração de verdade para confirmar que os backups serve
 - **MongoDB**: 4.2+, 5, 6, 7, 8 e 9
 - **SQLite**: 3
 - **PostgreSQL gerenciado**: [Neon](https://databasus.com/pt/faq/neon/) e [Supabase](https://databasus.com/pt/faq/supabase/)
+- **Arquivos e pastas**: se junto ao banco de dados há mais alguma coisa que precisa de backup, como código ou configurações
 
 ### 🐳 **Self-hosted e seguro**
 

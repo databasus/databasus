@@ -359,6 +359,7 @@ export const es: typeof en = {
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
       sqlite: 'SQLite',
+      files: 'Archivos',
     },
     sslModes: {
       disable: 'Desactivado',
@@ -569,6 +570,76 @@ export const es: typeof en = {
       hostTooltip:
         'El servidor que guarda el archivo de la base de datos. Databasus inicia sesión por SSH y copia el archivo con su propio programa, así que el servidor no necesita sqlite3. Se admiten servidores Linux con amd64 y arm64.',
     },
+    files: {
+      hostTooltip:
+        'El servidor que guarda los archivos. Databasus inicia sesión por SSH y los lee mediante SFTP, por lo que el servidor no necesita ningún programa adicional.',
+      paths: {
+        label: 'Rutas',
+        tooltip:
+          'Rutas absolutas de los archivos y carpetas que se respaldan. Una carpeta se respalda con todo su contenido. Puede pegar varias rutas, una por línea.',
+        add: 'Agregar ruta',
+        remove: 'Quitar la ruta {{number}}',
+        rowLabel: 'Ruta {{number}}',
+        mustBeAbsolute: 'La ruta debe ser absoluta y empezar por /',
+      },
+      patterns: {
+        label: 'Excluir',
+        placeholder: 'node_modules, *.log, /srv/app/cache',
+        common: {
+          nodeModules: 'Dependencias de JavaScript, npm las vuelve a instalar',
+          git: 'Historial del repositorio Git',
+          log: 'Archivos de registro',
+          cache: 'Cachés de aplicaciones',
+          tmp: 'Archivos temporales',
+          pycache: 'Archivos compilados de Python',
+        },
+        help: {
+          open: 'Cómo funcionan los patrones de exclusión',
+          title: 'Patrones de exclusión',
+          name: 'Un nombre sin barra coincide con un archivo o carpeta con ese nombre en cualquier lugar: node_modules, *.log. Un * sustituye cualquier carácter y un ? sustituye uno.',
+          wholePath: 'Un patrón que empieza por / coincide con una ruta completa: /srv/app/cache.',
+          anySegments:
+            'En una ruta completa, ** coincide con cualquier número de carpetas: /srv/**/cache.',
+          caseSensitive:
+            'Los patrones distinguen mayúsculas y minúsculas. Una carpeta excluida se omite con todo su contenido.',
+        },
+        problems: {
+          tooLong: 'El patrón supera los 1024 bytes',
+          controlCharacter: 'El patrón contiene un carácter de control',
+          reservedCharacter: 'Los caracteres [ y \\ no se admiten en los patrones',
+          relativeWithSlash:
+            'Un patrón con barra debe empezar por /. Escriba {{name}} para excluir ese nombre en cualquier lugar, o una ruta completa como {{wholePath}}',
+          anySegmentsInName: '** solo funciona en una ruta completa que empieza por /',
+          anySegmentsNotWhole: '** debe ocupar un segmento completo de la ruta, como /srv/**/cache',
+        },
+      },
+      scan: {
+        title: 'Recuento de archivos',
+        running: 'Contando archivos...',
+        stop: 'Detener',
+        scanAgain: 'Contar de nuevo',
+        stopped: 'El recuento se detuvo, así que estas cifras están incompletas.',
+        failed: 'El recuento falló',
+        labels: {
+          files: 'Archivos',
+          size: 'Tamaño',
+          reading: 'Leyendo',
+        },
+        result: {
+          toBackUp: 'Se respaldará',
+          files: 'Archivos',
+          excluded: 'Excluido',
+          excludedFiles: 'Archivos excluidos',
+          excludedFolders: 'Carpetas excluidas',
+          unmatchedPatterns:
+            'Estos patrones no coinciden con nada. Revise si tienen errores de escritura:',
+          unreadableTitle: 'Sin acceso de lectura: {{count}}',
+          unreadableHint:
+            'La copia fallará en estos elementos. Dé permiso de lectura al usuario SSH o exclúyalos.',
+          excludeUnreadable: 'Excluirlos',
+        },
+      },
+    },
     sshTunnel: {
       authTypes: {
         password: 'Contraseña',
@@ -751,6 +822,28 @@ export const es: typeof en = {
       notSqliteDatabase: {
         step: 'El archivo no es una base de datos SQLite',
         hint: 'Compruebe que la ruta apunte a un archivo de base de datos SQLite 3 y no a una copia, un journal u otro archivo.',
+      },
+    },
+    filesConnectionErrors: {
+      connectionFailed: {
+        step: 'No se pudo conectar al servidor SSH',
+        hint: 'Compruebe el host y el puerto SSH, y que el servidor acepte conexiones de Databasus.',
+      },
+      badCredentials: {
+        step: 'El servidor SSH rechazó el inicio de sesión',
+        hint: 'Compruebe el usuario SSH y su contraseña o clave privada.',
+      },
+      sftpUnavailable: {
+        step: 'El servidor no ofrece SFTP',
+        hint: 'Active el subsistema SFTP del servidor SSH, por ejemplo la línea Subsystem sftp de sshd_config.',
+      },
+      fileNotFound: {
+        step: 'No se encontró una ruta',
+        hint: 'Compruebe que cada ruta sea absoluta y exista en el servidor.',
+      },
+      fileNotReadable: {
+        step: 'El usuario SSH no puede leer una ruta',
+        hint: 'Dé al usuario SSH permiso de lectura sobre la ruta, o inicie sesión con un usuario que lo tenga.',
       },
     },
     logicalConnectionErrors: {
@@ -1717,6 +1810,9 @@ export const es: typeof en = {
         sizeTooltip:
           'Arriba: el tamaño del archivo comprimido de la copia de seguridad que realmente se guarda en el almacenamiento (local, S3, etc.). Abajo (en gris): el tamaño original sin comprimir de la base de datos en el momento de la copia. Las copias suelen comprimirse unas 5 veces.',
         databaseSize: '{{size}} (tamaño de la BD)',
+        filesSize: '{{size}} sin comprimir',
+        filesSizeTooltip:
+          'Arriba: el archivo comprimido que guardamos en el almacenamiento (local, S3, etc.). Abajo (en gris): el tamaño de los archivos antes de comprimir. Los archivos multimedia y los ya comprimidos apenas se reducen.',
         deleteConfirmation: '¿Seguro que desea eliminar esta copia de seguridad?',
         actions: {
           restore: 'Restaurar desde la copia de seguridad',
@@ -1733,6 +1829,8 @@ export const es: typeof en = {
               'Descargar el archivo de la copia de seguridad. Se puede restaurar manualmente con mongorestore (formato archive)',
             sqlite:
               'Descargar el archivo de la base de datos. Para restaurarla, detenga la aplicación y ponga el archivo descargado en lugar de su archivo de base de datos',
+            files:
+              'Descargar el archivo .tar.gz. Windows 11 y macOS lo abren con sus herramientas integradas; en Linux, extráigalo con tar -xzf como root para conservar propietarios y permisos',
             other: 'Descargar el archivo de la copia de seguridad',
           },
         },

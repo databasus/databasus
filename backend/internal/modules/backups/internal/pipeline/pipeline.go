@@ -82,6 +82,7 @@ type sourceDatabases interface {
 	GetMariadbConnectionSettings(ctx context.Context, databaseID uuid.UUID) (databases.MariadbConnectionSettings, error)
 	GetMongodbConnectionSettings(ctx context.Context, databaseID uuid.UUID) (databases.MongodbConnectionSettings, error)
 	GetSqliteConnectionSettings(ctx context.Context, databaseID uuid.UUID) (databases.SqliteConnectionSettings, error)
+	GetFilesConnectionSettings(ctx context.Context, databaseID uuid.UUID) (databases.FilesConnectionSettings, error)
 }
 
 // fileStorage is the file store and the storage reader of the storages module.

@@ -1,7 +1,11 @@
 import {
   type DatabaseConnectionDraft,
   DatabaseType,
+  type FilesSettings,
+  getExclusionPatternProblem,
+  getFilesPathProblem,
   hasStoredSshTunnelSecretsForAuthType,
+  isSshServerSettings,
   isSshTunnelReadyToTest,
   toEnabledSshTunnel,
 } from '@/entities/databases';
@@ -13,9 +17,7 @@ const hasStoredSshTunnelSecrets = (draft: DatabaseConnectionDraft): boolean => {
 
   const { settings, savedSettings } = draft;
 
-  if (settings.type === DatabaseType.SQLITE || savedSettings.type === DatabaseType.SQLITE) {
-    return false;
-  }
+  if (isSshServerSettings(settings) || isSshServerSettings(savedSettings)) return false;
 
   return (
     !isSshTunnelAddressChanged(settings.sshTunnel, savedSettings.sshTunnel) &&
@@ -23,16 +25,14 @@ const hasStoredSshTunnelSecrets = (draft: DatabaseConnectionDraft): boolean => {
   );
 };
 
-// The secret of a saved SQLite database stays stored while its SSH address and way of signing in
-// stay the saved ones.
-const hasStoredSqliteSecrets = (draft: DatabaseConnectionDraft): boolean => {
+// The secret of a saved SQLite or Files database stays stored while its SSH address and way of
+// signing in stay the saved ones.
+const hasStoredSshConnectionSecrets = (draft: DatabaseConnectionDraft): boolean => {
   if (draft.scenario !== 'edit') return false;
 
   const { settings, savedSettings } = draft;
 
-  if (settings.type !== DatabaseType.SQLITE || savedSettings.type !== DatabaseType.SQLITE) {
-    return false;
-  }
+  if (!isSshServerSettings(settings) || !isSshServerSettings(savedSettings)) return false;
 
   return (
     !isConnectionAddressChanged(draft) &&
@@ -48,15 +48,25 @@ const isClientKeyRequiredAgain = (
   isAddressChanged: boolean,
 ): boolean => isAddressChanged && !!settings.sslClientCert && !settings.sslClientKey;
 
+const areFilesListsReady = (settings: FilesSettings): boolean =>
+  settings.paths.some((path) => path.trim() !== '') &&
+  settings.paths.every((path) => !getFilesPathProblem(path)) &&
+  settings.exclusionPatterns.every((pattern) => !getExclusionPatternProblem(pattern));
+
 export const isConnectionDraftFilled = (draft: DatabaseConnectionDraft): boolean => {
   const { settings } = draft;
 
-  if (settings.type === DatabaseType.SQLITE) {
+  if (isSshServerSettings(settings)) {
+    const isTargetFilled =
+      settings.type === DatabaseType.SQLITE
+        ? !!settings.filePath.trim()
+        : areFilesListsReady(settings);
+
     return (
-      !!settings.filePath.trim() &&
+      isTargetFilled &&
       isSshTunnelReadyToTest(
         toEnabledSshTunnel(settings.sshConnection),
-        hasStoredSqliteSecrets(draft),
+        hasStoredSshConnectionSecrets(draft),
       )
     );
   }

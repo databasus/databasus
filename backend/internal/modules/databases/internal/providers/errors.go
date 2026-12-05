@@ -12,8 +12,9 @@ var (
 	// ErrSecretUnreadable marks a stored secret that does not decrypt, which is an internal failure
 	// rather than a refusal of the user's server.
 	ErrSecretUnreadable = errors.New("a stored secret does not decrypt")
-	// ErrVersionNotDetected marks a type whose recorded version no logical backup detects: SQLite has
-	// none, and a physical PostgreSQL version changes only together with its cluster identity.
+	// ErrVersionNotDetected marks a type whose recorded version no logical backup detects: SQLite and
+	// Files have none, and a physical PostgreSQL version changes only together with its cluster
+	// identity.
 	ErrVersionNotDetected = errors.New("the version of this database type is not detected by a logical backup")
 )
 

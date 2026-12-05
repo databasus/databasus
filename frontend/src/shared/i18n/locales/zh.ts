@@ -326,6 +326,7 @@ export const zh: typeof en = {
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
       sqlite: 'SQLite',
+      files: '文件',
     },
     sslModes: {
       disable: '禁用',
@@ -523,6 +524,72 @@ export const zh: typeof en = {
       hostTooltip:
         '存放数据库文件的服务器。Databasus 通过 SSH 登录，并用自己的程序复制文件，所以服务器上不需要 sqlite3。支持 amd64 和 arm64 架构的 Linux 服务器。',
     },
+    files: {
+      hostTooltip:
+        '存放文件的服务器。Databasus 通过 SSH 登录并经 SFTP 读取文件，因此服务器无需安装额外程序。',
+      paths: {
+        label: '路径',
+        tooltip:
+          '要备份的文件和文件夹的绝对路径。文件夹会连同其全部内容一起备份。可以粘贴多个路径，每行一个。',
+        add: '添加路径',
+        remove: '删除路径 {{number}}',
+        rowLabel: '路径 {{number}}',
+        mustBeAbsolute: '路径必须是绝对路径，并以 / 开头',
+      },
+      patterns: {
+        label: '排除',
+        placeholder: 'node_modules, *.log, /srv/app/cache',
+        common: {
+          nodeModules: 'JavaScript 依赖，可由 npm 重新安装',
+          git: 'Git 仓库历史',
+          log: '日志文件',
+          cache: '应用缓存',
+          tmp: '临时文件',
+          pycache: '编译后的 Python 文件',
+        },
+        help: {
+          open: '排除规则的用法',
+          title: '排除规则',
+          name: '不含斜杠的名称匹配任意位置同名的文件或文件夹：node_modules、*.log。* 匹配任意字符，? 匹配一个字符。',
+          wholePath: '以 / 开头的规则匹配一个完整路径：/srv/app/cache。',
+          anySegments: '在完整路径中，** 匹配任意层数的文件夹：/srv/**/cache。',
+          caseSensitive: '规则区分大小写。被排除的文件夹会连同其全部内容一起跳过。',
+        },
+        problems: {
+          tooLong: '规则超过 1024 字节',
+          controlCharacter: '规则包含控制字符',
+          reservedCharacter: '规则不支持字符 [ 和 \\',
+          relativeWithSlash:
+            '含斜杠的规则必须以 / 开头。写 {{name}} 可在任意位置排除该名称，或写完整路径，例如 {{wholePath}}',
+          anySegmentsInName: '** 只能用于以 / 开头的完整路径',
+          anySegmentsNotWhole: '** 必须单独占据路径中的一段，例如 /srv/**/cache',
+        },
+      },
+      scan: {
+        title: '文件统计',
+        running: '正在统计文件...',
+        stop: '停止',
+        scanAgain: '重新统计',
+        stopped: '统计已停止，因此这些数字不完整。',
+        failed: '统计失败',
+        labels: {
+          files: '文件',
+          size: '大小',
+          reading: '正在读取',
+        },
+        result: {
+          toBackUp: '将备份',
+          files: '文件',
+          excluded: '已排除',
+          excludedFiles: '已排除文件',
+          excludedFolders: '已排除文件夹',
+          unmatchedPatterns: '这些模式没有匹配任何内容，请检查是否有拼写错误：',
+          unreadableTitle: '无法读取：{{count}}',
+          unreadableHint: '备份会因这些条目失败。请为 SSH 用户授予读取权限，或将其排除。',
+          excludeUnreadable: '排除这些条目',
+        },
+      },
+    },
     sshTunnel: {
       authTypes: {
         password: '密码',
@@ -694,6 +761,28 @@ export const zh: typeof en = {
       notSqliteDatabase: {
         step: '该文件不是 SQLite 数据库',
         hint: '请确认路径指向 SQLite 3 数据库文件，而不是备份、日志或其他文件。',
+      },
+    },
+    filesConnectionErrors: {
+      connectionFailed: {
+        step: '无法连接到 SSH 服务器',
+        hint: '请检查 SSH 主机和端口，并确认服务器接受来自 Databasus 的连接。',
+      },
+      badCredentials: {
+        step: 'SSH 服务器拒绝登录',
+        hint: '请检查 SSH 用户名及其密码或私钥。',
+      },
+      sftpUnavailable: {
+        step: '服务器未提供 SFTP',
+        hint: '请启用 SSH 服务器的 SFTP 子系统，例如 sshd_config 中的 Subsystem sftp 行。',
+      },
+      fileNotFound: {
+        step: '找不到某个路径',
+        hint: '请确认每个路径都是绝对路径，且在服务器上存在。',
+      },
+      fileNotReadable: {
+        step: 'SSH 用户无法读取某个路径',
+        hint: '请为 SSH 用户授予该路径的读取权限，或使用拥有该权限的用户登录。',
       },
     },
     logicalConnectionErrors: {
@@ -1611,6 +1700,9 @@ export const zh: typeof en = {
         sizeTooltip:
           '上方：实际存放在存储（本地、S3 等）中的压缩后备份文件大小。下方（灰色）：备份时数据库未压缩的原始大小。备份通常能压缩到原来的五分之一左右。',
         databaseSize: '{{size}}（数据库大小）',
+        filesSize: '原始 {{size}}',
+        filesSizeTooltip:
+          '上方：存放在存储（本地、S3 等）中的压缩归档。下方（灰色）：压缩前的文件大小。媒体文件和已压缩的文件几乎不会变小。',
         deleteConfirmation: '确定要删除这个备份吗？',
         actions: {
           restore: '从备份恢复',
@@ -1621,6 +1713,8 @@ export const zh: typeof en = {
             mariadb: '下载备份文件。可以用 mariadb 客户端手动恢复（SQL 转储）',
             mongodb: '下载备份文件。可以用 mongorestore 手动恢复（归档格式）',
             sqlite: '下载数据库文件。恢复时，先停止应用，再用下载的文件替换它的数据库文件',
+            files:
+              '下载 .tar.gz 归档。Windows 11 和 macOS 可用自带工具打开；在 Linux 上请以 root 身份用 tar -xzf 解压，以保留所有者和权限',
             other: '下载备份文件',
           },
         },

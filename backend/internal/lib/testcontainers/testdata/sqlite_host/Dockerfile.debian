@@ -7,7 +7,7 @@ ARG IS_SQLITE3_INSTALLED=false
 ARG REPORTED_PLATFORM=""
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssh-server \
+ && apt-get install -y --no-install-recommends openssh-server libarchive-tools \
  && if [ "$IS_SQLITE3_INSTALLED" = true ]; then apt-get install -y --no-install-recommends sqlite3; fi \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /run/sshd \

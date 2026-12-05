@@ -127,6 +127,7 @@ Databasus ejecuta una restauración real para confirmar que las copias sirven, e
 - **MongoDB**: 4.2+, 5, 6, 7, 8 y 9
 - **SQLite**: 3
 - **PostgreSQL gestionado**: [Neon](https://databasus.com/es/faq/neon/) y [Supabase](https://databasus.com/es/faq/supabase/)
+- **Archivos y carpetas**: si junto a la base de datos hay algo más que necesita copia de seguridad, como código o configuraciones
 
 ### 🐳 **Autoalojado y seguro**
 

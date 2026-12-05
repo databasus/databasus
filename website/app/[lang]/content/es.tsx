@@ -121,6 +121,7 @@ export default function Index() {
               "Soporte para PostgreSQL 12-19",
               "Compresión de copias de seguridad y cifrado AES-256-GCM",
               "Soporte para PostgreSQL, MySQL, MariaDB, MongoDB y SQLite",
+              "Copias de seguridad de archivos y carpetas junto a la base de datos",
               "Políticas de retención: por periodo de tiempo, cantidad, GFS y límites de tamaño",
               "Point-in-Time Recovery (PITR) con archivado de WAL",
               "Verificación de restauración: pruebas de restauración automatizadas en contenedores Docker con bases de datos reales",
@@ -235,6 +236,14 @@ export default function Index() {
                 acceptedAnswer: {
                   "@type": "Answer",
                   text: "Databasus admite PostgreSQL, MySQL, MariaDB, MongoDB y SQLite. Sin embargo, Databasus fue creado originalmente para PostgreSQL y mantiene su enfoque principal en él: soporte excelente al 100% y la máxima eficiencia para las copias de seguridad de PostgreSQL. Aunque MySQL, MariaDB, MongoDB y SQLite están soportados, PostgreSQL sigue siendo la prioridad central, con las funciones más optimizadas y desarrollo continuo. Por ejemplo, Databasus ofrece soporte nativo de copias físicas y de WAL para la recuperación ante desastres de PostgreSQL. En realidad, Databasus es una herramienta de copia de seguridad de PostgreSQL y las demás bases de datos son solo extensiones.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "¿Puede Databasus hacer copias de seguridad de archivos?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Sí. Junto a una base de datos suele haber código, configuraciones y archivos que suben los usuarios, como los medios de WordPress o los volúmenes de Docker. Databasus también los respalda, así todo el proyecto queda guardado en un solo lugar. Usted indica qué archivos y carpetas guardar y excluye lo que no necesita, como node_modules, cachés o registros. Databasus se conecta por SSH y lee los archivos por SFTP, así que no hay que instalar nada en el servidor. Antes de guardar la configuración, muestra cuántos datos y archivos tendrá la copia y qué archivos no puede leer el usuario SSH. La copia es un archivo .tar.gz con las mismas programaciones, almacenamientos, cifrado y notificaciones que las copias de bases de datos. Para restaurar, descargue el archivo y descomprímalo con las herramientas integradas de Windows y macOS, o con tar en Linux.",
                 },
               },
               {
@@ -1008,7 +1017,7 @@ export default function Index() {
             </div>
 
             {/* SQLite */}
-            <div className="md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-b-0 md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -1033,6 +1042,35 @@ export default function Index() {
               <div className="text-center mt-auto">
                 <a
                   href="/es/sqlite-backup"
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  Leer más →
+                </a>
+              </div>
+            </div>
+            <div className="lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-files.svg"
+                    alt="Archivos"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                Archivos
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                Databasus trata de bases de datos, pero junto a ellas suele haber algo más que respaldar: código, configuraciones o archivos subidos. Databasus también hace copias de seguridad de esos archivos
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="#files-backup"
                   className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
                 >
                   Leer más →
@@ -1578,7 +1616,23 @@ export default function Index() {
               }
             />
             <FaqItem
+              id="files-backup"
               number="11"
+              question="¿Puede Databasus hacer copias de seguridad de archivos?"
+              answer={
+                <>
+                  Sí. Junto a una base de datos suele haber código, configuraciones y archivos que suben los usuarios, como los medios de WordPress o los volúmenes de Docker. Databasus también los respalda, así todo el proyecto queda guardado en un solo lugar.
+                  <br />
+                  <br />
+                  Usted indica qué archivos y carpetas guardar y excluye lo que no necesita, como node_modules, cachés o registros. Databasus se conecta por SSH y lee los archivos por SFTP, así que no hay que instalar nada en el servidor. Antes de guardar la configuración, muestra cuántos datos y archivos tendrá la copia y qué archivos no puede leer el usuario SSH.
+                  <br />
+                  <br />
+                  La copia es un archivo .tar.gz con las mismas programaciones, almacenamientos, cifrado y notificaciones que las copias de bases de datos. Para restaurar, descargue el archivo y descomprímalo con las herramientas integradas de Windows y macOS, o con tar en Linux.
+                </>
+              }
+            />
+            <FaqItem
+              number="12"
               question="¿Qué tipos de copia de seguridad admite Databasus?"
               answer={
                 <>
@@ -1645,7 +1699,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="12"
+              number="13"
               question="¿Cómo se utiliza la IA en el desarrollo de Databasus?"
               answer={
                 <>
@@ -1671,7 +1725,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="13"
+              number="14"
               question="¿Cómo puedo unirme a la comunidad de Databasus?"
               answer={
                 <>
@@ -1701,7 +1755,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="14"
+              number="15"
               question="Olvidé el correo o la contraseña del administrador"
               answer={
                 <>
@@ -1741,16 +1795,18 @@ export default function Index() {
 }
 
 function FaqItem({
+  id,
   number,
   question,
   answer,
 }: {
+  id?: string;
   number: string;
   question: string;
   answer: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
+    <div id={id} className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
       <div className="flex items-center justify-center w-6 h-6 rounded border border-[#ffffff20] text-sm font-semibold mb-3 md:mb-4">
         {number}
       </div>

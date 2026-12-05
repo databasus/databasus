@@ -8,6 +8,8 @@ import (
 	"log/slog"
 
 	"github.com/google/uuid"
+
+	filesengine "databasus-backend/internal/engines/files"
 )
 
 // Settings are the provider-specific settings of one database. Secrets in settings that a repository
@@ -45,6 +47,13 @@ type Provider interface {
 	// GetConnectionSettings decrypts the settings for the code that connects on its own.
 	GetConnectionSettings(databaseID uuid.UUID, settings Settings) (ConnectionSettings, error)
 	GetRepository() SettingsRepository
+}
+
+// FileScanner is the optional capability of a provider whose settings a file scan can preview. Only
+// the scan service asks for it, so no code outside the family switches on the type.
+type FileScanner interface {
+	// NewFileScan decrypts the settings and prepares a scan that has not connected yet.
+	NewFileScan(settings Settings) (*filesengine.Scan, error)
 }
 
 // SettingsMerge names both sides, so a swapped call cannot keep the stored settings over the edit.

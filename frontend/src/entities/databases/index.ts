@@ -8,6 +8,7 @@ export {
   type PostgresqlLogicalSettings,
   type PostgresqlPhysicalSettings,
   type SqliteSettings,
+  type FilesSettings,
 } from '@/entities/databases/model/ProviderDatabaseSettings';
 export {
   type DatabaseConnectionDraft,
@@ -22,6 +23,11 @@ export { type DatabaseSettingsTarget } from '@/entities/databases/model/Database
 export { type DatabaseTestResult } from '@/entities/databases/model/DatabaseTestResult';
 export { type LimitedUser, type LimitedUserCheck } from '@/entities/databases/model/LimitedUser';
 export { DatabaseType } from '@/entities/databases/model/DatabaseType';
+export {
+  type DatabaseServerSettings,
+  type SshServerSettings,
+  isSshServerSettings,
+} from '@/entities/databases/model/SshServerSettings';
 export { HealthStatus } from '@/entities/databases/model/HealthStatus';
 export { changeDatabaseCreateDraftType } from '@/entities/databases/model/changeDatabaseCreateDraftType';
 export { toDatabaseSettingsTarget } from '@/entities/databases/model/toDatabaseSettingsTarget';
@@ -50,6 +56,18 @@ export {
   isSqliteConnectionFailure,
   sqliteConnectionFailureContent,
 } from '@/entities/databases/model/sqlite/sqliteConnectionFailureContent';
+export {
+  type FilesConnectionFailure,
+  isFilesConnectionFailure,
+  filesConnectionFailureContent,
+} from '@/entities/databases/model/files/filesConnectionFailureContent';
+export { type FileScan, type FileScanSums } from '@/entities/databases/model/files/FileScan';
+export { getFilesPathProblem } from '@/entities/databases/model/files/getFilesPathProblem';
+export {
+  type ExclusionPatternProblem,
+  getExclusionPatternProblem,
+} from '@/entities/databases/model/files/getExclusionPatternProblem';
+export { COMMON_EXCLUSION_PATTERNS } from '@/entities/databases/model/files/COMMON_EXCLUSION_PATTERNS';
 export { applyLimitedUserCredentials } from '@/entities/databases/model/applyLimitedUserCredentials';
 export { type SshTunnelSettings } from '@/entities/databases/model/sshtunnel/SshTunnelSettings';
 export { type SshConnectionSettings } from '@/entities/databases/model/sshtunnel/SshConnectionSettings';

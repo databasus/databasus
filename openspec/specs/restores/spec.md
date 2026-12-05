@@ -11,6 +11,7 @@ Starting a restore of a completed logical backup SHALL name a target database of
 
 The request SHALL be refused, and SHALL start nothing, when:
 - the backup is a backup of a SQLite database, whatever target the request names: `400` with `code` `invalid_request`, before any connection to the target, as the requirement "A SQLite backup is restored by downloading it, not through Databasus" states;
+- the backup is a backup of a Files database, whatever target the request names: `400` with `code` `invalid_request`, before any connection to the target, as the requirement "A file backup is restored by downloading it, not through Databasus" states;
 - the backup is not completed, the target is of another engine, or the target's version cannot take the backup: `400` with `code` `invalid_request`;
 - the target cannot be reached or refuses the credentials: `400` with `code` `database_connection_failed`;
 - a restore into the same database of the backup is already running: `409` with `code` `already_running`;
@@ -54,6 +55,11 @@ The request SHALL be refused, and SHALL start nothing, when:
 #### Scenario: Restoring a SQLite backup through the API
 
 - **WHEN** a member starts a restore of a completed backup of a SQLite database and names a reachable PostgreSQL server as the target
+- **THEN** the response is `400` with `code` `invalid_request`, the backup has no new restore, and no connection to the PostgreSQL server is opened
+
+#### Scenario: Restoring a file backup through the API
+
+- **WHEN** a member starts a restore of a completed backup of a Files database and names a reachable PostgreSQL server as the target
 - **THEN** the response is `400` with `code` `invalid_request`, the backup has no new restore, and no connection to the PostgreSQL server is opened
 
 ### Requirement: The target's credentials are never stored or returned
@@ -391,3 +397,17 @@ Databasus SHALL NOT restore a backup of a SQLite database itself. The interface 
 
 - **WHEN** a user points at the download button of a SQLite backup
 - **THEN** the tooltip, in the selected language, says to stop the application, replace the database file with the downloaded one, delete the remaining `-wal` and `-shm` files of the old database and start the application again
+
+### Requirement: A file backup is restored by downloading it, not through Databasus
+
+Databasus SHALL NOT restore a backup of a Files database itself. The interface SHALL NOT offer a restore of a file backup and SHALL offer its download. The tooltip of the download button SHALL say that the file is a `.tar.gz` archive, that the built-in archive tools of Windows 11 and macOS open it, and that `tar -xzf` run as root on a Linux server extracts it with the original owners and modes.
+
+#### Scenario: The list of file backups
+
+- **WHEN** a user opens the list of backups of a Files database
+- **THEN** a completed backup has a download button and no restore action
+
+#### Scenario: The download tooltip
+
+- **WHEN** a user points at the download button of a file backup
+- **THEN** the tooltip, in the selected language, names the `.tar.gz` format, the built-in archive tools of Windows 11 and macOS, and the `tar -xzf` command run as root for the original owners and modes

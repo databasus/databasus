@@ -112,10 +112,7 @@ func startCommand(ctx context.Context, client *ssh.Client, session *ssh.Session,
 
 	startedSession.stopClosingOnEnd = context.AfterFunc(ctx, startedSession.Close)
 
-	go startedSession.runKeepalive(
-		durationOr(spec.KeepaliveInterval, sshclient.KeepaliveInterval),
-		durationOr(spec.KeepaliveTimeout, sshclient.KeepaliveTimeout),
-	)
+	go startedSession.runKeepalive(spec.KeepaliveInterval, spec.KeepaliveTimeout)
 
 	return startedSession, nil
 }
@@ -166,37 +163,17 @@ func (s *Session) Close() {
 }
 
 func (s *Session) runKeepalive(interval, timeout time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-s.done:
-			return
-		case <-ticker.C:
-			if sshclient.IsKeepaliveAnsweredWithin(s.client, timeout, s.done) {
-				continue
-			}
-
-			select {
-			case <-s.done:
-				return
-			default:
-			}
-
+	sshclient.RunKeepalive(sshclient.KeepaliveSpec{
+		Interval:  interval,
+		Timeout:   timeout,
+		Done:      s.done,
+		GetClient: func() *ssh.Client { return s.client },
+		OnUnanswered: func(*ssh.Client) bool {
 			s.logger.WarnContext(s.ctx, "ssh session keepalive went unanswered, closing the session")
 			s.isConnectionLost.Store(true)
 			s.Close()
 
-			return
-		}
-	}
-}
-
-func durationOr(value, fallback time.Duration) time.Duration {
-	if value <= 0 {
-		return fallback
-	}
-
-	return value
+			return false
+		},
+	})
 }

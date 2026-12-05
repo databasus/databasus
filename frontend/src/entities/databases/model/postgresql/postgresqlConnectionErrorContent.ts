@@ -26,9 +26,11 @@ interface PostgresqlConnectionErrorContent {
 // eslint-disable-next-line i18next/no-literal-string -- pg_hba.conf address keyword
 const REPLICATION_HBA_ADDRESS = 'all';
 
-// The classes only a SQLite check reports; sqliteConnectionFailureContent describes them.
+// The classes only a SQLite or Files check reports; sqliteConnectionFailureContent and
+// filesConnectionFailureContent describe them.
 type PostgresqlConnectionErrorCode = Exclude<
   ConnectionErrorCode,
+  | 'SFTP_UNAVAILABLE'
   | 'HOST_PLATFORM_UNSUPPORTED'
   | 'READER_NOT_STARTED'
   | 'FILE_NOT_FOUND'

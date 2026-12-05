@@ -65,6 +65,26 @@ func StartSqliteHost(t *testing.T, spec SqliteHostSpec) SqliteHost {
 	return SqliteHost{Endpoint: handle.Endpoint, Container: handle.Container}
 }
 
+// StartSqliteHostWithoutSftp starts the plain Debian host with sshd that refuses the sftp subsystem,
+// as a server configured without it does.
+func StartSqliteHostWithoutSftp(t *testing.T) SqliteHost {
+	t.Helper()
+
+	request := sqliteHostRequest(t, SqliteHostSpec{
+		Distribution:       SqliteHostDebian,
+		IsSqlite3Installed: false,
+		ReportedPlatform:   "",
+		IsOwnerHomeNoexec:  false,
+	})
+	request.Cmd = []string{
+		"sh", "-c", "sed -i '/^Subsystem/d' /etc/ssh/sshd_config && exec /usr/sbin/sshd -D -e",
+	}
+
+	handle := startContainer(t, request, sqliteHostPort)
+
+	return SqliteHost{Endpoint: handle.Endpoint, Container: handle.Container}
+}
+
 func sqliteHostRequest(t *testing.T, spec SqliteHostSpec) testcontainers.ContainerRequest {
 	t.Helper()
 
@@ -148,6 +168,17 @@ func (h SqliteHost) PutFile(t *testing.T, content []byte, path, owner string, mo
 	require.NoError(t, h.Container.CopyToContainer(t.Context(), content, path, mode))
 	h.RunAsRoot(t, "chown "+owner+":"+SqliteHostGroup+" "+QuoteShellWord(path)+
 		" && chmod "+strconv.FormatInt(mode, 8)+" "+QuoteShellWord(path))
+}
+
+// MakeSocket leaves a Unix socket at path, owned by owner, with no process listening on it. Only the
+// Debian image has perl.
+func (h SqliteHost) MakeSocket(t *testing.T, path, owner string) {
+	t.Helper()
+
+	h.RunAsRoot(t, "mkdir -p "+QuoteShellWord(filepath.Dir(path))+
+		" && perl -MIO::Socket::UNIX -e 'IO::Socket::UNIX->new(Type => SOCK_STREAM(), Local => $ARGV[0],"+
+		" Listen => 1) or die $!' "+QuoteShellWord(path)+
+		" && chown "+owner+":"+SqliteHostGroup+" "+QuoteShellWord(path))
 }
 
 // GetFile reads a file of the server as root.

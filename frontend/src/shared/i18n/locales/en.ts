@@ -348,6 +348,7 @@ export const en = {
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
       sqlite: 'SQLite',
+      files: 'Files',
     },
     sslModes: {
       disable: 'Disable',
@@ -556,6 +557,74 @@ export const en = {
       hostTooltip:
         'The server that holds the database file. Databasus signs in over SSH and copies the file with its own program, so the server does not need sqlite3. Linux servers on amd64 and arm64 are supported.',
     },
+    files: {
+      hostTooltip:
+        'The server that holds the files. Databasus signs in over SSH and reads them through SFTP, so the server needs no extra program.',
+      paths: {
+        label: 'Paths',
+        tooltip:
+          'Absolute paths of the files and folders to back up. A folder is backed up with everything inside it. You can paste several paths, one per line.',
+        add: 'Add path',
+        remove: 'Remove path {{number}}',
+        rowLabel: 'Path {{number}}',
+        mustBeAbsolute: 'The path must be absolute and start with /',
+      },
+      patterns: {
+        label: 'Exclude',
+        placeholder: 'node_modules, *.log, /srv/app/cache',
+        common: {
+          nodeModules: 'JavaScript dependencies, installed again by npm',
+          git: 'Git repository history',
+          log: 'Log files',
+          cache: 'Application caches',
+          tmp: 'Temporary files',
+          pycache: 'Compiled Python files',
+        },
+        help: {
+          open: 'How exclusion patterns work',
+          title: 'Exclusion patterns',
+          name: 'A name without a slash matches a file or folder with that name anywhere: node_modules, *.log. A * matches any characters, a ? matches one.',
+          wholePath: 'A pattern that starts with / matches one whole path: /srv/app/cache.',
+          anySegments: 'In a whole path, ** matches any number of folders: /srv/**/cache.',
+          caseSensitive:
+            'Patterns are case-sensitive. An excluded folder is left out with everything inside it.',
+        },
+        problems: {
+          tooLong: 'The pattern is longer than 1024 bytes',
+          controlCharacter: 'The pattern contains a control character',
+          reservedCharacter: 'The characters [ and \\ are not supported in patterns',
+          relativeWithSlash:
+            'A pattern with a slash must start with /. Write {{name}} to match the name anywhere, or a whole path such as {{wholePath}}',
+          anySegmentsInName: '** works only in a whole path that starts with /',
+          anySegmentsNotWhole: '** must fill a whole path segment, such as /srv/**/cache',
+        },
+      },
+      scan: {
+        title: 'File scan',
+        running: 'Counting files...',
+        stop: 'Stop',
+        scanAgain: 'Scan again',
+        stopped: 'The scan was stopped, so these numbers are incomplete.',
+        failed: 'The scan failed',
+        labels: {
+          files: 'Files',
+          size: 'Size',
+          reading: 'Reading',
+        },
+        result: {
+          toBackUp: 'To back up',
+          files: 'Files',
+          excluded: 'Excluded',
+          excludedFiles: 'Excluded files',
+          excludedFolders: 'Excluded folders',
+          unmatchedPatterns: 'These patterns match nothing. Check them for typos:',
+          unreadableTitle: 'Cannot read: {{count}}',
+          unreadableHint:
+            'A backup will fail on these. Give the SSH user read access, or exclude them.',
+          excludeUnreadable: 'Exclude them',
+        },
+      },
+    },
     sshTunnel: {
       authTypes: {
         password: 'Password',
@@ -731,6 +800,28 @@ export const en = {
       notSqliteDatabase: {
         step: 'The file is not a SQLite database',
         hint: 'Check that the path names a SQLite 3 database file, not a backup, a journal or another file.',
+      },
+    },
+    filesConnectionErrors: {
+      connectionFailed: {
+        step: 'Could not connect to the SSH server',
+        hint: 'Check the SSH host and port, and that the server accepts connections from Databasus.',
+      },
+      badCredentials: {
+        step: 'The SSH server refused the sign-in',
+        hint: 'Check the SSH username and its password or private key.',
+      },
+      sftpUnavailable: {
+        step: 'The server does not offer SFTP',
+        hint: 'Enable the SFTP subsystem of the SSH server, for example the Subsystem sftp line in sshd_config.',
+      },
+      fileNotFound: {
+        step: 'A path was not found',
+        hint: 'Check that every path is absolute and exists on the server.',
+      },
+      fileNotReadable: {
+        step: 'The SSH user cannot read a path',
+        hint: 'Give the SSH user read access to the path, or sign in as a user who has it.',
       },
     },
     logicalConnectionErrors: {
@@ -1677,6 +1768,9 @@ export const en = {
         sizeTooltip:
           'Top: the compressed backup file size we actually store in the storage (local, S3, etc.). Bottom (grayed): the original uncompressed database size at backup time. Backups are usually compressed ~5x.',
         databaseSize: '{{size}} (DB size)',
+        filesSize: '{{size}} raw',
+        filesSizeTooltip:
+          'Top: the compressed archive we store in the storage (local, S3, etc.). Bottom (grayed): the size of the files before compression. Media and already compressed files barely shrink.',
         deleteConfirmation: 'Are you sure you want to delete this backup?',
         actions: {
           restore: 'Restore from backup',
@@ -1693,6 +1787,8 @@ export const en = {
               'Download backup file. It can be restored manually via mongorestore (from archive)',
             sqlite:
               'Download the database file. To restore it, stop the application and put the downloaded file in place of its database file',
+            files:
+              'Download the .tar.gz archive. Windows 11 and macOS open it with their built-in tools; on Linux, extract it with tar -xzf as root to keep owners and permissions',
             other: 'Download backup file',
           },
         },

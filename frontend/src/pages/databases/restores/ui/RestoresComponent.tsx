@@ -4,7 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import {
   type Database,
-  DatabaseType,
+  isSshServerSettings,
   type RestoreTargetDraft,
   getManagedPostgresqlProviderFromHost,
 } from '@/entities/databases';
@@ -125,7 +125,7 @@ export const RestoresComponent = ({ database, backup }: Props) => {
           restoreOptions={restoreOptions}
           onRestoreOptionsChange={setRestoreOptions}
           managedPostgresqlProvider={
-            database.settings.type === DatabaseType.SQLITE
+            isSshServerSettings(database.settings)
               ? undefined
               : getManagedPostgresqlProviderFromHost(database.settings.host)
           }

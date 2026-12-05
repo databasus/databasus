@@ -44,7 +44,7 @@ type BackupResult struct {
 	// LargestIndexSizesMb is nil when the index sizes were not read, as SizeEstimate describes.
 	LargestIndexSizesMb []float64
 	TimescaledbVersion  string
-	// DatabaseVersion is the server version whose client wrote the dump, empty for SQLite.
+	// DatabaseVersion is the server version whose client wrote the dump, empty for SQLite and Files.
 	DatabaseVersion string
 	StoredSizeMb    float64
 	// Receipt is what the publishing transaction spends to keep the stored file.

@@ -8,9 +8,9 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 
 | Term | Meaning |
 | --- | --- |
-| Database | A user's database that Databasus connects to and backs up. The term never means Databasus's own database. |
+| Database | A user's database that Databasus connects to and backs up. A Files database, which is a set of files and directories on a server, is also a database. The term never means Databasus's own database. |
 | Internal database | The embedded PostgreSQL inside the Databasus container that holds Databasus's own state. |
-| Engine | A kind of database Databasus supports: PostgreSQL, MySQL, MariaDB, MongoDB or SQLite. The term also names the code in `internal/engines` that drives it. |
+| Engine | A kind of database Databasus supports: PostgreSQL, MySQL, MariaDB, MongoDB, SQLite or Files. The term also names the code in `internal/engines` that drives it. |
 | Storage | A place where backups are kept: local disk, S3, NAS, Azure Blob, FTP or SFTP. |
 | Primary storage | The first storage of a backup config's list, the one new data is written to: the dump of a logical backup, and every physical backup artifact of a physical one. The other storages of the list receive copies. It is not the PostgreSQL Primary node below. |
 | Backup copy | The file of one logical backup, or the files of one physical backup artifact, in one storage of its config's list, with its own status: stored, waiting or copying, or failing. Every copy holds the same bytes. It is not a Databasus backup below. |
@@ -25,7 +25,11 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Provider | One implementation of a database, storage or notifier type, with its own settings table. |
 | Managed object storage service | An S3-compatible object storage that a provider runs for the user, such as Neon Object Storage. Databasus saves it as an ordinary S3 storage. The storage form merely offers it as a separate choice, with its own credential paste and guide. Such a service may accept fewer S3 requests and smaller objects than AWS S3. |
 | Managed PostgreSQL service | A PostgreSQL server a provider runs for the user, such as Neon, Supabase, Amazon RDS or Azure. The user gets an owner role that is not a superuser and cannot change the server's files. Some settings and physical replication therefore depend on what the provider allows. |
-| SSH connection | The SSH login to the server that holds a SQLite database, on which Databasus runs commands. It is not an SSH tunnel, which only forwards a connection to a database server. |
+| SSH connection | The SSH login to the server that holds a SQLite database, on which Databasus runs commands, or the files of a Files database, which Databasus reads over SFTP without running any command. It is not an SSH tunnel, which only forwards a connection to a database server. |
+| Files database | A database whose content is files and directories on a server, read over SFTP through its SSH connection. Its settings name the listed paths and the exclusion patterns. |
+| Listed path | One absolute path of a Files database, a file or a directory, as its SSH user sees it. Databasus tells which one it is by itself, and follows a listed path that is a symbolic link. |
+| Exclusion pattern | A rule that leaves entries below the listed paths out of a file backup. A pattern without `/` matches a name at any depth; one that starts with `/` matches the whole path, and `**` stands for any number of segments. It never leaves out a listed path itself. |
+| File scan | An in-memory preview of Files settings: it counts what a backup would hold, what each exclusion pattern leaves out and which entries the SSH user cannot read, without reading file content. It belongs to the user who started it and is forgotten on restart. |
 | SQLite reader | The program Databasus sends over an SSH connection for one check or one copy of a SQLite database. It deletes itself as it starts and exits when its input ends. |
 | Neon host | The configured host of a database when that host is `neon.tech` or a subdomain of it. The SSH tunnel's address does not count. It matters for two reasons: Neon accepts no physical replication, and it suspends idle compute and bills compute only while it runs. |
 | Transaction-mode pooler | A connection pooler, such as PgBouncer in transaction mode, that may hand a client to another server process between transactions. Settings made once per session can be lost there, and `pg_dump` and `pg_restore` rely on such settings. A session-mode pooler keeps one server process for the whole client session, like a direct connection. Neon's `-pooler` hosts and the Supabase pooler on port 6543 are transaction-mode poolers. |
@@ -66,7 +70,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Backup method | How a database is backed up: a physical PostgreSQL database physically, every other database logically. A verification carries the method of its database. |
 | Notification trigger | A backup or verification outcome that makes its config send a notification through the database's notifiers. |
 | Row-level security (RLS) | PostgreSQL policies that restrict which table rows a role can access. |
-| Logical backup | A backup of one database that its engine produces as one file: a dump by the engine's dump tool (`pg_dump`, `mysqldump`, `mariadb-dump`, `mongodump`), or a consistent SQLite copy. |
+| Logical backup | A backup of one database that its engine produces as one file: a dump by the engine's dump tool (`pg_dump`, `mysqldump`, `mariadb-dump`, `mongodump`), a consistent SQLite copy, or a file backup. |
+| File backup | The logical backup of a Files database: one `.tar.gz` archive of its listed paths, which the user downloads and extracts. Databasus does not restore it. |
 | Consistent SQLite copy | The pages of a SQLite database read in one read transaction, so the copy is the database as one moment saw it, changes that lie only in its `-wal` file included. It is a `.db` file the user's application opens as it is. Databasus stores it compressed and does not restore it itself. |
 | Physical backup | A copy of a PostgreSQL cluster's files taken over the replication protocol. It is either full or incremental. |
 | Base backup | The `pg_basebackup` stream of one full or incremental physical backup. |

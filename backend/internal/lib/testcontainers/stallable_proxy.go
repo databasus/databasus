@@ -1,6 +1,7 @@
 package containers
 
 import (
+	"bytes"
 	"context"
 	"net"
 	"strconv"
@@ -22,6 +23,8 @@ func StartStallableProxy(t *testing.T, target Endpoint) (Endpoint, *atomic.Bool)
 		resumed:              nil,
 		downloadedBytes:      &atomic.Int64{},
 		downloadedBytesLimit: 0,
+		connectedClients:     &atomic.Int64{},
+		hungUpClients:        &atomic.Int64{},
 	}
 
 	return startProxy(t, newProxyTarget(target), stall), stall.isStalled
@@ -43,6 +46,8 @@ func StartPausingProxy(t *testing.T, target Endpoint, downloadedBytesLimit int64
 		resumed:              make(chan struct{}),
 		downloadedBytes:      &atomic.Int64{},
 		downloadedBytesLimit: downloadedBytesLimit,
+		connectedClients:     &atomic.Int64{},
+		hungUpClients:        &atomic.Int64{},
 	}
 
 	return PausingProxy{Endpoint: startProxy(t, newProxyTarget(target), stall), stall: stall}
@@ -51,6 +56,14 @@ func StartPausingProxy(t *testing.T, target Endpoint, downloadedBytesLimit int64
 // IsPaused tells whether the target has sent more than the limit, so the transfer is held.
 func (p PausingProxy) IsPaused() bool {
 	return p.stall.isStalled.Load()
+}
+
+// HasEveryClientHungUp tells whether every client that connected has closed its side, which the
+// proxy notices even while paused, when it forwards nothing.
+func (p PausingProxy) HasEveryClientHungUp() bool {
+	connectedClients := p.stall.connectedClients.Load()
+
+	return connectedClients > 0 && p.stall.hungUpClients.Load() == connectedClients
 }
 
 func (p PausingProxy) Resume() {
@@ -75,6 +88,8 @@ func StartSwitchableProxy(t *testing.T, target Endpoint) SwitchableProxy {
 		resumed:              nil,
 		downloadedBytes:      &atomic.Int64{},
 		downloadedBytesLimit: 0,
+		connectedClients:     &atomic.Int64{},
+		hungUpClients:        &atomic.Int64{},
 	}
 
 	return SwitchableProxy{Endpoint: startProxy(t, proxyTarget, stall), target: proxyTarget}
@@ -98,6 +113,8 @@ type proxyStall struct {
 	resumed              chan struct{}
 	downloadedBytes      *atomic.Int64
 	downloadedBytesLimit int64
+	connectedClients     *atomic.Int64
+	hungUpClients        *atomic.Int64
 }
 
 func (s proxyStall) countDownloaded(byteCount int) {
@@ -169,30 +186,63 @@ func pipeUntilStalled(
 	}
 	defer func() { _ = targetConn.Close() }()
 
-	copyUntilStalled := func(dst, src net.Conn, countCopied func(int)) {
-		buffer := make([]byte, 32*1024)
-		for {
-			readCount, readErr := src.Read(buffer)
-			// Neither answering nor hanging up is the whole point; unwinding at test end keeps that
-			// from outliving the test.
-			if !stall.waitWhileStalled(ctx) {
+	stall.connectedClients.Add(1)
+
+	go holdClientWhileStalled(ctx, clientConn, targetConn, stall)
+
+	buffer := make([]byte, 32*1024)
+	for {
+		readCount, readErr := targetConn.Read(buffer)
+		// Neither answering nor hanging up is the whole point; unwinding at test end keeps that from
+		// outliving the test.
+		if !stall.waitWhileStalled(ctx) {
+			return
+		}
+
+		if readCount > 0 {
+			if _, writeErr := clientConn.Write(buffer[:readCount]); writeErr != nil {
 				return
 			}
 
-			if readCount > 0 {
-				if _, writeErr := dst.Write(buffer[:readCount]); writeErr != nil {
-					return
-				}
+			stall.countDownloaded(readCount)
+		}
 
-				countCopied(readCount)
-			}
-
-			if readErr != nil {
-				return
-			}
+		if readErr != nil {
+			return
 		}
 	}
+}
 
-	go copyUntilStalled(targetConn, clientConn, func(int) {})
-	copyUntilStalled(clientConn, targetConn, stall.countDownloaded)
+// holdClientWhileStalled keeps reading the client while the proxy is stalled and holds what it sent
+// until Resume, so the target still gets nothing, but a client that hangs up is noticed at once.
+func holdClientWhileStalled(ctx context.Context, clientConn, targetConn net.Conn, stall proxyStall) {
+	var heldBytes bytes.Buffer
+
+	buffer := make([]byte, 32*1024)
+	for {
+		readCount, readErr := clientConn.Read(buffer)
+		heldBytes.Write(buffer[:readCount])
+
+		if readErr != nil {
+			stall.hungUpClients.Add(1)
+		} else if stall.isStalled.Load() {
+			continue
+		}
+
+		if !stall.waitWhileStalled(ctx) {
+			return
+		}
+
+		if heldBytes.Len() > 0 {
+			if _, writeErr := targetConn.Write(heldBytes.Bytes()); writeErr != nil {
+				return
+			}
+
+			heldBytes.Reset()
+		}
+
+		if readErr != nil {
+			return
+		}
+	}
 }

@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next';
 
 import {
   DatabaseType,
-  type SqliteConnectionFailure,
+  type ConnectionErrorCode,
+  filesConnectionFailureContent,
+  isFilesConnectionFailure,
   isPostgresqlConnectionErrorCode,
   isSqliteConnectionFailure,
   postgresqlConnectionErrorContent,
@@ -26,7 +28,7 @@ type PostgresqlConnectionErrorCode = keyof typeof postgresqlConnectionErrorConte
 export const ConnectionTestFeedback = ({ failure, databaseType, username }: Props) => {
   const { t } = useTranslation();
   const isPhysical = databaseType === DatabaseType.POSTGRES_PHYSICAL;
-  const isSqlite = databaseType === DatabaseType.SQLITE;
+  const isSshServer = databaseType === DatabaseType.SQLITE || databaseType === DatabaseType.FILES;
   const notify = useFeedback();
   const copyCommand = async (command: string) => {
     try {
@@ -89,10 +91,24 @@ export const ConnectionTestFeedback = ({ failure, databaseType, username }: Prop
     );
   };
 
-  // A SQLite check names the step that failed; the server's text says why, in its own words.
-  const renderSqliteFailure = (reason: SqliteConnectionFailure, serverError?: string) => {
-    const content = sqliteConnectionFailureContent[reason];
+  // A SQLite or Files check names the step that failed; the server's text says why, in its own
+  // words.
+  const getSshServerFailureContent = (reason: ConnectionErrorCode) => {
+    if (databaseType === DatabaseType.SQLITE && isSqliteConnectionFailure(reason)) {
+      return sqliteConnectionFailureContent[reason];
+    }
 
+    if (databaseType === DatabaseType.FILES && isFilesConnectionFailure(reason)) {
+      return filesConnectionFailureContent[reason];
+    }
+
+    return undefined;
+  };
+
+  const renderSshServerFailure = (
+    content: NonNullable<ReturnType<typeof getSshServerFailureContent>>,
+    serverError?: string,
+  ) => {
     return (
       <>
         <Alert
@@ -115,8 +131,10 @@ export const ConnectionTestFeedback = ({ failure, databaseType, username }: Prop
   if (failure.kind === 'result' && failure.result.reason) {
     const { reason, error } = failure.result;
 
-    if (isSqlite && isSqliteConnectionFailure(reason)) return renderSqliteFailure(reason, error);
-    if (!isSqlite && isPostgresqlConnectionErrorCode(reason)) {
+    const sshServerContent = getSshServerFailureContent(reason);
+
+    if (sshServerContent) return renderSshServerFailure(sshServerContent, error);
+    if (!isSshServer && isPostgresqlConnectionErrorCode(reason)) {
       return renderClassifiedFailure(reason, error);
     }
   }
@@ -135,7 +153,7 @@ export const ConnectionTestFeedback = ({ failure, databaseType, username }: Prop
         title={failureText}
       />
 
-      {!isPhysical && !isSqlite && (
+      {!isPhysical && !isSshServer && (
         <div className="mt-3 text-sm text-muted">{t('databases.edit.ipWhitelistHint')}</div>
       )}
     </>
