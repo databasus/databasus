@@ -20,6 +20,7 @@ import (
 	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/backups/internal/physical/clusteradoption"
 	"databasus-backend/internal/modules/backups/internal/runcontext"
 	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/databases"
@@ -32,6 +33,7 @@ type Backuper struct {
 	liveRunsMutex            sync.Mutex
 	liveDatabaseIDs          map[uuid.UUID]struct{}
 	lifecycle                *catalog.BackupLifecycle
+	sourceClusters           *catalog.SourceClusters
 	databases                databases.Module
 	workspaceService         workspaces.Module
 	backupRepo               *catalog.BackupRepository
@@ -49,6 +51,7 @@ type Backuper struct {
 	clientTools              pgshared.ClientTools
 	runs                     *background.Group
 	writeIncidents           *storagewriteincidents.Service
+	clusterAdopter           *clusteradoption.Adopter
 	appCtx                   context.Context
 }
 
@@ -146,8 +149,9 @@ func (b *Backuper) openBackupContext(
 	ctx context.Context,
 	logger *slog.Logger,
 	attemptCopy *catalog.BackupCopy,
-	databaseID uuid.UUID,
+	backup *catalog.Backup,
 ) (*backupContext, bool) {
+	databaseID := backup.DatabaseID
 	logger = logger.With(slog.Any("database_id", databaseID))
 
 	cfg, err := b.configs.GetPhysicalBackupConfig(ctx, databaseID)
@@ -180,6 +184,15 @@ func (b *Backuper) openBackupContext(
 
 		return nil, false
 	}
+
+	sourceCluster, err := b.sourceClusters.GetByID(ctx, backup.SourceClusterID)
+	if err != nil {
+		logger.ErrorContext(ctx, "failed to read the source cluster of the backup", slog.Any("error", err))
+
+		return nil, false
+	}
+
+	connectionSettings = withSourceClusterIdentity(connectionSettings, sourceCluster)
 
 	storage, err := getStorage(ctx, b.storages, attemptCopy.StorageID)
 	if err != nil {
@@ -214,6 +227,22 @@ func (b *Backuper) openBackupContext(
 		MasterKey: masterKey,
 		tunnel:    tunnel,
 	}, true
+}
+
+// withSourceClusterIdentity makes the backup expect the cluster its row belongs to. An adoption that
+// commits after the row was stamped rewrites the saved identity, and the preflight must then refuse
+// the attempt rather than record the new cluster's backup under the closed one.
+func withSourceClusterIdentity(
+	settings databases.PostgresqlPhysicalConnectionSettings,
+	sourceCluster *catalog.SourceCluster,
+) databases.PostgresqlPhysicalConnectionSettings {
+	if sourceCluster.SystemIdentifier != nil {
+		settings.SystemIdentifier = sourceCluster.SystemIdentifier
+	}
+
+	settings.Version = sourceCluster.PostgresqlVersion
+
+	return settings
 }
 
 // isParentChainBroken tells a parent the chain can never use again from a lookup that may succeed on a

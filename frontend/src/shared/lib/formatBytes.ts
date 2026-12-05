@@ -3,6 +3,9 @@ const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
 
 const BYTES_PER_UNIT_STEP = 1024;
 
+// From three digits on, a fraction adds length without telling the reader anything.
+const WHOLE_NUMBER_FROM = 100;
+
 type NumberFormatter = (value: number, options?: Intl.NumberFormatOptions) => string;
 
 // Base 1024, the way PostgreSQL and the backup lists count, so 16 MB is one WAL segment. The
@@ -19,5 +22,7 @@ export const formatBytes = (bytes: number, formatNumber: NumberFormatter): strin
 
   const signedValue = bytes < 0 ? -unitValue : unitValue;
 
-  return `${formatNumber(signedValue, { maximumFractionDigits: 1 })} ${BYTE_UNITS[unitIndex]}`;
+  const fractionDigits = unitValue >= WHOLE_NUMBER_FROM ? 0 : 1;
+
+  return `${formatNumber(signedValue, { maximumFractionDigits: fractionDigits })} ${BYTE_UNITS[unitIndex]}`;
 };

@@ -58,13 +58,19 @@ func (s *Service) GetRestoreCoverage(
 	databaseID uuid.UUID,
 	storageIDs []uuid.UUID,
 ) (*RestoreCoverage, error) {
-	candidates, err := s.orderedRestoreCandidates(ctx, databaseID)
+	sourceClusterID, candidates, err := s.getLatestRestoreCandidates(ctx, databaseID)
+	if errors.Is(err, ErrNoChainForRestore) {
+		return &RestoreCoverage{
+			RestorableRanges:     []TimeRange{},
+			StorageRestorability: getUnrestorableStorages(storageIDs),
+		}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 
 	coverage, err := s.getOverallRestoreCoverage(ctx, restoreReachSpec{
-		DatabaseID: databaseID, Candidates: candidates, TargetTime: nil, Scope: catalog.AnyStoredCopy(),
+		SourceClusterID: sourceClusterID, Candidates: candidates, TargetTime: nil, Scope: catalog.AnyStoredCopy(),
 	})
 	if err != nil {
 		return nil, err
@@ -73,7 +79,8 @@ func (s *Service) GetRestoreCoverage(
 	coverage.StorageRestorability = make([]StorageRestorability, 0, len(storageIDs))
 	for _, storageID := range storageIDs {
 		storageReach, err := s.resolveRestoreReach(ctx, restoreReachSpec{
-			DatabaseID: databaseID, Candidates: candidates, TargetTime: nil, Scope: catalog.StoredCopyIn(storageID),
+			SourceClusterID: sourceClusterID, Candidates: candidates, TargetTime: nil,
+			Scope: catalog.StoredCopyIn(storageID),
 		})
 		if err != nil && !errors.Is(err, ErrNoChainForRestore) {
 			return nil, err
@@ -88,6 +95,15 @@ func (s *Service) GetRestoreCoverage(
 	}
 
 	return coverage, nil
+}
+
+func getUnrestorableStorages(storageIDs []uuid.UUID) []StorageRestorability {
+	restorability := make([]StorageRestorability, 0, len(storageIDs))
+	for _, storageID := range storageIDs {
+		restorability = append(restorability, StorageRestorability{StorageID: storageID, LatestRestorableAt: nil})
+	}
+
+	return restorability
 }
 
 func (s *Service) getOverallRestoreCoverage(ctx context.Context, spec restoreReachSpec) (*RestoreCoverage, error) {

@@ -75,6 +75,12 @@ const DEFAULT_SETTINGS_BUILDERS: { [Type in DatabaseType]: () => SettingsOfType<
     sshConnection: createEmptySshConnectionSettings(),
     filePath: '',
   }),
+  FILES: () => ({
+    type: 'FILES',
+    sshConnection: createEmptySshConnectionSettings(),
+    paths: [''],
+    exclusionPatterns: [],
+  }),
 };
 
 // The settings a new database of the type starts the form with.

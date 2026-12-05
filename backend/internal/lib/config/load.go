@@ -145,6 +145,7 @@ func readPublishedDatabaseDsn(publishedDsnPath string) (string, error) {
 func setDataPaths(loadedConfig *Config, rootDirectory string) {
 	loadedConfig.DataDirectory = filepath.Join(rootDirectory, "databasus-data")
 	loadedConfig.DataFolder = filepath.Join(loadedConfig.DataDirectory, "backups")
+	loadedConfig.WalQueueFolder = filepath.Join(loadedConfig.DataFolder, "wal-queue")
 	loadedConfig.TempFolder = filepath.Join(loadedConfig.DataDirectory, "temp")
 	loadedConfig.SecretKeyPath = filepath.Join(loadedConfig.DataDirectory, "secret.key")
 	loadedConfig.TelemetryInstancePath = filepath.Join(loadedConfig.DataDirectory, "instance.json")

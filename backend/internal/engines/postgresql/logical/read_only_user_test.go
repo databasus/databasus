@@ -255,6 +255,58 @@ func runCreateReadOnlyUserScenarios(t *testing.T, server testServer) {
 		)
 	})
 
+	t.Run("creates user without running SQL from schema name when database owner crafted it", func(t *testing.T) {
+		t.Parallel()
+		database := server.createDatabase(t)
+		ownerRole := database.createLoginRole(t, "o")
+		database.exec(t, fmt.Sprintf(`GRANT CREATE ON DATABASE "%s" TO "%s"`, database.name, ownerRole.Name))
+		// PostgreSQL truncates identifiers to 63 bytes, so the payload stays within that limit.
+		injectedSchema := fmt.Sprintf(`public" FROM PUBLIC;COMMIT;ALTER ROLE "%s" SUPERUSER--`, ownerRole.Name)
+		require.LessOrEqual(t, len(injectedSchema), 63)
+		injectedTable := pgx.Identifier{injectedSchema, "owner_table"}.Sanitize()
+		execAs(t, database.connectAs(t, ownerRole),
+			"CREATE SCHEMA "+pgx.Identifier{injectedSchema}.Sanitize(),
+			"CREATE TABLE "+injectedTable+" (id INT)",
+			"INSERT INTO "+injectedTable+" VALUES (1)",
+		)
+
+		usernames := &generatedUsernames{names: []string{newReadOnlyUsername()}}
+		database.dropRoleOnCleanup(usernames.names[0])
+		source := database.newAdminSource()
+		source.generateUsername = usernames.next
+
+		createdUsername, createdPassword, err := source.CreateReadOnlyUser(t.Context(), newTestLogger(t), nil)
+
+		assert.False(t, database.isRoleSuperuser(t, ownerRole.Name), "the schema name must not run as SQL")
+		require.NoError(t, err)
+		readOnlyConn := database.connectAs(t, testRole{Name: createdUsername, Password: createdPassword})
+		assert.Equal(t, 1, countRows(t, readOnlyConn, injectedTable))
+	})
+
+	t.Run("creates user that reads new tables of owner when owner name contains a quote", func(t *testing.T) {
+		t.Parallel()
+		database := server.createDatabase(t)
+		quotedOwnerName := `owner "quoted" ` + newNameSuffix()
+		database.dropRoleOnCleanup(quotedOwnerName)
+		database.exec(t,
+			"CREATE ROLE "+pgx.Identifier{quotedOwnerName}.Sanitize(),
+			"GRANT CREATE ON SCHEMA public TO "+pgx.Identifier{quotedOwnerName}.Sanitize(),
+			"SET ROLE "+pgx.Identifier{quotedOwnerName}.Sanitize(),
+			`CREATE TABLE public.initial_table (id INT)`,
+			`RESET ROLE`,
+		)
+
+		readOnlyConn := database.connectAs(t, database.createReadOnlyUser(t, nil))
+
+		database.exec(t,
+			"SET ROLE "+pgx.Identifier{quotedOwnerName}.Sanitize(),
+			`CREATE TABLE public.future_table (id INT)`,
+			`INSERT INTO public.future_table VALUES (1)`,
+			`RESET ROLE`,
+		)
+		assert.Equal(t, 1, countRows(t, readOnlyConn, "public.future_table"))
+	})
+
 	t.Run("returns error and creates no role when row-level security table is in scope", func(t *testing.T) {
 		t.Parallel()
 		database := server.createDatabase(t)

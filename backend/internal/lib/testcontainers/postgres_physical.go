@@ -277,7 +277,11 @@ func resolvePhysicalPostgresOptions(opts []PhysicalPostgresOption) physicalPostg
 }
 
 func physicalPostgresRequest(image string, options physicalPostgresOptions) testcontainers.ContainerRequest {
-	files := []testcontainers.ContainerFile{summarizerInitScript(options.shouldSummarizeWal)}
+	var files []testcontainers.ContainerFile
+	if hasWalSummarizer(image) {
+		files = append(files, summarizerInitScript(options.shouldSummarizeWal))
+	}
+
 	if !options.shouldOmitReplicationHbaEntry {
 		files = append(files, allowReplicationInitScript())
 	}

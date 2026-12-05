@@ -354,6 +354,7 @@ export const pt: typeof en = {
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
       sqlite: 'SQLite',
+      files: 'Arquivos',
     },
     sslModes: {
       disable: 'Desativado',
@@ -563,6 +564,77 @@ export const pt: typeof en = {
       hostTooltip:
         'O servidor que guarda o arquivo do banco de dados. O Databasus entra por SSH e copia o arquivo com um programa próprio, então o servidor não precisa do sqlite3. Servidores Linux com amd64 e arm64 são suportados.',
     },
+    files: {
+      hostTooltip:
+        'O servidor que guarda os arquivos. O Databasus entra por SSH e os lê via SFTP, então o servidor não precisa de nenhum programa extra.',
+      paths: {
+        label: 'Caminhos',
+        tooltip:
+          'Caminhos absolutos dos arquivos e pastas para backup. Uma pasta entra no backup com todo o conteúdo. Você pode colar vários caminhos, um por linha.',
+        add: 'Adicionar caminho',
+        remove: 'Remover o caminho {{number}}',
+        rowLabel: 'Caminho {{number}}',
+        mustBeAbsolute: 'O caminho deve ser absoluto e começar com /',
+      },
+      patterns: {
+        label: 'Excluir',
+        placeholder: 'node_modules, *.log, /srv/app/cache',
+        common: {
+          nodeModules: 'Dependências JavaScript, reinstaladas pelo npm',
+          git: 'Histórico do repositório Git',
+          log: 'Arquivos de log',
+          cache: 'Caches de aplicativos',
+          tmp: 'Arquivos temporários',
+          pycache: 'Arquivos Python compilados',
+        },
+        help: {
+          open: 'Como funcionam os padrões de exclusão',
+          title: 'Padrões de exclusão',
+          name: 'Um nome sem barra corresponde a um arquivo ou pasta com esse nome em qualquer lugar: node_modules, *.log. Um * substitui quaisquer caracteres, e um ? substitui um.',
+          wholePath:
+            'Um padrão que começa com / corresponde a um caminho completo: /srv/app/cache.',
+          anySegments:
+            'Em um caminho completo, ** corresponde a qualquer número de pastas: /srv/**/cache.',
+          caseSensitive:
+            'Os padrões diferenciam maiúsculas de minúsculas. Uma pasta excluída fica de fora com todo o conteúdo.',
+        },
+        problems: {
+          tooLong: 'O padrão tem mais de 1024 bytes',
+          controlCharacter: 'O padrão contém um caractere de controle',
+          reservedCharacter: 'Os caracteres [ e \\ não são aceitos em padrões',
+          relativeWithSlash:
+            'Um padrão com barra deve começar com /. Escreva {{name}} para excluir esse nome em qualquer lugar, ou um caminho completo como {{wholePath}}',
+          anySegmentsInName: '** só funciona em um caminho completo que começa com /',
+          anySegmentsNotWhole: '** deve ocupar um trecho inteiro do caminho, como /srv/**/cache',
+        },
+      },
+      scan: {
+        title: 'Contagem de arquivos',
+        running: 'Contando arquivos...',
+        stop: 'Parar',
+        scanAgain: 'Contar de novo',
+        stopped: 'A contagem foi interrompida, então estes números estão incompletos.',
+        failed: 'A contagem falhou',
+        labels: {
+          files: 'Arquivos',
+          size: 'Tamanho',
+          reading: 'Lendo',
+        },
+        result: {
+          toBackUp: 'No backup',
+          files: 'Arquivos',
+          excluded: 'Excluído',
+          excludedFiles: 'Arquivos excluídos',
+          excludedFolders: 'Pastas excluídas',
+          unmatchedPatterns:
+            'Estes padrões não correspondem a nada. Verifique se há erros de digitação:',
+          unreadableTitle: 'Sem acesso de leitura: {{count}}',
+          unreadableHint:
+            'O backup vai falhar nestes itens. Dê permissão de leitura ao usuário SSH ou exclua-os.',
+          excludeUnreadable: 'Excluí-los',
+        },
+      },
+    },
     sshTunnel: {
       authTypes: {
         password: 'Senha',
@@ -742,6 +814,28 @@ export const pt: typeof en = {
       notSqliteDatabase: {
         step: 'O arquivo não é um banco de dados SQLite',
         hint: 'Confira se o caminho aponta para um arquivo de banco de dados SQLite 3, e não para um backup, um journal ou outro arquivo.',
+      },
+    },
+    filesConnectionErrors: {
+      connectionFailed: {
+        step: 'Não foi possível conectar ao servidor SSH',
+        hint: 'Verifique o host e a porta SSH, e se o servidor aceita conexões do Databasus.',
+      },
+      badCredentials: {
+        step: 'O servidor SSH recusou o login',
+        hint: 'Verifique o usuário SSH e a senha ou chave privada dele.',
+      },
+      sftpUnavailable: {
+        step: 'O servidor não oferece SFTP',
+        hint: 'Ative o subsistema SFTP do servidor SSH, por exemplo a linha Subsystem sftp do sshd_config.',
+      },
+      fileNotFound: {
+        step: 'Um caminho não foi encontrado',
+        hint: 'Verifique se cada caminho é absoluto e existe no servidor.',
+      },
+      fileNotReadable: {
+        step: 'O usuário SSH não consegue ler um caminho',
+        hint: 'Dê ao usuário SSH permissão de leitura no caminho, ou entre com um usuário que a tenha.',
       },
     },
     logicalConnectionErrors: {
@@ -1704,6 +1798,9 @@ export const pt: typeof en = {
         sizeTooltip:
           'Em cima: o tamanho do arquivo de backup compactado que de fato fica no armazenamento (local, S3, etc.). Embaixo, em cinza: o tamanho original do banco de dados, sem compactação, no momento do backup. Os backups costumam ficar cerca de 5 vezes menores.',
         databaseSize: '{{size}} (tamanho do BD)',
+        filesSize: '{{size}} sem compressão',
+        filesSizeTooltip:
+          'Em cima: o arquivo compactado que guardamos no armazenamento (local, S3 etc.). Embaixo (em cinza): o tamanho dos arquivos antes da compressão. Mídia e arquivos já compactados quase não diminuem.',
         deleteConfirmation: 'Tem certeza de que deseja excluir este backup?',
         actions: {
           restore: 'Restaurar a partir do backup',
@@ -1720,6 +1817,8 @@ export const pt: typeof en = {
               'Baixar o arquivo de backup. Ele pode ser restaurado manualmente com o mongorestore (formato archive)',
             sqlite:
               'Baixar o arquivo do banco de dados. Para restaurá-lo, pare a aplicação e coloque o arquivo baixado no lugar do arquivo do banco dela',
+            files:
+              'Baixar o arquivo .tar.gz. O Windows 11 e o macOS o abrem com as ferramentas nativas; no Linux, extraia com tar -xzf como root para manter donos e permissões',
             other: 'Baixar o arquivo de backup',
           },
         },
@@ -2037,7 +2136,7 @@ export const pt: typeof en = {
             whatHappened:
               'O Databasus parou de receber alterações porque o endereço leva a outro cluster PostgreSQL. Os backups existentes são preservados.',
             whatToDo:
-              'Restaure o roteamento para o cluster original. O Databasus tenta novamente automaticamente e remove este erro após a retomada do fluxo verificado.',
+              'Restaure o roteamento para o cluster original. O Databasus tenta novamente automaticamente e remove este erro após a retomada do fluxo verificado. Um cluster de outra versão principal do PostgreSQL com suporte, como um atualizado com pg_upgrade, é adotado automaticamente.',
           },
           streamingStopped: {
             title: 'O salvamento parou',
@@ -2662,6 +2761,7 @@ export const pt: typeof en = {
       secretKey: 'Chave secreta',
       endpoint: 'Endpoint',
       folderPrefix: 'Prefixo da pasta',
+      subPath: 'Subcaminho',
       prefix: 'Prefixo',
       blobPrefix: 'Prefixo dos blobs',
       virtualHost: 'Host virtual',
@@ -2683,6 +2783,11 @@ export const pt: typeof en = {
       local: {
         sameMachineWarning:
           'O armazenamento local guarda os backups na mesma máquina que o Databasus. Se essa máquina falhar, os backups se perdem com ela, e eles também podem encher o disco. Use um armazenamento em nuvem, como o S3',
+        subPathTooltip:
+          "Pasta opcional dentro da pasta de dados para os backups deste armazenamento (por exemplo, 'nfs/team-a'). Não pode ser alterada depois da criação (caso contrário, os backups serão perdidos).",
+        folderHint: 'Os backups ficam em <folder/>',
+        mountHint:
+          'Para mantê-los em outro disco, monte esse disco nesta pasta. Caso contrário, eles ficam no disco do Databasus.',
       },
       s3: {
         cloudflareR2Guide: 'Como usar com o Cloudflare R2?',

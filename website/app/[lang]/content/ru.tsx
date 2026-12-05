@@ -121,6 +121,7 @@ export default function Index() {
               "Поддержка PostgreSQL 12-19",
               "Сжатие бекапов и шифрование AES-256-GCM",
               "Поддержка PostgreSQL, MySQL, MariaDB, MongoDB и SQLite",
+              "Бекап файлов и папок рядом с базой",
               "Политики хранения: по сроку, по количеству, GFS и по объему",
               "Point-in-Time Recovery (PITR) с архивированием WAL",
               "Проверка восстановления: автоматическое тестовое восстановление в реальных Docker-контейнерах с базой данных",
@@ -235,6 +236,14 @@ export default function Index() {
                 acceptedAnswer: {
                   "@type": "Answer",
                   text: "Databasus поддерживает PostgreSQL, MySQL, MariaDB, MongoDB и SQLite. При этом изначально Databasus создавался именно для PostgreSQL и сохраняет на нем основной фокус — со стопроцентной поддержкой и максимальной эффективностью бекапов PostgreSQL. MySQL, MariaDB, MongoDB и SQLite поддерживаются, но приоритетом остается PostgreSQL: самые проработанные возможности и активная разработка именно там. Например, Databasus нативно поддерживает физические и WAL-бекапы для аварийного восстановления PostgreSQL. По сути Databasus — это инструмент резервного копирования PostgreSQL, а остальные СУБД идут бонусом.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Умеет ли Databasus бекапить файлы?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Да. Рядом с базой часто лежат код, конфиги и загруженные пользователями файлы, например медиа WordPress или тома Docker. Databasus бекапит и их, так что весь проект сохраняется в одном месте. Вы указываете, какие файлы и папки сохранять, и исключаете лишнее: node_modules, кеш или логи. Databasus подключается по SSH и читает файлы через SFTP, поэтому на сервер ничего ставить не нужно. Еще до сохранения настроек он показывает, сколько данных и файлов попадет в бекап и какие файлы SSH-пользователь не может прочитать. Бекап — это архив .tar.gz с теми же расписаниями, хранилищами, шифрованием и уведомлениями, что и у бекапов баз. Чтобы восстановить файлы, скачайте архив и распакуйте его встроенными средствами Windows и macOS или командой tar в Linux.",
                 },
               },
               {
@@ -993,7 +1002,7 @@ export default function Index() {
             </div>
 
             {/* SQLite */}
-            <div className="md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-b-0 md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -1018,6 +1027,35 @@ export default function Index() {
               <div className="text-center mt-auto">
                 <a
                   href="/ru/sqlite-backup"
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  Подробнее →
+                </a>
+              </div>
+            </div>
+            <div className="lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-files.svg"
+                    alt="Файлы"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                Файлы
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                Databasus — про базы данных, но рядом с ними часто лежит что-то еще, что нужно бекапить: код, конфиги или загрузки. Это Databasus тоже умеет
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="#files-backup"
                   className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
                 >
                   Подробнее →
@@ -1543,7 +1581,23 @@ export default function Index() {
               }
             />
             <FaqItem
+              id="files-backup"
               number="11"
+              question="Умеет ли Databasus бекапить файлы?"
+              answer={
+                <>
+                  Да. Рядом с базой часто лежат код, конфиги и загруженные пользователями файлы, например медиа WordPress или тома Docker. Databasus бекапит и их, так что весь проект сохраняется в одном месте.
+                  <br />
+                  <br />
+                  Вы указываете, какие файлы и папки сохранять, и исключаете лишнее: node_modules, кеш или логи. Databasus подключается по SSH и читает файлы через SFTP, поэтому на сервер ничего ставить не нужно. Еще до сохранения настроек он показывает, сколько данных и файлов попадет в бекап и какие файлы SSH-пользователь не может прочитать.
+                  <br />
+                  <br />
+                  Бекап — это архив .tar.gz с теми же расписаниями, хранилищами, шифрованием и уведомлениями, что и у бекапов баз. Чтобы восстановить файлы, скачайте архив и распакуйте его встроенными средствами Windows и macOS или командой tar в Linux.
+                </>
+              }
+            />
+            <FaqItem
+              number="12"
               question="Какие типы бекапов поддерживает Databasus?"
               answer={
                 <>
@@ -1604,7 +1658,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="12"
+              number="13"
               question="Как AI используется в разработке Databasus?"
               answer={
                 <>
@@ -1629,7 +1683,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="13"
+              number="14"
               question="Как присоединиться к сообществу Databasus?"
               answer={
                 <>
@@ -1658,7 +1712,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="14"
+              number="15"
               question="Я забыл email или пароль администратора"
               answer={
                 <>
@@ -1698,16 +1752,18 @@ export default function Index() {
 }
 
 function FaqItem({
+  id,
   number,
   question,
   answer,
 }: {
+  id?: string;
   number: string;
   question: string;
   answer: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
+    <div id={id} className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
       <div className="flex items-center justify-center w-6 h-6 rounded border border-[#ffffff20] text-sm font-semibold mb-3 md:mb-4">
         {number}
       </div>

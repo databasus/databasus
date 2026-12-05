@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -35,6 +36,17 @@ func (inbox *webhookInbox) getMessages() []string {
 	inbox.mutex.Lock()
 	defer inbox.mutex.Unlock()
 	return append([]string{}, inbox.messages...)
+}
+
+func (inbox *webhookInbox) getMessagesContaining(fragment string) []string {
+	var matchingMessages []string
+	for _, message := range inbox.getMessages() {
+		if strings.Contains(message, fragment) {
+			matchingMessages = append(matchingMessages, message)
+		}
+	}
+
+	return matchingMessages
 }
 
 func (team *walTeam) attachWebhook(t *testing.T, inbox *webhookInbox) uuid.UUID {

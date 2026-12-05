@@ -119,7 +119,7 @@ func (r *BackupCopyRepository) MarkStored(ctx context.Context, backupCopy *Backu
 
 func (r *BackupCopyRepository) FindStoredBackupIDs(
 	ctx context.Context,
-	databaseID uuid.UUID,
+	sourceClusterID uuid.UUID,
 	scope CopyScope,
 ) (map[uuid.UUID]bool, error) {
 	var backupIDs []uuid.UUID
@@ -128,9 +128,9 @@ func (r *BackupCopyRepository) FindStoredBackupIDs(
 		"backup_id")
 	if err := database.Conn(ctx, r.db).Model(&Backup{}).
 		Where(storedCondition, storedArgs...).
-		Where("database_id = ?", databaseID).
+		Where("source_cluster_id = ?", sourceClusterID).
 		Pluck("id", &backupIDs).Error; err != nil {
-		return nil, fmt.Errorf("list the stored physical backups of the database: %w", err)
+		return nil, fmt.Errorf("list the stored physical backups of the source cluster: %w", err)
 	}
 
 	storedBackupIDs := make(map[uuid.UUID]bool, len(backupIDs))

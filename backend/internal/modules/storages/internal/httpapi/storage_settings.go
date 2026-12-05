@@ -22,7 +22,7 @@ func toProviderSettings(body StorageSettings) (providers.Settings, error) {
 
 	switch typedBody := settingsBody.(type) {
 	case LocalStorageSettings:
-		return local.Settings{}, nil
+		return toLocalSettings(typedBody), nil
 	case S3StorageSettings:
 		return toS3Settings(typedBody), nil
 	case NasStorageSettings:
@@ -46,7 +46,7 @@ func fromProviderSettings(settings providers.Settings) (StorageSettings, error) 
 
 	switch typedSettings := settings.(type) {
 	case local.Settings:
-		err = body.FromLocalStorageSettings(LocalStorageSettings{Type: LocalStorageSettingsTypeLOCAL})
+		err = body.FromLocalStorageSettings(fromLocalSettings(typedSettings))
 	case s3.Settings:
 		err = body.FromS3StorageSettings(fromS3Settings(typedSettings))
 	case nas.Settings:

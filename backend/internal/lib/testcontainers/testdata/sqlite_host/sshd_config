@@ -17,6 +17,10 @@ X11Forwarding no
 AllowAgentForwarding no
 PrintMotd no
 
+# File backups read over SFTP. A run option starts sshd without this line, for a server that refuses
+# the subsystem.
+Subsystem sftp internal-sftp
+
 LogLevel INFO
 
 # A client that went silent is dropped within seconds, so a test of a lost network sees the server

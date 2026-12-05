@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestVersionNumberRules(t *testing.T) {
@@ -91,16 +92,24 @@ func TestIsBackupVersionHigherThanRestoreVersion(t *testing.T) {
 		{"refuses a backup of 19 onto 18", Version19, Version18, true},
 		{"allows a backup of 17 onto 18", Version17, Version18, false},
 		{"allows a backup onto the same major", Version18, Version18, false},
-		{"allows a restore when a version is not a number", Version("unknown"), Version17, false},
 	} {
 		t.Run(versionCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			assert.Equal(
-				t,
-				versionCase.isDowngrade,
-				IsBackupVersionHigherThanRestoreVersion(versionCase.backupVersion, versionCase.restoreVersion),
+			isDowngrade, err := IsBackupVersionHigherThanRestoreVersion(
+				versionCase.backupVersion, versionCase.restoreVersion,
 			)
+
+			require.NoError(t, err)
+			assert.Equal(t, versionCase.isDowngrade, isDowngrade)
 		})
 	}
+
+	t.Run("returns an error when a version is not a number", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := IsBackupVersionHigherThanRestoreVersion(Version("unknown"), Version17)
+
+		require.Error(t, err)
+	})
 }

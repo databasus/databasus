@@ -24,6 +24,7 @@ import (
 	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/backups/internal/physical/clusteradoption"
 	"databasus-backend/internal/modules/backups/internal/physical/streamhealth"
 	"databasus-backend/internal/modules/backups/internal/runcontext"
 	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
@@ -38,6 +39,8 @@ type Manager struct {
 	storages                 storages.Module
 	walSegmentRepo           *catalog.WalSegmentRepository
 	historyRepo              *catalog.WalHistoryRepository
+	sourceClusters           *catalog.SourceClusters
+	clusterAdopter           *clusteradoption.Adopter
 	copies                   *catalog.Copies
 	walStreamerRepo          *catalog.WalStreamerRepository
 	walStreamSampleRepo      *catalog.WalStreamSampleRepository
@@ -281,6 +284,14 @@ func (s *Manager) startStreamer(
 		return nil
 	}
 
+	sourceCluster, err := s.sourceClusters.GetCurrent(ctx, db.ID)
+	if err != nil {
+		logger.ErrorContext(ctx, "failed to read the current source cluster", slog.Any("error", err))
+		s.releaseClaim(ctx, logger, claimID)
+
+		return nil
+	}
+
 	storage, err := getStorage(ctx, s.storages, *backupConfig.GetPrimaryStorageID())
 	if err != nil {
 		logger.ErrorContext(ctx, "failed to load storage for streamer", slog.Any("error", err))
@@ -338,6 +349,8 @@ func (s *Manager) startStreamer(
 		ClientTools:               pgshared.ClientTools{Root: s.clientToolsDir},
 		DatabaseID:                db.ID,
 		SourceDB:                  sourceThroughTunnel,
+		SourceCluster:             sourceCluster,
+		SourceClusters:            s.sourceClusters,
 		IsBastionReachable:        tunnel.IsBastionReachable,
 		StorageID:                 storage.ID,
 		ConfigStorageID:           backupConfig.Storages[0].ID,
@@ -387,6 +400,12 @@ func (s *Manager) startStreamer(
 	logger.InfoContext(ctx, "wal streamer started for database", slog.Any("storage_id", streamer.storageID))
 
 	s.runs.Go(streamerCtx, "physical_wal_streamer", func(ctx context.Context) error {
+		var isClusterAdopted bool
+		defer func() {
+			if isClusterAdopted {
+				s.startStreamerOfAdoptedCluster(logger, db.ID)
+			}
+		}()
 		defer finish()
 		defer func() {
 			s.mu.Lock()
@@ -401,7 +420,20 @@ func (s *Manager) startStreamer(
 		defer s.removeWatchDirIfRequested(ctx, logger, streamer)
 
 		runErr := background.RunRecovering(ctx, supervisor.Run)
-		_, isIdentityMismatch := errors.AsType[*pgphysical.SourceIdentityError](runErr)
+		identityErr, isIdentityMismatch := errors.AsType[*pgphysical.SourceIdentityError](runErr)
+		if isIdentityMismatch && s.adoptClusterBehindAddress(ctx, logger, clusteradoption.Adoption{
+			DatabaseID:              db.ID,
+			Source:                  sourceThroughTunnel,
+			ReachedSystemIdentifier: identityErr.ActualSystemIdentifier,
+		}) {
+			isClusterAdopted = true
+			if err := s.walStreamerRepo.MarkStopped(context.WithoutCancel(ctx), claimID); err != nil {
+				logger.ErrorContext(ctx, "failed to record stopped wal streamer", slog.Any("error", err))
+			}
+
+			return nil
+		}
+
 		if isIdentityMismatch {
 			if err := s.walStreamerRepo.MarkIdentityMismatch(
 				context.WithoutCancel(ctx),
@@ -438,6 +470,43 @@ func (s *Manager) startStreamer(
 	})
 
 	return streamer
+}
+
+// adoptClusterBehindAddress reports whether the cluster that failed the session's identity check became
+// the database's source cluster. The session has stopped, so the adoption gets a context of its own.
+func (s *Manager) adoptClusterBehindAddress(
+	ctx context.Context,
+	logger *slog.Logger,
+	adoption clusteradoption.Adoption,
+) bool {
+	adoptionCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), clusterAdoptionTimeout)
+	defer cancel()
+
+	result, err := s.clusterAdopter.AdoptIfMajorChanged(adoptionCtx, adoption)
+	if err != nil {
+		logger.ErrorContext(ctx, "failed to check the cluster behind the address for adoption", slog.Any("error", err))
+
+		return false
+	}
+
+	return result.Outcome == clusteradoption.OutcomeAdopted
+}
+
+// startStreamerOfAdoptedCluster starts the session of the adopted cluster at once instead of at the
+// next reconcile, so WAL written right after an upgrade is not left waiting in the source's slot.
+func (s *Manager) startStreamerOfAdoptedCluster(logger *slog.Logger, databaseID uuid.UUID) {
+	backupConfig, err := s.configs.GetPhysicalBackupConfig(s.appCtx, databaseID)
+	if err != nil {
+		logger.ErrorContext(s.appCtx, "failed to read the backup config of the adopted cluster", slog.Any("error", err))
+
+		return
+	}
+
+	if !backupConfig.IsWalStreamingExpected() {
+		return
+	}
+
+	s.ensureStreamerRunning(s.appCtx, logger, backupConfig)
 }
 
 func (s *Manager) resolveMasterKey(
@@ -690,6 +759,7 @@ func getStorage(ctx context.Context, module storages.Module, storageID uuid.UUID
 
 const (
 	bastionOpenTimeout           = 30 * time.Second
+	clusterAdoptionTimeout       = time.Minute
 	streamerStopTimeout          = 30 * time.Second
 	defaultChainAlertMinInterval = 15 * time.Minute
 )

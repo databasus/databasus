@@ -127,6 +127,7 @@ Databasus effectue une vraie restauration pour confirmer que les sauvegardes son
 - **MongoDB** : 4.2+, 5, 6, 7, 8 et 9
 - **SQLite** : 3
 - **PostgreSQL managé** : [Neon](https://databasus.com/fr/faq/neon/) et [Supabase](https://databasus.com/fr/faq/supabase/)
+- **Fichiers et dossiers** : si quelque chose à côté de la base de données doit aussi être sauvegardé, comme du code ou des configurations
 
 ### 🐳 **Auto-hébergé et sûr**
 

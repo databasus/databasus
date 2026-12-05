@@ -179,11 +179,10 @@ func TestStartMariadbRestoreVersionCheck(t *testing.T) {
 	restoredDatabaseName, _ := server.CreateRestoreDatabase(t, "restored_mariadb_version")
 
 	tm.RequireRestoreVersionCheck(t, enginetest.RestoreVersionCheck{
-		DatabaseID:    database.Id,
 		BackupID:      backup.Id,
-		SettingsTable: "databases_mariadb",
 		Target:        toMariadbRestoreTarget(t, newMariadbTarget(server, restoredDatabaseName)),
 		TargetVersion: "10.11",
+		NewerVersion:  "99.0",
 	})
 }
 

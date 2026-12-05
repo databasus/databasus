@@ -17,6 +17,10 @@ import (
 // timeline .history files. It is the input to the restore stream writer; both
 // the user download and (later) restore verification consume the same shape.
 type RestoreSet struct {
+	// SourceCluster is the one source cluster every artifact of the set belongs to. Its major is the one
+	// the set restores on.
+	SourceCluster *catalog.SourceCluster
+
 	RootFull     *catalog.Backup
 	Incrementals []*catalog.Backup
 	WalSegments  []*catalog.WalSegment
@@ -49,21 +53,88 @@ type RestoreSet struct {
 }
 
 // ResolveRestoreSet selects the artifacts to restore databaseID to targetTime
-// (nil ⇒ latest available point). It refuses with a typed error when the target
-// is unreachable: ErrTargetBeforeEarliest (need an older chain),
-// WalGapBeforeTargetError (a WAL gap stops replay short of the target), or
-// ErrNoChainForRestore (no FULL at all). It performs no storage I/O — only the
-// catalog is read.
+// (nil ⇒ latest available point), inside the source cluster selectRestoreSourceCluster chooses. It
+// refuses with a typed error when the target is unreachable: ErrTargetBeforeEarliest (need an older
+// chain), WalGapBeforeTargetError (a WAL gap stops replay short of the target, as in the window
+// between two source clusters), or ErrNoChainForRestore (no FULL at all). It performs no storage
+// I/O — only the catalog is read.
 func (s *Service) ResolveRestoreSet(ctx context.Context, databaseID uuid.UUID,
 	targetTime *time.Time,
 ) (*RestoreSet, error) {
-	candidates, err := s.orderedRestoreCandidates(ctx, databaseID)
+	sourceCluster, err := s.selectRestoreSourceCluster(ctx, databaseID, targetTime)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.resolveSourceClusterRestoreSet(ctx, sourceCluster, targetTime)
+}
+
+// ResolveRestoreSetInSourceCluster is ResolveRestoreSet kept inside one source cluster, as a restore
+// token or a verification claimed for that cluster needs even after a newer cluster's FULL completed.
+func (s *Service) ResolveRestoreSetInSourceCluster(
+	ctx context.Context,
+	databaseID, sourceClusterID uuid.UUID,
+	targetTime *time.Time,
+) (*RestoreSet, error) {
+	sourceCluster, isFound, err := s.sourceClusters.FindByID(ctx, sourceClusterID)
+	if err != nil {
+		return nil, err
+	}
+	if !isFound || sourceCluster.DatabaseID != databaseID {
+		return nil, ErrNoChainForRestore
+	}
+
+	return s.resolveSourceClusterRestoreSet(ctx, sourceCluster, targetTime)
+}
+
+// selectRestoreSourceCluster chooses the newest source cluster with a completed FULL, ended at or
+// before the target when there is one.
+func (s *Service) selectRestoreSourceCluster(
+	ctx context.Context,
+	databaseID uuid.UUID,
+	targetTime *time.Time,
+) (*catalog.SourceCluster, error) {
+	sourceClusters, err := s.sourceClusters.ListByDatabase(ctx, databaseID)
+	if err != nil {
+		return nil, err
+	}
+
+	hasCompletedFull := false
+
+	for _, sourceCluster := range slices.Backward(sourceClusters) {
+		fulls, err := s.backupRepository.FindCompletedFullNewestFirstBySourceCluster(ctx, sourceCluster.ID)
+		if err != nil {
+			return nil, err
+		}
+
+		hasCompletedFull = hasCompletedFull || len(fulls) > 0
+		if slices.ContainsFunc(fulls, func(full *catalog.Backup) bool {
+			return targetTime == nil || (full.CompletedAt != nil && !full.CompletedAt.After(*targetTime))
+		}) {
+			return sourceCluster, nil
+		}
+	}
+
+	if hasCompletedFull {
+		return nil, ErrTargetBeforeEarliest
+	}
+
+	return nil, ErrNoChainForRestore
+}
+
+func (s *Service) resolveSourceClusterRestoreSet(
+	ctx context.Context,
+	sourceCluster *catalog.SourceCluster,
+	targetTime *time.Time,
+) (*RestoreSet, error) {
+	candidates, err := s.listSourceClusterChains(ctx, sourceCluster.ID)
 	if err != nil {
 		return nil, err
 	}
 
 	reach, err := s.resolveRestoreReach(ctx, restoreReachSpec{
-		DatabaseID: databaseID, Candidates: candidates, TargetTime: targetTime, Scope: catalog.AnyStoredCopy(),
+		SourceClusterID: sourceCluster.ID, Candidates: candidates, TargetTime: targetTime,
+		Scope: catalog.AnyStoredCopy(),
 	})
 	if err != nil {
 		return nil, err
@@ -77,6 +148,7 @@ func (s *Service) ResolveRestoreSet(ctx context.Context, databaseID uuid.UUID,
 	}
 
 	set := &RestoreSet{
+		SourceCluster:       sourceCluster,
 		RootFull:            reach.chain.RootFull,
 		Incrementals:        reach.incrementals,
 		WalSegments:         reach.walRun,
@@ -136,8 +208,8 @@ type restoreReach struct {
 }
 
 type restoreReachSpec struct {
-	DatabaseID uuid.UUID
-	// Candidates are the chains of the database newest first, from orderedRestoreCandidates.
+	SourceClusterID uuid.UUID
+	// Candidates are the chains of the source cluster newest first, from listSourceClusterChains.
 	Candidates []*ChainView
 	TargetTime *time.Time
 	Scope      catalog.CopyScope
@@ -148,14 +220,14 @@ type restoreReachSpec struct {
 // history and WAL with a stored copy in the scope count, so a segment without one ends the walk like
 // a gap.
 func (s *Service) resolveRestoreReach(ctx context.Context, spec restoreReachSpec) (*restoreReach, error) {
-	databaseID, targetTime := spec.DatabaseID, spec.TargetTime
+	sourceClusterID, targetTime := spec.SourceClusterID, spec.TargetTime
 
-	histories, err := s.walHistoryRepository.FindStoredByDatabase(ctx, databaseID, spec.Scope)
+	histories, err := s.walHistoryRepository.FindStoredBySourceCluster(ctx, sourceClusterID, spec.Scope)
 	if err != nil {
 		return nil, err
 	}
 
-	storedBackupIDs, err := s.copies.Backups.FindStoredBackupIDs(ctx, databaseID, spec.Scope)
+	storedBackupIDs, err := s.copies.Backups.FindStoredBackupIDs(ctx, sourceClusterID, spec.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +247,7 @@ func (s *Service) resolveRestoreReach(ctx context.Context, spec restoreReachSpec
 	if hasFirstTimelineHistory(chain, histories) {
 		lineSegments, err := s.walSegmentRepository.FindByTimelineLine(
 			ctx,
-			databaseID,
+			sourceClusterID,
 			chain.Line.getSpans(catalog.LSNRange{Start: chain.Span.Start, End: catalog.LSNMax}),
 			spec.Scope,
 		)
@@ -327,6 +399,16 @@ func (s *Service) ResolveRestoreSetForBackup(ctx context.Context, databaseID, ba
 		return nil, err
 	}
 
+	sourceCluster, isFound, err := s.sourceClusters.FindByID(ctx, backup.SourceClusterID)
+	if err != nil {
+		return nil, err
+	}
+	if !isFound {
+		return nil, ErrNoChainForRestore
+	}
+
+	set.SourceCluster = sourceCluster
+
 	return s.attachStoredCopies(ctx, set)
 }
 
@@ -390,27 +472,20 @@ func (s *Service) restoreSetForIncremental(ctx context.Context, target *catalog.
 	}, nil
 }
 
-// orderedRestoreCandidates returns every chain of the database newest→oldest.
-// The single newest-extendable chain (if any) leads; FindNonExtendableChains
-// already excludes it and preserves newest-first order for the rest.
-func (s *Service) orderedRestoreCandidates(ctx context.Context, databaseID uuid.UUID) ([]*ChainView, error) {
-	candidates := make([]*ChainView, 0)
-
-	extendable, err := s.FindLastExtendableChainByDatabase(ctx, databaseID)
+// getLatestRestoreCandidates returns the source cluster a latest restore uses with its chains newest
+// first, or ErrNoChainForRestore when no source cluster has a completed FULL.
+func (s *Service) getLatestRestoreCandidates(
+	ctx context.Context,
+	databaseID uuid.UUID,
+) (uuid.UUID, []*ChainView, error) {
+	sourceCluster, err := s.selectRestoreSourceCluster(ctx, databaseID, nil)
 	if err != nil {
-		return nil, err
+		return uuid.Nil, nil, err
 	}
 
-	if extendable != nil {
-		candidates = append(candidates, extendable)
-	}
+	candidates, err := s.listSourceClusterChains(ctx, sourceCluster.ID)
 
-	nonExtendable, err := s.FindNonExtendableChainsByDatabase(ctx, databaseID)
-	if err != nil {
-		return nil, err
-	}
-
-	return append(candidates, nonExtendable...), nil
+	return sourceCluster.ID, candidates, err
 }
 
 // selectRestoreChain picks the chain to restore from: the newest one for a

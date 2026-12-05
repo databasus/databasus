@@ -86,3 +86,7 @@ func (r *settingsRepository) ListByDatabaseIDs(
 
 	return settingsByDatabaseID, nil
 }
+
+func (r *settingsRepository) UpdateVersion(context.Context, providers.VersionUpdate) (bool, error) {
+	return false, providers.ErrVersionNotDetected
+}

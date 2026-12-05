@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	"databasus-backend/internal/lib/crypto"
 )
 
@@ -162,7 +163,7 @@ func createReplicationRole(
 
 	if _, err := tx.Exec(
 		ctx,
-		fmt.Sprintf(`CREATE USER "%s" WITH PASSWORD '%s' LOGIN`, roleName, password),
+		"CREATE USER "+pgx.Identifier{roleName}.Sanitize()+" WITH PASSWORD "+pgshared.QuoteLiteral(password)+" LOGIN",
 	); err != nil {
 		return ReplicationOnlyUser{}, fmt.Errorf("failed to create user: %w", err)
 	}
@@ -262,11 +263,11 @@ func checkCanCreateRole(ctx context.Context, conn *pgx.Conn) error {
 func grantReplication(ctx context.Context, tx pgx.Tx, roleName string, sourcePlatform platform) error {
 	switch sourcePlatform {
 	case platformSelfManaged:
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER ROLE "%s" REPLICATION`, roleName)); err != nil {
+		if _, err := tx.Exec(ctx, "ALTER ROLE "+pgx.Identifier{roleName}.Sanitize()+" REPLICATION"); err != nil {
 			return fmt.Errorf("failed to grant REPLICATION: %w", err)
 		}
 	case platformRds:
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`GRANT rds_replication TO "%s"`, roleName)); err != nil {
+		if _, err := tx.Exec(ctx, "GRANT rds_replication TO "+pgx.Identifier{roleName}.Sanitize()); err != nil {
 			return fmt.Errorf("failed to grant rds_replication: %w", err)
 		}
 	case platformAzure:
@@ -309,7 +310,7 @@ func alterRoleReplicationOnManagedPlatform(
 	refusalErr error,
 	failureMessage string,
 ) error {
-	_, err := tx.Exec(ctx, fmt.Sprintf(`ALTER ROLE "%s" REPLICATION`, roleName))
+	_, err := tx.Exec(ctx, "ALTER ROLE "+pgx.Identifier{roleName}.Sanitize()+" REPLICATION")
 	if err == nil {
 		return nil
 	}

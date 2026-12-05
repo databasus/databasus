@@ -115,6 +115,7 @@ func (s *Service) publishBackup(
 	completedBackup.BackupLargestIndexSizesMb = pq.Float64Array(result.LargestIndexSizesMb)
 	completedBackup.BackupDurationMs = s.getDurationMs(startedAt)
 	completedBackup.TimescaledbVersion = result.TimescaledbVersion
+	completedBackup.DatabaseVersion = result.DatabaseVersion
 
 	if result.EncryptionHeader != nil {
 		completedBackup.Encryption = config.EncryptionEncrypted
@@ -143,6 +144,7 @@ func (s *Service) publishBackup(
 			encryptionSalt:      completedBackup.EncryptionSalt,
 			encryptionIV:        completedBackup.EncryptionIV,
 			timescaledbVersion:  completedBackup.TimescaledbVersion,
+			databaseVersion:     completedBackup.DatabaseVersion,
 		})
 		if err != nil {
 			return err

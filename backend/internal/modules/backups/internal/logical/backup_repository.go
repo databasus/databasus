@@ -18,7 +18,7 @@ const inProgressIndexName = "uq_backups_logical_in_progress_database"
 
 const backupColumns = "id, database_id, status, fail_message, backup_size_mb, " +
 	"backup_raw_db_size_mb, backup_largest_index_sizes_mb, backup_duration_ms, encryption, encryption_salt, encryption_iv, " +
-	"timescaledb_version, restore_verification_status, created_at"
+	"timescaledb_version, database_version, restore_verification_status, created_at"
 
 // Repositories are the repositories of the package. module.go builds them from the pool, so the
 // services never hold it.
@@ -58,6 +58,7 @@ type completion struct {
 	encryptionSalt      *string
 	encryptionIV        *string
 	timescaledbVersion  string
+	databaseVersion     string
 }
 
 // insert returns the unique violation of inProgressIndexName when a backup of the database runs.
@@ -208,12 +209,13 @@ func (r *backupRepository) complete(ctx context.Context, backupCompletion comple
 	return r.updateInProgress(ctx, "complete the logical backup",
 		`status = 'COMPLETED', backup_size_mb = ?, backup_raw_db_size_mb = ?, backup_largest_index_sizes_mb = ?,
 		backup_duration_ms = ?,
-		encryption = ?, encryption_salt = ?, encryption_iv = ?, timescaledb_version = ?`,
+		encryption = ?, encryption_salt = ?, encryption_iv = ?, timescaledb_version = ?,
+		database_version = ?`,
 		backupCompletion.backupID,
 		backupCompletion.sizeMb, backupCompletion.rawDatabaseSizeMb, backupCompletion.largestIndexSizesMb,
 		backupCompletion.durationMs,
 		backupCompletion.encryption, backupCompletion.encryptionSalt, backupCompletion.encryptionIV,
-		backupCompletion.timescaledbVersion)
+		backupCompletion.timescaledbVersion, backupCompletion.databaseVersion)
 }
 
 func (r *backupRepository) fail(

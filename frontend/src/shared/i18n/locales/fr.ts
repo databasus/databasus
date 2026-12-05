@@ -358,6 +358,7 @@ export const fr: typeof en = {
       mariadb: 'MariaDB',
       mongodb: 'MongoDB',
       sqlite: 'SQLite',
+      files: 'Fichiers',
     },
     sslModes: {
       disable: 'Désactivé',
@@ -567,6 +568,75 @@ export const fr: typeof en = {
       hostTooltip:
         'Le serveur qui contient le fichier de la base. Databasus s’y connecte en SSH et copie le fichier avec son propre programme : le serveur n’a pas besoin de sqlite3. Les serveurs Linux en amd64 et arm64 sont pris en charge.',
     },
+    files: {
+      hostTooltip:
+        "Le serveur qui contient les fichiers. Databasus se connecte en SSH et les lit via SFTP, le serveur n'a donc besoin d'aucun programme supplémentaire.",
+      paths: {
+        label: 'Chemins',
+        tooltip:
+          'Chemins absolus des fichiers et dossiers à sauvegarder. Un dossier est sauvegardé avec tout son contenu. Vous pouvez coller plusieurs chemins, un par ligne.',
+        add: 'Ajouter un chemin',
+        remove: 'Supprimer le chemin {{number}}',
+        rowLabel: 'Chemin {{number}}',
+        mustBeAbsolute: 'Le chemin doit être absolu et commencer par /',
+      },
+      patterns: {
+        label: 'Exclure',
+        placeholder: 'node_modules, *.log, /srv/app/cache',
+        common: {
+          nodeModules: 'Dépendances JavaScript, réinstallées par npm',
+          git: 'Historique du dépôt Git',
+          log: 'Fichiers journaux',
+          cache: 'Caches des applications',
+          tmp: 'Fichiers temporaires',
+          pycache: 'Fichiers Python compilés',
+        },
+        help: {
+          open: "Fonctionnement des motifs d'exclusion",
+          title: "Motifs d'exclusion",
+          name: "Un nom sans barre oblique correspond à un fichier ou dossier de ce nom n'importe où : node_modules, *.log. Un * remplace n'importe quels caractères, un ? en remplace un seul.",
+          wholePath: 'Un motif qui commence par / correspond à un chemin complet : /srv/app/cache.',
+          anySegments:
+            "Dans un chemin complet, ** correspond à n'importe quel nombre de dossiers : /srv/**/cache.",
+          caseSensitive:
+            'Les motifs respectent la casse. Un dossier exclu est ignoré avec tout son contenu.',
+        },
+        problems: {
+          tooLong: 'Le motif dépasse 1024 octets',
+          controlCharacter: 'Le motif contient un caractère de contrôle',
+          reservedCharacter: 'Les caractères [ et \\ ne sont pas pris en charge dans les motifs',
+          relativeWithSlash:
+            "Un motif avec une barre oblique doit commencer par /. Écrivez {{name}} pour exclure ce nom n'importe où, ou un chemin complet comme {{wholePath}}",
+          anySegmentsInName: '** ne fonctionne que dans un chemin complet qui commence par /',
+          anySegmentsNotWhole: '** doit occuper un segment entier du chemin, comme /srv/**/cache',
+        },
+      },
+      scan: {
+        title: 'Décompte des fichiers',
+        running: 'Décompte des fichiers...',
+        stop: 'Arrêter',
+        scanAgain: 'Recompter',
+        stopped: 'Le décompte a été arrêté, ces chiffres sont donc incomplets.',
+        failed: 'Le décompte a échoué',
+        labels: {
+          files: 'Fichiers',
+          size: 'Taille',
+          reading: 'Lecture',
+        },
+        result: {
+          toBackUp: 'À sauvegarder',
+          files: 'Fichiers',
+          excluded: 'Exclu',
+          excludedFiles: 'Fichiers exclus',
+          excludedFolders: 'Dossiers exclus',
+          unmatchedPatterns: 'Ces motifs ne correspondent à rien. Vérifiez leur orthographe :',
+          unreadableTitle: 'Lecture impossible : {{count}}',
+          unreadableHint:
+            'La sauvegarde échouera sur ces éléments. Donnez le droit de lecture à l’utilisateur SSH ou excluez-les.',
+          excludeUnreadable: 'Les exclure',
+        },
+      },
+    },
     sshTunnel: {
       authTypes: {
         password: 'Mot de passe',
@@ -752,6 +822,28 @@ export const fr: typeof en = {
       notSqliteDatabase: {
         step: 'Ce fichier n’est pas une base SQLite',
         hint: 'Vérifiez que le chemin désigne un fichier de base SQLite 3 et non une sauvegarde, un journal ou un autre fichier.',
+      },
+    },
+    filesConnectionErrors: {
+      connectionFailed: {
+        step: 'Impossible de se connecter au serveur SSH',
+        hint: "Vérifiez l'hôte et le port SSH, et que le serveur accepte les connexions de Databasus.",
+      },
+      badCredentials: {
+        step: 'Le serveur SSH a refusé la connexion',
+        hint: "Vérifiez le nom d'utilisateur SSH et son mot de passe ou sa clé privée.",
+      },
+      sftpUnavailable: {
+        step: 'Le serveur ne propose pas SFTP',
+        hint: 'Activez le sous-système SFTP du serveur SSH, par exemple la ligne Subsystem sftp de sshd_config.',
+      },
+      fileNotFound: {
+        step: 'Un chemin est introuvable',
+        hint: 'Vérifiez que chaque chemin est absolu et existe sur le serveur.',
+      },
+      fileNotReadable: {
+        step: "L'utilisateur SSH ne peut pas lire un chemin",
+        hint: "Donnez à l'utilisateur SSH le droit de lecture sur ce chemin, ou connectez-vous avec un utilisateur qui l'a.",
       },
     },
     logicalConnectionErrors: {
@@ -1726,6 +1818,9 @@ export const fr: typeof en = {
         sizeTooltip:
           "En haut : la taille du fichier de sauvegarde compressé réellement conservé dans le stockage (local, S3, etc.). En bas (en gris) : la taille d'origine de la base de données non compressée au moment de la sauvegarde. Une sauvegarde est en général environ 5 fois plus petite que la base.",
         databaseSize: '{{size}} (taille de la base)',
+        filesSize: '{{size}} brut',
+        filesSizeTooltip:
+          'En haut : l’archive compressée conservée dans le stockage (local, S3, etc.). En bas (en gris) : la taille des fichiers avant compression. Les médias et les fichiers déjà compressés réduisent à peine.',
         deleteConfirmation: 'Voulez-vous vraiment supprimer cette sauvegarde ?',
         actions: {
           restore: 'Restaurer depuis la sauvegarde',
@@ -1742,6 +1837,8 @@ export const fr: typeof en = {
               'Télécharger le fichier de sauvegarde. Il peut être restauré manuellement avec mongorestore (archive)',
             sqlite:
               'Télécharger le fichier de la base. Pour la restaurer, arrêtez l’application et mettez le fichier téléchargé à la place de son fichier de base',
+            files:
+              "Télécharger l'archive .tar.gz. Windows 11 et macOS l'ouvrent avec leurs outils intégrés ; sous Linux, extrayez-la avec tar -xzf en root pour conserver les propriétaires et les permissions",
             other: 'Télécharger le fichier de sauvegarde',
           },
         },
@@ -2060,7 +2157,7 @@ export const fr: typeof en = {
             whatHappened:
               'Databasus a arrêté de recevoir les modifications car l’adresse mène à un autre cluster PostgreSQL. Les sauvegardes existantes sont conservées.',
             whatToDo:
-              'Rétablissez le routage vers le cluster d’origine. Databasus réessaie automatiquement et efface cette erreur après la reprise du flux vérifié.',
+              'Rétablissez le routage vers le cluster d’origine. Databasus réessaie automatiquement et efface cette erreur après la reprise du flux vérifié. Un cluster d’une autre version majeure de PostgreSQL prise en charge, par exemple mis à niveau avec pg_upgrade, est adopté automatiquement.',
           },
           streamingStopped: {
             title: "L'enregistrement s'est arrêté",
@@ -2696,6 +2793,7 @@ export const fr: typeof en = {
       secretKey: 'Clé secrète',
       endpoint: 'Endpoint',
       folderPrefix: 'Préfixe de dossier',
+      subPath: 'Sous-chemin',
       prefix: 'Préfixe',
       blobPrefix: 'Préfixe des blobs',
       virtualHost: 'Hôte virtuel',
@@ -2717,6 +2815,11 @@ export const fr: typeof en = {
       local: {
         sameMachineWarning:
           'Le stockage local conserve les sauvegardes sur la même machine que Databasus. Si cette machine tombe en panne, les sauvegardes sont perdues avec elle, et elles peuvent aussi remplir son disque. Utilisez plutôt un stockage cloud, comme S3',
+        subPathTooltip:
+          "Dossier facultatif dans le dossier de données pour les sauvegardes de ce stockage (par ex. 'nfs/team-a'). Non modifiable après la création (sinon les sauvegardes seront perdues).",
+        folderHint: 'Les sauvegardes sont stockées dans <folder/>',
+        mountHint:
+          'Pour les garder sur un autre disque, montez ce disque sur ce dossier. Sinon, elles restent sur le disque de Databasus.',
       },
       s3: {
         cloudflareR2Guide: 'Comment utiliser Cloudflare R2 ?',

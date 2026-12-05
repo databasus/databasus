@@ -383,6 +383,13 @@
       },
       "reference": "docker.io/library/postgres:18@sha256:b9f6b8ff03b62f3cfd9d9ba3fe56226a9991c79d3fb46fd46536263bf02be553"
     },
+    "postgres:18.0": {
+      "platforms": {
+        "linux-arm64": "sha256:5d1822a7565aecbf17323dd54754ab8b832963e62b9512f465c2f155db9262dd",
+        "linux-x64": "sha256:192a387c789cac29fcc7ac9a3a99060642a052fa293fd1953954c0956ebb3aed"
+      },
+      "reference": "docker.io/library/postgres:18.0@sha256:41fc5342eefba6cc2ccda736aaf034bbbb7c3df0fdb81516eba1ba33f360162c"
+    },
     "postgres:18@sha256:b9f6b8ff03b62f3cfd9d9ba3fe56226a9991c79d3fb46fd46536263bf02be553": {
       "platforms": {
         "linux-arm64": "sha256:ede0133b5b300f7609629c2bd8ac2cf8cbaf830527200ea2cbecf80f4481f2d3",

@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/lib/testwait"
 )
@@ -130,12 +131,14 @@ func TestReadLiveTimeline(t *testing.T) {
 				)
 				require.Equal(t, 1, controlFileTimelineID)
 
-				liveTimeline, systemIdentifier, err := inspection.ReadLiveTimeline(t.Context())
+				liveTimeline, err := inspection.ReadLiveTimeline(t.Context())
 				require.NoError(t, err)
-				require.Equal(t, 2, liveTimeline)
-				require.Equal(t, primaryServer.readSystemIdentifier(t), systemIdentifier)
-				history, err := standbyServer.newSource(getAdminRole()).
-					GetTimelineHistory(t.Context(), TimelineHistoryRequest{ExpectedSystemIdentifier: systemIdentifier, TimelineID: 2})
+				require.Equal(t, 2, liveTimeline.TimelineID)
+				require.Equal(t, primaryServer.readSystemIdentifier(t), liveTimeline.SystemIdentifier)
+				history, err := standbyServer.newSource(getAdminRole()).GetTimelineHistory(
+					t.Context(),
+					TimelineHistoryRequest{ExpectedSystemIdentifier: liveTimeline.SystemIdentifier, TimelineID: 2},
+				)
 				require.NoError(t, err)
 				require.Contains(t, string(history.Body), "no recovery target specified")
 			})
@@ -152,9 +155,10 @@ func TestReadLiveTimeline(t *testing.T) {
 		_, err := inspection.InspectCluster(t.Context())
 		require.ErrorIs(t, err, ErrVersionTooOldForPhysicalBackup)
 
-		timeline, systemIdentifier, err := inspection.ReadLiveTimeline(t.Context())
+		liveTimeline, err := inspection.ReadLiveTimeline(t.Context())
 		require.NoError(t, err)
-		require.Equal(t, 1, timeline)
-		require.Equal(t, server.readSystemIdentifier(t), systemIdentifier)
+		require.Equal(t, LiveTimeline{
+			TimelineID: 1, SystemIdentifier: server.readSystemIdentifier(t), Version: pgshared.Version16,
+		}, liveTimeline)
 	})
 }

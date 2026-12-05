@@ -136,6 +136,49 @@ func (r *settingsRepository) ListByDatabaseIDs(
 	return settingsByDatabaseID, nil
 }
 
+func (r *settingsRepository) UpdateVersion(context.Context, providers.VersionUpdate) (bool, error) {
+	return false, providers.ErrVersionNotDetected
+}
+
+// updateClusterIdentity writes each column of the new identity only while the row still holds the
+// expected identifier, which it writes last, and reports whether it wrote.
+func (r *settingsRepository) updateClusterIdentity(
+	ctx context.Context,
+	change providers.PhysicalClusterIdentityChange,
+) (bool, error) {
+	const holdsExpectedIdentity = " WHERE database_id = ? AND system_identifier IS NOT DISTINCT FROM ?"
+
+	result := database.Conn(ctx, r.db).Exec(
+		"UPDATE databases_postgresql_physical SET version = ?"+holdsExpectedIdentity,
+		change.Version, change.DatabaseID, change.ExpectedSystemIdentifier,
+	)
+	if result.Error != nil {
+		return false, fmt.Errorf("update the version of the adopted cluster: %w", result.Error)
+	}
+
+	if result.RowsAffected == 0 {
+		return false, nil
+	}
+
+	err := database.Conn(ctx, r.db).Exec(
+		"UPDATE databases_postgresql_physical SET wal_segment_size_bytes = ?"+holdsExpectedIdentity,
+		change.WalSegmentSizeBytes, change.DatabaseID, change.ExpectedSystemIdentifier,
+	).Error
+	if err != nil {
+		return false, fmt.Errorf("update the WAL segment size of the adopted cluster: %w", err)
+	}
+
+	err = database.Conn(ctx, r.db).Exec(
+		"UPDATE databases_postgresql_physical SET system_identifier = ?"+holdsExpectedIdentity,
+		change.SystemIdentifier, change.DatabaseID, change.ExpectedSystemIdentifier,
+	).Error
+	if err != nil {
+		return false, fmt.Errorf("update the system identifier of the adopted cluster: %w", err)
+	}
+
+	return true, nil
+}
+
 // listBackupTypes reads only the type column, so no secret is decrypted.
 func (r *settingsRepository) listBackupTypes(
 	ctx context.Context,

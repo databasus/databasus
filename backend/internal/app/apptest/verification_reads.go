@@ -9,15 +9,6 @@ import (
 	"databasus-backend/internal/modules/databases"
 )
 
-func (a *App) GetPostgresqlLogicalVersions(tb testing.TB, databaseIDs []uuid.UUID) map[uuid.UUID]string {
-	tb.Helper()
-	versions, err := a.app.GetPostgresqlLogicalVersions(tb.Context(), databaseIDs)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	return versions
-}
-
 func (a *App) GetPostgresqlPhysicalVerificationSettings(
 	tb testing.TB,
 	databaseIDs []uuid.UUID,

@@ -16,6 +16,51 @@ import (
 func TestPhysicalRestoreTokenContract(t *testing.T) {
 	t.Parallel()
 
+	t.Run("names the major of the latest set's source cluster", func(t *testing.T) {
+		t.Parallel()
+
+		catalog := newCatalog(t)
+		createStreamableFullBackup(t, catalog)
+		var token restoreTokenResponse
+		catalog.call(t, catalogCall{
+			Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
+			Authorization: "Bearer " + catalog.Owner.Token,
+			StatusCode:    http.StatusCreated,
+			Destination:   &token,
+		})
+
+		assert.Equal(t, apiclient.PostgresqlVersionN17, token.PostgresqlVersion)
+	})
+	t.Run("names 17 for a backup of a closed PostgreSQL 17 source cluster after the 18 cluster's full",
+		func(t *testing.T) {
+			t.Parallel()
+
+			catalog := newCatalog(t)
+			timeline := newRestoreTimeline()
+			closedFull := catalog.seedRestoreFull(t, restoreFullSpec{StopLSN: lsnAt(1), CompletedAt: timeline.at(0)})
+			catalog.App.AdoptPhysicalSourceCluster(t, apptest.PhysicalSourceClusterSeed{
+				DatabaseID: catalog.DatabaseID, PostgresqlVersion: "18", AdoptedAt: timeline.at(10),
+			})
+			catalog.seedRestoreFull(t, restoreFullSpec{StopLSN: lsnAt(1), CompletedAt: timeline.at(20)})
+
+			var backupToken, latestToken restoreTokenResponse
+			catalog.call(t, catalogCall{
+				Request:       apptest.PhysicalBackupTokenRequest(closedFull.ID),
+				Authorization: "Bearer " + catalog.Owner.Token,
+				StatusCode:    http.StatusCreated,
+				Destination:   &backupToken,
+			})
+			catalog.call(t, catalogCall{
+				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
+				Authorization: "Bearer " + catalog.Owner.Token,
+				StatusCode:    http.StatusCreated,
+				Destination:   &latestToken,
+			})
+
+			assert.Equal(t, apiclient.PostgresqlVersionN17, backupToken.PostgresqlVersion)
+			assert.Equal(t, apiclient.PostgresqlVersionN18, latestToken.PostgresqlVersion)
+		})
+
 	t.Run("expires after 15 minutes when a token has not been used", func(t *testing.T) {
 		t.Parallel()
 

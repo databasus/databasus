@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+
+	"databasus-backend/internal/app/apptest"
 )
 
 func TestGetPhysicalRestoreCoverage(t *testing.T) {
@@ -250,5 +252,30 @@ func TestGetPhysicalRestoreCoverage(t *testing.T) {
 
 		assertRestorableRanges(t, coverage, [][2]time.Time{{clock.at(30), clock.at(35)}})
 		assert.NotContains(t, getReasonCodes(coverage.Health.Reasons), "WAL_CHAIN_BROKEN")
+	})
+	t.Run("keeps the closed cluster's coverage until the adopted cluster's full completes", func(t *testing.T) {
+		t.Parallel()
+
+		catalog := newCoverageCatalog(t)
+		clock := newRestoreTimeline()
+		seedCoverageFull(t, catalog, 0, clock.at(0))
+		seedCoverageSegment(t, catalog, 1, clock.at(5))
+		seedCoverageSegment(t, catalog, 2, clock.at(10))
+		catalog.App.AdoptPhysicalSourceCluster(t, apptest.PhysicalSourceClusterSeed{
+			DatabaseID: catalog.DatabaseID, PostgresqlVersion: "18", AdoptedAt: clock.at(12),
+		})
+		seedCoverageSegment(t, catalog, 3, clock.at(15))
+
+		coverageBeforeFull := getRestoreCoverage(t, catalog)
+
+		assertRestorableRanges(t, coverageBeforeFull, [][2]time.Time{{clock.at(0), clock.at(10)}})
+
+		seedCoverageFull(t, catalog, 0, clock.at(20))
+		seedCoverageSegment(t, catalog, 1, clock.at(25))
+		seedCoverageSegment(t, catalog, 4, clock.at(30))
+
+		coverageAfterFull := getRestoreCoverage(t, catalog)
+
+		assertRestorableRanges(t, coverageAfterFull, [][2]time.Time{{clock.at(20), clock.at(25)}})
 	})
 }

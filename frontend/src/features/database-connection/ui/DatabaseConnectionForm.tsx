@@ -8,24 +8,31 @@ import {
   type DatabaseCreateDraft,
   type DatabaseEditDraft,
   type DatabaseSettings,
+  type DatabaseSettingsTarget,
   DatabaseType,
   type ManagedPostgresqlProvider,
   type RestoreTargetDraft,
+  isSshServerSettings,
   toDatabaseSettingsTarget,
 } from '@/entities/databases';
 import type { PostgresqlRestoreOptions } from '@/entities/restores';
+import { getUnreadableExclusionPatterns } from '@/features/database-connection/lib/getUnreadableExclusionPatterns';
 import { isConnectionAddressChanged } from '@/features/database-connection/lib/isConnectionAddressChanged';
 import { isConnectionDraftFilled } from '@/features/database-connection/lib/isConnectionDraftFilled';
 import { useDatabaseConnectionTest } from '@/features/database-connection/model/useDatabaseConnectionTest';
+import { useFileScan } from '@/features/database-connection/model/useFileScan';
 import { ConnectionTestFeedback } from '@/features/database-connection/ui/ConnectionTestFeedback';
+import { EditFilesConnectionComponent } from '@/features/database-connection/ui/EditFilesConnectionComponent';
 import { EditMongodbConnectionComponent } from '@/features/database-connection/ui/EditMongodbConnectionComponent';
 import { EditMySqlCompatibleConnectionComponent } from '@/features/database-connection/ui/EditMySqlCompatibleConnectionComponent';
 import { EditPostgresqlLogicalConnectionComponent } from '@/features/database-connection/ui/EditPostgresqlLogicalConnectionComponent';
 import { EditPostgresqlPhysicalConnectionComponent } from '@/features/database-connection/ui/EditPostgresqlPhysicalConnectionComponent';
 import { EditSqliteConnectionComponent } from '@/features/database-connection/ui/EditSqliteConnectionComponent';
+import { FileScanPanel } from '@/features/database-connection/ui/FileScanPanel';
 import { useSessionGuard } from '@/shared/auth';
 import { translateApiError } from '@/shared/i18n';
 import { useFeedback } from '@/shared/lib/feedback';
+
 interface CommonProps<Draft extends DatabaseConnectionDraft> {
   draft: Draft;
   onDraftChange: (draft: Draft) => void;
@@ -54,7 +61,7 @@ const getSavedClientCertificate = (savedSettings: DatabaseSettings | undefined) 
 
 // The user the PostgreSQL steps of a classified failure name in their commands.
 const getConnectionUsername = (settings: DatabaseSettings): string =>
-  settings.type === DatabaseType.SQLITE ? settings.sshConnection.username : settings.username;
+  isSshServerSettings(settings) ? settings.sshConnection.username : settings.username;
 
 export const DatabaseConnectionForm = (props: Props) => {
   const { draft, submitLabel, secondaryActions, onConnectionErrorChange } = props;
@@ -69,16 +76,21 @@ export const DatabaseConnectionForm = (props: Props) => {
   const reportDraft = (changedDraft: DatabaseConnectionDraft) =>
     (props.onDraftChange as (changedDraft: DatabaseConnectionDraft) => void)(changedDraft);
 
+  const fileScan = useFileScan();
+
   const connectionTest = useDatabaseConnectionTest<DatabaseConnectionDraft>({
     onChange: reportDraft,
-    onTestSucceeded: () =>
+    onTestSucceeded: (target: DatabaseSettingsTarget) => {
+      if (target.settings.type === DatabaseType.FILES) void fileScan.start(target);
+
       notify({
         kind: 'success',
         title: t('databases.edit.connectionTestPassed.title'),
         description: t('databases.edit.connectionTestPassed.description'),
         lifetimeMs: 4 * 1000,
         position: 'bottom-right',
-      }),
+      });
+    },
   });
 
   const applySettings = (
@@ -88,11 +100,36 @@ export const DatabaseConnectionForm = (props: Props) => {
 
   const changeConnection = (settings: DatabaseSettings, hasUserChosenSslMode?: boolean) => {
     setSubmitFailure(undefined);
+    fileScan.discard();
     connectionTest.changeConnection(applySettings(settings, hasUserChosenSslMode));
   };
 
-  const changeNonConnection = (settings: DatabaseSettings) =>
+  const changeNonConnection = (settings: DatabaseSettings) => {
     connectionTest.changeNonConnection(applySettings(settings));
+  };
+
+  const getUnreadableExclusionPatternsToAdd = (): string[] => {
+    const shownScan = fileScan.scanState?.scan;
+    const { settings } = draft;
+    if (!shownScan || settings.type !== DatabaseType.FILES) return [];
+
+    return getUnreadableExclusionPatterns(shownScan.unreadablePaths, settings.paths).filter(
+      (excludablePath) => !settings.exclusionPatterns.includes(excludablePath),
+    );
+  };
+
+  const unreadableExclusionPatterns = getUnreadableExclusionPatternsToAdd();
+
+  // The patterns are part of what the scan read, so adding them asks for a new test and scan.
+  const excludeUnreadable = () => {
+    const { settings } = draft;
+    if (settings.type !== DatabaseType.FILES || unreadableExclusionPatterns.length === 0) return;
+
+    changeConnection({
+      ...settings,
+      exclusionPatterns: [...settings.exclusionPatterns, ...unreadableExclusionPatterns],
+    });
+  };
 
   const submit = async () => {
     if (isSubmitPending.current) return;
@@ -100,6 +137,7 @@ export const DatabaseConnectionForm = (props: Props) => {
     isSubmitPending.current = true;
     setIsSubmitting(true);
     setSubmitFailure(undefined);
+    void fileScan.endForSave();
 
     try {
       await (props.onSubmit as (draft: DatabaseConnectionDraft) => Promise<void> | void)(
@@ -118,7 +156,7 @@ export const DatabaseConnectionForm = (props: Props) => {
     const editorProps = {
       scenario: draft.scenario,
       savedSshTunnel:
-        savedSettings?.type === DatabaseType.SQLITE ? undefined : savedSettings?.sshTunnel,
+        !savedSettings || isSshServerSettings(savedSettings) ? undefined : savedSettings.sshTunnel,
       isAddressChanged: isConnectionAddressChanged(draft),
       onConnectionChange: changeConnection,
       onNonConnectionChange: changeNonConnection,
@@ -164,6 +202,16 @@ export const DatabaseConnectionForm = (props: Props) => {
             }
           />
         );
+      case DatabaseType.FILES:
+        return (
+          <EditFilesConnectionComponent
+            {...editorProps}
+            settings={settings}
+            savedSshConnection={
+              savedSettings?.type === DatabaseType.FILES ? savedSettings.sshConnection : undefined
+            }
+          />
+        );
     }
   };
 
@@ -190,6 +238,18 @@ export const DatabaseConnectionForm = (props: Props) => {
           failure={connectionTest.failure}
           databaseType={draft.settings.type}
           username={getConnectionUsername(draft.settings)}
+        />
+      )}
+
+      {draft.scenario !== 'restore' && draft.settings.type === DatabaseType.FILES && (
+        <FileScanPanel
+          scanState={fileScan.scanState}
+          startFailure={fileScan.startFailure}
+          isStarting={fileScan.isStarting}
+          onStop={() => void fileScan.stop()}
+          onScanAgain={() => void fileScan.start(toDatabaseSettingsTarget(draft))}
+          excludableUnreadableCount={unreadableExclusionPatterns.length}
+          onExcludeUnreadable={excludeUnreadable}
         />
       )}
 

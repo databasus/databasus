@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	pgphysical "databasus-backend/internal/engines/postgresql/physical"
+	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 	"databasus-backend/internal/modules/databases"
 )
@@ -29,12 +30,14 @@ type TimelineDecision struct {
 	LiveTimelineID           int
 	ExpectedSystemIdentifier string
 	LiveSystemIdentifier     string
+	// LiveVersion is the major of the live cluster, which decides whether a different cluster is
+	// adopted.
+	LiveVersion pgshared.Version
 }
 
 type timelineComparison struct {
 	ExpectedSystemIdentifier *string
-	LiveTimelineID           int
-	LiveSystemIdentifier     string
+	Live                     pgphysical.LiveTimeline
 	ExpectedTimelineID       int
 }
 
@@ -42,32 +45,31 @@ func CheckFullTimelineCompatibility(
 	ctx context.Context,
 	conn *pgphysical.Inspection,
 	db databases.PostgresqlPhysicalConnectionSettings,
+	sourceClusterID uuid.UUID,
 	backupRepo *catalog.BackupRepository,
 	historyRepo *catalog.WalHistoryRepository,
 ) (*TimelineDecision, error) {
-	liveTimelineID, liveSystemIdentifier, err := conn.ReadLiveTimeline(ctx)
+	liveTimeline, err := conn.ReadLiveTimeline(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	decision := decideTimelineCompatibility(timelineComparison{
 		ExpectedSystemIdentifier: db.SystemIdentifier,
-		LiveTimelineID:           liveTimelineID,
-		LiveSystemIdentifier:     liveSystemIdentifier,
+		Live:                     liveTimeline,
 	})
 	if decision.Kind == TimelineDifferentCluster {
 		return decision, nil
 	}
 
-	knownTimelineID, err := newestKnownTimeline(ctx, db.DatabaseID, backupRepo, historyRepo)
+	knownTimelineID, err := newestKnownTimeline(ctx, sourceClusterID, backupRepo, historyRepo)
 	if err != nil {
 		return nil, err
 	}
 
 	return decideTimelineCompatibility(timelineComparison{
 		ExpectedSystemIdentifier: db.SystemIdentifier,
-		LiveTimelineID:           liveTimelineID,
-		LiveSystemIdentifier:     liveSystemIdentifier,
+		Live:                     liveTimeline,
 		ExpectedTimelineID:       knownTimelineID,
 	}), nil
 }
@@ -78,15 +80,14 @@ func CheckIncrementalTimelineCompatibility(
 	db databases.PostgresqlPhysicalConnectionSettings,
 	rootFullTimelineID int,
 ) (*TimelineDecision, error) {
-	liveTimelineID, liveSystemIdentifier, err := conn.ReadLiveTimeline(ctx)
+	liveTimeline, err := conn.ReadLiveTimeline(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	return decideTimelineCompatibility(timelineComparison{
 		ExpectedSystemIdentifier: db.SystemIdentifier,
-		LiveTimelineID:           liveTimelineID,
-		LiveSystemIdentifier:     liveSystemIdentifier,
+		Live:                     liveTimeline,
 		ExpectedTimelineID:       rootFullTimelineID,
 	}), nil
 }
@@ -95,14 +96,15 @@ func decideTimelineCompatibility(comparison timelineComparison) *TimelineDecisio
 	decision := &TimelineDecision{
 		Kind:                     TimelineContinue,
 		ExpectedTimelineID:       comparison.ExpectedTimelineID,
-		LiveTimelineID:           comparison.LiveTimelineID,
-		LiveSystemIdentifier:     comparison.LiveSystemIdentifier,
+		LiveTimelineID:           comparison.Live.TimelineID,
+		LiveSystemIdentifier:     comparison.Live.SystemIdentifier,
 		ExpectedSystemIdentifier: "",
+		LiveVersion:              comparison.Live.Version,
 	}
 
 	if comparison.ExpectedSystemIdentifier != nil {
 		decision.ExpectedSystemIdentifier = *comparison.ExpectedSystemIdentifier
-		if *comparison.ExpectedSystemIdentifier != comparison.LiveSystemIdentifier {
+		if *comparison.ExpectedSystemIdentifier != comparison.Live.SystemIdentifier {
 			decision.Kind = TimelineDifferentCluster
 
 			return decision
@@ -113,13 +115,13 @@ func decideTimelineCompatibility(comparison timelineComparison) *TimelineDecisio
 		return decision
 	}
 
-	if comparison.LiveTimelineID < comparison.ExpectedTimelineID {
+	if comparison.Live.TimelineID < comparison.ExpectedTimelineID {
 		decision.Kind = TimelineRegression
 
 		return decision
 	}
 
-	if comparison.LiveTimelineID > comparison.ExpectedTimelineID {
+	if comparison.Live.TimelineID > comparison.ExpectedTimelineID {
 		decision.Kind = TimelineFailoverDetected
 	}
 
@@ -128,16 +130,16 @@ func decideTimelineCompatibility(comparison timelineComparison) *TimelineDecisio
 
 func newestKnownTimeline(
 	ctx context.Context,
-	dbID uuid.UUID,
+	sourceClusterID uuid.UUID,
 	backupRepo *catalog.BackupRepository,
 	historyRepo *catalog.WalHistoryRepository,
 ) (int, error) {
-	fulls, err := backupRepo.FindCompletedFullNewestFirstByDatabase(ctx, dbID)
+	fulls, err := backupRepo.FindCompletedFullNewestFirstBySourceCluster(ctx, sourceClusterID)
 	if err != nil {
 		return 0, fmt.Errorf("load full backups: %w", err)
 	}
 
-	historyRows, err := historyRepo.FindAllByDatabase(ctx, dbID)
+	historyRows, err := historyRepo.FindAllBySourceCluster(ctx, sourceClusterID)
 	if err != nil {
 		return 0, fmt.Errorf("load history rows: %w", err)
 	}

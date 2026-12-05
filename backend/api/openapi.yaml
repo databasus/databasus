@@ -2021,7 +2021,8 @@ paths:
         tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address:
         whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite
         database follow its SSH host and port; its user name and file path are not part of that
-        address. At another address, a secret the
+        address. The SSH secrets of a Files database follow its SSH host and port too; its user
+        name, paths and exclusion patterns are not part of that address. At another address, a secret the
         settings use must be sent again or the answer is 400 `invalid_request` with a field error, and
         a secret they no longer use is removed. Settings of another type than the database's get 400
         `invalid_request`. The backend
@@ -2170,6 +2171,95 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /file-scans:
+    post:
+      operationId: startFileScan
+      tags: [databases]
+      summary: Start a file scan of Files settings that are not saved
+      description: >-
+        Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as
+        `testDatabaseSettings`, including a secret left out at another resource address, which gets
+        400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too.
+        A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with
+        the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting
+        another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+      requestBody:
+        description: The settings to scan.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatabaseSettingsTarget"
+      responses:
+        "202":
+          description: The scan has started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileScan"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /file-scans/{fileScanId}:
+    parameters:
+      - $ref: "#/components/parameters/FileScanId"
+    get:
+      operationId: getFileScan
+      tags: [databases]
+      summary: Read the progress or the result of a file scan
+      description: >-
+        Only the user who started the scan reads it; anyone else gets 404 `not_found`. Its workspace
+        is then authorized as for `testDatabaseSettings`, so a starter who left the workspace gets
+        404 `not_found`. A scan that ended more than 10 minutes ago, or one started before Databasus
+        restarted, gets 404 `not_found`.
+      responses:
+        "200":
+          description: The scan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileScan"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /file-scans/{fileScanId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/FileScanId"
+    post:
+      operationId: cancelFileScan
+      tags: [databases]
+      summary: Cancel a running file scan
+      description: >-
+        Finds and authorizes the scan as `getFileScan` does. Ends a running scan as `CANCELED` and
+        closes its SSH connection before it answers. A scan that has already ended is returned
+        unchanged.
+      responses:
+        "200":
+          description: The scan after the cancellation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileScan"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /limited-user-checks:
     post:
       operationId: checkLimitedUser
@@ -2180,8 +2270,8 @@ paths:
         `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at
         another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the
         check is about a replication-only user, for the other types about a read-only user. A SQLite
-        database has no users, so its check connects nowhere and answers that a limited user is not
-        advisable, with no privileges. A server that cannot be reached gets 400
+        or Files database has no users, so its check connects nowhere and answers that a limited
+        user is not advisable, with no privileges. A server that cannot be reached gets 400
         `database_connection_failed`.
       requestBody:
         description: The settings to connect with.
@@ -2217,8 +2307,8 @@ paths:
         `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at
         another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for
         physical PostgreSQL a replication-only user, with a generated name and password. The password
-        is returned only in this answer; the database itself is not changed. A SQLite database has no
-        users and gets 400 `invalid_request` without a connection.
+        is returned only in this answer; the database itself is not changed. A SQLite or Files
+        database has no users and gets 400 `invalid_request` without a connection.
       requestBody:
         description: The settings to connect with.
         required: true
@@ -2890,7 +2980,7 @@ paths:
         Content-Length equal to the decrypted file's exact byte count in its existing compression
         format. Encryption overhead in storage is not included in that length. A SQLite backup is
         also decompressed and downloads as the `.db` file, with Content-Length equal to the size of
-        the database. A file its storage no longer holds gets 404 `not_found`.
+        the database. A Files backup downloads as the `.tar.gz` archive it is stored as. A file its storage no longer holds gets 404 `not_found`.
       parameters:
         - name: token
           in: query
@@ -3005,9 +3095,10 @@ paths:
       description: >-
         Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version
         before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore`
-        follows it. A backup that is not completed, a backup of a SQLite database, a target of another
-        engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite
-        backup is refused before any connection, because it is restored by downloading it. A target
+        follows it. A backup that is not completed, a backup of a SQLite or Files database, a target
+        of another engine or a target whose version cannot take the backup gets 400
+        `invalid_request`; a SQLite or Files backup is refused before any connection, because it is
+        restored by downloading it. A target
         that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same
         database that is already running gets 409 `already_running`. A PostgreSQL restore that
         needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose
@@ -4312,6 +4403,14 @@ components:
       in: path
       required: true
       description: The ID of the recovery
+      schema:
+        type: string
+        format: uuid
+    FileScanId:
+      name: fileScanId
+      in: path
+      required: true
+      description: The ID of the file scan
       schema:
         type: string
         format: uuid
@@ -5845,13 +5944,20 @@ components:
           SFTP: "#/components/schemas/SftpStorageSettings"
     LocalStorageSettings:
       type: object
-      description: The data folder of the Databasus instance
+      description: The data folder of the Databasus instance, or a folder inside it
       required: [type]
       properties:
         type:
           type: string
           enum: [LOCAL]
           description: Always `LOCAL`
+        subPath:
+          type: string
+          maxLength: 255
+          description: >-
+            The folder of the stored files relative to the data folder, absent to store them in the data
+            folder itself. Segments are separated by `/` and hold Latin letters, digits, `.`, `_` and `-`.
+            Fixed when the storage is created
     S3StorageSettings:
       type: object
       description: A bucket of Amazon S3 or of a service compatible with it
@@ -6180,7 +6286,10 @@ components:
         server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not
         run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the
         database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user
-        cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database
+        cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files
+        test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a
+        server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed
+        path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
       enum:
         - CONNECTION_FAILED
         - PG_HBA_NO_ENTRY
@@ -6201,6 +6310,7 @@ components:
         - FILE_NOT_READABLE
         - WAL_SHM_NOT_ACCESSIBLE
         - NOT_SQLITE_DATABASE
+        - SFTP_UNAVAILABLE
     LimitedUserCheck:
       type: object
       description: Whether the connecting user may do more than a backup needs
@@ -6239,6 +6349,7 @@ components:
         - $ref: "#/components/schemas/MariadbSettings"
         - $ref: "#/components/schemas/MongodbSettings"
         - $ref: "#/components/schemas/SqliteSettings"
+        - $ref: "#/components/schemas/FilesSettings"
       discriminator:
         propertyName: type
         mapping:
@@ -6248,6 +6359,7 @@ components:
           MARIADB: "#/components/schemas/MariadbSettings"
           MONGODB: "#/components/schemas/MongodbSettings"
           SQLITE: "#/components/schemas/SqliteSettings"
+          FILES: "#/components/schemas/FilesSettings"
     SshTunnelSettings:
       type: object
       description: >-
@@ -6286,8 +6398,9 @@ components:
     SshConnectionSettings:
       type: object
       description: >-
-        The SSH login to the server that holds a SQLite database. Databasus runs its SQLite reader
-        there for each check and backup, and the reader leaves nothing behind
+        The SSH login to the server that holds a SQLite database or the files of a Files database.
+        For SQLite, Databasus runs its SQLite reader there for each check and backup, and the reader
+        leaves nothing behind. For Files, it only reads over SFTP and runs nothing
       required: [host, port, username, authType]
       properties:
         host:
@@ -6334,6 +6447,155 @@ components:
           description: >-
             The absolute path of the database file on the server, without control characters. Any
             other character is part of the file name
+    FilesSettings:
+      type: object
+      description: >-
+        Files and directories of a server, read over SFTP and backed up as one `.tar.gz` archive.
+        Databasus only reads there and does not restore the archive; the backup downloads as it is
+      required: [type, sshConnection, paths, exclusionPatterns]
+      properties:
+        type:
+          type: string
+          enum: [FILES]
+          description: Always `FILES`
+        sshConnection:
+          $ref: "#/components/schemas/SshConnectionSettings"
+        paths:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 4096
+          description: >-
+            Absolute paths of files or directories as the SSH user sees them, in the order they are
+            archived. A path has no empty, `.` or `..` segment, no trailing `/` except `/` itself and
+            no control character, lies neither in `/proc`, `/sys`, `/dev` or `/run` nor inside another
+            listed path, and is not listed twice
+        exclusionPatterns:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+          description: >-
+            Patterns that leave entries below the paths out. A pattern without `/` matches a name at
+            any depth; one that starts with `/` matches the whole path, segment by segment. `*`
+            matches characters within a name, `?` one character, and `**` as a whole segment any
+            number of segments. Matching is case-sensitive, and a pattern never leaves out a listed
+            path. `[` and `\` are refused, and so is a pattern listed twice
+    FileScanStatus:
+      type: string
+      description: Whether a file scan is still running or how it ended
+      enum: [RUNNING, COMPLETED, FAILED, CANCELED]
+    FileScanSums:
+      type: object
+      description: Files, directories and bytes
+      required: [fileCount, directoryCount, sizeBytes]
+      properties:
+        fileCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The number of regular files
+        directoryCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The number of directories
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The sum of the sizes of the files
+    FileScanPatternSums:
+      type: object
+      description: What one exclusion pattern left out
+      required: [pattern, excluded]
+      properties:
+        pattern:
+          type: string
+          description: The exclusion pattern
+        excluded:
+          $ref: "#/components/schemas/FileScanSums"
+    FileScan:
+      type: object
+      description: >-
+        A preview of what a backup of Files settings would hold, counted without reading file
+        content. Its counters only grow while it runs. It belongs to the user who started it and is
+        kept in memory until 10 minutes after it ends or until Databasus restarts
+      required:
+        - id
+        - status
+        - included
+        - total
+        - excludedByPattern
+        - unreadableCount
+        - unreadablePaths
+        - skippedSocketCount
+        - skippedFifoCount
+        - skippedDeviceCount
+        - elapsedSeconds
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The ID of the scan
+        status:
+          $ref: "#/components/schemas/FileScanStatus"
+        included:
+          $ref: "#/components/schemas/FileScanSums"
+        total:
+          $ref: "#/components/schemas/FileScanSums"
+        excludedByPattern:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileScanPatternSums"
+          description: >-
+            One entry per exclusion pattern in the order of the settings, zero included. An entry
+            that several patterns match counts for the first, and everything below an excluded
+            directory counts for the pattern that excluded the directory
+        unreadableCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Entries a backup would include that the SSH user cannot read or list; a backup fails on
+            them
+        unreadablePaths:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: At most the first 20 unreadable paths
+        skippedSocketCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Sockets a backup skips
+        skippedFifoCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: FIFOs a backup skips
+        skippedDeviceCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Device files a backup skips
+        currentDirectory:
+          type: string
+          description: The directory being read, absent once the scan ended
+        elapsedSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The time the scan ran, up to now or to its end
+        failureReason:
+          type: string
+          description: Why the scan failed, present only in `FAILED`
     SshAuthType:
       type: string
       description: How Databasus signs in over SSH
@@ -6347,7 +6609,7 @@ components:
       type: string
       x-engine-values: true
       readOnly: true
-      description: The major version the server reported at the last save
+      description: A PostgreSQL major version
       enum: ["12", "13", "14", "15", "16", "17", "18", "19"]
     PostgresqlLogicalSettings:
       type: object
@@ -6370,7 +6632,9 @@ components:
           enum: [POSTGRES_LOGICAL]
           description: Always `POSTGRES_LOGICAL`
         version:
-          $ref: "#/components/schemas/PostgresqlVersion"
+          allOf:
+            - $ref: "#/components/schemas/PostgresqlVersion"
+          description: The major version the server reported at the last save
         host:
           type: string
           description: The host of the server
@@ -6435,7 +6699,9 @@ components:
           enum: [POSTGRES_PHYSICAL]
           description: Always `POSTGRES_PHYSICAL`
         version:
-          $ref: "#/components/schemas/PostgresqlVersion"
+          allOf:
+            - $ref: "#/components/schemas/PostgresqlVersion"
+          description: The major version the server reported at the last save
         host:
           type: string
           description: The host of the server
@@ -7585,7 +7851,8 @@ components:
       type: object
       description: >-
         The settings of a logical backup: a dump of a PostgreSQL, MySQL, MariaDB or MongoDB
-        database, or a consistent copy of a SQLite database
+        database, a consistent copy of a SQLite database, or a `.tar.gz` archive of the paths of a
+        Files database
       required: [type, schedule, retention, isRetryIfFailed, maxFailedTriesCount, notificationTriggers]
       properties:
         type:
@@ -7871,6 +8138,7 @@ components:
       required:
         - "token"
         - "expiresAt"
+        - "postgresqlVersion"
       properties:
         token:
           type: "string"
@@ -7879,6 +8147,10 @@ components:
           type: "string"
           description: "The expiry time, 15 minutes after issue"
           format: "date-time"
+        postgresqlVersion:
+          allOf:
+            - $ref: "#/components/schemas/PostgresqlVersion"
+          description: "The major of the source cluster the restore set comes from, which the restore runs"
     PhysicalBackupPage:
       type: "object"
       description: "physical backup page"

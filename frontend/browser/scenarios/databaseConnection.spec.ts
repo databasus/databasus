@@ -174,7 +174,7 @@ const serveDatabases = async (page: Page, initialDatabases: Database[]) => {
   const sentBodies: string[] = [];
 
   const withoutSecrets = (settings: Database['settings']): Database['settings'] =>
-    settings.type === 'SQLITE'
+    settings.type === 'SQLITE' || settings.type === 'FILES'
       ? { ...settings, sshConnection: { ...settings.sshConnection, password: undefined } }
       : {
           ...settings,

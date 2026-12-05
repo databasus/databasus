@@ -80,7 +80,7 @@ func verifyIncrTimelineCompatibility(
 				return timelines.UploadHistoryFile(ctx, newHistoryUploadSpec(spec.CommonBackupSpec, timelineID))
 			},
 			LoadHistories: func(ctx context.Context) ([]*catalog.WalHistoryFile, error) {
-				return spec.HistoryRepo.FindAllByDatabase(ctx, spec.SourceDB.DatabaseID)
+				return spec.HistoryRepo.FindAllBySourceCluster(ctx, spec.SourceClusterID)
 			},
 			Logger: spec.Logger,
 		})
@@ -94,6 +94,9 @@ func verifyIncrTimelineCompatibility(
 	}
 
 	refusal, canProceed := timelineRefusalResult(decision, true)
+	if isDifferentCluster(decision) {
+		refusal = settleDifferentCluster(ctx, spec.CommonBackupSpec, decision, refusal)
+	}
 
 	return backupPreparation{
 		TimelineID:        decision.LiveTimelineID,

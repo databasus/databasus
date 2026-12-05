@@ -142,10 +142,57 @@ func TestVerifiedWalReceiver(t *testing.T) {
 			require.ErrorAs(t, exit.FatalErr, &identityError)
 			require.Equal(t, identity, identityError.ExpectedSystemIdentifier)
 			require.NotEqual(t, identity, identityError.ActualSystemIdentifier)
+			require.Equal(t, foreign.version, identityError.ActualVersion)
 			spec.ExpectedSystemIdentifier = ""
 			exit = source.ReceiveWal(t.Context(), spec)
 			require.ErrorIs(t, exit.FatalErr, ErrSourceIdentityMissing)
 		})
+	}
+}
+
+func TestVerifiedWalReceiverForeignMajor(t *testing.T) {
+	t.Parallel()
+	original := startTestServer(t, "postgres:17")
+	connection := original.connectAs(t, getAdminRole())
+	var identity string
+	require.NoError(
+		t,
+		connection.QueryRow(t.Context(), "SELECT system_identifier::text FROM pg_control_system()").Scan(&identity),
+	)
+
+	for _, scenario := range []struct {
+		image                 string
+		version               pgshared.Version
+		isSupportedRangeNamed bool
+	}{
+		{image: "postgres:18", version: pgshared.Version18, isSupportedRangeNamed: false},
+		{image: "postgres:16", version: pgshared.Version16, isSupportedRangeNamed: true},
+	} {
+		t.Run("reports PostgreSQL "+string(scenario.version)+" when the address reaches a foreign cluster of it",
+			func(t *testing.T) {
+				t.Parallel()
+				foreign := startTestServer(t, scenario.image)
+				spec := newWalReceiverTestSpec(t)
+				spec.ExpectedSystemIdentifier = identity
+				toolstub.Write(
+					t,
+					spec.ClientTools.GetExecutable(spec.Version, pgshared.ExecutablePgReceivewal),
+					toolstub.Spec{Script: "exit 1"},
+				)
+
+				exit := NewSource(foreign.getSettings(getAdminRole())).ReceiveWal(t.Context(), spec)
+
+				require.Equal(t, WalReceiverIdentityMismatch, exit.Disposition)
+				var identityError *SourceIdentityError
+				require.ErrorAs(t, exit.FatalErr, &identityError)
+				require.Equal(t, scenario.version, identityError.ActualVersion)
+				if scenario.isSupportedRangeNamed {
+					require.Contains(t, identityError.Error(), "PostgreSQL 16")
+					require.Contains(t, identityError.Error(), pgshared.GetPhysicalBackupVersionRange())
+				} else {
+					require.NotContains(t, identityError.Error(), pgshared.GetPhysicalBackupVersionRange())
+				}
+			})
 	}
 }
 

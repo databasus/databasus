@@ -98,6 +98,7 @@ func (a *App) Serve(ctx context.Context, address string) (ServeOutcome, error) {
 			{Name: "http server", Run: server.Shutdown},
 			{Name: "background jobs", Run: a.runner.Wait},
 			{Name: "backup runs", Run: a.backupsModule.WaitForRuns},
+			{Name: "file scans", Run: a.databasesModule.WaitForFileScans},
 			{Name: "notification deliveries", Run: a.notifiersModule.WaitForDeliveries},
 			{Name: "background loops", Run: a.backgroundGroup.Wait},
 		},

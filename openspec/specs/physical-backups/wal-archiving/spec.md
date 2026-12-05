@@ -209,7 +209,7 @@ Before publishing new timeline history, Databasus SHALL verify that it was obtai
 
 ### Requirement: Timeline history publication is atomic and repeatable
 
-Databasus SHALL publish a timeline history artifact and its catalog entry as one recoverable result. Repeated or concurrent processing of one database's timeline SHALL retain one published history entry and one matching artifact. Unpublished attempts SHALL remain eligible for cleanup. A new history publication attempt SHALL write to the current primary storage. An attempt SHALL publish into the storage that was primary when it started, under that storage's list row. It SHALL publish only while that list row exists and no physical history reset has happened since the attempt started. The same check SHALL apply when an attempt reuses an existing entry. An existing entry SHALL be reused wherever its stored copies lie.
+Databasus SHALL publish a timeline history artifact and its catalog entry as one recoverable result. Repeated or concurrent processing of one database's timeline in one source cluster SHALL retain one published history entry and one matching artifact. Unpublished attempts SHALL remain eligible for cleanup. A new history publication attempt SHALL write to the current primary storage. An attempt SHALL publish into the storage that was primary when it started, under that storage's list row. It SHALL publish only while that list row exists and no physical history reset has happened since the attempt started. The same check SHALL apply when an attempt reuses an existing entry. An existing entry SHALL be reused wherever its stored copies lie.
 
 #### Scenario: The receiver and a FULL process the same history
 
@@ -249,24 +249,24 @@ Databasus SHALL publish a timeline history artifact and its catalog entry as one
 
 ### Requirement: Every WAL session belongs to the configured cluster
 
-Before accepting WAL from a new source connection, Databasus SHALL compare the system identifier reported on that connection with the configured database's saved system identifier. The connection that supplies WAL SHALL be the connection whose identity was verified. This applies to initial reception, reception after a Databasus restart, and every reconnect, including any reconnect performed inside a receiver. Missing saved identity SHALL prevent reception rather than cause Databasus to learn an identity from the current address.
+Before accepting WAL from a new source connection, Databasus SHALL compare the system identifier reported on that connection with the saved system identifier of the configured database's current source cluster. The connection that supplies WAL SHALL be the connection whose identity was verified. This applies to initial reception, reception after a Databasus restart, and every reconnect, including any reconnect performed inside a receiver. Missing saved identity SHALL prevent reception rather than cause Databasus to learn an identity from the current address.
 
-An identity mismatch SHALL prevent foreign WAL from entering the configured database's local queue, backup storage or catalog. Matching credentials, slot names, timeline numbers, WAL positions or WAL filenames SHALL NOT substitute for identity verification. A failed identity check SHALL NOT update the saved identifier.
+An identity mismatch SHALL prevent foreign WAL from entering the configured database's local queue, backup storage or catalog. Matching credentials, slot names, timeline numbers, WAL positions or WAL filenames SHALL NOT substitute for identity verification. A failed identity check SHALL NOT update the saved identifier. A connection to a cluster of another PostgreSQL major that physical backups support SHALL NOT supply WAL on that connection either; Databasus SHALL adopt that cluster as a new source cluster, as the `physical-backups/source-clusters` spec defines, and SHALL accept its WAL only on a later connection verified against the adopted identity.
 
 #### Scenario: First reception reaches an unrelated cluster
 
-- **WHEN** the configured address accepts a replication connection to another cluster with working credentials, a matching timeline, overlapping WAL positions and the configured slot
+- **WHEN** the configured address accepts a replication connection to another cluster of the same PostgreSQL major with working credentials, a matching timeline, overlapping WAL positions and the configured slot
 - **THEN** Databasus rejects reception because the system identifier differs
 - **AND** no WAL from that cluster enters the configured database's queue, storage or catalog
 
 #### Scenario: Running reception reconnects to another cluster
 
-- **WHEN** reception from the expected cluster loses its connection and a subsequent connection reaches an unrelated cluster with otherwise compatible replication settings
+- **WHEN** reception from the expected cluster loses its connection and a subsequent connection reaches an unrelated cluster of the same PostgreSQL major with otherwise compatible replication settings
 - **THEN** the new connection is verified and refused before its WAL is accepted
 
 #### Scenario: Preliminary checks and WAL reception reach different clusters
 
-- **WHEN** preliminary SQL checks reach the expected cluster but a new WAL connection reaches an unrelated cluster
+- **WHEN** preliminary SQL checks reach the expected cluster but a new WAL connection reaches an unrelated cluster of the same PostgreSQL major
 - **THEN** the actual WAL connection is refused because of its system identifier
 - **AND** this applies both to initial reception and to a reconnect of an already running receiver
 
@@ -275,6 +275,12 @@ An identity mismatch SHALL prevent foreign WAL from entering the configured data
 - **WHEN** a database configured for WAL reception has no saved system identifier
 - **THEN** Databasus refuses reception until the configuration has a valid saved identity
 - **AND** it does not accept the identity supplied by the current endpoint as a replacement
+
+#### Scenario: The address reaches an upgraded cluster
+
+- **WHEN** a WAL connection reaches a cluster with another system identifier and a PostgreSQL major one above the current source cluster's
+- **THEN** no WAL of that connection enters the previous source cluster's queue, storage or catalog
+- **AND** WAL of the next verified connection to the adopted cluster belongs to the new source cluster
 
 ### Requirement: WAL receiver setup has a bounded lifetime
 
@@ -289,11 +295,11 @@ Each receiver attempt SHALL bound setup until the verified upstream session firs
 
 ### Requirement: Identity refusal preserves the original recoverable archive
 
-Rejecting a foreign source SHALL leave the expected cluster's existing backups and legitimate completed queued WAL available. Queued segments SHALL either remain available for the existing upload mechanism or be archived normally; refusal SHALL NOT discard them to reset reception. An ordinary Databasus restart with completed queued WAL SHALL obey the same rule. Normal retention and explicit user deletion remain governed by their existing requirements.
+Rejecting a foreign source SHALL leave the expected cluster's existing backups and legitimate completed queued WAL available. Queued segments SHALL either remain available for the existing upload mechanism or be archived normally; refusal SHALL NOT discard them to reset reception. An ordinary Databasus restart with completed queued WAL SHALL obey the same rule. Normal retention and explicit user deletion remain governed by their existing requirements. When the foreign source is adopted as a new source cluster instead, the `physical-backups/source-clusters` spec keeps the previous cluster's archive restorable.
 
 #### Scenario: Restart with original WAL queued and a foreign source
 
-- **WHEN** Databasus stops normally with completed WAL of cluster A still queued and starts with its saved address now reaching cluster B
+- **WHEN** Databasus stops normally with completed WAL of cluster A still queued and starts with its saved address now reaching cluster B of the same PostgreSQL major
 - **THEN** reception from B is refused
 - **AND** completed queued WAL of A remains available locally or through its normal archived representation
 - **AND** existing backups of A remain downloadable
@@ -306,11 +312,11 @@ Rejecting a foreign source SHALL leave the expected cluster's existing backups a
 
 ### Requirement: WAL reception resumes only against the saved identity
 
-While WAL streaming remains enabled, Databasus SHALL retry a refused source through its normal receiver supervision without changing the saved identifier. Once the expected source returns and a verified WAL session begins streaming, reception SHALL resume with the retained queue and existing resume rules. An identity refusal alone SHALL NOT request a slot rebuild or a replacement FULL. Existing backup-scheduler rules for an unresolved backup identity mismatch remain unchanged.
+While WAL streaming remains enabled, Databasus SHALL retry a refused source through its normal receiver supervision without changing the saved identifier. Once the expected source returns and a verified WAL session begins streaming, reception SHALL resume with the retained queue and existing resume rules. An identity refusal alone SHALL NOT request a slot rebuild or a replacement FULL. Adopting a new source cluster is not a refusal; its slot and its FULL follow the `physical-backups/source-clusters` spec. Existing backup-scheduler rules for an unresolved backup identity mismatch remain unchanged.
 
 #### Scenario: Wrong source remains behind the address
 
-- **WHEN** later receiver attempts still reach an unrelated cluster
+- **WHEN** later receiver attempts still reach an unrelated cluster of the same PostgreSQL major
 - **THEN** each attempt is refused without receiving foreign WAL or adopting its identity
 
 #### Scenario: Expected source returns

@@ -156,7 +156,7 @@ func (m *physicalMethod) planClaims(ctx context.Context, batch claimBatch) (clai
 	subjects := make([]backups.PhysicalRestoreSetSubject, len(batch.Verifications))
 	for index, verification := range batch.Verifications {
 		databaseIDs[index] = verification.DatabaseID
-		subjects[index] = getRestoreSetSubject(verification)
+		subjects[index] = getClaimRestoreSetSubject(verification)
 	}
 
 	settings, err := m.deps.Databases.GetPostgresqlPhysicalVerificationSettings(ctx, databaseIDs)
@@ -183,7 +183,7 @@ func (m *physicalMethod) planClaims(ctx context.Context, batch claimBatch) (clai
 			continue
 		}
 
-		budgetMb, isFit := PlanPhysicalRestore(freeDiskMb, *estimate, databaseSettings.WalSegmentSizeBytes)
+		budgetMb, isFit := PlanPhysicalRestore(freeDiskMb, *estimate, estimate.WalSegmentSizeBytes)
 		if !isFit {
 			continue
 		}
@@ -201,12 +201,13 @@ func (m *physicalMethod) planClaims(ctx context.Context, batch claimBatch) (clai
 					Type:              database.Type,
 					PostgresqlLogical: nil,
 					PostgresqlPhysical: &AssignedPostgresqlPhysical{
-						Version:  databaseSettings.Version,
+						Version:  estimate.PostgresqlVersion,
 						Username: databaseSettings.Username,
 					},
 				},
 				TimescaledbVersion: "",
 			},
+			PhysicalSourceClusterID: &estimate.SourceClusterID,
 		}
 	}
 
@@ -214,13 +215,23 @@ func (m *physicalMethod) planClaims(ctx context.Context, batch claimBatch) (clai
 }
 
 // getRestoreSetSubject is what the verification restores: its chosen backup, the target time of its
-// WAL range or, for an automatic one, the latest moment.
+// WAL range or, for an automatic one, the latest moment, inside the source cluster its claim pinned.
 func getRestoreSetSubject(verification *Verification) backups.PhysicalRestoreSetSubject {
 	return backups.PhysicalRestoreSetSubject{
-		DatabaseID: verification.DatabaseID,
-		BackupID:   verification.Physical.BackupID,
-		TargetTime: verification.Physical.TargetTime,
+		DatabaseID:      verification.DatabaseID,
+		BackupID:        verification.Physical.BackupID,
+		TargetTime:      verification.Physical.TargetTime,
+		SourceClusterID: verification.Physical.SourceClusterID,
 	}
+}
+
+// getClaimRestoreSetSubject ignores a pin of an earlier claim, so a requeued verification plans the
+// set the catalog answers now.
+func getClaimRestoreSetSubject(verification *Verification) backups.PhysicalRestoreSetSubject {
+	subject := getRestoreSetSubject(verification)
+	subject.SourceClusterID = nil
+
+	return subject
 }
 
 func getNoRestorableSetFailure(verification *Verification) VerificationFailure {

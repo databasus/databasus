@@ -46,6 +46,14 @@ func (v Version) CanBackUpPhysically() bool {
 	return v.GetNumber() >= physicalBackupMinimumMajor
 }
 
+// IsPhysicalBackupSupported reports whether physical backups take a server of this major: incremental
+// backups exist for it and a client bundle serves it.
+func (v Version) IsPhysicalBackupSupported() bool {
+	_, hasClientBundle := FindSupportedVersion(string(v))
+
+	return hasClientBundle && v.CanBackUpPhysically()
+}
+
 func (v Version) CanDumpWithZstd() bool {
 	return v.GetNumber() >= zstdDumpMinimumMajor
 }
@@ -87,12 +95,14 @@ func formatVersionRange(oldestVersion, newestVersion Version) string {
 	return fmt.Sprintf("PostgreSQL %s to %s", oldestVersion, newestVersion)
 }
 
-func IsBackupVersionHigherThanRestoreVersion(backupVersion, restoreVersion Version) bool {
+// A version that is not a major number cannot be ordered, so it is an error rather than a permitted
+// restore.
+func IsBackupVersionHigherThanRestoreVersion(backupVersion, restoreVersion Version) (bool, error) {
 	backupVersionNumber := backupVersion.GetNumber()
 	restoreVersionNumber := restoreVersion.GetNumber()
 	if backupVersionNumber == 0 || restoreVersionNumber == 0 {
-		return false
+		return false, fmt.Errorf("cannot order PostgreSQL versions %q and %q", backupVersion, restoreVersion)
 	}
 
-	return backupVersionNumber > restoreVersionNumber
+	return backupVersionNumber > restoreVersionNumber, nil
 }

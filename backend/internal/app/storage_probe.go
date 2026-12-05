@@ -14,8 +14,9 @@ const storagePermissionsDocumentationURL = "https://databasus.com/advanced-confi
 func ProbeStorage(ctx context.Context, environment *Environment) error {
 	err := storages.ProbeLocalStorage(ctx, storages.LocalStorageProbe{
 		Folders: storages.LocalFolders{
-			TempFolder: environment.Config.TempFolder,
-			DataFolder: environment.Config.DataFolder,
+			TempFolder:      environment.Config.TempFolder,
+			DataFolder:      environment.Config.DataFolder,
+			ReservedFolders: []string{environment.Config.WalQueueFolder},
 		},
 		Logger: environment.Logging.GetLogger(),
 	})

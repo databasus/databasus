@@ -310,6 +310,25 @@ func TestBackupPostgresqlToFailingStorage(t *testing.T) {
 	})
 }
 
+func TestStartPostgresqlRestoreVersionCheck(t *testing.T) {
+	t.Parallel()
+
+	server := connectToPostgresql(t, containers.StartPostgres(t, "postgres:17"), postgresqlPlainConnection)
+	server.createFilledTable(t)
+
+	tm := enginetest.NewTeam(t)
+	database := tm.CreateDatabase(t, server.newSettings())
+	backup := tm.BackUp(t, database.Id, apiclient.BackupEncryptionNONE)
+	restoredDatabaseName, _ := server.createRestoreDatabase(t, "restored_postgresql_version")
+
+	tm.RequireRestoreVersionCheck(t, enginetest.RestoreVersionCheck{
+		BackupID:      backup.Id,
+		Target:        toPostgresqlRestoreTarget(t, server.newTarget(restoredDatabaseName)),
+		TargetVersion: "17",
+		NewerVersion:  "99",
+	})
+}
+
 func testPostgresqlRowsRestoredWithCPUCount(t *testing.T, endpoint containers.Endpoint, cpuCount int) {
 	t.Helper()
 

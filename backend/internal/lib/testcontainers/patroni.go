@@ -28,6 +28,8 @@ import (
 
 const LabelPatroniFixture = "databasus.patroni-fixture"
 
+const patroniImageRepository = "databasus-test-patroni"
+
 // The Docker daemon serves every suite of a run, and under that load one container stop or network
 // removal can take minutes. Each cleanup step therefore gets its own limit, so a slow first stop does
 // not leave the rest of the fixture behind.
@@ -128,7 +130,10 @@ func StartPatroni(t *testing.T, spec PatroniSpec) *Patroni {
 		WaitingFor:     wait.ForLog("ready to serve client requests").WithStartupTimeout(patroniEtcdStartupLimit),
 	}, labels)
 
-	image := buildPatroniImage(t, spec.Image)
+	image := buildFixtureImage(
+		t,
+		fixtureImage{Fixture: "patroni", Repository: patroniImageRepository, PostgresImage: spec.Image},
+	)
 	for index, name := range []string{"node-a", "node-b"} {
 		settings := patroniConfiguration(
 			patroniConfigurationSpec{

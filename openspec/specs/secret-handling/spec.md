@@ -133,7 +133,7 @@ The first line of the console warning SHALL start with `WARNING:`, and the log r
 
 ### Requirement: A stored secret is used only at the resource address it was saved for
 
-The resource address of a saved storage, notifier or database is the set of its settings that decide where its stored secrets go, as listed below. When a request names a saved resource and a resource address other than the saved one, a stored secret SHALL NOT fill a secret the request leaves out. This SHALL hold for a change, for a test of unsaved settings, and for checking whether a limited user is advisable and creating one.
+The resource address of a saved storage, notifier or database is the set of its settings that decide where its stored secrets go, as listed below. When a request names a saved resource and a resource address other than the saved one, a stored secret SHALL NOT fill a secret the request leaves out. This SHALL hold for a change, for a test of unsaved settings, for starting a file scan, and for checking whether a limited user is advisable and creating one.
 
 If the settings in the request use the secret, the request SHALL get `400` with `code` `invalid_request` and a field error for a secret it still needs, nothing SHALL be saved and nothing SHALL leave the backend. If the settings no longer use the secret, a change SHALL remove it from the saved settings, so a later request cannot bring it back at the new address. A secret with no stored value SHALL be treated as a secret the request left out always was: only the rules for a required setting apply. A secret the request supplies SHALL be used as supplied, and a stored secret SHALL keep working while the resource address stays the same. This SHALL hold for every workspace role. This is a security rule: a user who may not see a stored secret must not be able to send it to a server of their choice.
 
@@ -149,6 +149,7 @@ The resource address SHALL be compared exactly as the request and the saved sett
 - a webhook notifier: the URL, for the value of each header, which is used while the request lists that header;
 - a PostgreSQL, MySQL, MariaDB or MongoDB database: the host, the port and the address of its SSH tunnel, and also the SRV flag for MongoDB, for the password, which is always used, and for the PostgreSQL client key, which is used while the request sends a client certificate;
 - a SQLite database: its SSH host and port, for the SSH password and the private key, each used while its sign-in method is selected, and for the key passphrase, which is never filled in after a change of address and is removed with the old address; the SSH user name and the file path SHALL NOT be part of the address;
+- a Files database: its SSH host and port, under the same rules as a SQLite database; the SSH user name, the paths and the exclusion patterns SHALL NOT be part of the address;
 - the SSH tunnel of a database: whether it is enabled, and its host and port while it is enabled, for the SSH password and the private key, each used while the tunnel is enabled and its authentication type is selected, and for the key passphrase, which is never filled in after a change and is removed with the old address.
 
 A secret that carries its own address, such as a Discord or Teams webhook URL, an Azure connection string or a Telegram proxy URL while the proxy stays on, and a secret whose service has a fixed address, such as a Slack bot token, SHALL keep its stored value when the request leaves it out.
@@ -272,3 +273,18 @@ A secret that carries its own address, such as a Discord or Teams webhook URL, a
 
 - **WHEN** a member moves a saved SQLite database that signs in with a key and a passphrase to another SSH host and sends a new key without a passphrase
 - **THEN** the change succeeds, and the stored passphrase is removed
+
+#### Scenario: A new SSH host of a Files database without the password
+
+- **WHEN** a member changes the SSH host of a saved Files database that signs in with a password and leaves out the password
+- **THEN** the response is `400` with `code` `invalid_request` and a field error for the password, no connection reaches the new host, and the database keeps its previous SSH host and password
+
+#### Scenario: New paths of a Files database
+
+- **WHEN** a member changes the paths and the exclusion patterns of a saved Files database that signs in with a key and leaves out the key
+- **THEN** the change succeeds, and the next backup signs in to the same host with the stored key
+
+#### Scenario: A file scan at a new SSH host without the password
+
+- **WHEN** a member starts a file scan that names a saved Files database signing in with a password, with another SSH host, and leaves out the password
+- **THEN** the response is `400` with `code` `invalid_request` and a field error for the password, no scan is created, and no connection reaches the new host

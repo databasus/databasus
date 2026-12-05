@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"path/filepath"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -211,8 +210,9 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		Workspaces:     workspacesModule,
 		Clock:          environment.Clock,
 		LocalFolders: storages.LocalFolders{
-			TempFolder: environment.Config.TempFolder,
-			DataFolder: environment.Config.DataFolder,
+			TempFolder:      environment.Config.TempFolder,
+			DataFolder:      environment.Config.DataFolder,
+			ReservedFolders: []string{environment.Config.WalQueueFolder},
 		},
 		FileTimings: environment.StorageFileTimings,
 	})
@@ -225,6 +225,8 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		FieldEncryptor:     fieldEncryptor,
 		ClientToolsDir:     environment.ClientToolsDir,
 		SqliteReaderBuilds: sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
+		Clock:              environment.Clock,
+		FileScanTimeLimit:  environment.FileScanTimeLimit,
 		Users:              usersModule,
 		Workspaces:         workspacesModule,
 		Notifiers:          notifiersModule,
@@ -243,7 +245,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		ClientToolsDir:              environment.ClientToolsDir,
 		TempDir:                     environment.Config.TempFolder,
 		SqliteReaderBuilds:          sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
-		WalQueueDir:                 filepath.Join(environment.Config.DataFolder, "wal-queue"),
+		WalQueueDir:                 environment.Config.WalQueueFolder,
 		WalStreamTimings:            environment.WalStreamTimings,
 		StorageWriteIncidentTimings: environment.StorageWriteIncidentTimings,
 		Cache:                       cacheStore,
@@ -365,11 +367,17 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 // StartModules runs the startup work of the modules on ctx, which ends when the application stops.
 // Serve calls it before it accepts requests, and a test application before its first request.
 func (a *App) StartModules(ctx context.Context) error {
+	a.databasesModule.Start(ctx)
+
 	if err := a.backupsModule.Start(ctx); err != nil {
 		return err
 	}
 
 	return a.instanceBackups.Start(ctx)
+}
+
+func (a *App) WaitForFileScans(ctx context.Context) error {
+	return a.databasesModule.WaitForFileScans(ctx)
 }
 
 // WaitForBackupRuns returns once every backup run has written its outcome, or with ctx's error.
@@ -456,10 +464,6 @@ func (a *App) NewJobRunner(names []string) *background.Runner {
 		}
 	}
 	return background.NewRunner(background.RunnerDeps{Logger: a.logger, Clock: a.environment.Clock}, jobs...)
-}
-
-func (a *App) GetPostgresqlLogicalVersions(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID]string, error) {
-	return a.databasesModule.GetPostgresqlLogicalVersions(ctx, databaseIDs)
 }
 
 func (a *App) GetPostgresqlPhysicalVerificationSettings(

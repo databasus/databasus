@@ -127,6 +127,7 @@ Databasus 会真正执行一次恢复，确认备份可用，而不只是检查�
 - **MongoDB**：4.2+、5、6、7、8 和 9
 - **SQLite**：3
 - **托管 PostgreSQL**：[Neon](https://databasus.com/zh/faq/neon/) 和 [Supabase](https://databasus.com/zh/faq/supabase/)
+- **文件和文件夹**：数据库旁边还有需要备份的内容时使用，例如代码或配置
 
 ### 🐳 **自托管且安全**
 

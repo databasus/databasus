@@ -143,7 +143,7 @@ Deleting a full backup SHALL remove it and every incremental backup built on it.
 
 ### Requirement: A restore token opens one restore set
 
-Issuing a restore token SHALL answer `201` with the token and the time it expires, 15 minutes after it is issued. A token SHALL name either a database with an optional target time, which restores to that time or to the latest restorable moment, or one full or incremental backup, which restores that backup and the backups it is built on without replaying WAL. An artifact SHALL enter a restore set only when it is available under the `physical-backup-copies` rule, that is, when it has a stored copy in any storage. The token SHALL be refused at issue, and no token issued, when:
+Issuing a restore token SHALL answer `201` with the token, the time it expires, 15 minutes after it is issued, and the PostgreSQL major of the restore set's source cluster. The token SHALL keep that source cluster: its download SHALL build the set only from that cluster, and SHALL be refused when that set can no longer be built. A token SHALL name either a database with an optional target time, which restores to that time or to the latest restorable moment, or one full or incremental backup, which restores that backup and the backups it is built on without replaying WAL. An artifact SHALL enter a restore set only when it is available under the `physical-backup-copies` rule, that is, when it has a stored copy in any storage. The token SHALL be refused at issue, and no token issued, when:
 
 - the database has no completed full backup, or the chosen backup is not completed or misses a backup it is built on: `409` with `code` `no_restorable_backup`;
 - the target time is earlier than the earliest full backup, a WAL gap lies between the full backup and the target, reaching the target requires crossing a fork point that stops the timeline line, or only former-timeline WAL past a fork point covers the target: `409` with `code` `target_time_unreachable`. The PostgreSQL physical backup failover specification lists when a fork point stops the line, including a timeline above 1 whose verified history is not published;
@@ -154,7 +154,17 @@ Issuing a restore token SHALL answer `201` with the token and the time it expire
 #### Scenario: Restoring to the latest moment
 
 - **WHEN** a viewer asks for a restore token of a database with a completed full backup and archived WAL after it, without a target time and with the required timeline history published
-- **THEN** the response is `201` with a token and its expiry time
+- **THEN** the response is `201` with a token, its expiry time and the PostgreSQL major of the restore set's source cluster
+
+#### Scenario: Restoring a backup taken before an upgrade
+
+- **WHEN** a viewer asks for a restore token of a backup taken from the database's PostgreSQL 17 source cluster after Databasus adopted an 18 cluster
+- **THEN** the response is `201` and names PostgreSQL major 17
+
+#### Scenario: A new cluster's FULL completes before the download
+
+- **WHEN** a viewer gets a token to the latest moment after Databasus adopted an 18 cluster and before its first FULL completed, the answer names 17, and the 18 FULL completes before the download starts
+- **THEN** the download holds the restore set of the 17 cluster
 
 #### Scenario: A target time behind a WAL gap
 

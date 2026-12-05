@@ -43,6 +43,8 @@ type settings struct {
 	walStreamTimings            *backups.WalStreamTimings
 	storageWriteIncidentTimings *backups.StorageWriteIncidentTimings
 	storageFileTimings          *storages.FileTimings
+	// fileScanTimeLimit is zero for the limit the server uses.
+	fileScanTimeLimit time.Duration
 	// inspectDisk is nil for the real free space of the disk.
 	inspectDisk func(path string) (diskusage.Usage, error)
 }
@@ -94,6 +96,14 @@ func WithLogSink(sink slog.Handler) Option {
 func WithNotificationDeliveryTimeout(timeout time.Duration) Option {
 	return func(applied *settings) {
 		applied.notificationDeliveryTimeout = timeout
+	}
+}
+
+// WithFileScanTimeLimit builds an instance that fails a file scan after limit, so a test reaches the
+// limit without waiting 30 minutes.
+func WithFileScanTimeLimit(limit time.Duration) Option {
+	return func(applied *settings) {
+		applied.fileScanTimeLimit = limit
 	}
 }
 

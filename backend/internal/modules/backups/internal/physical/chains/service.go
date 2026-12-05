@@ -104,7 +104,7 @@ func (s *Service) DeleteOrphanWalSegmentsInSpan(
 			return nil
 		}
 
-		chainCatalog, err := s.loadChainCatalog(ctx, spec.DatabaseID)
+		chainCatalog, err := s.loadChainCatalog(ctx, spec.SourceClusterID)
 		if err != nil {
 			return err
 		}
@@ -114,7 +114,7 @@ func (s *Service) DeleteOrphanWalSegmentsInSpan(
 
 		rows, mb, _, err := s.deleteWalInSpansBudgeted(
 			ctx,
-			spec.DatabaseID,
+			spec.SourceClusterID,
 			[]catalog.TimelineSpan{{TimelineID: spec.TimelineID, Span: spec.Span}},
 			spec.WalByteBudgetMB,
 			true,
@@ -219,7 +219,7 @@ func (s *Service) cascadeDelete(
 		if len(walPlan.spans) > 0 {
 			walRows, walBytes, budgetHit, err := s.deleteWalInSpansBudgeted(
 				ctx,
-				lockedFull.DatabaseID,
+				lockedFull.SourceClusterID,
 				walPlan.spans,
 				walByteBudgetMB,
 				false,
@@ -292,7 +292,7 @@ func (s *Service) getWalRemovalPlan(ctx context.Context, full *catalog.Backup, k
 		return walRemovalPlan{}, nil
 	}
 
-	chainCatalog, err := s.loadChainCatalog(ctx, full.DatabaseID)
+	chainCatalog, err := s.loadChainCatalog(ctx, full.SourceClusterID)
 	if err != nil {
 		return walRemovalPlan{}, err
 	}
@@ -312,7 +312,7 @@ func (s *Service) getWalRemovalPlan(ctx context.Context, full *catalog.Backup, k
 // deleteWalInSpansBudgeted deletes the WAL fully inside each span in turn, sharing one budget.
 func (s *Service) deleteWalInSpansBudgeted(
 	ctx context.Context,
-	databaseID uuid.UUID,
+	sourceClusterID uuid.UUID,
 	spans []catalog.TimelineSpan,
 	walByteBudgetMB float64,
 	lockRows bool,
@@ -320,7 +320,7 @@ func (s *Service) deleteWalInSpansBudgeted(
 	for _, span := range spans {
 		spanRows, spanMB, isBudgetHit, spanErr := s.deleteWalInSpanBudgeted(
 			ctx,
-			databaseID,
+			sourceClusterID,
 			span,
 			walByteBudgetMB-deletedMB,
 			lockRows,
@@ -347,7 +347,7 @@ func (s *Service) deleteWalInSpansBudgeted(
 // deleted, MB deleted, and whether the budget capped the run (more rows remain).
 func (s *Service) deleteWalInSpanBudgeted(
 	ctx context.Context,
-	databaseID uuid.UUID,
+	sourceClusterID uuid.UUID,
 	span catalog.TimelineSpan,
 	walByteBudgetMB float64,
 	lockRows bool,
@@ -356,11 +356,11 @@ func (s *Service) deleteWalInSpanBudgeted(
 		segments, findErr := s.walSegmentRepository.FindContained(
 			ctx,
 			catalog.ContainedWalQuery{
-				DatabaseID: databaseID,
-				TimelineID: span.TimelineID,
-				Span:       span.Span,
-				Limit:      maxWalDeleteBatchRows,
-				ShouldLock: lockRows,
+				SourceClusterID: sourceClusterID,
+				TimelineID:      span.TimelineID,
+				Span:            span.Span,
+				Limit:           maxWalDeleteBatchRows,
+				ShouldLock:      lockRows,
 			},
 		)
 		if findErr != nil {
@@ -481,7 +481,7 @@ func (s *Service) deleteOrphanedHistoryFiles(
 	ctx context.Context,
 	full *catalog.Backup,
 ) (int, error) {
-	chainCatalog, err := s.loadChainCatalog(ctx, full.DatabaseID)
+	chainCatalog, err := s.loadChainCatalog(ctx, full.SourceClusterID)
 	if err != nil {
 		return 0, err
 	}
@@ -491,7 +491,11 @@ func (s *Service) deleteOrphanedHistoryFiles(
 		return 0, nil
 	}
 
-	historyFiles, err := s.walHistoryRepository.FindAllByDatabaseTimeline(ctx, full.DatabaseID, full.TimelineID)
+	historyFiles, err := s.walHistoryRepository.FindAllBySourceClusterTimeline(
+		ctx,
+		full.SourceClusterID,
+		full.TimelineID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -524,11 +528,11 @@ func (s *Service) deleteUnreferencedTimelineWal(
 
 	for {
 		segments, err := s.walSegmentRepository.FindContained(ctx, catalog.ContainedWalQuery{
-			DatabaseID: full.DatabaseID,
-			TimelineID: full.TimelineID,
-			Span:       catalog.LSNRange{Start: cursor, End: catalog.LSNMax},
-			Limit:      maxWalDeleteBatchRows,
-			ShouldLock: false,
+			SourceClusterID: full.SourceClusterID,
+			TimelineID:      full.TimelineID,
+			Span:            catalog.LSNRange{Start: cursor, End: catalog.LSNMax},
+			Limit:           maxWalDeleteBatchRows,
+			ShouldLock:      false,
 		})
 		if err != nil {
 			return err

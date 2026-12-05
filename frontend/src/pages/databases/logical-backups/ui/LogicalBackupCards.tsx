@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { formatBackupSize } from '@/pages/databases/lib/formatBackupSize';
 import type { LogicalBackup } from '@/pages/databases/logical-backups/model/logicalBackupContract';
 import { LogicalBackupStatus } from '@/pages/databases/logical-backups/model/LogicalBackupStatus';
+import { getSourceSizeTextKeys } from '@/pages/databases/logical-backups/model/sourceSizeTextKeys';
 import {
   LogicalBackupActions,
   type LogicalBackupRowActions,
@@ -32,6 +33,7 @@ export const LogicalBackupCards = ({
   onShowError,
 }: Props) => {
   const { t } = useTranslation();
+  const sourceSizeTextKeys = getSourceSizeTextKeys(actions.databaseType);
   const { formatNumber, formatRelativeTime, formatDateTime } = useLocale();
 
   if (isLoading) {
@@ -76,7 +78,7 @@ export const LogicalBackupCards = ({
                 </div>
                 {backup.rawDatabaseSizeMb > 0 && (
                   <div className="text-xs text-muted">
-                    {t('backups.logical.list.databaseSize', {
+                    {t(sourceSizeTextKeys.size, {
                       size: formatBackupSize(backup.rawDatabaseSizeMb, formatNumber),
                     })}
                   </div>

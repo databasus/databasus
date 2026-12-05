@@ -27,8 +27,11 @@ type OpenRestoreTargetSpec struct {
 	SourceDatabaseID   uuid.UUID
 	SourceDatabaseType databases.Type
 	Target             RestoreTarget
-	IsTimescaleDB      bool
-	Logger             *slog.Logger
+	// BackupVersion is the server version the backup was taken from, which the target must not be
+	// older than.
+	BackupVersion string
+	IsTimescaleDB bool
+	Logger        *slog.Logger
 }
 
 // Every copy holds the same bytes, so a read takes the first one that opens.
@@ -66,6 +69,7 @@ func (p *Pipeline) OpenRestoreTarget(ctx context.Context, spec OpenRestoreTarget
 		},
 		target:           spec.Target,
 		sourceDatabaseID: spec.SourceDatabaseID,
+		backupVersion:    spec.BackupVersion,
 		isTimescaleDB:    spec.IsTimescaleDB,
 		logger:           spec.Logger,
 	})

@@ -121,6 +121,7 @@ export default function Index() {
               "支持 PostgreSQL 12-19",
               "备份压缩与 AES-256-GCM 加密",
               "支持 PostgreSQL、MySQL、MariaDB、MongoDB 和 SQLite",
+              "备份数据库旁边的文件和文件夹",
               "保留策略：按时间段、数量、GFS 和大小限制",
               "基于 WAL 归档的时间点恢复（PITR）",
               "恢复验证：在真实数据库 Docker 容器中自动测试恢复",
@@ -235,6 +236,14 @@ export default function Index() {
                 acceptedAnswer: {
                   "@type": "Answer",
                   text: "Databasus 支持 PostgreSQL、MySQL、MariaDB、MongoDB 和 SQLite。不过 Databasus 最初就是专为 PostgreSQL 打造的，并始终以它为核心，为 PostgreSQL 备份提供 100% 完善的支持和最高的效率。虽然也支持 MySQL、MariaDB、MongoDB 和 SQLite，但 PostgreSQL 仍是首要重点，功能优化最充分，开发也在持续推进。例如，Databasus 为 PostgreSQL 灾难恢复原生支持物理备份和 WAL 备份。所以 Databasus 本质上是 PostgreSQL 备份工具，其他数据库只是扩展。",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Databasus 能备份文件吗？",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "能。数据库旁边通常还有代码、配置和用户上传的文件，例如 WordPress 媒体或 Docker 卷。Databasus 也能备份它们，让整个项目保存在同一个地方。 你列出要备份的文件和文件夹，并排除不需要的内容，例如 node_modules、缓存或日志。Databasus 通过 SSH 连接并经 SFTP 读取文件，服务器上无需安装任何程序。保存设置之前，它会显示备份将包含多少数据和文件，以及 SSH 用户无法读取哪些文件。 备份是一个 .tar.gz 归档，和数据库备份使用同样的计划、存储、加密和通知。恢复时，下载归档，用 Windows 和 macOS 的内置工具或 Linux 上的 tar 解压即可。",
                 },
               },
               {
@@ -970,7 +979,7 @@ export default function Index() {
             </div>
 
             {/* SQLite */}
-            <div className="md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-b-0 md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -993,6 +1002,35 @@ export default function Index() {
               <div className="text-center mt-auto">
                 <a
                   href="/zh/sqlite-backup"
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  阅读更多 →
+                </a>
+              </div>
+            </div>
+            <div className="lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-files.svg"
+                    alt="文件"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                文件
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                Databasus 专注于数据库，但数据库旁边往往还有需要备份的内容：代码、配置或上传的文件。这些文件 Databasus 也能备份
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="#files-backup"
                   className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
                 >
                   阅读更多 →
@@ -1486,7 +1524,23 @@ export default function Index() {
               }
             />
             <FaqItem
+              id="files-backup"
               number="11"
+              question="Databasus 能备份文件吗？"
+              answer={
+                <>
+                  能。数据库旁边通常还有代码、配置和用户上传的文件，例如 WordPress 媒体或 Docker 卷。Databasus 也能备份它们，让整个项目保存在同一个地方。
+                  <br />
+                  <br />
+                  你列出要备份的文件和文件夹，并排除不需要的内容，例如 node_modules、缓存或日志。Databasus 通过 SSH 连接并经 SFTP 读取文件，服务器上无需安装任何程序。保存设置之前，它会显示备份将包含多少数据和文件，以及 SSH 用户无法读取哪些文件。
+                  <br />
+                  <br />
+                  备份是一个 .tar.gz 归档，和数据库备份使用同样的计划、存储、加密和通知。恢复时，下载归档，用 Windows 和 macOS 的内置工具或 Linux 上的 tar 解压即可。
+                </>
+              }
+            />
+            <FaqItem
+              number="12"
               question="Databasus 支持哪些备份类型？"
               answer={
                 <>
@@ -1535,7 +1589,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="12"
+              number="13"
               question="Databasus 开发中如何使用 AI？"
               answer={
                 <>
@@ -1558,7 +1612,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="13"
+              number="14"
               question="如何加入 Databasus 社区？"
               answer={
                 <>
@@ -1586,7 +1640,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="14"
+              number="15"
               question="我忘记了管理员邮箱或密码"
               answer={
                 <>
@@ -1619,16 +1673,18 @@ export default function Index() {
 }
 
 function FaqItem({
+  id,
   number,
   question,
   answer,
 }: {
+  id?: string;
   number: string;
   question: string;
   answer: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
+    <div id={id} className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
       <div className="flex items-center justify-center w-6 h-6 rounded border border-[#ffffff20] text-sm font-semibold mb-3 md:mb-4">
         {number}
       </div>

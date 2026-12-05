@@ -140,3 +140,15 @@ func (r *settingsRepository) ListByDatabaseIDs(
 
 	return settingsByDatabaseID, nil
 }
+
+func (r *settingsRepository) UpdateVersion(ctx context.Context, update providers.VersionUpdate) (bool, error) {
+	result := database.Conn(ctx, r.db).Exec(
+		"UPDATE databases_mongodb SET version = ? WHERE database_id = ? AND version = ?",
+		update.DetectedVersion, update.DatabaseID, update.RecordedVersion,
+	)
+	if result.Error != nil {
+		return false, fmt.Errorf("update the MongoDB version: %w", result.Error)
+	}
+
+	return result.RowsAffected > 0, nil
+}

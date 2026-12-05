@@ -51,7 +51,11 @@ func (s *Source) openWalSession(ctx context.Context, spec WalReceiverSpec) (*wal
 		return nil, err
 	}
 	if err := verifySourceIdentity(
-		sourceIdentityComparison{Expected: spec.ExpectedSystemIdentifier, Actual: string(row[0])},
+		sourceIdentityComparison{
+			Expected:      spec.ExpectedSystemIdentifier,
+			Actual:        string(row[0]),
+			ActualVersion: readServerMajor(connection.ParameterStatus("server_version")),
+		},
 	); err != nil {
 		return nil, err
 	}

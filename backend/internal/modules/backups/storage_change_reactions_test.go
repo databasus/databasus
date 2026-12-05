@@ -251,8 +251,8 @@ func insertCompletedPhysicalFullBackup(t *testing.T, tm team, databaseID, storag
 	fileName := "full-" + backupID.String()
 	tm.app.ExecuteSQL(t, `WITH backup AS (
 		INSERT INTO backups_physical
-		(id, database_id, timeline_id, status, start_lsn, stop_lsn, completed_at, kind)
-		VALUES (@backupID, @databaseID, 1, 'COMPLETED', '0/2000028', '0/2000138', NOW(), 'FULL')
+		(id, database_id, source_cluster_id, timeline_id, status, start_lsn, stop_lsn, completed_at, kind)
+		VALUES (@backupID, @databaseID, @sourceClusterID, 1, 'COMPLETED', '0/2000028', '0/2000138', NOW(), 'FULL')
 		RETURNING id
 	)
 	INSERT INTO backups_physical_copies
@@ -264,7 +264,8 @@ func insertCompletedPhysicalFullBackup(t *testing.T, tm team, databaseID, storag
 	FROM backup`,
 		map[string]any{
 			"backupID": backupID, "databaseID": databaseID, "storageID": storageID,
-			"fileName": fileName, "manifestFileName": fileName + ".manifest",
+			"sourceClusterID": tm.app.GetCurrentPhysicalSourceClusterID(t, databaseID),
+			"fileName":        fileName, "manifestFileName": fileName + ".manifest",
 		})
 
 	return backupID

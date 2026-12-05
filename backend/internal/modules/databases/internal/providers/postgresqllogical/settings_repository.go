@@ -145,23 +145,14 @@ func (r *settingsRepository) ListByDatabaseIDs(
 	return settingsByDatabaseID, nil
 }
 
-func (r *settingsRepository) listVersions(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
-	var rows []struct {
-		DatabaseID uuid.UUID
-		Version    string
+func (r *settingsRepository) UpdateVersion(ctx context.Context, update providers.VersionUpdate) (bool, error) {
+	result := database.Conn(ctx, r.db).Exec(
+		"UPDATE databases_postgresql_logical SET version = ? WHERE database_id = ? AND version = ?",
+		update.DetectedVersion, update.DatabaseID, update.RecordedVersion,
+	)
+	if result.Error != nil {
+		return false, fmt.Errorf("update the PostgreSQL version: %w", result.Error)
 	}
-	err := database.Conn(ctx, r.db).
-		Table("databases_postgresql_logical").
-		Select("database_id, version").
-		Where("database_id IN ? AND version <> ''", ids).
-		Scan(&rows).
-		Error
-	if err != nil {
-		return nil, fmt.Errorf("list logical PostgreSQL versions: %w", err)
-	}
-	versions := make(map[uuid.UUID]string, len(rows))
-	for _, row := range rows {
-		versions[row.DatabaseID] = row.Version
-	}
-	return versions, nil
+
+	return result.RowsAffected > 0, nil
 }

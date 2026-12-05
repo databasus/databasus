@@ -1032,7 +1032,7 @@ export interface paths {
         get: operations["getDatabase"];
         /**
          * Replace the name, the settings and the notifiers of a database
-         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
+         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
          */
         put: operations["updateDatabase"];
         post?: never;
@@ -1112,6 +1112,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/file-scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a file scan of Files settings that are not saved
+         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `testDatabaseSettings`, including a secret left out at another resource address, which gets 400 `invalid_request`; settings of a type that offers no scan get 400 `invalid_request` too. A refused start creates no scan and connects nowhere. Otherwise the answer comes at once with the scan in `RUNNING`, and `getFileScan` follows it. A user runs at most one scan: starting another cancels the previous one. A scan ends `FAILED` after 30 minutes.
+         */
+        post: operations["startFileScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/file-scans/{fileScanId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the file scan */
+                fileScanId: components["parameters"]["FileScanId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the progress or the result of a file scan
+         * @description Only the user who started the scan reads it; anyone else gets 404 `not_found`. Its workspace is then authorized as for `testDatabaseSettings`, so a starter who left the workspace gets 404 `not_found`. A scan that ended more than 10 minutes ago, or one started before Databasus restarted, gets 404 `not_found`.
+         */
+        get: operations["getFileScan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/file-scans/{fileScanId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the file scan */
+                fileScanId: components["parameters"]["FileScanId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a running file scan
+         * @description Finds and authorizes the scan as `getFileScan` does. Ends a running scan as `CANCELED` and closes its SSH connection before it answers. A scan that has already ended is returned unchanged.
+         */
+        post: operations["cancelFileScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/limited-user-checks": {
         parameters: {
             query?: never;
@@ -1123,7 +1189,7 @@ export interface paths {
         put?: never;
         /**
          * Check whether the connecting user may do more than a backup needs
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. For physical PostgreSQL the check is about a replication-only user, for the other types about a read-only user. A SQLite or Files database has no users, so its check connects nowhere and answers that a limited user is not advisable, with no privileges. A server that cannot be reached gets 400 `database_connection_failed`.
          */
         post: operations["checkLimitedUser"];
         delete?: never;
@@ -1143,7 +1209,7 @@ export interface paths {
         put?: never;
         /**
          * Create a limited user on the database's server
-         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite database has no users and gets 400 `invalid_request` without a connection.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
          */
         post: operations["createLimitedUser"];
         delete?: never;
@@ -1507,7 +1573,7 @@ export interface paths {
         };
         /**
          * Download the file of a logical backup
-         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createDownloadToken` is the credential. Returns the decrypted file. An expired, used, unknown or mismatched token gets 401 `unauthenticated`. While another download or restore stream of the token's user runs, the request gets 409 `already_running` and the token stays usable. Streams the file without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the decrypted file's exact byte count in its existing compression format. Encryption overhead in storage is not included in that length. A SQLite backup is also decompressed and downloads as the `.db` file, with Content-Length equal to the size of the database. A file its storage no longer holds gets 404 `not_found`.
+         * @description Public, because a browser link cannot carry the session: the single-use `token` from `createDownloadToken` is the credential. Returns the decrypted file. An expired, used, unknown or mismatched token gets 401 `unauthenticated`. While another download or restore stream of the token's user runs, the request gets 409 `already_running` and the token stays usable. Streams the file without HTTP gzip, even when the client accepts gzip, and includes Content-Length equal to the decrypted file's exact byte count in its existing compression format. Encryption overhead in storage is not included in that length. A SQLite backup is also decompressed and downloads as the `.db` file, with Content-Length equal to the size of the database. A Files backup downloads as the `.tar.gz` archive it is stored as. A file its storage no longer holds gets 404 `not_found`.
          */
         get: operations["downloadLogicalBackup"];
         put?: never;
@@ -1553,7 +1619,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a logical backup into a target database
-         * @description Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
+         * @description Needs the role `WORKSPACE_VIEWER` or higher. Connects to the target and detects its version before it answers, then answers at once with the restore in `IN_PROGRESS`; `getRestore` follows it. A backup that is not completed, a backup of a SQLite or Files database, a target of another engine or a target whose version cannot take the backup gets 400 `invalid_request`; a SQLite or Files backup is refused before any connection, because it is restored by downloading it. A target that cannot be reached or refuses the credentials gets 400 `database_connection_failed`. A restore into the same database that is already running gets 409 `already_running`. A PostgreSQL restore that needs the archive as a file and lacks disk space gets 409 `insufficient_disk_space`, whose `detail` names the bytes needed and free. The target's secrets are used only by the running restore and are never stored.
          */
         post: operations["startRestore"];
         delete?: never;
@@ -3143,13 +3209,15 @@ export interface components {
         };
         /** @description The settings of the storage's provider; `type` tells the providers apart */
         StorageSettings: components["schemas"]["LocalStorageSettings"] | components["schemas"]["S3StorageSettings"] | components["schemas"]["NasStorageSettings"] | components["schemas"]["AzureBlobStorageSettings"] | components["schemas"]["FtpStorageSettings"] | components["schemas"]["SftpStorageSettings"];
-        /** @description The data folder of the Databasus instance */
+        /** @description The data folder of the Databasus instance, or a folder inside it */
         LocalStorageSettings: {
             /**
              * @description Always `LOCAL` (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             type: "LOCAL";
+            /** @description The folder of the stored files relative to the data folder, absent to store them in the data folder itself. Segments are separated by `/` and hold Latin letters, digits, `.`, `_` and `-`. Fixed when the storage is created */
+            subPath?: string;
         };
         /** @description A bucket of Amazon S3 or of a service compatible with it */
         S3StorageSettings: {
@@ -3361,10 +3429,10 @@ export interface components {
             error?: string;
         };
         /**
-         * @description The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database
+         * @description The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
          * @enum {string}
          */
-        DatabaseConnectionFailure: "CONNECTION_FAILED" | "PG_HBA_NO_ENTRY" | "BAD_CREDENTIALS" | "NO_REPLICATION_PRIVILEGE" | "WAL_LEVEL_INVALID" | "NO_WAL_SENDERS" | "NO_REPLICATION_SLOTS" | "WAL_SUMMARY_DISABLED" | "CUSTOM_TABLESPACES" | "SYSTEM_IDENTIFIER_MISMATCH" | "NO_WAL_SWITCH_PRIVILEGE" | "PHYSICAL_REPLICATION_UNSUPPORTED" | "DOCUMENTDB_COLLECTIONS" | "HOST_PLATFORM_UNSUPPORTED" | "READER_NOT_STARTED" | "FILE_NOT_FOUND" | "FILE_NOT_READABLE" | "WAL_SHM_NOT_ACCESSIBLE" | "NOT_SQLITE_DATABASE";
+        DatabaseConnectionFailure: "CONNECTION_FAILED" | "PG_HBA_NO_ENTRY" | "BAD_CREDENTIALS" | "NO_REPLICATION_PRIVILEGE" | "WAL_LEVEL_INVALID" | "NO_WAL_SENDERS" | "NO_REPLICATION_SLOTS" | "WAL_SUMMARY_DISABLED" | "CUSTOM_TABLESPACES" | "SYSTEM_IDENTIFIER_MISMATCH" | "NO_WAL_SWITCH_PRIVILEGE" | "PHYSICAL_REPLICATION_UNSUPPORTED" | "DOCUMENTDB_COLLECTIONS" | "HOST_PLATFORM_UNSUPPORTED" | "READER_NOT_STARTED" | "FILE_NOT_FOUND" | "FILE_NOT_READABLE" | "WAL_SHM_NOT_ACCESSIBLE" | "NOT_SQLITE_DATABASE" | "SFTP_UNAVAILABLE";
         /** @description Whether the connecting user may do more than a backup needs */
         LimitedUserCheck: {
             /** @description Whether a limited user is advisable */
@@ -3382,7 +3450,7 @@ export interface components {
             isForcedWalRotationAvailable: boolean;
         };
         /** @description The settings of the database's type; `type` tells the types apart */
-        DatabaseSettings: components["schemas"]["PostgresqlLogicalSettings"] | components["schemas"]["PostgresqlPhysicalSettings"] | components["schemas"]["MysqlSettings"] | components["schemas"]["MariadbSettings"] | components["schemas"]["MongodbSettings"] | components["schemas"]["SqliteSettings"];
+        DatabaseSettings: components["schemas"]["PostgresqlLogicalSettings"] | components["schemas"]["PostgresqlPhysicalSettings"] | components["schemas"]["MysqlSettings"] | components["schemas"]["MariadbSettings"] | components["schemas"]["MongodbSettings"] | components["schemas"]["SqliteSettings"] | components["schemas"]["FilesSettings"];
         /** @description The SSH bastion a database is reached through. When it is enabled, the host and the port of the database address it as the bastion sees it */
         SshTunnelSettings: {
             /** @description Whether the connection goes through the bastion */
@@ -3401,7 +3469,7 @@ export interface components {
             /** @description The passphrase of the private key, absent for a key without one */
             privateKeyPassphrase?: string;
         };
-        /** @description The SSH login to the server that holds a SQLite database. Databasus runs its SQLite reader there for each check and backup, and the reader leaves nothing behind */
+        /** @description The SSH login to the server that holds a SQLite database or the files of a Files database. For SQLite, Databasus runs its SQLite reader there for each check and backup, and the reader leaves nothing behind. For Files, it only reads over SFTP and runs nothing */
         SshConnectionSettings: {
             /** @description The host of the server */
             host: string;
@@ -3428,6 +3496,92 @@ export interface components {
             /** @description The absolute path of the database file on the server, without control characters. Any other character is part of the file name */
             filePath: string;
         };
+        /** @description Files and directories of a server, read over SFTP and backed up as one `.tar.gz` archive. Databasus only reads there and does not restore the archive; the backup downloads as it is */
+        FilesSettings: {
+            /**
+             * @description Always `FILES` (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "FILES";
+            sshConnection: components["schemas"]["SshConnectionSettings"];
+            /** @description Absolute paths of files or directories as the SSH user sees them, in the order they are archived. A path has no empty, `.` or `..` segment, no trailing `/` except `/` itself and no control character, lies neither in `/proc`, `/sys`, `/dev` or `/run` nor inside another listed path, and is not listed twice */
+            paths: string[];
+            /** @description Patterns that leave entries below the paths out. A pattern without `/` matches a name at any depth; one that starts with `/` matches the whole path, segment by segment. `*` matches characters within a name, `?` one character, and `**` as a whole segment any number of segments. Matching is case-sensitive, and a pattern never leaves out a listed path. `[` and `\` are refused, and so is a pattern listed twice */
+            exclusionPatterns: string[];
+        };
+        /**
+         * @description Whether a file scan is still running or how it ended
+         * @enum {string}
+         */
+        FileScanStatus: "RUNNING" | "COMPLETED" | "FAILED" | "CANCELED";
+        /** @description Files, directories and bytes */
+        FileScanSums: {
+            /**
+             * Format: int64
+             * @description The number of regular files
+             */
+            fileCount: number;
+            /**
+             * Format: int64
+             * @description The number of directories
+             */
+            directoryCount: number;
+            /**
+             * Format: int64
+             * @description The sum of the sizes of the files
+             */
+            sizeBytes: number;
+        };
+        /** @description What one exclusion pattern left out */
+        FileScanPatternSums: {
+            /** @description The exclusion pattern */
+            pattern: string;
+            excluded: components["schemas"]["FileScanSums"];
+        };
+        /** @description A preview of what a backup of Files settings would hold, counted without reading file content. Its counters only grow while it runs. It belongs to the user who started it and is kept in memory until 10 minutes after it ends or until Databasus restarts */
+        FileScan: {
+            /**
+             * Format: uuid
+             * @description The ID of the scan
+             */
+            id: string;
+            status: components["schemas"]["FileScanStatus"];
+            included: components["schemas"]["FileScanSums"];
+            total: components["schemas"]["FileScanSums"];
+            /** @description One entry per exclusion pattern in the order of the settings, zero included. An entry that several patterns match counts for the first, and everything below an excluded directory counts for the pattern that excluded the directory */
+            excludedByPattern: components["schemas"]["FileScanPatternSums"][];
+            /**
+             * Format: int64
+             * @description Entries a backup would include that the SSH user cannot read or list; a backup fails on them
+             */
+            unreadableCount: number;
+            /** @description At most the first 20 unreadable paths */
+            unreadablePaths: string[];
+            /**
+             * Format: int64
+             * @description Sockets a backup skips
+             */
+            skippedSocketCount: number;
+            /**
+             * Format: int64
+             * @description FIFOs a backup skips
+             */
+            skippedFifoCount: number;
+            /**
+             * Format: int64
+             * @description Device files a backup skips
+             */
+            skippedDeviceCount: number;
+            /** @description The directory being read, absent once the scan ended */
+            currentDirectory?: string;
+            /**
+             * Format: int64
+             * @description The time the scan ran, up to now or to its end
+             */
+            elapsedSeconds: number;
+            /** @description Why the scan failed, present only in `FAILED` */
+            failureReason?: string;
+        };
         /**
          * @description How Databasus signs in over SSH
          * @enum {string}
@@ -3439,7 +3593,7 @@ export interface components {
          */
         PostgresqlSslMode: "disable" | "require" | "verify-ca" | "verify-full";
         /**
-         * @description The major version the server reported at the last save
+         * @description A PostgreSQL major version
          * @enum {string}
          */
         PostgresqlVersion: "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19";
@@ -3450,6 +3604,7 @@ export interface components {
              * @enum {string}
              */
             type: "POSTGRES_LOGICAL";
+            /** @description The major version the server reported at the last save */
             version?: components["schemas"]["PostgresqlVersion"];
             /** @description The host of the server */
             host: string;
@@ -3487,6 +3642,7 @@ export interface components {
              * @enum {string}
              */
             type: "POSTGRES_PHYSICAL";
+            /** @description The major version the server reported at the last save */
             version?: components["schemas"]["PostgresqlVersion"];
             /** @description The host of the server */
             host: string;
@@ -4225,7 +4381,7 @@ export interface components {
         BackupEncryption: "NONE" | "ENCRYPTED";
         /** @description The settings of the database's backup method; `type` tells the methods apart */
         BackupSettings: components["schemas"]["LogicalBackupSettings"] | components["schemas"]["PhysicalBackupSettings"];
-        /** @description The settings of a logical backup: a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database, or a consistent copy of a SQLite database */
+        /** @description The settings of a logical backup: a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database, a consistent copy of a SQLite database, or a `.tar.gz` archive of the paths of a Files database */
         LogicalBackupSettings: {
             /**
              * @description Always `LOGICAL` (enum property replaced by openapi-typescript)
@@ -4403,6 +4559,8 @@ export interface components {
              * @description The expiry time, 15 minutes after issue
              */
             expiresAt: string;
+            /** @description The major of the source cluster the restore set comes from, which the restore runs */
+            postgresqlVersion: components["schemas"]["PostgresqlVersion"];
         };
         /** @description physical backup page */
         PhysicalBackupPage: {
@@ -5287,6 +5445,8 @@ export interface components {
         InstanceBackupId: string;
         /** @description The ID of the recovery */
         InstanceRecoveryId: string;
+        /** @description The ID of the file scan */
+        FileScanId: string;
         /** @description The ID of the logical backup */
         BackupId: string;
         /** @description The ID of the restore */
@@ -7206,6 +7366,90 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    startFileScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The settings to scan. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatabaseSettingsTarget"];
+            };
+        };
+        responses: {
+            /** @description The scan has started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileScan"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getFileScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the file scan */
+                fileScanId: components["parameters"]["FileScanId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileScan"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    cancelFileScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the file scan */
+                fileScanId: components["parameters"]["FileScanId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scan after the cancellation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileScan"];
+                };
+            };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];

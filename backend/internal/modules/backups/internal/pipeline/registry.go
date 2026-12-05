@@ -15,5 +15,6 @@ func newEngineRegistry(deps Deps) map[databases.Type]logicalEngine {
 		databases.TypeMariadb: &mariadbEngine{databases: deps.Databases, clientToolsDir: deps.ClientToolsDir},
 		databases.TypeMongodb: &mongodbEngine{databases: deps.Databases, clientToolsDir: deps.ClientToolsDir},
 		databases.TypeSqlite:  &sqliteEngine{databases: deps.Databases, readerBuilds: deps.SqliteReaderBuilds},
+		databases.TypeFiles:   &filesEngine{databases: deps.Databases},
 	}
 }

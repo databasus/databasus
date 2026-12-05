@@ -12,7 +12,9 @@ type (
 		Backups     *catalog.BackupRepository
 		WalSegments *catalog.WalSegmentRepository
 		WalHistory  *catalog.WalHistoryRepository
-		Copies      *catalog.Copies
+		// SourceClusters keeps every chain, line and WAL lookup inside one source cluster.
+		SourceClusters *catalog.SourceClusterRepository
+		Copies         *catalog.Copies
 
 		Storages   storages.Module
 		Transactor *database.Transactor
@@ -22,6 +24,7 @@ type (
 		backupRepository     *catalog.BackupRepository
 		walSegmentRepository *catalog.WalSegmentRepository
 		walHistoryRepository *catalog.WalHistoryRepository
+		sourceClusters       *catalog.SourceClusterRepository
 		copies               *catalog.Copies
 
 		storages   storages.Module
@@ -35,6 +38,7 @@ func New(deps Deps) *Service {
 		backupRepository:     deps.Backups,
 		walSegmentRepository: deps.WalSegments,
 		walHistoryRepository: deps.WalHistory,
+		sourceClusters:       deps.SourceClusters,
 		copies:               deps.Copies,
 
 		storages:   deps.Storages,

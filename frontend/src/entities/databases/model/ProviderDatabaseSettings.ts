@@ -6,3 +6,4 @@ export type MysqlSettings = ApiComponents['schemas']['MysqlSettings'];
 export type MariadbSettings = ApiComponents['schemas']['MariadbSettings'];
 export type MongodbSettings = ApiComponents['schemas']['MongodbSettings'];
 export type SqliteSettings = ApiComponents['schemas']['SqliteSettings'];
+export type FilesSettings = ApiComponents['schemas']['FilesSettings'];

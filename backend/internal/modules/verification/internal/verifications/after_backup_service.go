@@ -17,6 +17,13 @@ func (s *Service) scheduleVerificationForCompletedLogicalBackup(
 ) error {
 	logger := s.logger.With(slog.Any("database_id", databaseID))
 
+	// Every completed logical backup reaches this point, whatever its engine; only a database whose
+	// type the registry maps to the logical method is verified.
+	isExistingAndLogicallyVerified, err := s.isExistingAndLogicallyVerified(ctx, databaseID)
+	if err != nil || !isExistingAndLogicallyVerified {
+		return err
+	}
+
 	config, err := s.configService.GetConfigWithoutAuth(ctx, databaseID)
 	if err != nil {
 		return fmt.Errorf("load verification config on backup completion: %w", err)
@@ -27,7 +34,7 @@ func (s *Service) scheduleVerificationForCompletedLogicalBackup(
 		return nil
 	}
 
-	verification, isFound, err := s.logicalMethod.getAfterBackupVerification(ctx, databaseID)
+	verification, isFound, err := s.logicalMethod.getLatestCompletedBackupVerification(ctx, databaseID)
 	if err != nil {
 		return fmt.Errorf("load latest completed backup: %w", err)
 	}
@@ -45,6 +52,21 @@ func (s *Service) scheduleVerificationForCompletedLogicalBackup(
 	}
 
 	return nil
+}
+
+func (s *Service) isExistingAndLogicallyVerified(ctx context.Context, databaseID uuid.UUID) (bool, error) {
+	foundDatabases, err := s.databases.GetDatabases(ctx, []uuid.UUID{databaseID})
+	if err != nil {
+		return false, fmt.Errorf("load the database on backup completion: %w", err)
+	}
+
+	if len(foundDatabases) == 0 {
+		return false, nil
+	}
+
+	method, isFound := s.methods.getForDatabase(foundDatabases[0].Type)
+
+	return isFound && method.getMethod() == VerificationMethodLogical, nil
 }
 
 // scheduleVerificationForCompletedPhysicalBackup runs in the transaction that publishes the backup,

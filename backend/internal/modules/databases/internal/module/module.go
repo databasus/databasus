@@ -10,9 +10,9 @@ import (
 
 	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/modules/databases/internal/connection"
+	"databasus-backend/internal/modules/databases/internal/filescan"
 	databaseshttpapi "databasus-backend/internal/modules/databases/internal/httpapi"
 	"databasus-backend/internal/modules/databases/internal/providers"
-	"databasus-backend/internal/modules/databases/internal/providers/postgresqllogical"
 	"databasus-backend/internal/modules/databases/internal/providers/postgresqlphysical"
 	"databasus-backend/internal/modules/databases/internal/userdatabase"
 	"databasus-backend/internal/modules/notifiers"
@@ -24,16 +24,16 @@ type Deps struct {
 	Databases         *userdatabase.Service
 	Connections       *connection.Service
 	PhysicalDatabases *postgresqlphysical.Provider
-	LogicalDatabases  *postgresqllogical.Provider
 	Handler           *databaseshttpapi.Handler
+	FileScans         *filescan.Service
 }
 
 type Module struct {
 	databases         *userdatabase.Service
 	connections       *connection.Service
 	physicalDatabases *postgresqlphysical.Provider
-	logicalDatabases  *postgresqllogical.Provider
 	handler           *databaseshttpapi.Handler
+	fileScans         *filescan.Service
 }
 
 func New(deps Deps) *Module {
@@ -41,9 +41,17 @@ func New(deps Deps) *Module {
 		databases:         deps.Databases,
 		connections:       deps.Connections,
 		physicalDatabases: deps.PhysicalDatabases,
-		logicalDatabases:  deps.LogicalDatabases,
 		handler:           deps.Handler,
+		fileScans:         deps.FileScans,
 	}
+}
+
+func (m *Module) Start(ctx context.Context) {
+	m.fileScans.Start(ctx)
+}
+
+func (m *Module) WaitForFileScans(ctx context.Context) error {
+	return m.fileScans.Wait(ctx)
 }
 
 func (m *Module) RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks) {
@@ -123,6 +131,13 @@ func (m *Module) GetMongodbConnectionSettings(
 	return getConnectionSettings[providers.MongodbConnectionSettings](ctx, m.databases, databaseID)
 }
 
+func (m *Module) GetFilesConnectionSettings(
+	ctx context.Context,
+	databaseID uuid.UUID,
+) (providers.FilesConnectionSettings, error) {
+	return getConnectionSettings[providers.FilesConnectionSettings](ctx, m.databases, databaseID)
+}
+
 func (m *Module) GetSqliteConnectionSettings(
 	ctx context.Context,
 	databaseID uuid.UUID,
@@ -144,6 +159,20 @@ func (m *Module) RecordBackupSuccess(ctx context.Context, databaseID uuid.UUID, 
 
 func (m *Module) RecordBackupFailure(ctx context.Context, databaseID uuid.UUID, message string) error {
 	return m.databases.RecordBackupFailure(ctx, databaseID, message)
+}
+
+func (m *Module) RecordDetectedVersion(
+	ctx context.Context,
+	change userdatabase.DetectedVersionChange,
+) (bool, error) {
+	return m.databases.RecordDetectedVersion(ctx, change)
+}
+
+func (m *Module) AdoptPhysicalClusterIdentity(
+	ctx context.Context,
+	change providers.PhysicalClusterIdentityChange,
+) (bool, error) {
+	return m.databases.AdoptPhysicalClusterIdentity(ctx, change)
 }
 
 func (m *Module) SetHealthStatus(
@@ -205,10 +234,6 @@ func getConnectionSettings[S providers.ConnectionSettings](
 	}
 
 	return providers.CastConnectionSettings[S](connectionSettings)
-}
-
-func (m *Module) GetPostgresqlLogicalVersions(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
-	return m.logicalDatabases.GetVersions(ctx, ids)
 }
 
 func (m *Module) LockDatabaseForBackup(ctx context.Context, databaseID uuid.UUID) error {

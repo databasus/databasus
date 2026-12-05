@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,6 +29,38 @@ func TestPhysicalInitialBackup(t *testing.T) {
 		assert.Equal(t, "FULL", listedBackups[0].Type)
 		assert.Equal(t, "COMPLETED", listedBackups[0].Status)
 		assert.False(t, team.hasFullBackupRequest(t))
+	})
+
+	t.Run("puts the first full of a new PostgreSQL 18 database into its only source cluster", func(t *testing.T) {
+		t.Parallel()
+
+		team := newBackupTeam(t, backupTeamSpec{Image: "postgres:18"})
+
+		fullBackup := team.runBackup(t, "full")
+
+		require.Equal(t, "COMPLETED", fullBackup.Status)
+		var sourceClusters []struct {
+			ID                uuid.UUID
+			SystemIdentifier  *string
+			PostgresqlVersion string
+			IsCurrent         bool
+		}
+		team.App.QuerySQL(t, &sourceClusters, `SELECT id, system_identifier, postgresql_version,
+			closed_at IS NULL AS is_current FROM backups_physical_source_clusters WHERE database_id = ?`,
+			team.Database.Id)
+		require.Len(t, sourceClusters, 1)
+		assert.Equal(t, "18", sourceClusters[0].PostgresqlVersion)
+		assert.True(t, sourceClusters[0].IsCurrent)
+		var savedSystemIdentifiers []string
+		team.App.QuerySQL(t, &savedSystemIdentifiers,
+			"SELECT system_identifier FROM databases_postgresql_physical WHERE database_id = ?", team.Database.Id)
+		require.Len(t, savedSystemIdentifiers, 1)
+		require.NotNil(t, sourceClusters[0].SystemIdentifier)
+		assert.Equal(t, savedSystemIdentifiers[0], *sourceClusters[0].SystemIdentifier)
+		var backupSourceClusterIDs []uuid.UUID
+		team.App.QuerySQL(t, &backupSourceClusterIDs,
+			"SELECT source_cluster_id FROM backups_physical WHERE id = ?", fullBackup.ID)
+		assert.Equal(t, []uuid.UUID{sourceClusters[0].ID}, backupSourceClusterIDs)
 	})
 
 	t.Run("extends the second full when AUTO queues it during the scheduled initial full", func(t *testing.T) {

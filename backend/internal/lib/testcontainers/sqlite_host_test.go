@@ -65,4 +65,32 @@ func TestSqliteHost(t *testing.T) {
 		)
 		assert.Equal(t, 126, exitCode, output)
 	})
+
+	t.Run("serves sftp and bsdtar and makes a socket with the Debian image", func(t *testing.T) {
+		t.Parallel()
+
+		host := StartSqliteHost(t, SqliteHostSpec{
+			Distribution:       SqliteHostDebian,
+			IsSqlite3Installed: false,
+			ReportedPlatform:   "",
+			IsOwnerHomeNoexec:  false,
+		})
+
+		assert.Contains(t, host.RunAsRoot(t, "/usr/sbin/sshd -T"), "subsystem sftp internal-sftp")
+
+		_, exitCode := host.RunAs(t, SqliteHostOwner, "command -v bsdtar")
+		assert.Zero(t, exitCode)
+
+		host.MakeSocket(t, "/srv/app/app.sock", SqliteHostOwner)
+		_, exitCode = host.RunAs(t, SqliteHostOwner, "test -S /srv/app/app.sock")
+		assert.Zero(t, exitCode)
+	})
+
+	t.Run("starts without the sftp subsystem when asked", func(t *testing.T) {
+		t.Parallel()
+
+		host := StartSqliteHostWithoutSftp(t)
+
+		assert.NotContains(t, host.RunAsRoot(t, "/usr/sbin/sshd -T"), "subsystem sftp")
+	})
 }

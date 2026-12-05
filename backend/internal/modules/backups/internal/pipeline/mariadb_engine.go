@@ -13,7 +13,7 @@ import (
 )
 
 type mariadbEngine struct {
-	databases      connectionSettingsReader
+	databases      sourceDatabases
 	clientToolsDir string
 }
 
@@ -41,7 +41,28 @@ func (e *mariadbEngine) OpenDumpSource(
 		return nil, err
 	}
 
-	return openMariadbDumpSource(ctx, connectionSettings, mariadb_engine.ClientTools{Root: e.clientToolsDir}, logger)
+	dumpSource, err := openMariadbDumpSource(
+		ctx,
+		connectionSettings,
+		mariadb_engine.ClientTools{Root: e.clientToolsDir},
+		logger,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	err = recordVersionChange(ctx, e.databases, databases.DetectedVersionChange{
+		DatabaseID:      databaseID,
+		RecordedVersion: string(connectionSettings.Version),
+		DetectedVersion: dumpSource.GetDatabaseVersion(),
+	}, logger)
+	if err != nil {
+		dumpSource.Close()
+
+		return nil, err
+	}
+
+	return dumpSource, nil
 }
 
 func (e *mariadbEngine) OpenRestoreTarget(ctx context.Context, spec restoreTargetSpec) (logicalRestoreSink, error) {
@@ -77,7 +98,9 @@ func (e *mariadbEngine) OpenRestoreTarget(ctx context.Context, spec restoreTarge
 		return nil, &TargetConnectionError{Err: err}
 	}
 
-	isDowngrade, err := mariadb_engine.IsBackupVersionHigherThanRestoreVersion(sourceSettings.Version, targetVersion)
+	backupVersion := mariadb_engine.Version(spec.backupVersion)
+
+	isDowngrade, err := mariadb_engine.IsBackupVersionHigherThanRestoreVersion(backupVersion, targetVersion)
 	if err != nil {
 		tunnel.Close()
 
@@ -88,7 +111,7 @@ func (e *mariadbEngine) OpenRestoreTarget(ctx context.Context, spec restoreTarge
 		tunnel.Close()
 
 		return nil, fmt.Errorf("%w: the backup is of MariaDB %s and the target runs MariaDB %s",
-			ErrTargetVersionTooOld, sourceSettings.Version, targetVersion)
+			ErrTargetVersionTooOld, backupVersion, targetVersion)
 	}
 
 	return &mariadbRestoreSink{
@@ -119,10 +142,20 @@ func openMariadbDumpSource(
 		return nil, err
 	}
 
+	// The dump follows the version the server reports now rather than the recorded one, so a server
+	// upgraded or downgraded since the database was saved gets the client designated for it. A
+	// version the product does not serve fails the backup with the connection test's reason.
+	detectedVersion, err := tunnel.GetSource().DetectVersion(ctx, logger)
+	if err != nil {
+		tunnel.Close()
+
+		return nil, err
+	}
+
 	return &mariadbDumpSource{
 		tunnel: tunnel,
 		spec: mariadb_engine.DumpSpec{
-			Version:         connectionSettings.Version,
+			Version:         detectedVersion,
 			TableSelection:  connectionSettings.TableSelection,
 			Privileges:      connectionSettings.Privileges,
 			IsExcludeEvents: connectionSettings.IsExcludeEvents,
@@ -145,6 +178,10 @@ func (s *mariadbDumpSource) GetSizeEstimate(ctx context.Context) SizeEstimate {
 
 func (s *mariadbDumpSource) GetTimescaleDBVersion(context.Context) string {
 	return ""
+}
+
+func (s *mariadbDumpSource) GetDatabaseVersion() string {
+	return string(s.spec.Version)
 }
 
 func (s *mariadbDumpSource) Dump(ctx context.Context, output io.Writer) (DumpResult, error) {

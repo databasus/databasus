@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	filesengine "databasus-backend/internal/engines/files"
 	"databasus-backend/internal/engines/mariadb"
 	"databasus-backend/internal/engines/mongodb"
 	"databasus-backend/internal/engines/mysql"
@@ -136,6 +137,16 @@ type SqliteConnectionSettings struct {
 
 func (SqliteConnectionSettings) GetType() Type {
 	return TypeSqlite
+}
+
+type FilesConnectionSettings struct {
+	DatabaseID uuid.UUID
+	// Engine carries the SSH secrets in clear text.
+	Engine filesengine.Settings
+}
+
+func (FilesConnectionSettings) GetType() Type {
+	return TypeFiles
 }
 
 // CastConnectionSettings returns connection settings as the type S of one provider, so a caller

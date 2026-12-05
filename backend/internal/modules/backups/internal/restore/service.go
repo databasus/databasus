@@ -251,6 +251,7 @@ func (s *Service) openTarget(
 		SourceDatabaseID:   backup.DatabaseID,
 		SourceDatabaseType: backupDatabase.Type,
 		Target:             target,
+		BackupVersion:      backup.DatabaseVersion,
 		IsTimescaleDB:      backup.TimescaledbVersion != "",
 		Logger:             s.logger,
 	})

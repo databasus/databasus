@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+
+	pgshared "databasus-backend/internal/engines/postgresql/shared"
 )
 
 type sourceIdentityComparison struct {
-	Expected string
-	Actual   string
+	Expected      string
+	Actual        string
+	ActualVersion pgshared.Version
 }
 
 func verifySourceIdentity(identity sourceIdentityComparison) error {
@@ -22,6 +25,7 @@ func verifySourceIdentity(identity sourceIdentityComparison) error {
 		return &SourceIdentityError{
 			ExpectedSystemIdentifier: identity.Expected,
 			ActualSystemIdentifier:   identity.Actual,
+			ActualVersion:            identity.ActualVersion,
 		}
 	}
 	return nil
@@ -52,7 +56,11 @@ func (s *Source) OpenVerifiedInspection(ctx context.Context, expectedSystemIdent
 		Scan(&actualSystemIdentifier)
 	if err == nil {
 		err = verifySourceIdentity(
-			sourceIdentityComparison{Expected: expectedSystemIdentifier, Actual: actualSystemIdentifier},
+			sourceIdentityComparison{
+				Expected:      expectedSystemIdentifier,
+				Actual:        actualSystemIdentifier,
+				ActualVersion: readServerMajor(inspection.conn.PgConn().ParameterStatus("server_version")),
+			},
 		)
 	}
 	if err != nil {

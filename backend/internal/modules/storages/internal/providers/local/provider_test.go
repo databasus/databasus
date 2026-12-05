@@ -129,6 +129,29 @@ func TestTestConnection(t *testing.T) {
 
 		assert.NoError(t, err)
 	})
+
+	t.Run("fails with the temp folder error and leaves the storage folder alone", func(t *testing.T) {
+		t.Parallel()
+
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores directory permissions")
+		}
+
+		provider, folders := newTestProvider(t)
+		require.NoError(t, os.Chmod(folders.TempFolder, 0o500))
+
+		t.Cleanup(func() {
+			_ = os.Chmod(folders.TempFolder, 0o755)
+		})
+
+		err := provider.TestConnection(t.Context(), providers.Location{
+			StorageID: uuid.New(), Settings: Settings{SubPath: "team-a"},
+		})
+
+		require.ErrorIs(t, err, os.ErrPermission)
+		require.ErrorContains(t, err, "temp folder")
+		assert.NoDirExists(t, filepath.Join(folders.DataFolder, "team-a"))
+	})
 }
 
 func newTestProvider(t *testing.T) (*Provider, providers.LocalFolders) {

@@ -80,6 +80,7 @@ func New(tb testing.TB, options ...Option) *App {
 		storageFileTimings:                nil,
 		inspectDisk:                       nil,
 		notificationDeliveryTimeout:       0,
+		fileScanTimeLimit:                 0,
 		// A test never reaches the real Slack or Telegram: an unset address points at a host that
 		// does not resolve.
 		notifierEndpoints: NotifierEndpoints{
@@ -190,6 +191,10 @@ func New(tb testing.TB, options ...Option) *App {
 	}
 	environment.ExternalEndpoints.SlackPostMessageURL = applied.notifierEndpoints.SlackPostMessageURL
 	environment.ExternalEndpoints.TelegramBotAPIURL = applied.notifierEndpoints.TelegramBotAPIURL
+
+	if applied.fileScanTimeLimit > 0 {
+		environment.FileScanTimeLimit = applied.fileScanTimeLimit
+	}
 
 	if applied.notificationDeliveryTimeout > 0 {
 		environment.NotificationDeliveryTimeout = applied.notificationDeliveryTimeout
@@ -411,6 +416,9 @@ func (a *App) RestartModules(tb testing.TB) {
 	if err := a.app.WaitForBackupRuns(waitCtx); err != nil {
 		tb.Fatalf("wait for the backup runs of the test application: %v", err)
 	}
+	if err := a.app.WaitForFileScans(waitCtx); err != nil {
+		tb.Fatalf("wait for the file scans of the test application: %v", err)
+	}
 	if err := a.app.WaitForNotificationDeliveries(waitCtx); err != nil {
 		tb.Fatalf("wait for notification deliveries before restarting modules: %v", err)
 	}
@@ -475,6 +483,10 @@ func (a *App) Stop(tb testing.TB) {
 	defer cancelWait()
 	if err := a.app.WaitForBackupRuns(waitCtx); err != nil {
 		tb.Errorf("wait for the backup runs of the test application: %v", err)
+	}
+
+	if err := a.app.WaitForFileScans(waitCtx); err != nil {
+		tb.Errorf("wait for the file scans of the test application: %v", err)
 	}
 
 	if err := a.app.WaitForNotificationDeliveries(waitCtx); err != nil {

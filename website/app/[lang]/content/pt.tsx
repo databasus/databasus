@@ -121,6 +121,7 @@ export default function Index() {
               "Suporte a PostgreSQL 12-19",
               "Compressão de backups e criptografia AES-256-GCM",
               "Suporte a PostgreSQL, MySQL, MariaDB, MongoDB e SQLite",
+              "Backup de arquivos e pastas ao lado do banco de dados",
               "Políticas de retenção: período de tempo, quantidade, GFS e limites de tamanho",
               "Point-in-Time Recovery (PITR) com arquivamento de WAL",
               "Verificação de restauração: testes automáticos de restauração em contêineres Docker com bases de dados reais",
@@ -235,6 +236,14 @@ export default function Index() {
                 acceptedAnswer: {
                   "@type": "Answer",
                   text: "O Databasus suporta PostgreSQL, MySQL, MariaDB, MongoDB e SQLite. No entanto, o Databasus foi criado originalmente para o PostgreSQL e mantém o foco principal nele, com suporte completo e máxima eficiência para backups de PostgreSQL. MySQL, MariaDB, MongoDB e SQLite são suportados, mas o PostgreSQL continua sendo a prioridade central, com os recursos mais otimizados e desenvolvimento contínuo. Por exemplo, o Databasus oferece suporte nativo a backups físicos e de WAL para recuperação de desastres do PostgreSQL. Ou seja, o Databasus é de fato uma ferramenta de backup PostgreSQL; as demais bases vêm como um bônus.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "O Databasus faz backup de arquivos?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Sim. Ao lado de um banco costumam ficar código, configurações e arquivos enviados pelos usuários, como mídias do WordPress ou volumes do Docker. O Databasus faz backup deles também, assim o projeto inteiro fica salvo em um só lugar. Você informa quais arquivos e pastas salvar e deixa de fora o que não precisa, como node_modules, cache ou logs. O Databasus se conecta por SSH e lê os arquivos via SFTP, então não é preciso instalar nada no servidor. Antes de salvar as configurações, ele mostra quantos dados e arquivos o backup vai ter e quais arquivos o usuário SSH não consegue ler. O backup é um arquivo .tar.gz com os mesmos agendamentos, armazenamentos, criptografia e notificações dos backups de bancos. Para restaurar, baixe o arquivo e extraia com as ferramentas nativas do Windows e do macOS, ou com tar no Linux.",
                 },
               },
               {
@@ -1001,7 +1010,7 @@ export default function Index() {
             </div>
 
             {/* SQLite */}
-            <div className="md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+            <div className="border-b md:border-b-0 md:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
               <div className="flex items-center justify-center mb-4 md:mb-6">
                 <div className="text-5xl md:text-6xl">
                   <img
@@ -1026,6 +1035,35 @@ export default function Index() {
               <div className="text-center mt-auto">
                 <a
                   href="/pt/sqlite-backup"
+                  className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
+                >
+                  Leia mais →
+                </a>
+              </div>
+            </div>
+            <div className="lg:border-r border-[#ffffff20] p-5 md:py-6 md:px-5 flex flex-col">
+              <div className="flex items-center justify-center mb-4 md:mb-6">
+                <div className="text-5xl md:text-6xl">
+                  <img
+                    src="/images/index/database-files.svg"
+                    alt="Arquivos"
+                    className="w-[75px] h-[75px]"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <h3 className="text-lg md:text-xl 2xl:text-2xl font-bold mb-3 md:mb-4 text-center">
+                Arquivos
+              </h3>
+
+              <p className="text-gray-400 text-sm md:text-base text-center mb-4">
+                O Databasus é sobre bancos de dados, mas ao lado deles costuma haver mais coisa que precisa de backup: código, configurações ou uploads. O Databasus também faz backup desses arquivos
+              </p>
+
+              <div className="text-center mt-auto">
+                <a
+                  href="#files-backup"
                   className="text-blue-500 hover:text-blue-600 font-medium text-sm md:text-base"
                 >
                   Leia mais →
@@ -1569,7 +1607,23 @@ export default function Index() {
               }
             />
             <FaqItem
+              id="files-backup"
               number="11"
+              question="O Databasus faz backup de arquivos?"
+              answer={
+                <>
+                  Sim. Ao lado de um banco costumam ficar código, configurações e arquivos enviados pelos usuários, como mídias do WordPress ou volumes do Docker. O Databasus faz backup deles também, assim o projeto inteiro fica salvo em um só lugar.
+                  <br />
+                  <br />
+                  Você informa quais arquivos e pastas salvar e deixa de fora o que não precisa, como node_modules, cache ou logs. O Databasus se conecta por SSH e lê os arquivos via SFTP, então não é preciso instalar nada no servidor. Antes de salvar as configurações, ele mostra quantos dados e arquivos o backup vai ter e quais arquivos o usuário SSH não consegue ler.
+                  <br />
+                  <br />
+                  O backup é um arquivo .tar.gz com os mesmos agendamentos, armazenamentos, criptografia e notificações dos backups de bancos. Para restaurar, baixe o arquivo e extraia com as ferramentas nativas do Windows e do macOS, ou com tar no Linux.
+                </>
+              }
+            />
+            <FaqItem
+              number="12"
               question="Quais tipos de backup o Databasus suporta?"
               answer={
                 <>
@@ -1633,7 +1687,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="12"
+              number="13"
               question="Como a IA é usada no desenvolvimento do Databasus?"
               answer={
                 <>
@@ -1659,7 +1713,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="13"
+              number="14"
               question="Como posso entrar para a comunidade do Databasus?"
               answer={
                 <>
@@ -1689,7 +1743,7 @@ export default function Index() {
               }
             />
             <FaqItem
-              number="14"
+              number="15"
               question="Esqueci o email ou a senha do administrador"
               answer={
                 <>
@@ -1729,16 +1783,18 @@ export default function Index() {
 }
 
 function FaqItem({
+  id,
   number,
   question,
   answer,
 }: {
+  id?: string;
   number: string;
   question: string;
   answer: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
+    <div id={id} className="rounded-lg border border-[#ffffff20] p-4 md:p-6">
       <div className="flex items-center justify-center w-6 h-6 rounded border border-[#ffffff20] text-sm font-semibold mb-3 md:mb-4">
         {number}
       </div>

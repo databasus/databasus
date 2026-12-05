@@ -127,6 +127,7 @@ Databasus по-настоящему восстанавливает бекап, �
 - **MongoDB**: 4.2+, 5, 6, 7, 8 и 9
 - **SQLite**: 3
 - **Облачный PostgreSQL**: [Neon](https://databasus.com/ru/faq/neon/) и [Supabase](https://databasus.com/ru/faq/supabase/)
+- **Файлы и папки**: если рядом с базой лежит что-то еще, что нужно бекапить, например код или конфиги
 
 ### 🐳 **Self-hosted и безопасно**
 

@@ -26,11 +26,13 @@ import (
 type HistoryUploadSpec struct {
 	Publication config.PublicationFence
 	TimelineID  int
-	FileStore   storages.Module
-	Clock       clock.Source
-	Transactor  *database.Transactor
-	SourceDB    databases.PostgresqlPhysicalConnectionSettings
-	StorageID   uuid.UUID
+	// SourceClusterID is the source cluster the history is published into: the one the source answers for.
+	SourceClusterID uuid.UUID
+	FileStore       storages.Module
+	Clock           clock.Source
+	Transactor      *database.Transactor
+	SourceDB        databases.PostgresqlPhysicalConnectionSettings
+	StorageID       uuid.UUID
 	// ConfigStorageID is the selection of StorageID in the config's list.
 	ConfigStorageID uuid.UUID
 	HistoryRepo     *catalog.WalHistoryRepository
@@ -42,7 +44,7 @@ type HistoryUploadSpec struct {
 	Logger         *slog.Logger
 }
 
-// Idempotent on (database_id, timeline_id) through the UNIQUE constraint: a
+// Idempotent on (source_cluster_id, timeline_id) through the UNIQUE constraint: a
 // duplicate insert returns the existing row instead of an error.
 func UploadHistoryFile(
 	ctx context.Context,
@@ -127,6 +129,7 @@ func UploadHistoryFile(
 	row := &catalog.WalHistoryFile{
 		ID:               historyFileID,
 		DatabaseID:       databaseID,
+		SourceClusterID:  spec.SourceClusterID,
 		TimelineID:       timelineID,
 		HistoryFilename:  historyFilename,
 		ParentTimelineID: &history.Fork.ParentTimelineID,
@@ -305,7 +308,7 @@ func findPublishedHistory(ctx context.Context, spec HistoryUploadSpec) (*catalog
 		}
 
 		var err error
-		history, _, err = spec.HistoryRepo.FindByDatabaseTimeline(ctx, spec.SourceDB.DatabaseID, spec.TimelineID)
+		history, _, err = spec.HistoryRepo.FindBySourceClusterTimeline(ctx, spec.SourceClusterID, spec.TimelineID)
 
 		return err
 	})

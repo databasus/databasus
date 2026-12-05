@@ -20,7 +20,8 @@
 
 ## Features
 
-- **Databases:** PostgreSQL 12-19 (physical backups 17-19), MySQL 5.7, 8.0, 8.4, 9 and 26, MariaDB 5.5, 10, 11, 12 and 13, MongoDB 4.2+, 5, 6, 7, 8 and 9. PostgreSQL is the primary focus.
+- **Databases:** PostgreSQL 12-19 (physical backups 17-19), MySQL 5.7, 8.0, 8.4, 9 and 26, MariaDB 5.5, 10, 11, 12 and 13, MongoDB 4.2+, 5, 6, 7, 8 and 9, SQLite 3. PostgreSQL is the primary focus.
+- **Files next to the database:** Databasus is about databases, but there is often something next to them worth a backup, such as code or configs. It also backs up files and folders of a server over SSH, with nothing installed there, as a `.tar.gz` archive you download and extract yourself. See [file backups](https://databasus.com/#files-backup).
 - **Schedules:** hourly, daily, weekly, monthly or cron, with an exact run time. Weekly schedules take weekdays, and monthly schedules take calendar days.
 - **Storages:** local disk, S3 and S3-compatible services such as Cloudflare R2 and Neon Object Storage, NAS, Azure Blob Storage, FTP and SFTP.
 - **Several storages at once:** each backup is copied to every storage of the database, so you don't depend on a single cloud or region.

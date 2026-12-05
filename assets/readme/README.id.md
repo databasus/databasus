@@ -128,6 +128,7 @@ Databasus melakukan restore sungguhan untuk memastikan backup bisa dipakai, buka
 - **MongoDB**: 4.2+, 5, 6, 7, 8 dan 9
 - **SQLite**: 3
 - **PostgreSQL terkelola**: [Neon](https://databasus.com/id/faq/neon/) dan [Supabase](https://databasus.com/id/faq/supabase/)
+- **File dan folder**: kalau ada hal lain di samping database yang juga perlu di-backup, seperti kode atau konfigurasi
 
 ### 🐳 **Self-hosted dan aman**
 

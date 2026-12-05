@@ -78,6 +78,8 @@ type claimPlans struct {
 type claimPlan struct {
 	DiskBudgetMb int64
 	Assignment   VerificationAssignment
+	// PhysicalSourceClusterID pins a physical verification to the source cluster its set came from.
+	PhysicalSourceClusterID *uuid.UUID
 }
 
 type methodRegistry struct {

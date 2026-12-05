@@ -35,6 +35,10 @@ type Token struct {
 	// driven by TargetTime. Exactly one of BackupID / TargetTime semantics
 	// applies: a non-nil BackupID takes precedence and TargetTime is ignored.
 	BackupID *uuid.UUID `json:"backupId"`
+
+	// SourceClusterID keeps the point-in-time set inside the source cluster whose major the token's
+	// answer named, even when a newer cluster completes its first FULL before the download.
+	SourceClusterID uuid.UUID `json:"sourceClusterId"`
 }
 
 type store struct {

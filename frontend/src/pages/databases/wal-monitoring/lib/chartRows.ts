@@ -44,7 +44,7 @@ const TARGET_AXIS_INTERVALS = 4;
 const NICE_STEP_FACTORS = [1, 2, 2.5, 5, 10];
 
 // Round ticks for an amount axis, in the binary unit formatBytes shows them in, so the axis reads
-// 256 KB, 512 KB, 768 KB rather than 293 KB, 585.9 KB, 878.9 KB. The minimum top is a floor, so a
+// 256 KB, 512 KB, 768 KB rather than 293 KB, 586 KB, 879 KB. The minimum top is a floor, so a
 // quiet database draws a line near the bottom instead of noise scaled up to fill the chart.
 export const getBinaryAxisTicks = (dataMaximum: number, minimumTop: number): number[] => {
   const top = Math.max(dataMaximum, minimumTop, 1);

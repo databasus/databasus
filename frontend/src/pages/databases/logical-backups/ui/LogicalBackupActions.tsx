@@ -15,7 +15,14 @@ const DOWNLOAD_TOOLTIP_KEYS: Record<DatabaseType, TranslationKey> = {
   [DatabaseType.MARIADB]: 'backups.logical.list.actions.download.mariadb',
   [DatabaseType.MONGODB]: 'backups.logical.list.actions.download.mongodb',
   [DatabaseType.SQLITE]: 'backups.logical.list.actions.download.sqlite',
+  [DatabaseType.FILES]: 'backups.logical.list.actions.download.files',
 };
+
+// Databasus does not restore these: the user puts the downloaded file or archive in place.
+const DOWNLOAD_ONLY_TYPES: ReadonlySet<DatabaseType> = new Set([
+  DatabaseType.SQLITE,
+  DatabaseType.FILES,
+]);
 
 export interface LogicalBackupRowActions {
   databaseType: DatabaseType;
@@ -90,7 +97,7 @@ export const LogicalBackupActions = ({ backup, actions }: Props) => {
         />
       )}
 
-      {actions.databaseType !== DatabaseType.SQLITE && (
+      {!DOWNLOAD_ONLY_TYPES.has(actions.databaseType) && (
         <RowActionButton
           title={t('backups.logical.list.actions.restore')}
           icon={<CloudUpload size={18} />}

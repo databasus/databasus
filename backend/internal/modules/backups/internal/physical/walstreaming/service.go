@@ -12,6 +12,7 @@ import (
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/backups/internal/physical/clusteradoption"
 	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/notifiers"
@@ -27,6 +28,9 @@ type Timings struct {
 type Deps struct {
 	WalSegments    *catalog.WalSegmentRepository
 	HistoryFiles   *catalog.WalHistoryRepository
+	SourceClusters *catalog.SourceClusters
+	// ClusterAdopter takes over a cluster of another major that a WAL session found behind the address.
+	ClusterAdopter *clusteradoption.Adopter
 	Copies         *catalog.Copies
 	Streamers      *catalog.WalStreamerRepository
 	Samples        *catalog.WalStreamSampleRepository
@@ -54,6 +58,8 @@ func New(deps Deps) *Manager {
 		storages:                 deps.Storages,
 		walSegmentRepo:           deps.WalSegments,
 		historyRepo:              deps.HistoryFiles,
+		sourceClusters:           deps.SourceClusters,
+		clusterAdopter:           deps.ClusterAdopter,
 		copies:                   deps.Copies,
 		walStreamerRepo:          deps.Streamers,
 		walStreamSampleRepo:      deps.Samples,

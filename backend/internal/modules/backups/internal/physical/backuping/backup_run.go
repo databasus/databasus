@@ -14,6 +14,7 @@ import (
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/backups/internal/physical/clusteradoption"
 	"databasus-backend/internal/modules/backups/internal/physical/timelines"
 	"databasus-backend/internal/modules/backups/internal/storagewriteincidents"
 	"databasus-backend/internal/modules/databases"
@@ -23,14 +24,15 @@ import (
 type timelineIdentityProbe func(context.Context, int) (*timelines.TimelineDecision, error)
 
 type CommonBackupSpec struct {
-	Publication    config.PublicationFence
-	ExecutionClock clock.Source
-	Clock          clock.Source
-	Transactor     *database.Transactor
-	ClientTools    pgshared.ClientTools
-	SourceDB       databases.PostgresqlPhysicalConnectionSettings
-	DatabaseName   string
-	StorageID      uuid.UUID
+	Publication     config.PublicationFence
+	ExecutionClock  clock.Source
+	Clock           clock.Source
+	Transactor      *database.Transactor
+	ClientTools     pgshared.ClientTools
+	SourceDB        databases.PostgresqlPhysicalConnectionSettings
+	DatabaseName    string
+	SourceClusterID uuid.UUID
+	StorageID       uuid.UUID
 	// ConfigStorageID is the selection of StorageID in the config's list, under which the attempt
 	// publishes what it writes.
 	ConfigStorageID uuid.UUID
@@ -41,6 +43,7 @@ type CommonBackupSpec struct {
 	HistoryRepo     *catalog.WalHistoryRepository
 	Copies          *catalog.Copies
 	WriteIncidents  *storagewriteincidents.Service
+	ClusterAdopter  *clusteradoption.Adopter
 	Logger          *slog.Logger
 	timelineProbe   timelineIdentityProbe
 

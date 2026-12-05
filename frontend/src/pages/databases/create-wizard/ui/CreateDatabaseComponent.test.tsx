@@ -313,6 +313,21 @@ describe('CreateDatabaseComponent', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the Files form with the SSH sign-in, one empty path and the patterns when Files is chosen', async () => {
+    renderWizard();
+
+    enterBaseInfo('Files');
+
+    expect(((await screen.findByLabelText('SSH host')) as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('Path 1') as HTMLInputElement).value).toBe('');
+    expect(screen.queryByLabelText('Path 2')).toBeNull();
+    expect(screen.getByLabelText('Exclude')).toBeTruthy();
+    expect(screen.queryByText('Physical')).toBeNull();
+    expect(screen.queryByText('SSH tunnel')).toBeNull();
+    expect(screen.queryByText('Advanced settings')).toBeNull();
+    expect((getTestButton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('advances to the read-only user step with the submitted connection settings', async () => {
     const limitedUserChecks: ApiComponents['schemas']['DatabaseSettingsTarget'][] = [];
     mockServer.use(

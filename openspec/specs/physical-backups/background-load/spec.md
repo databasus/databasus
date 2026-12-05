@@ -23,7 +23,7 @@ When the scheduler evaluates a physical database and neither a full backup, an i
 
 ### Requirement: Only the newest completed full backup can head an extendable chain
 
-A chain SHALL be extendable only when its full backup is the newest successfully completed full backup of the database and none of the chain's incremental backups ended with a broken chain. Every older chain SHALL be closed by its newer full backup. WAL gaps inside a chain SHALL NOT change its state.
+A chain SHALL be extendable only when its full backup is the newest successfully completed full backup of the database, belongs to the database's current source cluster, and none of the chain's incremental backups ended with a broken chain. Every older chain SHALL be closed by its newer full backup. WAL gaps inside a chain SHALL NOT change its state.
 
 #### Scenario: Newest chain is healthy
 
@@ -41,6 +41,12 @@ A chain SHALL be extendable only when its full backup is the newest successfully
 
 - **WHEN** the newest chain is missing a WAL segment in the middle of its span
 - **THEN** the chain stays extendable
+
+#### Scenario: The window after a new source cluster is adopted
+
+- **WHEN** Databasus adopted a new source cluster and its first FULL has not completed, while the newest completed FULL belongs to the previous source cluster
+- **THEN** the database has no extendable chain
+- **AND** the previous source cluster's newest chain is listed with the closed chains that retention and restore consider
 
 ### Requirement: Retention runs once a minute and reads each closed chain's WAL once
 

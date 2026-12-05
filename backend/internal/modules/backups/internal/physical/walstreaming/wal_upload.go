@@ -37,6 +37,7 @@ type WalUploadDeps struct {
 	Clock               clock.Source
 	Transactor          *database.Transactor
 	DatabaseID          uuid.UUID
+	SourceClusterID     uuid.UUID
 	StorageID           uuid.UUID
 	ConfigStorageID     uuid.UUID
 	FileStore           FileStore
@@ -90,6 +91,7 @@ func (u *WalUploader) ProcessSegment(ctx context.Context, localPath, walFilename
 	claim := &catalog.WalSegment{
 		ID:                uuid.New(),
 		DatabaseID:        u.deps.DatabaseID,
+		SourceClusterID:   u.deps.SourceClusterID,
 		TimelineID:        timelineID,
 		WalFilename:       walFilename,
 		StartLSN:          startLSN,
@@ -133,6 +135,7 @@ func (u *WalUploader) RecoverSegment(ctx context.Context, localPath, walFilename
 	claim := &catalog.WalSegment{
 		ID:                uuid.New(),
 		DatabaseID:        u.deps.DatabaseID,
+		SourceClusterID:   u.deps.SourceClusterID,
 		TimelineID:        timelineID,
 		WalFilename:       walFilename,
 		StartLSN:          startLSN,
@@ -154,7 +157,12 @@ func (u *WalUploader) RecoverSegment(ctx context.Context, localPath, walFilename
 		return u.uploadAndCommit(ctx, localPath, claim, u.deps.Clock.Now().Sub(claimStartedAt))
 	}
 
-	existing, _, err := u.deps.WalSegmentRepo.FindByChainKey(ctx, claim.DatabaseID, claim.TimelineID, claim.StartLSN)
+	existing, _, err := u.deps.WalSegmentRepo.FindByChainKey(
+		ctx,
+		claim.SourceClusterID,
+		claim.TimelineID,
+		claim.StartLSN,
+	)
 	if err != nil {
 		return fmt.Errorf("probe existing wal claim: %w", err)
 	}
@@ -183,7 +191,12 @@ func (u *WalUploader) RecordConcurrentUploads(count int) {
 func (u *WalUploader) handleClaimConflict(ctx context.Context, localPath string, claim *catalog.WalSegment) error {
 	logger := u.deps.Logger.With(slog.Any("wal_filename", claim.WalFilename), slog.Any("wal_segment_id", claim.ID))
 
-	existing, _, err := u.deps.WalSegmentRepo.FindByChainKey(ctx, claim.DatabaseID, claim.TimelineID, claim.StartLSN)
+	existing, _, err := u.deps.WalSegmentRepo.FindByChainKey(
+		ctx,
+		claim.SourceClusterID,
+		claim.TimelineID,
+		claim.StartLSN,
+	)
 	if err != nil {
 		return fmt.Errorf("probe existing wal claim: %w", err)
 	}
@@ -327,7 +340,7 @@ func (u *WalUploader) uploadAndCommit(
 func (u *WalUploader) probeChainGap(ctx context.Context, claim *catalog.WalSegment) {
 	prevEnd, _, err := u.deps.WalSegmentRepo.FindLatestCommittedBefore(
 		ctx,
-		claim.DatabaseID,
+		claim.SourceClusterID,
 		claim.TimelineID,
 		claim.StartLSN,
 	)
@@ -355,7 +368,7 @@ func (u *WalUploader) probeChainGap(ctx context.Context, claim *catalog.WalSegme
 
 	predecessor, _, err := u.deps.WalSegmentRepo.FindByChainKey(
 		ctx,
-		claim.DatabaseID,
+		claim.SourceClusterID,
 		claim.TimelineID,
 		predecessorStartLSN,
 	)

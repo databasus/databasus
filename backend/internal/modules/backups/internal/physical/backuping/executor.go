@@ -239,6 +239,7 @@ func verifyFullTimelineCompatibility(
 		ctx,
 		conn,
 		common.SourceDB,
+		common.SourceClusterID,
 		common.BackupRepo,
 		common.HistoryRepo,
 	)
@@ -248,6 +249,9 @@ func verifyFullTimelineCompatibility(
 	}
 
 	refusal, canProceed = timelineRefusalResult(decision, false)
+	if isDifferentCluster(decision) {
+		refusal = settleDifferentCluster(ctx, common, decision, refusal)
+	}
 
 	return refusal, decision.LiveTimelineID, canProceed
 }
@@ -326,7 +330,12 @@ func recheckStreamFailure(
 		return streamResult
 	}
 
-	return classifyStreamFailureAfterIdentity(streamResult, preflightTimelineID, decision)
+	recheckedResult := classifyStreamFailureAfterIdentity(streamResult, preflightTimelineID, decision)
+	if isDifferentCluster(decision) {
+		return settleDifferentCluster(ctx, common, decision, recheckedResult)
+	}
+
+	return recheckedResult
 }
 
 func classifyStreamFailureAfterIdentity(

@@ -1,4 +1,5 @@
 import { type Database, DatabaseType } from '@/entities/databases';
+import { ShowFilesSpecificDataComponent } from '@/pages/databases/settings/ui/show/ShowFilesSpecificDataComponent';
 import { ShowMariaDbSpecificDataComponent } from '@/pages/databases/settings/ui/show/ShowMariaDbSpecificDataComponent';
 import { ShowMongoDbSpecificDataComponent } from '@/pages/databases/settings/ui/show/ShowMongoDbSpecificDataComponent';
 import { ShowMySqlSpecificDataComponent } from '@/pages/databases/settings/ui/show/ShowMySqlSpecificDataComponent';
@@ -26,5 +27,7 @@ export const ShowDatabaseSpecificDataComponent = ({ database }: Props) => {
       return <ShowMongoDbSpecificDataComponent settings={settings} />;
     case DatabaseType.SQLITE:
       return <ShowSqliteSpecificDataComponent settings={settings} />;
+    case DatabaseType.FILES:
+      return <ShowFilesSpecificDataComponent settings={settings} />;
   }
 };

@@ -171,11 +171,10 @@ func TestStartMysqlRestoreVersionCheck(t *testing.T) {
 	restoredDatabaseName, _ := server.CreateRestoreDatabase(t, "restored_mysql_version")
 
 	tm.RequireRestoreVersionCheck(t, enginetest.RestoreVersionCheck{
-		DatabaseID:    database.Id,
 		BackupID:      backup.Id,
-		SettingsTable: "databases_mysql",
 		Target:        toMysqlRestoreTarget(t, newMysqlTarget(server, restoredDatabaseName)),
 		TargetVersion: "8.0",
+		NewerVersion:  "99.0",
 	})
 }
 

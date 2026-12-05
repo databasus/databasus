@@ -438,6 +438,42 @@ func (e PostgresqlSslMode) Valid() bool {
 	}
 }
 
+// Defines values for PostgresqlVersion.
+const (
+	PostgresqlVersionN12 PostgresqlVersion = "12"
+	PostgresqlVersionN13 PostgresqlVersion = "13"
+	PostgresqlVersionN14 PostgresqlVersion = "14"
+	PostgresqlVersionN15 PostgresqlVersion = "15"
+	PostgresqlVersionN16 PostgresqlVersion = "16"
+	PostgresqlVersionN17 PostgresqlVersion = "17"
+	PostgresqlVersionN18 PostgresqlVersion = "18"
+	PostgresqlVersionN19 PostgresqlVersion = "19"
+)
+
+// Valid indicates whether the value is a known member of the PostgresqlVersion enum.
+func (e PostgresqlVersion) Valid() bool {
+	switch e {
+	case PostgresqlVersionN12:
+		return true
+	case PostgresqlVersionN13:
+		return true
+	case PostgresqlVersionN14:
+		return true
+	case PostgresqlVersionN15:
+		return true
+	case PostgresqlVersionN16:
+		return true
+	case PostgresqlVersionN17:
+		return true
+	case PostgresqlVersionN18:
+		return true
+	case PostgresqlVersionN19:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemCode.
 const (
 	ProblemCodeAdminEmailMissing           ProblemCode = "admin_email_missing"
@@ -1213,7 +1249,7 @@ type LogicalBackupPage struct {
 	TotalUsageMb float64 `json:"totalUsageMb"`
 }
 
-// LogicalBackupSettings The settings of a logical backup: a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database, or a consistent copy of a SQLite database
+// LogicalBackupSettings The settings of a logical backup: a dump of a PostgreSQL, MySQL, MariaDB or MongoDB database, a consistent copy of a SQLite database, or a `.tar.gz` archive of the paths of a Files database
 type LogicalBackupSettings struct {
 	// IsRetryIfFailed Whether a failed backup is retried
 	IsRetryIfFailed bool `json:"isRetryIfFailed"`
@@ -1545,6 +1581,9 @@ type PhysicalRestoreToken struct {
 	// ExpiresAt The expiry time, 15 minutes after issue
 	ExpiresAt time.Time `json:"expiresAt"`
 
+	// PostgresqlVersion The major of the source cluster the restore set comes from, which the restore runs
+	PostgresqlVersion PostgresqlVersion `json:"postgresqlVersion"`
+
 	// Token token
 	Token string `json:"token"`
 }
@@ -1622,6 +1661,9 @@ type PostgresqlRestoreTargetType string
 
 // PostgresqlSslMode The libpq SSL mode of the connection
 type PostgresqlSslMode string
+
+// PostgresqlVersion A PostgreSQL major version
+type PostgresqlVersion string
 
 // Problem An error in the RFC 9457 format. The client chooses its text by `code`
 type Problem struct {
@@ -2158,6 +2200,9 @@ type BackupId = openapi_types.UUID
 
 // DatabaseId defines model for DatabaseId.
 type DatabaseId = openapi_types.UUID
+
+// FileScanId defines model for FileScanId.
+type FileScanId = openapi_types.UUID
 
 // InstanceBackupId defines model for InstanceBackupId.
 type InstanceBackupId = openapi_types.UUID

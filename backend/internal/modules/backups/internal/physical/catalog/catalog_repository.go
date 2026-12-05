@@ -17,24 +17,27 @@ type Repository struct{ db *gorm.DB }
 
 func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
 
-// Receive times can differ from LSN order under concurrent uploads. Display
-// boundaries use time order, but each WAL range must remain contiguous in LSN
-// order. Gap markers use the complete catalog so filters cannot invent gaps. Only the rows of the page
-// fold their copies, and a WAL range folds the copies of its segments in each storage of the list.
+// Receive times can differ from LSN order under concurrent uploads. Display boundaries use time order,
+// but each WAL range must remain contiguous in LSN order. Gap markers use the complete catalog so
+// filters cannot invent gaps. A WAL range and its gap marker stay inside one source cluster, because
+// WAL positions do not continue across clusters. Only the rows of the page fold their copies, and a WAL
+// range folds the copies of its segments in each storage of the list.
 func backupListPageQuery(filterClause, pageClause string) string {
 	return `
 		WITH committed_wal AS (
-			SELECT id, timeline_id, start_lsn, end_lsn, wal_filename,
+			SELECT id, source_cluster_id, timeline_id, start_lsn, end_lsn, wal_filename,
 			       compressed_size_mb, received_at,
 			       COALESCE(
-			           LAG(end_lsn) OVER (PARTITION BY timeline_id ORDER BY start_lsn) <> start_lsn,
+			           LAG(end_lsn) OVER (
+			               PARTITION BY source_cluster_id, timeline_id ORDER BY start_lsn
+			           ) <> start_lsn,
 			           FALSE
 			       ) AS is_gap_start
 			FROM backups_physical_wal_segments
 			WHERE database_id = @databaseID AND committed_at IS NOT NULL
 		),
 		merged AS (
-			SELECT id, kind AS type, status, timeline_id, start_lsn, stop_lsn,
+			SELECT id, kind AS type, status, source_cluster_id, timeline_id, start_lsn, stop_lsn,
                    root_full_backup_id,
                    NULLIF(parent_backup_id, root_full_backup_id) AS parent_incremental_backup_id,
                    NULL::text AS wal_filename,
@@ -44,7 +47,7 @@ func backupListPageQuery(filterClause, pageClause string) string {
             FROM backups_physical
             WHERE database_id = @databaseID
             UNION ALL
-			SELECT id, 'WAL', 'COMPLETED', timeline_id, start_lsn, end_lsn,
+			SELECT id, 'WAL', 'COMPLETED', source_cluster_id, timeline_id, start_lsn, end_lsn,
 			       NULL::uuid, NULL::uuid, wal_filename,
 			       compressed_size_mb,
 			       NULL::text, received_at, NULL::timestamptz,
@@ -57,7 +60,8 @@ func backupListPageQuery(filterClause, pageClause string) string {
 		ordered AS (
 			SELECT *,
 			       LAG(type) OVER time_order AS previous_type,
-			       LAG(timeline_id) OVER time_order AS previous_timeline_id
+			       LAG(timeline_id) OVER time_order AS previous_timeline_id,
+			       LAG(source_cluster_id) OVER time_order AS previous_source_cluster_id
 			FROM filtered
 			WINDOW time_order AS (ORDER BY created_at, id)
 		),
@@ -68,6 +72,7 @@ func backupListPageQuery(filterClause, pageClause string) string {
 			               WHEN type <> 'WAL'
 			                    OR previous_type IS DISTINCT FROM 'WAL'
 			                    OR previous_timeline_id <> timeline_id
+			                    OR previous_source_cluster_id <> source_cluster_id
 			               THEN 1 ELSE 0
 			           END
 			       ) OVER (ORDER BY created_at, id ROWS UNBOUNDED PRECEDING) AS group_id

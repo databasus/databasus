@@ -42,6 +42,32 @@ func (i *Inspection) InspectCluster(ctx context.Context) (ClusterIdentity, error
 	}, nil
 }
 
+// InspectClusterOfAnyMajor reads the identity of a cluster whose major physical backups may not
+// support, so a caller that found another cluster behind the address can name the version it runs.
+func (s *Source) InspectClusterOfAnyMajor(ctx context.Context, logger *slog.Logger) (ClusterIdentity, error) {
+	inspection, err := s.OpenInspection(ctx)
+	if err != nil {
+		return ClusterIdentity{}, fmt.Errorf("failed to connect to cluster: %w", err)
+	}
+	defer closeInspection(ctx, inspection, logger)
+
+	sources, err := inspection.readClusterIdentitySources(ctx)
+	if err != nil {
+		return ClusterIdentity{}, err
+	}
+
+	version := readVersionMajor(sources.RawVersion)
+	if version == "" {
+		return ClusterIdentity{}, fmt.Errorf("%w from: %s", ErrUnreadableVersion, sources.RawVersion)
+	}
+
+	return ClusterIdentity{
+		Version:             version,
+		SystemIdentifier:    sources.SystemIdentifier,
+		WalSegmentSizeBytes: sources.WalSegmentSizeBytes,
+	}, nil
+}
+
 type clusterIdentitySources struct {
 	// NULL during recovery, where pg_current_wal_lsn() cannot be called.
 	CurrentWalFilename    *string
@@ -75,18 +101,31 @@ func (i *Inspection) readClusterIdentitySources(ctx context.Context) (clusterIde
 	return sources, nil
 }
 
-func (i *Inspection) ReadLiveTimeline(ctx context.Context) (int, string, error) {
+// LiveTimeline is what a backup's timeline check reads from the live cluster.
+type LiveTimeline struct {
+	TimelineID       int
+	SystemIdentifier string
+	// Version is the major the server reports, also one physical backups do not support, and empty
+	// when the server reports none.
+	Version pgshared.Version
+}
+
+func (i *Inspection) ReadLiveTimeline(ctx context.Context) (LiveTimeline, error) {
 	sources, err := i.readClusterIdentitySources(ctx)
 	if err != nil {
-		return 0, "", err
+		return LiveTimeline{}, err
 	}
 
 	timelineID, err := resolveLiveTimelineID(sources)
 	if err != nil {
-		return 0, "", err
+		return LiveTimeline{}, err
 	}
 
-	return timelineID, sources.SystemIdentifier, nil
+	return LiveTimeline{
+		TimelineID:       timelineID,
+		SystemIdentifier: sources.SystemIdentifier,
+		Version:          readVersionMajor(sources.RawVersion),
+	}, nil
 }
 
 // Every cluster answers the control file, but it lags a promotion: PostgreSQL stamps it

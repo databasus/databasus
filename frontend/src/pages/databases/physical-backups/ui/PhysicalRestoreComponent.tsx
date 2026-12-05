@@ -4,7 +4,7 @@ import { CircleAlert } from 'lucide-react';
 import { type JSX, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { type Database, DatabaseType } from '@/entities/databases';
+import { type Database } from '@/entities/databases';
 import { physicalBackupsApi } from '@/pages/databases/physical-backups/api/physicalBackupsApi';
 import {
   type RestoreEnvironment,
@@ -37,22 +37,15 @@ export const PhysicalRestoreComponent = ({ database, backup, onClose }: Props): 
   const { t } = useTranslation();
   const targetTimeFieldId = useId();
 
-  // The source cluster's major version, detected on connect. Physical databases are
-  // always PostgreSQL 17 or later; the fallback is only a defensive guard. Every shown
-  // image tag, bin path and container PGDATA derives from this single value.
-  const pgVersion =
-    (database.settings.type === DatabaseType.POSTGRES_PHYSICAL && database.settings.version) ||
-    '17';
-
   const [targetTime, setTargetTime] = useState<Dayjs | undefined>();
   const [restoreMethod, setRestoreMethod] = useState<PhysicalRestoreMethod>('script');
   const [environment, setEnvironment] = useState<RestoreEnvironment>('host');
   const [outputDir, setOutputDir] = useState('./databasus-restore');
   const [pgBin, setPgBin] = useState('');
-  const [dockerImage, setDockerImage] = useState(defaultDockerImage(pgVersion));
+  const [editedDockerImage, setEditedDockerImage] = useState<string>();
 
   const {
-    token,
+    restoreToken,
     error: restoreError,
     isPending: isGenerating,
   } = usePhysicalRestoreToken(
@@ -65,27 +58,34 @@ export const PhysicalRestoreComponent = ({ database, backup, onClose }: Props): 
         },
   );
 
-  const bundleUrl = token ? physicalBackupsApi.getPhysicalRestoreSetUrl(token) : undefined;
+  // The restore runs the major of the source cluster the set comes from, which can differ from the
+  // database's current one after an upgrade. Every shown image tag, bin path and container PGDATA
+  // derives from it.
+  const pgVersion = restoreToken?.postgresqlVersion;
+  const bundleUrl = restoreToken
+    ? physicalBackupsApi.getPhysicalRestoreSetUrl(restoreToken.token)
+    : undefined;
   const recoveryTargetTime = targetTime ? targetTime.utc().format('YYYY-MM-DD HH:mm:ssZ') : '';
   const restoreErrorHintKey = getRestoreErrorHintKey(restoreError);
 
   const renderEnvironmentPanel = (
     panelEnvironment: RestoreEnvironment,
     url: string,
+    panelPgVersion: string,
   ): JSX.Element => (
     <PhysicalRestoreEnvironmentPanel
       environment={panelEnvironment}
       restoreMethod={restoreMethod}
       bundleUrl={url}
       recoveryTargetTime={recoveryTargetTime}
-      pgVersion={pgVersion}
+      pgVersion={panelPgVersion}
       hasWal={backup === undefined}
       outputDir={outputDir}
       pgBin={pgBin}
-      dockerImage={dockerImage}
+      dockerImage={editedDockerImage ?? defaultDockerImage(panelPgVersion)}
       onOutputDirChange={setOutputDir}
       onPgBinChange={setPgBin}
-      onDockerImageChange={setDockerImage}
+      onDockerImageChange={setEditedDockerImage}
     />
   );
 
@@ -131,7 +131,7 @@ export const PhysicalRestoreComponent = ({ database, backup, onClose }: Props): 
         </div>
       )}
 
-      {bundleUrl && (
+      {bundleUrl && pgVersion && (
         <div className="mt-5 border-t border-border pt-4">
           <SegmentedControl<PhysicalRestoreMethod>
             className="max-w-full flex-wrap"
@@ -156,8 +156,12 @@ export const PhysicalRestoreComponent = ({ database, backup, onClose }: Props): 
               {/* eslint-disable-next-line i18next/no-literal-string -- Product name. */}
               <Tabs.Tab value="docker">Docker</Tabs.Tab>
             </Tabs.List>
-            <Tabs.Panel value="host">{renderEnvironmentPanel('host', bundleUrl)}</Tabs.Panel>
-            <Tabs.Panel value="docker">{renderEnvironmentPanel('docker', bundleUrl)}</Tabs.Panel>
+            <Tabs.Panel value="host">
+              {renderEnvironmentPanel('host', bundleUrl, pgVersion)}
+            </Tabs.Panel>
+            <Tabs.Panel value="docker">
+              {renderEnvironmentPanel('docker', bundleUrl, pgVersion)}
+            </Tabs.Panel>
           </Tabs>
           <p className="mt-1 text-xs text-muted">{t('backups.physical.restore.linkExpiry')}</p>
         </div>

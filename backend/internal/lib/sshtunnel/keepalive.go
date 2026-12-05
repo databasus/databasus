@@ -1,32 +1,27 @@
 package sshtunnel
 
 import (
-	"time"
+	"golang.org/x/crypto/ssh"
 
 	"databasus-backend/internal/lib/sshclient"
 )
 
 func (f *Forwarder) runKeepalive() {
-	ticker := time.NewTicker(sshclient.KeepaliveInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-f.done:
-			return
-		case <-ticker.C:
+	sshclient.RunKeepalive(sshclient.KeepaliveSpec{
+		Interval: 0,
+		Timeout:  0,
+		Done:     f.done,
+		GetClient: func() *ssh.Client {
 			f.clientMutex.Lock()
-			client := f.client
-			f.clientMutex.Unlock()
+			defer f.clientMutex.Unlock()
 
-			if client == nil {
-				continue
-			}
+			return f.client
+		},
+		OnUnanswered: func(client *ssh.Client) bool {
+			f.logger.WarnContext(f.lifetime, "ssh tunnel keepalive went unanswered, reconnecting on next use")
+			f.discardClient(client)
 
-			if !sshclient.IsKeepaliveAnsweredWithin(client, sshclient.KeepaliveTimeout, f.done) {
-				f.logger.WarnContext(f.lifetime, "ssh tunnel keepalive went unanswered, reconnecting on next use")
-				f.discardClient(client)
-			}
-		}
-	}
+			return true
+		},
+	})
 }

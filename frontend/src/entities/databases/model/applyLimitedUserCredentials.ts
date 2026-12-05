@@ -1,13 +1,13 @@
 import type { DatabaseSettings } from '@/entities/databases/model/DatabaseSettings';
-import { DatabaseType } from '@/entities/databases/model/DatabaseType';
 import type { LimitedUser } from '@/entities/databases/model/LimitedUser';
+import { isSshServerSettings } from '@/entities/databases/model/SshServerSettings';
 
-// A SQLite database is read over SSH and has no users of its own, so the server never offers it a
-// limited user and its settings stay as they are.
+// SQLite and Files databases are read over SSH and have no users of their own, so the server never
+// offers them a limited user and their settings stay as they are.
 export const applyLimitedUserCredentials = (
   settings: DatabaseSettings,
   limitedUser: LimitedUser,
 ): DatabaseSettings =>
-  settings.type === DatabaseType.SQLITE
+  isSshServerSettings(settings)
     ? settings
     : { ...settings, username: limitedUser.username, password: limitedUser.password };

@@ -1,6 +1,7 @@
 package containers
 
 import (
+	"bytes"
 	"context"
 	"net"
 	"strconv"
@@ -22,9 +23,11 @@ func StartStallableProxy(t *testing.T, target Endpoint) (Endpoint, *atomic.Bool)
 		resumed:              nil,
 		downloadedBytes:      &atomic.Int64{},
 		downloadedBytesLimit: 0,
+		connectedClients:     &atomic.Int64{},
+		hungUpClients:        &atomic.Int64{},
 	}
 
-	return startProxy(t, target, stall), stall.isStalled
+	return startProxy(t, newProxyTarget(target), stall), stall.isStalled
 }
 
 // PausingProxy forwards TCP to its target and pauses every connection once the target has sent more
@@ -43,9 +46,11 @@ func StartPausingProxy(t *testing.T, target Endpoint, downloadedBytesLimit int64
 		resumed:              make(chan struct{}),
 		downloadedBytes:      &atomic.Int64{},
 		downloadedBytesLimit: downloadedBytesLimit,
+		connectedClients:     &atomic.Int64{},
+		hungUpClients:        &atomic.Int64{},
 	}
 
-	return PausingProxy{Endpoint: startProxy(t, target, stall), stall: stall}
+	return PausingProxy{Endpoint: startProxy(t, newProxyTarget(target), stall), stall: stall}
 }
 
 // IsPaused tells whether the target has sent more than the limit, so the transfer is held.
@@ -53,9 +58,52 @@ func (p PausingProxy) IsPaused() bool {
 	return p.stall.isStalled.Load()
 }
 
+// HasEveryClientHungUp tells whether every client that connected has closed its side, which the
+// proxy notices even while paused, when it forwards nothing.
+func (p PausingProxy) HasEveryClientHungUp() bool {
+	connectedClients := p.stall.connectedClients.Load()
+
+	return connectedClients > 0 && p.stall.hungUpClients.Load() == connectedClients
+}
+
 func (p PausingProxy) Resume() {
 	p.stall.isStalled.Store(false)
 	close(p.stall.resumed)
+}
+
+// SwitchableProxy forwards TCP to a target the test can replace, the way an address keeps its name
+// while the server behind it changes. A connection open at the switch stays with the previous target;
+// the next one reaches the new target.
+type SwitchableProxy struct {
+	Endpoint Endpoint
+	target   *atomic.Pointer[Endpoint]
+}
+
+func StartSwitchableProxy(t *testing.T, target Endpoint) SwitchableProxy {
+	t.Helper()
+
+	proxyTarget := newProxyTarget(target)
+	stall := proxyStall{
+		isStalled:            &atomic.Bool{},
+		resumed:              nil,
+		downloadedBytes:      &atomic.Int64{},
+		downloadedBytesLimit: 0,
+		connectedClients:     &atomic.Int64{},
+		hungUpClients:        &atomic.Int64{},
+	}
+
+	return SwitchableProxy{Endpoint: startProxy(t, proxyTarget, stall), target: proxyTarget}
+}
+
+func (p SwitchableProxy) SwitchTarget(target Endpoint) {
+	p.target.Store(&target)
+}
+
+func newProxyTarget(target Endpoint) *atomic.Pointer[Endpoint] {
+	proxyTarget := &atomic.Pointer[Endpoint]{}
+	proxyTarget.Store(&target)
+
+	return proxyTarget
 }
 
 // proxyStall stalls every connection of a proxy at once. A zero downloadedBytesLimit stalls only on
@@ -65,6 +113,8 @@ type proxyStall struct {
 	resumed              chan struct{}
 	downloadedBytes      *atomic.Int64
 	downloadedBytesLimit int64
+	connectedClients     *atomic.Int64
+	hungUpClients        *atomic.Int64
 }
 
 func (s proxyStall) countDownloaded(byteCount int) {
@@ -93,7 +143,8 @@ func (s proxyStall) waitWhileStalled(ctx context.Context) bool {
 	}
 }
 
-func startProxy(t *testing.T, target Endpoint, stall proxyStall) Endpoint {
+// startProxy reads the target for each new connection, so a switched target serves the next one.
+func startProxy(t *testing.T, target *atomic.Pointer[Endpoint], stall proxyStall) Endpoint {
 	t.Helper()
 
 	var listenConfig net.ListenConfig
@@ -109,7 +160,7 @@ func startProxy(t *testing.T, target Endpoint, stall proxyStall) Endpoint {
 				return
 			}
 
-			go pipeUntilStalled(t.Context(), clientConn, target, stall)
+			go pipeUntilStalled(t.Context(), clientConn, *target.Load(), stall)
 		}
 	}()
 
@@ -135,30 +186,63 @@ func pipeUntilStalled(
 	}
 	defer func() { _ = targetConn.Close() }()
 
-	copyUntilStalled := func(dst, src net.Conn, countCopied func(int)) {
-		buffer := make([]byte, 32*1024)
-		for {
-			readCount, readErr := src.Read(buffer)
-			// Neither answering nor hanging up is the whole point; unwinding at test end keeps that
-			// from outliving the test.
-			if !stall.waitWhileStalled(ctx) {
+	stall.connectedClients.Add(1)
+
+	go holdClientWhileStalled(ctx, clientConn, targetConn, stall)
+
+	buffer := make([]byte, 32*1024)
+	for {
+		readCount, readErr := targetConn.Read(buffer)
+		// Neither answering nor hanging up is the whole point; unwinding at test end keeps that from
+		// outliving the test.
+		if !stall.waitWhileStalled(ctx) {
+			return
+		}
+
+		if readCount > 0 {
+			if _, writeErr := clientConn.Write(buffer[:readCount]); writeErr != nil {
 				return
 			}
 
-			if readCount > 0 {
-				if _, writeErr := dst.Write(buffer[:readCount]); writeErr != nil {
-					return
-				}
+			stall.countDownloaded(readCount)
+		}
 
-				countCopied(readCount)
-			}
-
-			if readErr != nil {
-				return
-			}
+		if readErr != nil {
+			return
 		}
 	}
+}
 
-	go copyUntilStalled(targetConn, clientConn, func(int) {})
-	copyUntilStalled(clientConn, targetConn, stall.countDownloaded)
+// holdClientWhileStalled keeps reading the client while the proxy is stalled and holds what it sent
+// until Resume, so the target still gets nothing, but a client that hangs up is noticed at once.
+func holdClientWhileStalled(ctx context.Context, clientConn, targetConn net.Conn, stall proxyStall) {
+	var heldBytes bytes.Buffer
+
+	buffer := make([]byte, 32*1024)
+	for {
+		readCount, readErr := clientConn.Read(buffer)
+		heldBytes.Write(buffer[:readCount])
+
+		if readErr != nil {
+			stall.hungUpClients.Add(1)
+		} else if stall.isStalled.Load() {
+			continue
+		}
+
+		if !stall.waitWhileStalled(ctx) {
+			return
+		}
+
+		if heldBytes.Len() > 0 {
+			if _, writeErr := targetConn.Write(heldBytes.Bytes()); writeErr != nil {
+				return
+			}
+
+			heldBytes.Reset()
+		}
+
+		if readErr != nil {
+			return
+		}
+	}
 }

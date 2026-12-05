@@ -51,16 +51,16 @@ func (a *App) IsLocalStorageStagingFilePresent(tb testing.TB, fileName string) b
 	return isFilePresent(tb, filepath.Join(a.tempFolder, fileName))
 }
 
-// IsLocalStorageFilePresent tells whether a local storage still holds the file, which every local
-// storage keeps in the data folder of the application.
+// IsLocalStorageFilePresent tells whether a local storage without a sub-path still holds the file,
+// which it keeps directly in the data folder of the application.
 func (a *App) IsLocalStorageFilePresent(tb testing.TB, fileName string) bool {
 	tb.Helper()
 
 	return isFilePresent(tb, filepath.Join(a.dataFolder, fileName))
 }
 
-// ListLocalStorageFiles lists the files of the local storages whose names start with namePrefix, so a
-// test compares the exact set of files a backup left in its storage.
+// ListLocalStorageFiles lists the files of the local storages whose paths relative to the data folder
+// start with namePrefix, so a test compares the exact set of files a backup left in its storage.
 func (a *App) ListLocalStorageFiles(tb testing.TB, namePrefix string) []string {
 	tb.Helper()
 

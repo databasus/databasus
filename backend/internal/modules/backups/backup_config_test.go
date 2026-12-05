@@ -66,20 +66,39 @@ func TestReadBackupConfig(t *testing.T) {
 		},
 	)
 
-	t.Run("reads the logical default of a SQLite database and stores nothing", func(t *testing.T) {
-		t.Parallel()
+	for _, logicalDatabase := range []struct {
+		name   string
+		insert func(t *testing.T, tm team) uuid.UUID
+	}{
+		{name: "SQLite", insert: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
 
-		tm := newTeam(t)
-		databaseID := tm.insertSqliteDatabase(t)
+			return tm.insertSqliteDatabase(t)
+		}},
+		{name: "Files", insert: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
 
-		response := getBackupConfig(t, tm.owner, databaseID)
+			return tm.insertFilesDatabase(t)
+		}},
+	} {
+		t.Run("reads the logical default of a "+logicalDatabase.name+" database and stores nothing",
+			func(t *testing.T) {
+				t.Parallel()
 
-		require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
-		assert.False(t, response.JSON200.IsBackupsEnabled)
-		assert.Equal(t, "LOGICAL", getSettingsType(t, *response.JSON200))
-		assert.Equal(t, apiclient.LogicalBackupSettingsTypeLOGICAL, getLogicalSettings(t, *response.JSON200).Type)
-		assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM backups_configs WHERE database_id = ?", databaseID))
-	})
+				tm := newTeam(t)
+				databaseID := logicalDatabase.insert(t, tm)
+
+				response := getBackupConfig(t, tm.owner, databaseID)
+
+				require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
+				assert.False(t, response.JSON200.IsBackupsEnabled)
+				assert.Equal(t, "LOGICAL", getSettingsType(t, *response.JSON200))
+				assert.Equal(t, apiclient.LogicalBackupSettingsTypeLOGICAL,
+					getLogicalSettings(t, *response.JSON200).Type)
+				assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM backups_configs WHERE database_id = ?",
+					databaseID))
+			})
+	}
 
 	t.Run("reads the saved values after the first save and lists the config", func(t *testing.T) {
 		t.Parallel()
@@ -117,6 +136,11 @@ func TestSaveBackupConfig(t *testing.T) {
 
 			return tm.insertSqliteDatabase(t)
 		}},
+		{name: "Files", create: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
+
+			return tm.insertFilesDatabase(t)
+		}},
 	} {
 		t.Run("refuses a physical config for a logical "+logicalDatabase.name+" database and keeps the config",
 			func(t *testing.T) {
@@ -143,27 +167,48 @@ func TestSaveBackupConfig(t *testing.T) {
 		)
 	}
 
-	t.Run("refuses a physical config for a SQLite database without a saved config and stores none",
-		func(t *testing.T) {
-			t.Parallel()
+	for _, logicalDatabase := range []struct {
+		name   string
+		insert func(t *testing.T, tm team) uuid.UUID
+	}{
+		{name: "SQLite", insert: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
 
-			tm := newTeam(t)
-			databaseID := tm.insertSqliteDatabase(t)
+			return tm.insertSqliteDatabase(t)
+		}},
+		{name: "Files", insert: func(t *testing.T, tm team) uuid.UUID {
+			t.Helper()
 
-			response := updateBackupConfig(
-				t,
-				tm.owner,
-				databaseID,
-				newDailyFullBackupConfigInput(t, tm.createLocalStorage(t)),
-			)
+			return tm.insertFilesDatabase(t)
+		}},
+	} {
+		t.Run(
+			"refuses a physical config for a "+logicalDatabase.name+" database without a saved config and stores none",
+			func(t *testing.T) {
+				t.Parallel()
 
-			requireProblem(t, response.StatusCode(), response.Body, http.StatusBadRequest,
-				apiclient.ProblemCodeInvalidRequest)
-			assert.Zero(t, countRows(t, tm, "SELECT COUNT(*) FROM backups_configs WHERE database_id = ?", databaseID))
-			defaultConfig := getBackupConfig(t, tm.owner, databaseID).JSON200
-			assert.False(t, defaultConfig.IsBackupsEnabled)
-			assert.Equal(t, "LOGICAL", getSettingsType(t, *defaultConfig))
-		})
+				tm := newTeam(t)
+				databaseID := logicalDatabase.insert(t, tm)
+
+				response := updateBackupConfig(
+					t,
+					tm.owner,
+					databaseID,
+					newDailyFullBackupConfigInput(t, tm.createLocalStorage(t)),
+				)
+
+				requireProblem(t, response.StatusCode(), response.Body, http.StatusBadRequest,
+					apiclient.ProblemCodeInvalidRequest)
+				assert.Zero(
+					t,
+					countRows(t, tm, "SELECT COUNT(*) FROM backups_configs WHERE database_id = ?", databaseID),
+				)
+				defaultConfig := getBackupConfig(t, tm.owner, databaseID).JSON200
+				assert.False(t, defaultConfig.IsBackupsEnabled)
+				assert.Equal(t, "LOGICAL", getSettingsType(t, *defaultConfig))
+			},
+		)
+	}
 
 	t.Run("refuses a retention count of zero, names the field and keeps the config", func(t *testing.T) {
 		t.Parallel()

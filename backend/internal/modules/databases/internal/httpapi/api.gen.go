@@ -34,6 +34,7 @@ const (
 	DatabaseConnectionFailurePGHBANOENTRY                   DatabaseConnectionFailure = "PG_HBA_NO_ENTRY"
 	DatabaseConnectionFailurePHYSICALREPLICATIONUNSUPPORTED DatabaseConnectionFailure = "PHYSICAL_REPLICATION_UNSUPPORTED"
 	DatabaseConnectionFailureREADERNOTSTARTED               DatabaseConnectionFailure = "READER_NOT_STARTED"
+	DatabaseConnectionFailureSFTPUNAVAILABLE                DatabaseConnectionFailure = "SFTP_UNAVAILABLE"
 	DatabaseConnectionFailureSYSTEMIDENTIFIERMISMATCH       DatabaseConnectionFailure = "SYSTEM_IDENTIFIER_MISMATCH"
 	DatabaseConnectionFailureWALLEVELINVALID                DatabaseConnectionFailure = "WAL_LEVEL_INVALID"
 	DatabaseConnectionFailureWALSHMNOTACCESSIBLE            DatabaseConnectionFailure = "WAL_SHM_NOT_ACCESSIBLE"
@@ -73,6 +74,8 @@ func (e DatabaseConnectionFailure) Valid() bool {
 		return true
 	case DatabaseConnectionFailureREADERNOTSTARTED:
 		return true
+	case DatabaseConnectionFailureSFTPUNAVAILABLE:
+		return true
 	case DatabaseConnectionFailureSYSTEMIDENTIFIERMISMATCH:
 		return true
 	case DatabaseConnectionFailureWALLEVELINVALID:
@@ -98,6 +101,45 @@ func (e DatabaseHealthStatus) Valid() bool {
 	case DatabaseHealthStatusAVAILABLE:
 		return true
 	case DatabaseHealthStatusUNAVAILABLE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileScanStatus.
+const (
+	FileScanStatusCANCELED  FileScanStatus = "CANCELED"
+	FileScanStatusCOMPLETED FileScanStatus = "COMPLETED"
+	FileScanStatusFAILED    FileScanStatus = "FAILED"
+	FileScanStatusRUNNING   FileScanStatus = "RUNNING"
+)
+
+// Valid indicates whether the value is a known member of the FileScanStatus enum.
+func (e FileScanStatus) Valid() bool {
+	switch e {
+	case FileScanStatusCANCELED:
+		return true
+	case FileScanStatusCOMPLETED:
+		return true
+	case FileScanStatusFAILED:
+		return true
+	case FileScanStatusRUNNING:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FilesSettingsType.
+const (
+	FilesSettingsTypeFILES FilesSettingsType = "FILES"
+)
+
+// Valid indicates whether the value is a known member of the FilesSettingsType enum.
+func (e FilesSettingsType) Valid() bool {
+	switch e {
+	case FilesSettingsTypeFILES:
 		return true
 	default:
 		return false
@@ -602,7 +644,7 @@ type Database struct {
 	WorkspaceId openapi_types.UUID `json:"workspaceId"`
 }
 
-// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database
+// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
 type DatabaseConnectionFailure string
 
 // DatabaseCreate A new database
@@ -657,7 +699,7 @@ type DatabaseTestResult struct {
 	// IsConnected Whether the database could be connected to and backed up
 	IsConnected bool `json:"isConnected"`
 
-	// Reason The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database
+	// Reason The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
 	Reason *DatabaseConnectionFailure `json:"reason,omitempty"`
 }
 
@@ -681,6 +723,90 @@ type FieldError struct {
 	// Field The path of the field in the request, such as `name` or `settings.bucket`
 	Field string `json:"field"`
 }
+
+// FileScan A preview of what a backup of Files settings would hold, counted without reading file content. Its counters only grow while it runs. It belongs to the user who started it and is kept in memory until 10 minutes after it ends or until Databasus restarts
+type FileScan struct {
+	// CurrentDirectory The directory being read, absent once the scan ended
+	CurrentDirectory *string `json:"currentDirectory,omitempty"`
+
+	// ElapsedSeconds The time the scan ran, up to now or to its end
+	ElapsedSeconds int64 `json:"elapsedSeconds"`
+
+	// ExcludedByPattern One entry per exclusion pattern in the order of the settings, zero included. An entry that several patterns match counts for the first, and everything below an excluded directory counts for the pattern that excluded the directory
+	ExcludedByPattern []FileScanPatternSums `json:"excludedByPattern"`
+
+	// FailureReason Why the scan failed, present only in `FAILED`
+	FailureReason *string `json:"failureReason,omitempty"`
+
+	// Id The ID of the scan
+	Id openapi_types.UUID `json:"id"`
+
+	// Included Files, directories and bytes
+	Included FileScanSums `json:"included"`
+
+	// SkippedDeviceCount Device files a backup skips
+	SkippedDeviceCount int64 `json:"skippedDeviceCount"`
+
+	// SkippedFifoCount FIFOs a backup skips
+	SkippedFifoCount int64 `json:"skippedFifoCount"`
+
+	// SkippedSocketCount Sockets a backup skips
+	SkippedSocketCount int64 `json:"skippedSocketCount"`
+
+	// Status Whether a file scan is still running or how it ended
+	Status FileScanStatus `json:"status"`
+
+	// Total Files, directories and bytes
+	Total FileScanSums `json:"total"`
+
+	// UnreadableCount Entries a backup would include that the SSH user cannot read or list; a backup fails on them
+	UnreadableCount int64 `json:"unreadableCount"`
+
+	// UnreadablePaths At most the first 20 unreadable paths
+	UnreadablePaths []string `json:"unreadablePaths"`
+}
+
+// FileScanPatternSums What one exclusion pattern left out
+type FileScanPatternSums struct {
+	// Excluded Files, directories and bytes
+	Excluded FileScanSums `json:"excluded"`
+
+	// Pattern The exclusion pattern
+	Pattern string `json:"pattern"`
+}
+
+// FileScanStatus Whether a file scan is still running or how it ended
+type FileScanStatus string
+
+// FileScanSums Files, directories and bytes
+type FileScanSums struct {
+	// DirectoryCount The number of directories
+	DirectoryCount int64 `json:"directoryCount"`
+
+	// FileCount The number of regular files
+	FileCount int64 `json:"fileCount"`
+
+	// SizeBytes The sum of the sizes of the files
+	SizeBytes int64 `json:"sizeBytes"`
+}
+
+// FilesSettings Files and directories of a server, read over SFTP and backed up as one `.tar.gz` archive. Databasus only reads there and does not restore the archive; the backup downloads as it is
+type FilesSettings struct {
+	// ExclusionPatterns Patterns that leave entries below the paths out. A pattern without `/` matches a name at any depth; one that starts with `/` matches the whole path, segment by segment. `*` matches characters within a name, `?` one character, and `**` as a whole segment any number of segments. Matching is case-sensitive, and a pattern never leaves out a listed path. `[` and `\` are refused, and so is a pattern listed twice
+	ExclusionPatterns []string `json:"exclusionPatterns"`
+
+	// Paths Absolute paths of files or directories as the SSH user sees them, in the order they are archived. A path has no empty, `.` or `..` segment, no trailing `/` except `/` itself and no control character, lies neither in `/proc`, `/sys`, `/dev` or `/run` nor inside another listed path, and is not listed twice
+	Paths []string `json:"paths"`
+
+	// SshConnection The SSH login to the server that holds a SQLite database or the files of a Files database. For SQLite, Databasus runs its SQLite reader there for each check and backup, and the reader leaves nothing behind. For Files, it only reads over SFTP and runs nothing
+	SshConnection SshConnectionSettings `json:"sshConnection"`
+
+	// Type Always `FILES`
+	Type FilesSettingsType `json:"type"`
+}
+
+// FilesSettingsType Always `FILES`
+type FilesSettingsType string
 
 // LimitedUser A user created on the database's server for its backups
 type LimitedUser struct {
@@ -961,7 +1087,7 @@ type PostgresqlPhysicalSettingsType string
 // PostgresqlSslMode The libpq SSL mode of the connection
 type PostgresqlSslMode string
 
-// PostgresqlVersion The major version the server reported at the last save
+// PostgresqlVersion A PostgreSQL major version
 type PostgresqlVersion string
 
 // Problem An error in the RFC 9457 format. The client chooses its text by `code`
@@ -993,7 +1119,7 @@ type SqliteSettings struct {
 	// FilePath The absolute path of the database file on the server, without control characters. Any other character is part of the file name
 	FilePath string `json:"filePath"`
 
-	// SshConnection The SSH login to the server that holds a SQLite database. Databasus runs its SQLite reader there for each check and backup, and the reader leaves nothing behind
+	// SshConnection The SSH login to the server that holds a SQLite database or the files of a Files database. For SQLite, Databasus runs its SQLite reader there for each check and backup, and the reader leaves nothing behind. For Files, it only reads over SFTP and runs nothing
 	SshConnection SshConnectionSettings `json:"sshConnection"`
 
 	// Type Always `SQLITE`
@@ -1006,7 +1132,7 @@ type SqliteSettingsType string
 // SshAuthType How Databasus signs in over SSH
 type SshAuthType string
 
-// SshConnectionSettings The SSH login to the server that holds a SQLite database. Databasus runs its SQLite reader there for each check and backup, and the reader leaves nothing behind
+// SshConnectionSettings The SSH login to the server that holds a SQLite database or the files of a Files database. For SQLite, Databasus runs its SQLite reader there for each check and backup, and the reader leaves nothing behind. For Files, it only reads over SFTP and runs nothing
 type SshConnectionSettings struct {
 	// AuthType How Databasus signs in over SSH
 	AuthType SshAuthType `json:"authType"`
@@ -1069,6 +1195,9 @@ type BackupId = openapi_types.UUID
 // DatabaseId defines model for DatabaseId.
 type DatabaseId = openapi_types.UUID
 
+// FileScanId defines model for FileScanId.
+type FileScanId = openapi_types.UUID
+
 // InstanceBackupId defines model for InstanceBackupId.
 type InstanceBackupId = openapi_types.UUID
 
@@ -1122,6 +1251,9 @@ type CreateDatabaseJSONRequestBody = DatabaseCreate
 
 // UpdateDatabaseJSONRequestBody defines body for UpdateDatabase for application/json ContentType.
 type UpdateDatabaseJSONRequestBody = DatabaseUpdate
+
+// StartFileScanJSONRequestBody defines body for StartFileScan for application/json ContentType.
+type StartFileScanJSONRequestBody = DatabaseSettingsTarget
 
 // CheckLimitedUserJSONRequestBody defines body for CheckLimitedUser for application/json ContentType.
 type CheckLimitedUserJSONRequestBody = DatabaseSettingsTarget
@@ -1333,6 +1465,40 @@ func (t *DatabaseSettings) MergeSqliteSettings(v SqliteSettings) error {
 	return err
 }
 
+// AsFilesSettings returns the union data inside the DatabaseSettings as a FilesSettings
+func (t DatabaseSettings) AsFilesSettings() (FilesSettings, error) {
+	var body FilesSettings
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromFilesSettings overwrites any union data inside the DatabaseSettings as the provided FilesSettings
+func (t *DatabaseSettings) FromFilesSettings(v FilesSettings) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"FILES"}`))
+	t.union = b
+	return err
+}
+
+// MergeFilesSettings performs a merge with any union data inside the DatabaseSettings, using the provided FilesSettings
+func (t *DatabaseSettings) MergeFilesSettings(v FilesSettings) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"FILES"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t DatabaseSettings) Discriminator() (string, error) {
 	var discriminator struct {
 		Discriminator string `json:"type"`
@@ -1347,6 +1513,8 @@ func (t DatabaseSettings) ValueByDiscriminator() (interface{}, error) {
 		return nil, err
 	}
 	switch discriminator {
+	case "FILES":
+		return t.AsFilesSettings()
 	case "MARIADB":
 		return t.AsMariadbSettings()
 	case "MONGODB":
@@ -1400,6 +1568,15 @@ type ServerInterface interface {
 	// TestDatabase Test the connection of a saved database
 	// (POST /databases/{databaseId}/test)
 	TestDatabase(c *gin.Context, databaseId DatabaseId)
+	// StartFileScan Start a file scan of Files settings that are not saved
+	// (POST /file-scans)
+	StartFileScan(c *gin.Context)
+	// GetFileScan Read the progress or the result of a file scan
+	// (GET /file-scans/{fileScanId})
+	GetFileScan(c *gin.Context, fileScanId FileScanId)
+	// CancelFileScan Cancel a running file scan
+	// (POST /file-scans/{fileScanId}/cancel)
+	CancelFileScan(c *gin.Context, fileScanId FileScanId)
 	// CheckLimitedUser Check whether the connecting user may do more than a backup needs
 	// (POST /limited-user-checks)
 	CheckLimitedUser(c *gin.Context)
@@ -1619,6 +1796,69 @@ func (siw *ServerInterfaceWrapper) TestDatabase(c *gin.Context) {
 	siw.Handler.TestDatabase(c, databaseId)
 }
 
+// StartFileScan operation middleware
+func (siw *ServerInterfaceWrapper) StartFileScan(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.StartFileScan(c)
+}
+
+// GetFileScan operation middleware
+func (siw *ServerInterfaceWrapper) GetFileScan(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "fileScanId" -------------
+	var fileScanId FileScanId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "fileScanId", c.Param("fileScanId"), &fileScanId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter fileScanId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetFileScan(c, fileScanId)
+}
+
+// CancelFileScan operation middleware
+func (siw *ServerInterfaceWrapper) CancelFileScan(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "fileScanId" -------------
+	var fileScanId FileScanId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "fileScanId", c.Param("fileScanId"), &fileScanId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter fileScanId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CancelFileScan(c, fileScanId)
+}
+
 // CheckLimitedUser operation middleware
 func (siw *ServerInterfaceWrapper) CheckLimitedUser(c *gin.Context) {
 
@@ -1680,6 +1920,9 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/databases/:databaseId/copy", wrapper.CopyDatabase)
 	router.POST(options.BaseURL+"/databases/:databaseId/test", wrapper.TestDatabase)
 	router.POST(options.BaseURL+"/database-tests", wrapper.TestDatabaseSettings)
+	router.POST(options.BaseURL+"/file-scans", wrapper.StartFileScan)
+	router.GET(options.BaseURL+"/file-scans/:fileScanId", wrapper.GetFileScan)
+	router.POST(options.BaseURL+"/file-scans/:fileScanId/cancel", wrapper.CancelFileScan)
 	router.POST(options.BaseURL+"/limited-user-checks", wrapper.CheckLimitedUser)
 	router.POST(options.BaseURL+"/limited-users", wrapper.CreateLimitedUser)
 }
@@ -2429,6 +2672,269 @@ func (response TestDatabasedefaultApplicationProblemPlusJSONResponse) VisitTestD
 	return err
 }
 
+type StartFileScanRequestObject struct {
+	Body *StartFileScanJSONRequestBody
+}
+
+type StartFileScanResponseObject interface {
+	VisitStartFileScanResponse(w http.ResponseWriter) error
+}
+
+type StartFileScan202JSONResponse FileScan
+
+func (response StartFileScan202JSONResponse) VisitStartFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartFileScan400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response StartFileScan400ApplicationProblemPlusJSONResponse) VisitStartFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartFileScan401ApplicationProblemPlusJSONResponse Problem
+
+func (response StartFileScan401ApplicationProblemPlusJSONResponse) VisitStartFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartFileScan403ApplicationProblemPlusJSONResponse Problem
+
+func (response StartFileScan403ApplicationProblemPlusJSONResponse) VisitStartFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartFileScan404ApplicationProblemPlusJSONResponse Problem
+
+func (response StartFileScan404ApplicationProblemPlusJSONResponse) VisitStartFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartFileScandefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartFileScandefaultApplicationProblemPlusJSONResponse) VisitStartFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFileScanRequestObject struct {
+	FileScanId FileScanId `json:"fileScanId"`
+}
+
+type GetFileScanResponseObject interface {
+	VisitGetFileScanResponse(w http.ResponseWriter) error
+}
+
+type GetFileScan200JSONResponse FileScan
+
+func (response GetFileScan200JSONResponse) VisitGetFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFileScan401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetFileScan401ApplicationProblemPlusJSONResponse) VisitGetFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFileScan403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFileScan403ApplicationProblemPlusJSONResponse) VisitGetFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFileScan404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFileScan404ApplicationProblemPlusJSONResponse) VisitGetFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFileScandefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetFileScandefaultApplicationProblemPlusJSONResponse) VisitGetFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelFileScanRequestObject struct {
+	FileScanId FileScanId `json:"fileScanId"`
+}
+
+type CancelFileScanResponseObject interface {
+	VisitCancelFileScanResponse(w http.ResponseWriter) error
+}
+
+type CancelFileScan200JSONResponse FileScan
+
+func (response CancelFileScan200JSONResponse) VisitCancelFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelFileScan401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CancelFileScan401ApplicationProblemPlusJSONResponse) VisitCancelFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelFileScan403ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelFileScan403ApplicationProblemPlusJSONResponse) VisitCancelFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelFileScan404ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelFileScan404ApplicationProblemPlusJSONResponse) VisitCancelFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelFileScandefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CancelFileScandefaultApplicationProblemPlusJSONResponse) VisitCancelFileScanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CheckLimitedUserRequestObject struct {
 	Body *CheckLimitedUserJSONRequestBody
 }
@@ -2663,6 +3169,15 @@ type StrictServerInterface interface {
 	// TestDatabase Test the connection of a saved database
 	// (POST /databases/{databaseId}/test)
 	TestDatabase(ctx context.Context, request TestDatabaseRequestObject) (TestDatabaseResponseObject, error)
+	// StartFileScan Start a file scan of Files settings that are not saved
+	// (POST /file-scans)
+	StartFileScan(ctx context.Context, request StartFileScanRequestObject) (StartFileScanResponseObject, error)
+	// GetFileScan Read the progress or the result of a file scan
+	// (GET /file-scans/{fileScanId})
+	GetFileScan(ctx context.Context, request GetFileScanRequestObject) (GetFileScanResponseObject, error)
+	// CancelFileScan Cancel a running file scan
+	// (POST /file-scans/{fileScanId}/cancel)
+	CancelFileScan(ctx context.Context, request CancelFileScanRequestObject) (CancelFileScanResponseObject, error)
 	// CheckLimitedUser Check whether the connecting user may do more than a backup needs
 	// (POST /limited-user-checks)
 	CheckLimitedUser(ctx context.Context, request CheckLimitedUserRequestObject) (CheckLimitedUserResponseObject, error)
@@ -2946,6 +3461,89 @@ func (sh *strictHandler) TestDatabase(ctx *gin.Context, databaseId DatabaseId) {
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(TestDatabaseResponseObject); ok {
 		if err := validResponse.VisitTestDatabaseResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartFileScan operation middleware
+func (sh *strictHandler) StartFileScan(ctx *gin.Context) {
+	var request StartFileScanRequestObject
+
+	var body StartFileScanJSONRequestBody
+	if err := ctx.ShouldBindJSON(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.StartFileScan(ctx.Request.Context(), request.(StartFileScanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartFileScan")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(StartFileScanResponseObject); ok {
+		if err := validResponse.VisitStartFileScanResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFileScan operation middleware
+func (sh *strictHandler) GetFileScan(ctx *gin.Context, fileScanId FileScanId) {
+	var request GetFileScanRequestObject
+
+	request.FileScanId = fileScanId
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFileScan(ctx.Request.Context(), request.(GetFileScanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFileScan")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetFileScanResponseObject); ok {
+		if err := validResponse.VisitGetFileScanResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelFileScan operation middleware
+func (sh *strictHandler) CancelFileScan(ctx *gin.Context, fileScanId FileScanId) {
+	var request CancelFileScanRequestObject
+
+	request.FileScanId = fileScanId
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.CancelFileScan(ctx.Request.Context(), request.(CancelFileScanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelFileScan")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CancelFileScanResponseObject); ok {
+		if err := validResponse.VisitCancelFileScanResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

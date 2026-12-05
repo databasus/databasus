@@ -7,7 +7,32 @@ import (
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
 )
 
-var versionPattern = regexp.MustCompile(`PostgreSQL (\d+)`)
+var (
+	versionPattern       = regexp.MustCompile(`PostgreSQL (\d+)`)
+	serverVersionPattern = regexp.MustCompile(`^(\d+)`)
+)
+
+// readVersionMajor reads the major from the text of version(), and returns an empty version when it
+// holds none.
+func readVersionMajor(rawServerVersion string) pgshared.Version {
+	matches := versionPattern.FindStringSubmatch(rawServerVersion)
+	if len(matches) < 2 {
+		return ""
+	}
+
+	return pgshared.Version(matches[1])
+}
+
+// readServerMajor reads the major from a server_version parameter such as "18.1" or
+// "17.4 (Debian 17.4-1)", and returns an empty version when it holds none.
+func readServerMajor(serverVersion string) pgshared.Version {
+	matches := serverVersionPattern.FindStringSubmatch(serverVersion)
+	if len(matches) < 2 {
+		return ""
+	}
+
+	return pgshared.Version(matches[1])
+}
 
 func parseVersion(rawServerVersion string) (pgshared.Version, error) {
 	matches := versionPattern.FindStringSubmatch(rawServerVersion)

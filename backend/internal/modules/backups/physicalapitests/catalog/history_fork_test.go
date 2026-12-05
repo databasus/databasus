@@ -28,11 +28,12 @@ func TestTimelineHistoryForkPoint(t *testing.T) {
 			err := catalog.App.ExecuteRefusedSQL(
 				t,
 				"INSERT INTO backups_physical_wal_history_files "+
-					"(id, database_id, timeline_id, history_filename, created_at, "+
-					scenario.columns+") VALUES (?, ?, 2, '00000002.history', now(), "+
+					"(id, database_id, source_cluster_id, timeline_id, history_filename, created_at, "+
+					scenario.columns+") VALUES (?, ?, ?, 2, '00000002.history', now(), "+
 					scenario.values+")",
 				uuid.New(),
 				catalog.DatabaseID,
+				catalog.App.GetCurrentPhysicalSourceClusterID(t, catalog.DatabaseID),
 			)
 
 			var postgresError *pgconn.PgError
