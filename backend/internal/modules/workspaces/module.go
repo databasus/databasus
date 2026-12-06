@@ -13,6 +13,7 @@ import (
 
 	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/lib/audit"
+	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/mailer"
@@ -20,6 +21,7 @@ import (
 	"databasus-backend/internal/modules/workspaces/internal/access"
 	"databasus-backend/internal/modules/workspaces/internal/auditlog"
 	workspaceshttpapi "databasus-backend/internal/modules/workspaces/internal/httpapi"
+	"databasus-backend/internal/modules/workspaces/internal/invitations"
 	"databasus-backend/internal/modules/workspaces/internal/members"
 	"databasus-backend/internal/modules/workspaces/internal/module"
 	"databasus-backend/internal/modules/workspaces/internal/workspace"
@@ -55,6 +57,10 @@ type Module interface {
 	// SubscribeToWorkspaceDeleting is called by internal/app while it builds the application. The
 	// handlers run in the order they subscribed.
 	SubscribeToWorkspaceDeleting(handler WorkspaceDeletingHandler)
+	// OnUserSigningUpByInvitation takes the live invitation of the token and makes the new user a
+	// member with its role. A link that does not work answers invitation_not_found.
+	OnUserSigningUpByInvitation(ctx context.Context, event users.UserSigningUpByInvitation) error
+	GetJobs() []background.Job
 }
 
 type Deps struct {
@@ -65,7 +71,8 @@ type Deps struct {
 	Mailer     mailer.Sender
 	AuditLog   *audit.Log
 	Users      users.Module
-	// PublicURL is the address the invitation email links to, empty when the operator set none.
+	// PublicURL is the address an emailed invitation link points to, empty when the operator set
+	// none.
 	PublicURL string
 }
 
@@ -89,6 +96,18 @@ func New(deps Deps) Module {
 		Users:        deps.Users,
 		Authorizer:   authorizer,
 		Workspaces:   workspaceService,
+		Logger:       deps.Logger,
+	})
+
+	invitationService := invitations.NewService(invitations.Deps{
+		Repositories: invitations.NewRepositories(deps.DB),
+		Transactor:   deps.Transactor,
+		Clock:        deps.Clock,
+		AuditLog:     deps.AuditLog,
+		Users:        deps.Users,
+		Authorizer:   authorizer,
+		Workspaces:   workspaceService,
+		Members:      memberService,
 		Mailer:       deps.Mailer,
 		Logger:       deps.Logger,
 		PublicURL:    deps.PublicURL,
@@ -101,12 +120,14 @@ func New(deps Deps) Module {
 	})
 
 	return module.New(module.Deps{
-		Authorizer: authorizer,
-		Workspaces: workspaceService,
+		Authorizer:  authorizer,
+		Workspaces:  workspaceService,
+		Invitations: invitationService,
 		Handler: workspaceshttpapi.NewHandler(workspaceshttpapi.Deps{
-			Workspaces: workspaceService,
-			Members:    memberService,
-			AuditLog:   auditLogService,
+			Workspaces:  workspaceService,
+			Members:     memberService,
+			Invitations: invitationService,
+			AuditLog:    auditLogService,
 		}),
 	})
 }

@@ -123,7 +123,7 @@ The development services listen inside the guest. SSH forwarding makes each of t
 | 5173 | frontend |
 | 5437 | development database, only needed for a database client on the host |
 
-The frontend calls the backend on port 4005 of the same host name it was opened under. Both ports must therefore be reachable under one name. Forwarding them to `localhost` keeps the addresses that `mise run run` prints and that the OAuth settings use.
+The frontend's development server forwards `/api` to the backend on port 4005, so the page calls the API on its own address and the session cookie stays with it. The browser needs only port 5173 for the application. Port 4005 stays forwarded for direct calls to the backend, such as its health check. Forwarding the ports to `localhost` keeps the addresses that `mise run run` prints and that the OAuth settings use.
 
 ### Access
 

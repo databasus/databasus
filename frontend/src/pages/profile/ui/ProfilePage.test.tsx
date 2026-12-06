@@ -14,7 +14,7 @@ import { renderScreen } from '@/shared/lib/test/renderScreen';
 const mockServer = setUpMockApi();
 
 const openProfile = async (onUserChanged = vi.fn()) => {
-  activateSession({ token: 'old-session', userId: 'owner-id' });
+  activateSession({ userId: 'owner-id' });
   mockServer.use(
     mockApi.get('/users/{userId}', 200, {
       id: 'owner-id',
@@ -27,6 +27,7 @@ const openProfile = async (onUserChanged = vi.fn()) => {
       authenticatorAppConnectedAt: null,
       unusedRecoveryCodeCount: null,
     }),
+    mockApi.get('/sessions', 200, { items: [] }),
   );
   const view = renderScreen(<ProfilePage onUserChanged={onUserChanged} />);
   await screen.findByDisplayValue('owner@example.com');
@@ -235,7 +236,6 @@ describe('ProfilePage', () => {
     try {
       submitPasswordChange();
       await waitFor(() => expect(onAuthChanged).toHaveBeenCalledOnce());
-      expect(getSessionSnapshot().token).toBeUndefined();
       expect(getSessionSnapshot().userId).toBeUndefined();
       expect(
         await screen.findByText('Password changed. Sign in again with your new password.'),
@@ -245,6 +245,60 @@ describe('ProfilePage', () => {
     }
   });
 
+  it('keeps the rest of the profile usable when the devices cannot be loaded', async () => {
+    activateSession({ userId: 'owner-id' });
+    mockServer.use(
+      mockApi.get('/users/{userId}', 200, {
+        id: 'owner-id',
+        email: 'owner@example.com',
+        name: 'Owner',
+        role: 'ADMIN',
+        status: 'ACTIVE',
+        isRootAdmin: false,
+        createdAt: '2026-10-01T00:00:00Z',
+        authenticatorAppConnectedAt: null,
+        unusedRecoveryCodeCount: null,
+      }),
+      mockApi.get('/sessions', 500, buildProblem('internal', 500)),
+      mockApi.put('/users/{userId}', 200, {
+        id: 'owner-id',
+        email: 'owner@example.com',
+        name: 'Renamed owner',
+        role: 'ADMIN',
+        status: 'ACTIVE',
+        isRootAdmin: false,
+        createdAt: '2026-10-01T00:00:00Z',
+        authenticatorAppConnectedAt: null,
+        unusedRecoveryCodeCount: null,
+      }),
+    );
+    const view = renderScreen(<ProfilePage />);
+
+    const devicesBlock = (await screen.findByRole('heading', { name: 'Devices' })).parentElement!;
+    expect(await within(devicesBlock).findByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(screen.getByPlaceholderText('Enter new password')).toBeTruthy();
+
+    await view.user.clear(screen.getByRole('textbox', { name: 'Name' }));
+    await view.user.type(screen.getByRole('textbox', { name: 'Name' }), 'Renamed owner');
+    await view.user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Profile updated successfully')).toBeTruthy();
+  });
+
+  it('offers both ways of signing out in the Devices block and nowhere else', async () => {
+    await openProfile();
+
+    const devicesHeading = await screen.findByRole('heading', { name: 'Devices' });
+    const devicesBlock = devicesHeading.parentElement!;
+
+    expect(within(devicesBlock).getByRole('button', { name: 'Sign out' })).toBeTruthy();
+    expect(
+      within(devicesBlock).getByRole('button', { name: 'Sign out on all devices' }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Sign out on all devices' })).toHaveLength(1);
+  });
+
   it('keeps the profile and session when the password change is refused', async () => {
     mockServer.use(
       mockApi.put('/users/{userId}/password', 403, buildProblem('permission_denied', 403)),
@@ -252,7 +306,6 @@ describe('ProfilePage', () => {
     await openProfile();
     submitPasswordChange();
     expect(await screen.findByText('You do not have permission to do this.')).toBeTruthy();
-    expect(getSessionSnapshot().token).toBe('old-session');
     expect(getSessionSnapshot().userId).toBe('owner-id');
     expect(screen.getByDisplayValue('owner@example.com')).toBeTruthy();
     expect(
@@ -429,7 +482,7 @@ describe('ProfilePage', () => {
       expect(
         screen.queryByText('Password changed. Sign in again with your new password.'),
       ).toBeNull();
-      expect(getSessionSnapshot().token).toBe('old-session');
+      expect(getSessionSnapshot().userId).toBe('owner-id');
     },
   );
 
@@ -447,8 +500,11 @@ describe('ProfilePage', () => {
   });
 
   it('recovers the current profile when the initial request fails and is retried', async () => {
-    activateSession({ token: 'current', userId: 'owner-id' });
-    mockServer.use(mockApi.get('/users/{userId}', 500, buildProblem('internal', 500)));
+    activateSession({ userId: 'owner-id' });
+    mockServer.use(
+      mockApi.get('/users/{userId}', 500, buildProblem('internal', 500)),
+      mockApi.get('/sessions', 200, { items: [] }),
+    );
     renderScreen(<ProfilePage />);
     const retry = await screen.findByRole('button', { name: 'Retry' });
 
@@ -553,7 +609,10 @@ describe('ProfilePage authenticator app', () => {
 
   const serveAccount = (initialAccount: object) => {
     let account = initialAccount;
-    mockServer.use(http.get(`*${API_BASE_PATH}/users/:userId`, () => HttpResponse.json(account)));
+    mockServer.use(
+      http.get(`*${API_BASE_PATH}/users/:userId`, () => HttpResponse.json(account)),
+      mockApi.get('/sessions', 200, { items: [] }),
+    );
 
     return (changedAccount: object) => {
       account = changedAccount;
@@ -561,7 +620,7 @@ describe('ProfilePage authenticator app', () => {
   };
 
   const renderProfile = async (isAuthenticatorAppRequired = false) => {
-    activateSession({ token: 'current-session', userId: 'owner-id' });
+    activateSession({ userId: 'owner-id' });
     const view = renderScreen(
       <ProfilePage isAuthenticatorAppRequired={isAuthenticatorAppRequired} />,
     );

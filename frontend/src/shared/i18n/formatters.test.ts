@@ -3,6 +3,7 @@ import 'dayjs/locale/id';
 import 'dayjs/locale/ru';
 import { describe, expect, it } from 'vitest';
 
+import { formatDate } from '@/shared/i18n/formatDate';
 import { formatDateTime } from '@/shared/i18n/formatDateTime';
 import { formatNumber } from '@/shared/i18n/formatNumber';
 import { formatRelativeTime } from '@/shared/i18n/formatRelativeTime';
@@ -76,5 +77,17 @@ describe('formatDateTime', () => {
 
   it('names the month in the selected language', () => {
     expect(normalizeSpaces(formatDateTime(instant, 'fr', false))).toBe('14 nov. 2025, 13:05');
+  });
+});
+
+describe('formatDate', () => {
+  const instant = new Date(2025, 10, 14, 13, 5).toISOString();
+
+  it('writes the date without the time', () => {
+    expect(normalizeSpaces(formatDate(instant, 'en-GB'))).toBe('14 Nov 2025');
+  });
+
+  it('names the month in the selected language', () => {
+    expect(normalizeSpaces(formatDate(instant, 'fr'))).toBe('14 nov. 2025');
   });
 });

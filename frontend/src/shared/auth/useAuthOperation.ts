@@ -6,6 +6,7 @@ import {
   beginAuthIntent,
   isCurrentAuthIntent,
   type AuthIntent,
+  type SignedInIdentity,
 } from '@/shared/auth/session';
 
 export const useAuthOperation = () => {
@@ -16,13 +17,8 @@ export const useAuthOperation = () => {
   };
   const isCurrent = (operation: AuthIntent) =>
     isMounted.current && intent.current === operation && isCurrentAuthIntent(operation);
-  const accept = ({
-    operation,
-    session,
-  }: {
-    operation: AuthIntent;
-    session: { token: string; userId: string };
-  }) => isCurrent(operation) && acceptAuthSession({ intent: operation, session });
+  const accept = ({ operation, session }: { operation: AuthIntent; session: SignedInIdentity }) =>
+    isCurrent(operation) && acceptAuthSession({ intent: operation, session });
 
   const intent = useRef<AuthIntent | undefined>(undefined);
   const isMounted = useRef(false);

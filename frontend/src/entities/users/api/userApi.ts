@@ -1,5 +1,6 @@
 import { getSignedInUserId } from '@/entities/users/api/getSignedInUserId';
 import type { AuthenticatorAppSetupSession } from '@/entities/users/model/AuthenticatorAppSetupSession';
+import type { SignInOptions } from '@/entities/users/model/SignInOptions';
 import type { SignInOutcome } from '@/entities/users/model/SignInOutcome';
 import type { User } from '@/entities/users/model/User';
 import type { ReadOptions } from '@/shared/api';
@@ -8,7 +9,7 @@ import { type ApiComponents, getApiClient, requireData, requireSuccess } from '@
 type Schemas = ApiComponents['schemas'];
 
 export const userApi = {
-  async signUp(request: Schemas['SignUpRequest']): Promise<Schemas['Session']> {
+  async signUp(request: Schemas['SignUpRequest']): Promise<Schemas['SignedInUser']> {
     return requireData(await getApiClient().POST('/users', { body: request }));
   },
 
@@ -21,7 +22,7 @@ export const userApi = {
   async verifySignInCode(
     pendingSignInId: string,
     request: Schemas['VerifySignInCodeRequest'],
-  ): Promise<Schemas['Session']> {
+  ): Promise<Schemas['SignedInUser']> {
     const session = requireData(
       await getApiClient().POST('/pending-sign-ins/{pendingSignInId}/verify', {
         params: { path: { pendingSignInId } },
@@ -59,10 +60,8 @@ export const userApi = {
     );
   },
 
-  async isAnyUserExists(options: ReadOptions = {}): Promise<boolean> {
-    const signInOptions = requireData(await getApiClient(options).GET('/sign-in-options'));
-
-    return signInOptions.hasAnyUser;
+  async getSignInOptions(options: ReadOptions = {}): Promise<SignInOptions> {
+    return requireData(await getApiClient(options).GET('/sign-in-options'));
   },
 
   async changePassword(request: Schemas['PasswordChange']): Promise<void> {
@@ -91,11 +90,15 @@ export const userApi = {
     );
   },
 
-  async handleGitHubOAuth(request: Schemas['OAuthSignInRequest']): Promise<Schemas['Session']> {
+  async handleGitHubOAuth(
+    request: Schemas['OAuthSignInRequest'],
+  ): Promise<Schemas['SignedInUser']> {
     return requireData(await getApiClient().POST('/github-sessions', { body: request }));
   },
 
-  async handleGoogleOAuth(request: Schemas['OAuthSignInRequest']): Promise<Schemas['Session']> {
+  async handleGoogleOAuth(
+    request: Schemas['OAuthSignInRequest'],
+  ): Promise<Schemas['SignedInUser']> {
     return requireData(await getApiClient().POST('/google-sessions', { body: request }));
   },
 

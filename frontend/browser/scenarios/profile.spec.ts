@@ -55,7 +55,11 @@ for (const context of [
     await assertEnlargedTextReflow(page);
 
     await assertAccountReflow(region);
-    for (const name of [dictionary.users.profile.saveChanges, dictionary.users.profile.logout]) {
+    for (const name of [
+      dictionary.users.profile.saveChanges,
+      dictionary.users.profile.signOut,
+      dictionary.users.profile.devices.signOutEverywhere,
+    ]) {
       const action = region.getByRole('button', { name, exact: true });
       await action.scrollIntoViewIfNeeded();
       await expect(action).toBeInViewport();
@@ -200,14 +204,14 @@ test('keeps pending profile actions reachable when text is enlarged to 200% at 3
     await expect(save).toBeInViewport();
     await expect(save).toBeDisabled();
 
-    const logout = region.getByRole('button', {
-      name: dictionary.users.profile.logout,
+    const signOut = region.getByRole('button', {
+      name: dictionary.users.profile.signOut,
       exact: true,
     });
-    await logout.scrollIntoViewIfNeeded();
-    await expect(logout).toBeInViewport();
-    await logout.focus();
-    await expect(logout).toBeFocused();
+    await signOut.scrollIntoViewIfNeeded();
+    await expect(signOut).toBeInViewport();
+    await signOut.focus();
+    await expect(signOut).toBeFocused();
 
     expect(saveCount).toBe(1);
     releaseSave();

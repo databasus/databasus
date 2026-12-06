@@ -27,6 +27,22 @@ const submitPasswordSignIn = async () => {
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
 };
 
+const findFeedback = (message: string) => {
+  const text = message.replace(/<\/?docsLink>/g, '');
+  return screen.findByText(
+    (_, element) =>
+      element?.textContent === text &&
+      !Array.from(element.children).some((child) => child.textContent === text),
+  );
+};
+
+const getRefusalMessage = (locale: 'en' | 'ru', code: string) =>
+  code === 'email_not_found'
+    ? DICTIONARIES[locale].users.signIn.emailNotFound
+    : DICTIONARIES[locale].errors[
+        code === 'password_incorrect' ? 'passwordIncorrect' : 'passwordNotSet'
+      ];
+
 function LocaleSwitch() {
   const { setLocale } = useLocale();
   return <button onClick={() => setLocale('ru')}>Switch language</button>;
@@ -40,8 +56,6 @@ describe('SignInComponent', () => {
         mockApi.post('/sessions', 200, {
           outcome: 'COMPLETED',
           userId: 'owner-id',
-          email: 'owner@example.com',
-          token: 'session-token',
         }),
       );
       const onCodeRequired = vi.fn();
@@ -49,11 +63,26 @@ describe('SignInComponent', () => {
 
       await submitPasswordSignIn();
 
-      await waitFor(() => expect(getSessionSnapshot().token).toBe('session-token'));
-      expect(getSessionSnapshot().userId).toBe('owner-id');
+      await waitFor(() => expect(getSessionSnapshot().userId).toBe('owner-id'));
       expect(onCodeRequired).not.toHaveBeenCalled();
     },
   );
+
+  it('keeps no session credential in browser storage after sign-in completes', async () => {
+    mockServer.use(mockApi.post('/sessions', 200, { outcome: 'COMPLETED', userId: 'owner-id' }));
+    localStorage.setItem('databasus_user_token', 'old-bearer');
+    renderScreen(<SignInComponent />);
+
+    await submitPasswordSignIn();
+    await waitFor(() => expect(getSessionSnapshot().userId).toBe('owner-id'));
+
+    const storedEntries = [localStorage, sessionStorage].flatMap((storage) =>
+      Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? ''),
+    );
+    expect(storedEntries.filter((key) => /token/i.test(key))).toEqual([]);
+    expect(localStorage.getItem('databasus_user_id')).toBe('owner-id');
+    expect(document.cookie).toBe('');
+  });
 
   it('asks for the emailed code when the instance requires a second factor', async () => {
     mockServer.use(
@@ -99,19 +128,19 @@ describe('SignInComponent', () => {
       'correct-password',
     );
     expect(mockServer.getRequests()).toHaveLength(1);
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 
   it.each([
-    ['email_not_found', 'emailNotFound', 'Your email'],
-    ['password_incorrect', 'passwordIncorrect', 'Password'],
-  ] as const)('marks the affected field when the refusal is %s', async (code, key, label) => {
+    ['email_not_found', 'Your email'],
+    ['password_incorrect', 'Password'],
+  ] as const)('marks the affected field when the refusal is %s', async (code, label) => {
     mockServer.use(mockApi.post('/sessions', 401, buildProblem(code, 401)));
     renderScreen(<SignInComponent />);
 
     await submitPasswordSignIn();
 
-    const feedback = await screen.findByText(DICTIONARIES.en.errors[key]);
+    const feedback = await findFeedback(getRefusalMessage('en', code));
     const input = screen.getByLabelText(label, { selector: 'input' });
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(feedback.id);
@@ -119,7 +148,45 @@ describe('SignInComponent', () => {
   });
 
   it.each([
-    ['registration_incomplete', 'registrationIncomplete', 401],
+    ['email_not_found', true],
+    ['password_incorrect', false],
+  ] as const)(
+    'links to finding the account email only when the refusal is %s: %s',
+    async (code, isOffered) => {
+      mockServer.use(mockApi.post('/sessions', 401, buildProblem(code, 401)));
+      renderScreen(<SignInComponent />);
+
+      await submitPasswordSignIn();
+
+      await findFeedback(getRefusalMessage('en', code));
+      const link = screen.queryByRole('link', { name: 'find your account' });
+      expect(link?.getAttribute('href') ?? null).toBe(
+        isOffered ? 'https://databasus.com/password/#list-admins' : null,
+      );
+    },
+  );
+
+  it('opens the account email guidance in the interface language after a language change', async () => {
+    mockServer.use(mockApi.post('/sessions', 401, buildProblem('email_not_found', 401)));
+    const { user } = renderScreen(
+      <>
+        <SignInComponent />
+        <LocaleSwitch />
+      </>,
+    );
+    await submitPasswordSignIn();
+    await screen.findByRole('link', { name: 'find your account' });
+
+    await user.click(screen.getByRole('button', { name: 'Switch language' }));
+
+    expect(
+      (await screen.findByRole('link', { name: 'узнайте, как найти аккаунт' })).getAttribute(
+        'href',
+      ),
+    ).toBe('https://databasus.com/ru/password/#list-admins');
+  });
+
+  it.each([
     ['password_not_set', 'passwordNotSet', 401],
     ['password_not_set_google', 'passwordNotSetGoogle', 401],
     ['password_not_set_github', 'passwordNotSetGithub', 401],
@@ -136,15 +203,18 @@ describe('SignInComponent', () => {
     expect(screen.getByRole('alert').textContent).toContain(DICTIONARIES.en.errors[key]);
     expect(mockServer.getRequests()).toHaveLength(1);
     expect(navigate).not.toHaveBeenCalled();
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 
-  it('opens registration when an invited user follows the sign-up action', async () => {
-    mockServer.use(mockApi.post('/sessions', 401, buildProblem('registration_incomplete', 401)));
+  it('offers no sign-up action when registration is not offered', () => {
+    renderScreen(<SignInComponent />);
+
+    expect(screen.queryByRole('button', { name: 'Sign up' })).toBeNull();
+  });
+
+  it('opens registration when the visitor follows the sign-up action', async () => {
     const onSwitchToSignUp = vi.fn();
     const { user } = renderScreen(<SignInComponent onSwitchToSignUp={onSwitchToSignUp} />);
-    await submitPasswordSignIn();
-    await screen.findByText(DICTIONARIES.en.errors.registrationIncomplete);
 
     await user.click(screen.getByRole('button', { name: 'Sign up' }));
 
@@ -196,17 +266,11 @@ describe('SignInComponent', () => {
         </>,
       );
       await submitPasswordSignIn();
-      const key =
-        code === 'email_not_found'
-          ? 'emailNotFound'
-          : code === 'password_incorrect'
-            ? 'passwordIncorrect'
-            : 'passwordNotSet';
-      await screen.findByText(DICTIONARIES.en.errors[key]);
+      await findFeedback(getRefusalMessage('en', code));
 
       await user.click(screen.getByRole('button', { name: 'Switch language' }));
 
-      expect(await screen.findByText(DICTIONARIES.ru.errors[key])).toBeTruthy();
+      expect(await findFeedback(getRefusalMessage('ru', code))).toBeTruthy();
       expect(
         screen.getByRole<HTMLInputElement>('textbox', {
           name: DICTIONARIES.ru.users.fields.yourEmail,
@@ -278,7 +342,7 @@ describe('SignInComponent', () => {
       expect(screen.queryByText(DICTIONARIES.en.users.signIn.contactAdministratorHint)).toBeNull();
       expect(screen.queryByRole('button', { name: 'Set a password' })).toBeNull();
       expect(mockServer.getRequests()).toHaveLength(1);
-      expect(getSessionSnapshot().token).toBeUndefined();
+      expect(getSessionSnapshot().userId).toBeUndefined();
     },
   );
 });
@@ -308,16 +372,14 @@ it('publishes neither a session nor a code transition after the sign-in page is 
   });
 
   expect(onCodeRequired).not.toHaveBeenCalled();
-  expect(getSessionSnapshot().token).toBeUndefined();
+  expect(getSessionSnapshot().userId).toBeUndefined();
 });
 
 it('preserves the bootstrap login when the existing administrator has no email address', async () => {
   mockServer.use(
     mockApi.post('/sessions', 200, {
       outcome: 'COMPLETED',
-      token: 'bootstrap-session',
       userId: 'bootstrap-admin',
-      email: 'admin',
     }),
   );
 
@@ -330,6 +392,6 @@ it('preserves the bootstrap login when the existing administrator has no email a
   });
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
-  await waitFor(() => expect(getSessionSnapshot().token).toBe('bootstrap-session'));
+  await waitFor(() => expect(getSessionSnapshot().userId).toBe('bootstrap-admin'));
   expect(await mockServer.getRequests()[0].json()).toMatchObject({ email: 'admin' });
 });

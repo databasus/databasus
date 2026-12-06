@@ -75,6 +75,7 @@ class TestFailingRuns:
         assert PROBE_DATABASE_PASSWORD not in output
         assert BEARER_TOKEN not in output
         assert "synthetic-restore-marker" not in output
+        assert "synthetic-session-marker" not in output
 
     def test_preserves_masked_logs_when_the_private_recovery_engine_stops_answering(
         self, probes_image: str

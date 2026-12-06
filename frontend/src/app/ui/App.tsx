@@ -4,7 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate, useLocation } from
 import { useVersionCheck } from '@/app/model/useVersionCheck';
 import { ApplicationScreen } from '@/app/ui/ApplicationScreen';
 import { RequestConfiguration } from '@/app/ui/RequestConfiguration';
-import { AuthPage } from '@/pages/auth';
+import { AuthPage, InvitationPage } from '@/pages/auth';
 import { AuthCallbackPage } from '@/pages/auth-callback';
 import { useSession } from '@/shared/auth';
 import { LocaleProvider, ControlLocalization } from '@/shared/i18n';
@@ -19,7 +19,7 @@ function ApplicationEntry() {
   const navigate = useNavigate();
   const [entrySession, setEntrySession] = useState(session);
   const shouldResetNavigation =
-    !!entrySession.token && entrySession.generation !== session.generation;
+    !!entrySession.userId && entrySession.generation !== session.generation;
   useLayoutEffect(() => {
     if (shouldResetNavigation && location.pathname !== '/') void navigate('/', { replace: true });
     else setEntrySession(session);
@@ -31,7 +31,7 @@ function ApplicationEntry() {
 
   if (location.search || location.hash) return <Navigate to={location.pathname} replace />;
 
-  return session.token ? (
+  return session.userId ? (
     <ApplicationScreen key={session.generation} />
   ) : (
     <AuthPage key={`${session.generation}:${navigationIntent}`} />
@@ -46,6 +46,7 @@ function AppContent() {
       <BrowserRouter>
         <Routes>
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
+          <Route path="/invite" element={<InvitationPage />} />
           <Route path="*" element={<ApplicationEntry />} />
         </Routes>
       </BrowserRouter>

@@ -26,28 +26,28 @@ func TestSeedBootstrapAdmin(t *testing.T) {
 		fixture, params := setUpSeedTest(t)
 		devSession := signUpForTest(t, fixture.router, params.Email, seedPassword)
 		previousAdmin := getSeedAccount(t, fixture.router, fixture.admin.UserID)
-		devBefore := getSeedAccount(t, fixture.router, devSession.UserId)
+		devBefore := getSeedAccount(t, fixture.router, devSession.UserID)
 
 		exitCode, output := runSeedForTest(t, params)
 
 		require.Equal(t, 0, exitCode, output)
 		assert.Equal(t, apiclient.UserRoleADMIN,
-			getProfile(t, fixture.router, devSession.UserId, devSession.Token).Role)
+			getProfile(t, fixture.router, devSession.UserID, devSession.Token).Role)
 		assert.Equal(t, apiclient.UserRoleADMIN,
 			getProfile(t, fixture.router, fixture.admin.UserID, fixture.admin.Token).Role)
 
 		var isBootstrapAdmin bool
-		fixture.router.QuerySQL(t, &isBootstrapAdmin, "SELECT is_root_admin FROM users WHERE id = ?", devSession.UserId)
+		fixture.router.QuerySQL(t, &isBootstrapAdmin, "SELECT is_root_admin FROM users WHERE id = ?", devSession.UserID)
 
 		assert.True(t, isBootstrapAdmin)
-		assertBootstrapAssignment(t, fixture.router, devSession.UserId)
+		assertBootstrapAssignment(t, fixture.router, devSession.UserID)
 
 		previousAdmin.IsBootstrapAdmin = false
 		assert.Equal(t, previousAdmin, getSeedAccount(t, fixture.router, fixture.admin.UserID))
 
 		devBefore.Role = apiclient.UserRoleADMIN
 		devBefore.IsBootstrapAdmin = true
-		assert.Equal(t, devBefore, getSeedAccount(t, fixture.router, devSession.UserId))
+		assert.Equal(t, devBefore, getSeedAccount(t, fixture.router, devSession.UserID))
 
 		member := fixture.router.SignUp(t, apptest.NewTestEmail("member"))
 
@@ -65,7 +65,7 @@ func TestSeedBootstrapAdmin(t *testing.T) {
 		require.Len(t, events, 1)
 		assert.Contains(t, events[0], fixture.admin.UserID.String())
 		assert.Contains(t, events[0], params.Email)
-		assert.Contains(t, events[0], devSession.UserId.String())
+		assert.Contains(t, events[0], devSession.UserID.String())
 	})
 
 	t.Run("assigns bootstrap powers when the dev account is a new registration", func(t *testing.T) {
@@ -78,7 +78,7 @@ func TestSeedBootstrapAdmin(t *testing.T) {
 		require.Equal(t, 0, exitCode, output)
 
 		devSession := signInForTest(t, fixture.router, params.Email, seedPassword)
-		assertBootstrapAssignment(t, fixture.router, devSession.UserId)
+		assertBootstrapAssignment(t, fixture.router, devSession.UserID)
 		assert.Len(t, listBootstrapEvents(t, fixture.router), 1)
 	})
 
@@ -95,7 +95,7 @@ func TestSeedBootstrapAdmin(t *testing.T) {
 		require.Equal(t, 0, exitCode, output)
 
 		devSession := signInForTest(t, router, params.Email, seedPassword)
-		assertBootstrapAssignment(t, router, devSession.UserId)
+		assertBootstrapAssignment(t, router, devSession.UserID)
 		assert.Empty(t, listBootstrapEvents(t, router))
 	})
 
@@ -104,7 +104,7 @@ func TestSeedBootstrapAdmin(t *testing.T) {
 
 		fixture, params := setUpSeedTest(t)
 		devSession := signUpForTest(t, fixture.router, params.Email, seedPassword)
-		promoted, err := fixture.admin.Client.ChangeUserRoleWithResponse(t.Context(), devSession.UserId,
+		promoted, err := fixture.admin.Client.ChangeUserRoleWithResponse(t.Context(), devSession.UserID,
 			apiclient.UserRoleChange{Role: apiclient.UserRoleADMIN})
 		require.NoError(t, err)
 		require.Equal(t, 200, promoted.StatusCode())
@@ -112,14 +112,14 @@ func TestSeedBootstrapAdmin(t *testing.T) {
 		exitCode, output := runSeedForTest(t, params)
 		require.Equal(t, 0, exitCode, output)
 
-		accountBefore := getSeedAccount(t, fixture.router, devSession.UserId)
+		accountBefore := getSeedAccount(t, fixture.router, devSession.UserID)
 		eventsBefore := listBootstrapEvents(t, fixture.router)
 		require.Len(t, eventsBefore, 1)
 
 		exitCode, output = runSeedForTest(t, params)
 
 		require.Equal(t, 0, exitCode, output)
-		assert.Equal(t, accountBefore, getSeedAccount(t, fixture.router, devSession.UserId))
+		assert.Equal(t, accountBefore, getSeedAccount(t, fixture.router, devSession.UserID))
 		assert.Equal(t, eventsBefore, listBootstrapEvents(t, fixture.router))
 	})
 
@@ -149,7 +149,7 @@ func TestSeedBootstrapAdmin(t *testing.T) {
 		isSecondChanged := <-assignments
 
 		assert.NotEqual(t, isFirstChanged, isSecondChanged)
-		assertBootstrapAssignment(t, fixture.router, devSession.UserId)
+		assertBootstrapAssignment(t, fixture.router, devSession.UserID)
 		assert.Len(t, listBootstrapEvents(t, fixture.router), 1)
 	})
 }
@@ -199,11 +199,11 @@ func listBootstrapEvents(t *testing.T, router *apptest.App) []string {
 	return messages
 }
 
-func bootstrapRequest(router *apptest.App, session apiclient.Session) app.DevSeedAdminRequest {
+func bootstrapRequest(router *apptest.App, session testSession) app.DevSeedAdminRequest {
 	return app.DevSeedAdminRequest{
 		EnvMode:     config.EnvModeDevelopment,
 		DatabaseDsn: router.GetServerConfig().DatabaseDsn,
-		Account:     users.DevSeedAccount{UserID: session.UserId, Email: session.Email},
+		Account:     users.DevSeedAccount{UserID: session.UserID, Email: session.Email},
 		Clock:       router.Clock,
 		AuditLogger: logging.NewWithSinks(slog.DiscardHandler).GetAuditLogger(),
 	}

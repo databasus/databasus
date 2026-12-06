@@ -48,13 +48,13 @@ func TestStartupRecovery(t *testing.T) {
 		err := freshTarget.openForServer(t, freshTarget.newStartup(t, source))
 
 		require.NoError(t, err)
-		passwordVersion := freshTarget.readPasswordVersion(t)
+		sessionCount := freshTarget.countSessions(t)
 		var pendingDeletionCount int64
 		withTestDatabase(t, freshTarget.dsn, func(db *gorm.DB) {
 			require.NoError(t, db.Raw("SELECT count(*) FROM storages_pending_file_deletions").
 				Scan(&pendingDeletionCount).Error)
 		})
-		assert.NotEqual(t, source.passwordVersion, passwordVersion)
+		assert.Zero(t, sessionCount)
 		assert.Zero(t, pendingDeletionCount)
 		assert.Equal(t, 1, freshTarget.readJournal(t).LastCompleted.DiscardedCleanupCount)
 	})
@@ -75,6 +75,18 @@ func TestStartupRecovery(t *testing.T) {
 		info, err := os.Stat(initializedTarget.getDirectory().root)
 		require.NoError(t, err)
 		assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+	})
+
+	t.Run("recovers a target whose settings row holds the defaults of the previous release", func(t *testing.T) {
+		t.Parallel()
+		source := newSourceArchive(t)
+		initializedTarget := newInitializedTarget(t)
+		initializedTarget.execute(t, `UPDATE users_settings SET is_allow_external_registrations = true`)
+
+		err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, source))
+
+		require.NoError(t, err)
+		assert.Equal(t, []string{sourceWorkspaceName}, initializedTarget.listWorkspaceNames(t))
 	})
 
 	t.Run("starts without recovery and without a recovery log when none is configured", func(t *testing.T) {
@@ -111,7 +123,7 @@ func TestStartupRecoveryRefusesUserState(t *testing.T) {
 			name: "refuses a target without accounts whose instance settings were changed",
 			createState: func(t *testing.T, tg target) {
 				t.Helper()
-				tg.execute(t, `UPDATE users_settings SET is_allow_external_registrations = false`)
+				tg.execute(t, `UPDATE users_settings SET is_allow_member_invitations = false`)
 			},
 			expectedReason: RefusalChangedSettings,
 			expectedDetail: "settings",

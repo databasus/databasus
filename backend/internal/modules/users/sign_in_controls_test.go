@@ -20,7 +20,6 @@ func TestSignInAttemptControls(t *testing.T) {
 	}{
 		{accountKind: "unknown", code: apiclient.ProblemCodeEmailNotFound},
 		{accountKind: "active", code: apiclient.ProblemCodePasswordIncorrect},
-		{accountKind: "invited", code: apiclient.ProblemCodeRegistrationIncomplete},
 		{accountKind: "passwordless", code: apiclient.ProblemCodePasswordNotSetGithub},
 		{accountKind: "inactive", code: apiclient.ProblemCodeUserDeactivated},
 	} {
@@ -36,8 +35,6 @@ func TestSignInAttemptControls(t *testing.T) {
 			switch scenario.accountKind {
 			case "unknown":
 				email = apptest.NewTestEmail("unknown")
-			case "invited":
-				email = inviteThroughWorkspace(t, admin)
 			case "passwordless":
 				account := requireGitHubSession(t, app, apptest.NewGitHubAccount(apptest.NewTestEmail("oauth")))
 				email = account.Email
@@ -61,7 +58,7 @@ func TestSignInAttemptControls(t *testing.T) {
 			}
 			for attempt := range 10 {
 				if attempt == 1 {
-					twoFactorUpdate := defaultSettingsUpdate()
+					twoFactorUpdate := openRegistrationSettingsUpdate()
 					twoFactorUpdate.TwoFactorRequirement = apiclient.TwoFactorRequirementEMAIL
 					updatedSettings := updateInstanceSettings(t, admin.Client, twoFactorUpdate)
 					require.Equal(t, http.StatusOK, updatedSettings.StatusCode(), string(updatedSettings.Body))

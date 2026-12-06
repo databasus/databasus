@@ -53,7 +53,7 @@ describe('useDatabaseConnectionTest', () => {
   let testCall: MockInstance;
 
   beforeEach(() => {
-    activateSession({ token: 'test-token', userId: 'test-user' });
+    activateSession({ userId: 'test-user' });
     testCall = vi.spyOn(databaseApi, 'testDatabaseSettings');
   });
 

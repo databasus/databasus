@@ -272,9 +272,9 @@ func (catalog *catalogFixture) triggerIncremental(t *testing.T, status int) {
 	catalog.call(
 		t,
 		catalogCall{
-			Request:       apptest.PhysicalStartRequest(catalog.DatabaseID, "INCREMENTAL"),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    status,
+			Request:      apptest.PhysicalStartRequest(catalog.DatabaseID, "INCREMENTAL"),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   status,
 		},
 	)
 }

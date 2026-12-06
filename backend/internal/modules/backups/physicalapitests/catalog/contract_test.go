@@ -116,7 +116,7 @@ func TestOldPhysicalBackupPath(t *testing.T) {
 			nil,
 		)
 		require.NoError(t, err)
-		request.Header.Set("Authorization", "Bearer "+catalog.Owner.Token)
+		request.AddCookie(&http.Cookie{Name: apiclient.SessionCookieName, Value: catalog.Owner.Token})
 
 		response, err := http.DefaultClient.Do(request)
 		require.NoError(t, err)

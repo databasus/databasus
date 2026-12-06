@@ -26,7 +26,16 @@ ARG PG_MAJOR
 # release reads it from the agent's pinned PostgreSQL versions.
 ARG PG_SERVER_VERSION
 ARG TARGETARCH
-ARG VCHORD_VERSION=1.1.1
+# VectorChord (vchord) is not in PGDG apt, so it comes from GitHub release packages
+# checked against vectorchord.sha256. The original project has published nothing
+# after 1.1.1 and never built for 19, so 15 and newer use the Pigsty fork, which
+# Immich installs too. The fork does not build for 14, which keeps the original
+# 1.1.1. A dump restores into its own VectorChord version or a newer one, so the
+# image must not be older than what common sources run.
+ARG VCHORD_VERSION_PG15_PLUS=1.5.0
+ARG VCHORD_RELEASES_URL_PG15_PLUS=https://github.com/pgsty/vchord/releases/download
+ARG VCHORD_VERSION_PG14=1.1.1
+ARG VCHORD_RELEASES_URL_PG14=https://github.com/tensorchord/VectorChord/releases/download
 COPY vectorchord.sha256 /opt/vectorchord.sha256
 
 # Extensions whose CREATE EXTENSION works once the files are present, plus the
@@ -94,12 +103,20 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
         zstd ${EXTENSION_PACKAGES} ${version_specific_extension_packages}; \
-    if [ "${PG_MAJOR}" -ge 14 ] && [ "${PG_MAJOR}" -le 18 ]; then \
+    vchord_version=""; \
+    if [ "${PG_MAJOR}" -eq 14 ]; then \
+        vchord_version="${VCHORD_VERSION_PG14}"; \
+        vchord_releases_url="${VCHORD_RELEASES_URL_PG14}"; \
+    elif [ "${PG_MAJOR}" -ge 15 ] && [ "${PG_MAJOR}" -le 19 ]; then \
+        vchord_version="${VCHORD_VERSION_PG15_PLUS}"; \
+        vchord_releases_url="${VCHORD_RELEASES_URL_PG15_PLUS}"; \
+    fi; \
+    if [ -n "${vchord_version}" ]; then \
         apt-get install -y --no-install-recommends ca-certificates curl; \
+        vchord_file="postgresql-${PG_MAJOR}-vchord_${vchord_version}-1_${TARGETARCH}.deb"; \
         curl --fail --location --silent --show-error \
             --output /tmp/vchord.deb \
-            "https://github.com/tensorchord/VectorChord/releases/download/${VCHORD_VERSION}/postgresql-${PG_MAJOR}-vchord_${VCHORD_VERSION}-1_${TARGETARCH}.deb"; \
-        vchord_file="postgresql-${PG_MAJOR}-vchord_${VCHORD_VERSION}-1_${TARGETARCH}.deb"; \
+            "${vchord_releases_url}/${vchord_version}/${vchord_file}"; \
         vchord_sha256="$(awk -v name="${vchord_file}" '$2 == name { print $1 }' /opt/vectorchord.sha256)"; \
         test "${#vchord_sha256}" -eq 64; \
         printf '%s  %s\n' "${vchord_sha256}" /tmp/vchord.deb | sha256sum --check --strict; \

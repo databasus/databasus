@@ -15,10 +15,9 @@ class NavigationRequest:
 def request_navigation_api(page: Page, request: NavigationRequest) -> dict[str, object]:
     response: object = page.evaluate(
         """async ({path, method, body}) => {
-            const token = localStorage.getItem('databasus_user_token');
             const response = await fetch('/api/v1' + path, {
                 method,
-                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json' },
                 body: body === null ? undefined : JSON.stringify(body),
             });
             const responseBody = response.status === 204 ? {} : await response.json();

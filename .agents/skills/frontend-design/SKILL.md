@@ -11,4 +11,4 @@ Read the applicable official Mantine skill using the [frontend skill-loading rul
 
 Use semantic presentation and preserve labels, keyboard focus, pending/error states and narrow layouts. Update every caller when a shared control contract changes.
 
-Use the localization skill when copy or language-dependent output changes, FSD for placement/dependencies and the testing skill for checks. Verify touched behavior with screen tests; browser checks establish geometry, focus, font loading and reference images. The commands and environment are in [testing.md](../../../docs/testing.md#browser-ui-tests).
+Use the [product-design skill](../product-design/SKILL.md) when adding or changing a screen, a dialog or visible copy, to judge what the user sees. Use the localization skill when copy or language-dependent output changes, FSD for placement/dependencies and the testing skill for checks. Verify touched behavior with screen tests; browser checks establish geometry, focus, font loading and reference images. The commands and environment are in [testing.md](../../../docs/testing.md#browser-ui-tests).

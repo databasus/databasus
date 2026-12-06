@@ -176,7 +176,7 @@ An account's existing sessions SHALL keep working while the limit holds.
 
 An instance administrator SHALL be able to reset another user's authenticator app, which removes the app and its recovery codes. The same rules SHALL decide who may reset whom as decide who may deactivate whom: nobody resets their own app this way, nobody resets root admin's app, and only root admin resets another instance administrator's app. A refused reset SHALL answer 403 `permission_denied` and change nothing. A reset of an account without an app SHALL succeed and change nothing.
 
-A reset SHALL make every pending sign-in of that account that waits for an app code unusable. It SHALL NOT end the account's existing sessions. Under the authenticator app method the account sets up a new app at its next password sign-in. Every reset that removes an app SHALL be recorded in the audit log with the administrator as author and the account named.
+A reset SHALL make every pending sign-in of that account that waits for an app code unusable, and SHALL end every session of the account in the same transaction. Under the authenticator app method the account sets up a new app at its next password sign-in. Every reset that removes an app SHALL be recorded in the audit log with the administrator as author and the account named.
 
 #### Scenario: A user lost the phone and the recovery codes
 
@@ -187,7 +187,7 @@ A reset SHALL make every pending sign-in of that account that waits for an app c
 #### Scenario: A sign-in in flight and a session during a reset
 
 - **WHEN** a member has a session in one browser and a pending sign-in waiting for an app code in another, and an administrator resets the member's app
-- **THEN** submitting a correct code from the old app for that pending sign-in is refused, and the existing session keeps working
+- **THEN** submitting a correct code from the old app for that pending sign-in is refused, and the existing session gets `401` with `code` `unauthenticated`
 
 #### Scenario: Resetting one's own app
 
@@ -207,7 +207,7 @@ A reset SHALL make every pending sign-in of that account that waits for an app c
 #### Scenario: Resetting an account without an app
 
 - **WHEN** an administrator resets a member who has no app
-- **THEN** the request succeeds, nothing changes, and no audit record is written
+- **THEN** the request succeeds, nothing changes, no session ends, and no audit record is written
 
 ### Requirement: An operator can reset an account's app from the host
 

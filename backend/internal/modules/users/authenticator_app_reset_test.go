@@ -37,7 +37,7 @@ func TestAuthenticatorAppReset(t *testing.T) {
 		assert.Zero(t, recoveryCodeCount)
 	})
 
-	t.Run("keeps the member's session and ends the pending sign-in that waits for the app", func(t *testing.T) {
+	t.Run("ends the member's sessions and the pending sign-in that waits for the app", func(t *testing.T) {
 		t.Parallel()
 		app := apptest.New(t)
 		admin := app.CreateAdmin(t)
@@ -48,7 +48,10 @@ func TestAuthenticatorAppReset(t *testing.T) {
 		response := resetAuthenticatorApp(t, admin, member.UserID)
 
 		require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
-		assert.Equal(t, http.StatusOK, getUser(t, member.Client, member.UserID).StatusCode())
+		readUser := getUser(t, member.Client, member.UserID)
+		requireProblem(t, readUser.StatusCode(), readUser.Body, http.StatusUnauthorized,
+			apiclient.ProblemCodeUnauthenticated)
+		assert.Equal(t, http.StatusOK, getUser(t, admin.Client, admin.UserID).StatusCode())
 		verifyResponse := verifySignInCode(t, app, pendingSignIn.PendingSignInId,
 			app.GenerateAuthenticatorCode(t, memberApp.Secret))
 		requireProblem(t, verifyResponse.StatusCode(), verifyResponse.Body, http.StatusGone,
@@ -111,19 +114,23 @@ func TestAuthenticatorAppReset(t *testing.T) {
 		assert.Nil(t, response.JSON200.AuthenticatorAppConnectedAt)
 	})
 
-	t.Run("answers the user unchanged and records nothing for a user without an app", func(t *testing.T) {
-		t.Parallel()
-		app := apptest.New(t)
-		admin := app.CreateAdmin(t)
-		member := app.CreateNonAdminUser(t, admin)
-		auditMessagesBefore := listGlobalAuditMessages(t, admin)
+	t.Run(
+		"answers the user unchanged, records nothing and keeps sessions for a user without an app",
+		func(t *testing.T) {
+			t.Parallel()
+			app := apptest.New(t)
+			admin := app.CreateAdmin(t)
+			member := app.CreateNonAdminUser(t, admin)
+			auditMessagesBefore := listGlobalAuditMessages(t, admin)
 
-		response := resetAuthenticatorApp(t, admin, member.UserID)
+			response := resetAuthenticatorApp(t, admin, member.UserID)
 
-		require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
-		assert.Nil(t, response.JSON200.AuthenticatorAppConnectedAt)
-		assert.Len(t, listGlobalAuditMessages(t, admin), len(auditMessagesBefore))
-	})
+			require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
+			assert.Nil(t, response.JSON200.AuthenticatorAppConnectedAt)
+			assert.Len(t, listGlobalAuditMessages(t, admin), len(auditMessagesBefore))
+			assert.Equal(t, http.StatusOK, getUser(t, member.Client, member.UserID).StatusCode())
+		},
+	)
 
 	t.Run("returns 403 permission_denied when a member resets another member", func(t *testing.T) {
 		t.Parallel()

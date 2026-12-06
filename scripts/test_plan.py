@@ -4,9 +4,9 @@
 Usage: test_plan.py check <change directory>
        test_plan.py list <change directory>
 
-`check` validates the selection for the review hooks and prints the reason on failure. `list`
-prints one selector per line, its fields separated by tabs, for scripts/test.sh. Neither runs a
-selected test. docs/testing.md, "Test plans", describes the format.
+`check` validates the selection and prints the reason on failure. `list` validates it the same
+way and prints one selector per line, its fields separated by tabs, for scripts/test.sh and the
+review hooks. Neither runs a selected test. docs/testing.md, "Test plans", describes the format.
 """
 
 import re

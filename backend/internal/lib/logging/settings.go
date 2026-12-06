@@ -31,10 +31,11 @@ type openTelemetrySettings struct {
 }
 
 type settings struct {
-	level          slog.Level
-	serviceVersion string
-	file           logFileSettings
-	openTelemetry  *openTelemetrySettings
+	level            slog.Level
+	isConsoleColored bool
+	serviceVersion   string
+	file             logFileSettings
+	openTelemetry    *openTelemetrySettings
 }
 
 func newSettings(loadedConfig config.Config) (settings, error) {
@@ -49,10 +50,11 @@ func newSettings(loadedConfig config.Config) (settings, error) {
 	}
 
 	return settings{
-		level:          parseLevel(loadedConfig.LogLevel),
-		serviceVersion: loadedConfig.AppVersion,
-		file:           logFileSettings{isEnabled: loadedConfig.IsLogFileEnabled(), path: loadedConfig.LogFilePath},
-		openTelemetry:  openTelemetry,
+		level:            parseLevel(loadedConfig.LogLevel),
+		isConsoleColored: loadedConfig.IsLogConsoleColored,
+		serviceVersion:   loadedConfig.AppVersion,
+		file:             logFileSettings{isEnabled: loadedConfig.IsLogFileEnabled(), path: loadedConfig.LogFilePath},
+		openTelemetry:    openTelemetry,
 	}, nil
 }
 

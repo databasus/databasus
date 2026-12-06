@@ -30,7 +30,7 @@ Start with the files below. Check every area affected by the requested update, i
 | CI installer and actions | `tools/dependencies/mise-bootstrap.json`, workflow action commit pins | Official project releases and repositories |
 | Build/test images | Dockerfiles, Compose files, `backend/internal/lib/testimages/images.json` | The publisher's container registry |
 | Database clients | `assets/tools/README.md`, files under `assets/tools/`, `tools/dependencies/clients.json` | PGDG, Oracle MySQL, MariaDB archives and MongoDB Database Tools |
-| Verification extensions | Verification Dockerfile and its `vectorchord.sha256` | PGDG/vendor repositories and official extension releases |
+| Verification extensions | Verification Dockerfile and its `vectorchord.sha256` | PGDG apt; VectorChord GitHub releases: the Pigsty fork `pgsty/vchord` for PostgreSQL 15 and newer, the original `tensorchord/VectorChord` for 14 |
 
 This procedure covers dependencies from other projects. Treat these separately:
 
@@ -162,12 +162,14 @@ The verification agent restores into the [pinned PostgreSQL version](glossary.md
 
 A new major follows the same order with nothing to remove.
 
+A recipe change that keeps the pinned versions, such as a new extension version, makes the next release publish the existing tags again with new content. Agents pick it up through the [verification image refresh](glossary.md). After that release, a later commit replaces the digests of the republished tags in the catalog. Until then, agent tests that need the change build the image from the Dockerfile.
+
 Two checks catch a mismatch:
 
 - The image build fails when its base or installed server is not the pinned version.
 - `mise run verify-deps` fails when a major's Dockerfile base differs from the catalog's `postgres:<major>` record, or when a catalog record of a verification image names a version that is not pinned.
 
-Standalone VectorChord downloads check their recorded SHA256 before installation. Keep database clients committed to the repository; application image builds do not download them.
+Standalone VectorChord downloads check their recorded SHA256 before installation. The original VectorChord project has published nothing after 1.1.1, so PostgreSQL 15 and newer take VectorChord from the Pigsty fork, which Immich installs too. The fork publishes each package's checksum in the same release as the package, without a signature or attestation. The recorded hash therefore detects a replaced file after review, but does not authenticate who built the package. Keep database clients committed to the repository; application image builds do not download them.
 
 **A fixed base image does not guarantee an identical rebuilt image.** Extra packages installed through apt still come from distribution repositories and use their normal signature checks. This repository does not lock or retain all those packages and their dependencies, so their content can change on a later rebuild.
 

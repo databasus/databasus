@@ -43,7 +43,7 @@ const RecoveryDialogHost = ({ isCodeRequired }: { isCodeRequired: boolean }) => 
 };
 
 const renderImport = ({ isCodeRequired = false, isAuthenticatorAppConnected = false } = {}) => {
-  activateSession({ token: 'root-session', userId: 'root' });
+  activateSession({ userId: 'root' });
   server.use(mockSignedInAccount({ isAuthenticatorAppConnected }));
 
   return renderScreen(<RecoveryDialogHost isCodeRequired={isCodeRequired} />);
@@ -448,7 +448,7 @@ describe('InstanceRecoveryDialog', () => {
     pasteKey('source-key');
     await user.click(screen.getByRole('button', { name: text.form.upload }));
     await waitFor(() => expect(uploads()).toHaveLength(1));
-    activateSession({ token: 'other-session', userId: 'other' });
+    activateSession({ userId: 'other' });
     await releaseAndSettle(createRecovery, upload.release);
 
     expect(screen.queryByText(text.form.ready)).toBeNull();

@@ -135,20 +135,6 @@ func TestRequestPasswordReset(t *testing.T) {
 		assert.Empty(t, app.Mail.GetMessagesTo(member.Email))
 	})
 
-	t.Run("answers alike and mails nothing for an invited user", func(t *testing.T) {
-		t.Parallel()
-
-		app := apptest.New(t)
-		admin := app.CreateAdmin(t)
-		invitedEmail := inviteThroughWorkspace(t, admin)
-		mailCountBeforeReset := len(app.Mail.GetMessagesTo(invitedEmail))
-
-		response := requestPasswordReset(t, app, invitedEmail)
-
-		require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
-		assert.Len(t, app.Mail.GetMessagesTo(invitedEmail), mailCountBeforeReset)
-	})
-
 	t.Run("answers alike and mails nothing for the placeholder address", func(t *testing.T) {
 		t.Parallel()
 
@@ -201,19 +187,24 @@ func TestRequestPasswordReset(t *testing.T) {
 func TestCompletePasswordReset(t *testing.T) {
 	t.Parallel()
 
-	t.Run("ends the sessions issued before the reset", func(t *testing.T) {
+	t.Run("ends every session of the user after the reset", func(t *testing.T) {
 		t.Parallel()
 
 		app := apptest.New(t)
 		admin := app.CreateAdmin(t)
+		otherBrowser := requireCompletedSignIn(t, signIn(t, app, admin.Email, apptest.TestPassword))
 		code := requestResetCode(t, app, admin.Email)
 
 		completed := completePasswordReset(t, app, admin.Email, code, resetPassword)
 		require.Equal(t, http.StatusNoContent, completed.StatusCode(), string(completed.Body))
 
-		response := getUser(t, admin.Client, admin.UserID)
-		requireProblem(t, response.StatusCode(), response.Body, http.StatusUnauthorized,
-			apiclient.ProblemCodeUnauthenticated)
+		for _, endedClient := range []*apiclient.ClientWithResponses{
+			admin.Client, app.NewSessionClient(t, otherBrowser.Token),
+		} {
+			response := getUser(t, endedClient, admin.UserID)
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusUnauthorized,
+				apiclient.ProblemCodeUnauthenticated)
+		}
 	})
 
 	t.Run("invalidates a pending code after a password reset at the same clock instant", func(t *testing.T) {

@@ -45,6 +45,29 @@ export const accountFixtures = () =>
       },
     }),
     apiResponse({
+      method: 'get',
+      path: '/sessions',
+      status: 200,
+      body: {
+        items: [
+          {
+            id: '00000000-0000-4000-8000-000000000001',
+            device: 'MACOS',
+            createdAt: '2026-10-12T09:30:00Z',
+            lastUsedAt: '2026-10-18T12:00:00Z',
+            isCurrent: true,
+          },
+          {
+            id: '00000000-0000-4000-8000-000000000002',
+            device: 'IPHONE',
+            createdAt: '2026-10-03T18:15:00Z',
+            lastUsedAt: '2026-10-18T10:00:00Z',
+            isCurrent: false,
+          },
+        ],
+      },
+    }),
+    apiResponse({
       method: 'put',
       path: '/users/{userId}',
       status: 403,

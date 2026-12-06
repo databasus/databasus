@@ -21,10 +21,10 @@ func getBackups(
 	catalog.call(
 		t,
 		catalogCall{
-			Request:       apptest.PhysicalListRequest(catalog.DatabaseID, ""+query),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    http.StatusOK,
-			Destination:   &response,
+			Request:      apptest.PhysicalListRequest(catalog.DatabaseID, ""+query),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   http.StatusOK,
+			Destination:  &response,
 		},
 	)
 

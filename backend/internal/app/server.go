@@ -9,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"databasus-backend/internal/lib/background"
-	"databasus-backend/internal/lib/config"
 	"databasus-backend/internal/lib/httpserver"
 	"databasus-backend/internal/lib/shutdown"
 )
@@ -138,15 +137,11 @@ func (a *App) newRouter() (*gin.Engine, error) {
 	router := gin.New()
 	router.ContextWithFallback = true
 	router.Use(httpserver.AssignRequestID())
-	router.Use(httpserver.RememberClientIP())
+	router.Use(httpserver.RememberClient())
 	router.Use(httpserver.LogAccess(a.logger))
 	router.Use(httpserver.Recover(a.logger))
 	router.Use(httpserver.NoStoreCacheControl())
 	router.Use(httpserver.Compress(compressionExcludedPathRegexs))
-
-	if a.environment.Config.EnvMode == config.EnvModeDevelopment {
-		router.Use(httpserver.AllowAnyOrigin([]string{httpserver.RequestIDHeader}))
-	}
 
 	return router, nil
 }

@@ -676,7 +676,7 @@ describe('StorageComponent', () => {
         view.rerender(renderSelectedStorage(otherStorage.id));
         await screen.findByText(otherStorage.name);
       } else {
-        act(() => activateSession({ token: 'replacement-session', userId: 'replacement-user' }));
+        act(() => activateSession({ userId: 'replacement-user' }));
       }
 
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -730,8 +730,7 @@ describe('StorageComponent', () => {
       const obsoleteDeleteIndex = deleteCall.mock.calls.length - 1;
 
       if (contextChange === 'storage') view.rerender(renderSelectedStorage('other-storage'));
-      else if (contextChange === 'session')
-        act(() => activateSession({ token: 'new-session', userId: 'new-user' }));
+      else if (contextChange === 'session') act(() => activateSession({ userId: 'new-user' }));
       else view.unmount();
 
       await releaseAndSettle(

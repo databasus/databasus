@@ -29,6 +29,8 @@ type Deps struct {
 	Mailer       mailer.Sender
 	RateLimiter  ratelimit.Counter
 	Logger       *slog.Logger
+
+	IsPublicURLConfigured bool
 }
 
 type Service struct {
@@ -39,6 +41,8 @@ type Service struct {
 	mailer      mailer.Sender
 	rateLimiter ratelimit.Counter
 	logger      *slog.Logger
+
+	isPublicURLConfigured bool
 }
 
 func NewService(deps Deps) *Service {
@@ -50,6 +54,8 @@ func NewService(deps Deps) *Service {
 		mailer:      deps.Mailer,
 		rateLimiter: deps.RateLimiter,
 		logger:      deps.Logger,
+
+		isPublicURLConfigured: deps.IsPublicURLConfigured,
 	}
 }
 
@@ -240,6 +246,7 @@ func (s *Service) toInstanceSettings(settings Settings) InstanceSettings {
 		IsMemberAllowedToCreateWorkspaces: settings.IsMemberAllowedToCreateWorkspaces,
 		TwoFactorRequirement:              settings.TwoFactorRequirement,
 		IsEmailConfigured:                 s.mailer.IsConfigured(),
+		IsPublicURLConfigured:             s.isPublicURLConfigured,
 	}
 }
 

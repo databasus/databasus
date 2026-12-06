@@ -35,10 +35,10 @@ func TestDownloadPhysicalRestoreSet(t *testing.T) {
 			})
 			var token restoreTokenResponse
 			catalog.call(t, catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &token,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &token,
 			})
 			assert.Equal(t, apiclient.PostgresqlVersionN17, token.PostgresqlVersion)
 
@@ -59,10 +59,10 @@ func TestDownloadPhysicalRestoreSet(t *testing.T) {
 		full := createStreamableFullBackup(t, catalog)
 		var token restoreTokenResponse
 		catalog.call(t, catalogCall{
-			Request:       apptest.PhysicalBackupTokenRequest(full.ID),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    http.StatusCreated,
-			Destination:   &token,
+			Request:      apptest.PhysicalBackupTokenRequest(full.ID),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   http.StatusCreated,
+			Destination:  &token,
 		})
 
 		response, err := catalog.App.NewClient(t).DownloadPhysicalRestoreSetWithResponse(

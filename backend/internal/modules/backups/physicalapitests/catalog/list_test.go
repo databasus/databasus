@@ -65,10 +65,10 @@ func TestGetPhysicalBackups(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalListRequest(catalog.DatabaseID, ""),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusOK,
-				Destination:   &response,
+				Request:      apptest.PhysicalListRequest(catalog.DatabaseID, ""),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusOK,
+				Destination:  &response,
 			},
 		)
 
@@ -125,10 +125,10 @@ func TestGetPhysicalBackups(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalListRequest(catalog.DatabaseID, ""),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusOK,
-				Destination:   &response,
+				Request:      apptest.PhysicalListRequest(catalog.DatabaseID, ""),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusOK,
+				Destination:  &response,
 			},
 		)
 
@@ -201,9 +201,9 @@ func TestGetPhysicalBackups(t *testing.T) {
 			catalog.call(
 				t,
 				catalogCall{
-					Request:       apptest.PhysicalListRequest(catalog.DatabaseID, "?after="+malformedCursor),
-					Authorization: "Bearer " + catalog.Owner.Token,
-					StatusCode:    http.StatusBadRequest,
+					Request:      apptest.PhysicalListRequest(catalog.DatabaseID, "?after="+malformedCursor),
+					SessionToken: catalog.Owner.Token,
+					StatusCode:   http.StatusBadRequest,
 				},
 			)
 		}
@@ -235,10 +235,10 @@ func TestGetPhysicalBackups(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalListRequest(other.ID, "?limit=1"),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusOK,
-				Destination:   &otherPage,
+				Request:      apptest.PhysicalListRequest(other.ID, "?limit=1"),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusOK,
+				Destination:  &otherPage,
 			},
 		)
 		require.NotEmpty(t, otherPage.NextCursor)
@@ -262,9 +262,9 @@ func TestGetPhysicalBackups(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalListRequest(catalog.DatabaseID, "?after="+firstPage.NextCursor),
-				Authorization: "Bearer " + outsider.Token,
-				StatusCode:    http.StatusNotFound,
+				Request:      apptest.PhysicalListRequest(catalog.DatabaseID, "?after="+firstPage.NextCursor),
+				SessionToken: outsider.Token,
+				StatusCode:   http.StatusNotFound,
 			},
 		)
 	})
@@ -278,9 +278,9 @@ func TestGetPhysicalBackups(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalListRequest(catalog.DatabaseID, ""),
-				Authorization: "Bearer " + outsider.Token,
-				StatusCode:    http.StatusNotFound,
+				Request:      apptest.PhysicalListRequest(catalog.DatabaseID, ""),
+				SessionToken: outsider.Token,
+				StatusCode:   http.StatusNotFound,
 			},
 		)
 	})

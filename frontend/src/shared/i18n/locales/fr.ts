@@ -122,6 +122,7 @@ export const fr: typeof en = {
     cleanupPending:
       'Le nettoyage des fichiers est toujours en cours. Attendez sa fin ou supprimez les stockages concernés un par un, en confirmant que les fichiers restants devront être supprimés manuellement.',
     alreadyMember: "Cet utilisateur est déjà membre de l'espace de travail.",
+    userNotFound: 'Aucun compte n’utilise cette adresse e-mail.',
     cannotChangeOwnRole: "Vous ne pouvez pas modifier votre propre rôle dans l'espace de travail.",
     ownerRequiresTransfer:
       "Le propriétaire ne peut être ni modifié ni retiré. Transférez d'abord la propriété à un autre membre.",
@@ -174,6 +175,9 @@ export const fr: typeof en = {
       "Un code a été envoyé il y a moins d'une minute. Attendez une minute avant d'en demander un autre.",
     rateLimited: 'Trop de tentatives. Patientez un peu et réessayez.',
     emailNotConfigured: "L'instance n'a pas de serveur de messagerie configuré.",
+    invitationNotFound: 'Invitation introuvable ou expirée.',
+    publicUrlNotConfigured:
+      'L’instance n’a pas d’adresse publique configurée. Définissez DATABASUS_URL pour envoyer des liens d’invitation par e-mail.',
     adminEmailMissing:
       "Votre compte n'a pas d'adresse e-mail valide à laquelle envoyer un e-mail de test.",
     invalidRequest:
@@ -185,8 +189,6 @@ export const fr: typeof en = {
     humanVerificationFailed: 'La vérification anti-robot a échoué. Effectuez-la et réessayez.',
     emailNotFound: 'Aucun compte ne correspond à cette adresse e-mail. Vérifiez l’adresse.',
     passwordIncorrect: 'Le mot de passe est incorrect.',
-    registrationIncomplete:
-      'L’inscription n’est pas terminée. Inscrivez-vous avec cette adresse e-mail pour accepter votre invitation.',
     passwordNotSet: 'Aucun mot de passe n’est défini pour ce compte.',
     passwordNotSetGoogle:
       'Aucun mot de passe n’est défini pour ce compte. Connectez-vous avec Google.',
@@ -300,12 +302,12 @@ export const fr: typeof en = {
     externalRegistrations: {
       title: 'Autoriser les inscriptions externes',
       description:
-        "Si l'option est activée, les nouveaux utilisateurs peuvent créer un compte dans Databasus. Sinon, ils ne peuvent s'inscrire que sur invitation.",
+        'Désactivé par défaut. Si l’option est activée, tout le monde peut créer un compte depuis l’écran de connexion. Sinon, les nouvelles personnes arrivent par des liens d’invitation que créent les administrateurs des espaces de travail.',
     },
     memberInvitations: {
       title: 'Autoriser les invitations par les membres',
       description:
-        "Si l'option est activée, les membres peuvent inviter de nouveaux utilisateurs dans Databasus. Sinon, seuls les administrateurs peuvent inviter des utilisateurs.",
+        'Si l’option est activée, les administrateurs d’espace de travail qui n’administrent pas l’instance peuvent créer des liens d’invitation. Sinon, seuls les administrateurs de l’instance peuvent inviter de nouvelles personnes.',
     },
     memberWorkspaceCreation: {
       title: 'Les membres peuvent créer des espaces de travail',
@@ -1078,30 +1080,59 @@ export const fr: typeof en = {
         role: 'Rôle',
         joined: 'Ajouté le',
         actions: 'Actions',
-        email: 'Adresse e-mail',
-        emailPlaceholder: "Saisissez l'adresse e-mail",
+        user: 'Utilisateur',
+        userPlaceholder: 'user@company.com',
       },
       add: {
-        button: 'Ajouter un membre',
+        button: 'Ajouter',
+        mode: 'Mode d’ajout',
+        existingUser: 'Utilisateur existant',
+        invite: 'Inviter',
         title: 'Ajouter un membre',
         submit: 'Ajouter',
         emailRequired: "L'adresse e-mail est obligatoire",
-        hint: "Si l'utilisateur existe déjà, il est ajouté directement. Sinon, une invitation lui est envoyée.",
+        hint: 'Ajoutez un utilisateur qui a déjà un compte sur cette instance.',
+        inviteInstead: 'Aucun utilisateur trouvé. <inviteLink>Inviter par lien</inviteLink>',
         added: 'Membre ajouté',
       },
-      invited: {
-        title: 'Utilisateur invité',
-        sentTo: 'Invitation envoyée à {{email}}',
-        description:
-          "Cet utilisateur n'a pas encore de compte, mais il a été invité dans l'espace de travail. Dès qu'il s'inscrira avec cette adresse e-mail, il en deviendra automatiquement membre.",
-      },
-      invitedMark: 'Invité',
       roleChanged: 'Rôle du membre modifié',
       remove: {
         tooltip: 'Supprimer le membre',
         title: 'Supprimer le membre',
         question: 'Voulez-vous vraiment supprimer « {{email}} » de cet espace de travail ?',
         removed: 'Membre « {{email}} » supprimé',
+      },
+      invitations: {
+        mark: 'Invitation',
+        expires: 'Expire {{time}}',
+        revoke: {
+          title: 'Révoquer l’invitation',
+          question: 'Révoquer l’invitation de « {{name}} » ? Son lien ne fonctionnera plus.',
+          confirm: 'Révoquer',
+          tooltip: 'Révoquer l’invitation',
+          revoked: 'Invitation révoquée',
+        },
+        dialog: {
+          hint: 'Créez un lien à usage unique pour une personne qui n’a pas encore de compte.',
+          name: 'Nom temporaire',
+          namePlaceholder: 'Jean',
+          nameRequired: 'Saisissez un nom',
+          nameHint:
+            'Affiché dans la liste des membres jusqu’à ce que la personne s’inscrive avec son propre nom.',
+          sendEmail: 'Envoyer l’invitation par e-mail',
+          recipient: 'Destinataire',
+          emailHint: 'La personne peut s’inscrire avec n’importe quelle adresse e-mail.',
+          submit: 'Créer le lien',
+        },
+        created: {
+          title: 'Lien d’invitation',
+          shownOnce:
+            'Copiez le lien maintenant : il n’est affiché qu’une fois. Il permet une inscription pendant 3 jours.',
+          link: 'Lien d’invitation',
+          emailSent: 'L’invitation a été envoyée à {{email}}.',
+          emailFailed: 'L’e-mail n’a pas pu être envoyé. Envoyez le lien vous-même.',
+          copyFailed: 'Impossible de copier le lien. Sélectionnez-le et copiez-le manuellement.',
+        },
       },
     },
     transferOwnership: {
@@ -1153,6 +1184,8 @@ export const fr: typeof en = {
       title: 'Connexion',
       submit: 'Se connecter',
       noAccount: 'Pas encore de compte ? <signUpLink>Inscrivez-vous</signUpLink>',
+      emailNotFound:
+        'Aucun compte ne correspond à cette adresse e-mail. Vérifiez-la ou <docsLink>retrouvez votre compte</docsLink>.',
       forgotPassword: 'Mot de passe oublié ?',
       setPassword: 'Définir un mot de passe',
       passwordRecoveryHint: 'Utilisez la récupération de mot de passe pour en définir un.',
@@ -1184,6 +1217,12 @@ export const fr: typeof en = {
         "Cette instance exige une application d'authentification pour se connecter. Associez-en une maintenant pour continuer.",
       submit: 'Confirmer',
       backToSignIn: 'Retour à la connexion',
+    },
+    invitation: {
+      title: 'Rejoindre l’espace de travail {{workspaceName}}',
+      notFound: 'Invitation introuvable ou expirée',
+      askForNewLink: 'Demandez un nouveau lien à la personne qui vous a invité.',
+      toSignIn: 'Aller à la connexion',
     },
     signUp: {
       title: 'Inscription',
@@ -1224,7 +1263,27 @@ export const fr: typeof en = {
       saveChanges: 'Enregistrer les modifications',
       noChanges: 'Aucune modification à enregistrer',
       updated: 'Profil mis à jour',
-      logout: 'Se déconnecter',
+      signOut: 'Se déconnecter',
+      devices: {
+        title: 'Appareils',
+        thisDevice: 'Cet appareil',
+        signedInAt: 'Connecté le {{date}}',
+        activeNow: 'Actif maintenant',
+        activeAgo: 'Actif {{relativeTime}}',
+        signOutEverywhere: 'Se déconnecter de tous les appareils',
+        signOutEverywhereTitle: 'Se déconnecter de tous les appareils ?',
+        signOutEverywhereDescription:
+          'Vous devrez vous reconnecter sur chaque appareil, y compris celui-ci.',
+        kind: {
+          iphone: 'iPhone',
+          ipad: 'iPad',
+          android: 'Android',
+          windows: 'Windows',
+          macos: 'macOS',
+          linux: 'Linux',
+          other: 'Autre appareil',
+        },
+      },
       changePassword: {
         title: 'Changer le mot de passe',
         newPasswordPlaceholder: 'Saisissez le nouveau mot de passe',
@@ -2605,7 +2664,7 @@ export const fr: typeof en = {
     title: 'Clé maîtresse',
     open: 'Télécharger la clé maîtresse',
     description:
-      'Databasus chiffre les sauvegardes avec cette clé. Si vous perdez ce serveur, il vous faudra la clé pour déchiffrer vos sauvegardes, y compris la sauvegarde de Databasus lui-même',
+      'Databasus chiffre les sauvegardes avec cette clé. Si vous perdez ce serveur, il vous faudra la clé pour déchiffrer vos sauvegardes (y compris la sauvegarde de Databasus lui-même)',
     loading: 'Récupération de la clé…',
     copy: 'Copier',
     copied: 'Copiée',
@@ -2814,7 +2873,7 @@ export const fr: typeof en = {
       remotePathTooltip: 'Chemin du répertoire distant où stocker les sauvegardes (facultatif)',
       local: {
         sameMachineWarning:
-          'Le stockage local conserve les sauvegardes sur la même machine que Databasus. Si cette machine tombe en panne, les sauvegardes sont perdues avec elle, et elles peuvent aussi remplir son disque. Utilisez plutôt un stockage cloud, comme S3',
+          'Les sauvegardes restent sur la machine de Databasus et sont perdues si elle tombe en panne. Nous recommandons un stockage cloud, comme S3',
         subPathTooltip:
           "Dossier facultatif dans le dossier de données pour les sauvegardes de ce stockage (par ex. 'nfs/team-a'). Non modifiable après la création (sinon les sauvegardes seront perdues).",
         folderHint: 'Les sauvegardes sont stockées dans <folder/>',

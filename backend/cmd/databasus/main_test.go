@@ -212,7 +212,7 @@ func (s *rebuildingServer) signUp(t *testing.T) *apiclient.ClientWithResponses {
 	require.NoError(t, err)
 	require.NotNil(t, response.JSON201, string(response.Body))
 
-	return s.newClient(t, apiclient.WithSessionToken(response.JSON201.Token))
+	return s.newClient(t, apiclient.WithSessionCookie(apiclient.GetSessionToken(t, response.HTTPResponse)))
 }
 
 // waitForSignIn waits until the rebuilt server accepts the account, which exists only in the
@@ -236,17 +236,17 @@ func (s *rebuildingServer) waitForSignIn(t *testing.T, email string) *apiclient.
 			return fmt.Errorf("sign-in answered %d", response.StatusCode())
 		}
 
-		completed, err := response.JSON200.AsSignInCompleted()
-		if err != nil {
-			return err
+		sessionCookie, isSet := apiclient.GetSessionCookie(response.HTTPResponse)
+		if !isSet {
+			return fmt.Errorf("sign-in set no session cookie: %s", response.Body)
 		}
 
-		sessionToken = completed.Token
+		sessionToken = sessionCookie.Value
 
 		return nil
 	})
 
-	return s.newClient(t, apiclient.WithSessionToken(sessionToken))
+	return s.newClient(t, apiclient.WithSessionCookie(sessionToken))
 }
 
 func (s *rebuildingServer) prepareRecovery(

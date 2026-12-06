@@ -12,10 +12,14 @@ func (h *Handler) SignUp(ctx context.Context, request SignUpRequestObject) (Sign
 		Password:        getSecret(request.Body.Password),
 		Name:            request.Body.Name,
 		TurnstileAnswer: request.Body.CloudflareTurnstileToken,
+		InvitationToken: request.Body.InvitationToken,
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	return SignUp201JSONResponse{UserId: session.UserID, Email: session.Email, Token: session.Token}, nil
+	return SignUp201JSONResponse{
+		Body:    SignedInUser{UserId: session.UserID},
+		Headers: SignUp201ResponseHeaders{SetCookie: newSessionCookie(ctx, session.Token)},
+	}, nil
 }

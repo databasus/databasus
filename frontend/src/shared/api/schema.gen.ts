@@ -19,7 +19,7 @@ export interface paths {
         put?: never;
         /**
          * Sign up and sign in as the new user
-         * @description Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. An invited user finishes sign-up through it.
+         * @description Public, because it creates the user and the session the caller does not have yet. The first user of an instance administers it, even when registration is closed. Anyone else needs open registration, which answers 403 `registration_closed` otherwise, or an `invitationToken`. A request with a token is decided only by its invitation: a live one makes the user a member of its workspace with its role, whatever the registration setting, and any other gets 404 `invitation_not_found`.
          */
         post: operations["signUp"];
         delete?: never;
@@ -68,7 +68,7 @@ export interface paths {
         get?: never;
         /**
          * Replace the password of the signed-in user
-         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session issued before the change stops working, the caller's own included, so the client signs in again with the new password.
+         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
          */
         put: operations["changeUserPassword"];
         post?: never;
@@ -271,13 +271,41 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List the active sessions of the signed-in user
+         * @description Only the caller's own sessions that have not ended, the most recently used first. `isCurrent` marks the session that sent the request.
+         */
+        get: operations["listSessions"];
         put?: never;
         /**
          * Sign in with an email address and a password
-         * @description Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect`, `registration_incomplete` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
+         * @description Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
          */
         post: operations["signIn"];
+        /**
+         * Sign out on all devices
+         * @description Ends every session of the signed-in user, the one that sends the request included. Other users' sessions keep working.
+         */
+        delete: operations["signOutEverywhere"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sign-outs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out of the current session
+         * @description Ends the session that sends the request. The user's other sessions keep working.
+         */
+        post: operations["signOut"];
         delete?: never;
         options?: never;
         head?: never;
@@ -590,7 +618,7 @@ export interface paths {
         put?: never;
         /**
          * Add a user to a workspace by email address
-         * @description An address without a user invites one, which a user who is not an instance admin may do only while the instance settings allow member invitations; otherwise the answer is 403 `permission_denied`. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`. A user who is already a member gets 409 `already_member`.
+         * @description Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An address without a user gets 404 `user_not_found`, and a user who is already a member gets 409 `already_member`. A person without an account joins through a workspace invitation.
          */
         post: operations["addWorkspaceMember"];
         delete?: never;
@@ -621,6 +649,73 @@ export interface paths {
          * @description Removing an admin needs the role `WORKSPACE_OWNER`, removing anyone else `WORKSPACE_ADMIN`. Removing the owner gets 409 `owner_requires_transfer`. The user keeps their account.
          */
         delete: operations["removeWorkspaceMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the live invitations of a workspace
+         * @description Ordered by `createdAt`, the oldest first, then by ID. An expired invitation is never listed. Needs the role `WORKSPACE_ADMIN`; another member gets 403 `permission_denied`, and a user who is not a member gets 404 `not_found`. No invitation carries its link.
+         */
+        get: operations["listWorkspaceInvitations"];
+        put?: never;
+        /**
+         * Create a one-time invitation link into a workspace
+         * @description The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`, inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs the instance settings to allow member invitations; otherwise the answer is 403 `permission_denied`. The response carries the token of the link once; the link is `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up. A request with `email` gets 409 `email_not_configured` without a mail server and 409 `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+         */
+        post: operations["createWorkspaceInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace-invitations/{workspaceInvitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the workspace invitation */
+                workspaceInvitationId: components["parameters"]["WorkspaceInvitationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an invitation, so its link stops working
+         * @description Revoking an invitation for an admin needs the role `WORKSPACE_OWNER`, any other `WORKSPACE_ADMIN`. An invitation that does not exist, expired, was used or was already revoked gets 404 `not_found`.
+         */
+        delete: operations["revokeWorkspaceInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace-invitation-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check an invitation link before signing up through it
+         * @description Public, because the invited person has no account yet. The token goes in the body, so it stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+         */
+        post: operations["checkWorkspaceInvitation"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2458,6 +2553,8 @@ export interface components {
             name: string;
             /** @description The answer to the human-verification challenge, required when the instance has one */
             cloudflareTurnstileToken?: string;
+            /** @description The token of a workspace invitation link, which the user accepts by signing up */
+            invitationToken?: string;
         };
         /** @description The credentials of a password sign-in */
         SignInRequest: {
@@ -2468,17 +2565,46 @@ export interface components {
             /** @description The answer to the human-verification challenge, required when the instance has one */
             cloudflareTurnstileToken?: string;
         };
-        /** @description A session of a signed-in user. The operation that creates it returns the token once; no other operation returns it */
-        Session: {
+        /** @description The user a completed sign-in signed in; the session itself travels in the cookie */
+        SignedInUser: {
             /**
              * Format: uuid
              * @description The ID of the signed-in user
              */
             userId: string;
-            /** @description The address of the signed-in user */
-            email: string;
-            /** @description The session token to send as `Authorization: Bearer <token>` */
-            token: string;
+        };
+        /** @description An active session of the signed-in user */
+        Session: {
+            /**
+             * Format: uuid
+             * @description The ID of the session
+             */
+            id: string;
+            device: components["schemas"]["SessionDevice"];
+            /**
+             * Format: date-time
+             * @description When the user signed in
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description The last recorded use, written at most every five minutes
+             */
+            lastUsedAt: string;
+            /** @description Whether this session sent the request */
+            isCurrent: boolean;
+        };
+        /**
+         * @description The kind of device the session was signed in from, classified once from the browser's User-Agent at sign-in; `OTHER` when the User-Agent names none of the others
+         * @enum {string}
+         */
+        SessionDevice: "IPHONE" | "IPAD" | "ANDROID" | "WINDOWS" | "MACOS" | "LINUX" | "OTHER";
+        /** @description One page of the user's active sessions, the most recently used first */
+        SessionPage: {
+            /** @description The sessions on the page */
+            items: components["schemas"]["Session"][];
+            /** @description The `after` of the next page, absent on the last page */
+            nextCursor?: string;
         };
         /** @description The answer of an identity provider's authorization page */
         OAuthSignInRequest: {
@@ -2501,10 +2627,6 @@ export interface components {
              * @description The ID of the signed-in user
              */
             userId: string;
-            /** @description The address of the signed-in user */
-            email: string;
-            /** @description The session token to send as `Authorization: Bearer <token>`, returned once */
-            token: string;
         };
         /** @description The password was correct, and a code went to the user's address */
         SignInCodeRequired: {
@@ -2556,17 +2678,13 @@ export interface components {
              */
             expiresAt: string;
         };
-        /** @description The connected app's recovery codes and the session of the signed-in user */
+        /** @description The connected app's recovery codes and the signed-in user */
         AuthenticatorAppSetupSession: {
             /**
              * Format: uuid
              * @description The ID of the signed-in user
              */
             userId: string;
-            /** @description The address of the signed-in user */
-            email: string;
-            /** @description The session token to send as `Authorization: Bearer <token>`, returned once */
-            token: string;
             /** @description Ten single-use codes that replace an app code, returned only in this response */
             recoveryCodes: string[];
         };
@@ -2596,6 +2714,8 @@ export interface components {
         SignInOptions: {
             /** @description Whether the instance has a user; without one the page offers the first registration */
             hasAnyUser: boolean;
+            /** @description Whether anyone may sign up without an invitation link */
+            isRegistrationOpen: boolean;
         };
         /** @description A user of the instance */
         User: {
@@ -2702,10 +2822,10 @@ export interface components {
          */
         UserRole: "ADMIN" | "MEMBER";
         /**
-         * @description `INVITED` for a user who was invited and has not finished sign-up, `ACTIVE`, or `INACTIVE` for a deactivated user
+         * @description `ACTIVE` for a user who can sign in, or `INACTIVE` for a deactivated user
          * @enum {string}
          */
-        UserStatus: "INVITED" | "ACTIVE" | "INACTIVE";
+        UserStatus: "ACTIVE" | "INACTIVE";
         /** @description The settings of the instance */
         InstanceSettings: {
             /** @description Anyone may sign up without an invitation */
@@ -2717,6 +2837,8 @@ export interface components {
             twoFactorRequirement: components["schemas"]["TwoFactorRequirement"];
             /** @description Whether the operator configured a mail server; it cannot be changed here */
             isEmailConfigured: boolean;
+            /** @description Whether the operator set DATABASUS_URL, the address that emailed invitation links point to; it cannot be changed here */
+            isPublicUrlConfigured: boolean;
         };
         /** @description The editable instance settings */
         InstanceSettingsUpdate: {
@@ -2811,13 +2933,82 @@ export interface components {
             /** @description The name of the user */
             name: string;
             role: components["schemas"]["WorkspaceRole"];
-            /** @description Whether the user was invited and has not finished sign-up */
-            isInvited: boolean;
             /**
              * Format: date-time
              * @description When the user joined the workspace
              */
             createdAt: string;
+        };
+        /** @description A live invitation into a workspace, without its link */
+        WorkspaceInvitation: {
+            /**
+             * Format: uuid
+             * @description The invitation ID
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The workspace the invitation leads into
+             */
+            workspaceId: string;
+            role: components["schemas"]["AssignableWorkspaceRole"];
+            /** @description The name the inviter gave; the invited person enters their own at sign-up */
+            temporaryName: string;
+            /**
+             * Format: date-time
+             * @description When the invitation was created
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When the link stops working, three days after creation
+             */
+            expiresAt: string;
+        };
+        /** @description The new invitation with the token of its link, returned only here */
+        CreatedWorkspaceInvitation: components["schemas"]["WorkspaceInvitation"] & {
+            /** @description The token of the link `<origin>/invite#<token>` */
+            token: string;
+            /**
+             * @description Present when the request named an email address; `FAILED` when the mail server did not take the message, while the invitation stays live
+             * @enum {string}
+             */
+            emailDelivery?: "SENT" | "FAILED";
+        };
+        /** @description An invitation to create */
+        WorkspaceInvitationCreation: {
+            /**
+             * Format: uuid
+             * @description The workspace to invite into
+             */
+            workspaceId: string;
+            role: components["schemas"]["AssignableWorkspaceRole"];
+            /** @description A name to tell the invitation apart until the person signs up */
+            temporaryName: string;
+            /**
+             * Format: email
+             * @description An address to email the link to; the person may sign up with any address
+             */
+            email?: string;
+        };
+        /** @description One page of live invitations, the oldest first */
+        WorkspaceInvitationPage: {
+            /** @description The invitations on the page */
+            items: components["schemas"]["WorkspaceInvitation"][];
+            /** @description The `after` of the next page, absent on the last page */
+            nextCursor?: string;
+        };
+        /** @description The token of an invitation link */
+        WorkspaceInvitationCheckRequest: {
+            /** @description The token from the fragment of the link */
+            token: string;
+        };
+        /** @description What the invitation page shows before sign-up */
+        WorkspaceInvitationCheck: {
+            /** @description The name of the workspace the invitation leads into */
+            workspaceName: string;
+            /** @description The name the inviter gave, offered as the name of the new account */
+            temporaryName: string;
         };
         /** @description One page of members, the oldest first */
         WorkspaceMemberPage: {
@@ -2835,18 +3026,10 @@ export interface components {
             workspaceId: string;
             /**
              * Format: email
-             * @description The address of the user; an address without a user invites one
+             * @description The address of an existing user
              */
             email: string;
             role: components["schemas"]["AssignableWorkspaceRole"];
-        };
-        /** @description The new member and whether the user was added or invited */
-        AddedWorkspaceMember: components["schemas"]["WorkspaceMember"] & {
-            /**
-             * @description `ADDED` for a user who already had an account, `INVITED` for an address that got an invited user
-             * @enum {string}
-             */
-            outcome: "ADDED" | "INVITED";
         };
         /** @description A new workspace role */
         WorkspaceMemberRoleChange: {
@@ -4257,7 +4440,7 @@ export interface components {
          * @description The cause of the error for programs; a value never changes its meaning
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "registration_incomplete" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "database_connection_failed" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
+        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "user_not_found" | "invitation_not_found" | "public_url_not_configured" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "database_connection_failed" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
         /** @description A field of the request that breaks the contract or a validation rule */
         FieldError: {
             /** @description The path of the field in the request, such as `name` or `settings.bucket` */
@@ -5429,6 +5612,8 @@ export interface components {
         PendingSignInId: string;
         /** @description The ID of the workspace */
         WorkspaceId: string;
+        /** @description The ID of the workspace invitation */
+        WorkspaceInvitationId: string;
         /** @description The ID of the member, which names one user in one workspace */
         MemberId: string;
         /** @description The ID of the notifier */
@@ -5506,14 +5691,17 @@ export interface operations {
             /** @description The user exists and is signed in */
             201: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
@@ -5595,9 +5783,11 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The password is changed */
+            /** @description The password is changed, and every session of the user has ended */
             204: {
                 headers: {
+                    /** @description The deletion of the session cookie `databasus_session` */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -5857,6 +6047,34 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listSessions: {
+        parameters: {
+            query?: {
+                /** @description The largest number of sessions on the page */
+                limit?: number;
+                /** @description The `nextCursor` of the previous page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     signIn: {
         parameters: {
             query?: never;
@@ -5874,6 +6092,8 @@ export interface operations {
             /** @description The session, or the pending sign-in that waits for the second factor */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session` when the outcome is `COMPLETED`, with the attributes of every sign-in; absent while a second factor is pending */
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5885,6 +6105,52 @@ export interface operations {
             403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    signOutEverywhere: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every session of the user has ended */
+            204: {
+                headers: {
+                    /** @description The deletion of the session cookie `databasus_session` */
+                    "Set-Cookie": string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    signOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session has ended */
+            204: {
+                headers: {
+                    /** @description The deletion of the session cookie `databasus_session` */
+                    "Set-Cookie": string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5905,10 +6171,12 @@ export interface operations {
             /** @description The user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -5934,10 +6202,12 @@ export interface operations {
             /** @description The user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -6093,10 +6363,12 @@ export interface operations {
             /** @description The user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -6159,6 +6431,8 @@ export interface operations {
             /** @description The app is connected and the user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6412,13 +6686,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The new member and whether the user was added or invited */
+            /** @description The new member */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AddedWorkspaceMember"];
+                    "application/json": components["schemas"]["WorkspaceMember"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -6487,6 +6761,123 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWorkspaceInvitations: {
+        parameters: {
+            query: {
+                /** @description The workspace whose invitations to list */
+                workspaceId: string;
+                /** @description The largest number of invitations on the page */
+                limit?: number;
+                /** @description The `nextCursor` of the previous page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The workspace, the role and the temporary name of the invited person. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceInvitationCreation"];
+            };
+        };
+        responses: {
+            /** @description The invitation with the token of its link */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedWorkspaceInvitation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the workspace invitation */
+                workspaceInvitationId: components["parameters"]["WorkspaceInvitationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation is revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    checkWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The token of the link. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceInvitationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description The workspace and the temporary name of the live invitation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationCheck"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

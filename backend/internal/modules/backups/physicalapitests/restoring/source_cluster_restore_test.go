@@ -54,8 +54,8 @@ func TestPhysicalSourceClusterRestore(t *testing.T) {
 				upgraded.catalog.DatabaseID,
 				new(upgraded.timeline.at(25)),
 			),
-			Authorization: "Bearer " + upgraded.catalog.Owner.Token,
-			StatusCode:    http.StatusConflict,
+			SessionToken: upgraded.catalog.Owner.Token,
+			StatusCode:   http.StatusConflict,
 		})
 
 		assert.Contains(t, string(response.Body), `"code":"target_time_unreachable"`)

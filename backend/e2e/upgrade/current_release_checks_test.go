@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"testing"
@@ -18,10 +19,11 @@ import (
 // current code breaks.
 
 var (
-	errSignInIncomplete     = errors.New("the sign-in did not complete")
-	errWorkspaceNotListed   = errors.New("the workspace is not listed")
-	errRestoreNotCompleted  = errors.New("the restore did not complete")
-	errDatabaseNotConnected = errors.New("the database does not connect")
+	errSignInIncomplete        = errors.New("the sign-in did not complete")
+	errPreviousSessionAccepted = errors.New("the current release accepted a session of the previous release")
+	errWorkspaceNotListed      = errors.New("the workspace is not listed")
+	errRestoreNotCompleted     = errors.New("the restore did not complete")
+	errDatabaseNotConnected    = errors.New("the database does not connect")
 )
 
 type currentSignInRequest struct {
@@ -30,8 +32,11 @@ type currentSignInRequest struct {
 }
 
 type currentSignInResponse struct {
+	UserID string `json:"userId"`
+}
+
+type currentUser struct {
 	Email string `json:"email"`
-	Token string `json:"token"`
 }
 
 type currentWorkspacePage struct {
@@ -119,12 +124,18 @@ func readUpgradeData(ctx context.Context, api *apiClient) ([]upgradecheck.Item, 
 		return nil, fmt.Errorf("sign in with the password set before the upgrade: %w", err)
 	}
 
-	if signIn.Token == "" {
+	if api.sessionToken == "" {
 		return nil, fmt.Errorf("%w for %s", errSignInIncomplete, accountEmail)
 	}
 
-	api.token = signIn.Token
-	listedItems := []upgradecheck.Item{{Kind: "account", Name: signIn.Email, Values: map[string]string{}}}
+	var signedInUser currentUser
+
+	err = api.get(ctx, "/users/"+signIn.UserID, &signedInUser)
+	if err != nil {
+		return nil, fmt.Errorf("read the signed-in account: %w", err)
+	}
+
+	listedItems := []upgradecheck.Item{{Kind: "account", Name: signedInUser.Email, Values: map[string]string{}}}
 
 	var workspacePage currentWorkspacePage
 
@@ -346,6 +357,34 @@ func restoreBackup(t *testing.T, api *apiClient, backupID string) error {
 		}
 
 		return fmt.Errorf("%w: status %s, %s", errRestoreNotCompleted, finishedRestore.Status, failMessage)
+	}
+
+	return nil
+}
+
+// checkPreviousSessionRefused shows that a session token the previous release issued signs nobody
+// in after the upgrade, neither in Authorization, where that release read it, nor in the cookie.
+func checkPreviousSessionRefused(ctx context.Context, api *apiClient, previousSessionToken string) error {
+	for _, placement := range []struct {
+		name      string
+		authorize func(request *http.Request)
+	}{
+		{name: "Authorization", authorize: func(request *http.Request) {
+			request.Header.Set("Authorization", "Bearer "+previousSessionToken)
+		}},
+		{name: "the session cookie", authorize: func(request *http.Request) {
+			request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: previousSessionToken})
+		}},
+	} {
+		answer, err := api.getProblemWithoutSession(ctx, "/workspaces?limit=1", placement.authorize)
+		if err != nil {
+			return err
+		}
+
+		if answer.status != http.StatusUnauthorized || answer.code != "unauthenticated" {
+			return fmt.Errorf("%w: the previous release's token in %s answered %d with code %q",
+				errPreviousSessionAccepted, placement.name, answer.status, answer.code)
+		}
 	}
 
 	return nil

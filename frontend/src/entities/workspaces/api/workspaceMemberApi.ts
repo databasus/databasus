@@ -1,4 +1,3 @@
-import type { AddedWorkspaceMember } from '@/entities/workspaces/model/AddedWorkspaceMember';
 import type { AssignableWorkspaceRole } from '@/entities/workspaces/model/AssignableWorkspaceRole';
 import type { WorkspaceMember } from '@/entities/workspaces/model/WorkspaceMember';
 import type { WorkspaceMemberAddition } from '@/entities/workspaces/model/WorkspaceMemberAddition';
@@ -24,7 +23,7 @@ export const workspaceMemberApi = {
     );
   },
 
-  async addMember(addition: WorkspaceMemberAddition): Promise<AddedWorkspaceMember> {
+  async addMember(addition: WorkspaceMemberAddition): Promise<WorkspaceMember> {
     return requireData(await getApiClient().POST('/workspace-members', { body: addition }));
   },
 

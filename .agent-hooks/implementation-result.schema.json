@@ -8,7 +8,7 @@
         "properties": {
           "category": {
             "type": "string",
-            "enum": ["bug", "spec_mismatch", "missing_test", "architecture", "comment", "docs", "minor"]
+            "enum": ["bug", "spec_mismatch", "missing_test", "architecture", "comment", "docs", "interface", "minor"]
           },
           "file": {
             "type": "string"

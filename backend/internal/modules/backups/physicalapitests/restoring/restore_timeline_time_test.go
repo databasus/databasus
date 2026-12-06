@@ -65,8 +65,8 @@ func TestPhysicalRestoreTimelineTime(t *testing.T) {
 			}
 
 			response := catalog.call(t, catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(timeline.at(7))),
-				Authorization: "Bearer " + catalog.Owner.Token, StatusCode: http.StatusConflict,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(timeline.at(7))),
+				SessionToken: catalog.Owner.Token, StatusCode: http.StatusConflict,
 			})
 
 			require.Contains(t, string(response.Body), `"code":"target_time_unreachable"`)
@@ -89,8 +89,8 @@ func TestPhysicalRestoreTimelineTime(t *testing.T) {
 		confirmingSegment := catalog.seedRestoreWal(t, restoreWalSpec{Segment: 2, ReceivedAt: timeline.at(10)})
 		var token restoreTokenResponse
 		catalog.call(t, catalogCall{
-			Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(timeline.at(7))),
-			Authorization: "Bearer " + catalog.Owner.Token, StatusCode: http.StatusCreated, Destination: &token,
+			Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(timeline.at(7))),
+			SessionToken: catalog.Owner.Token, StatusCode: http.StatusCreated, Destination: &token,
 		})
 		require.NotEmpty(t, token.Token)
 

@@ -15,17 +15,10 @@ declare global {
 // Tests import this module outside a browser, where window does not exist.
 const runtimeConfig = globalThis.window?.__RUNTIME_CONFIG__;
 
+// The page and the API share one origin in every mode: the development server proxies /api to the
+// backend, so the session cookie is first-party.
 export function getApplicationServer() {
-  const origin = window.location.origin;
-  const url = new URL(origin);
-
-  const isDevelopment = import.meta.env.MODE === 'development';
-
-  if (isDevelopment) {
-    return `${url.protocol}//${url.hostname}:4005`;
-  } else {
-    return `${url.protocol}//${url.hostname}:${url.port || (url.protocol === 'https:' ? '443' : '80')}`;
-  }
+  return window.location.origin;
 }
 
 // eslint-disable-next-line i18next/no-literal-string -- version identifier of a development build

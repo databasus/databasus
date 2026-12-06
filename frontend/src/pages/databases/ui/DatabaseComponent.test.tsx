@@ -655,7 +655,7 @@ describe('DatabaseComponent backup configuration answers', () => {
       { outcome: 'successful', status: 200 as const },
       { outcome: 'refused', status: 403 as const },
     ])('shows no feedback for a $outcome answer after a session change', async ({ status }) => {
-      activateSession({ token: 'first-token', userId: 'first-user' });
+      activateSession({ userId: 'first-user' });
       const database = buildScreenDatabase('first-database', type);
       const { settleAnswer, showAlert, onDatabaseChanged } = await startHeldSave(
         [database],

@@ -51,16 +51,22 @@ Actions:
   documentation Checks changed documentation for information ownership, duplication and clarity.
                  Runs only for Markdown in docs/, repository-owned skills, hook prompts, READMEs
                  and AGENTS.md; OpenSpec and generated directories are excluded.
+  interface      Checks the screens, dialogs and visible copy the request changed against the
+                 product design skill (.agents/skills/product-design/SKILL.md). Runs when a .tsx file
+                 other than a test or a test fixture, or a .css file under frontend/src/, or an interface dictionary,
+                 changed; like documentation, it lists only the matching files this request changed.
   implementation Full review of an OpenSpec change whose tasks are all checked: parallel reviewers,
                  one per delta spec, and one each for architecture, documentation and tasks, and tests,
-                 plus one for comments when the change added any: it receives every whole-line comment
+                 plus one for the interface when the change edits a file the interface gate matches,
+                 and one for comments when the change added any: it receives every whole-line comment
                  the change added in code, with the line below it, instead of the whole diff;
                  after a block a repeat over the previous findings only. The implementing agent runs
                  linting and tests before finishing the turn; this hook never runs them.
   proposal       Full review of a finished OpenSpec proposal with no checked task: first the format
                  check of the test plan without running anything it selects, then
                  openspec validate --strict, then parallel reviewers: one per delta spec, and one each
-                 for necessity, architecture, names, proposal and design, and tasks. While it runs,
+                 for necessity, architecture, names, proposal and design, and tasks, plus one for the
+                 interface when the test plan selects frontend tests or the browser UI suite. While it runs,
                  necessity, diff, architecture and code-shape skip a turn that only wrote the artifacts.
   doctor         Reports whether Python, git, openspec and the selected reviewer CLI are found.
                  For Codex, also inspects the native hooks/list and config/read APIs without starting
@@ -69,7 +75,7 @@ Actions:
                  manual review does not establish hook trust or prove automatic event dispatch.
   review [change]
                  Manual fallback or repeat, `mise run review [change]`: quick reviewers for diff,
-                 architecture, code-shape and documentation over the whole working tree share a pool with the full
+                 architecture, code-shape, documentation and interface over the whole working tree share a pool with the full
                  implementation reviewers of the named change, or of every active change whose tasks are
                  all checked. It runs no linting, tests or builds. The full review repeats stored findings,
                  otherwise it starts fresh even for a state the hook accepted. Reads no hook payload, prints
@@ -77,7 +83,8 @@ Actions:
                  something did not and 2 when there is nothing to review. Its outcome is stored like the hook's, so the next Stop hook
                  repeats over its findings or skips an accepted state.
 
-Both full reviews run within FULL_REVIEW_BUDGET_SECONDS from the hook's start. Proposal validation
+Both full reviews run within FULL_REVIEW_BUDGET_SECONDS from the hook's start, at most
+MAX_PARALLEL_REVIEWERS (10) reviewers at a time. Proposal validation
 has a total limit; a reviewer starts only when the budget still holds its whole limit.
 
 Review profiles and state:
@@ -163,6 +170,7 @@ from added_comments import format_added_comments, list_added_comments
 from codex_hooks import check_project_hooks
 from codex_reviewer import run_codex_reviewer
 from documentation import is_documentation_path
+from interface import is_interface_path
 from review_client import ReviewExecution, ReviewProfile, get_review_profile
 from review_profile import get_review_profile_identity
 from review_state import Finding, HookState, QuickReviewResult, is_finding, is_hook_state
@@ -170,7 +178,7 @@ from review_state import Finding, HookState, QuickReviewResult, is_finding, is_h
 AUTOMATIC_REVIEW_PREFIX = "AUTOMATIC REVIEW:"
 MAX_REVISIONS = 15
 MAX_FULL_REVIEW_REVISIONS = 15
-MAX_PARALLEL_REVIEWERS = 6
+MAX_PARALLEL_REVIEWERS = 10
 CHECK_TIMEOUT_SECONDS = 900
 CHECKS_TOTAL_TIMEOUT_SECONDS = 1800
 KILLED_CHECK_OUTPUT_TIMEOUT_SECONDS = 10
@@ -190,6 +198,7 @@ GATES = (
     "architecture",
     "code-shape",
     "documentation",
+    "interface",
     "implementation",
     "proposal",
 )
@@ -262,12 +271,15 @@ class TestPlanError(Exception):
 # The reviewed checkout's own parser decides, so the grammar matches the plan it reads.
 TEST_PLAN_SCRIPT = Path("scripts") / "test_plan.py"
 TEST_PLAN_CHECK_TIMEOUT_SECONDS = 30
+# `test_plan.py list` prints this single line for a plan that selects nothing.
+NOTHING_SELECTED = "none"
+type TestPlanSelector = tuple[str, ...]
 
 
-def check_test_plan(root: Path, change_dir: Path) -> None:
+def get_checked_test_plan_selectors(root: Path, change_dir: Path) -> list[TestPlanSelector]:
     try:
         completed = subprocess.run(
-            [sys.executable, str(root / TEST_PLAN_SCRIPT), "check", str(change_dir)],
+            [sys.executable, str(root / TEST_PLAN_SCRIPT), "list", str(change_dir)],
             capture_output=True,
             text=True,
             timeout=TEST_PLAN_CHECK_TIMEOUT_SECONDS,
@@ -282,6 +294,11 @@ def check_test_plan(root: Path, change_dir: Path) -> None:
             completed.stderr.strip()
             or f"The test plan check of `{change_dir.name}` exited with {completed.returncode}"
         )
+
+    lines = completed.stdout.splitlines()
+    if lines == [NOTHING_SELECTED]:
+        return []
+    return [tuple(line.split("\t")) for line in lines if line]
 
 
 def read_payload() -> dict[str, object]:
@@ -533,12 +550,13 @@ def build_review_prompt(
     session: Session, gate: str, subject: str, candidate: str, paths: Sequence[str]
 ) -> str:
     request = session.load_request()
-    if gate == "documentation":
+    if gate in REQUEST_SCOPED_GATES:
         current_files = get_file_hashes(session.root, paths)
+        is_gate_path = CONTENT_GATE_PATH_PREDICATES[gate]
         paths = [
             path
             for path in get_paths_changed_since(request.get("baseline_files") or {}, current_files)
-            if is_documentation_path(path)
+            if is_gate_path(path)
         ]
 
     instructions = "\n\n".join(
@@ -757,7 +775,7 @@ def get_stop_subject(
     blocks: int,
     is_content_changed: bool = False,
 ) -> str | None:
-    if gate in ("code-shape", "documentation"):
+    if gate in CONTENT_GATE_PATH_PREDICATES:
         return "finished change" if is_content_changed or blocks > 0 else None
 
     if gate == "necessity":
@@ -784,7 +802,7 @@ def gate_stop(session: Session, gate: str) -> None:
         is_openspec_planning(request, session.root),
         request.get("baseline") != fingerprint,
         blocks,
-        gate in ("code-shape", "documentation")
+        gate in CONTENT_GATE_PATH_PREDICATES
         and is_gate_content_changed_since_request(session.root, request, gate),
     )
 
@@ -910,6 +928,16 @@ def is_code_path(path: str) -> bool:
     return is_reviewed_path(path) and path.startswith(CODE_DIRS) and path.endswith(CODE_SUFFIXES)
 
 
+# These gates start only when the request changed a file their predicate matches.
+CONTENT_GATE_PATH_PREDICATES: dict[str, Callable[[str], bool]] = {
+    "code-shape": is_code_path,
+    "documentation": is_documentation_path,
+    "interface": is_interface_path,
+}
+# These gates also review only the matching files the request changed, never earlier edits.
+REQUEST_SCOPED_GATES = ("documentation", "interface")
+
+
 def is_reviewed_path(path: str) -> bool:
     file_name = Path(path).name
     return path not in UNREVIEWED_PATHS and not any(
@@ -937,8 +965,8 @@ def get_unreviewed_files_note() -> str:
 def is_gate_content_changed_since_request(root: Path, request: HookState, gate: str) -> bool:
     current_files = get_file_hashes(root, get_changed_paths(root))
     changed_paths = get_paths_changed_since(request.get("baseline_files") or {}, current_files)
-    predicate = is_documentation_path if gate == "documentation" else is_code_path
-    return any(predicate(path) for path in changed_paths)
+    is_gate_path = CONTENT_GATE_PATH_PREDICATES[gate]
+    return any(is_gate_path(path) for path in changed_paths)
 
 
 # The conditions go from cheap to expensive: openspec status runs last.
@@ -1048,6 +1076,7 @@ class FullReview:
     summary_categories: tuple[str, ...]
     category_notes: dict[str, str]
     first_roles: tuple[str, ...]
+    should_review_interface: Callable[[ReviewTarget, Sequence[TestPlanSelector]], bool]
     should_review_added_comments: bool
     files_title: str
     select_targets: Callable[[Session], list[ReviewTarget]]
@@ -1117,7 +1146,10 @@ Agent response:
 
 
 def build_review_jobs(
-    session: Session, full_review: FullReview, target: ReviewTarget
+    session: Session,
+    full_review: FullReview,
+    target: ReviewTarget,
+    selectors: Sequence[TestPlanSelector],
 ) -> list[ReviewJob]:
     change_dir = target.change_dir
     findings = target.state.get("findings")
@@ -1141,6 +1173,8 @@ def build_review_jobs(
     spec_paths = sorted(change_dir.glob("specs/**/spec.md"))
     roles = [f"delta spec `{path.relative_to(session.root)}`" for path in spec_paths]
     roles.extend(full_review.first_roles)
+    if full_review.should_review_interface(target, selectors):
+        roles.append("interface")
     jobs = [
         ReviewJob(
             change_dir.name,
@@ -1230,8 +1264,10 @@ def run_full_review(
 ) -> FullReviewOutcome:
     root = session.root
     try:
-        for target in targets:
-            check_test_plan(root, target.change_dir)
+        selectors_by_change = {
+            target.change_dir: get_checked_test_plan_selectors(root, target.change_dir)
+            for target in targets
+        }
         checks = full_review.get_checks(root, targets) if full_review.get_checks else []
     except TestPlanError as error:
         return FullReviewOutcome(
@@ -1252,7 +1288,13 @@ def run_full_review(
                 "Fix the failure. " + FULL_REVIEW_REPLY_INSTRUCTION,
             )
 
-    jobs = [job for target in targets for job in build_review_jobs(session, full_review, target)]
+    jobs = [
+        job
+        for target in targets
+        for job in build_review_jobs(
+            session, full_review, target, selectors_by_change[target.change_dir]
+        )
+    ]
     with (
         ThreadPoolExecutor(max_workers=MAX_PARALLEL_REVIEWERS)
         if executor is None
@@ -1415,6 +1457,16 @@ def get_proposal_checks(root: Path, targets: Sequence[ReviewTarget]) -> list[Che
     ]
 
 
+def has_interface_files(target: ReviewTarget, _selectors: Sequence[TestPlanSelector]) -> bool:
+    return any(is_interface_path(path) for path in target.files)
+
+
+def has_interface_test_plan(_target: ReviewTarget, selectors: Sequence[TestPlanSelector]) -> bool:
+    return any(
+        selector[0] == "frontend" or selector == ("suite", "browser-ui") for selector in selectors
+    )
+
+
 IMPLEMENTATION_REVIEW = FullReview(
     gate="implementation",
     title="Full implementation review",
@@ -1427,12 +1479,14 @@ IMPLEMENTATION_REVIEW = FullReview(
         "architecture",
         "comment",
         "docs",
+        "interface",
         "minor",
     ),
     non_blocking_categories=("minor",),
     summary_categories=(),
     category_notes={"minor": " (optional)"},
     first_roles=("architecture", "documentation and tasks", "tests"),
+    should_review_interface=has_interface_files,
     should_review_added_comments=True,
     files_title="Paths changed relative to HEAD",
     select_targets=select_implementation_targets,
@@ -1442,6 +1496,8 @@ IMPLEMENTATION_REVIEW = FullReview(
     "On an architecture finding, move the code to follow docs/architecture.md, "
     "or change docs/architecture.md in the same change when the rule itself is wrong. "
     "On a comment finding, delete the comment or rename the unit until the comment is redundant. "
+    "On an interface finding, simplify the interface as the finding says, and update the delta spec "
+    "and the screen sketch that describe the old interface. "
     "Reject a false finding. Minor findings are optional. "
     "If a reviewer could not run, find the cause of the failure. " + FULL_REVIEW_REPLY_INSTRUCTION,
     optional_findings_title="Optional findings",
@@ -1464,6 +1520,7 @@ PROPOSAL_REVIEW = FullReview(
     summary_categories=("scope",),
     category_notes={"scope": " (the user decides)", "minor": " (optional)"},
     first_roles=("necessity", "architecture", "names", "proposal and design", "tasks"),
+    should_review_interface=has_interface_test_plan,
     should_review_added_comments=False,
     files_title="Change files",
     select_targets=select_proposal_targets,
@@ -1496,7 +1553,7 @@ MANUAL_REVIEW_CANDIDATE = (
     "(none: the user started the review by hand, so there is no agent response to check)"
 )
 # The Stop gates that review a finished change; necessity reviews only proposals.
-MANUAL_REVIEW_QUICK_GATES = ("diff", "architecture", "code-shape", "documentation")
+MANUAL_REVIEW_QUICK_GATES = ("diff", "architecture", "code-shape", "documentation", "interface")
 
 
 class ManualReviewError(Exception):
@@ -1546,9 +1603,8 @@ def select_manual_targets(root: Path, change_name: str | None) -> list[ReviewTar
 def run_manual_quick_gate(
     session: Session, gate: str, changed_paths: Sequence[str]
 ) -> tuple[str, tuple[bool, str] | None]:
-    if gate == "code-shape" and not any(is_code_path(path) for path in changed_paths):
-        return gate, None
-    if gate == "documentation" and not any(is_documentation_path(path) for path in changed_paths):
+    is_gate_path = CONTENT_GATE_PATH_PREDICATES.get(gate)
+    if is_gate_path and not any(is_gate_path(path) for path in changed_paths):
         return gate, None
     prompt = build_review_prompt(
         session, gate, "finished change", MANUAL_REVIEW_CANDIDATE, changed_paths

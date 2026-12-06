@@ -53,7 +53,7 @@ const startSetup = async (user: ReturnType<typeof renderScreen>['user']) => {
 };
 
 const renderSetup = async (workspaces: Workspace[], onWorkspaceCreated = vi.fn()) => {
-  activateSession({ token: 'root-session', userId: 'root' });
+  activateSession({ userId: 'root' });
   const view = renderScreen(
     <InstanceBackupsSection
       workspaces={workspaces}
@@ -143,7 +143,7 @@ describe('CreateDestinationDialog', () => {
         mockApi.post('/workspaces', 201, createdWorkspace),
         mockApi.post('/storages', 201, createdStorage),
       );
-      activateSession({ token: 'root-session', userId: 'root' });
+      activateSession({ userId: 'root' });
       const { user } = renderScreen(
         <SectionWithWorkspaces initialWorkspaces={initialWorkspaces} />,
       );

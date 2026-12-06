@@ -42,8 +42,12 @@ func TestAuthenticatorSignIn(t *testing.T) {
 				app.GenerateAuthenticatorCode(t, connectedApp.Secret))
 
 			require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
-			assert.Equal(t, http.StatusOK, getUser(t, app.NewSessionClient(t, response.JSON200.Token),
-				admin.UserID).StatusCode())
+			assert.Equal(
+				t,
+				http.StatusOK,
+				getUser(t, app.NewSessionClient(t, apiclient.GetSessionToken(t, response.HTTPResponse)),
+					admin.UserID).StatusCode(),
+			)
 		})
 
 	t.Run("emails a code to a user without an app under the emailed code method", func(t *testing.T) {
@@ -262,10 +266,7 @@ func TestAuthenticatorSignInSetup(t *testing.T) {
 		require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 		assert.Len(t, response.JSON200.RecoveryCodes, 10)
 		assert.Equal(t, member.UserID, response.JSON200.UserId)
-		appState := getAppState(t, apptest.Session{
-			Client: app.NewSessionClient(t, response.JSON200.Token), UserID: member.UserID,
-			Email: member.Email, Token: response.JSON200.Token,
-		})
+		appState := getAppState(t, newSignedInSession(t, app, member.UserID, response.HTTPResponse))
 		assert.NotNil(t, appState.AuthenticatorAppConnectedAt)
 		assert.NotContains(t, string(response.Body), setupRequired.Secret)
 		startAppCodeSignIn(t, app, member.Email)

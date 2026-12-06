@@ -27,6 +27,7 @@ import (
 	"databasus-backend/internal/modules/users/internal/module"
 	"databasus-backend/internal/modules/users/internal/oauth"
 	"databasus-backend/internal/modules/users/internal/passwordreset"
+	"databasus-backend/internal/modules/users/internal/sessions"
 	"databasus-backend/internal/modules/users/internal/settings"
 	"databasus-backend/internal/modules/users/internal/signin"
 	"databasus-backend/internal/modules/users/internal/turnstile"
@@ -37,8 +38,6 @@ type (
 	Actor = identity.Actor
 	// User is a user as other modules see it, without the password or the identity provider IDs.
 	User = identity.User
-	// Invitation names the address to invite and the workspace the invitation is for.
-	Invitation = accounts.Invitation
 	// ConsoleUserRequest, ConsoleUserOutcome and ConsolePasswordChange describe the console
 	// commands that create a user and change a password.
 	ConsoleUserRequest    = accounts.ConsoleUserRequest
@@ -50,6 +49,12 @@ type (
 	// IdentityConfirmation says how root admin confirms an operation: with the app or with an
 	// emailed code, and when that code expires.
 	IdentityConfirmation = identityproof.Confirmation
+	// UserSigningUpByInvitation is published inside the sign-up's transaction when the request
+	// carries an invitation token, after the user is created.
+	UserSigningUpByInvitation = signin.SigningUpByInvitation
+	// UserSigningUpByInvitationHandler accepts the invitation in the sign-up's transaction; an error
+	// rolls the new user back.
+	UserSigningUpByInvitationHandler = signin.SigningUpByInvitationHandler
 	// RecoveryTargetState is what the users tables of a startup recovery target hold.
 	RecoveryTargetState = instancerecovery.State
 )
@@ -57,8 +62,6 @@ type (
 const (
 	RoleAdmin  = identity.RoleAdmin
 	RoleMember = identity.RoleMember
-
-	StatusInvited = identity.StatusInvited
 
 	IdentityProofPurposeMasterKeyExport  = identityproof.PurposeMasterKeyExport
 	IdentityProofPurposeInstanceRecovery = identityproof.PurposeInstanceRecovery
@@ -94,6 +97,10 @@ type Module interface {
 	GetAccessMiddleware() gin.HandlerFunc
 	RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks)
 	GetJobs() []background.Job
+	// SubscribeToUserSigningUpByInvitation is called by internal/app while it builds the
+	// application. Without a subscriber a sign-up with an invitation token answers
+	// invitation_not_found.
+	SubscribeToUserSigningUpByInvitation(handler UserSigningUpByInvitationHandler)
 
 	// GetUser and GetUserByEmail report false when no user matches.
 	GetUser(ctx context.Context, userID uuid.UUID) (User, bool, error)
@@ -114,9 +121,9 @@ type Module interface {
 	// and a code emailed for this session and binding otherwise. Any other code answers
 	// identity_proof_invalid, and too many wrong app codes answer too_many_wrong_codes.
 	VerifyIdentityCode(ctx context.Context, actor Actor, binding IdentityProofBinding, code *string) error
-	// InviteUser creates a user who finishes sign-up later. It answers permission_denied when the
-	// instance settings forbid the actor to invite and email_taken when the address has a user.
-	InviteUser(ctx context.Context, actor Actor, invitation Invitation) (User, error)
+	// CanInviteUsers answers the instance settings for a user who is not an instance admin; an
+	// instance admin always may.
+	CanInviteUsers(ctx context.Context, actor Actor) (bool, error)
 	// CanCreateWorkspaces answers the instance settings for a user who is not an instance admin; an
 	// instance admin always may.
 	CanCreateWorkspaces(ctx context.Context, actor Actor) (bool, error)
@@ -168,6 +175,8 @@ type Deps struct {
 	Turnstile   TurnstileSettings
 	GitHub      GitHubSettings
 	Google      GoogleSettings
+
+	IsPublicURLConfigured bool
 }
 
 // TurnstileSettings configure the human-verification challenge of sign-up, sign-in and the second
@@ -196,6 +205,13 @@ func New(deps Deps) Module {
 		Mailer:       deps.Mailer,
 		RateLimiter:  deps.RateLimiter,
 		Logger:       deps.Logger,
+
+		IsPublicURLConfigured: deps.IsPublicURLConfigured,
+	})
+
+	sessionsService := sessions.NewService(sessions.Deps{
+		Repositories: sessions.NewRepositories(deps.DB),
+		Clock:        deps.Clock,
 	})
 
 	authenticatorService := authenticator.NewService(authenticator.Deps{
@@ -205,6 +221,7 @@ func New(deps Deps) Module {
 		MasterKey:    deps.MasterKey,
 		Users:        directory,
 		Settings:     settingsService,
+		Sessions:     sessionsService,
 		AuditLog:     deps.AuditLog,
 		Logger:       deps.Logger,
 	})
@@ -216,6 +233,7 @@ func New(deps Deps) Module {
 		AuditLog:      deps.AuditLog,
 		Settings:      settingsService,
 		Authenticator: authenticatorService,
+		Sessions:      sessionsService,
 		Logger:        deps.Logger,
 	})
 
@@ -229,7 +247,7 @@ func New(deps Deps) Module {
 		Repositories:  signin.NewRepositories(deps.DB),
 		Transactor:    deps.Transactor,
 		Clock:         deps.Clock,
-		MasterKey:     deps.MasterKey,
+		Sessions:      sessionsService,
 		Accounts:      accountsService,
 		Authenticator: authenticatorService,
 		Settings:      settingsService,
@@ -282,6 +300,7 @@ func New(deps Deps) Module {
 			Authenticator: authenticatorService,
 			Settings:      settingsService,
 			PasswordReset: passwordResetService,
+			Sessions:      sessionsService,
 		}),
 		Logger: deps.Logger,
 	})

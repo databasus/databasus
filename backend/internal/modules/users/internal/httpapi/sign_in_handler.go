@@ -22,7 +22,14 @@ func (h *Handler) SignIn(ctx context.Context, request SignInRequestObject) (Sign
 		return nil, err
 	}
 
-	return SignIn200JSONResponse(body), nil
+	var headers SignIn200ResponseHeaders
+
+	if outcome.Session != nil {
+		sessionCookie := newSessionCookie(ctx, outcome.Session.Token)
+		headers.SetCookie = &sessionCookie
+	}
+
+	return SignIn200JSONResponse{Body: body, Headers: headers}, nil
 }
 
 func (h *Handler) GetSignInOptions(
@@ -34,7 +41,10 @@ func (h *Handler) GetSignInOptions(
 		return nil, err
 	}
 
-	return GetSignInOptions200JSONResponse{HasAnyUser: options.HasAnyUser}, nil
+	return GetSignInOptions200JSONResponse{
+		HasAnyUser:         options.HasAnyUser,
+		IsRegistrationOpen: options.IsRegistrationOpen,
+	}, nil
 }
 
 func toSignInOutcomeBody(outcome signin.SignInOutcome) (SignInOutcome, error) {
@@ -47,8 +57,6 @@ func toSignInOutcomeBody(outcome signin.SignInOutcome) (SignInOutcome, error) {
 	err := body.FromSignInCompleted(SignInCompleted{
 		Outcome: SignInCompletedOutcomeCOMPLETED,
 		UserId:  outcome.Session.UserID,
-		Email:   outcome.Session.Email,
-		Token:   outcome.Session.Token,
 	})
 
 	return body, err
@@ -104,10 +112,13 @@ func (h *Handler) ConfirmSignInAuthenticatorAppSetup(
 	}
 
 	return ConfirmSignInAuthenticatorAppSetup200JSONResponse{
-		UserId:        setupSignIn.Session.UserID,
-		Email:         setupSignIn.Session.Email,
-		Token:         setupSignIn.Session.Token,
-		RecoveryCodes: setupSignIn.RecoveryCodes,
+		Body: AuthenticatorAppSetupSession{
+			UserId:        setupSignIn.Session.UserID,
+			RecoveryCodes: setupSignIn.RecoveryCodes,
+		},
+		Headers: ConfirmSignInAuthenticatorAppSetup200ResponseHeaders{
+			SetCookie: newSessionCookie(ctx, setupSignIn.Session.Token),
+		},
 	}, nil
 }
 
@@ -122,7 +133,10 @@ func (h *Handler) VerifySignInCode(
 		return nil, err
 	}
 
-	return VerifySignInCode200JSONResponse{UserId: session.UserID, Email: session.Email, Token: session.Token}, nil
+	return VerifySignInCode200JSONResponse{
+		Body:    SignedInUser{UserId: session.UserID},
+		Headers: VerifySignInCode200ResponseHeaders{SetCookie: newSessionCookie(ctx, session.Token)},
+	}, nil
 }
 
 func (h *Handler) ResendSignInCode(
@@ -149,7 +163,10 @@ func (h *Handler) SignInWithGitHub(
 		return nil, err
 	}
 
-	return SignInWithGitHub200JSONResponse{UserId: session.UserID, Email: session.Email, Token: session.Token}, nil
+	return SignInWithGitHub200JSONResponse{
+		Body:    SignedInUser{UserId: session.UserID},
+		Headers: SignInWithGitHub200ResponseHeaders{SetCookie: newSessionCookie(ctx, session.Token)},
+	}, nil
 }
 
 func (h *Handler) SignInWithGoogle(
@@ -161,7 +178,10 @@ func (h *Handler) SignInWithGoogle(
 		return nil, err
 	}
 
-	return SignInWithGoogle200JSONResponse{UserId: session.UserID, Email: session.Email, Token: session.Token}, nil
+	return SignInWithGoogle200JSONResponse{
+		Body:    SignedInUser{UserId: session.UserID},
+		Headers: SignInWithGoogle200ResponseHeaders{SetCookie: newSessionCookie(ctx, session.Token)},
+	}, nil
 }
 
 func toOAuthSignInRequest(body OAuthSignInRequest) signin.OAuthSignInRequest {

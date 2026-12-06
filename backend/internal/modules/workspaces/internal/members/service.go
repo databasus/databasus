@@ -13,7 +13,6 @@ import (
 	"databasus-backend/internal/lib/audit"
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/database"
-	"databasus-backend/internal/lib/mailer"
 	"databasus-backend/internal/modules/users"
 	"databasus-backend/internal/modules/workspaces/internal/access"
 	"databasus-backend/internal/modules/workspaces/internal/workspace"
@@ -30,10 +29,7 @@ type Deps struct {
 	Users        users.Module
 	Authorizer   *access.Authorizer
 	Workspaces   *workspace.Service
-	Mailer       mailer.Sender
 	Logger       *slog.Logger
-	// PublicURL is the address the invitation email links to, empty when the operator set none.
-	PublicURL string
 }
 
 type Service struct {
@@ -44,9 +40,7 @@ type Service struct {
 	users      users.Module
 	authorizer *access.Authorizer
 	workspaces *workspace.Service
-	mailer     mailer.Sender
 	logger     *slog.Logger
-	publicURL  string
 }
 
 func NewService(deps Deps) *Service {
@@ -58,9 +52,7 @@ func NewService(deps Deps) *Service {
 		users:      deps.Users,
 		authorizer: deps.Authorizer,
 		workspaces: deps.Workspaces,
-		mailer:     deps.Mailer,
 		logger:     deps.Logger,
-		publicURL:  deps.PublicURL,
 	}
 }
 
@@ -120,19 +112,19 @@ func (s *Service) ListMembers(ctx context.Context, actor users.Actor, query Memb
 	return page, nil
 }
 
-// AddMember adds the user with the address, inviting one when the address has none. The invited
-// user and the member are recorded together, and the invitation email goes out only after both.
-func (s *Service) AddMember(ctx context.Context, actor users.Actor, addition Addition) (AddedMember, error) {
+// AddMember adds an existing user. The permission check comes first, so an actor without it learns
+// nothing about which addresses have accounts.
+func (s *Service) AddMember(ctx context.Context, actor users.Actor, addition Addition) (ListedMember, error) {
 	if !addition.Role.IsAssignable() {
-		return AddedMember{}, ErrRoleNotAssignable
+		return ListedMember{}, ErrRoleNotAssignable
 	}
 
-	err := s.authorizeExistingWorkspace(ctx, actor, addition.WorkspaceID, getActionToManage(addition.Role))
+	err := s.authorizeExistingWorkspace(ctx, actor, addition.WorkspaceID, addition.Role.GetActionToManage())
 	if err != nil {
-		return AddedMember{}, err
+		return ListedMember{}, err
 	}
 
-	var addedMember AddedMember
+	var addedMember ListedMember
 
 	err = s.transactor.Transaction(ctx, func(ctx context.Context) error {
 		memberUser, isFound, err := s.users.GetUserByEmail(ctx, addition.Email)
@@ -140,21 +132,11 @@ func (s *Service) AddMember(ctx context.Context, actor users.Actor, addition Add
 			return err
 		}
 
-		addedMember.Outcome = AdditionOutcomeAdded
-
 		if !isFound {
-			memberUser, err = s.users.InviteUser(ctx, actor, users.Invitation{
-				Email:       addition.Email,
-				WorkspaceID: addition.WorkspaceID,
-			})
-			if err != nil {
-				return err
-			}
-
-			addedMember.Outcome = AdditionOutcomeInvited
+			return ErrUserNotFound
 		}
 
-		addedMember.ListedMember = ListedMember{
+		addedMember = ListedMember{
 			ID:          uuid.New(),
 			WorkspaceID: addition.WorkspaceID,
 			UserID:      memberUser.ID,
@@ -162,7 +144,6 @@ func (s *Service) AddMember(ctx context.Context, actor users.Actor, addition Add
 			CreatedAt:   s.clock.Now(),
 			Email:       memberUser.Email,
 			Name:        memberUser.Name,
-			IsInvited:   memberUser.Status == users.StatusInvited,
 		}
 
 		err = s.repository.insert(ctx, addedMember.Member)
@@ -175,21 +156,25 @@ func (s *Service) AddMember(ctx context.Context, actor users.Actor, addition Add
 		}
 
 		message := fmt.Sprintf("User added to workspace: %s as %s", memberUser.Email, addition.Role)
-		if addedMember.Outcome == AdditionOutcomeInvited {
-			message = fmt.Sprintf("User invited to workspace: %s and added as %s", memberUser.Email, addition.Role)
-		}
 
 		return s.recordAuditEvent(ctx, actor, addition.WorkspaceID, message)
 	})
 	if err != nil {
-		return AddedMember{}, err
-	}
-
-	if addedMember.Outcome == AdditionOutcomeInvited {
-		s.sendInvitationEmail(ctx, actor, addedMember.ListedMember)
+		return ListedMember{}, err
 	}
 
 	return addedMember, nil
+}
+
+// AddInvitedMember makes a user who signed up by an invitation link a member. The invitation already
+// authorized it, so nothing is checked here.
+func (s *Service) AddInvitedMember(ctx context.Context, invitedMember Member) error {
+	err := s.repository.insert(ctx, invitedMember)
+	if isMemberDuplicate(err) {
+		return ErrAlreadyMember
+	}
+
+	return err
 }
 
 // ChangeMemberRole checks in a fixed order: the member exists, the actor may manage the member,
@@ -214,7 +199,7 @@ func (s *Service) ChangeMemberRole(
 			return err
 		}
 
-		action := getActionToManage(newRole)
+		action := newRole.GetActionToManage()
 		if member.Role == access.RoleAdmin {
 			action = access.ActionManageAdmins
 		}
@@ -263,7 +248,7 @@ func (s *Service) RemoveMember(ctx context.Context, actor users.Actor, memberID 
 			return err
 		}
 
-		err = s.authorizer.Authorize(ctx, actor, member.WorkspaceID, getActionToManage(member.Role))
+		err = s.authorizer.Authorize(ctx, actor, member.WorkspaceID, member.Role.GetActionToManage())
 		if err != nil {
 			return err
 		}
@@ -420,42 +405,13 @@ func (s *Service) toListedMembers(ctx context.Context, pageMembers []Member) ([]
 		}
 
 		listedMembers = append(listedMembers, ListedMember{
-			Member:    member,
-			Email:     memberUser.Email,
-			Name:      memberUser.Name,
-			IsInvited: memberUser.Status == users.StatusInvited,
+			Member: member,
+			Email:  memberUser.Email,
+			Name:   memberUser.Name,
 		})
 	}
 
 	return listedMembers, nil
-}
-
-// sendInvitationEmail runs after the commit. A refused send keeps the invited member: the
-// instance admin can share the address of the instance instead.
-func (s *Service) sendInvitationEmail(ctx context.Context, actor users.Actor, invitedMember ListedMember) {
-	inviter, isFound, err := s.users.GetUser(ctx, actor.UserID)
-	if err != nil || !isFound {
-		s.logger.ErrorContext(ctx, "failed to read the inviter for the invitation email",
-			slog.String("user_id", actor.UserID.String()), slog.Any("error", err))
-
-		return
-	}
-
-	foundWorkspaces, err := s.workspaces.GetWorkspaces(ctx, []uuid.UUID{invitedMember.WorkspaceID})
-	if err != nil || len(foundWorkspaces) == 0 {
-		s.logger.ErrorContext(ctx, "failed to read the workspace for the invitation email",
-			slog.String("workspace_id", invitedMember.WorkspaceID.String()), slog.Any("error", err))
-
-		return
-	}
-
-	email := newInvitationEmail(foundWorkspaces[0].Name, inviter.Name, string(invitedMember.Role), s.publicURL)
-
-	err = s.mailer.SendEmail(ctx, invitedMember.Email, email.subject, email.body)
-	if err != nil {
-		s.logger.ErrorContext(ctx, "failed to send the invitation email",
-			slog.String("email", invitedMember.Email), slog.Any("error", err))
-	}
 }
 
 func (s *Service) recordAuditEvent(
@@ -478,15 +434,6 @@ func (s *Service) recordAuditEvent(
 		WorkspaceID: &workspaceID,
 		Message:     message,
 	})
-}
-
-// getActionToManage is the permission to add, change or remove a member with the role.
-func getActionToManage(role access.Role) access.Action {
-	if role == access.RoleAdmin {
-		return access.ActionManageAdmins
-	}
-
-	return access.ActionManageMembers
 }
 
 func isMemberDuplicate(err error) bool {

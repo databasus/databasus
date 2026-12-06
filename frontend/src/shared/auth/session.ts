@@ -1,7 +1,12 @@
 export interface SessionSnapshot {
-  readonly token: string | undefined;
   readonly userId: string | undefined;
   readonly generation: number;
+}
+
+// SignedInIdentity is what a completed sign-in tells the interface; the session itself travels in
+// the cookie the browser keeps.
+export interface SignedInIdentity {
+  readonly userId: string;
 }
 
 export interface AuthIntent {
@@ -9,18 +14,26 @@ export interface AuthIntent {
   readonly revision: number;
 }
 
-const TOKEN_KEY = 'databasus_user_token';
+// The browser keeps the session in an HttpOnly cookie. Browsers that ran a bearer-token build may
+// still hold that token under this key, so the first read of the session and every transition
+// remove it.
+const LEGACY_TOKEN_KEY = 'databasus_user_token';
 const USER_KEY = 'databasus_user_id';
 const SCOPED_SELECTION_KEY = /^selected[A-Z][A-Za-z]*Id_/;
 const listeners = new Set<() => void>();
-let snapshot: SessionSnapshot = { token: undefined, userId: undefined, generation: 0 };
+let snapshot: SessionSnapshot = { userId: undefined, generation: 0 };
 let intentRevision = 0;
+let isLegacyTokenRemoved = false;
 
 export const getSessionSnapshot = (): SessionSnapshot => {
-  const token = globalThis.localStorage?.getItem(TOKEN_KEY) || undefined;
+  if (!isLegacyTokenRemoved) {
+    globalThis.localStorage?.removeItem(LEGACY_TOKEN_KEY);
+    isLegacyTokenRemoved = true;
+  }
+
   const userId = globalThis.localStorage?.getItem(USER_KEY) || undefined;
-  if (token !== snapshot.token || userId !== snapshot.userId) {
-    snapshot = { token, userId, generation: snapshot.generation + 1 };
+  if (userId !== snapshot.userId) {
+    snapshot = { userId, generation: snapshot.generation + 1 };
     intentRevision++;
   }
   return snapshot;
@@ -48,15 +61,11 @@ const removeScopedSelections = () => {
     if (storedKey && SCOPED_SELECTION_KEY.test(storedKey)) storage.removeItem(storedKey);
 };
 
-const publishSession = (identity?: { token: string; userId: string }) => {
+const publishSession = (identity?: SignedInIdentity) => {
   const generation = getSessionSnapshot().generation + 1;
-  if (identity) {
-    globalThis.localStorage?.setItem(TOKEN_KEY, identity.token);
-    globalThis.localStorage?.setItem(USER_KEY, identity.userId);
-  } else {
-    globalThis.localStorage?.removeItem(TOKEN_KEY);
-    globalThis.localStorage?.removeItem(USER_KEY);
-  }
+  globalThis.localStorage?.removeItem(LEGACY_TOKEN_KEY);
+  if (identity) globalThis.localStorage?.setItem(USER_KEY, identity.userId);
+  else globalThis.localStorage?.removeItem(USER_KEY);
 
   globalThis.localStorage?.removeItem('selected_workspace_id');
   removeScopedSelections();
@@ -64,16 +73,15 @@ const publishSession = (identity?: { token: string; userId: string }) => {
   globalThis.localStorage?.removeItem('physicalBackupsFilters');
   globalThis.sessionStorage?.removeItem('databasus_oauth_sign_in_attempt');
 
-  snapshot = { token: identity?.token, userId: identity?.userId, generation };
+  snapshot = { userId: identity?.userId, generation };
   intentRevision++;
   for (const listener of listeners) listener();
 };
 
-export const activateSession = (identity: { token: string; userId: string }) =>
-  publishSession(identity);
+export const activateSession = (identity: SignedInIdentity) => publishSession(identity);
 
 export const invalidateSession = (session = getSessionSnapshot()): boolean => {
-  if (!session.token || !isCurrentSession(session)) return false;
+  if (!session.userId || !isCurrentSession(session)) return false;
   publishSession();
   return true;
 };
@@ -101,7 +109,7 @@ export const acceptAuthSession = ({
   session,
 }: {
   intent: AuthIntent;
-  session: { token: string; userId: string };
+  session: SignedInIdentity;
 }): boolean => {
   if (!isCurrentAuthIntent(intent)) return false;
   activateSession(session);

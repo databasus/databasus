@@ -147,6 +147,16 @@ func bootContainer(t *testing.T, req testcontainers.ContainerRequest) testcontai
 		imageName = req.Repo + ":" + req.Tag
 	}
 
+	return bootResolvedContainer(t, req, imageName)
+}
+
+func bootResolvedContainer(
+	t *testing.T,
+	req testcontainers.ContainerRequest,
+	imageName string,
+) testcontainers.Container {
+	t.Helper()
+
 	var lastErr error
 
 	req.Labels = withTestRunLabel(t, req.Labels)

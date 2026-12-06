@@ -15,7 +15,7 @@ import {
   GOOGLE_CLIENT_ID,
   IS_EMAIL_CONFIGURED,
 } from '@/shared/config';
-import { translateApiError } from '@/shared/i18n';
+import { getWebsitePageUrl, translateApiError, useLocale } from '@/shared/i18n';
 import { FormValidator } from '@/shared/lib/FormValidator';
 
 interface SignInComponentProps {
@@ -108,6 +108,7 @@ export function SignInComponent({
   };
   const controlId = useId();
   const { t } = useTranslation();
+  const { locale } = useLocale();
 
   const authOperation = useAuthOperation();
 
@@ -153,11 +154,23 @@ export function SignInComponent({
           }}
           type="email"
           error={
-            isEmailError
-              ? t('users.validation.emailInvalid')
-              : isEmailNotFound
-                ? translateApiError(signInError, t)
-                : undefined
+            isEmailError ? (
+              t('users.validation.emailInvalid')
+            ) : isEmailNotFound ? (
+              <Trans
+                i18nKey="users.signIn.emailNotFound"
+                components={{
+                  docsLink: (
+                    <a
+                      href={getWebsitePageUrl('passwordListAdmins', locale)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-accent underline-offset-2 hover:underline"
+                    />
+                  ),
+                }}
+              />
+            ) : undefined
           }
         />
       </div>
@@ -223,19 +236,23 @@ export function SignInComponent({
       )}
 
       <div className="mt-4 text-center text-sm text-muted">
-        <Trans
-          i18nKey="users.signIn.noAccount"
-          components={{
-            signUpLink: (
-              <button
-                type="button"
-                onClick={onSwitchToSignUp}
-                className="cursor-pointer font-medium text-accent hover:text-accent"
-              />
-            ),
-          }}
-        />
-        <br />
+        {onSwitchToSignUp && (
+          <>
+            <Trans
+              i18nKey="users.signIn.noAccount"
+              components={{
+                signUpLink: (
+                  <button
+                    type="button"
+                    onClick={onSwitchToSignUp}
+                    className="cursor-pointer font-medium text-accent hover:text-accent"
+                  />
+                ),
+              }}
+            />
+            <br />
+          </>
+        )}
         {IS_EMAIL_CONFIGURED && (
           <button
             type="button"

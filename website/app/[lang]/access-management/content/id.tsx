@@ -276,31 +276,13 @@ export default function AccessManagementPage() {
 
               <ol>
                 <li>
-                  <strong>Allow external registrations</strong> - secara default, siapa saja bisa
-                  mendaftar di Databasus kamu. Namun, mereka belum punya akses ke ruang kerja mana
-                  pun sampai diundang atau membuat ruang kerja sendiri.
+                  <strong>Allow external registrations</strong> - jika aktif, siapa saja bisa mendaftar di Databasus. Pengguna baru belum punya akses ke ruang kerja mana pun sampai diundang atau membuat ruang kerja sendiri.
                   <br />
                   <br />
-                  Kalau hanya pengguna yang diundang yang boleh mendaftar, nonaktifkan opsi ini.
-                  Formulir pendaftaran akan ditutup sampai pengguna diundang ke salah satu ruang
-                  kerja.
-                  <br />
-                  <br />
-                  Untuk mengundang pengguna ke ruang kerja, klik &quot;Add user&quot; lalu masukkan
-                  alamat email. Setelah itu, pengguna dengan alamat tersebut bisa menyelesaikan
-                  pendaftaran.
+                  Untuk mengundang seseorang, buka anggota ruang kerja, klik &quot;Add&quot;, pilih &quot;Invite&quot;, lalu isi nama dan peran. Databasus menampilkan tautan: kirimkan ke orang tersebut, lalu ia mendaftar lewat tautan itu. Tautan hanya bisa dipakai sekali dan kedaluwarsa setelah 3 hari.
                 </li>
                 <li>
-                  <strong>Allow member invitations</strong> - pengaturan ini diperlukan saat
-                  pendaftaran dari luar dinonaktifkan.
-                  <br />
-                  <br />
-                  Misalnya, sudah ada beberapa pengguna yang kamu percaya, seperti anggota tim.
-                  Kalau mereka perlu mengundang pengguna lain ke Databasus, aktifkan opsi ini.
-                  Mereka bisa mengundang pengguna lain untuk bergabung ke ruang kerja.
-                  <br />
-                  <br />
-                  Jika dinonaktifkan, hanya admin yang bisa mengundang pengguna.
+                  <strong>Allow member invitations</strong> - mengizinkan admin ruang kerja mengundang orang baru. Jika nonaktif, hanya administrator Databasus yang bisa mengundang.
                 </li>
                 <li>
                   <strong>Allow member workspace creation</strong> - secara default, semua anggota

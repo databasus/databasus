@@ -31,20 +31,22 @@ const settings = {
   isMemberAllowedToCreateWorkspaces: false,
   twoFactorRequirement: 'OFF' as const,
   isEmailConfigured: true,
+  isPublicUrlConfigured: false,
 };
 const seed = () => {
-  activateSession({ token: 'current-session', userId: user.id });
+  activateSession({ userId: user.id });
   server.use(
     mockApi.get('/system/version', 200, { version: '1.0.0' }),
     mockApi.get('/users/{userId}', 200, user),
     mockApi.get('/instance-settings', 200, settings),
     mockApi.get('/workspaces', 200, { items: [] }),
+    mockApi.get('/sessions', 200, { items: [] }),
     mockApi.get('/system/disk-usages', 200, {
       usedSpaceBytes: 1,
       totalSpaceBytes: 10,
       freeSpaceBytes: 9,
     }),
-    mockApi.get('/sign-in-options', 200, { hasAnyUser: true }),
+    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
     http.get('https://api.github.com/repos/databasus/databasus', () =>
       HttpResponse.json({ stargazers_count: 1 }),
     ),
@@ -127,6 +129,44 @@ describe('Application startup', () => {
     expect(screen.queryByRole('link', { name: 'Databasus settings' })).toBeNull();
   });
 
+  it('opens the account after a reload while the session cookie is still alive', async () => {
+    seed();
+    localStorage.setItem('databasus_user_id', user.id);
+
+    renderApp();
+    fireEvent.click(await screen.findByRole('link', { name: 'Profile' }));
+
+    expect(await screen.findByDisplayValue('owner@example.com')).toBeTruthy();
+    expect(server.getRequests().map((request) => request.headers.get('Authorization'))).toEqual(
+      server.getRequests().map(() => null),
+    );
+  });
+
+  it('shows the sign-in screen without loading account data when no user ID is stored', async () => {
+    seed();
+    invalidateSession();
+
+    renderApp();
+
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
+    const requestedPaths = server.getRequests().map((request) => new URL(request.url).pathname);
+    expect(requestedPaths).not.toContain('/api/v1/users/owner-id');
+    expect(requestedPaths.filter((path) => /\/(workspaces|sessions)\b/.test(path))).toEqual([]);
+  });
+
+  it('shows the sign-in screen and forgets the stored user when startup is refused with 401', async () => {
+    seed();
+    localStorage.setItem('databasus_user_token', 'old-bearer');
+    server.use(mockApi.get('/users/{userId}', 401, buildProblem('unauthenticated', 401)));
+
+    renderApp();
+
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
+    expect(localStorage.getItem('databasus_user_id')).toBeNull();
+    expect(localStorage.getItem('databasus_user_token')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('rejects previous account startup after logout and activation of another account', async () => {
     seed();
     const oldUser = mockApi.delayed({
@@ -161,7 +201,7 @@ describe('Application startup', () => {
       }),
     );
     act(() => {
-      activateSession({ token: 'new-session', userId: 'new-owner' });
+      activateSession({ userId: 'new-owner' });
     });
     fireEvent.click(await screen.findByRole('link', { name: 'Profile' }));
     await screen.findByDisplayValue('another@example.com');
@@ -353,6 +393,7 @@ it.each([false, true])(
       mockApi.get('/workspaces', 200, { items: [ownedWorkspace] }),
       mockApi.get('/workspaces/{workspaceId}', 200, ownedWorkspace),
       mockApi.get('/workspace-members', 200, { items: [] }),
+      mockApi.get('/workspace-invitations', 200, { items: [] }),
       mockApi.get('/audit-events', 200, { items: [] }),
       mockApi.delete('/workspaces/{workspaceId}', 204, undefined),
     );

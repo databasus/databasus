@@ -21,7 +21,7 @@ const renderDiskUsage = async ({
   usedPercent: number;
   theme: 'light' | 'dark';
 }) => {
-  activateSession({ token: 'session-token', userId: 'user-id' });
+  activateSession({ userId: 'user-id' });
   const usedSpaceBytes = Math.round(usedPercent * 1024 ** 3);
   const totalSpaceBytes = 100 * 1024 ** 3;
   const diskResponse = mockApi.delayed({
@@ -49,11 +49,13 @@ const renderDiskUsage = async ({
       unusedRecoveryCodeCount: null,
     }),
     mockApi.get('/workspaces', 200, { items: [] }),
+    mockApi.get('/sessions', 200, { items: [] }),
     mockApi.get('/instance-settings', 200, {
       isAllowExternalRegistrations: false,
       isAllowMemberInvitations: false,
       isMemberAllowedToCreateWorkspaces: false,
       isEmailConfigured: false,
+      isPublicUrlConfigured: false,
       twoFactorRequirement: 'OFF',
     }),
     http.get('https://api.github.com/repos/databasus/databasus', () =>
@@ -147,15 +149,17 @@ describe('Requiring the authenticator app from the instance settings', () => {
     isAllowMemberInvitations: false,
     isMemberAllowedToCreateWorkspaces: false,
     isEmailConfigured: false,
+    isPublicUrlConfigured: false,
     twoFactorRequirement: 'OFF',
   };
 
   const saveAppRequirement = async (account: User) => {
-    activateSession({ token: 'session-token', userId: account.id });
+    activateSession({ userId: account.id });
     const setupStarts: string[] = [];
     mockServer.use(
       mockApi.get('/users/{userId}', 200, account),
       mockApi.get('/workspaces', 200, { items: [] }),
+      mockApi.get('/sessions', 200, { items: [] }),
       mockApi.get('/instance-settings', 200, settings),
       mockApi.put('/instance-settings', 200, {
         ...settings,

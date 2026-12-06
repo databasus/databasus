@@ -38,11 +38,13 @@ func signUp(t *testing.T, instance runningInstance, email string) accountSession
 	require.NoError(t, err)
 	require.Equal(t, http.StatusCreated, response.StatusCode(), string(response.Body))
 
+	sessionToken := apiclient.GetSessionToken(t, response.HTTPResponse)
+
 	return accountSession{
-		Client: instance.newSessionClient(t, response.JSON201.Token),
+		Client: instance.newSessionClient(t, sessionToken),
 		UserID: response.JSON201.UserId,
 		Email:  email,
-		Token:  response.JSON201.Token,
+		Token:  sessionToken,
 	}
 }
 
@@ -55,11 +57,13 @@ func signIn(t *testing.T, instance runningInstance, email string) accountSession
 	completed, err := response.JSON200.AsSignInCompleted()
 	require.NoError(t, err)
 
+	sessionToken := apiclient.GetSessionToken(t, response.HTTPResponse)
+
 	return accountSession{
-		Client: instance.newSessionClient(t, completed.Token),
+		Client: instance.newSessionClient(t, sessionToken),
 		UserID: completed.UserId,
 		Email:  email,
-		Token:  completed.Token,
+		Token:  sessionToken,
 	}
 }
 

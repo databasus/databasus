@@ -13,6 +13,7 @@ from recovery_environment import PageCommand, execute_page_command, recovery_exe
 from recovery_probe import prepare_recovery_probe
 
 SYNTHETIC_BEARER_TOKEN = "synthetic-bearer-marker"
+SYNTHETIC_SESSION_COOKIE = "synthetic-session-marker"
 SCENARIO_FAILURE = "deliberate E2E scenario failure after readiness"
 INTERRUPT_READY = "E2E_INTERRUPT_READY"
 
@@ -71,7 +72,7 @@ def test_fails_with_secrets_in_every_stream_a_run_prints(
 ) -> None:
     database_password = os.environ["E2E_DATABASE_PASSWORD"]
     local_value_marker = "synthetic-local-value"  # noqa: F841 Failure output must not show local values.
-    secrets_line = f"http://databasus:4005/api/v1/physical-restore-sets?token=synthetic-restore-marker password={instance_admin.password} {database_password} Authorization: Bearer {SYNTHETIC_BEARER_TOKEN}"
+    secrets_line = f"http://databasus:4005/api/v1/physical-restore-sets?token=synthetic-restore-marker password={instance_admin.password} {database_password} Authorization: Bearer {SYNTHETIC_BEARER_TOKEN} Cookie: databasus_session={SYNTHETIC_SESSION_COOKIE}"
 
     open_application(page)
     prepare_recovery_probe()

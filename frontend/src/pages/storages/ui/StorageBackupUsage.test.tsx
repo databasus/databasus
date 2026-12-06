@@ -290,7 +290,7 @@ describe('StorageBackupUsage', () => {
     server.use(mockApi.get('/storages/{storageId}/backup-usage', 200, { totalUsageMb: 200 }));
 
     if (context === 'session') {
-      act(() => activateSession({ token: 'another-session', userId: 'another-user' }));
+      act(() => activateSession({ userId: 'another-user' }));
     } else {
       view.rerender(
         <StorageBackupUsage

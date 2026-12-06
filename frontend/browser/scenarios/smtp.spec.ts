@@ -51,7 +51,6 @@ const openEditor = async ({
   await page.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));
   await page.addInitScript(
     ({ locale, theme }) => {
-      localStorage.setItem('databasus_user_token', 'synthetic-session');
       localStorage.setItem('databasus_user_id', 'owner-id');
       localStorage.setItem('databasus-locale', locale);
       localStorage.setItem('databasus-theme', theme);

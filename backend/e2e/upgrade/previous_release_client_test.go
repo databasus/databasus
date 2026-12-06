@@ -54,11 +54,17 @@ var (
 type writtenUpgradeData struct {
 	items []upgradecheck.Item
 	// databaseIDs are keyed by the database's name.
-	databaseIDs        map[string]string
-	backupID           string
-	verificationID     string
-	physicalDatabaseID string
-	physicalItems      []upgradecheck.Item
+	databaseIDs          map[string]string
+	backupID             string
+	verificationID       string
+	physicalDatabaseID   string
+	physicalItems        []upgradecheck.Item
+	previousSessionToken string
+}
+
+type previousSignInRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
 }
 
 type previousSignUpRequest struct {
@@ -120,7 +126,7 @@ func writeUpgradeData(t *testing.T, api *apiClient, sourceHostPort int) (written
 		return writtenUpgradeData{}, fmt.Errorf("sign up: %w", err)
 	}
 
-	api.token = signUp.Token
+	api.previousBearerToken = signUp.Token
 
 	var workspace previousCreatedItem
 
@@ -224,11 +230,12 @@ func writeUpgradeData(t *testing.T, api *apiClient, sourceHostPort int) (written
 			newDatabaseNotifiersItem(notifierItems),
 		}, databases.items, storageItems, notifierItems, auditEventItems, verificationItems, healthcheckItems,
 			instanceBackupItems),
-		databaseIDs:        databases.ids,
-		backupID:           backup.ID,
-		verificationID:     verificationID,
-		physicalDatabaseID: physicalDatabaseID,
-		physicalItems:      physicalItems,
+		databaseIDs:          databases.ids,
+		backupID:             backup.ID,
+		verificationID:       verificationID,
+		physicalDatabaseID:   physicalDatabaseID,
+		physicalItems:        physicalItems,
+		previousSessionToken: signUp.Token,
 	}, nil
 }
 

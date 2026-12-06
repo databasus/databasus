@@ -233,8 +233,8 @@ export default function PasswordResetPage() {
                 pode executá-lo a cada rollout. Nesse caso a senha também não
                 muda: para trocá-la, use o comando de redefinição com{" "}
                 <code>--new-password</code> descrito acima. Se o endereço
-                pertencer a uma conta com outro papel, a uma conta desativada ou
-                convidada, ou a uma conta que entra pelo Google ou pelo GitHub,
+                pertencer a uma conta com outro papel, a uma conta desativada
+                ou a uma conta que entra pelo Google ou pelo GitHub,
                 o comando falha sem alterar nada.
               </p>
 

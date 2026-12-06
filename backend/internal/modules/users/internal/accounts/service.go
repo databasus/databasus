@@ -12,6 +12,7 @@ import (
 	"databasus-backend/internal/modules/users/internal/authenticator"
 	"databasus-backend/internal/modules/users/internal/identity"
 	"databasus-backend/internal/modules/users/internal/oauth"
+	"databasus-backend/internal/modules/users/internal/sessions"
 	"databasus-backend/internal/modules/users/internal/settings"
 )
 
@@ -22,6 +23,7 @@ type Deps struct {
 	AuditLog      *audit.Log
 	Settings      *settings.Service
 	Authenticator *authenticator.Service
+	Sessions      *sessions.Service
 	Logger        *slog.Logger
 }
 
@@ -32,6 +34,7 @@ type Service struct {
 	auditLog      *audit.Log
 	settings      *settings.Service
 	authenticator *authenticator.Service
+	sessions      *sessions.Service
 	logger        *slog.Logger
 }
 
@@ -43,6 +46,7 @@ func NewService(deps Deps) *Service {
 		auditLog:      deps.AuditLog,
 		settings:      deps.Settings,
 		authenticator: deps.Authenticator,
+		sessions:      deps.Sessions,
 		logger:        deps.Logger,
 	}
 }
@@ -86,6 +90,13 @@ func (s *Service) DisconnectAuthenticatorApp(
 
 func (s *Service) GetRecord(ctx context.Context, userID uuid.UUID) (UserRecord, bool, error) {
 	return s.repository.getByID(ctx, userID)
+}
+
+// GetRecordHeldUntilCommit runs inside the caller's transaction. A password replacement or a
+// deactivation that commits after it waits for that transaction, so it also ends what the
+// transaction created.
+func (s *Service) GetRecordHeldUntilCommit(ctx context.Context, userID uuid.UUID) (UserRecord, bool, error) {
+	return s.repository.getByIDForShare(ctx, userID)
 }
 
 func (s *Service) GetRecordByEmail(ctx context.Context, email string) (UserRecord, bool, error) {

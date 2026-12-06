@@ -34,6 +34,7 @@ const user: User = {
 const mockChildren = () =>
   server.use(
     mockApi.get('/workspace-members', 200, { items: [] }),
+    mockApi.get('/workspace-invitations', 200, { items: [] }),
     mockApi.get('/audit-events', 200, { items: [] }),
   );
 
@@ -293,7 +294,7 @@ describe('WorkspaceSettingsComponent', () => {
         .disabled,
     ).toBe(true);
     expect(screen.queryByRole('button', { name: /Delete workspace/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Add member/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
   });
 
   it('deletes only once when confirmation repeats while the prerequisite database read is pending', async () => {
@@ -452,7 +453,7 @@ describe('WorkspaceSettingsComponent', () => {
   )(
     'suppresses obsolete $operation responses after $lifetime with failure=$hasFailed',
     async ({ operation, lifetime, hasFailed }) => {
-      activateSession({ token: `initial-${lifetime}-${hasFailed}`, userId: user.id });
+      activateSession({ userId: user.id });
       const pending =
         operation === 'read'
           ? mockApi.pending('get', '/workspaces/{workspaceId}')
@@ -506,7 +507,7 @@ describe('WorkspaceSettingsComponent', () => {
       );
 
       if (lifetime === 'session') {
-        act(() => activateSession({ token: 'replacement-token', userId: 'replacement-user' }));
+        act(() => activateSession({ userId: 'replacement-user' }));
       } else view.unmount();
 
       const finishResponse = operation === 'read' ? finishCancelledApiResponse : finishApiResponse;

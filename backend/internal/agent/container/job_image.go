@@ -31,16 +31,22 @@ type jobImageRequest struct {
 
 // ensureJobImage makes the job's restore image available locally and returns
 // its reference. The image is addressed by the pinned server version, never by
-// the major alone, so an image pulled for an older version is never reused.
+// the major alone, so an image pulled for an older version is never reused. An
+// image of the verification repository is refreshed on its first use, so a
+// republished tag replaces a stale local copy.
 func ensureJobImage(
-	ctx context.Context, engine imageEngine, request jobImageRequest, log *slog.Logger,
+	ctx context.Context,
+	engine imageEngine,
+	imageRefresh *verificationImageRefresh,
+	request jobImageRequest,
+	log *slog.Logger,
 ) (string, error) {
 	image, err := imageForJob(request)
 	if err != nil {
 		return "", err
 	}
 
-	pullErr := engine.EnsureImage(ctx, image)
+	pullErr := ensureRefreshedImage(ctx, engine, imageRefresh, request, image)
 	if pullErr == nil {
 		return image, nil
 	}
@@ -71,6 +77,26 @@ func ensureJobImage(
 	}
 
 	return fallbackImage, nil
+}
+
+// ensureRefreshedImage refreshes only the verification repository's image. TimescaleDB images and
+// the official repository belong to their publishers, which a Databasus release never republishes.
+func ensureRefreshedImage(
+	ctx context.Context,
+	engine imageEngine,
+	imageRefresh *verificationImageRefresh,
+	request jobImageRequest,
+	image string,
+) error {
+	isVerificationRepositoryImage := request.spawn.TimescaledbVersion == "" &&
+		!isOfficialPostgresRepository(request.engineImageRepo)
+	if isVerificationRepositoryImage {
+		if err := imageRefresh.refreshOnFirstUse(ctx, image); err != nil {
+			return err
+		}
+	}
+
+	return engine.EnsureImage(ctx, image)
 }
 
 func imageForJob(request jobImageRequest) (string, error) {

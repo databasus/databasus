@@ -1,11 +1,20 @@
-import { ActionIcon, Autocomplete, Badge, Button, Loader, TextInput, Tooltip } from '@mantine/core';
+import {
+  ActionIcon,
+  Autocomplete,
+  Badge,
+  Button,
+  Loader,
+  SegmentedControl,
+  TextInput,
+  Tooltip,
+} from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { ArrowRightLeft, Plus, Trash2, UserPlus, UserRound } from 'lucide-react';
+import { ArrowRightLeft, Plus, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
-import { type User, UserRole, userManagementApi } from '@/entities/users';
+import { type InstanceSettings, type User, UserRole, userManagementApi } from '@/entities/users';
 import {
   type AssignableWorkspaceRole,
   WORKSPACE_ROLE_LABEL_KEYS,
@@ -13,8 +22,11 @@ import {
   type WorkspaceMember,
   WorkspaceRole,
   workspaceApi,
+  workspaceInvitationApi,
   workspaceMemberApi,
 } from '@/entities/workspaces';
+import { WorkspaceInvitationEntry } from '@/pages/workspace-settings/ui/WorkspaceInvitationEntry';
+import { WorkspaceInvitationForm } from '@/pages/workspace-settings/ui/WorkspaceInvitationForm';
 import { useSessionMutation } from '@/shared/api';
 import { ApiError, useSessionQuery } from '@/shared/api';
 import { useSessionGuard } from '@/shared/auth';
@@ -31,8 +43,11 @@ import tableStyles from '@/shared/ui/nativeTable.module.css';
 interface Props {
   selectedWorkspace: Workspace;
   user: User;
+  instanceSettings?: InstanceSettings;
   onUnavailable?: (error: unknown) => void;
 }
+
+type AddMemberMode = 'email' | 'link';
 
 interface AddMemberForm {
   email: string;
@@ -41,7 +56,12 @@ interface AddMemberForm {
 
 const EMPTY_ADD_MEMBER_FORM: AddMemberForm = { email: '', role: WorkspaceRole.MEMBER };
 
-export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailable }: Props) {
+export function WorkspaceMembersComponent({
+  selectedWorkspace,
+  user,
+  instanceSettings,
+  onUnavailable,
+}: Props) {
   const addMemberMutation = useSessionMutation({
     mutationFn: (parameters: Parameters<typeof workspaceMemberApi.addMember>) =>
       workspaceMemberApi.addMember(...parameters),
@@ -53,6 +73,10 @@ export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailab
   const removeMemberMutation = useSessionMutation({
     mutationFn: (parameters: Parameters<typeof workspaceMemberApi.removeMember>) =>
       workspaceMemberApi.removeMember(...parameters),
+  });
+  const revokeInvitationMutation = useSessionMutation({
+    mutationFn: (parameters: Parameters<typeof workspaceInvitationApi.revokeInvitation>) =>
+      workspaceInvitationApi.revokeInvitation(...parameters),
   });
   const transferOwnershipMutation = useSessionMutation({
     mutationFn: (parameters: Parameters<typeof workspaceApi.transferOwnership>) =>
@@ -85,9 +109,10 @@ export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailab
   const [addMemberForm, setAddMemberForm] = useState<AddMemberForm>(EMPTY_ADD_MEMBER_FORM);
   const [isAddingMember, setIsAddingMember] = useState(false);
   const [addMemberEmailError, setAddMemberEmailError] = useState(false);
-
-  const [isInviteDialogOpen, setIsInviteDialogOpen] = useState(false);
-  const [invitedEmail, setInvitedEmail] = useState('');
+  const [isAddedEmailUnknown, setIsAddedEmailUnknown] = useState(false);
+  const [addMemberMode, setAddMemberMode] = useState<AddMemberMode>('email');
+  const [invitationEmail, setInvitationEmail] = useState<string>();
+  const [isInvitationCreated, setIsInvitationCreated] = useState(false);
 
   const [changingRoleFor, setChangingRoleFor] = useState<string | null>(null);
   const [isChangingRole, setIsChangingRole] = useState(false);
@@ -98,6 +123,8 @@ export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailab
   const [transferMemberError, setTransferMemberError] = useState(false);
 
   const [removingMembers, setRemovingMembers] = useState<Set<string>>(new Set());
+
+  const [revokingInvitationId, setRevokingInvitationId] = useState<string>();
 
   const [searchedTerm, setSearchedTerm] = useState<string>();
   const [searchInputValue, setSearchInputValue] = useState('');
@@ -111,6 +138,21 @@ export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailab
   // Admins are managed, and ownership is transferred, only by the owner and an instance admin.
   const canManageAdmins = isInstanceAdmin || isOwner;
   const canTransferOwnership = canManageAdmins;
+
+  // Mirrors users.CanInviteUsers: an instance admin always invites, others only while the instance
+  // allows member invitations.
+  const canInvite =
+    canManageMembers && (isInstanceAdmin || !!instanceSettings?.isAllowMemberInvitations);
+  const isInvitationEmailOffered =
+    !!instanceSettings?.isEmailConfigured && !!instanceSettings.isPublicUrlConfigured;
+
+  const invitationsQuery = useSessionQuery({
+    queryKey: ['workspace-invitations', selectedWorkspace.id],
+    queryFn: (signal) =>
+      workspaceInvitationApi.listAllInvitations(selectedWorkspace.id, { signal }),
+    enabled: canManageMembers,
+  });
+  const invitations = invitationsQuery.data ?? [];
 
   const eligibleMembers = members.filter((member) => {
     if (member.role === WorkspaceRole.OWNER) return false;
@@ -175,17 +217,15 @@ export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailab
       collection.accept(addedMember);
       setAddMemberForm(EMPTY_ADD_MEMBER_FORM);
       setIsAddMemberModalOpen(false);
-
-      if (addedMember.outcome === 'INVITED') {
-        setInvitedEmail(addedMember.email);
-        setIsInviteDialogOpen(true);
-      } else {
-        notify({ kind: 'success', title: t('workspaces.members.add.added') });
-      }
-
+      notify({ kind: 'success', title: t('workspaces.members.add.added') });
       loadMembers();
     } catch (error: unknown) {
       if (!isCurrent()) return;
+
+      if (error instanceof ApiError && error.code === 'user_not_found') {
+        setIsAddedEmailUnknown(true);
+        return;
+      }
 
       notify({ kind: 'error', title: translateApiError(error, t) });
     } finally {
@@ -244,6 +284,26 @@ export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailab
     }
   };
 
+  const handleRevokeInvitation = async (invitationId: string) => {
+    setRevokingInvitationId(invitationId);
+
+    try {
+      await revokeInvitationMutation.mutateAsync([invitationId]);
+      if (!isCurrent()) return;
+
+      notify({ kind: 'success', title: t('workspaces.members.invitations.revoke.revoked') });
+    } catch (error: unknown) {
+      if (!isCurrent()) return;
+
+      notify({ kind: 'error', title: translateApiError(error, t) });
+    } finally {
+      if (isCurrent()) {
+        setRevokingInvitationId(undefined);
+        void invitationsQuery.refetch();
+      }
+    }
+  };
+
   const handleTransferOwnership = async () => {
     if (!transferForm.selectedMemberId) {
       setTransferMemberError(true);
@@ -279,19 +339,37 @@ export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailab
     }
   };
 
+  const closeAddMemberModal = () => {
+    setIsAddMemberModalOpen(false);
+    setAddMemberForm(EMPTY_ADD_MEMBER_FORM);
+    setAddMemberEmailError(false);
+    setIsAddedEmailUnknown(false);
+    setAddMemberMode('email');
+    setInvitationEmail(undefined);
+    setIsInvitationCreated(false);
+    setSearchInputValue('');
+    setSearchedTerm(undefined);
+  };
+
+  const isUserSearchEmpty =
+    user.role === UserRole.ADMIN &&
+    searchInputValue.trim() !== '' &&
+    searchedTerm === searchInputValue &&
+    search.isSuccess &&
+    !isSearchingUsers &&
+    userSearchResults.length === 0;
+  const isInvitationSuggested = canInvite && (isAddedEmailUnknown || isUserSearchEmpty);
+
+  // A user who can invite gets the quiet invitation suggestion instead of a field error.
+  const addMemberEmailFieldError =
+    isAddedEmailUnknown && !canInvite ? t('errors.userNotFound') : addMemberEmailError;
+
   const toRoleOptions = (roles: AssignableWorkspaceRole[]) =>
     roles.map((role) => ({ label: t(WORKSPACE_ROLE_LABEL_KEYS[role]), value: role }));
 
   const renderMemberName = (member: WorkspaceMember) => (
     <div className="min-w-0 [overflow-wrap:anywhere]">
-      <div className="font-medium">
-        {member.name}
-        {member.isInvited && (
-          <Badge variant="default" radius="sm" size="sm" className="ml-2">
-            {t('workspaces.members.invitedMark')}
-          </Badge>
-        )}
-      </div>
+      <div className="font-medium">{member.name}</div>
       <div className="text-xs text-muted">{member.email}</div>
     </div>
   );
@@ -397,11 +475,19 @@ export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailab
     : [WorkspaceRole.VIEWER, WorkspaceRole.MEMBER];
 
   const memberRoleOptions = toRoleOptions(assignableRoles);
+  const isInvitationRevocable = (role: AssignableWorkspaceRole) =>
+    role !== WorkspaceRole.ADMIN || canManageAdmins;
   return (
     <div className="max-w-212.5">
       {loadError !== undefined && (
         <LoadFailure error={loadError} onRetry={() => void loadMembers()} />
       )}
+      {invitationsQuery.error ? (
+        <LoadFailure
+          error={invitationsQuery.error}
+          onRetry={() => void invitationsQuery.refetch()}
+        />
+      ) : null}
       <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <h2 className="text-xl font-bold text-muted">{t('workspaces.members.title')}</h2>
 
@@ -445,16 +531,28 @@ export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailab
           </div>
 
           {isMobile ? (
-            members.length === 0 ? (
-              <div className="py-8 text-center text-muted">
-                <div className="mb-2">{t('workspaces.members.empty')}</div>
-                {canManageMembers && (
-                  <div className="text-sm">{t('workspaces.members.emptyHint')}</div>
-                )}
-              </div>
-            ) : (
-              <div>{members.map(renderMemberCard)}</div>
-            )
+            <div>
+              {members.length === 0 ? (
+                <div className="py-8 text-center text-muted">
+                  <div className="mb-2">{t('workspaces.members.empty')}</div>
+                  {canManageMembers && (
+                    <div className="text-sm">{t('workspaces.members.emptyHint')}</div>
+                  )}
+                </div>
+              ) : (
+                members.map(renderMemberCard)
+              )}
+              {invitations.map((invitation) => (
+                <WorkspaceInvitationEntry
+                  key={invitation.id}
+                  invitation={invitation}
+                  layout="card"
+                  isRevocable={isInvitationRevocable(invitation.role)}
+                  isRevoking={revokingInvitationId === invitation.id}
+                  onRevoke={() => void handleRevokeInvitation(invitation.id)}
+                />
+              ))}
+            </div>
           ) : (
             <div className="relative overflow-x-auto">
               <table className={tableStyles.table}>
@@ -563,6 +661,16 @@ export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailab
                       </td>
                     </tr>
                   ))}
+                  {invitations.map((invitation) => (
+                    <WorkspaceInvitationEntry
+                      key={invitation.id}
+                      invitation={invitation}
+                      layout="row"
+                      isRevocable={isInvitationRevocable(invitation.role)}
+                      isRevoking={revokingInvitationId === invitation.id}
+                      onRevoke={() => void handleRevokeInvitation(invitation.id)}
+                    />
+                  ))}
                   {members.length === 0 && (
                     <tr>
                       <td colSpan={4}>
@@ -583,140 +691,162 @@ export function WorkspaceMembersComponent({ selectedWorkspace, user, onUnavailab
       ) : null}
 
       <Dialog
-        size={420}
-        title={t('workspaces.members.add.title')}
+        size={460}
+        title={
+          isInvitationCreated
+            ? t('workspaces.members.invitations.created.title')
+            : t('workspaces.members.add.title')
+        }
         opened={isAddMemberModalOpen}
-        onClose={() => {
-          setIsAddMemberModalOpen(false);
-          setAddMemberForm(EMPTY_ADD_MEMBER_FORM);
-          setAddMemberEmailError(false);
-          setSearchInputValue('');
-          setSearchedTerm(undefined);
-        }}
+        onClose={closeAddMemberModal}
       >
-        <div className="py-2">
-          <div className="mb-3">
-            <label htmlFor={memberEmailControlId} className="mb-1 block text-content">
-              {t('workspaces.members.fields.email')}
-            </label>
-            {user.role === UserRole.ADMIN ? (
-              <Autocomplete
-                id={memberEmailControlId}
-                value={addMemberForm.email}
-                onChange={(value) => {
-                  setAddMemberEmailError(false);
-                  setAddMemberForm({
-                    ...addMemberForm,
-                    email: value.toLowerCase().trim(),
-                  });
-                  setSearchInputValue(value);
-                }}
-                onOptionSubmit={(value) => {
-                  setAddMemberForm({
-                    ...addMemberForm,
-                    email: value.toLowerCase().trim(),
-                  });
-                }}
-                onFocus={() => {
-                  searchUsers('');
-                }}
-                placeholder={t('workspaces.members.fields.emailPlaceholder')}
-                error={(addMemberEmailError ? 'error' : undefined) === 'error'}
-                data={userSearchResults.map((user) => ({
-                  value: user.email,
-                  label: `${user.name} (${user.email})`,
-                }))}
-                loading={isSearchingUsers}
-                aria-busy={isSearchingUsers}
-                filter={({ options }) => options}
-                renderOption={({ option }) => {
-                  const user = userSearchResults.find((user) => user.email === option.value);
-                  return user ? `${user.name} (${user.email})` : option.value;
-                }}
-                style={{ width: '100%' }}
-              />
-            ) : (
-              <TextInput
-                id={memberEmailControlId}
-                value={addMemberForm.email}
-                onChange={(e) => {
-                  setAddMemberEmailError(false);
-                  setAddMemberForm({
-                    ...addMemberForm,
-                    email: e.target.value.toLowerCase().trim(),
-                  });
-                }}
-                placeholder={t('workspaces.members.fields.emailPlaceholder')}
-                error={(addMemberEmailError ? 'error' : undefined) === 'error'}
-              />
-            )}
-            <div className="mt-1 text-xs text-muted">{t('workspaces.members.add.hint')}</div>
-          </div>
+        {canInvite && !isInvitationCreated && (
+          <SegmentedControl<AddMemberMode>
+            className="mt-2 max-w-full flex-wrap"
+            fullWidth
+            styles={{ label: { whiteSpace: 'normal' } }}
+            aria-label={t('workspaces.members.add.mode')}
+            value={addMemberMode}
+            onChange={setAddMemberMode}
+            data={[
+              { label: t('workspaces.members.add.existingUser'), value: 'email' },
+              { label: t('workspaces.members.add.invite'), value: 'link' },
+            ]}
+          />
+        )}
 
-          <div className="mb-0">
-            <div className="mb-1 text-content">{t('workspaces.members.fields.role')}</div>
-            <WrappingSelect<AssignableWorkspaceRole>
-              aria-label={t('workspaces.members.fields.role')}
-              value={addMemberForm.role}
-              onChange={(role) => setAddMemberForm({ ...addMemberForm, role })}
-              style={{ width: '100%' }}
-              data={memberRoleOptions}
-            />
-          </div>
-        </div>
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <Button
-            onClick={() => {
-              setIsAddMemberModalOpen(false);
-              setAddMemberForm(EMPTY_ADD_MEMBER_FORM);
-              setAddMemberEmailError(false);
-              setSearchInputValue('');
-              setSearchedTerm(undefined);
+        {addMemberMode === 'link' && canInvite ? (
+          <WorkspaceInvitationForm
+            workspaceId={selectedWorkspace.id}
+            assignableRoles={assignableRoles}
+            isEmailOffered={isInvitationEmailOffered}
+            initialEmail={invitationEmail}
+            initialRole={addMemberForm.role}
+            onCreated={() => {
+              setIsInvitationCreated(true);
+              void invitationsQuery.refetch();
             }}
-          >
-            {t('common.actions.cancel')}
-          </Button>
-          <Button
-            variant={'filled'}
-            onClick={handleAddMember}
-            loading={isAddingMember}
-            aria-busy={isAddingMember}
-          >
-            {t('workspaces.members.add.submit')}
-          </Button>
-        </div>
-      </Dialog>
-
-      {/* Invite Dialog */}
-      <Dialog
-        title={t('workspaces.members.invited.title')}
-        opened={isInviteDialogOpen}
-        onClose={() => setIsInviteDialogOpen(false)}
-      >
-        <div className="py-4">
-          <div className="flex items-center">
-            <UserPlus
-              className="mr-3 inline-block shrink-0 align-middle text-2xl text-accent"
-              size="1em"
-            />
-            <div>
-              <div className="font-medium text-muted">
-                {t('workspaces.members.invited.sentTo', { email: invitedEmail })}
+            onClose={closeAddMemberModal}
+          />
+        ) : (
+          <>
+            <div className="py-2">
+              <div className="mb-3">
+                <label htmlFor={memberEmailControlId} className="mb-1 block text-content">
+                  {t('workspaces.members.fields.user')}
+                </label>
+                {user.role === UserRole.ADMIN ? (
+                  <Autocomplete
+                    autoComplete="off"
+                    data-1p-ignore
+                    data-lpignore="true"
+                    data-bwignore
+                    data-form-type="other"
+                    id={memberEmailControlId}
+                    value={addMemberForm.email}
+                    onChange={(value) => {
+                      setAddMemberEmailError(false);
+                      setIsAddedEmailUnknown(false);
+                      setAddMemberForm({
+                        ...addMemberForm,
+                        email: value.toLowerCase().trim(),
+                      });
+                      setSearchInputValue(value);
+                    }}
+                    onOptionSubmit={(value) => {
+                      setIsAddedEmailUnknown(false);
+                      setAddMemberForm({
+                        ...addMemberForm,
+                        email: value.toLowerCase().trim(),
+                      });
+                    }}
+                    onFocus={() => {
+                      searchUsers('');
+                    }}
+                    placeholder={t('workspaces.members.fields.userPlaceholder')}
+                    error={addMemberEmailFieldError}
+                    data={userSearchResults.map((user) => user.email)}
+                    loading={isSearchingUsers}
+                    aria-busy={isSearchingUsers}
+                    filter={({ options }) => options}
+                    renderOption={({ option }) => {
+                      const user = userSearchResults.find((user) => user.email === option.value);
+                      return user ? `${user.name} (${user.email})` : option.value;
+                    }}
+                    style={{ width: '100%' }}
+                  />
+                ) : (
+                  <TextInput
+                    autoComplete="off"
+                    data-1p-ignore
+                    data-lpignore="true"
+                    data-bwignore
+                    data-form-type="other"
+                    id={memberEmailControlId}
+                    value={addMemberForm.email}
+                    onChange={(e) => {
+                      setAddMemberEmailError(false);
+                      setIsAddedEmailUnknown(false);
+                      setAddMemberForm({
+                        ...addMemberForm,
+                        email: e.target.value.toLowerCase().trim(),
+                      });
+                    }}
+                    placeholder={t('workspaces.members.fields.userPlaceholder')}
+                    error={addMemberEmailFieldError}
+                  />
+                )}
+                {isInvitationSuggested ? (
+                  <div className="mt-1 text-xs text-muted">
+                    <Trans
+                      i18nKey="workspaces.members.add.inviteInstead"
+                      components={{
+                        inviteLink: (
+                          <button
+                            type="button"
+                            className="cursor-pointer leading-normal font-medium whitespace-nowrap text-accent hover:underline"
+                            onClick={() => {
+                              setInvitationEmail(
+                                isInvitationEmailOffered ? addMemberForm.email : undefined,
+                              );
+                              setIsAddedEmailUnknown(false);
+                              setAddMemberMode('link');
+                            }}
+                          />
+                        ),
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div className="mt-1 text-xs text-muted">{t('workspaces.members.add.hint')}</div>
+                )}
               </div>
-              <div className="mt-1 text-sm text-muted">
-                {t('workspaces.members.invited.description')}
+
+              <div className="mb-0">
+                <div className="mb-1 text-content">{t('workspaces.members.fields.role')}</div>
+                <WrappingSelect<AssignableWorkspaceRole>
+                  aria-label={t('workspaces.members.fields.role')}
+                  value={addMemberForm.role}
+                  onChange={(role) => setAddMemberForm({ ...addMemberForm, role })}
+                  style={{ width: '100%' }}
+                  data={memberRoleOptions}
+                />
               </div>
             </div>
-          </div>
-        </div>
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <Button onClick={() => setIsInviteDialogOpen(false)} style={{ display: 'none' }}>
-            {t('common.actions.cancel')}
-          </Button>
-          <Button variant={'filled'} onClick={() => setIsInviteDialogOpen(false)}>
-            {t('common.actions.ok')}
-          </Button>
-        </div>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <Button onClick={closeAddMemberModal}>{t('common.actions.cancel')}</Button>
+              <Button
+                variant={'filled'}
+                onClick={handleAddMember}
+                disabled={isUserSearchEmpty || isAddedEmailUnknown}
+                loading={isAddingMember}
+                aria-busy={isAddingMember}
+              >
+                {t('workspaces.members.add.submit')}
+              </Button>
+            </div>
+          </>
+        )}
       </Dialog>
 
       <Dialog

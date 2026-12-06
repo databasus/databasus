@@ -10,6 +10,8 @@ processes:
   backend:
     command: air
     working_dir: backend
+    environment:
+      - "LOG_CONSOLE_IS_COLORED=true"
     # The probe only checks that the port accepts connections: process-compose keeps probing for
     # the whole run, and an HTTP probe would add an access log line to the backend output every
     # time. The seed asks the health endpoint itself. The first build of a fresh worktree takes a

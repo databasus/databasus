@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -200,7 +201,7 @@ func TestSeed(t *testing.T) {
 
 		signUpForTest(t, router, params.Email, otherPassword)
 		sessionBefore := signInForTest(t, router, params.Email, otherPassword)
-		profileBefore := getProfile(t, router, sessionBefore.UserId, sessionBefore.Token)
+		profileBefore := getProfile(t, router, sessionBefore.UserID, sessionBefore.Token)
 
 		exitCode, output := runSeedForTest(t, params)
 
@@ -209,7 +210,7 @@ func TestSeed(t *testing.T) {
 		assert.Contains(t, output, "password is incorrect")
 
 		sessionAfter := signInForTest(t, router, params.Email, otherPassword)
-		assert.Equal(t, profileBefore, getProfile(t, router, sessionAfter.UserId, sessionAfter.Token))
+		assert.Equal(t, profileBefore, getProfile(t, router, sessionAfter.UserID, sessionAfter.Token))
 		assertBootstrapAssignment(t, router, fixture.admin.UserID)
 		assert.Empty(t, listSeededItems(t, router, sessionAfter.Token).workspaceIDs)
 	})
@@ -224,13 +225,13 @@ func TestSeed(t *testing.T) {
 		signUpForTest(t, router, otherEmail, otherPassword)
 
 		otherSessionBefore := signInForTest(t, router, otherEmail, otherPassword)
-		otherProfileBefore := getProfile(t, router, otherSessionBefore.UserId, otherSessionBefore.Token)
+		otherProfileBefore := getProfile(t, router, otherSessionBefore.UserID, otherSessionBefore.Token)
 
 		exitCode, output := runSeedForTest(t, params)
 		require.Equal(t, 0, exitCode, output)
 
 		otherSession := signInForTest(t, router, otherEmail, otherPassword)
-		assert.Equal(t, otherProfileBefore, getProfile(t, router, otherSession.UserId, otherSession.Token))
+		assert.Equal(t, otherProfileBefore, getProfile(t, router, otherSession.UserID, otherSession.Token))
 		assert.Empty(t, listSeededItems(t, router, otherSession.Token).workspaceIDs)
 	})
 
@@ -263,11 +264,11 @@ func TestSeed(t *testing.T) {
 
 		session := signUpForTest(t, router, params.Email, seedPassword)
 		token := session.Token
-		require.Equal(t, apiclient.UserRoleMEMBER, getProfile(t, router, session.UserId, session.Token).Role)
+		require.Equal(t, apiclient.UserRoleMEMBER, getProfile(t, router, session.UserID, session.Token).Role)
 
 		existingSession := apptest.Session{
 			Client: router.NewSessionClient(t, token),
-			UserID: session.UserId,
+			UserID: session.UserID,
 			Token:  token,
 		}
 		existingWorkspace := apptest.CreateWorkspace(t, existingSession, "Existing")
@@ -282,7 +283,7 @@ func TestSeed(t *testing.T) {
 		exitCode, output := runSeedForTest(t, params)
 
 		require.Equal(t, 0, exitCode, output)
-		assert.Equal(t, apiclient.UserRoleADMIN, getProfile(t, router, session.UserId, token).Role)
+		assert.Equal(t, apiclient.UserRoleADMIN, getProfile(t, router, session.UserID, token).Role)
 		assert.Contains(t, listWorkspaces(t, router, token), workspacesBefore[0])
 		assert.Equal(t, storagesBefore, listStorages(t, router, token, existingWorkspace.Id))
 		assert.NotEqual(t, uuid.Nil, findWorkspaceID(t, router, token, params.WorkspaceName))
@@ -339,6 +340,39 @@ func TestSeed(t *testing.T) {
 		receivedPathsMutex.Lock()
 		defer receivedPathsMutex.Unlock()
 		assert.Equal(t, []string{"/api/v1/system/health"}, receivedPaths)
+	})
+
+	t.Run("goes on once the backend recovers within the wait", func(t *testing.T) {
+		t.Parallel()
+
+		backend := newRecoveringBackendStub(t, 2)
+		params := buildTestSeedParams(backend.URL)
+		params.HealthWait = time.Minute
+
+		exitCode, output := runSeedForTest(t, params)
+
+		assert.Equal(t, 1, exitCode)
+		assert.Contains(t, output, "waiting for the backend to report itself healthy")
+		assert.Contains(t, output, "DATABASUS_BACKUPS: DESTINATIONS_FAILING")
+		assert.NotContains(t, output, "reports itself unhealthy")
+		assert.Equal(t, 3, backend.getHealthCheckCount())
+		assert.True(t, backend.isSignInAttempted(), "the seed did not go past the health check")
+	})
+
+	t.Run("reports the reason when the backend stays unhealthy for the whole wait", func(t *testing.T) {
+		t.Parallel()
+
+		backend := newRecoveringBackendStub(t, math.MaxInt)
+		params := buildTestSeedParams(backend.URL)
+		params.HealthWait = time.Second
+
+		exitCode, output := runSeedForTest(t, params)
+
+		assert.Equal(t, 1, exitCode)
+		assert.Contains(t, output, "reports itself unhealthy")
+		assert.Contains(t, output, "DATABASUS_BACKUPS: DESTINATIONS_FAILING")
+		assert.Equal(t, 2, backend.getHealthCheckCount())
+		assert.False(t, backend.isSignInAttempted())
 	})
 }
 
@@ -442,26 +476,41 @@ func buildTestSeedParams(baseURL string) seedParams {
 	}
 }
 
-func signUpForTest(t *testing.T, router *apptest.App, email, password string) apiclient.Session {
+type testSession struct {
+	UserID uuid.UUID
+	Email  string
+	Token  string
+}
+
+func signUpForTest(t *testing.T, router *apptest.App, email, password string) testSession {
 	t.Helper()
 
 	response, err := router.NewClient(t).
 		SignUpWithResponse(t.Context(), apiclient.SignUpRequest{Email: openapi_types.Email(email), Password: new(password), Name: "Seed Test"})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusCreated, response.StatusCode())
-	return *response.JSON201
+
+	return testSession{
+		UserID: response.JSON201.UserId,
+		Email:  email,
+		Token:  apiclient.GetSessionToken(t, response.HTTPResponse),
+	}
 }
 
-func signInForTest(t *testing.T, router *apptest.App, email, password string) apiclient.SignInCompleted {
+func signInForTest(t *testing.T, router *apptest.App, email, password string) testSession {
 	t.Helper()
 	response, err := router.NewClient(t).
 		SignInWithResponse(t.Context(), apiclient.SignInRequest{Email: email, Password: new(password)})
 	require.NoError(t, err)
 	require.NotNil(t, response.JSON200)
-	session, err := response.JSON200.AsSignInCompleted()
+	completed, err := response.JSON200.AsSignInCompleted()
 	require.NoError(t, err)
-	require.NotEmpty(t, session.Token)
-	return session
+
+	return testSession{
+		UserID: completed.UserId,
+		Email:  email,
+		Token:  apiclient.GetSessionToken(t, response.HTTPResponse),
+	}
 }
 
 func getProfile(t *testing.T, router *apptest.App, userID uuid.UUID, token string) apiclient.User {

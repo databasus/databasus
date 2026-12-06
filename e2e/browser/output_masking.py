@@ -7,6 +7,8 @@ _RESTORE_TOKEN = re.compile(r"(?i)([?&]token=)[^\s&\"\'<>]+")
 
 _BEARER_TOKEN = re.compile(r"(?i)(bearer\s+)\S+")
 
+_SESSION_COOKIE = re.compile(r"(?i)(databasus_session=)[^\s;,\"\'<>]+")
+
 
 class OutputMask:
     def __init__(self, secrets: list[str]) -> None:
@@ -21,6 +23,7 @@ class OutputMask:
 
         masked_line = _RESTORE_TOKEN.sub(rf"\g<1>{MASK}", line)
         masked_line = _BEARER_TOKEN.sub(rf"\g<1>{MASK}", masked_line)
+        masked_line = _SESSION_COOKIE.sub(rf"\g<1>{MASK}", masked_line)
 
         for secret in self._secrets:
             masked_line = masked_line.replace(secret, MASK)

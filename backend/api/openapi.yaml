@@ -3,12 +3,12 @@ info:
   title: Databasus API
   version: 1.0.0
   description: >-
-    The API of a Databasus instance. The web interface and users' own scripts call it. Every error
+    The API of a Databasus instance, which its web interface calls. Every error
     answers with a `Problem` body whose `code` tells the cause apart.
 servers:
   - url: /api/v1
 security:
-  - sessionToken: []
+  - sessionCookie: []
 tags:
   - name: system
     description: The running Databasus instance itself
@@ -82,8 +82,11 @@ paths:
       summary: Sign up and sign in as the new user
       description: >-
         Public, because it creates the user and the session the caller does not have yet. The
-        first user of an instance administers it, even when registration is closed. An invited
-        user finishes sign-up through it.
+        first user of an instance administers it, even when registration is closed. Anyone else
+        needs open registration, which answers 403 `registration_closed` otherwise, or an
+        `invitationToken`. A request with a token is decided only by its invitation: a live one
+        makes the user a member of its workspace with its role, whatever the registration setting,
+        and any other gets 404 `invitation_not_found`.
       x-access: public
       security: []
       requestBody:
@@ -96,13 +99,23 @@ paths:
       responses:
         "201":
           description: The user exists and is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
@@ -175,8 +188,8 @@ paths:
       summary: Replace the password of the signed-in user
       description: >-
         Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session
-        issued before the change stops working, the caller's own included, so the client signs in
-        again with the new password.
+        of the user ends, the caller's own included, so the client signs in again with the new
+        password.
       requestBody:
         description: The new password.
         required: true
@@ -186,7 +199,13 @@ paths:
               $ref: "#/components/schemas/PasswordChange"
       responses:
         "204":
-          description: The password is changed
+          description: The password is changed, and every session of the user has ended
+          headers:
+            Set-Cookie:
+              description: The deletion of the session cookie `databasus_session`
+              required: true
+              schema:
+                type: string
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -473,7 +492,7 @@ paths:
       summary: Sign in with an email address and a password
       description: >-
         Public, because it creates the session the caller does not have yet. Refusals answer 401
-        with `email_not_found`, `password_incorrect`, `registration_incomplete` or `password_not_set`.
+        with `email_not_found`, `password_incorrect` or `password_not_set`.
         Accounts without a password recommend linked, configured providers through
         `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`.
         A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise
@@ -497,6 +516,13 @@ paths:
       responses:
         "200":
           description: The session, or the pending sign-in that waits for the second factor
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session` when the outcome is `COMPLETED`, with the
+                attributes of every sign-in; absent while a second factor is pending
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -510,6 +536,84 @@ paths:
         "429":
           $ref: "#/components/responses/Problem"
         "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    get:
+      operationId: listSessions
+      tags: [users]
+      summary: List the active sessions of the signed-in user
+      description: >-
+        Only the caller's own sessions that have not ended, the most recently used first.
+        `isCurrent` marks the session that sent the request.
+      parameters:
+        - name: limit
+          in: query
+          description: The largest number of sessions on the page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: after
+          in: query
+          description: The `nextCursor` of the previous page
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of sessions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: signOutEverywhere
+      tags: [users]
+      summary: Sign out on all devices
+      description: >-
+        Ends every session of the signed-in user, the one that sends the request included. Other
+        users' sessions keep working.
+      responses:
+        "204":
+          description: Every session of the user has ended
+          headers:
+            Set-Cookie:
+              description: The deletion of the session cookie `databasus_session`
+              required: true
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /sign-outs:
+    post:
+      operationId: signOut
+      tags: [users]
+      summary: Sign out of the current session
+      description: >-
+        Ends the session that sends the request. The user's other sessions keep working.
+      responses:
+        "204":
+          description: The session has ended
+          headers:
+            Set-Cookie:
+              description: The deletion of the session cookie `databasus_session`
+              required: true
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -538,10 +642,18 @@ paths:
       responses:
         "200":
           description: The user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "403":
@@ -575,10 +687,18 @@ paths:
       responses:
         "200":
           description: The user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "403":
@@ -746,10 +866,18 @@ paths:
       responses:
         "200":
           description: The user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "410":
@@ -825,6 +953,14 @@ paths:
       responses:
         "200":
           description: The app is connected and the user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1085,10 +1221,10 @@ paths:
       tags: [workspaces]
       summary: Add a user to a workspace by email address
       description: >-
-        An address without a user invites one, which a user who is not an instance admin may do
-        only while the instance settings allow member invitations; otherwise the answer is 403
-        `permission_denied`. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else
-        `WORKSPACE_ADMIN`. A user who is already a member gets 409 `already_member`.
+        Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else
+        `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An
+        address without a user gets 404 `user_not_found`, and a user who is already a member gets
+        409 `already_member`. A person without an account joins through a workspace invitation.
       requestBody:
         description: The address, the workspace and the role of the new member.
         required: true
@@ -1098,11 +1234,11 @@ paths:
               $ref: "#/components/schemas/WorkspaceMemberAddition"
       responses:
         "201":
-          description: The new member and whether the user was added or invited
+          description: The new member
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AddedWorkspaceMember"
+                $ref: "#/components/schemas/WorkspaceMember"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -1172,6 +1308,147 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /workspace-invitations:
+    get:
+      operationId: listWorkspaceInvitations
+      tags: [workspaces]
+      summary: List the live invitations of a workspace
+      description: >-
+        Ordered by `createdAt`, the oldest first, then by ID. An expired invitation is never listed.
+        Needs the role `WORKSPACE_ADMIN`; another member gets 403 `permission_denied`, and a user
+        who is not a member gets 404 `not_found`. No invitation carries its link.
+      parameters:
+        - name: workspaceId
+          in: query
+          required: true
+          description: The workspace whose invitations to list
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          description: The largest number of invitations on the page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: after
+          in: query
+          description: The `nextCursor` of the previous page
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of invitations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceInvitationPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createWorkspaceInvitation
+      tags: [workspaces]
+      summary: Create a one-time invitation link into a workspace
+      description: >-
+        The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`,
+        inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs
+        the instance settings to allow member invitations; otherwise the answer is 403
+        `permission_denied`. The response carries the token of the link once; the link is
+        `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is
+        recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up.
+        A request with `email` gets 409 `email_not_configured` without a mail server and 409
+        `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+      requestBody:
+        description: The workspace, the role and the temporary name of the invited person.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceInvitationCreation"
+      responses:
+        "201":
+          description: The invitation with the token of its link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedWorkspaceInvitation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /workspace-invitations/{workspaceInvitationId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceInvitationId"
+    delete:
+      operationId: revokeWorkspaceInvitation
+      tags: [workspaces]
+      summary: Revoke an invitation, so its link stops working
+      description: >-
+        Revoking an invitation for an admin needs the role `WORKSPACE_OWNER`, any other
+        `WORKSPACE_ADMIN`. An invitation that does not exist, expired, was used or was already
+        revoked gets 404 `not_found`.
+      responses:
+        "204":
+          description: The invitation is revoked
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /workspace-invitation-checks:
+    post:
+      operationId: checkWorkspaceInvitation
+      tags: [workspaces]
+      summary: Check an invitation link before signing up through it
+      description: >-
+        Public, because the invited person has no account yet. The token goes in the body, so it
+        stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs
+        to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+      x-access: public
+      security: []
+      requestBody:
+        description: The token of the link.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceInvitationCheckRequest"
+      responses:
+        "200":
+          description: The workspace and the temporary name of the live invitation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceInvitationCheck"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -4340,6 +4617,14 @@ components:
       schema:
         type: string
         format: uuid
+    WorkspaceInvitationId:
+      name: workspaceInvitationId
+      in: path
+      required: true
+      description: The ID of the workspace invitation
+      schema:
+        type: string
+        format: uuid
     MemberId:
       name: memberId
       in: path
@@ -4431,13 +4716,19 @@ components:
         type: string
         format: uuid
   securitySchemes:
-    sessionToken:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: databasus_session
       description: >-
-        The session token that a sign-in operation returns. An operation without `x-access: public`
-        answers 401 `unauthenticated` without a valid one.
+        The session cookie that a completed sign-in sets. The page's JavaScript cannot read it, and
+        no response body carries its value. An operation without `x-access: public` answers 401
+        `unauthenticated` without a valid one. A session has no time limit. It ends at a sign-out,
+        and when a password change or reset, a deactivation or an authenticator app reset ends every
+        session of its user. A request that records a use of the session, at most once every five
+        minutes, answers with a renewed cookie. A `POST`, `PUT`, `PATCH` or
+        `DELETE` that the browser reports as coming from another site answers 403
+        `permission_denied` before any other check.
   responses:
     Problem:
       description: An error in the RFC 9457 format
@@ -4835,6 +5126,10 @@ components:
         cloudflareTurnstileToken:
           type: string
           description: The answer to the human-verification challenge, required when the instance has one
+        invitationToken:
+          type: string
+          writeOnly: true
+          description: The token of a workspace invitation link, which the user accepts by signing up
     SignInRequest:
       type: object
       description: The credentials of a password sign-in
@@ -4850,23 +5145,56 @@ components:
         cloudflareTurnstileToken:
           type: string
           description: The answer to the human-verification challenge, required when the instance has one
-    Session:
+    SignedInUser:
       type: object
-      description: >-
-        A session of a signed-in user. The operation that creates it returns the token once; no
-        other operation returns it
-      required: [userId, email, token]
+      description: The user a completed sign-in signed in; the session itself travels in the cookie
+      required: [userId]
       properties:
         userId:
           type: string
           format: uuid
           description: The ID of the signed-in user
-        email:
+    Session:
+      type: object
+      description: An active session of the signed-in user
+      required: [id, device, createdAt, lastUsedAt, isCurrent]
+      properties:
+        id:
           type: string
-          description: The address of the signed-in user
-        token:
+          format: uuid
+          description: The ID of the session
+        device:
+          $ref: "#/components/schemas/SessionDevice"
+        createdAt:
           type: string
-          description: "The session token to send as `Authorization: Bearer <token>`"
+          format: date-time
+          description: When the user signed in
+        lastUsedAt:
+          type: string
+          format: date-time
+          description: The last recorded use, written at most every five minutes
+        isCurrent:
+          type: boolean
+          description: Whether this session sent the request
+    SessionDevice:
+      type: string
+      description: >-
+        The kind of device the session was signed in from, classified once from the browser's
+        User-Agent at sign-in; `OTHER` when the User-Agent names none of the others
+      enum: [IPHONE, IPAD, ANDROID, WINDOWS, MACOS, LINUX, OTHER]
+    SessionPage:
+      type: object
+      description: One page of the user's active sessions, the most recently used first
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Session"
+          description: The sessions on the page
+        nextCursor:
+          type: string
+          description: The `after` of the next page, absent on the last page
     OAuthSignInRequest:
       type: object
       description: The answer of an identity provider's authorization page
@@ -4897,7 +5225,7 @@ components:
     SignInCompleted:
       type: object
       description: The user is signed in
-      required: [outcome, userId, email, token]
+      required: [outcome, userId]
       properties:
         outcome:
           type: string
@@ -4907,12 +5235,6 @@ components:
           type: string
           format: uuid
           description: The ID of the signed-in user
-        email:
-          type: string
-          description: The address of the signed-in user
-        token:
-          type: string
-          description: "The session token to send as `Authorization: Bearer <token>`, returned once"
     SignInCodeRequired:
       type: object
       description: The password was correct, and a code went to the user's address
@@ -4969,19 +5291,13 @@ components:
           description: When the setup stops being confirmable
     AuthenticatorAppSetupSession:
       type: object
-      description: The connected app's recovery codes and the session of the signed-in user
-      required: [userId, email, token, recoveryCodes]
+      description: The connected app's recovery codes and the signed-in user
+      required: [userId, recoveryCodes]
       properties:
         userId:
           type: string
           format: uuid
           description: The ID of the signed-in user
-        email:
-          type: string
-          description: The address of the signed-in user
-        token:
-          type: string
-          description: "The session token to send as `Authorization: Bearer <token>`, returned once"
         recoveryCodes:
           type: array
           items:
@@ -5021,11 +5337,14 @@ components:
     SignInOptions:
       type: object
       description: What the sign-in page offers
-      required: [hasAnyUser]
+      required: [hasAnyUser, isRegistrationOpen]
       properties:
         hasAnyUser:
           type: boolean
           description: Whether the instance has a user; without one the page offers the first registration
+        isRegistrationOpen:
+          type: boolean
+          description: Whether anyone may sign up without an invitation link
     User:
       type: object
       description: A user of the instance
@@ -5194,9 +5513,8 @@ components:
     UserStatus:
       type: string
       description: >-
-        `INVITED` for a user who was invited and has not finished sign-up, `ACTIVE`, or `INACTIVE`
-        for a deactivated user
-      enum: [INVITED, ACTIVE, INACTIVE]
+        `ACTIVE` for a user who can sign in, or `INACTIVE` for a deactivated user
+      enum: [ACTIVE, INACTIVE]
     InstanceSettings:
       type: object
       description: The settings of the instance
@@ -5206,6 +5524,7 @@ components:
         - isMemberAllowedToCreateWorkspaces
         - twoFactorRequirement
         - isEmailConfigured
+        - isPublicUrlConfigured
       properties:
         isAllowExternalRegistrations:
           type: boolean
@@ -5221,6 +5540,11 @@ components:
         isEmailConfigured:
           type: boolean
           description: Whether the operator configured a mail server; it cannot be changed here
+        isPublicUrlConfigured:
+          type: boolean
+          description: >-
+            Whether the operator set DATABASUS_URL, the address that emailed invitation links point
+            to; it cannot be changed here
     InstanceSettingsUpdate:
       type: object
       description: The editable instance settings
@@ -5339,7 +5663,7 @@ components:
     WorkspaceMember:
       type: object
       description: A user in a workspace
-      required: [id, workspaceId, userId, email, name, role, isInvited, createdAt]
+      required: [id, workspaceId, userId, email, name, role, createdAt]
       properties:
         id:
           type: string
@@ -5361,13 +5685,104 @@ components:
           description: The name of the user
         role:
           $ref: "#/components/schemas/WorkspaceRole"
-        isInvited:
-          type: boolean
-          description: Whether the user was invited and has not finished sign-up
         createdAt:
           type: string
           format: date-time
           description: When the user joined the workspace
+    WorkspaceInvitation:
+      type: object
+      description: A live invitation into a workspace, without its link
+      required: [id, workspaceId, role, temporaryName, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The invitation ID
+        workspaceId:
+          type: string
+          format: uuid
+          description: The workspace the invitation leads into
+        role:
+          $ref: "#/components/schemas/AssignableWorkspaceRole"
+        temporaryName:
+          type: string
+          description: The name the inviter gave; the invited person enters their own at sign-up
+        createdAt:
+          type: string
+          format: date-time
+          description: When the invitation was created
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the link stops working, three days after creation
+    CreatedWorkspaceInvitation:
+      description: The new invitation with the token of its link, returned only here
+      allOf:
+        - $ref: "#/components/schemas/WorkspaceInvitation"
+        - type: object
+          required: [token]
+          properties:
+            token:
+              type: string
+              description: The token of the link `<origin>/invite#<token>`
+            emailDelivery:
+              type: string
+              enum: [SENT, FAILED]
+              description: >-
+                Present when the request named an email address; `FAILED` when the mail server did
+                not take the message, while the invitation stays live
+    WorkspaceInvitationCreation:
+      type: object
+      description: An invitation to create
+      required: [workspaceId, role, temporaryName]
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+          description: The workspace to invite into
+        role:
+          $ref: "#/components/schemas/AssignableWorkspaceRole"
+        temporaryName:
+          type: string
+          minLength: 1
+          description: A name to tell the invitation apart until the person signs up
+        email:
+          type: string
+          format: email
+          description: An address to email the link to; the person may sign up with any address
+    WorkspaceInvitationPage:
+      type: object
+      description: One page of live invitations, the oldest first
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceInvitation"
+          description: The invitations on the page
+        nextCursor:
+          type: string
+          description: The `after` of the next page, absent on the last page
+    WorkspaceInvitationCheckRequest:
+      type: object
+      description: The token of an invitation link
+      required: [token]
+      properties:
+        token:
+          type: string
+          writeOnly: true
+          description: The token from the fragment of the link
+    WorkspaceInvitationCheck:
+      type: object
+      description: What the invitation page shows before sign-up
+      required: [workspaceName, temporaryName]
+      properties:
+        workspaceName:
+          type: string
+          description: The name of the workspace the invitation leads into
+        temporaryName:
+          type: string
+          description: The name the inviter gave, offered as the name of the new account
     WorkspaceMemberPage:
       type: object
       description: One page of members, the oldest first
@@ -5393,22 +5808,9 @@ components:
         email:
           type: string
           format: email
-          description: The address of the user; an address without a user invites one
+          description: The address of an existing user
         role:
           $ref: "#/components/schemas/AssignableWorkspaceRole"
-    AddedWorkspaceMember:
-      description: The new member and whether the user was added or invited
-      allOf:
-        - $ref: "#/components/schemas/WorkspaceMember"
-        - type: object
-          required: [outcome]
-          properties:
-            outcome:
-              type: string
-              enum: [ADDED, INVITED]
-              description: >-
-                `ADDED` for a user who already had an account, `INVITED` for an address that got
-                an invited user
     WorkspaceMemberRoleChange:
       type: object
       description: A new workspace role
@@ -7601,7 +8003,6 @@ components:
         - human_verification_failed
         - email_not_found
         - password_incorrect
-        - registration_incomplete
         - password_not_set
         - password_not_set_google
         - password_not_set_github
@@ -7625,6 +8026,9 @@ components:
         - email_not_configured
         - admin_email_missing
         - already_member
+        - user_not_found
+        - invitation_not_found
+        - public_url_not_configured
         - cannot_change_own_role
         - owner_requires_transfer
         - workspace_not_empty

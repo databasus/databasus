@@ -318,7 +318,7 @@ export default function AdvancedConfigPage() {
                       <code>DATABASUS_URL</code>
                     </td>
                     <td data-label="Description">
-                      实例的公开基础 URL（例如 <code>https://backup.example.com</code>）。可选：它会在邀请邮件里加上链接，并提供默认的问候名称。没有它邮件也能正常发送。
+                      实例的公开基础 URL（例如 <code>https://backup.example.com</code>）。邮件中的邀请链接指向这个地址，所以如果需要 Databasus 通过邮件发送邀请，请设置它。其他邮件不需要它也能发送。
                     </td>
                   </tr>
                 </tbody>

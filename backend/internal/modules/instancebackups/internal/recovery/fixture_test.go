@@ -42,8 +42,6 @@ type sourceArchive struct {
 	path       string
 	keyPath    string
 	keyContent []byte
-	// passwordVersion is the source account's password version, which every session carries.
-	passwordVersion string
 }
 
 type archiveSpec struct {
@@ -86,9 +84,10 @@ func newSourceArchiveWith(t *testing.T, spec archiveSpec) sourceArchive {
 	require.NoError(t, sourceDb.Exec(`INSERT INTO storages_pending_file_deletions (storage_id, file_name)
 		VALUES (?, 'written-after-the-snapshot.dump')`, storageID).Error)
 
-	var passwordVersions []string
-	require.NoError(t, sourceDb.Raw("SELECT password_version::text FROM users").Scan(&passwordVersions).Error)
-	require.Len(t, passwordVersions, 1)
+	require.NoError(t, sourceDb.Exec(`INSERT INTO users_sessions
+		(user_id, token_sha256, device, created_at, last_used_at)
+		SELECT id, 'digest-of-a-session-before-the-snapshot', 'MACOS', now(), now()
+		FROM users WHERE email = ?`, sourceAccountEmail).Error)
 
 	connection, err := internaldb.ParseConnection(sourceDsn)
 	require.NoError(t, err)
@@ -121,7 +120,7 @@ func newSourceArchiveWith(t *testing.T, spec archiveSpec) sourceArchive {
 	require.NoError(t, os.WriteFile(keyPath, keyContent, 0o600))
 
 	return sourceArchive{
-		path: spooled.Path, keyPath: keyPath, keyContent: keyContent, passwordVersion: passwordVersions[0],
+		path: spooled.Path, keyPath: keyPath, keyContent: keyContent,
 	}
 }
 
@@ -151,7 +150,7 @@ func newInitializedTarget(t *testing.T) target {
 	initializedTarget := newTargetOn(t, testdb.Open(t))
 	initializedTarget.execute(t, `INSERT INTO users_settings (id, is_allow_external_registrations,
 		is_allow_member_invitations, is_member_allowed_to_create_workspaces, two_factor_requirement)
-		VALUES (gen_random_uuid(), true, true, true, 'OFF')`)
+		VALUES (gen_random_uuid(), false, true, true, 'OFF')`)
 
 	_, err := crypto.OpenOrCreateMasterKey(initializedTarget.secretKeyPath)
 	require.NoError(t, err)
@@ -395,16 +394,14 @@ func getModuleNormalizers() []StateNormalizer {
 	}
 }
 
-func (tg target) readPasswordVersion(t *testing.T) string {
+func (tg target) countSessions(t *testing.T) int64 {
 	t.Helper()
 
-	var passwordVersions []string
+	var sessionCount int64
 
 	withTestDatabase(t, tg.dsn, func(db *gorm.DB) {
-		require.NoError(t, db.Raw("SELECT password_version::text FROM users WHERE email = ?", sourceAccountEmail).
-			Scan(&passwordVersions).Error)
+		require.NoError(t, db.Raw("SELECT count(*) FROM users_sessions").Scan(&sessionCount).Error)
 	})
-	require.Len(t, passwordVersions, 1)
 
-	return passwordVersions[0]
+	return sessionCount
 }

@@ -52,5 +52,7 @@ func (h *Handler) ChangeUserPassword(
 		return nil, err
 	}
 
-	return ChangeUserPassword204Response{}, nil
+	return ChangeUserPassword204Response{
+		Headers: ChangeUserPassword204ResponseHeaders{SetCookie: newSessionCookieDeletion(ctx)},
+	}, nil
 }

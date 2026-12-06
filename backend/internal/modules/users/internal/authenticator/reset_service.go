@@ -8,10 +8,11 @@ import (
 	"databasus-backend/internal/lib/audit"
 )
 
-// DeleteApp removes the user's app with its recovery codes and the pending sign-ins that wait for
-// its code; sessions stay. It reports false when the user had no app. It runs inside the caller's
+// ResetApp removes the user's app with its recovery codes and the pending sign-ins that wait for its
+// code, and ends every session of the user, so whoever holds the account signs in again under the
+// new rules. It reports false and ends nothing when the user had no app. It runs inside the caller's
 // transaction, which decides who may reset whom and records the reset.
-func (s *Service) DeleteApp(ctx context.Context, userID uuid.UUID) (bool, error) {
+func (s *Service) ResetApp(ctx context.Context, userID uuid.UUID) (bool, error) {
 	var isDeleted bool
 
 	err := s.transactor.Transaction(ctx, func(ctx context.Context) error {
@@ -21,8 +22,11 @@ func (s *Service) DeleteApp(ctx context.Context, userID uuid.UUID) (bool, error)
 		}
 
 		isDeleted, err = s.apps.deleteByUserID(ctx, userID)
+		if err != nil || !isDeleted {
+			return err
+		}
 
-		return err
+		return s.sessions.EndUserSessions(ctx, userID)
 	})
 
 	return isDeleted, err
@@ -45,7 +49,7 @@ func (s *Service) ResetAppFromConsole(ctx context.Context, email string) (bool, 
 			return ErrConsoleUserNotFound
 		}
 
-		isDeleted, err = s.DeleteApp(ctx, user.ID)
+		isDeleted, err = s.ResetApp(ctx, user.ID)
 		if err != nil || !isDeleted {
 			return err
 		}

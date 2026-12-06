@@ -48,9 +48,10 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Instance admin | A user with the global admin role, who manages users and instance settings. |
 | Root admin | The user persistently designated as the instance's bootstrap administrator. Only root admin manages Databasus backups, exports the master key and recovers the instance. Root admin is an active instance admin who also carries the designation. The global `ADMIN` role alone does not make an instance admin root admin. |
 | Global role | A user's role on the whole instance. `ADMIN` makes the user an instance admin. `MEMBER` grants nothing beyond the user's workspace roles. The word "member" alone means a member of a workspace. |
-| User | A person with an account on the instance: email, name, global role and status (`INVITED`, `ACTIVE` or `INACTIVE`). |
-| Session | A signed-in user's right to call the API. It is carried as a token that the sign-in returns once. A session carries the user's password version. Every successful password replacement ends all earlier sessions, even those that have not expired. |
-| Password version | A random UUID assigned to each user. It is rotated atomically with every password replacement. Sessions and pending sign-ins are usable only with the current version. |
+| User | A person with an account on the instance: email, name, global role and status (`ACTIVE` or `INACTIVE`). |
+| Session | A signed-in user's right to call the API, kept as a record on the server. The browser carries it in an `HttpOnly` cookie that page scripts cannot read. A session has no time limit: the server renews the cookie while the browser uses it. Only signing out, signing out on all devices, a password replacement, deactivation, an authenticator app reset and recovering the instance from a Databasus backup end sessions. |
+| Session device | The kind of device a session was signed in from, such as iPhone, Windows or Other device. It is classified once from the browser's User-Agent at sign-in. One kind can have several sessions, such as two browsers on one computer. |
+| Password version | A random UUID assigned to each user. It is rotated atomically with every password replacement. Pending sign-ins are usable only with the current version. |
 | OAuth sign-in attempt | A single-use, time-limited browser record. It binds an external provider's callback to the sign-in started in that tab. Unlike a pending sign-in, which waits on the server for a second factor, it binds the OAuth state to the provider and the redirect address. It is consumed before the code exchange, where the provider's authorization code is traded for tokens. |
 | Pending sign-in | A password sign-in that waits for its second factor. The factor is the code emailed to the user, an app code from the user's authenticator app, or the authenticator setup the instance requires. |
 | Instance settings | The settings an instance admin sets for the whole instance: open registration, member invitations, workspace creation by members and the two-factor requirement. |
@@ -60,7 +61,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Authenticator setup | Connecting an authenticator app. The instance issues a new secret, and the setup completes when the user enters a code the app computes from it. A setup expires, and it ends after five wrong codes. |
 | Recovery code | One of ten single-use codes, each of which replaces an app code once. They are issued when an app is connected, and again on request. They are shown only in the answer that issues them. |
 | Sign-in options | What the sign-in page offers, such as the first registration on an instance without users. |
-| Invitation | A user with the status `INVITED`, created when a workspace adds an address that has no user. The user finishes the sign-up with that address. |
+| Invitation | A one-time link into a workspace with a role and a temporary name, valid for three days. A person without an account signs up through it and joins the workspace with that role. |
 | Password reset | Replacing a forgotten password with a code emailed to the user. |
 | Actor | The user on whose behalf a request runs: user ID and global role. |
 | Audit event | A record of who did what to which object. It is written in the transaction of the action, or right after an action that happens outside the database. |
@@ -120,6 +121,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Verification trigger | What started a verification: a user, the interval schedule or a completed backup. |
 | Verification agent | The program on the user's machine that runs verifications. |
 | Verification image | The container image a verification restores a PostgreSQL backup into. It is a PostgreSQL server with the extensions backups commonly use. The agent pulls it from its verification image repository: the Databasus one or another one its owner configures. The agent cleans up only that repository. |
+| Verification image refresh | The agent's single download of a verification image tag from its verification image repository on the first use of that tag after the agent starts, even when the host already holds a copy. A release republishes a tag when the image recipe changes without a new pinned PostgreSQL version, and the refresh brings that image to hosts that pulled the tag earlier. |
 | Pinned PostgreSQL version | The exact PostgreSQL server version, such as 18.7, that one release of the verification agent restores into for a given major version. A verification image of any other version is superseded. |
 | Assignment eligibility | Whether a verification agent has contacted the server recently enough to receive new work. Registration keeps the agent listed regardless of contact. Capacity determines whether a particular verification fits its resource budget. |
 | Restore peak | The most disk a logical verification's restore is expected to occupy at once. It counts the backup file, the restored database and a reserve for WAL and the empty cluster. It also counts the largest indexes built at the same time, one per parallel restore job. |
@@ -165,6 +167,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Secret scan finding | A gitleaks result, which can only be allowlisted in `.gitleaksignore`. |
 | Review client | The CLI that runs AI reviews and apply consultations: `codex` or `claude`. It is selected explicitly or by the active agent environment. |
 | Review profile | The model selection, reasoning effort, review contract and execution policy of a review. Together they identify which full-review findings and acceptance can be reused. |
+| Screen sketch | A plain ASCII drawing of one new or changed screen or dialog in the `## Screens` section of an OpenSpec change's design. It shows the elements in order, the primary action and the visible English texts, so the interface can be judged before code exists. |
 | Hook tool check | The first part of `mise run doctor`. It reports the review client and whether the review hooks can find Python, git, OpenSpec and that client's CLI. |
 | Development environment check | The second part of `mise run doctor`. It only reads the machine's state, reports each prerequisite on its own line and names the section of the [VM setup guide](how-to-setup-vm.md) that fixes a missing one. A prerequisite is a property of the machine that the project's commands and tests rely on, such as Docker, an ext4 root or the installed commit hook; any missing one fails the check. |
 | Module | A part of the backend that owns one domain area and its tables. Only its `module.go` is visible from outside. |

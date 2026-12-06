@@ -310,41 +310,13 @@ export default function AccessManagementPage() {
 
               <ol>
                 <li>
-                  <strong>Allow external registrations</strong> - par défaut,
-                  tous les utilisateurs peuvent s&apos;inscrire sur votre
-                  Databasus (mais ils n&apos;ont accès à aucun espace de travail
-                  tant qu&apos;ils ne sont pas invités ou qu&apos;ils ne créent
-                  pas leurs propres espaces de travail).
+                  <strong>Allow external registrations</strong> - quand l&apos;option est activée, tout le monde peut s&apos;inscrire sur votre Databasus. Un nouvel utilisateur n&apos;a accès à aucun espace de travail tant qu&apos;on ne l&apos;y invite pas ou qu&apos;il ne crée pas le sien.
                   <br />
                   <br />
-                  Si vous voulez autoriser uniquement les utilisateurs invités à
-                  s&apos;inscrire, vous pouvez désactiver cette option. Dans ce
-                  cas, le formulaire d&apos;inscription sera fermé tant que vous
-                  n&apos;aurez pas invité l&apos;utilisateur dans l&apos;un des
-                  espaces de travail.
-                  <br />
-                  <br />
-                  Pour inviter des utilisateurs dans un espace de travail,
-                  cliquez sur &quot;Add user&quot; et saisissez un e-mail.
-                  Ensuite, l&apos;utilisateur avec cet e-mail pourra finaliser
-                  son inscription.
+                  Pour inviter une personne, ouvrez les membres de l&apos;espace de travail, cliquez sur &quot;Add&quot;, choisissez &quot;Invite&quot; et saisissez un nom et un rôle. Databasus affiche un lien : envoyez-le à la personne, qui s&apos;inscrit avec. Le lien ne sert qu&apos;une fois et expire au bout de 3 jours.
                 </li>
                 <li>
-                  <strong>Allow member invitations</strong> - ce paramètre est
-                  utile lorsque les inscriptions externes sont désactivées.
-                  <br />
-                  <br />
-                  Imaginez que vous avez déjà des utilisateurs et que vous savez
-                  qu&apos;ils sont fiables (par exemple, votre équipe). Vous
-                  voulez leur permettre d&apos;inviter d&apos;autres
-                  utilisateurs à rejoindre Databasus. Dans ce cas, vous pouvez
-                  activer cette option et ils pourront inviter d&apos;autres
-                  utilisateurs à rejoindre les espaces de travail via des
-                  invitations.
-                  <br />
-                  <br />
-                  Si elle est désactivée, seuls les admins peuvent inviter des
-                  utilisateurs.
+                  <strong>Allow member invitations</strong> - permet aux administrateurs des espaces de travail d&apos;inviter de nouvelles personnes. Si l&apos;option est désactivée, seul l&apos;administrateur de Databasus peut les inviter.
                 </li>
                 <li>
                   <strong>Allow member workspace creation</strong> - par défaut,

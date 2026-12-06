@@ -59,6 +59,7 @@ rules:
     - Ground claims about current state in file:line references.
     - Ground architecture decisions in docs/architecture.md and the module AGENTS.md architecture rules. A decision that changes the architecture changes docs/architecture.md in the same change.
     - Say which module AGENTS.md rules the approach is constrained by.
+    - When the change adds or changes a screen, a dialog or visible copy, write design.md even if nothing else calls for it, with a "## Screens" section holding a screen sketch of each new or changed screen and dialog - its elements in order, the primary action and the visible English texts - judged against the product-design skill.
   tasks:
     - Humanize all prose in embedded mode before writing the artifact.
     - Each task's verification is a local command the agent runs itself, never "should work". Valid checks are mise run e2e:browser, mise run agent:e2e, mise run backend:test-upgrade, mise run e2e:unit, mise run e2e:lifecycle, a direct Go test command or frontend test runner call that repeats the tests the task touches, mise run lint or a module lint task such as mise run backend:lint, go -C backend build ./cmd/verification-agent, pnpm lint, pnpm typecheck, pnpm build, or an automated test that pins the behavior.

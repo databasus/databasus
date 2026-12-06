@@ -174,7 +174,7 @@ describe('ShowVerificationConfigComponent', () => {
         const loadCall = vi.spyOn(verificationConfigApi, 'getByDatabaseId');
         const heldLoad = createPendingApiResponse();
 
-        activateSession({ token: 'first-token', userId: 'first-user' });
+        activateSession({ userId: 'first-user' });
         mockServer.use(
           http.get(`*${API_BASE_PATH}/verification-configs/:databaseId`, () => heldLoad.response),
         );

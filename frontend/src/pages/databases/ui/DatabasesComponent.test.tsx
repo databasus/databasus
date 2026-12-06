@@ -1437,7 +1437,7 @@ describe('DatabasesComponent with late database actions', () => {
   it.each(LATE_SUCCESSES)(
     'changes nothing when a $action answers after the session ended',
     async ({ start, buildAnswer }) => {
-      activateSession({ token: 'first-token', userId: 'first-user' });
+      activateSession({ userId: 'first-user' });
       const actionServer = declareActionServer();
       const { user } = await openConfigOfShop();
       await start(user);
@@ -1464,7 +1464,7 @@ describe('DatabasesComponent with late database actions', () => {
       ({ action, start }) => ({ action, start }),
     ),
   )('shows no reason when a refused $action answers after the session ended', async ({ start }) => {
-    activateSession({ token: 'first-token', userId: 'first-user' });
+    activateSession({ userId: 'first-user' });
     const actionServer = declareActionServer();
     const { user } = await openConfigOfShop();
     await start(user);

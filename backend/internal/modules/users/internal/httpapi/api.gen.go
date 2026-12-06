@@ -42,6 +42,7 @@ const (
 	ProblemCodeInternal                    ProblemCode = "internal"
 	ProblemCodeInvalidRequest              ProblemCode = "invalid_request"
 	ProblemCodeInvalidResetCode            ProblemCode = "invalid_reset_code"
+	ProblemCodeInvitationNotFound          ProblemCode = "invitation_not_found"
 	ProblemCodeNoExtendableChain           ProblemCode = "no_extendable_chain"
 	ProblemCodeNoRestorableBackup          ProblemCode = "no_restorable_backup"
 	ProblemCodeNotFound                    ProblemCode = "not_found"
@@ -58,11 +59,11 @@ const (
 	ProblemCodePendingSignInNotResendable  ProblemCode = "pending_sign_in_not_resendable"
 	ProblemCodePendingSignInNotUsable      ProblemCode = "pending_sign_in_not_usable"
 	ProblemCodePermissionDenied            ProblemCode = "permission_denied"
+	ProblemCodePublicUrlNotConfigured      ProblemCode = "public_url_not_configured"
 	ProblemCodeRateLimited                 ProblemCode = "rate_limited"
 	ProblemCodeRecoveryIncompatible        ProblemCode = "recovery_incompatible"
 	ProblemCodeRecoveryNotReady            ProblemCode = "recovery_not_ready"
 	ProblemCodeRegistrationClosed          ProblemCode = "registration_closed"
-	ProblemCodeRegistrationIncomplete      ProblemCode = "registration_incomplete"
 	ProblemCodeSecondFactorInvalid         ProblemCode = "second_factor_invalid"
 	ProblemCodeSignInCodeIncorrect         ProblemCode = "sign_in_code_incorrect"
 	ProblemCodeSignInCodeNotSent           ProblemCode = "sign_in_code_not_sent"
@@ -73,6 +74,7 @@ const (
 	ProblemCodeTooManyWrongCodes           ProblemCode = "too_many_wrong_codes"
 	ProblemCodeUnauthenticated             ProblemCode = "unauthenticated"
 	ProblemCodeUserDeactivated             ProblemCode = "user_deactivated"
+	ProblemCodeUserNotFound                ProblemCode = "user_not_found"
 	ProblemCodeWorkspaceNotEmpty           ProblemCode = "workspace_not_empty"
 )
 
@@ -125,6 +127,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodeInvalidResetCode:
 		return true
+	case ProblemCodeInvitationNotFound:
+		return true
 	case ProblemCodeNoExtendableChain:
 		return true
 	case ProblemCodeNoRestorableBackup:
@@ -157,6 +161,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodePermissionDenied:
 		return true
+	case ProblemCodePublicUrlNotConfigured:
+		return true
 	case ProblemCodeRateLimited:
 		return true
 	case ProblemCodeRecoveryIncompatible:
@@ -164,8 +170,6 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeRecoveryNotReady:
 		return true
 	case ProblemCodeRegistrationClosed:
-		return true
-	case ProblemCodeRegistrationIncomplete:
 		return true
 	case ProblemCodeSecondFactorInvalid:
 		return true
@@ -187,7 +191,42 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodeUserDeactivated:
 		return true
+	case ProblemCodeUserNotFound:
+		return true
 	case ProblemCodeWorkspaceNotEmpty:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SessionDevice.
+const (
+	SessionDeviceANDROID SessionDevice = "ANDROID"
+	SessionDeviceIPAD    SessionDevice = "IPAD"
+	SessionDeviceIPHONE  SessionDevice = "IPHONE"
+	SessionDeviceLINUX   SessionDevice = "LINUX"
+	SessionDeviceMACOS   SessionDevice = "MACOS"
+	SessionDeviceOTHER   SessionDevice = "OTHER"
+	SessionDeviceWINDOWS SessionDevice = "WINDOWS"
+)
+
+// Valid indicates whether the value is a known member of the SessionDevice enum.
+func (e SessionDevice) Valid() bool {
+	switch e {
+	case SessionDeviceANDROID:
+		return true
+	case SessionDeviceIPAD:
+		return true
+	case SessionDeviceIPHONE:
+		return true
+	case SessionDeviceLINUX:
+		return true
+	case SessionDeviceMACOS:
+		return true
+	case SessionDeviceOTHER:
+		return true
+	case SessionDeviceWINDOWS:
 		return true
 	default:
 		return false
@@ -297,7 +336,6 @@ func (e UserRole) Valid() bool {
 const (
 	UserStatusACTIVE   UserStatus = "ACTIVE"
 	UserStatusINACTIVE UserStatus = "INACTIVE"
-	UserStatusINVITED  UserStatus = "INVITED"
 )
 
 // Valid indicates whether the value is a known member of the UserStatus enum.
@@ -306,8 +344,6 @@ func (e UserStatus) Valid() bool {
 	case UserStatusACTIVE:
 		return true
 	case UserStatusINACTIVE:
-		return true
-	case UserStatusINVITED:
 		return true
 	default:
 		return false
@@ -335,16 +371,10 @@ type AuthenticatorAppSetup struct {
 	Secret string `json:"secret"`
 }
 
-// AuthenticatorAppSetupSession The connected app's recovery codes and the session of the signed-in user
+// AuthenticatorAppSetupSession The connected app's recovery codes and the signed-in user
 type AuthenticatorAppSetupSession struct {
-	// Email The address of the signed-in user
-	Email string `json:"email"`
-
 	// RecoveryCodes Ten single-use codes that replace an app code, returned only in this response
 	RecoveryCodes []string `json:"recoveryCodes"`
-
-	// Token The session token to send as `Authorization: Bearer <token>`, returned once
-	Token string `json:"token"`
 
 	// UserId The ID of the signed-in user
 	UserId openapi_types.UUID `json:"userId"`
@@ -372,6 +402,9 @@ type InstanceSettings struct {
 
 	// IsMemberAllowedToCreateWorkspaces A user who is not an instance admin may create workspaces
 	IsMemberAllowedToCreateWorkspaces bool `json:"isMemberAllowedToCreateWorkspaces"`
+
+	// IsPublicUrlConfigured Whether the operator set DATABASUS_URL, the address that emailed invitation links point to; it cannot be changed here
+	IsPublicUrlConfigured bool `json:"isPublicUrlConfigured"`
 
 	// TwoFactorRequirement The second factor a password sign-in needs: none, a code emailed to the user, or a code from an authenticator app the user connects at the next sign-in. A user with a connected app presents the app under every value. Requiring `EMAIL` needs a mail server and a usable address on every active administrator.
 	TwoFactorRequirement TwoFactorRequirement `json:"twoFactorRequirement"`
@@ -479,16 +512,34 @@ type SecondFactorProof struct {
 	Code *string `json:"code,omitempty"`
 }
 
-// Session A session of a signed-in user. The operation that creates it returns the token once; no other operation returns it
+// Session An active session of the signed-in user
 type Session struct {
-	// Email The address of the signed-in user
-	Email string `json:"email"`
+	// CreatedAt When the user signed in
+	CreatedAt time.Time `json:"createdAt"`
 
-	// Token The session token to send as `Authorization: Bearer <token>`
-	Token string `json:"token"`
+	// Device The kind of device the session was signed in from, classified once from the browser's User-Agent at sign-in; `OTHER` when the User-Agent names none of the others
+	Device SessionDevice `json:"device"`
 
-	// UserId The ID of the signed-in user
-	UserId openapi_types.UUID `json:"userId"`
+	// Id The ID of the session
+	Id openapi_types.UUID `json:"id"`
+
+	// IsCurrent Whether this session sent the request
+	IsCurrent bool `json:"isCurrent"`
+
+	// LastUsedAt The last recorded use, written at most every five minutes
+	LastUsedAt time.Time `json:"lastUsedAt"`
+}
+
+// SessionDevice The kind of device the session was signed in from, classified once from the browser's User-Agent at sign-in; `OTHER` when the User-Agent names none of the others
+type SessionDevice string
+
+// SessionPage One page of the user's active sessions, the most recently used first
+type SessionPage struct {
+	// Items The sessions on the page
+	Items []Session `json:"items"`
+
+	// NextCursor The `after` of the next page, absent on the last page
+	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
 // SignInAuthenticatorCodeRequired The password was correct, and the user's authenticator app proves the second factor
@@ -541,14 +592,8 @@ type SignInCodeRequiredOutcome string
 
 // SignInCompleted The user is signed in
 type SignInCompleted struct {
-	// Email The address of the signed-in user
-	Email string `json:"email"`
-
 	// Outcome Always `COMPLETED`
 	Outcome SignInCompletedOutcome `json:"outcome"`
-
-	// Token The session token to send as `Authorization: Bearer <token>`, returned once
-	Token string `json:"token"`
 
 	// UserId The ID of the signed-in user
 	UserId openapi_types.UUID `json:"userId"`
@@ -561,6 +606,9 @@ type SignInCompletedOutcome string
 type SignInOptions struct {
 	// HasAnyUser Whether the instance has a user; without one the page offers the first registration
 	HasAnyUser bool `json:"hasAnyUser"`
+
+	// IsRegistrationOpen Whether anyone may sign up without an invitation link
+	IsRegistrationOpen bool `json:"isRegistrationOpen"`
 }
 
 // SignInOutcome The session, or the pending sign-in that waits for the second factor
@@ -588,11 +636,20 @@ type SignUpRequest struct {
 	// Email The address the user signs in with
 	Email openapi_types.Email `json:"email"`
 
+	// InvitationToken The token of a workspace invitation link, which the user accepts by signing up
+	InvitationToken *string `json:"invitationToken,omitempty"`
+
 	// Name The name other users see
 	Name string `json:"name"`
 
 	// Password The password, at least 8 characters
 	Password *string `json:"password,omitempty"`
+}
+
+// SignedInUser The user a completed sign-in signed in; the session itself travels in the cookie
+type SignedInUser struct {
+	// UserId The ID of the signed-in user
+	UserId openapi_types.UUID `json:"userId"`
 }
 
 // TestEmail A test email the instance tried to deliver
@@ -633,7 +690,7 @@ type User struct {
 	// Role The global role; an instance admin administers the instance
 	Role UserRole `json:"role"`
 
-	// Status `INVITED` for a user who was invited and has not finished sign-up, `ACTIVE`, or `INACTIVE` for a deactivated user
+	// Status `ACTIVE` for a user who can sign in, or `INACTIVE` for a deactivated user
 	Status UserStatus `json:"status"`
 
 	// UnusedRecoveryCodeCount How many recovery codes the user has not used yet; null without an app
@@ -658,7 +715,7 @@ type UserRoleChange struct {
 	Role UserRole `json:"role"`
 }
 
-// UserStatus `INVITED` for a user who was invited and has not finished sign-up, `ACTIVE`, or `INACTIVE` for a deactivated user
+// UserStatus `ACTIVE` for a user who can sign in, or `INACTIVE` for a deactivated user
 type UserStatus string
 
 // UserUpdate The editable fields of a user
@@ -723,6 +780,18 @@ type UserId = openapi_types.UUID
 
 // WorkspaceId defines model for WorkspaceId.
 type WorkspaceId = openapi_types.UUID
+
+// WorkspaceInvitationId defines model for WorkspaceInvitationId.
+type WorkspaceInvitationId = openapi_types.UUID
+
+// ListSessionsParams defines parameters for ListSessions.
+type ListSessionsParams struct {
+	// Limit The largest number of sessions on the page
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// After The `nextCursor` of the previous page
+	After *string `form:"after,omitempty" json:"after,omitempty"`
+}
 
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
@@ -989,12 +1058,21 @@ type ServerInterface interface {
 	// VerifySignInCode Complete a pending sign-in with the emailed code or the authenticator app code
 	// (POST /pending-sign-ins/{pendingSignInId}/verify)
 	VerifySignInCode(c *gin.Context, pendingSignInId PendingSignInId)
+	// SignOutEverywhere Sign out on all devices
+	// (DELETE /sessions)
+	SignOutEverywhere(c *gin.Context)
+	// ListSessions List the active sessions of the signed-in user
+	// (GET /sessions)
+	ListSessions(c *gin.Context, params ListSessionsParams)
 	// SignIn Sign in with an email address and a password
 	// (POST /sessions)
 	SignIn(c *gin.Context)
 	// GetSignInOptions Get what the sign-in page offers
 	// (GET /sign-in-options)
 	GetSignInOptions(c *gin.Context)
+	// SignOut Sign out of the current session
+	// (POST /sign-outs)
+	SignOut(c *gin.Context)
 	// SendTestEmail Send a test email to the signed-in administrator
 	// (POST /test-emails)
 	SendTestEmail(c *gin.Context)
@@ -1201,6 +1279,54 @@ func (siw *ServerInterfaceWrapper) VerifySignInCode(c *gin.Context) {
 	siw.Handler.VerifySignInCode(c, pendingSignInId)
 }
 
+// SignOutEverywhere operation middleware
+func (siw *ServerInterfaceWrapper) SignOutEverywhere(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SignOutEverywhere(c)
+}
+
+// ListSessions operation middleware
+func (siw *ServerInterfaceWrapper) ListSessions(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSessionsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", c.Request.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter after: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListSessions(c, params)
+}
+
 // SignIn operation middleware
 func (siw *ServerInterfaceWrapper) SignIn(c *gin.Context) {
 
@@ -1225,6 +1351,19 @@ func (siw *ServerInterfaceWrapper) GetSignInOptions(c *gin.Context) {
 	}
 
 	siw.Handler.GetSignInOptions(c)
+}
+
+// SignOut operation middleware
+func (siw *ServerInterfaceWrapper) SignOut(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SignOut(c)
 }
 
 // SendTestEmail operation middleware
@@ -1620,7 +1759,10 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/users/:userId/disconnect-authenticator-app", wrapper.DisconnectAuthenticatorApp)
 	router.POST(options.BaseURL+"/users/:userId/recovery-codes", wrapper.RegenerateRecoveryCodes)
 	router.POST(options.BaseURL+"/users/:userId/reset-authenticator-app", wrapper.ResetAuthenticatorApp)
+	router.DELETE(options.BaseURL+"/sessions", wrapper.SignOutEverywhere)
+	router.GET(options.BaseURL+"/sessions", wrapper.ListSessions)
 	router.POST(options.BaseURL+"/sessions", wrapper.SignIn)
+	router.POST(options.BaseURL+"/sign-outs", wrapper.SignOut)
 	router.POST(options.BaseURL+"/github-sessions", wrapper.SignInWithGitHub)
 	router.POST(options.BaseURL+"/google-sessions", wrapper.SignInWithGoogle)
 	router.POST(options.BaseURL+"/password-resets", wrapper.RequestPasswordReset)
@@ -1644,15 +1786,23 @@ type SignInWithGitHubResponseObject interface {
 	VisitSignInWithGitHubResponse(w http.ResponseWriter) error
 }
 
-type SignInWithGitHub200JSONResponse Session
+type SignInWithGitHub200ResponseHeaders struct {
+	SetCookie string
+}
+
+type SignInWithGitHub200JSONResponse struct {
+	Body    SignedInUser
+	Headers SignInWithGitHub200ResponseHeaders
+}
 
 func (response SignInWithGitHub200JSONResponse) VisitSignInWithGitHubResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
@@ -1727,15 +1877,23 @@ type SignInWithGoogleResponseObject interface {
 	VisitSignInWithGoogleResponse(w http.ResponseWriter) error
 }
 
-type SignInWithGoogle200JSONResponse Session
+type SignInWithGoogle200ResponseHeaders struct {
+	SetCookie string
+}
+
+type SignInWithGoogle200JSONResponse struct {
+	Body    SignedInUser
+	Headers SignInWithGoogle200ResponseHeaders
+}
 
 func (response SignInWithGoogle200JSONResponse) VisitSignInWithGoogleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
@@ -2060,15 +2218,23 @@ type ConfirmSignInAuthenticatorAppSetupResponseObject interface {
 	VisitConfirmSignInAuthenticatorAppSetupResponse(w http.ResponseWriter) error
 }
 
-type ConfirmSignInAuthenticatorAppSetup200JSONResponse AuthenticatorAppSetupSession
+type ConfirmSignInAuthenticatorAppSetup200ResponseHeaders struct {
+	SetCookie string
+}
+
+type ConfirmSignInAuthenticatorAppSetup200JSONResponse struct {
+	Body    AuthenticatorAppSetupSession
+	Headers ConfirmSignInAuthenticatorAppSetup200ResponseHeaders
+}
 
 func (response ConfirmSignInAuthenticatorAppSetup200JSONResponse) VisitConfirmSignInAuthenticatorAppSetupResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
@@ -2256,15 +2422,23 @@ type VerifySignInCodeResponseObject interface {
 	VisitVerifySignInCodeResponse(w http.ResponseWriter) error
 }
 
-type VerifySignInCode200JSONResponse Session
+type VerifySignInCode200ResponseHeaders struct {
+	SetCookie string
+}
+
+type VerifySignInCode200JSONResponse struct {
+	Body    SignedInUser
+	Headers VerifySignInCode200ResponseHeaders
+}
 
 func (response VerifySignInCode200JSONResponse) VisitVerifySignInCodeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
@@ -2331,6 +2505,143 @@ func (response VerifySignInCodedefaultApplicationProblemPlusJSONResponse) VisitV
 	return err
 }
 
+type SignOutEverywhereRequestObject struct {
+}
+
+type SignOutEverywhereResponseObject interface {
+	VisitSignOutEverywhereResponse(w http.ResponseWriter) error
+}
+
+type SignOutEverywhere204ResponseHeaders struct {
+	SetCookie string
+}
+
+type SignOutEverywhere204Response struct {
+	Headers SignOutEverywhere204ResponseHeaders
+}
+
+func (response SignOutEverywhere204Response) VisitSignOutEverywhereResponse(w http.ResponseWriter) error {
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
+	w.WriteHeader(204)
+	return nil
+}
+
+type SignOutEverywhere401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SignOutEverywhere401ApplicationProblemPlusJSONResponse) VisitSignOutEverywhereResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignOutEverywhere403ApplicationProblemPlusJSONResponse Problem
+
+func (response SignOutEverywhere403ApplicationProblemPlusJSONResponse) VisitSignOutEverywhereResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignOutEverywheredefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SignOutEverywheredefaultApplicationProblemPlusJSONResponse) VisitSignOutEverywhereResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSessionsRequestObject struct {
+	Params ListSessionsParams
+}
+
+type ListSessionsResponseObject interface {
+	VisitListSessionsResponse(w http.ResponseWriter) error
+}
+
+type ListSessions200JSONResponse SessionPage
+
+func (response ListSessions200JSONResponse) VisitListSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSessions400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListSessions400ApplicationProblemPlusJSONResponse) VisitListSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSessions401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListSessions401ApplicationProblemPlusJSONResponse) VisitListSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSessionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListSessionsdefaultApplicationProblemPlusJSONResponse) VisitListSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SignInRequestObject struct {
 	Body *SignInJSONRequestBody
 }
@@ -2339,23 +2650,25 @@ type SignInResponseObject interface {
 	VisitSignInResponse(w http.ResponseWriter) error
 }
 
-type SignIn200JSONResponse SignInOutcome
-
-func (t SignIn200JSONResponse) MarshalJSON() ([]byte, error) {
-	return SignInOutcome(t).MarshalJSON()
+type SignIn200ResponseHeaders struct {
+	SetCookie *string
 }
 
-func (t *SignIn200JSONResponse) UnmarshalJSON(b []byte) error {
-	return (*SignInOutcome)(t).UnmarshalJSON(b)
+type SignIn200JSONResponse struct {
+	Body    SignInOutcome
+	Headers SignIn200ResponseHeaders
 }
 
 func (response SignIn200JSONResponse) VisitSignInResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
@@ -2477,6 +2790,74 @@ type GetSignInOptionsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetSignInOptionsdefaultApplicationProblemPlusJSONResponse) VisitGetSignInOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignOutRequestObject struct {
+}
+
+type SignOutResponseObject interface {
+	VisitSignOutResponse(w http.ResponseWriter) error
+}
+
+type SignOut204ResponseHeaders struct {
+	SetCookie string
+}
+
+type SignOut204Response struct {
+	Headers SignOut204ResponseHeaders
+}
+
+func (response SignOut204Response) VisitSignOutResponse(w http.ResponseWriter) error {
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
+	w.WriteHeader(204)
+	return nil
+}
+
+type SignOut401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SignOut401ApplicationProblemPlusJSONResponse) VisitSignOutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignOut403ApplicationProblemPlusJSONResponse Problem
+
+func (response SignOut403ApplicationProblemPlusJSONResponse) VisitSignOutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignOutdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SignOutdefaultApplicationProblemPlusJSONResponse) VisitSignOutResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -2675,15 +3056,23 @@ type SignUpResponseObject interface {
 	VisitSignUpResponse(w http.ResponseWriter) error
 }
 
-type SignUp201JSONResponse Session
+type SignUp201ResponseHeaders struct {
+	SetCookie string
+}
+
+type SignUp201JSONResponse struct {
+	Body    SignedInUser
+	Headers SignUp201ResponseHeaders
+}
 
 func (response SignUp201JSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
 	w.WriteHeader(201)
 	_, err := buf.WriteTo(w)
 	return err
@@ -2715,6 +3104,20 @@ func (response SignUp403ApplicationProblemPlusJSONResponse) VisitSignUpResponse(
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUp404ApplicationProblemPlusJSONResponse Problem
+
+func (response SignUp404ApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3415,10 +3818,16 @@ type ChangeUserPasswordResponseObject interface {
 	VisitChangeUserPasswordResponse(w http.ResponseWriter) error
 }
 
+type ChangeUserPassword204ResponseHeaders struct {
+	SetCookie string
+}
+
 type ChangeUserPassword204Response struct {
+	Headers ChangeUserPassword204ResponseHeaders
 }
 
 func (response ChangeUserPassword204Response) VisitChangeUserPasswordResponse(w http.ResponseWriter) error {
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
 	w.WriteHeader(204)
 	return nil
 }
@@ -3792,12 +4201,21 @@ type StrictServerInterface interface {
 	// VerifySignInCode Complete a pending sign-in with the emailed code or the authenticator app code
 	// (POST /pending-sign-ins/{pendingSignInId}/verify)
 	VerifySignInCode(ctx context.Context, request VerifySignInCodeRequestObject) (VerifySignInCodeResponseObject, error)
+	// SignOutEverywhere Sign out on all devices
+	// (DELETE /sessions)
+	SignOutEverywhere(ctx context.Context, request SignOutEverywhereRequestObject) (SignOutEverywhereResponseObject, error)
+	// ListSessions List the active sessions of the signed-in user
+	// (GET /sessions)
+	ListSessions(ctx context.Context, request ListSessionsRequestObject) (ListSessionsResponseObject, error)
 	// SignIn Sign in with an email address and a password
 	// (POST /sessions)
 	SignIn(ctx context.Context, request SignInRequestObject) (SignInResponseObject, error)
 	// GetSignInOptions Get what the sign-in page offers
 	// (GET /sign-in-options)
 	GetSignInOptions(ctx context.Context, request GetSignInOptionsRequestObject) (GetSignInOptionsResponseObject, error)
+	// SignOut Sign out of the current session
+	// (POST /sign-outs)
+	SignOut(ctx context.Context, request SignOutRequestObject) (SignOutResponseObject, error)
 	// SendTestEmail Send a test email to the signed-in administrator
 	// (POST /test-emails)
 	SendTestEmail(ctx context.Context, request SendTestEmailRequestObject) (SendTestEmailResponseObject, error)
@@ -4177,6 +4595,56 @@ func (sh *strictHandler) VerifySignInCode(ctx *gin.Context, pendingSignInId Pend
 	}
 }
 
+// SignOutEverywhere operation middleware
+func (sh *strictHandler) SignOutEverywhere(ctx *gin.Context) {
+	var request SignOutEverywhereRequestObject
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.SignOutEverywhere(ctx.Request.Context(), request.(SignOutEverywhereRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SignOutEverywhere")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(SignOutEverywhereResponseObject); ok {
+		if err := validResponse.VisitSignOutEverywhereResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSessions operation middleware
+func (sh *strictHandler) ListSessions(ctx *gin.Context, params ListSessionsParams) {
+	var request ListSessionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListSessions(ctx.Request.Context(), request.(ListSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSessions")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListSessionsResponseObject); ok {
+		if err := validResponse.VisitListSessionsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SignIn operation middleware
 func (sh *strictHandler) SignIn(ctx *gin.Context) {
 	var request SignInRequestObject
@@ -4225,6 +4693,30 @@ func (sh *strictHandler) GetSignInOptions(ctx *gin.Context) {
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(GetSignInOptionsResponseObject); ok {
 		if err := validResponse.VisitGetSignInOptionsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SignOut operation middleware
+func (sh *strictHandler) SignOut(ctx *gin.Context) {
+	var request SignOutRequestObject
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.SignOut(ctx.Request.Context(), request.(SignOutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SignOut")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(SignOutResponseObject); ok {
+		if err := validResponse.VisitSignOutResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

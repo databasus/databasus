@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"databasus-backend/internal/modules/databases"
 )
 
 type PhysicalSourceClusterSeed struct {
@@ -76,4 +78,9 @@ func (a *App) getBackupSourceClusterID(tb testing.TB, backupID uuid.UUID) uuid.U
 	}
 
 	return sourceClusterIDs[0]
+}
+
+// Lets a test build a physical catalog component on a connection of its own.
+func (a *App) GetDatabasesModule() databases.Module {
+	return a.app.GetDatabasesModule()
 }

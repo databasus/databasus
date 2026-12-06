@@ -1045,7 +1045,7 @@ describe('DatabaseConfigComponent', () => {
     ];
 
     const renderHeldSave = (handlers: RequestHandler[]) => {
-      activateSession({ token: 'first-token', userId: 'first-user' });
+      activateSession({ userId: 'first-user' });
       const onDatabaseChanged = vi.fn();
       const renderConfig = (database: Database) => (
         <DatabaseConfigComponent
@@ -1144,7 +1144,7 @@ describe('DatabaseConfigComponent', () => {
     );
 
     it('ignores a save answer after the session changed', async () => {
-      activateSession({ token: 'first-token', userId: 'first-user' });
+      activateSession({ userId: 'first-user' });
       const updateCall = vi.spyOn(databaseApi, 'updateDatabase');
       const update = mockApi.delayed({
         method: 'put',
@@ -2221,7 +2221,7 @@ describe('DatabaseConfigComponent backup configuration', () => {
           );
         });
       } else if (contextChange === 'session') {
-        act(() => activateSession({ token: 'replacement-session', userId: 'replacement-user' }));
+        act(() => activateSession({ userId: 'replacement-user' }));
       } else {
         view.unmount();
       }
@@ -2292,7 +2292,7 @@ describe('DatabaseConfigComponent backup configuration', () => {
             expect(screen.queryByText('Deleting old files. Files remaining: 3.')).toBeNull(),
           );
       } else if (contextChange === 'session') {
-        act(() => activateSession({ token: 'new-session', userId: 'new-user' }));
+        act(() => activateSession({ userId: 'new-user' }));
       } else view.unmount();
 
       await releaseAndSettle(

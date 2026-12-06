@@ -46,7 +46,7 @@ Authentication refusal SHALL apply only to the still-active session that authori
 #### Scenario: An old session receives a late unauthorized response
 
 - **WHEN** a request authorized by an earlier session receives an unauthorized response after a new sign-in has completed
-- **THEN** the newer session remains active with its token and account data intact
+- **THEN** the newer session remains active with its account data intact
 - **AND** the old response causes no navigation, reload or stale feedback
 
 #### Scenario: Startup finishes after logout
@@ -155,9 +155,9 @@ Return destinations SHALL be restricted to recognized application screen paths o
 
 ### Requirement: Password sign-in explains its refusal and offers the applicable correction path
 
-The sign-in form SHALL translate the server's specific refusal in every supported interface language. Unknown-address errors SHALL identify the email field and incorrect-password errors SHALL identify the password field. Other refusals SHALL appear as form-level feedback. The form SHALL retain entered values, SHALL NOT automatically repeat sign-in, and SHALL keep the existing registration, OAuth and password-recovery controls available according to instance configuration.
+The sign-in form SHALL translate the server's specific refusal in every supported interface language. Unknown-address errors SHALL identify the email field and SHALL offer a link to the website's guidance on listing administrator accounts, in the interface language; no other refusal SHALL show that link. Incorrect-password errors SHALL identify the password field. Other refusals SHALL appear as form-level feedback. The form SHALL retain entered values, SHALL NOT automatically repeat sign-in, and SHALL keep the existing registration, OAuth and password-recovery controls available according to instance configuration.
 
-Incomplete-registration feedback SHALL direct the user to finish sign-up with the submitted address. Password-absence feedback SHALL explicitly say that no password is set. When that feedback recommends Google, GitHub or both, it SHALL name those providers and use the existing provider buttons; it SHALL NOT initiate OAuth automatically. When no provider is recommended, the form SHALL point to existing password recovery if email delivery is configured, and otherwise SHALL direct the user to an administrator. Recovery guidance SHALL NOT promise that mail was sent or that the account is active. Feedback SHALL never suggest another account's address.
+Password-absence feedback SHALL explicitly say that no password is set. When that feedback recommends Google, GitHub or both, it SHALL name those providers and use the existing provider buttons; it SHALL NOT initiate OAuth automatically. When no provider is recommended, the form SHALL point to existing password recovery if email delivery is configured, and otherwise SHALL direct the user to an administrator. Recovery guidance SHALL NOT promise that mail was sent or that the account is active. Feedback SHALL never suggest another account's address.
 
 A language change SHALL retranslate visible feedback without losing the draft. Editing either credential after a refusal SHALL clear that refusal and its cause-specific guidance. Leaving the form or superseding the authentication attempt SHALL continue to prevent an obsolete response from publishing feedback or activating a session.
 
@@ -165,19 +165,21 @@ A language change SHALL retranslate visible feedback without losing the draft. E
 
 - **WHEN** the server refuses a password sign-in because the submitted address is unknown
 - **THEN** the email field reports that no account was found and asks the user to check the address
+- **AND** the same message links to the website's guidance on listing administrator accounts, in the interface language
 - **AND** both entered values remain available for correction
 
 #### Scenario: The submitted password is incorrect
 
 - **WHEN** the server refuses a password sign-in because the password does not match
 - **THEN** the password field reports an incorrect password, and the existing recovery control remains available when configured
+- **AND** the link to the administrator-listing guidance is not shown
 - **AND** no session is activated and no sign-in is repeated automatically
 
 #### Scenario: Registration is incomplete
 
-- **WHEN** the server identifies an invited account that has not completed registration
-- **THEN** the form explains that registration is incomplete and directs the user to sign up with that same email address
-- **AND** the existing sign-up action opens the registration flow
+- **WHEN** a live workspace invitation link exists and somebody signs in with an address that has no account
+- **THEN** the email field reports that no account was found
+- **AND** no incomplete-registration guidance is shown, and the sign-up control appears only according to the registration setting, as for any other unknown address
 
 #### Scenario: The account has no password and a recommended provider
 
@@ -212,3 +214,66 @@ A language change SHALL retranslate visible feedback without losing the draft. E
 
 - **WHEN** the user edits either credential after a sign-in refusal
 - **THEN** the previous refusal and its cause-specific guidance disappear without submitting another request
+
+### Requirement: The interface keeps no session credential
+
+The interface SHALL NOT receive, store or send a session token itself. The browser SHALL carry the session only in its `HttpOnly` cookie. Of the session, the interface SHALL keep only the signed-in user's ID in `localStorage`, and it SHALL remove a token an earlier release stored there. Requests SHALL carry no `Authorization` header.
+
+#### Scenario: After a sign-in
+
+- **WHEN** a user completes a sign-in
+- **THEN** neither `localStorage`, `sessionStorage` nor `document.cookie` holds the session token
+- **AND** of the session, `localStorage` holds only the user's ID
+
+#### Scenario: A browser upgraded from the earlier release
+
+- **WHEN** a browser that stored a session token under the earlier release opens the upgraded interface and goes through startup or sign-in
+- **THEN** `localStorage` no longer holds that token
+
+#### Scenario: An authorized request
+
+- **WHEN** the signed-in interface loads account data
+- **THEN** the request carries no `Authorization` header and is authorized by the cookie the browser sends
+
+### Requirement: Startup asks the server whether the session is still alive
+
+When a user ID is stored, startup SHALL load that user from the server before showing account screens. A `401` SHALL end the stored session and show the ordinary sign-in screen without an error message. Without a stored user ID, startup SHALL show the sign-in screen. Reloading the page with a live session SHALL keep the user signed in.
+
+#### Scenario: Reloading a signed-in page
+
+- **WHEN** a signed-in user reloads the page
+- **THEN** the same account opens without a new sign-in
+
+#### Scenario: The session ended while the page was closed
+
+- **WHEN** the page opens with a stored user ID and the server answers the user load with `401`
+- **THEN** the ordinary sign-in screen is shown and the stored user ID is removed
+
+#### Scenario: No stored user ID
+
+- **WHEN** the page opens without a stored user ID
+- **THEN** the sign-in screen is shown without loading account data
+
+### Requirement: Signing out ends the session on the server
+
+Signing out SHALL ask the server to end the current session and then clear the interface state as a session transition does. When the server cannot be reached or refuses, the interface SHALL still clear its state and show the sign-in screen. Signing out on all devices SHALL clear the state only after the server confirms it, because a failure leaves the other devices signed in.
+
+#### Scenario: Signing out
+
+- **WHEN** a signed-in user signs out
+- **THEN** the server ends the session, the interface shows the sign-in screen, and the old cookie no longer authorizes requests
+
+#### Scenario: The server is unreachable
+
+- **WHEN** a user signs out while the server cannot be reached
+- **THEN** the interface still clears the account state and shows the sign-in screen
+
+#### Scenario: The server refuses the sign-out
+
+- **WHEN** a user signs out and the server answers with an error
+- **THEN** the interface still clears the account state and shows the sign-in screen
+
+#### Scenario: Signing out on all devices
+
+- **WHEN** a user confirms signing out on all devices
+- **THEN** every session of the user ends on the server and this browser shows the sign-in screen

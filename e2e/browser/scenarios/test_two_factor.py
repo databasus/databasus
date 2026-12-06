@@ -145,7 +145,7 @@ def _sign_up(page: Page, account: Account) -> None:
 
 def _sign_out(page: Page) -> None:
     page.get_by_role("link", name="Profile", exact=True).click()
-    page.get_by_role("button", name="Logout").click()
+    page.get_by_role("button", name="Sign out", exact=True).click()
 
     expect(page.get_by_placeholder(PASSWORD_PLACEHOLDER, exact=True)).to_be_visible()
 

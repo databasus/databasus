@@ -22,6 +22,7 @@ import (
 	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/modules/backups"
 	"databasus-backend/internal/modules/storages"
+	"databasus-backend/internal/modules/users"
 )
 
 const (
@@ -49,6 +50,20 @@ func TestRecoveredInstallation(t *testing.T) {
 		require.NotNil(t, status.Recovery)
 		assert.Equal(t, apiclient.InstanceRecoveryStatusCOMPLETED, status.Recovery.Status)
 		assert.Equal(t, apiclient.InstanceRecoveryOriginSTARTUP, status.Recovery.Origin)
+	})
+
+	t.Run("refuses every session the recovered database held and lets the owner sign in again", func(t *testing.T) {
+		t.Parallel()
+		owner := newInstanceOwner(t)
+
+		owner.App.RunOnDatabase(t, users.NormalizeRecoveredState)
+
+		readUser, err := owner.RootAdmin.Client.GetUserWithResponse(t.Context(), owner.RootAdmin.UserID)
+		require.NoError(t, err)
+		requireProblemCode(t, readUser.StatusCode(), readUser.Body, http.StatusUnauthorized,
+			apiclient.ProblemCodeUnauthenticated)
+		signedInAgain := signInAgain(t, owner.App, owner.RootAdmin.Email)
+		getStatus(t, signedInAgain)
 	})
 
 	t.Run("accepts Databasus backup settings changes right after a recovery", func(t *testing.T) {

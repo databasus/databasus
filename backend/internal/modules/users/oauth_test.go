@@ -26,7 +26,7 @@ func TestSignInWithGitHub(t *testing.T) {
 
 		session := requireGitHubSession(t, app, apptest.NewGitHubAccount(admin.Email))
 
-		assert.Equal(t, admin.UserID, session.UserId)
+		assert.Equal(t, admin.UserID, session.UserID)
 	})
 
 	t.Run("makes the user an active admin when the instance has no user", func(t *testing.T) {
@@ -38,7 +38,7 @@ func TestSignInWithGitHub(t *testing.T) {
 		session := requireGitHubSession(t, app, apptest.NewGitHubAccount(email))
 
 		assert.Equal(t, email, session.Email)
-		readUser := getUser(t, app.NewSessionClient(t, session.Token), session.UserId)
+		readUser := getUser(t, app.NewSessionClient(t, session.Token), session.UserID)
 		require.Equal(t, http.StatusOK, readUser.StatusCode(), string(readUser.Body))
 		assert.Equal(t, apiclient.UserRoleADMIN, readUser.JSON200.Role)
 		assert.Equal(t, apiclient.UserStatusACTIVE, readUser.JSON200.Status)
@@ -53,7 +53,7 @@ func TestSignInWithGitHub(t *testing.T) {
 
 		session := requireGitHubSession(t, app, apptest.NewGitHubAccount(apptest.NewTestEmail("member")))
 
-		readUser := getUser(t, app.NewSessionClient(t, session.Token), session.UserId)
+		readUser := getUser(t, app.NewSessionClient(t, session.Token), session.UserID)
 		require.Equal(t, http.StatusOK, readUser.StatusCode(), string(readUser.Body))
 		assert.Equal(t, apiclient.UserRoleMEMBER, readUser.JSON200.Role)
 	})
@@ -67,11 +67,11 @@ func TestSignInWithGitHub(t *testing.T) {
 
 		firstSession := requireGitHubSession(t, app, gitHubAccount)
 
-		assert.Equal(t, admin.UserID, firstSession.UserId)
+		assert.Equal(t, admin.UserID, firstSession.UserID)
 
 		gitHubAccount.PublicEmail = apptest.NewTestEmail("renamed")
 		linkedSession := requireGitHubSession(t, app, gitHubAccount)
-		assert.Equal(t, admin.UserID, linkedSession.UserId)
+		assert.Equal(t, admin.UserID, linkedSession.UserID)
 		assert.Equal(t, admin.Email, linkedSession.Email)
 	})
 
@@ -96,7 +96,7 @@ func TestSignInWithGitHub(t *testing.T) {
 
 		app := apptest.New(t, apptest.WithGitHub())
 		admin := app.CreateAdmin(t)
-		closedRegistration := defaultSettingsUpdate()
+		closedRegistration := openRegistrationSettingsUpdate()
 		closedRegistration.IsAllowExternalRegistrations = false
 		updatedSettings := updateInstanceSettings(t, admin.Client, closedRegistration)
 		require.Equal(t, http.StatusOK, updatedSettings.StatusCode(), string(updatedSettings.Body))
@@ -118,7 +118,7 @@ func TestSignInWithGitHub(t *testing.T) {
 		admin := app.CreateAdmin(t)
 		gitHubAccount := apptest.NewGitHubAccount(apptest.NewTestEmail("member"))
 		member := requireGitHubSession(t, app, gitHubAccount)
-		requireDeactivated(t, admin, member.UserId)
+		requireDeactivated(t, admin, member.UserID)
 
 		response := signInWithGitHub(t, app, app.GitHub.Authorize(gitHubAccount))
 
@@ -183,7 +183,7 @@ func TestSignInWithGitHub(t *testing.T) {
 
 		session := requireGitHubSession(t, app, apptest.NewGitHubAccount(admin.Email))
 
-		assert.Equal(t, admin.UserID, session.UserId)
+		assert.Equal(t, admin.UserID, session.UserID)
 		assert.Zero(t, app.Mail.GetMessageCount())
 	})
 
@@ -215,7 +215,7 @@ func TestSignInWithGoogle(t *testing.T) {
 
 		session := requireGoogleSession(t, app, apptest.NewGoogleAccount(admin.Email))
 
-		assert.Equal(t, admin.UserID, session.UserId)
+		assert.Equal(t, admin.UserID, session.UserID)
 	})
 
 	t.Run("makes the user an active admin when the instance has no user", func(t *testing.T) {
@@ -227,10 +227,28 @@ func TestSignInWithGoogle(t *testing.T) {
 		session := requireGoogleSession(t, app, apptest.NewGoogleAccount(email))
 
 		assert.Equal(t, email, session.Email)
-		readUser := getUser(t, app.NewSessionClient(t, session.Token), session.UserId)
+		readUser := getUser(t, app.NewSessionClient(t, session.Token), session.UserID)
 		require.Equal(t, http.StatusOK, readUser.StatusCode(), string(readUser.Body))
 		assert.Equal(t, apiclient.UserRoleADMIN, readUser.JSON200.Role)
 		assert.Equal(t, "Google User", readUser.JSON200.Name)
+	})
+
+	t.Run("returns 403 registration_closed for a new user on a fresh instance", func(t *testing.T) {
+		t.Parallel()
+
+		app := apptest.New(t, apptest.WithGoogle(), apptest.WithDefaultInstanceSettings())
+		admin := app.CreateAdmin(t)
+
+		response := signInWithGoogle(
+			t,
+			app,
+			app.Google.Authorize(apptest.NewGoogleAccount(apptest.NewTestEmail("new"))),
+		)
+
+		requireProblem(t, response.StatusCode(), response.Body, http.StatusForbidden,
+			apiclient.ProblemCodeRegistrationClosed)
+		userPage := requireUserPage(t, admin.Client, &apiclient.ListUsersParams{Limit: nil, After: nil, Query: nil})
+		assert.Len(t, userPage.Items, 1)
 	})
 
 	t.Run("signs in the existing user with the same address and links the account", func(t *testing.T) {
@@ -244,7 +262,7 @@ func TestSignInWithGoogle(t *testing.T) {
 
 		googleAccount.Email = apptest.NewTestEmail("renamed")
 		linkedSession := requireGoogleSession(t, app, googleAccount)
-		assert.Equal(t, admin.UserID, linkedSession.UserId)
+		assert.Equal(t, admin.UserID, linkedSession.UserID)
 	})
 
 	t.Run("returns 400 oauth_failed when the address is not verified", func(t *testing.T) {
@@ -294,13 +312,13 @@ func signInWithGitHub(t *testing.T, app *apptest.App, code string) *apiclient.Si
 	return response
 }
 
-func requireGitHubSession(t *testing.T, app *apptest.App, account apptest.GitHubAccount) apiclient.Session {
+func requireGitHubSession(t *testing.T, app *apptest.App, account apptest.GitHubAccount) apptest.Session {
 	t.Helper()
 
 	response := signInWithGitHub(t, app, app.GitHub.Authorize(account))
 	require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 
-	return *response.JSON200
+	return newSignedInSession(t, app, response.JSON200.UserId, response.HTTPResponse)
 }
 
 func signInWithGoogle(t *testing.T, app *apptest.App, code string) *apiclient.SignInWithGoogleResponse {
@@ -315,11 +333,11 @@ func signInWithGoogle(t *testing.T, app *apptest.App, code string) *apiclient.Si
 	return response
 }
 
-func requireGoogleSession(t *testing.T, app *apptest.App, account apptest.GoogleAccount) apiclient.Session {
+func requireGoogleSession(t *testing.T, app *apptest.App, account apptest.GoogleAccount) apptest.Session {
 	t.Helper()
 
 	response := signInWithGoogle(t, app, app.Google.Authorize(account))
 	require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 
-	return *response.JSON200
+	return newSignedInSession(t, app, response.JSON200.UserId, response.HTTPResponse)
 }

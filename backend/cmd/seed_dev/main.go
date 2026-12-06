@@ -17,6 +17,10 @@ import (
 const (
 	devBackendURL = "http://localhost:4005"
 
+	// Two passes of the minute-long Databasus self-backup incidents job, so an incident opened at
+	// startup has a full pass to close.
+	devHealthWait = 2 * time.Minute
+
 	// Creating a WAL-streaming database runs the replication readiness checks on the source,
 	// which takes longer than an ordinary request.
 	requestTimeout = 2 * time.Minute
@@ -90,5 +94,6 @@ func loadSeedParams() (seedParams, error) {
 			Username: cmp.Or(variables["WAL_BACKUP_DB_USER"], "testuser"),
 			Password: cmp.Or(variables["WAL_BACKUP_DB_PASSWORD"], "testpassword"),
 		},
+		HealthWait: devHealthWait,
 	}, nil
 }

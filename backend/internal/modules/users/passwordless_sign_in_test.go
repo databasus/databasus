@@ -92,7 +92,7 @@ func TestPasswordlessSignIn(t *testing.T) {
 					admin := app.CreateAdmin(t)
 					account := createPasswordlessAccount(t, app, scenario)
 					if isInactive {
-						requireDeactivated(t, admin, account.UserId)
+						requireDeactivated(t, admin, account.UserID)
 					}
 
 					response := signIn(t, app, account.Email, apptest.TestPassword)
@@ -102,7 +102,7 @@ func TestPasswordlessSignIn(t *testing.T) {
 					assert.NotContains(t, string(response.Body), "token")
 					require.Equal(t, http.StatusOK, getUser(t, admin.Client, admin.UserID).StatusCode())
 
-					twoFactorUpdate := defaultSettingsUpdate()
+					twoFactorUpdate := openRegistrationSettingsUpdate()
 					twoFactorUpdate.TwoFactorRequirement = apiclient.TwoFactorRequirementEMAIL
 					updatedSettings := updateInstanceSettings(t, admin.Client, twoFactorUpdate)
 					require.Equal(t, http.StatusOK, updatedSettings.StatusCode(), string(updatedSettings.Body))
@@ -139,18 +139,18 @@ func TestPasswordlessSignIn(t *testing.T) {
 
 		require.Equal(t, http.StatusNoContent, resetResponse.StatusCode(), string(resetResponse.Body))
 		completedSignIn := requireCompletedSignIn(t, signIn(t, app, account.Email, resetPassword))
-		assert.Equal(t, account.UserId, completedSignIn.UserId)
+		assert.Equal(t, account.UserID, completedSignIn.UserID)
 		wrongPasswordResponse := signIn(t, app, account.Email, apptest.TestPassword)
 		requireProblem(t, wrongPasswordResponse.StatusCode(), wrongPasswordResponse.Body, http.StatusUnauthorized,
 			apiclient.ProblemCodePasswordIncorrect)
 	})
 }
 
-func createPasswordlessAccount(t *testing.T, app *apptest.App, scenario passwordlessSignInScenario) apiclient.Session {
+func createPasswordlessAccount(t *testing.T, app *apptest.App, scenario passwordlessSignInScenario) apptest.Session {
 	t.Helper()
 
 	email := apptest.NewTestEmail("passwordless")
-	var account apiclient.Session
+	var account apptest.Session
 
 	switch {
 	case scenario.hasGoogleLink && app.Google != nil:
@@ -158,10 +158,9 @@ func createPasswordlessAccount(t *testing.T, app *apptest.App, scenario password
 	case scenario.hasGitHubLink && app.GitHub != nil:
 		account = requireGitHubSession(t, app, apptest.NewGitHubAccount(email))
 	default:
-		registeredUser := app.SignUp(t, email)
-		account = apiclient.Session{Email: email, UserId: registeredUser.UserID, Token: registeredUser.Token}
+		account = app.SignUp(t, email)
 		// No API removes a password or links a provider that is disabled on this instance.
-		app.ExecuteSQL(t, "UPDATE users SET hashed_password = NULL WHERE id = ?", account.UserId)
+		app.ExecuteSQL(t, "UPDATE users SET hashed_password = NULL WHERE id = ?", account.UserID)
 	}
 
 	if scenario.hasGoogleLink {
@@ -172,7 +171,7 @@ func createPasswordlessAccount(t *testing.T, app *apptest.App, scenario password
 				t,
 				"UPDATE users SET google_oauth_id = ? WHERE id = ?",
 				"unavailable-google-account",
-				account.UserId,
+				account.UserID,
 			)
 		}
 	}
@@ -185,13 +184,13 @@ func createPasswordlessAccount(t *testing.T, app *apptest.App, scenario password
 				t,
 				"UPDATE users SET github_oauth_id = ? WHERE id = ?",
 				"unavailable-github-account",
-				account.UserId,
+				account.UserID,
 			)
 		}
 	}
 
 	if scenario.isPasswordEmpty {
-		app.ExecuteSQL(t, "UPDATE users SET hashed_password = '' WHERE id = ?", account.UserId)
+		app.ExecuteSQL(t, "UPDATE users SET hashed_password = '' WHERE id = ?", account.UserID)
 	}
 
 	return account

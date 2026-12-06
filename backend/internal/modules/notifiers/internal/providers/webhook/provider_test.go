@@ -3,6 +3,7 @@ package webhook_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -114,6 +115,19 @@ func TestSend(t *testing.T) {
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "500")
+	})
+
+	t.Run("cuts an error body longer than the read limit", func(t *testing.T) {
+		t.Parallel()
+		webhookURL, _ := providertest.StartRecordingServer(t, providertest.StubResponse{
+			StatusCode: http.StatusInternalServerError, Body: strings.Repeat("x", 10*providers.MaxErrorBodyBytes),
+		})
+
+		err := send(t, newSettings(webhookURL, webhook.MethodPOST), notification.CategoryBackupSuccess)
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), strings.Repeat("x", providers.MaxErrorBodyBytes))
+		assert.NotContains(t, err.Error(), strings.Repeat("x", providers.MaxErrorBodyBytes+1))
 	})
 
 	t.Run("fails when the endpoint cannot be reached", func(t *testing.T) {

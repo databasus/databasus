@@ -28,9 +28,9 @@ func TestStartPhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalStartRequest(catalog.DatabaseID, "FULL"),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusAccepted,
+				Request:      apptest.PhysicalStartRequest(catalog.DatabaseID, "FULL"),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusAccepted,
 			},
 		)
 
@@ -55,10 +55,10 @@ func TestStartPhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalStartRequest(catalog.DatabaseID, "INCREMENTAL"),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusConflict,
-				Destination:   &problem,
+				Request:      apptest.PhysicalStartRequest(catalog.DatabaseID, "INCREMENTAL"),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusConflict,
+				Destination:  &problem,
 			},
 		)
 
@@ -75,9 +75,9 @@ func TestStartPhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalStartRequest(catalog.DatabaseID, "AUTO"),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusAccepted,
+				Request:      apptest.PhysicalStartRequest(catalog.DatabaseID, "AUTO"),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusAccepted,
 			},
 		)
 	})
@@ -146,10 +146,10 @@ func TestStartPhysicalBackup(t *testing.T) {
 
 		var problem apiclient.Problem
 		catalog.call(t, catalogCall{
-			Request:       apptest.PhysicalStartRequest(unsavedDatabase.ID, "FULL"),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    http.StatusBadRequest,
-			Destination:   &problem,
+			Request:      apptest.PhysicalStartRequest(unsavedDatabase.ID, "FULL"),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   http.StatusBadRequest,
+			Destination:  &problem,
 		})
 
 		assert.Equal(t, apiclient.ProblemCodeInvalidRequest, problem.Code)
@@ -213,10 +213,10 @@ func (catalog *catalogFixture) assertStartRefused(t *testing.T, refusal startRef
 
 	var problem apiclient.Problem
 	catalog.call(t, catalogCall{
-		Request:       apptest.PhysicalStartRequest(catalog.DatabaseID, refusal.Kind),
-		Authorization: "Bearer " + refusal.Token,
-		StatusCode:    refusal.StatusCode,
-		Destination:   &problem,
+		Request:      apptest.PhysicalStartRequest(catalog.DatabaseID, refusal.Kind),
+		SessionToken: refusal.Token,
+		StatusCode:   refusal.StatusCode,
+		Destination:  &problem,
 	})
 	assert.Equal(t, refusal.Code, problem.Code)
 
@@ -224,10 +224,10 @@ func (catalog *catalogFixture) assertStartRefused(t *testing.T, refusal startRef
 
 	var statistics apiclient.WalStreamStatistics
 	catalog.call(t, catalogCall{
-		Request:       apptest.PhysicalStatisticsRequest(catalog.DatabaseID, "HOUR"),
-		Authorization: "Bearer " + catalog.Owner.Token,
-		StatusCode:    http.StatusOK,
-		Destination:   &statistics,
+		Request:      apptest.PhysicalStatisticsRequest(catalog.DatabaseID, "HOUR"),
+		SessionToken: catalog.Owner.Token,
+		StatusCode:   http.StatusOK,
+		Destination:  &statistics,
 	})
 	assert.False(t, statistics.Health.IsFullBackupPending)
 }

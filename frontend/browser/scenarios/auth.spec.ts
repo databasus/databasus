@@ -70,7 +70,6 @@ for (const refusal of [
     field: 'password',
     isEmailConfigured: true,
   },
-  { code: 'registration_incomplete', key: 'registrationIncomplete', isEmailConfigured: true },
   {
     code: 'password_not_set_google_github',
     key: 'passwordNotSetGoogleGithub',
@@ -92,7 +91,7 @@ for (const refusal of [
       };
     }, refusal.isEmailConfigured);
     Object.assign(
-      httpFixtures.find((fixture) => fixture.path === '/sessions')!,
+      httpFixtures.find((fixture) => fixture.method === 'POST' && fixture.path === '/sessions')!,
       apiResponse({
         method: 'post',
         path: '/sessions',
@@ -118,7 +117,11 @@ for (const refusal of [
 
     await page.getByRole('button', { name: dictionary.users.signIn.submit, exact: true }).click();
 
-    const feedback = page.getByText(dictionary.errors[refusal.key], { exact: true });
+    const feedbackText =
+      refusal.code === 'email_not_found'
+        ? dictionary.users.signIn.emailNotFound.replace(/<\/?docsLink>/g, '')
+        : dictionary.errors[refusal.key];
+    const feedback = page.getByText(feedbackText, { exact: true });
     await expect(feedback).toBeVisible();
     await expect(email).toHaveValue('owner@example.com');
     await expect(password).toHaveValue('synthetic-password');
@@ -130,7 +133,7 @@ for (const refusal of [
       expect((await input.getAttribute('aria-describedby'))?.split(' ')).toContain(feedbackId);
       await expect(page.getByRole('alert')).toHaveCount(0);
     } else {
-      await expect(page.getByRole('alert')).toContainText(dictionary.errors[refusal.key]);
+      await expect(page.getByRole('alert')).toContainText(feedbackText);
     }
     if (refusal.code === 'password_not_set') {
       await expect(

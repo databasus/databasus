@@ -84,10 +84,10 @@ func (catalog *catalogFixture) holdRestoreStream(t *testing.T) {
 	catalog.call(
 		t,
 		catalogCall{
-			Request:       apptest.PhysicalBackupTokenRequest(full.ID),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    http.StatusCreated,
-			Destination:   &token,
+			Request:      apptest.PhysicalBackupTokenRequest(full.ID),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   http.StatusCreated,
+			Destination:  &token,
 		},
 	)
 

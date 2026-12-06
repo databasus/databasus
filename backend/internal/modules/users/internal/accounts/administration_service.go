@@ -86,8 +86,8 @@ func (s *Service) ActivateUser(
 	})
 }
 
-// DeactivateUser ends every session of the user, because a session of a user who is not active is
-// not valid.
+// DeactivateUser ends every session of the user in the same transaction, so a later reactivation
+// brings none of them back.
 func (s *Service) DeactivateUser(
 	ctx context.Context,
 	actor identity.Actor,
@@ -111,6 +111,11 @@ func (s *Service) DeactivateUser(
 			return UserRecord{}, err
 		}
 
+		err = s.sessions.EndUserSessions(ctx, user.ID)
+		if err != nil {
+			return UserRecord{}, err
+		}
+
 		user.Status = identity.StatusInactive
 
 		return user, s.recordAuditEvent(ctx, admin, "User deactivated: "+user.Email)
@@ -118,8 +123,8 @@ func (s *Service) DeactivateUser(
 }
 
 // ResetAuthenticatorApp removes the app of a user who lost it, under the rules that decide who may
-// deactivate whom. Pending sign-ins that wait for the app's code stop working; sessions stay. A user
-// without an app is answered unchanged and nothing is recorded.
+// deactivate whom. Pending sign-ins that wait for the app's code stop working, and every session of
+// the user ends. A user without an app is answered unchanged and nothing is recorded or ended.
 func (s *Service) ResetAuthenticatorApp(
 	ctx context.Context,
 	actor identity.Actor,
@@ -138,7 +143,7 @@ func (s *Service) ResetAuthenticatorApp(
 			return UserRecord{}, ErrOnlyBootstrapAdminManagesAdmins
 		}
 
-		isDeleted, err := s.authenticator.DeleteApp(ctx, user.ID)
+		isDeleted, err := s.authenticator.ResetApp(ctx, user.ID)
 		if err != nil || !isDeleted {
 			return user, err
 		}

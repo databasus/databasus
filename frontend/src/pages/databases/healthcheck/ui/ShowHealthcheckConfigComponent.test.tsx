@@ -152,7 +152,7 @@ describe('ShowHealthcheckConfigComponent', () => {
     async ({ buildAnswer }) => {
       const loadCall = vi.spyOn(healthcheckConfigApi, 'getHealthcheckConfig');
       const heldLoad = createPendingApiResponse();
-      activateSession({ token: 'first-token', userId: 'first-user' });
+      activateSession({ userId: 'first-user' });
       mockServer.use(http.get(firstDatabasePath, () => heldLoad.response));
 
       renderScreen(<ShowHealthcheckConfigComponent databaseId={FIRST_DATABASE_ID} />);

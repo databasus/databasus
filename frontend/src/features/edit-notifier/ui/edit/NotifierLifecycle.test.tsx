@@ -751,7 +751,7 @@ describe('EditNotifierComponent', () => {
   it.each(['test success', 'test failure', 'save success', 'save failure'] as const)(
     'rejects a pending notifier %s after authentication replacement without unmounting',
     async (operation) => {
-      activateSession({ token: 'originating-session', userId: 'original-owner' });
+      activateSession({ userId: 'original-owner' });
       const fetchObservation = vi.spyOn(globalThis, 'fetch');
       const isTest = operation.startsWith('test');
       const isSuccess = operation.endsWith('success');
@@ -782,7 +782,7 @@ describe('EditNotifierComponent', () => {
         ).toBe(true),
       );
 
-      act(() => activateSession({ token: 'replacement-session', userId: 'new-owner' }));
+      act(() => activateSession({ userId: 'new-owner' }));
 
       const feedbackBefore = screen.queryAllByRole('alert').map((element) => element.textContent);
       const pendingFetch =

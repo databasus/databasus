@@ -50,7 +50,7 @@ func New(ctx context.Context, loadedConfig config.Config) (*Logging, error) {
 // NewStdout logs to stdout alone. It reports a configuration that could not be loaded, when the
 // settings of the other sinks are unknown.
 func NewStdout() *Logging {
-	return assemble(builtSinks{handlers: []slog.Handler{newStdoutHandler()}}, slog.LevelInfo)
+	return assemble(builtSinks{handlers: []slog.Handler{newStdoutHandler(false)}}, slog.LevelInfo)
 }
 
 // NewWithSinks logs every level to the given sinks after the same masking and context attributes
@@ -110,7 +110,7 @@ type builtSinks struct {
 // buildSinks reports failures instead of logging them: it runs before the logger exists, and an
 // optional sink that fails to open must not take the process down the way malformed config does.
 func buildSinks(ctx context.Context, loadedSettings settings) builtSinks {
-	assembledSinks := builtSinks{handlers: []slog.Handler{newStdoutHandler()}}
+	assembledSinks := builtSinks{handlers: []slog.Handler{newStdoutHandler(loadedSettings.isConsoleColored)}}
 
 	if loadedSettings.file.isEnabled {
 		fileWriter, err := newRotatingFileWriter(rotatingFileSpec{

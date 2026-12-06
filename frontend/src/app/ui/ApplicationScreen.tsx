@@ -355,6 +355,7 @@ export const ApplicationScreen = () => {
                         onUnavailable={startup.reconcileUnavailableWorkspace}
                         selectedWorkspace={selectedWorkspace}
                         user={user}
+                        instanceSettings={globalSettings}
                         onOpenDatabasusBackups={user.isRootAdmin ? openBackupSection : undefined}
                       />
                     )}

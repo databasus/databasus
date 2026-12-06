@@ -19,12 +19,13 @@ class ApiAnswer:
 def send_without_session(
     page: Page, method: str, path: str, body: dict[str, object] | None = None
 ) -> ApiAnswer:
-    """Calls the API inside the page with no session token, as a client that knows only the
-    password does."""
+    """Calls the API inside the page without sending the session cookie or keeping one it sets, so
+    the signed-in page stays unchanged."""
     response: object = page.evaluate(
         """async ({ method, path, body }) => {
             const response = await fetch(path, {
                 method,
+                credentials: 'omit',
                 headers: body === null ? {} : { 'Content-Type': 'application/json' },
                 body: body === null ? undefined : JSON.stringify(body),
             });

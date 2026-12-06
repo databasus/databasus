@@ -5,6 +5,7 @@ import { I18nextProvider } from 'react-i18next';
 
 import { createI18n } from '@/shared/i18n/createI18n';
 import { DEFAULT_LOCALE, type Locale, SUPPORTED_LOCALES } from '@/shared/i18n/dictionaries';
+import { formatDate } from '@/shared/i18n/formatDate';
 import { formatDateTime } from '@/shared/i18n/formatDateTime';
 import { formatNumber } from '@/shared/i18n/formatNumber';
 import { formatRelativeTime } from '@/shared/i18n/formatRelativeTime';
@@ -76,6 +77,7 @@ export function LocaleProvider({ children }: LocaleProviderProps) {
       formatNumber: (number: number, options?: Intl.NumberFormatOptions) =>
         formatNumber(number, languageTag, options),
       formatRelativeTime: (date: dayjs.ConfigType) => formatRelativeTime(date, dayjsLocale),
+      formatDate: (instant: string) => formatDate(instant, dateLanguageTag),
       formatDateTime: formatLocalDateTime,
       formatDateTimeWithRelativeTime: (instant: string) =>
         i18n.t('common.dateTimeWithRelativeTime', {

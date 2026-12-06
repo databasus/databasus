@@ -89,12 +89,12 @@ func (r *stateRepository) hasSettingsColumn(ctx context.Context, column string) 
 	return isPresent, nil
 }
 
-// endSessionsAndCodes rotates every password version, which ends every session and pending sign-in
-// of the lost instance, and drops the codes, unconfirmed app setups and wrong-code counts it had.
-// Connected authenticator apps and their recovery codes belong to the accounts and stay.
+// endSessionsAndCodes deletes every session and pending sign-in of the lost instance, and drops the
+// codes, unconfirmed app setups and wrong-code counts it had. Connected authenticator apps and their
+// recovery codes belong to the accounts and stay.
 func (r *stateRepository) endSessionsAndCodes(ctx context.Context) error {
 	for _, statement := range []string{
-		"UPDATE users SET password_version = gen_random_uuid()",
+		"DELETE FROM users_sessions",
 		"DELETE FROM users_pending_sign_ins",
 		"DELETE FROM users_password_reset_codes",
 		"DELETE FROM users_identity_codes",

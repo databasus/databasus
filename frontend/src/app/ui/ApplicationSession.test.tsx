@@ -84,7 +84,7 @@ const lists = [
   },
 ] as const;
 const seedAccount = () => {
-  activateSession({ token: 'origin-session', userId: account.id });
+  activateSession({ userId: account.id });
   server.use(
     mockApi.get('/users/{userId}', 200, account),
     mockApi.get('/workspaces', 200, { items: [workspace] }),
@@ -94,6 +94,7 @@ const seedAccount = () => {
       isMemberAllowedToCreateWorkspaces: false,
       twoFactorRequirement: 'OFF',
       isEmailConfigured: true,
+      isPublicUrlConfigured: false,
     }),
     mockApi.get('/system/disk-usages', 200, {
       usedSpaceBytes: 1,
@@ -101,11 +102,13 @@ const seedAccount = () => {
       freeSpaceBytes: 9,
     }),
     mockApi.get('/system/version', 200, { version: 'dev' }),
-    mockApi.get('/sign-in-options', 200, { hasAnyUser: true }),
+    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
     mockApi.get('/databases', 200, { items: [] }),
     mockApi.get('/backup-configs', 200, { items: [] }),
     mockApi.get('/storages', 200, { items: [] }),
     mockApi.get('/notifiers', 200, { items: [] }),
+    mockApi.get('/sessions', 200, { items: [] }),
+    mockApi.post('/sign-outs', 204, undefined),
     http.get('https://api.github.com/repos/databasus/databasus', () =>
       HttpResponse.json({ stargazers_count: 1 }),
     ),
@@ -158,7 +161,7 @@ describe('Application session isolation', () => {
       await waitForCondition(() => expect(getDatabaseReads()).toHaveLength(2));
 
       const pendingRefresh = getDatabaseReads()[1];
-      expect(pendingRefresh.headers.get('Authorization')).toBe('Bearer origin-session');
+      expect(pendingRefresh.headers.get('Authorization')).toBeNull();
       expect(pendingRefresh.signal.aborted).toBe(false);
 
       const replacementAccount = {
@@ -176,9 +179,7 @@ describe('Application session isolation', () => {
       );
       localStorage.setItem('lastVersionReload', reloadCooldown);
 
-      act(() =>
-        session.activateSession({ token: 'replacement-session', userId: replacementAccount.id }),
-      );
+      act(() => session.activateSession({ userId: replacementAccount.id }));
       await waitForCondition(() =>
         expect(screen.getByRole('link', { name: fr.app.navigation.profile })).toBeTruthy(),
       );
@@ -199,7 +200,7 @@ describe('Application session isolation', () => {
       await advanceFakeClock(60_001);
 
       expect(getDatabaseReads()).toHaveLength(2);
-      expect(session.getSessionSnapshot().token).toBe('replacement-session');
+      expect(session.getSessionSnapshot().userId).toBe('replacement-owner');
       expect(screen.getByDisplayValue(replacementAccount.email)).toBeTruthy();
       expect(screen.queryByText(lists[0].item.name)).toBeNull();
       expect(localStorage.getItem(lists[0].selectionKey)).toBeNull();
@@ -254,7 +255,7 @@ describe('Application session isolation', () => {
         }),
         mockApi.get('/workspaces', 200, { items: [] }),
       );
-      act(() => activateSession({ token: 'replacement-session', userId: 'replacement-owner' }));
+      act(() => activateSession({ userId: 'replacement-owner' }));
       fireEvent.click(await screen.findByRole('link', { name: 'Profile' }));
       await screen.findByDisplayValue('replacement@example.com');
 
@@ -271,7 +272,7 @@ describe('Application session isolation', () => {
       );
 
       expect(alert).not.toHaveBeenCalled();
-      expect(getSessionSnapshot().token).toBe('replacement-session');
+      expect(getSessionSnapshot().userId).toBe('replacement-owner');
       expect(screen.getByDisplayValue('replacement@example.com')).toBeTruthy();
     },
   );
@@ -322,7 +323,7 @@ describe('Application session isolation', () => {
         mockApi.get('/workspaces', 200, { items: [] }),
       );
       if (hasReplacementSession) {
-        act(() => activateSession({ token: 'replacement-session', userId: replacementAccount.id }));
+        act(() => activateSession({ userId: replacementAccount.id }));
         fireEvent.click(await screen.findByRole('link', { name: 'Profile' }));
         await screen.findByDisplayValue(replacementAccount.email);
       }
@@ -337,8 +338,8 @@ describe('Application session isolation', () => {
       });
 
       expect(alert).not.toHaveBeenCalled();
-      expect(getSessionSnapshot().token).toBe(
-        hasReplacementSession ? 'replacement-session' : undefined,
+      expect(getSessionSnapshot().userId).toBe(
+        hasReplacementSession ? 'replacement-owner' : undefined,
       );
       if (hasReplacementSession)
         expect(screen.getByDisplayValue(replacementAccount.email)).toBeTruthy();
@@ -369,7 +370,7 @@ describe('Application session isolation', () => {
 
       expect(alert).not.toHaveBeenCalled();
       expect(screen.getByRole('button', { name: action })).toBeTruthy();
-      expect(getSessionSnapshot().token).toBe('origin-session');
+      expect(getSessionSnapshot().userId).toBe(account.id);
     },
   );
 });
@@ -396,11 +397,11 @@ describe('Application logout', () => {
 
     renderApp();
     fireEvent.click(await screen.findByRole('link', { name: 'Profile' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Logout' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
     await screen.findByRole('button', { name: 'Sign in' });
 
     expect(window.location.pathname).toBe('/');
-    expect(getSessionSnapshot()).toMatchObject({ token: undefined, userId: undefined });
+    expect(getSessionSnapshot()).toMatchObject({ userId: undefined });
     for (const clearedKey of [
       'databasus_user_token',
       'databasus_user_id',
@@ -422,7 +423,7 @@ describe('Application logout', () => {
     seedAccount();
     renderApp();
     fireEvent.click(await screen.findByRole('link', { name: 'Profile' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Logout' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
     await screen.findByRole('button', { name: 'Sign in' });
 
     const freshAccount = mockApi.delayed({
@@ -436,7 +437,7 @@ describe('Application logout', () => {
       .getRequests()
       .filter((request) => new URL(request.url).pathname.endsWith(`/users/${account.id}`)).length;
 
-    act(() => activateSession({ token: 'second-session', userId: account.id }));
+    act(() => activateSession({ userId: account.id }));
     await waitFor(() =>
       expect(
         server
@@ -506,7 +507,7 @@ describe('Application logout', () => {
 
       if (shouldLogOut) {
         fireEvent.click(screen.getByRole('link', { name: 'Profile' }));
-        fireEvent.click(await screen.findByRole('button', { name: 'Logout' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
         await screen.findByRole('button', { name: 'Sign in' });
       }
 
@@ -517,7 +518,7 @@ describe('Application logout', () => {
           email: 'replacement@example.com',
         }),
       );
-      act(() => activateSession({ token: 'replacement-session', userId: 'replacement-owner' }));
+      act(() => activateSession({ userId: 'replacement-owner' }));
 
       await waitFor(() =>
         expect(localStorage.getItem('selectedDatabaseId_workspace-id')).toBe(firstDatabase.id),

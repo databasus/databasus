@@ -17,10 +17,6 @@ func (h physicalContainerHost) EnsureImage(ctx context.Context, ref string) erro
 	return h.manager.engine.EnsureImage(ctx, ref)
 }
 
-func (h physicalContainerHost) PullImage(ctx context.Context, ref string) error {
-	return h.manager.engine.PullImage(ctx, ref)
-}
-
 func (h physicalContainerHost) StartIdleContainer(ctx context.Context, image string) (*PostgresContainer, error) {
 	if err := removeAttemptLeftovers(ctx, h.manager.engine, h.labels); err != nil {
 		return nil, err

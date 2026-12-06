@@ -323,9 +323,7 @@ export default function AdvancedConfigPage() {
                     </td>
                     <td data-label="Deskripsi">
                       URL dasar publik instance kamu (misalnya{" "}
-                      <code>https://backup.example.com</code>). Opsional: menambahkan tautan ke
-                      email undangan dan menyediakan nama sapaan default. Email tetap berfungsi
-                      tanpanya.
+                      <code>https://backup.example.com</code>). Tautan undangan di email mengarah ke alamat ini, jadi atur jika Databasus perlu mengirim undangan lewat email. Email lain tetap terkirim tanpanya.
                     </td>
                   </tr>
                 </tbody>

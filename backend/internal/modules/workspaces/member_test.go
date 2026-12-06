@@ -3,7 +3,6 @@ package workspaces_test
 import (
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -33,8 +32,6 @@ func TestAddWorkspaceMember(t *testing.T) {
 		)
 
 		require.Equal(t, http.StatusCreated, response.StatusCode(), string(response.Body))
-		assert.Equal(t, apiclient.AddedWorkspaceMemberOutcomeADDED, response.JSON201.Outcome)
-		assert.False(t, response.JSON201.IsInvited)
 		addedMember := findMemberOfUser(t, listAllMembers(t, tm.owner.Client, tm.workspace.Id), user.UserID)
 		assert.Equal(t, apiclient.WorkspaceRoleWORKSPACEMEMBER, addedMember.Role)
 		assert.Equal(t, response.JSON201.Id, addedMember.Id)
@@ -59,49 +56,66 @@ func TestAddWorkspaceMember(t *testing.T) {
 		assert.Equal(t, apiclient.WorkspaceRoleWORKSPACEVIEWER, viewerMember.Role)
 	})
 
-	t.Run("invites an address without a user when the instance allows member invitations", func(t *testing.T) {
+	t.Run("returns 404 user_not_found and creates no user when the address has no account", func(t *testing.T) {
 		t.Parallel()
 
 		tm := newTeam(t)
 		workspaceAdmin, _ := tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEADMIN)
-		invitedEmail := apptest.NewTestEmail("invited")
+		unknownEmail := apptest.NewTestEmail("unknown")
 
 		response := addMember(
 			t,
 			workspaceAdmin,
 			tm.workspace.Id,
-			invitedEmail,
+			unknownEmail,
 			apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER,
 		)
 
-		require.Equal(t, http.StatusCreated, response.StatusCode(), string(response.Body))
-		assert.Equal(t, apiclient.AddedWorkspaceMemberOutcomeINVITED, response.JSON201.Outcome)
-		invitedMember := findMemberOfUser(t, listAllMembers(t, tm.owner.Client, tm.workspace.Id),
-			response.JSON201.UserId)
-		assert.True(t, invitedMember.IsInvited)
-		assert.Equal(t, apiclient.WorkspaceRoleWORKSPACEVIEWER, invitedMember.Role)
-		assert.Len(t, tm.app.Mail.GetMessagesTo(invitedEmail), 1)
+		requireProblem(t, response.StatusCode(), response.Body, http.StatusNotFound,
+			apiclient.ProblemCodeUserNotFound)
+		assert.Equal(t, 0, countUsersWithEmail(t, tm.app, unknownEmail))
+		assert.Len(t, listAllMembers(t, tm.owner.Client, tm.workspace.Id), 2)
+		assert.Empty(t, tm.app.Mail.GetMessagesTo(unknownEmail))
 	})
 
-	t.Run("returns 403 and invites nobody when the instance does not allow member invitations", func(t *testing.T) {
+	t.Run("returns 403 to a viewer for an address without an account, as for one with an account",
+		func(t *testing.T) {
+			t.Parallel()
+
+			tm := newTeam(t)
+			viewer, _ := tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER)
+			unknownEmail := apptest.NewTestEmail("unknown")
+
+			response := addMember(
+				t,
+				viewer,
+				tm.workspace.Id,
+				unknownEmail,
+				apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER,
+			)
+
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusForbidden,
+				apiclient.ProblemCodePermissionDenied)
+		})
+
+	t.Run("adds an existing user when the instance does not allow member invitations", func(t *testing.T) {
 		t.Parallel()
 
 		tm := newTeam(t)
 		closeMemberInvitations(t, tm.admin)
-		invitedEmail := apptest.NewTestEmail("invited")
+		user := tm.app.SignUp(t, apptest.NewTestEmail("user"))
 
 		response := addMember(
 			t,
 			tm.owner,
 			tm.workspace.Id,
-			invitedEmail,
+			user.Email,
 			apiclient.AssignableWorkspaceRoleWORKSPACEMEMBER,
 		)
 
-		requireProblem(t, response.StatusCode(), response.Body, http.StatusForbidden,
-			apiclient.ProblemCodePermissionDenied)
-		assert.Equal(t, 0, countUsersWithEmail(t, tm.app, invitedEmail))
-		assert.Empty(t, tm.app.Mail.GetMessagesTo(invitedEmail))
+		require.Equal(t, http.StatusCreated, response.StatusCode(), string(response.Body))
+		addedMember := findMemberOfUser(t, listAllMembers(t, tm.owner.Client, tm.workspace.Id), user.UserID)
+		assert.Equal(t, apiclient.WorkspaceRoleWORKSPACEMEMBER, addedMember.Role)
 	})
 
 	t.Run("returns 400 and adds nobody when the role is the owner role", func(t *testing.T) {
@@ -194,30 +208,6 @@ func TestAddWorkspaceMember(t *testing.T) {
 		requireProblem(t, response.StatusCode(), response.Body, http.StatusNotFound, apiclient.ProblemCodeNotFound)
 	})
 
-	t.Run("keeps the invited member when the mail server refuses the invitation email", func(t *testing.T) {
-		t.Parallel()
-
-		tm := newTeam(t)
-		tm.app.Mail.RefuseSends()
-		invitedEmail := apptest.NewTestEmail("invited")
-
-		response := addMember(
-			t,
-			tm.owner,
-			tm.workspace.Id,
-			invitedEmail,
-			apiclient.AssignableWorkspaceRoleWORKSPACEMEMBER,
-		)
-
-		require.Equal(t, http.StatusCreated, response.StatusCode(), string(response.Body))
-		assert.Equal(t, apiclient.AddedWorkspaceMemberOutcomeINVITED, response.JSON201.Outcome)
-		invitedMember := findMemberOfUser(t, listAllMembers(t, tm.owner.Client, tm.workspace.Id),
-			response.JSON201.UserId)
-		assert.True(t, invitedMember.IsInvited)
-		assert.Equal(t, invitedEmail, invitedMember.Email)
-		assert.Len(t, tm.app.Mail.GetRefusedMessagesTo(invitedEmail), 1)
-	})
-
 	t.Run("returns 400 and adds nobody when the address is not an email address", func(t *testing.T) {
 		t.Parallel()
 
@@ -229,80 +219,41 @@ func TestAddWorkspaceMember(t *testing.T) {
 		requireProblem(t, status, body, http.StatusBadRequest, apiclient.ProblemCodeInvalidRequest)
 		assert.Len(t, listAllMembers(t, tm.owner.Client, tm.workspace.Id), 1)
 	})
-
-	t.Run("leaves no user, member or email when adding the member fails after the invitation", func(t *testing.T) {
-		t.Parallel()
-
-		tm := newTeam(t)
-		refuseMemberInserts(t, tm.app)
-		invitedEmail := apptest.NewTestEmail("invited")
-
-		response := addMember(
-			t,
-			tm.owner,
-			tm.workspace.Id,
-			invitedEmail,
-			apiclient.AssignableWorkspaceRoleWORKSPACEMEMBER,
-		)
-
-		requireProblem(t, response.StatusCode(), response.Body, http.StatusInternalServerError,
-			apiclient.ProblemCodeInternal)
-		assert.Equal(t, 0, countUsersWithEmail(t, tm.app, invitedEmail))
-		assert.Len(t, listAllMembers(t, tm.owner.Client, tm.workspace.Id), 1)
-		assert.Empty(t, tm.app.Mail.GetMessagesTo(invitedEmail))
-	})
-}
-
-func TestInvitationEmail(t *testing.T) {
-	t.Parallel()
-
-	publicURLs := []string{"https://databasus.example.com", "https://databasus.example.com/"}
-	for _, publicURL := range publicURLs {
-		t.Run("links to the public address as configured and names the inviter with "+publicURL,
-			func(t *testing.T) {
-				t.Parallel()
-
-				app := apptest.New(t, apptest.WithPublicURL(publicURL))
-				admin := app.CreateAdmin(t)
-				renameUser(t, admin, "Grace Inviter")
-				workspace := apptest.CreateWorkspace(t, admin, "Invitations")
-				invitedEmail := apptest.NewTestEmail("invited")
-
-				response := addMember(t, admin, workspace.Id, invitedEmail,
-					apiclient.AssignableWorkspaceRoleWORKSPACEMEMBER)
-
-				require.Equal(t, http.StatusCreated, response.StatusCode(), string(response.Body))
-				invitationEmails := app.Mail.GetMessagesTo(invitedEmail)
-				require.Len(t, invitationEmails, 1)
-				assert.Contains(t, invitationEmails[0].HTMLBody, `href="`+publicURL+`"`)
-				assert.Contains(t, invitationEmails[0].HTMLBody, "Grace Inviter")
-			})
-	}
 }
 
 func TestListWorkspaceMembers(t *testing.T) {
 	t.Parallel()
 
-	t.Run("lists an invited member as invited after the members who joined earlier", func(t *testing.T) {
+	t.Run("lists the address, name and role of each member in the order they joined", func(t *testing.T) {
 		t.Parallel()
 
 		tm := newTeam(t)
 		workspaceAdmin, _ := tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEADMIN)
-		invitedEmail := apptest.NewTestEmail("invited")
-		tm.app.Clock.Advance(time.Second)
-		addResponse := addMember(t, workspaceAdmin, tm.workspace.Id, invitedEmail,
-			apiclient.AssignableWorkspaceRoleWORKSPACEMEMBER)
-		require.Equal(t, http.StatusCreated, addResponse.StatusCode(), string(addResponse.Body))
+		viewer, _ := tm.addMember(t, apiclient.AssignableWorkspaceRoleWORKSPACEVIEWER)
 
 		listedMembers := listAllMembers(t, workspaceAdmin.Client, tm.workspace.Id)
 
 		require.Len(t, listedMembers, 3)
 		assert.Equal(t, tm.owner.UserID, listedMembers[0].UserId)
 		assert.Equal(t, workspaceAdmin.UserID, listedMembers[1].UserId)
-		assert.Equal(t, invitedEmail, listedMembers[2].Email)
-		assert.Equal(t, apiclient.WorkspaceRoleWORKSPACEMEMBER, listedMembers[2].Role)
-		assert.True(t, listedMembers[2].IsInvited)
-		assert.False(t, listedMembers[0].IsInvited)
+		assert.Equal(t, viewer.Email, listedMembers[2].Email)
+		assert.Equal(t, "Test User", listedMembers[2].Name)
+		assert.Equal(t, apiclient.WorkspaceRoleWORKSPACEVIEWER, listedMembers[2].Role)
+	})
+
+	t.Run("lists no entry for a live invitation", func(t *testing.T) {
+		t.Parallel()
+
+		tm := newTeam(t)
+		membersBefore := listAllMembers(t, tm.owner.Client, tm.workspace.Id)
+		requireInvitation(t, tm.owner, tm.workspace.Id, apiclient.AssignableWorkspaceRoleWORKSPACEMEMBER, "Guest")
+
+		membersAfter := listAllMembers(t, tm.owner.Client, tm.workspace.Id)
+
+		assert.Equal(t, membersBefore, membersAfter)
+		for _, member := range membersAfter {
+			assert.NotEqual(t, "Guest", member.Name)
+		}
 	})
 
 	t.Run("lists every member once in the order they joined when following the cursor", func(t *testing.T) {
@@ -407,29 +358,4 @@ func countUsersWithEmail(t *testing.T, app *apptest.App, email string) int {
 	app.QuerySQL(t, &userCount, "SELECT COUNT(*) FROM users WHERE email = ?", email)
 
 	return userCount
-}
-
-// refuseMemberInserts makes the database refuse every new member, a failure the API cannot cause.
-func refuseMemberInserts(t *testing.T, app *apptest.App) {
-	t.Helper()
-
-	app.ExecuteSQL(t, `CREATE FUNCTION refuse_member_insert() RETURNS trigger AS $$
-		BEGIN
-			RAISE EXCEPTION 'member inserts are refused by the test';
-		END;
-		$$ LANGUAGE plpgsql`)
-	app.ExecuteSQL(t, `CREATE TRIGGER refuse_member_insert
-		BEFORE INSERT ON workspaces_members
-		FOR EACH ROW EXECUTE FUNCTION refuse_member_insert()`)
-}
-
-func renameUser(t *testing.T, user apptest.Session, name string) {
-	t.Helper()
-
-	response, err := user.Client.UpdateUserWithResponse(t.Context(), user.UserID, apiclient.UserUpdate{
-		Name:  name,
-		Email: user.Email,
-	})
-	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 }

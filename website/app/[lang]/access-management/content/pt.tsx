@@ -297,34 +297,13 @@ export default function AccessManagementPage() {
 
               <ol>
                 <li>
-                  <strong>Allow external registrations</strong> - por padrão,
-                  todos os usuários podem se registrar no seu Databasus (mas
-                  continuam sem acesso a qualquer workspace até serem convidados
-                  ou criarem os próprios workspaces).
+                  <strong>Allow external registrations</strong> - quando está ativado, qualquer pessoa pode se cadastrar no seu Databasus. Um usuário novo não tem acesso a nenhum espaço de trabalho até ser convidado ou criar o próprio.
                   <br />
                   <br />
-                  Se quiser permitir o registro apenas a usuários convidados,
-                  desative esta opção. Nesse caso, o formulário de registro fica
-                  fechado até você convidar o usuário para algum dos workspaces.
-                  <br />
-                  <br />
-                  Para convidar usuários para o workspace, clique em &quot;Add
-                  user&quot; e insira um email. Depois disso, o usuário com esse
-                  email poderá concluir o registro.
+                  Para convidar uma pessoa, abra os membros do espaço de trabalho, clique em &quot;Add&quot;, escolha &quot;Invite&quot; e informe um nome e um papel. O Databasus mostra um link: envie para a pessoa, e ela se cadastra por ele. O link funciona uma vez e expira em 3 dias.
                 </li>
                 <li>
-                  <strong>Allow member invitations</strong> - esta configuração
-                  é útil quando os registros externos estão desativados.
-                  <br />
-                  <br />
-                  Imagine que você já tem alguns usuários de confiança (por
-                  exemplo, a sua equipe) e quer que eles possam trazer outras
-                  pessoas para o Databasus. Ative esta opção e eles poderão
-                  convidar usuários para os workspaces.
-                  <br />
-                  <br />
-                  Se estiver desativada, só os administradores podem convidar
-                  usuários.
+                  <strong>Allow member invitations</strong> - permite que administradores de espaços de trabalho convidem pessoas novas. Se estiver desativado, só o administrador do Databasus pode convidar.
                 </li>
                 <li>
                   <strong>Allow member workspace creation</strong> - por padrão,

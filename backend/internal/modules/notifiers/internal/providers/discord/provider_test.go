@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/modules/notifiers/internal/notification"
+	"databasus-backend/internal/modules/notifiers/internal/providers"
 	"databasus-backend/internal/modules/notifiers/internal/providers/discord"
 	"databasus-backend/internal/modules/notifiers/internal/providers/providertest"
 )
@@ -45,5 +46,25 @@ func TestSend(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(request.Body), &payload))
 		messagePrefixLength := maxContentRunes - len([]rune(heading)) - len([]rune("\n\n"))
 		assert.Equal(t, heading+"\n\n"+strings.Repeat("界", messagePrefixLength), payload["content"])
+	})
+
+	t.Run("cuts an error body longer than the read limit", func(t *testing.T) {
+		t.Parallel()
+		webhookURL, _ := providertest.StartRecordingServer(t, providertest.StubResponse{
+			StatusCode: http.StatusInternalServerError, Body: strings.Repeat("x", 10*providers.MaxErrorBodyBytes),
+		})
+		provider := discord.New(
+			discord.Deps{Repositories: discord.Repositories{}, FieldEncryptor: providertest.NewFieldEncryptor(t)},
+		)
+
+		err := provider.Send(t.Context(), discord.Settings{ChannelWebhookURL: webhookURL}, notification.Notification{
+			Category: notification.CategoryBackupFailed,
+			Heading:  "Backup failed",
+			Message:  "",
+		})
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), strings.Repeat("x", providers.MaxErrorBodyBytes))
+		assert.NotContains(t, err.Error(), strings.Repeat("x", providers.MaxErrorBodyBytes+1))
 	})
 }

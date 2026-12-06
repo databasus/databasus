@@ -59,3 +59,12 @@ func (r Role) IsAssignable() bool {
 func (r Role) IsAllowed(action Action) bool {
 	return slices.Contains(actionsAllowedByRole[r], action)
 }
+
+// GetActionToManage is the permission to add, invite, change or remove a member with the role.
+func (r Role) GetActionToManage() Action {
+	if r == RoleAdmin {
+		return ActionManageAdmins
+	}
+
+	return ActionManageMembers
+}

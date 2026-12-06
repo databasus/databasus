@@ -101,9 +101,9 @@ func (catalog *catalogFixture) deleteFull(t *testing.T, backupID uuid.UUID) {
 	catalog.call(
 		t,
 		catalogCall{
-			Request:       apptest.PhysicalDeleteRequest(backupID),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    http.StatusNoContent,
+			Request:      apptest.PhysicalDeleteRequest(backupID),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   http.StatusNoContent,
 		},
 	)
 }

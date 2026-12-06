@@ -17,7 +17,6 @@ func getIdleContainerCmd() []string {
 
 type physicalImageHost[C toolProbedContainer] interface {
 	EnsureImage(ctx context.Context, ref string) error
-	PullImage(ctx context.Context, ref string) error
 	StartIdleContainer(ctx context.Context, image string) (C, error)
 }
 
@@ -44,28 +43,23 @@ func physicalImageForJob(request jobImageRequest) (string, error) {
 	return image, nil
 }
 
-// startPhysicalContainer starts an idle container of the image and checks that it has zstd. A
-// host may hold a copy of the tag built before the image gained zstd, and EnsureImage keeps a
-// local image as it is, so a copy without zstd is pulled again once.
+// startPhysicalContainer starts an idle container of the image and checks that it has zstd. The
+// image is refreshed on its first use in the process, so a stale local copy built before the image
+// gained zstd is already replaced; an image that still lacks zstd fails the attempt.
 func startPhysicalContainer[C toolProbedContainer](
-	ctx context.Context, host physicalImageHost[C], image string,
+	ctx context.Context, host physicalImageHost[C], imageRefresh *verificationImageRefresh, image string,
 ) (C, error) {
 	var noContainer C
+
+	if err := imageRefresh.refreshOnFirstUse(ctx, image); err != nil {
+		return noContainer, fmt.Errorf("verification image %s is unavailable: %w", image, err)
+	}
 
 	if err := host.EnsureImage(ctx, image); err != nil {
 		return noContainer, fmt.Errorf("verification image %s is unavailable: %w", image, err)
 	}
 
 	jobContainer, hasZstd, err := startAndProbeZstd(ctx, host, image)
-	if err != nil || hasZstd {
-		return jobContainer, err
-	}
-
-	if err := host.PullImage(ctx, image); err != nil {
-		return noContainer, fmt.Errorf("verification image %s has no zstd, and pulling it again failed: %w", image, err)
-	}
-
-	jobContainer, hasZstd, err = startAndProbeZstd(ctx, host, image)
 	if err != nil || hasZstd {
 		return jobContainer, err
 	}

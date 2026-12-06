@@ -475,11 +475,13 @@ func signInAgain(t *testing.T, app *apptest.App, email string) apptest.Session {
 	completed, err := response.JSON200.AsSignInCompleted()
 	require.NoError(t, err)
 
+	sessionToken := apiclient.GetSessionToken(t, response.HTTPResponse)
+
 	return apptest.Session{
-		Client: app.NewSessionClient(t, completed.Token),
+		Client: app.NewSessionClient(t, sessionToken),
 		UserID: completed.UserId,
 		Email:  email,
-		Token:  completed.Token,
+		Token:  sessionToken,
 	}
 }
 

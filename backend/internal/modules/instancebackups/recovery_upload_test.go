@@ -264,7 +264,7 @@ func sendTruncatedUpload(t *testing.T, owner instanceOwner, contentType string, 
 
 	sentBody := body[:len(body)/2]
 	request := fmt.Sprintf("POST /api/v1/instance-recoveries HTTP/1.1\r\nHost: %s\r\n"+
-		"Authorization: Bearer %s\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n",
+		"Cookie: databasus_session=%s\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n",
 		address.Host, owner.RootAdmin.Token, contentType, len(body))
 	_, err = connection.Write(append([]byte(request), sentBody...))
 	require.NoError(t, err)

@@ -30,6 +30,10 @@ type settings struct {
 	// storage. Without it the application starts in the manual mode with nothing selected, so a test
 	// of another module can delete its only storage and gets no Databasus backup uploads.
 	isEveryStorageDatabasusBackupKept bool
+	// isRegistrationKeptClosed keeps the product default of closed external registration. Without it
+	// SignUp opens registration after the first account, so tests of other modules sign up as many
+	// users as they need.
+	isRegistrationKeptClosed bool
 	// recoveryMaxArchiveBytes is zero for the configured limit.
 	recoveryMaxArchiveBytes int64
 	publicURL               string
@@ -156,6 +160,14 @@ func WithGoogle() Option {
 func WithPublicURL(publicURL string) Option {
 	return func(applied *settings) {
 		applied.publicURL = publicURL
+	}
+}
+
+// WithDefaultInstanceSettings keeps external registration closed after the first account signs up,
+// as on a fresh instance.
+func WithDefaultInstanceSettings() Option {
+	return func(applied *settings) {
+		applied.isRegistrationKeptClosed = true
 	}
 }
 

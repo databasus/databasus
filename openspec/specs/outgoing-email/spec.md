@@ -116,7 +116,7 @@ The instance mail server SHALL use only values the operator supplied, plus the d
 #### Scenario: No mail settings at all
 
 - **WHEN** the published image starts without any `SMTP_*` variable
-- **THEN** the settings screen reports the mail server as not configured, the sign-in screen offers no password reset link, a test message from the settings screen is refused because no mail server is configured, and an invitation is logged as skipped instead of being sent
+- **THEN** the settings screen reports the mail server as not configured, the sign-in screen offers no password reset link, a test message from the settings screen is refused because no mail server is configured, and creating a workspace invitation with an email address is refused with `email_not_configured`
 
 #### Scenario: Sender left unset
 

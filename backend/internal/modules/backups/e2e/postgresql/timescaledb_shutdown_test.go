@@ -129,7 +129,7 @@ func TestTimescaleRestoreForcedShutdown(t *testing.T) {
 
 		targetName, _ := server.createRestoreDatabase(t, "forced_cleanup_target")
 		process := startTimescaleServer(t, tm.App.GetServerConfig())
-		client := apiclient.New(t, process.URL, apiclient.WithSessionToken(tm.Owner.Token))
+		client := apiclient.New(t, process.URL, apiclient.WithSessionCookie(tm.Owner.Token))
 
 		response, err := client.StartRestoreWithResponse(t.Context(), apiclient.RestoreStart{
 			BackupId: backup.Id, Target: toPostgresqlRestoreTarget(t, server.newTarget(targetName)),
@@ -140,6 +140,14 @@ func TestTimescaleRestoreForcedShutdown(t *testing.T) {
 		testwait.Until(t, "pre-restore completes before the blocked archive read", func(context.Context) error {
 			if !isTimescaleTargetRestoring(t, server, targetName) {
 				return fmt.Errorf("restoring mode is not enabled")
+			}
+			return nil
+		})
+		// The archive read starts with pg_restore. A stop that arrives before it ends the restore
+		// cleanly, so the drain would finish and nothing would remain to recover.
+		testwait.Until(t, "pg_restore reads the blocked archive", func(context.Context) error {
+			if !process.HasDescendant(t, "pg_restore") {
+				return fmt.Errorf("pg_restore has not started")
 			}
 			return nil
 		})

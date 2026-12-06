@@ -42,12 +42,9 @@ func TestRunConsoleCommand(t *testing.T) {
 		assert.Contains(t, getAdminLine(t, testApp, email), "bootstrap administrator")
 		require.NoError(t, signIn(t, client, email, consolePassword))
 
-		signedUpEmail := newConsoleEmail()
-		signUp(t, client, signedUpEmail)
-		signedUpUser, isFound, err := testApp.usersModule.GetUserByEmail(t.Context(), signedUpEmail)
+		signUpResponse, err := requestSignUp(t.Context(), client, newConsoleEmail())
 		require.NoError(t, err)
-		require.True(t, isFound)
-		assert.Equal(t, users.RoleMember, signedUpUser.Role)
+		assert.Equal(t, http.StatusForbidden, signUpResponse.StatusCode(), string(signUpResponse.Body))
 		assert.Nil(t, testApp.backgroundGroup)
 	})
 
@@ -97,7 +94,8 @@ func TestRunConsoleCommand(t *testing.T) {
 
 			require.NoError(t, consoleError)
 			require.NoError(t, signUpError)
-			require.Equal(t, http.StatusCreated, signUpStatus)
+			// The sign-up that loses the claim meets the closed registration of a fresh instance.
+			require.Contains(t, []int{http.StatusCreated, http.StatusForbidden}, signUpStatus)
 			assert.Equal(t, 1, countBootstrapAdministrators(t, testApp))
 			assert.Contains(t, getAdminLine(t, testApp, consoleEmail), "| active")
 		}
@@ -139,6 +137,32 @@ func TestRunConsoleCommand(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, output, "with the MEMBER role")
 		require.NoError(t, signIn(t, client, email, consolePassword))
+	})
+
+	t.Run("creates an account and keeps a live workspace invitation", func(t *testing.T) {
+		testApp := newTestApp(t)
+		serverURL := newConsoleTestServer(t, testApp)
+		signUpResponse, err := requestSignUp(t.Context(), apiclient.New(t, serverURL), newConsoleEmail())
+		require.NoError(t, err)
+		require.Equal(t, http.StatusCreated, signUpResponse.StatusCode(), string(signUpResponse.Body))
+		adminClient := apiclient.New(
+			t,
+			serverURL,
+			apiclient.WithSessionCookie(apiclient.GetSessionToken(t, signUpResponse.HTTPResponse)),
+		)
+		workspaceID := createConsoleWorkspaceWithInvitation(t, adminClient)
+
+		email := newConsoleEmail()
+
+		_, err = createConsoleUser(t, testApp, email, consolePassword, "member")
+
+		require.NoError(t, err)
+		require.NoError(t, signIn(t, apiclient.New(t, serverURL), email, consolePassword))
+		listResponse, err := adminClient.ListWorkspaceInvitationsWithResponse(t.Context(),
+			&apiclient.ListWorkspaceInvitationsParams{WorkspaceId: workspaceID, Limit: nil, After: nil})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, listResponse.StatusCode(), string(listResponse.Body))
+		assert.Len(t, listResponse.JSON200.Items, 1)
 	})
 
 	t.Run("names the user after the local part when the name is omitted", func(t *testing.T) {
@@ -206,7 +230,6 @@ func TestRunConsoleCommand(t *testing.T) {
 		}{
 			{"member asked to become an administrator", "admin", "role = 'MEMBER', status = 'ACTIVE'"},
 			{"deactivated user", "member", "role = 'MEMBER', status = 'INACTIVE'"},
-			{"invited user", "member", "role = 'MEMBER', status = 'INVITED', hashed_password = NULL"},
 			{"administrator without a password", "admin", "role = 'ADMIN', status = 'ACTIVE', hashed_password = NULL"},
 		}
 
@@ -248,21 +271,27 @@ func TestRunConsoleCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("resets the password so only the new one signs in and records the change", func(t *testing.T) {
-		testApp := newTestApp(t)
-		client := newConsoleTestClient(t, testApp)
-		email := createConsoleAdministrator(t, testApp)
+	t.Run(
+		"resets the password so only the new one signs in, ends the sessions and records the change",
+		func(t *testing.T) {
+			testApp := newTestApp(t)
+			serverURL := newConsoleTestServer(t, testApp)
+			client := apiclient.New(t, serverURL)
+			email := createConsoleAdministrator(t, testApp)
+			session := signInConsoleSession(t, serverURL, email)
 
-		_, err := testApp.RunConsoleCommand(t.Context(), ConsoleCommand{
-			Kind: ConsoleCommandResetPassword, Email: email, NewPassword: rotatedPassword,
-		})
+			_, err := testApp.RunConsoleCommand(t.Context(), ConsoleCommand{
+				Kind: ConsoleCommandResetPassword, Email: email, NewPassword: rotatedPassword,
+			})
 
-		require.NoError(t, err)
-		require.NoError(t, signIn(t, client, email, rotatedPassword))
-		require.Error(t, signIn(t, client, email, consolePassword))
-		assert.Equal(t, int64(1), countPasswordChangeRecords(t, testApp, email))
-		assert.Nil(t, testApp.backgroundGroup)
-	})
+			require.NoError(t, err)
+			requireConsoleSessionEnded(t, session)
+			require.NoError(t, signIn(t, client, email, rotatedPassword))
+			require.Error(t, signIn(t, client, email, consolePassword))
+			assert.Equal(t, int64(1), countPasswordChangeRecords(t, testApp, email))
+			assert.Nil(t, testApp.backgroundGroup)
+		},
+	)
 
 	t.Run("refuses a reset to a password shorter than 8 characters", func(t *testing.T) {
 		testApp := newTestApp(t)
@@ -346,21 +375,24 @@ func TestRunConsoleCommand(t *testing.T) {
 		testApp := newTestApp(t)
 		serverURL := newConsoleTestServer(t, testApp)
 		email := createConsoleAdministrator(t, testApp)
-		connectConsoleAuthenticatorApp(t, serverURL, email)
+		session := connectConsoleAuthenticatorApp(t, serverURL, email)
 
 		output, err := testApp.RunConsoleCommand(t.Context(),
 			ConsoleCommand{Kind: ConsoleCommandResetTwoFactor, Email: email})
 
 		require.NoError(t, err)
 		assert.Contains(t, output, "are removed")
+		requireConsoleSessionEnded(t, session)
 		assert.Equal(t, "COMPLETED", getSignInOutcome(t, apiclient.New(t, serverURL), email))
 		assert.True(t, hasAuthorlessAuditRecord(t, testApp,
 			"Authenticator app reset from the host console: "+email))
 	})
 
-	t.Run("reports no change for an account without an authenticator app", func(t *testing.T) {
+	t.Run("reports no change and keeps the sessions for an account without an authenticator app", func(t *testing.T) {
 		testApp := newTestApp(t)
+		serverURL := newConsoleTestServer(t, testApp)
 		email := createConsoleAdministrator(t, testApp)
+		session := signInConsoleSession(t, serverURL, email)
 		auditRecordCount := countAuditRecords(t, testApp)
 
 		output, err := testApp.RunConsoleCommand(t.Context(),
@@ -369,6 +401,9 @@ func TestRunConsoleCommand(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, output, "Nothing changed")
 		assert.Equal(t, auditRecordCount, countAuditRecords(t, testApp))
+		readUser, err := session.client.GetUserWithResponse(t.Context(), session.userID)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, readUser.StatusCode(), string(readUser.Body))
 	})
 
 	t.Run("returns an error for an unknown address when resetting an authenticator app", func(t *testing.T) {
@@ -454,6 +489,27 @@ func createConsoleUser(t *testing.T, testApp *App, email, password, role string)
 	})
 }
 
+func createConsoleWorkspaceWithInvitation(t *testing.T, adminClient *apiclient.ClientWithResponses) uuid.UUID {
+	t.Helper()
+
+	workspaceResponse, err := adminClient.CreateWorkspaceWithResponse(t.Context(),
+		apiclient.WorkspaceCreate{Name: "Invited"})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, workspaceResponse.StatusCode(), string(workspaceResponse.Body))
+
+	invitationResponse, err := adminClient.CreateWorkspaceInvitationWithResponse(t.Context(),
+		apiclient.WorkspaceInvitationCreation{
+			WorkspaceId:   workspaceResponse.JSON201.Id,
+			Role:          apiclient.AssignableWorkspaceRoleWORKSPACEMEMBER,
+			TemporaryName: "Guest",
+			Email:         nil,
+		})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, invitationResponse.StatusCode(), string(invitationResponse.Body))
+
+	return workspaceResponse.JSON201.Id
+}
+
 func newConsoleEmail() string {
 	return "console-" + strings.ReplaceAll(uuid.NewString(), "-", "") + "@databasus.local"
 }
@@ -477,7 +533,12 @@ func newConsoleTestServer(t *testing.T, testApp *App) string {
 	return server.URL
 }
 
-func connectConsoleAuthenticatorApp(t *testing.T, serverURL, email string) {
+type consoleSession struct {
+	client *apiclient.ClientWithResponses
+	userID uuid.UUID
+}
+
+func signInConsoleSession(t *testing.T, serverURL, email string) consoleSession {
 	t.Helper()
 
 	password := consolePassword
@@ -486,21 +547,46 @@ func connectConsoleAuthenticatorApp(t *testing.T, serverURL, email string) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, signedIn.StatusCode(), string(signedIn.Body))
-	session, err := signedIn.JSON200.AsSignInCompleted()
+	completed, err := signedIn.JSON200.AsSignInCompleted()
 	require.NoError(t, err)
-	client := apiclient.New(t, serverURL, apiclient.WithSessionToken(session.Token))
 
-	startedSetup, err := client.StartAuthenticatorAppSetupWithResponse(t.Context(), session.UserId,
+	return consoleSession{
+		client: apiclient.New(
+			t,
+			serverURL,
+			apiclient.WithSessionCookie(apiclient.GetSessionToken(t, signedIn.HTTPResponse)),
+		),
+		userID: completed.UserId,
+	}
+}
+
+func requireConsoleSessionEnded(t *testing.T, session consoleSession) {
+	t.Helper()
+
+	readUser, err := session.client.GetUserWithResponse(t.Context(), session.userID)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusUnauthorized, readUser.StatusCode(), string(readUser.Body))
+}
+
+func connectConsoleAuthenticatorApp(t *testing.T, serverURL, email string) consoleSession {
+	t.Helper()
+
+	session := signInConsoleSession(t, serverURL, email)
+	client := session.client
+
+	startedSetup, err := client.StartAuthenticatorAppSetupWithResponse(t.Context(), session.userID,
 		apiclient.SecondFactorProof{Code: nil})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusCreated, startedSetup.StatusCode(), string(startedSetup.Body))
 	code, err := totp.ComputeCode(startedSetup.JSON201.Secret, totp.GetStep(time.Now()))
 	require.NoError(t, err)
 
-	confirmedSetup, err := client.ConfirmAuthenticatorAppSetupWithResponse(t.Context(), session.UserId,
+	confirmedSetup, err := client.ConfirmAuthenticatorAppSetupWithResponse(t.Context(), session.userID,
 		startedSetup.JSON201.AuthenticatorAppSetupId, apiclient.AuthenticatorAppCode{Code: &code})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, confirmedSetup.StatusCode(), string(confirmedSetup.Body))
+
+	return session
 }
 
 func getSignInOutcome(t *testing.T, client *apiclient.ClientWithResponses, email string) string {

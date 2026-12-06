@@ -89,6 +89,7 @@ export const instanceBackupFixtures = ({
           isAllowMemberInvitations: false,
           isMemberAllowedToCreateWorkspaces: false,
           isEmailConfigured: status.isEmailConfigured,
+          isPublicUrlConfigured: false,
           twoFactorRequirement: 'OFF',
         },
       }),

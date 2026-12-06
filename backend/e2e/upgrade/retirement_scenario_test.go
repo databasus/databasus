@@ -46,7 +46,7 @@ func runRetirementScenario(t *testing.T, scenario retirementScenario) {
 	require.NoError(t, previousAPI.post(t.Context(), "/users", previousSignUpRequest{
 		Email: accountEmail, Password: accountPassword, Name: accountName,
 	}, &account))
-	previousAPI.token = account.Token
+	previousAPI.previousBearerToken = account.Token
 
 	var workspace previousCreatedItem
 	require.NoError(t, previousAPI.post(t.Context(), "/workspaces", previousWorkspaceRequest{
@@ -145,7 +145,7 @@ func runRetirementScenario(t *testing.T, scenario retirementScenario) {
 	previousAPI = startRetirementInstance(t, docker, retirementInstanceSpec{
 		resources: resources, image: scenario.image, name: resources.previousContainerName,
 	})
-	signInRetirementAccount(t, previousAPI)
+	signInPreviousRetirementAccount(t, previousAPI)
 
 	var recoveredStorages currentStoragePage
 	require.NoError(t, previousAPI.get(t.Context(), "/storages?workspaceId="+workspace.ID, &recoveredStorages))
@@ -170,7 +170,7 @@ func runRetirementScenario(t *testing.T, scenario retirementScenario) {
 	currentAPI := startRetirementInstance(t, docker, retirementInstanceSpec{
 		resources: resources, image: currentImage, name: resources.currentContainerName,
 	})
-	signInRetirementAccount(t, currentAPI)
+	signInCurrentRetirementAccount(t, currentAPI)
 
 	var upgradedStorages currentStoragePage
 	require.NoError(t, currentAPI.get(t.Context(), "/storages?workspaceId="+workspace.ID, &upgradedStorages))
@@ -219,13 +219,22 @@ func startRetirementInstance(t *testing.T, docker *dockerHost, spec retirementIn
 	return api
 }
 
-func signInRetirementAccount(t *testing.T, api *apiClient) {
+func signInPreviousRetirementAccount(t *testing.T, api *apiClient) {
 	t.Helper()
 
-	var signIn currentSignInResponse
-	require.NoError(t, api.post(t.Context(), "/sessions", currentSignInRequest{
+	var signIn previousTokenResponse
+	require.NoError(t, api.post(t.Context(), "/sessions", previousSignInRequest{
 		Email: accountEmail, Password: accountPassword,
 	}, &signIn))
 	require.NotEmpty(t, signIn.Token)
-	api.token = signIn.Token
+	api.previousBearerToken = signIn.Token
+}
+
+func signInCurrentRetirementAccount(t *testing.T, api *apiClient) {
+	t.Helper()
+
+	require.NoError(t, api.post(t.Context(), "/sessions", currentSignInRequest{
+		Email: accountEmail, Password: accountPassword,
+	}, nil))
+	require.NotEmpty(t, api.sessionToken)
 }

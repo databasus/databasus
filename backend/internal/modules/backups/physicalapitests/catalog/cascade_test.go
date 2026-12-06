@@ -103,10 +103,10 @@ func TestCascadePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &token,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &token,
 			},
 		)
 		assert.NotEmpty(t, token.Token)

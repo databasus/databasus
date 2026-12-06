@@ -10,10 +10,10 @@ import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
 const mockServer = setUpMockApi();
 
 const openProfile = async (isTwoFactorAuthRequired: boolean) => {
-  activateSession({ token: 'old-session', userId: 'owner-id' });
+  activateSession({ userId: 'owner-id' });
 
   mockServer.use(
-    mockApi.get('/sign-in-options', 200, { hasAnyUser: true }),
+    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
     mockApi.get('/system/disk-usages', 200, {
       usedSpaceBytes: 1,
       totalSpaceBytes: 10,
@@ -31,11 +31,13 @@ const openProfile = async (isTwoFactorAuthRequired: boolean) => {
       unusedRecoveryCodeCount: null,
     }),
     mockApi.get('/workspaces', 200, { items: [] }),
+    mockApi.get('/sessions', 200, { items: [] }),
     mockApi.get('/instance-settings', 200, {
       isAllowExternalRegistrations: false,
       isAllowMemberInvitations: false,
       isMemberAllowedToCreateWorkspaces: false,
       isEmailConfigured: true,
+      isPublicUrlConfigured: false,
       twoFactorRequirement: isTwoFactorAuthRequired ? 'EMAIL' : 'OFF',
     }),
     http.get('https://api.github.com/repos/databasus/databasus', () =>
@@ -81,8 +83,6 @@ describe('App password change', () => {
             : {
                 outcome: 'COMPLETED',
                 userId: 'owner-id',
-                email: 'owner@example.com',
-                token: 'new-session',
               },
         ),
       );
@@ -96,7 +96,6 @@ describe('App password change', () => {
         expect(
           await screen.findByText('Password changed. Sign in again with your new password.'),
         ).toBeTruthy();
-        expect(getSessionSnapshot().token).toBeUndefined();
         expect(getSessionSnapshot().userId).toBeUndefined();
         expect(sessionRequestCount).toBe(0);
       } finally {
@@ -113,7 +112,7 @@ describe('App password change', () => {
     await openProfile(true);
     fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
     expect(await screen.findByText('You do not have permission to do this.')).toBeTruthy();
-    expect(getSessionSnapshot().token).toBe('old-session');
+    expect(getSessionSnapshot().userId).toBe('owner-id');
     expect(screen.getByDisplayValue('owner@example.com')).toBeTruthy();
     expect(
       screen.queryByText('Password changed. Sign in again with your new password.'),
@@ -130,7 +129,7 @@ describe('App routes', () => {
     const previousAddress = window.location.href;
     invalidateSession();
     mockServer.use(
-      mockApi.get('/sign-in-options', 200, { hasAnyUser: true }),
+      mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
       http.get('https://api.github.com/repos/databasus/databasus', () =>
         HttpResponse.json({ stargazers_count: 1 }),
       ),
@@ -146,7 +145,7 @@ describe('App routes', () => {
       expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
       expect(window.location.pathname).toBe('/');
       expect(window.location.search).toBe('');
-      expect(getSessionSnapshot().token).toBeUndefined();
+      expect(getSessionSnapshot().userId).toBeUndefined();
       expect(mockServer.getRequests().filter((request) => request.method === 'POST')).toHaveLength(
         0,
       );

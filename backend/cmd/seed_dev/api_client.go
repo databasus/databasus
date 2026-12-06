@@ -11,10 +11,13 @@ import (
 	"strings"
 )
 
+const sessionCookieName = "databasus_session"
+
+// apiClient keeps the session cookie of its last completed sign-in and sends it with every request.
 type apiClient struct {
-	httpClient *http.Client
-	baseURL    string
-	token      string
+	httpClient   *http.Client
+	baseURL      string
+	sessionToken string
 }
 
 func (c *apiClient) get(ctx context.Context, path string, response any) error {
@@ -48,8 +51,10 @@ func (c *apiClient) send(ctx context.Context, method, path string, body, respons
 
 	request.Header.Set("Content-Type", "application/json")
 
-	if c.token != "" {
-		request.Header.Set("Authorization", "Bearer "+c.token)
+	if c.sessionToken != "" {
+		// A request carries only the cookie's name and value; HttpOnly and Secure apply to Set-Cookie.
+		// nosemgrep: go.lang.security.audit.net.cookie-missing-httponly.cookie-missing-httponly, go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
+		request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: c.sessionToken})
 	}
 
 	httpResponse, err := c.httpClient.Do(request)
@@ -57,6 +62,8 @@ func (c *apiClient) send(ctx context.Context, method, path string, body, respons
 		return err
 	}
 	defer func() { _ = httpResponse.Body.Close() }()
+
+	c.rememberSessionCookie(httpResponse)
 
 	responseBody, err := io.ReadAll(httpResponse.Body)
 	if err != nil {
@@ -97,4 +104,12 @@ func isAPIRefusal(err error) bool {
 	var refusal *apiError
 
 	return errors.As(err, &refusal)
+}
+
+func (c *apiClient) rememberSessionCookie(response *http.Response) {
+	for _, cookie := range response.Cookies() {
+		if cookie.Name == sessionCookieName && cookie.Value != "" {
+			c.sessionToken = cookie.Value
+		}
+	}
 }

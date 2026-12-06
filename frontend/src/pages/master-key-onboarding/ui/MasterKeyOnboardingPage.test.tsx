@@ -36,7 +36,7 @@ const renderPage = (
   onCompleted: () => Promise<unknown> = async () => {},
   isAuthenticatorAppConnected = false,
 ) => {
-  activateSession({ token: 'root-session', userId: 'root' });
+  activateSession({ userId: 'root' });
   server.use(
     mockSignedInAccount({ isAuthenticatorAppConnected }),
     http.get('https://api.github.com/repos/databasus/databasus', () =>

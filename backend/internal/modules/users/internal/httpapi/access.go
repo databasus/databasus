@@ -3,7 +3,6 @@ package httpapi
 import (
 	"errors"
 	"log/slog"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -13,8 +12,6 @@ import (
 	"databasus-backend/internal/modules/users/internal/identity"
 	"databasus-backend/internal/modules/users/internal/signin"
 )
-
-const bearerPrefix = "Bearer "
 
 type Access struct {
 	signIn *signin.Service
@@ -26,8 +23,8 @@ func NewAccess(signIn *signin.Service, logger *slog.Logger) *Access {
 }
 
 // GetAccessMiddleware enforces the access mark that the contract guard put into the request
-// context. A public operation runs without a session and ignores a token; any other needs a valid
-// session, and an admin operation also the admin role.
+// context. A public operation runs without a session and ignores the cookie; any other needs a
+// valid session, and an admin operation also the admin role.
 func (a *Access) GetAccessMiddleware() gin.HandlerFunc {
 	return func(ginContext *gin.Context) {
 		mark := httpserver.GetAccessMark(ginContext.Request.Context())
@@ -60,9 +57,9 @@ func (a *Access) GetAccessMiddleware() gin.HandlerFunc {
 func (a *Access) signInRequest(ginContext *gin.Context) (identity.Actor, bool) {
 	ctx := ginContext.Request.Context()
 
-	token := strings.TrimPrefix(ginContext.GetHeader("Authorization"), bearerPrefix)
-	if token == "" {
-		a.logger.WarnContext(ctx, "rejected a request without a session token",
+	token, err := ginContext.Cookie(sessionCookieName)
+	if err != nil || token == "" {
+		a.logger.WarnContext(ctx, "rejected a request without a session cookie",
 			slog.String("client_ip", ginContext.ClientIP()))
 
 		apierror.Write(ginContext, errUnauthenticated)
@@ -70,9 +67,9 @@ func (a *Access) signInRequest(ginContext *gin.Context) (identity.Actor, bool) {
 		return identity.Actor{}, false
 	}
 
-	actor, err := a.signIn.Authenticate(ctx, token)
+	actor, session, err := a.signIn.Authenticate(ctx, token)
 	if errors.Is(err, signin.ErrInvalidSession) {
-		a.logger.WarnContext(ctx, "rejected a request with an invalid session token",
+		a.logger.WarnContext(ctx, "rejected a request with an invalid session",
 			slog.String("client_ip", ginContext.ClientIP()), slog.Any("error", err))
 
 		apierror.Write(ginContext, errUnauthenticated)
@@ -90,10 +87,15 @@ func (a *Access) signInRequest(ginContext *gin.Context) (identity.Actor, bool) {
 
 	ginContext.Request = ginContext.Request.WithContext(
 		logging.With(
-			identity.WithSession(identity.WithActor(ctx, actor), token),
+			identity.WithSession(identity.WithActor(ctx, actor), session.ID, session.TokenSha256),
 			slog.String("user_id", actor.UserID.String()),
 		),
 	)
+
+	// An operation that sets the cookie itself, such as a sign-out, replaces this header.
+	if session.IsUseRecorded {
+		ginContext.Header("Set-Cookie", newSessionCookie(ctx, token))
+	}
 
 	return actor, true
 }

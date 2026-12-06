@@ -47,10 +47,10 @@ func TestPhysicalBackupCopyErrors(t *testing.T) {
 		assert.NotContains(t, failedCopy.LastError, accessKey)
 		assert.NotContains(t, failedCopy.LastError, signature)
 		listed := catalog.call(t, catalogCall{
-			Request:       apptest.PhysicalListRequest(catalog.DatabaseID, ""),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    http.StatusOK,
-			Destination:   nil,
+			Request:      apptest.PhysicalListRequest(catalog.DatabaseID, ""),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   http.StatusOK,
+			Destination:  nil,
 		})
 		assert.NotContains(t, string(listed.Body), accessKey)
 		assert.NotContains(t, string(listed.Body), signature)

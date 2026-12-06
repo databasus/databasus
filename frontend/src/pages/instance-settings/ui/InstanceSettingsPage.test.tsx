@@ -20,9 +20,10 @@ const settings: InstanceSettings = {
   isMemberAllowedToCreateWorkspaces: false,
   twoFactorRequirement: 'OFF',
   isEmailConfigured: true,
+  isPublicUrlConfigured: false,
 };
 const openSettings = async (onSettingsChanged = vi.fn(), initialSettings = settings) => {
-  activateSession({ token: 'current-session', userId: 'admin' });
+  activateSession({ userId: 'admin' });
   server.use(
     mockApi.get('/instance-settings', 200, initialSettings),
     mockApi.get('/verification-agents', 200, { items: [] }),
@@ -189,7 +190,7 @@ describe('InstanceSettingsPage', () => {
       );
 
       if (reason === 'unmount') view.rerender(<div>Settings closed</div>);
-      else activateSession({ token: 'new-session', userId: 'new-owner' });
+      else activateSession({ userId: 'new-owner' });
       const responded = new Promise<void>((resolve) =>
         server.events.on('response:mocked', () => resolve()),
       );
@@ -290,6 +291,7 @@ describe('InstanceSettingsPage second factor', () => {
     await openSettings(vi.fn(), {
       ...settings,
       isEmailConfigured: false,
+      isPublicUrlConfigured: false,
       twoFactorRequirement: 'EMAIL',
     });
 
@@ -346,7 +348,7 @@ describe('InstanceSettingsPage second factor', () => {
 });
 
 it('recovers the settings form when the initial request is retried after a refusal', async () => {
-  activateSession({ token: 'current-session', userId: 'admin' });
+  activateSession({ userId: 'admin' });
   server.use(
     mockApi.get('/instance-settings', 500, buildProblem('internal', 500)),
     mockApi.get('/verification-agents', 200, { items: [] }),
@@ -366,7 +368,7 @@ it('recovers the settings form when the initial request is retried after a refus
 });
 
 it('retains settings edits and translates the refusal when language changes during saving', async () => {
-  activateSession({ token: 'settings-session', userId: 'admin' });
+  activateSession({ userId: 'admin' });
   const save = mockApi.delayed({
     method: 'put',
     path: '/instance-settings',

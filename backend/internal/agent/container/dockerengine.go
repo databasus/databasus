@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/distribution/reference"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
@@ -89,19 +90,48 @@ func (e *DockerEngine) EnsureImage(ctx context.Context, ref string) error {
 }
 
 // PullImage pulls the reference even when a local image already holds it, so the tag moves to
-// what the registry publishes now.
+// what the registry publishes now. A registry refusal can arrive inside the progress stream after
+// the request succeeded, so the stream is read to its end for errors.
 func (e *DockerEngine) PullImage(ctx context.Context, ref string) error {
-	reader, err := e.cli.ImagePull(ctx, ref, client.ImagePullOptions{})
+	pull, err := e.cli.ImagePull(ctx, ref, client.ImagePullOptions{})
 	if err != nil {
 		return fmt.Errorf("image pull: %w", err)
 	}
-	defer func() { _ = reader.Close() }()
 
-	if _, err := io.Copy(io.Discard, reader); err != nil {
-		return fmt.Errorf("drain image pull: %w", err)
+	if err := pull.Wait(ctx); err != nil {
+		return fmt.Errorf("image pull: %w", err)
 	}
 
 	return nil
+}
+
+func (e *DockerEngine) GetImageID(ctx context.Context, ref string) (string, bool, error) {
+	inspected, err := e.cli.ImageInspect(ctx, ref)
+	if cerrdefs.IsNotFound(err) {
+		return "", false, nil
+	}
+
+	if err != nil {
+		return "", false, fmt.Errorf("inspect image %s: %w", ref, err)
+	}
+
+	return inspected.ID, true, nil
+}
+
+// RemoveUntaggedImage removes an image by its ID only when no tag points to it any more. Docker
+// would otherwise remove an image's last remaining tag along with it, and that tag may belong to
+// the host's owner. Removal is never forced, so Docker refuses while a container uses the image.
+func (e *DockerEngine) RemoveUntaggedImage(ctx context.Context, imageID string) error {
+	inspected, err := e.cli.ImageInspect(ctx, imageID)
+	if err != nil {
+		return fmt.Errorf("inspect image %s: %w", imageID, err)
+	}
+
+	if len(inspected.RepoTags) > 0 {
+		return fmt.Errorf("%w: %s", ErrImageStillTagged, strings.Join(inspected.RepoTags, ", "))
+	}
+
+	return e.RemoveImageTag(ctx, imageID)
 }
 
 // ListImageTags returns the local tags of one repository. Docker's reference

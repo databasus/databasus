@@ -13,17 +13,15 @@ type signUpRequest struct {
 	Name     string `json:"name"`
 }
 
-// A sign-in answers with a token, or with the outcome CODE_REQUIRED and no token when the instance
-// requires a second factor.
+// A sign-in answers with the outcome COMPLETED and sets the session cookie, or with another outcome
+// and no cookie when the instance requires a second factor.
 type signInResponse struct {
 	Outcome string    `json:"outcome"`
 	UserID  uuid.UUID `json:"userId"`
-	Token   string    `json:"token"`
 }
 
-type sessionResponse struct {
+type signedInUser struct {
 	UserID uuid.UUID `json:"userId"`
-	Token  string    `json:"token"`
 }
 
 type namedItem struct {

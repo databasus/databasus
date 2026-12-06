@@ -63,7 +63,7 @@ Before starting reviewers the hook SHALL check the format of the change's test p
 - **THEN** OpenSpec reports the planning as incomplete, and the full proposal review does not start
 
 ### Requirement: What the full proposal review checks
-The full proposal review SHALL run several read-only reviewers in parallel, on the same models as the full implementation review: one per delta spec of the change, and one each for necessity, architecture, names, consistency of the proposal and design, and the task list. Each reviewer SHALL check only its own role, so that one reviewer's findings do not crowd out another's.
+The full proposal review SHALL run several read-only reviewers in parallel, on the same models as the full implementation review: one per delta spec of the change, and one each for necessity, architecture, names, consistency of the proposal and design, and the task list, plus one for the interface when the change touches it. Each reviewer SHALL check only its own role, so that one reviewer's findings do not crowd out another's.
 
 The delta spec reviewer SHALL check that requirements are complete and testable, do not contradict the main specs, the proposal or the design, and that claims about existing code are true.
 
@@ -78,8 +78,12 @@ The consistency reviewer SHALL check that the decisions agree with each other an
 The task reviewer SHALL check that a task with a test covers every scenario, that every task has a verification, and that the task order is feasible. The task reviewer SHALL also check the test plan against the proposal, the design and the tasks: every area the change touches appears in the impact map, every test package, frontend test file and suite the tasks add or change tests in is selected, each exclusion gives a reason that holds, engine versions follow the version rule of the `change-test-plans` capability, and a change to end-to-end code selects the suites that capability names. It SHALL also check that no task verification runs `mise run test` or the Go test command over the whole backend module.
 
 #### Scenario: A change with two delta specs
-- **WHEN** the full proposal review starts for a change with two delta specs
-- **THEN** the hook starts seven reviewers, at most six at a time: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, and tasks
+- **WHEN** the full proposal review starts for a change with two delta specs whose test plan selects no frontend test and not the browser UI suite
+- **THEN** the hook starts seven reviewers, at most ten at a time: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, and tasks
+
+#### Scenario: A large change runs in one wave
+- **WHEN** the full proposal review starts for a change with four delta specs whose test plan selects a frontend test file
+- **THEN** the hook starts all ten reviewers at once: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, tasks and the interface
 
 #### Scenario: A design that bypasses a module boundary
 - **WHEN** the design lets one module read another module's table directly and leaves `docs/architecture.md` unchanged
@@ -229,3 +233,34 @@ Initial and repeat proposal reviews SHALL use the client selected by the review-
 
 - **WHEN** an eligible proposal review starts in a different client from the one whose stored findings or acceptance exist
 - **THEN** the selected client starts its own full review rather than reusing the other client's verdict or restricted repeat
+
+### Requirement: The interface reviewer judges proposals that change the interface
+When the test plan of a change selects frontend tests or the browser UI suite, the full proposal review SHALL also start an interface reviewer. It SHALL judge the screen sketches, the scenarios and the visible copy against the repository's product design skill, and return `simplify` for a simpler interface that costs the user nothing, `scope` for cutting a setting, screen or scenario, and `gap` for a missing screen sketch or unclear copy.
+
+#### Scenario: A proposal with frontend tests
+- **WHEN** the full proposal review starts for a change whose test plan selects a frontend test file
+- **THEN** the hook starts the interface reviewer, and its prompt names the role and the product design skill
+
+#### Scenario: A proposal with the browser UI suite only
+- **WHEN** the test plan of a change selects the browser UI suite and no frontend test file
+- **THEN** the hook starts the interface reviewer
+
+#### Scenario: A backend-only proposal
+- **WHEN** the test plan of a change selects only backend packages
+- **THEN** the hook does not start the interface reviewer
+
+#### Scenario: Two buttons for one action
+- **WHEN** the screen sketch offers two header buttons that open two ways to add a member, and one dialog with two modes covers both without losing anything
+- **THEN** the interface reviewer returns a `simplify` finding that names the screen and suggests the single entry point
+
+#### Scenario: A setting few users need
+- **WHEN** the design adds a setting that only changes the wording of a notification
+- **THEN** the interface reviewer returns a `scope` finding that names what the user loses and what is saved
+
+#### Scenario: A screen change without a screen sketch
+- **WHEN** the change adds a dialog and the design holds no screen sketch of it
+- **THEN** the interface reviewer returns a `gap` finding that asks for the screen sketch
+
+#### Scenario: Copy that names the mechanism
+- **WHEN** a scenario names the mode labels after the transport, such as "By email" and "By link", where the user chooses between an existing user and an invitation
+- **THEN** the interface reviewer returns a `gap` finding that suggests labels in the words of the user's task

@@ -203,7 +203,11 @@ func TestBinary(t *testing.T) {
 		require.Equal(t, http.StatusOK, signedIn.StatusCode(), string(signedIn.Body))
 		session, err := signedIn.JSON200.AsSignInCompleted()
 		require.NoError(t, err)
-		previousClient := apiclient.New(t, "http://"+serverAddress, apiclient.WithSessionToken(session.Token))
+		previousClient := apiclient.New(
+			t,
+			"http://"+serverAddress,
+			apiclient.WithSessionCookie(apiclient.GetSessionToken(t, signedIn.HTTPResponse)),
+		)
 
 		resetRun := runBinary(t, host, environment, "--new-password=rotated-password-456", "--email="+email)
 
@@ -222,7 +226,11 @@ func TestBinary(t *testing.T) {
 		require.Equal(t, http.StatusOK, freshSignIn.StatusCode(), string(freshSignIn.Body))
 		freshSession, err := freshSignIn.JSON200.AsSignInCompleted()
 		require.NoError(t, err)
-		freshClient := apiclient.New(t, "http://"+serverAddress, apiclient.WithSessionToken(freshSession.Token))
+		freshClient := apiclient.New(
+			t,
+			"http://"+serverAddress,
+			apiclient.WithSessionCookie(apiclient.GetSessionToken(t, freshSignIn.HTTPResponse)),
+		)
 		readUser, err := freshClient.GetUserWithResponse(t.Context(), freshSession.UserId)
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, readUser.StatusCode(), string(readUser.Body))
