@@ -2633,7 +2633,7 @@ export const pt: typeof en = {
     title: 'Chave mestra',
     open: 'Baixar a chave mestra',
     description:
-      'O Databasus criptografa os backups com esta chave. Se você perder este servidor, vai precisar da chave para descriptografar seus backups, inclusive o backup do próprio Databasus',
+      'O Databasus criptografa os backups com esta chave. Se você perder este servidor, vai precisar da chave para descriptografar seus backups (inclusive o backup do próprio Databasus)',
     loading: 'Obtendo a chave…',
     copy: 'Copiar',
     copied: 'Copiada',

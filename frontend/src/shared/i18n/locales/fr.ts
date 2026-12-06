@@ -2664,7 +2664,7 @@ export const fr: typeof en = {
     title: 'Clé maîtresse',
     open: 'Télécharger la clé maîtresse',
     description:
-      'Databasus chiffre les sauvegardes avec cette clé. Si vous perdez ce serveur, il vous faudra la clé pour déchiffrer vos sauvegardes, y compris la sauvegarde de Databasus lui-même',
+      'Databasus chiffre les sauvegardes avec cette clé. Si vous perdez ce serveur, il vous faudra la clé pour déchiffrer vos sauvegardes (y compris la sauvegarde de Databasus lui-même)',
     loading: 'Récupération de la clé…',
     copy: 'Copier',
     copied: 'Copiée',

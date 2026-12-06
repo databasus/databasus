@@ -2583,7 +2583,7 @@ export const en = {
     title: 'Master key',
     open: 'Download master key',
     description:
-      'Databasus encrypts backups with this key. If you lose this server, you will need the key to decrypt your backups, including the backup of Databasus itself',
+      'Databasus encrypts backups with this key. If you lose this server, you will need the key to decrypt your backups (including the backup of Databasus itself)',
     loading: 'Getting the key…',
     copy: 'Copy',
     copied: 'Copied',

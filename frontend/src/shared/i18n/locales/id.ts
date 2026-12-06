@@ -2491,7 +2491,7 @@ export const id: typeof en = {
     title: 'Kunci master',
     open: 'Unduh kunci master',
     description:
-      'Databasus mengenkripsi backup dengan kunci ini. Jika server ini hilang, Anda memerlukan kunci ini untuk mendekripsi backup, termasuk backup Databasus sendiri',
+      'Databasus mengenkripsi backup dengan kunci ini. Jika server ini hilang, Anda memerlukan kunci ini untuk mendekripsi backup (termasuk backup Databasus sendiri)',
     loading: 'Mengambil kunci…',
     copy: 'Salin',
     copied: 'Tersalin',

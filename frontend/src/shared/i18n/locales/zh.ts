@@ -2458,7 +2458,7 @@ export const zh: typeof en = {
     title: '主密钥',
     open: '下载主密钥',
     description:
-      'Databasus 使用此密钥加密备份。如果这台服务器丢失，你需要用它来解密备份，包括 Databasus 自身的备份',
+      'Databasus 使用此密钥加密备份。如果这台服务器丢失，你需要用它来解密备份（包括 Databasus 自身的备份）',
     loading: '正在获取密钥…',
     copy: '复制',
     copied: '已复制',

@@ -2653,7 +2653,7 @@ export const es: typeof en = {
     title: 'Clave maestra',
     open: 'Descargar la clave maestra',
     description:
-      'Databasus cifra las copias de seguridad con esta clave. Si pierde este servidor, necesitará la clave para descifrar sus copias de seguridad, incluida la copia de seguridad del propio Databasus',
+      'Databasus cifra las copias de seguridad con esta clave. Si pierde este servidor, necesitará la clave para descifrar sus copias de seguridad (incluida la copia de seguridad del propio Databasus)',
     loading: 'Obteniendo la clave…',
     copy: 'Copiar',
     copied: 'Copiada',
