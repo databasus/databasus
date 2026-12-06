@@ -64,7 +64,7 @@ type Deps struct {
 
 func New(deps Deps) *Service {
 	sourceClusters := catalog.NewSourceClusters(catalog.SourceClustersDeps{
-		Repository: deps.SourceClusters, Databases: deps.Databases, Clock: deps.Clock,
+		Repository: deps.SourceClusters, Databases: deps.Databases, Transactor: deps.Transactor, Clock: deps.Clock,
 	})
 	lifecycle := catalog.NewBackupLifecycle(catalog.BackupLifecycleDeps{
 		Configs: deps.Configs, Backups: deps.Backups, SourceClusters: sourceClusters, Copies: deps.Copies,

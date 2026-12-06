@@ -446,6 +446,13 @@
       },
       "reference": "docker.io/rancher/mirrored-pause:3.10.2@sha256:f548e0e8e3dc1896ca956272154dde3314e8cc4fde0a57577ee9fa1c63f5baf4"
     },
+    "registry:3.1.2": {
+      "platforms": {
+        "linux-arm64": "sha256:f3d00d4a9323fe175d9359ee9b86cbf21b2ce922636504d1438c6fbf1938e1e0",
+        "linux-x64": "sha256:52b489ad8e6f40d1a676702e3ce398ec796ce38f08fbb786e1f324baa12d84b8"
+      },
+      "reference": "docker.io/library/registry:3.1.2@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c"
+    },
     "timescale/timescaledb:2.17.0-pg17": {
       "platforms": {
         "linux-arm64": "sha256:03027b6c6d310e7275f4531860804ab7a48c80eead0f9eafb127b75546721ed2",

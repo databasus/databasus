@@ -7,12 +7,14 @@ import (
 	"github.com/google/uuid"
 
 	"databasus-backend/internal/lib/clock"
+	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/databases"
 )
 
 type SourceClustersDeps struct {
 	Repository *SourceClusterRepository
 	Databases  databases.Module
+	Transactor *database.Transactor
 	Clock      clock.Source
 }
 
@@ -21,11 +23,17 @@ type SourceClustersDeps struct {
 type SourceClusters struct {
 	repository *SourceClusterRepository
 	databases  databases.Module
+	transactor *database.Transactor
 	clock      clock.Source
 }
 
 func NewSourceClusters(deps SourceClustersDeps) *SourceClusters {
-	return &SourceClusters{repository: deps.Repository, databases: deps.Databases, clock: deps.Clock}
+	return &SourceClusters{
+		repository: deps.Repository,
+		databases:  deps.Databases,
+		transactor: deps.Transactor,
+		clock:      deps.Clock,
+	}
 }
 
 func (s *SourceClusters) GetCurrent(ctx context.Context, databaseID uuid.UUID) (*SourceCluster, error) {
@@ -39,12 +47,33 @@ func (s *SourceClusters) GetCurrent(ctx context.Context, databaseID uuid.UUID) (
 		return nil, fmt.Errorf("read the saved identity of the physical database: %w", err)
 	}
 
-	return s.repository.GetOrCreateCurrent(ctx, SourceClusterIdentity{
+	identity := SourceClusterIdentity{
 		DatabaseID:          databaseID,
 		SystemIdentifier:    settings.SystemIdentifier,
 		PostgresqlVersion:   settings.Version,
 		WalSegmentSizeBytes: settings.WalSegmentSizeBytes,
-	}, s.clock.Now())
+	}
+
+	// A starting backup locks the database row and then creates the first source cluster in the same
+	// transaction. A creator that inserted without that lock would hold a pending row of the unique
+	// index while waiting for the database row in its foreign key check, and the backup would wait
+	// for that pending row: a deadlock. Taking the same lock first orders every creator behind it.
+	var created *SourceCluster
+	err = s.transactor.Transaction(ctx, func(ctx context.Context) error {
+		if err := s.databases.LockDatabaseForBackup(ctx, databaseID); err != nil {
+			return err
+		}
+
+		var err error
+		created, err = s.repository.GetOrCreateCurrent(ctx, identity, s.clock.Now())
+
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return created, nil
 }
 
 func (s *SourceClusters) GetByID(ctx context.Context, sourceClusterID uuid.UUID) (*SourceCluster, error) {

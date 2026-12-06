@@ -36,6 +36,48 @@ func TestVerifyBackup(t *testing.T) {
 		endpoint := containers.StartTimescaleDB(t, timescaleImage)
 		verifyBackup(t, backupScenario{endpoint: endpoint, isTimescale: true})
 	})
+	t.Run("completes with a vectorchord 1.1.1 backup on postgres 18", func(t *testing.T) {
+		t.Parallel()
+		recipeImage := buildRecipeImage(t, newImageEngine(t), "18")
+		endpoint := containers.StartPostgres(t, pinnedVerificationImageRepository+":"+getPinnedPostgresVersion(t, "18"))
+		verifyBackup(t, backupScenario{
+			endpoint:                 endpoint,
+			major:                    "18",
+			vectorchordIndex:         vectorchordPlainIndex,
+			sourceVectorchordVersion: "1.1.1",
+			verificationImage:        recipeImage,
+		})
+	})
+	t.Run("completes with a vectorchord index filtered by a column on postgres 18", func(t *testing.T) {
+		t.Parallel()
+		recipeImage := buildRecipeImage(t, newImageEngine(t), "18")
+		endpoint := containers.StartPostgresFromFirstPartyImage(t, recipeImage)
+		verifyBackup(t, backupScenario{
+			endpoint:          endpoint,
+			major:             "18",
+			vectorchordIndex:  vectorchordFilteredIndex,
+			verificationImage: recipeImage,
+		})
+	})
+	t.Run(
+		"completes after a verification image refresh of a republished image when the host holds a copy without vectorchord",
+		func(t *testing.T) {
+			t.Parallel()
+			engine := newImageEngine(t)
+			recipeImage := buildRecipeImage(t, engine, "19")
+			staleImage := buildImageWithoutVectorchord(t, engine, "19")
+			repository, staleImageID := prepareRepublishedVerificationImage(t, engine, recipeImage, staleImage, "19")
+			endpoint := containers.StartPostgresFromFirstPartyImage(t, recipeImage)
+			verifyBackup(t, backupScenario{
+				endpoint:                    endpoint,
+				major:                       "19",
+				vectorchordIndex:            vectorchordFilteredIndex,
+				verificationImageRepository: repository,
+			})
+
+			assert.False(t, hasLocalImage(t, engine, staleImageID))
+		},
+	)
 	t.Run("completes when the backup includes only the public schema", func(t *testing.T) {
 		t.Parallel()
 		endpoint := containers.StartPostgres(t, "postgres:18")
@@ -59,13 +101,23 @@ func TestVerifyBackup(t *testing.T) {
 }
 
 type backupScenario struct {
-	endpoint     containers.Endpoint
-	major        string
-	isTimescale  bool
-	isPublicOnly bool
-	isBroken     bool
-	isRetry      bool
-	diskCapMb    int
+	endpoint         containers.Endpoint
+	major            string
+	isTimescale      bool
+	isPublicOnly     bool
+	isBroken         bool
+	isRetry          bool
+	diskCapMb        int
+	vectorchordIndex vectorchordIndex
+	// sourceVectorchordVersion pins the VectorChord version the source must run, so a source image
+	// that moves to another version fails the scenario instead of changing what it proves.
+	sourceVectorchordVersion string
+	// verificationImage is an image the scenario built itself, tagged into the agent's repository
+	// instead of the published image of the pinned version.
+	verificationImage string
+	// verificationImageRepository replaces the agent's repository with one the scenario prepared,
+	// including the local tag of the pinned version.
+	verificationImageRepository string
 }
 
 func verifyBackup(t *testing.T, scenario backupScenario) {
@@ -75,7 +127,21 @@ func verifyBackup(t *testing.T, scenario backupScenario) {
 	require.NoError(t, err)
 	require.Equal(t, serverVersion, versionResponse.JSON200.Version)
 
-	settings := seedSource(t, scenario.endpoint, scenario.isTimescale)
+	var settings apiclient.PostgresqlLogicalSettings
+	if scenario.vectorchordIndex == withoutVectorchord {
+		settings = seedSource(t, scenario.endpoint, scenario.isTimescale)
+	} else {
+		settings = seedSourceWithStatements(
+			t, scenario.endpoint, ordinaryTables+"\n"+getVectorchordStatements(scenario.vectorchordIndex),
+		)
+	}
+	if scenario.sourceVectorchordVersion != "" {
+		require.Equal(
+			t,
+			scenario.sourceVectorchordVersion,
+			getVectorchordVersion(t, scenario.endpoint, *settings.Database),
+		)
+	}
 	if scenario.isPublicOnly {
 		settings.IncludeSchemas = []string{"public"}
 	}
@@ -94,7 +160,18 @@ func verifyBackup(t *testing.T, scenario backupScenario) {
 	engine := newEngine(t, credentials.Agent.ID)
 	gate := newGateway(t, team.App.URL, gatewayOptions{isClaimHeld: scenario.isRetry, diskCapMb: scenario.diskCapMb})
 	agent := newAgentProcess(t, currentBinaryDirectory)
-	if !scenario.isTimescale {
+	switch {
+	case scenario.isTimescale:
+	case scenario.verificationImageRepository != "":
+		agent.verificationImageRepository = scenario.verificationImageRepository
+	case scenario.verificationImage != "":
+		tagImage(
+			t,
+			engine,
+			scenario.verificationImage,
+			agent.verificationImageRepository+":"+getPinnedPostgresVersion(t, scenario.major),
+		)
+	default:
 		agent.provideVerificationImage(t, engine, scenario.major)
 	}
 
@@ -136,8 +213,12 @@ func verifyBackup(t *testing.T, scenario backupScenario) {
 			assert.True(t, hasSensorTable)
 			assert.Positive(t, chunkRows)
 		} else {
+			seededTableCount := 2
+			if scenario.vectorchordIndex != withoutVectorchord {
+				seededTableCount = 3
+			}
 			require.NotNil(t, verification.TableCount)
-			assert.Equal(t, 2, *verification.TableCount)
+			assert.Equal(t, seededTableCount, *verification.TableCount)
 			require.NotNil(t, verification.SchemaCount)
 			assert.Equal(t, 1, *verification.SchemaCount)
 			tableRows := map[string]int64{}
@@ -146,6 +227,9 @@ func verifyBackup(t *testing.T, scenario backupScenario) {
 			}
 			assert.Equal(t, int64(3), tableRows["t_a"])
 			assert.Equal(t, int64(5), tableRows["t_b"])
+			if scenario.vectorchordIndex != withoutVectorchord {
+				assert.Equal(t, int64(vectorchordTableRows), tableRows[vectorchordTable])
+			}
 		}
 	}
 

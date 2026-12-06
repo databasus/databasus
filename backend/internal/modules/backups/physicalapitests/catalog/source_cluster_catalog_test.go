@@ -2,6 +2,7 @@ package catalog_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -13,7 +14,9 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
+	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/database"
+	"databasus-backend/internal/lib/testwait"
 	physicalcatalog "databasus-backend/internal/modules/backups/internal/physical/catalog"
 )
 
@@ -176,8 +179,10 @@ func TestPhysicalSourceClusterCatalog(t *testing.T) {
 }
 
 // createFirstSourceClustersAtOnce asks for the current source cluster of each database, which has none,
-// from a first backup, which asks inside its start transaction, and from a first WAL session at once.
-// One pool serves every database, so both callers run on open connections and meet at the insert.
+// from a first backup and from a first WAL session at once. The backup locks the database row inside
+// its start transaction before it creates the cluster, as BackupLifecycle.Start does. The WAL session
+// goes through SourceClusters.GetCurrent and starts while the backup holds that lock, so the backup
+// creates its cluster only after the WAL session waits on the database.
 func createFirstSourceClustersAtOnce(
 	t *testing.T,
 	testApp *apptest.App,
@@ -189,41 +194,76 @@ func createFirstSourceClustersAtOnce(
 	testApp.RunOnDatabase(t, func(ctx context.Context, db *gorm.DB) error {
 		repository := physicalcatalog.NewSourceClusterRepository(db)
 		transactor := database.NewTransactor(db)
+		sourceClusters := physicalcatalog.NewSourceClusters(physicalcatalog.SourceClustersDeps{
+			Repository: repository,
+			Databases:  testApp.GetDatabasesModule(),
+			Transactor: transactor,
+			Clock:      clock.NewSystem(),
+		})
 
 		for _, databaseID := range databaseIDs {
 			identity := physicalcatalog.SourceClusterIdentity{
 				DatabaseID: databaseID, SystemIdentifier: nil, PostgresqlVersion: pgshared.Version17,
 				WalSegmentSizeBytes: nil,
 			}
-			getCurrent := func(ctx context.Context, sourceClusterID *uuid.UUID) error {
-				sourceCluster, err := repository.GetOrCreateCurrent(ctx, identity, time.Now().UTC())
+
+			var sourceClusterIDs [2]uuid.UUID
+			walSessionError := make(chan error, 1)
+			backupError := transactor.Transaction(ctx, func(backupCtx context.Context) error {
+				var backupConnectionID int
+				if err := database.Conn(backupCtx, db).
+					Raw(`SELECT pg_backend_pid()`).
+					Scan(&backupConnectionID).
+					Error; err != nil {
+					return err
+				}
+
+				if err := database.Conn(backupCtx, db).Exec(
+					`SELECT id FROM databases WHERE id = ? FOR UPDATE`, databaseID,
+				).Error; err != nil {
+					return err
+				}
+
+				go func() {
+					sourceCluster, err := sourceClusters.GetCurrent(ctx, databaseID)
+					if err == nil {
+						sourceClusterIDs[1] = sourceCluster.ID
+					}
+
+					walSessionError <- err
+				}()
+
+				testwait.Until(t, "the WAL session waits for the locked database", func(ctx context.Context) error {
+					var waitingConnectionsCount int
+					if err := db.WithContext(ctx).Raw(
+						`SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))`,
+						backupConnectionID,
+					).Scan(&waitingConnectionsCount).Error; err != nil {
+						return err
+					}
+
+					if waitingConnectionsCount == 0 {
+						return errors.New("no connection waits for the backup yet")
+					}
+
+					return nil
+				})
+
+				sourceCluster, err := repository.GetOrCreateCurrent(backupCtx, identity, time.Now().UTC())
 				if err != nil {
 					return err
 				}
 
-				*sourceClusterID = sourceCluster.ID
+				sourceClusterIDs[0] = sourceCluster.ID
+
 				return nil
+			})
+			if backupError != nil {
+				return backupError
 			}
 
-			var sourceClusterIDs [2]uuid.UUID
-			startSignal := make(chan struct{})
-			creatorErrors := make(chan error, 2)
-			go func() {
-				<-startSignal
-				creatorErrors <- transactor.Transaction(ctx, func(ctx context.Context) error {
-					return getCurrent(ctx, &sourceClusterIDs[0])
-				})
-			}()
-			go func() {
-				<-startSignal
-				creatorErrors <- getCurrent(ctx, &sourceClusterIDs[1])
-			}()
-
-			close(startSignal)
-			for range 2 {
-				if err := <-creatorErrors; err != nil {
-					return err
-				}
+			if err := <-walSessionError; err != nil {
+				return err
 			}
 
 			createdSourceClusterIDs[databaseID] = sourceClusterIDs

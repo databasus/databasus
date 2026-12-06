@@ -51,6 +51,7 @@ type Manager struct {
 	agentID             string
 	engineImageRepo     string
 	pinnedVersions      PinnedPostgresVersions
+	imageRefresh        *verificationImageRefresh
 	isCPULimitSupported bool
 	log                 *slog.Logger
 }
@@ -73,6 +74,7 @@ func NewManager(deps Deps) (*Manager, error) {
 		agentID:             deps.AgentID,
 		engineImageRepo:     deps.EngineImageRepo,
 		pinnedVersions:      pinnedVersions,
+		imageRefresh:        newVerificationImageRefresh(deps.Engine, deps.Logger),
 		isCPULimitSupported: true,
 		log:                 deps.Logger,
 	}, nil
@@ -134,7 +136,7 @@ func (m *Manager) Spawn(jobCtx context.Context, req SpawnRequest) (*PostgresCont
 		return m.spawnPhysical(jobCtx, req)
 	}
 
-	image, err := ensureJobImage(jobCtx, m.engine, jobImageRequest{
+	image, err := ensureJobImage(jobCtx, m.engine, m.imageRefresh, jobImageRequest{
 		spawn:           req,
 		engineImageRepo: m.engineImageRepo,
 		pinnedVersions:  m.pinnedVersions,
@@ -204,7 +206,7 @@ func (m *Manager) spawnPhysical(jobCtx context.Context, req SpawnRequest) (*Post
 	labels := attemptLabels(m.agentID, req.VerificationID.String())
 	host := physicalContainerHost{manager: m, request: req, labels: labels}
 
-	return startPhysicalContainer(jobCtx, host, image)
+	return startPhysicalContainer(jobCtx, host, m.imageRefresh, image)
 }
 
 func (m *Manager) buildSpec(plan spawnPlan) SpawnSpec {

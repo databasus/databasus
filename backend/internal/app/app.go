@@ -470,6 +470,12 @@ func (a *App) NewJobRunner(names []string) *background.Runner {
 	return background.NewRunner(background.RunnerDeps{Logger: a.logger, Clock: a.environment.Clock}, jobs...)
 }
 
+// GetDatabasesModule lets a test build a backups component on the same databases module the
+// application wires.
+func (a *App) GetDatabasesModule() databases.Module {
+	return a.databasesModule
+}
+
 func (a *App) GetPostgresqlPhysicalVerificationSettings(
 	ctx context.Context,
 	databaseIDs []uuid.UUID,
