@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -339,6 +340,39 @@ func TestSeed(t *testing.T) {
 		receivedPathsMutex.Lock()
 		defer receivedPathsMutex.Unlock()
 		assert.Equal(t, []string{"/api/v1/system/health"}, receivedPaths)
+	})
+
+	t.Run("goes on once the backend recovers within the wait", func(t *testing.T) {
+		t.Parallel()
+
+		backend := newRecoveringBackendStub(t, 2)
+		params := buildTestSeedParams(backend.URL)
+		params.HealthWait = time.Minute
+
+		exitCode, output := runSeedForTest(t, params)
+
+		assert.Equal(t, 1, exitCode)
+		assert.Contains(t, output, "waiting for the backend to report itself healthy")
+		assert.Contains(t, output, "DATABASUS_BACKUPS: DESTINATIONS_FAILING")
+		assert.NotContains(t, output, "reports itself unhealthy")
+		assert.Equal(t, 3, backend.getHealthCheckCount())
+		assert.True(t, backend.isSignInAttempted(), "the seed did not go past the health check")
+	})
+
+	t.Run("reports the reason when the backend stays unhealthy for the whole wait", func(t *testing.T) {
+		t.Parallel()
+
+		backend := newRecoveringBackendStub(t, math.MaxInt)
+		params := buildTestSeedParams(backend.URL)
+		params.HealthWait = time.Second
+
+		exitCode, output := runSeedForTest(t, params)
+
+		assert.Equal(t, 1, exitCode)
+		assert.Contains(t, output, "reports itself unhealthy")
+		assert.Contains(t, output, "DATABASUS_BACKUPS: DESTINATIONS_FAILING")
+		assert.Equal(t, 2, backend.getHealthCheckCount())
+		assert.False(t, backend.isSignInAttempted())
 	})
 }
 

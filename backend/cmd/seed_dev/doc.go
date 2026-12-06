@@ -28,8 +28,10 @@
 // unless ENV_MODE is development. It exits with a non-zero status and the backend's
 // reason when the backend does not answer or a required health check fails, when it cannot sign in as
 // the account or register it, when the instance requires two-factor sign-in, and when the backend
-// refuses to create an item. Stale verification agents alone produce a warning and do not stop the
-// seed; their records and the instance's reported health stay unchanged.
+// refuses to create an item. A failed health check is asked again for up to two minutes first:
+// right after a start, the backend can report a failure that its next background pass clears, such
+// as an overdue Databasus self-backup. Stale verification agents alone produce a warning and do not
+// stop the seed; their records and the instance's reported health stay unchanged.
 //
 // Missing DATABASE_DSN, connection failure or an authenticated ID/email that does not identify an
 // active account in that database stops the seed before it creates other items. A failed transfer

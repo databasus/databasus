@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -44,6 +45,8 @@ type seedParams struct {
 
 	WalDatabaseName string
 	WalSource       postgresSource
+
+	HealthWait time.Duration
 }
 
 // Sign-in and sign-up stay one attempt each: sign-in is rate-limited per address, and the seed
@@ -55,7 +58,7 @@ func seedDevApp(ctx context.Context, httpClient *http.Client, params seedParams,
 
 	client := &apiClient{httpClient: httpClient, baseURL: params.BaseURL}
 
-	if err := checkBackendHealth(ctx, client, logger); err != nil {
+	if err := waitForHealthyBackend(ctx, client, params.HealthWait, logger); err != nil {
 		return err
 	}
 
