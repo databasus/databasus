@@ -2634,7 +2634,7 @@ export const id: typeof en = {
       remotePathTooltip: 'Path direktori remote untuk menyimpan backup (opsional)',
       local: {
         sameMachineWarning:
-          'Penyimpanan lokal menyimpan backup di mesin yang sama dengan Databasus. Jika mesin itu rusak, backup ikut hilang, dan backup juga bisa memenuhi disknya. Sebaiknya gunakan penyimpanan cloud seperti S3',
+          'Backup disimpan di mesin Databasus dan hilang jika mesin itu rusak. Kami menyarankan penyimpanan cloud seperti S3',
         subPathTooltip:
           "Folder opsional di dalam folder data untuk backup penyimpanan ini (misalnya 'nfs/team-a'). Tidak bisa diubah setelah dibuat (jika diubah, backup akan hilang).",
         folderHint: 'Backup disimpan di <folder/>',

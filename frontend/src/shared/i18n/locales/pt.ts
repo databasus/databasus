@@ -2782,7 +2782,7 @@ export const pt: typeof en = {
       remotePathTooltip: 'Caminho do diretório remoto onde os backups serão guardados (opcional)',
       local: {
         sameMachineWarning:
-          'O armazenamento local guarda os backups na mesma máquina que o Databasus. Se essa máquina falhar, os backups se perdem com ela, e eles também podem encher o disco. Use um armazenamento em nuvem, como o S3',
+          'Os backups ficam na máquina do Databasus e se perdem se ela falhar. Recomendamos um armazenamento em nuvem, como o S3',
         subPathTooltip:
           "Pasta opcional dentro da pasta de dados para os backups deste armazenamento (por exemplo, 'nfs/team-a'). Não pode ser alterada depois da criação (caso contrário, os backups serão perdidos).",
         folderHint: 'Os backups ficam em <folder/>',

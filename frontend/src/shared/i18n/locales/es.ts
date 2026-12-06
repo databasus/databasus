@@ -2807,7 +2807,7 @@ export const es: typeof en = {
         'Ruta del directorio remoto en el que se guardan las copias de seguridad (opcional)',
       local: {
         sameMachineWarning:
-          'El almacenamiento local guarda las copias de seguridad en la misma máquina que Databasus. Si esa máquina falla, las copias se pierden con ella, y además pueden llenar su disco. Use mejor un almacenamiento en la nube, como S3',
+          'Las copias se guardan en la máquina de Databasus y se pierden si esta falla. Recomendamos un almacenamiento en la nube, como S3',
         subPathTooltip:
           "Carpeta opcional dentro de la carpeta de datos para las copias de seguridad de este almacenamiento (p. ej., 'nfs/team-a'). No se puede cambiar después de crearlo (si no, se perderán las copias de seguridad).",
         folderHint: 'Las copias de seguridad se guardan en <folder/>',

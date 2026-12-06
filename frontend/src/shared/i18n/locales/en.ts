@@ -2731,7 +2731,7 @@ export const en = {
       remotePathTooltip: 'Remote directory path for storing backups (optional)',
       local: {
         sameMachineWarning:
-          'Local storage keeps backups on the same machine as Databasus. If that machine fails, the backups are lost with it, and they can also fill up its disk. Use cloud storage such as S3 instead',
+          'Backups stay on the Databasus machine and are lost if it fails. We recommend cloud storage such as S3',
         subPathTooltip:
           "Optional folder inside the data folder for the backups of this storage (e.g. 'nfs/team-a'). Cannot be changed after creation (otherwise backups will be lost).",
         folderHint: 'Backups are stored in <folder/>',

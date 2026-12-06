@@ -2814,7 +2814,7 @@ export const fr: typeof en = {
       remotePathTooltip: 'Chemin du répertoire distant où stocker les sauvegardes (facultatif)',
       local: {
         sameMachineWarning:
-          'Le stockage local conserve les sauvegardes sur la même machine que Databasus. Si cette machine tombe en panne, les sauvegardes sont perdues avec elle, et elles peuvent aussi remplir son disque. Utilisez plutôt un stockage cloud, comme S3',
+          'Les sauvegardes restent sur la machine de Databasus et sont perdues si elle tombe en panne. Nous recommandons un stockage cloud, comme S3',
         subPathTooltip:
           "Dossier facultatif dans le dossier de données pour les sauvegardes de ce stockage (par ex. 'nfs/team-a'). Non modifiable après la création (sinon les sauvegardes seront perdues).",
         folderHint: 'Les sauvegardes sont stockées dans <folder/>',

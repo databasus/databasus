@@ -2601,7 +2601,7 @@ export const zh: typeof en = {
       remotePathTooltip: '存放备份的远程目录路径（可选）',
       local: {
         sameMachineWarning:
-          '本地存储会把备份放在运行 Databasus 的同一台机器上。这台机器一旦损坏，备份也会随之丢失，而且备份还可能占满它的磁盘。建议改用 S3 等云存储',
+          '备份存放在运行 Databasus 的机器上，机器损坏时备份会一起丢失。我们推荐使用 S3 等云存储',
         subPathTooltip:
           "数据文件夹内用于存放此存储备份的可选文件夹（例如 'nfs/team-a'）。创建后无法修改（否则会丢失备份）。",
         folderHint: '备份保存在 <folder/>',
