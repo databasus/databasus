@@ -12,6 +12,7 @@ import (
 	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/users/internal/identity"
+	"databasus-backend/internal/modules/users/internal/sessions"
 	"databasus-backend/internal/modules/users/internal/settings"
 )
 
@@ -29,6 +30,7 @@ type Deps struct {
 	MasterKey    *crypto.MasterKey
 	Users        UserReader
 	Settings     *settings.Service
+	Sessions     *sessions.Service
 	AuditLog     *audit.Log
 	Logger       *slog.Logger
 }
@@ -43,6 +45,7 @@ type Service struct {
 	encryptor     *crypto.FieldEncryptor
 	users         UserReader
 	settings      *settings.Service
+	sessions      *sessions.Service
 	auditLog      *audit.Log
 	logger        *slog.Logger
 }
@@ -58,6 +61,7 @@ func NewService(deps Deps) *Service {
 		encryptor:     crypto.NewFieldEncryptor(deps.MasterKey),
 		users:         deps.Users,
 		settings:      deps.Settings,
+		sessions:      deps.Sessions,
 		auditLog:      deps.AuditLog,
 		logger:        deps.Logger,
 	}

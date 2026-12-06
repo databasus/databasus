@@ -107,7 +107,7 @@ export function SignInAuthenticatorSetupComponent({
           onClick={() =>
             authOperation.accept({
               operation,
-              session: { userId: setupSession.userId, token: setupSession.token },
+              session: { userId: setupSession.userId },
             })
           }
         >

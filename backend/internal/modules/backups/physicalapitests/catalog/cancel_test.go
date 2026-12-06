@@ -69,10 +69,10 @@ func (catalog *catalogFixture) cancelBackup(t *testing.T, request apptest.Physic
 
 	var cancelledBackup backupRow
 	catalog.call(t, catalogCall{
-		Request:       request,
-		Authorization: "Bearer " + catalog.Owner.Token,
-		StatusCode:    http.StatusOK,
-		Destination:   &cancelledBackup,
+		Request:      request,
+		SessionToken: catalog.Owner.Token,
+		StatusCode:   http.StatusOK,
+		Destination:  &cancelledBackup,
 	})
 
 	return cancelledBackup

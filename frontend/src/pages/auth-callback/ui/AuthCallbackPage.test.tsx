@@ -12,7 +12,7 @@ import { renderScreen } from '@/shared/lib/test/renderScreen';
 const server = setUpMockApi();
 const state = 'a'.repeat(64);
 const attemptKey = 'databasus_oauth_sign_in_attempt';
-const session = { token: 'oauth-session', userId: 'oauth-owner', email: 'oauth@example.com' };
+const session = { userId: 'oauth-owner' };
 const storeAttempt = (changes: Record<string, unknown> = {}) =>
   sessionStorage.setItem(
     attemptKey,
@@ -50,7 +50,7 @@ describe('AuthCallbackPage', () => {
         isStrictMode: true,
       });
 
-      await waitFor(() => expect(getSessionSnapshot().token).toBe(session.token));
+      await waitFor(() => expect(getSessionSnapshot().userId).toBe(session.userId));
       expect(server.getRequests()).toHaveLength(1);
       expect(await server.getRequests()[0].json()).toEqual({
         code: 'private-code',
@@ -66,14 +66,14 @@ describe('AuthCallbackPage', () => {
     storeAttempt();
     server.use(mockApi.post('/github-sessions', 200, session));
     const completedView = renderScreen(<AuthCallbackPage />, { route: callbackRoute });
-    await waitFor(() => expect(getSessionSnapshot().token).toBe(session.token));
+    await waitFor(() => expect(getSessionSnapshot().userId).toBe(session.userId));
     completedView.unmount();
 
     renderScreen(<AuthCallbackPage />, { route: callbackRoute });
 
     await expectUnfinishedSignInMessage();
     expect(server.getRequests()).toHaveLength(1);
-    expect(getSessionSnapshot().token).toBe(session.token);
+    expect(getSessionSnapshot().userId).toBe(session.userId);
   });
 
   it.each([
@@ -106,7 +106,7 @@ describe('AuthCallbackPage', () => {
     renderScreen(<AuthCallbackPage />, { route: `/auth/callback?${query}`, isStrictMode: true });
     await expectUnfinishedSignInMessage();
     expect(server.getRequests()).toHaveLength(0);
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 
   it.each(['missing', 'malformed', 'consumed'])(
@@ -136,7 +136,7 @@ describe('AuthCallbackPage', () => {
     await expectUnfinishedSignInMessage();
     expect(server.getRequests()).toHaveLength(0);
     expect(sessionStorage.getItem(attemptKey)).toBeNull();
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 
   it('requires a new attempt when the provider exchange is refused', async () => {
@@ -181,7 +181,7 @@ describe('AuthCallbackPage', () => {
       const provider = document.querySelector('style[data-mantine-styles="classes"]');
       expect(provider).not.toBeNull();
       if (mode === 'unmount') view.rerender(<div>Callback closed</div>);
-      else activateSession({ token: 'new-session', userId: 'new-owner' });
+      else activateSession({ userId: 'new-owner' });
 
       const responded = new Promise<void>((resolve) =>
         server.events.on('response:mocked', () => resolve()),
@@ -191,7 +191,7 @@ describe('AuthCallbackPage', () => {
         await responded;
       });
 
-      expect(getSessionSnapshot().token).toBe(mode === 'unmount' ? undefined : 'new-session');
+      expect(getSessionSnapshot().userId).toBe(mode === 'unmount' ? undefined : 'new-owner');
       expect(document.querySelector('style[data-mantine-styles="classes"]')).toBe(provider);
       expect(screen.queryByText(DICTIONARIES.en.app.oauthCallback.failedTitle)).toBeNull();
       expect(screen.queryByText(DICTIONARIES.en.errors.permissionDenied)).toBeNull();
@@ -235,7 +235,7 @@ it.each([false, true])(
       method: 'post',
       path: '/google-sessions',
       status: 200,
-      body: { ...session, token: 'replacement-session' },
+      body: { userId: 'replacement-owner' },
     });
     server.use(oldExchange.handler, replacementExchange.handler);
 
@@ -257,13 +257,13 @@ it.each([false, true])(
       await processed;
     });
 
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
     expect(screen.queryByText(DICTIONARIES.en.app.oauthCallback.failedTitle)).toBeNull();
     expect(screen.queryByText(DICTIONARIES.en.errors.permissionDenied)).toBeNull();
     expect(screen.getByText(DICTIONARIES.en.app.oauthCallback.completing)).toBeTruthy();
 
     replacementExchange.release();
-    await waitFor(() => expect(getSessionSnapshot().token).toBe('replacement-session'));
+    await waitFor(() => expect(getSessionSnapshot().userId).toBe('replacement-owner'));
     expect(server.getRequests()).toHaveLength(2);
   },
 );

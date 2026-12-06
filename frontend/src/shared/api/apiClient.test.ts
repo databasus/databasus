@@ -102,8 +102,8 @@ describe('getApiClient', () => {
     ).rejects.toMatchObject({ name: 'AbortError' });
   });
 
-  it('sends the stored session token', async () => {
-    activateSession({ token: 'session-token', userId: 'owner' });
+  it('sends no Authorization header because the browser carries the session cookie', async () => {
+    activateSession({ userId: 'owner' });
     let sentAuthorization: string | null = null;
     mockServer.use(
       http.get(`*${API_BASE_PATH}/system/version`, ({ request }) => {
@@ -114,11 +114,11 @@ describe('getApiClient', () => {
 
     await getApiClient().GET('/system/version');
 
-    expect(sentAuthorization).toBe('Bearer session-token');
+    expect(sentAuthorization).toBeNull();
   });
 
   it('ends the session without reloading when its authorized request is refused', async () => {
-    activateSession({ token: 'ended-session-token', userId: 'owner' });
+    activateSession({ userId: 'owner' });
     mockServer.use(
       http.get(`*${API_BASE_PATH}/system/version`, () =>
         HttpResponse.json({ code: 'unauthenticated' }, { status: 401 }),
@@ -127,12 +127,12 @@ describe('getApiClient', () => {
 
     await getApiClient().GET('/system/version');
 
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
     expect(window.location.reload).not.toHaveBeenCalled();
   });
 
   it('preserves the newer session after an old authorized request receives 401', async () => {
-    activateSession({ token: 'old-session', userId: 'old-owner' });
+    activateSession({ userId: 'old-owner' });
     const refusal = mockApi.delayed({
       method: 'get',
       path: '/system/version',
@@ -144,11 +144,11 @@ describe('getApiClient', () => {
     const oldRequest = getApiClient().GET('/system/version');
     await waitForCondition(() => expect(mockServer.getRequests()).toHaveLength(1));
 
-    activateSession({ token: 'new-session', userId: 'new-owner' });
+    activateSession({ userId: 'new-owner' });
     refusal.release();
     await oldRequest;
 
-    expect(getSessionSnapshot().token).toBe('new-session');
+    expect(getSessionSnapshot().userId).toBe('new-owner');
     expect(window.location.reload).not.toHaveBeenCalled();
   });
 
@@ -178,7 +178,7 @@ describe('getApiClient', () => {
 });
 
 it('publishes one invalidation when concurrent authorized requests receive refusals', async () => {
-  activateSession({ token: 'refused-session', userId: 'owner' });
+  activateSession({ userId: 'owner' });
   const versionRefusal = mockApi.delayed({
     method: 'get',
     path: '/system/version',
@@ -204,7 +204,7 @@ it('publishes one invalidation when concurrent authorized requests receive refus
     diskRefusal.release();
     await Promise.all([versionRequest, diskRequest]);
 
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
     expect(onSession).toHaveBeenCalledOnce();
   } finally {
     versionRefusal.cancel();

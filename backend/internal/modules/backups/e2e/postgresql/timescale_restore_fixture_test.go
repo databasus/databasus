@@ -54,7 +54,7 @@ func startBlockedTimescaleRestore(t *testing.T, endpoint containers.Endpoint) bl
 
 	proxy := startRestoreProxy(t, endpoint)
 	process := startTimescaleServer(t, tm.App.GetServerConfig())
-	client := apiclient.New(t, process.URL, apiclient.WithSessionToken(tm.Owner.Token))
+	client := apiclient.New(t, process.URL, apiclient.WithSessionCookie(tm.Owner.Token))
 
 	target := server.newTarget(targetName)
 	target.Host = proxy.endpoint.Host

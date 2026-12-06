@@ -154,7 +154,7 @@ func checkSessionEnded(ctx context.Context, baseURL, token string) error {
 		return err
 	}
 
-	request.Header.Set("Authorization", "Bearer "+token)
+	request.AddCookie(&http.Cookie{Name: apiclient.SessionCookieName, Value: token})
 
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {

@@ -179,7 +179,7 @@ it.each(
 )(
   'ignores a connection test $outcome after the $changedContext changes',
   async ({ changedContext, outcome }) => {
-    activateSession({ token: 'original-session', userId: 'owner-id' });
+    activateSession({ userId: 'owner-id' });
     const previousTest = createPendingApiResponse();
     const currentTest = createPendingApiResponse();
     const fetchObservation = vi.spyOn(globalThis, 'fetch');
@@ -210,8 +210,7 @@ it.each(
     if (changedContext === 'storage')
       screenView.rerender(savedStorageEditor({ ...savedS3Storage, id: 'replacement-storage' }));
 
-    if (changedContext === 'session')
-      act(() => activateSession({ token: 'replacement-session', userId: 'owner-id' }));
+    if (changedContext === 'session') act(() => activateSession({ userId: 'owner-id' }));
 
     if (changedContext === 'unmount') screenView.unmount();
     else {
@@ -596,7 +595,7 @@ it.each(
 )(
   'ignores a pending SFTP save $outcome after the $changedContext changes',
   async ({ changedContext, outcome }) => {
-    activateSession({ token: 'save-session', userId: 'owner-id' });
+    activateSession({ userId: 'owner-id' });
     const pendingSave = createPendingApiResponse();
     const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const onChanged = vi.fn();
@@ -638,8 +637,7 @@ it.each(
 
     if (changedContext === 'storage') view.rerender(editor({ ...storage, id: 'other-storage' }));
 
-    if (changedContext === 'session')
-      act(() => activateSession({ token: 'new-session', userId: 'owner-id' }));
+    if (changedContext === 'session') act(() => activateSession({ userId: 'owner-id' }));
 
     if (changedContext === 'unmount') view.unmount();
     await act(async () => {

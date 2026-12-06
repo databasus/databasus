@@ -243,7 +243,7 @@ func (r runningInstance) newClient(t *testing.T) *apiclient.ClientWithResponses 
 func (r runningInstance) newSessionClient(t *testing.T, token string) *apiclient.ClientWithResponses {
 	t.Helper()
 
-	return apiclient.New(t, r.getURL(t), apiclient.WithSessionToken(token))
+	return apiclient.New(t, r.getURL(t), apiclient.WithSessionCookie(token))
 }
 
 func (r runningInstance) waitForHealth(t *testing.T) {

@@ -85,7 +85,7 @@ func (s *Service) SignUp(ctx context.Context, request SignUpRequest) (Session, e
 		return Session{}, err
 	}
 
-	return s.issueSession(signedUpUser)
+	return s.issueSession(ctx, signedUpUser)
 }
 
 // SubscribeToSigningUpByInvitation adds a handler after the ones subscribed before it. internal/app

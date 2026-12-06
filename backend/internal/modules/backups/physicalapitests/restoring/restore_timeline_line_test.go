@@ -209,8 +209,8 @@ func TestPhysicalRestoreAcrossPromotion(t *testing.T) {
 
 		for _, minutes := range []int{8, 15} {
 			response := catalog.call(t, catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(catalog.Timeline.at(minutes))),
-				Authorization: "Bearer " + catalog.Owner.Token, StatusCode: http.StatusConflict,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(catalog.Timeline.at(minutes))),
+				SessionToken: catalog.Owner.Token, StatusCode: http.StatusConflict,
 			})
 
 			require.Contains(t, string(response.Body), `"code":"target_time_unreachable"`)
@@ -233,8 +233,8 @@ func TestPhysicalRestoreAcrossPromotion(t *testing.T) {
 			}
 
 			response := catalog.call(t, catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(catalog.Timeline.at(5))),
-				Authorization: "Bearer " + catalog.Owner.Token, StatusCode: http.StatusConflict,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(catalog.Timeline.at(5))),
+				SessionToken: catalog.Owner.Token, StatusCode: http.StatusConflict,
 			})
 
 			require.Contains(t, string(response.Body), `"code":"target_time_unreachable"`)

@@ -40,10 +40,10 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &response,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &response,
 			},
 		)
 
@@ -59,10 +59,10 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusConflict,
-				Destination:   &problem,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusConflict,
+				Destination:  &problem,
 			},
 		)
 		assert.Equal(t, apiclient.ProblemCodeNoRestorableBackup, problem.Code)
@@ -119,10 +119,10 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, &targetTime),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &response,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, &targetTime),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &response,
 			},
 		)
 
@@ -180,10 +180,10 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, &targetTime),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &response,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, &targetTime),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &response,
 			},
 		)
 
@@ -240,9 +240,9 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		response := catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, &targetTime),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusConflict,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, &targetTime),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusConflict,
 			},
 		)
 
@@ -273,10 +273,10 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalBackupTokenRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &response,
+				Request:      apptest.PhysicalBackupTokenRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &response,
 			},
 		)
 
@@ -291,9 +291,9 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalBackupTokenRequest(uuid.New()),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusNotFound,
+				Request:      apptest.PhysicalBackupTokenRequest(uuid.New()),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusNotFound,
 			},
 		)
 	})
@@ -305,9 +305,9 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalDownloadRequest("not-a-real-token"),
-				Authorization: "",
-				StatusCode:    http.StatusUnauthorized,
+				Request:      apptest.PhysicalDownloadRequest("not-a-real-token"),
+				SessionToken: "",
+				StatusCode:   http.StatusUnauthorized,
 			},
 		)
 	})
@@ -322,19 +322,19 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalBackupTokenRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &tokenResponse,
+				Request:      apptest.PhysicalBackupTokenRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &tokenResponse,
 			},
 		)
 
 		response := catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalDownloadRequest(tokenResponse.Token),
-				Authorization: "",
-				StatusCode:    http.StatusOK,
+				Request:      apptest.PhysicalDownloadRequest(tokenResponse.Token),
+				SessionToken: "",
+				StatusCode:   http.StatusOK,
 			},
 		)
 
@@ -356,7 +356,7 @@ func TestRestorePhysicalBackup(t *testing.T) {
 
 		response := catalog.call(
 			t,
-			catalogCall{Request: apptest.PhysicalScriptRequest(), Authorization: "", StatusCode: http.StatusOK},
+			catalogCall{Request: apptest.PhysicalScriptRequest(), SessionToken: "", StatusCode: http.StatusOK},
 		)
 
 		assert.Contains(t, response.Headers.Get("Content-Type"), "text/x-shellscript")
@@ -378,7 +378,7 @@ func TestRestorePhysicalBackup(t *testing.T) {
 
 		response := catalog.call(
 			t,
-			catalogCall{Request: apptest.PhysicalScriptRequest(), Authorization: "", StatusCode: http.StatusOK},
+			catalogCall{Request: apptest.PhysicalScriptRequest(), SessionToken: "", StatusCode: http.StatusOK},
 		)
 
 		servedScript := string(response.Body)
@@ -406,17 +406,17 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalBackupTokenRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &tokenResponse,
+				Request:      apptest.PhysicalBackupTokenRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &tokenResponse,
 			},
 		)
 
 		streamRequest := apptest.PhysicalDownloadRequest(tokenResponse.Token)
 
-		catalog.call(t, catalogCall{Request: streamRequest, Authorization: "", StatusCode: http.StatusOK})
-		catalog.call(t, catalogCall{Request: streamRequest, Authorization: "", StatusCode: http.StatusUnauthorized})
+		catalog.call(t, catalogCall{Request: streamRequest, SessionToken: "", StatusCode: http.StatusOK})
+		catalog.call(t, catalogCall{Request: streamRequest, SessionToken: "", StatusCode: http.StatusUnauthorized})
 	})
 	t.Run("returns 409 when a restore download is already open for the same user", func(t *testing.T) {
 		t.Parallel()
@@ -440,10 +440,10 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalBackupTokenRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &tokenResponse,
+				Request:      apptest.PhysicalBackupTokenRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &tokenResponse,
 			},
 		)
 
@@ -453,10 +453,10 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalDownloadRequest(tokenResponse.Token),
-				Authorization: "",
-				StatusCode:    http.StatusConflict,
-				Destination:   &problem,
+				Request:      apptest.PhysicalDownloadRequest(tokenResponse.Token),
+				SessionToken: "",
+				StatusCode:   http.StatusConflict,
+				Destination:  &problem,
 			},
 		)
 		assert.Equal(t, apiclient.ProblemCodeAlreadyRunning, problem.Code)
@@ -485,10 +485,10 @@ func TestRestorePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalBackupTokenRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusConflict,
-				Destination:   &problem,
+				Request:      apptest.PhysicalBackupTokenRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusConflict,
+				Destination:  &problem,
 			},
 		)
 		assert.Equal(t, apiclient.ProblemCodeAlreadyRunning, problem.Code)

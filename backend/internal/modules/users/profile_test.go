@@ -132,18 +132,24 @@ func TestChangeUserPassword(t *testing.T) {
 			apiclient.ProblemCodePasswordIncorrect)
 	})
 
-	t.Run("returns 401 unauthenticated for a token issued before the change", func(t *testing.T) {
+	t.Run("ends the sessions of every browser and deletes the caller's cookie after the change", func(t *testing.T) {
 		t.Parallel()
 
 		app := apptest.New(t)
 		admin := app.CreateAdmin(t)
+		otherBrowser := requireCompletedSignIn(t, signIn(t, app, admin.Email, apptest.TestPassword))
 
 		changed := changeUserPassword(t, admin.Client, admin.UserID, "new-password-456")
 		require.Equal(t, http.StatusNoContent, changed.StatusCode(), string(changed.Body))
+		requireSessionCookieDeleted(t, changed.HTTPResponse)
 
-		response := getUser(t, admin.Client, admin.UserID)
-		requireProblem(t, response.StatusCode(), response.Body, http.StatusUnauthorized,
-			apiclient.ProblemCodeUnauthenticated)
+		for _, endedClient := range []*apiclient.ClientWithResponses{
+			admin.Client, app.NewSessionClient(t, otherBrowser.Token),
+		} {
+			response := getUser(t, endedClient, admin.UserID)
+			requireProblem(t, response.StatusCode(), response.Body, http.StatusUnauthorized,
+				apiclient.ProblemCodeUnauthenticated)
+		}
 	})
 
 	t.Run("invalidates each earlier session after multiple replacements at one clock instant", func(t *testing.T) {

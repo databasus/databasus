@@ -439,7 +439,7 @@ describe('EditVerificationConfigComponent', () => {
         const loadCall = vi.spyOn(verificationConfigApi, 'getByDatabaseId');
         const heldLoad = createPendingApiResponse();
 
-        activateSession({ token: 'first-token', userId: 'first-user' });
+        activateSession({ userId: 'first-user' });
         mockServer.use(
           http.get(`*${API_BASE_PATH}/verification-configs/:databaseId`, () => heldLoad.response),
         );
@@ -510,7 +510,7 @@ describe('EditVerificationConfigComponent', () => {
       async ({ status }) => {
         const onClose = vi.fn();
 
-        activateSession({ token: 'first-token', userId: 'first-user' });
+        activateSession({ userId: 'first-user' });
 
         const { config, heldSave, saveCall } = await startHeldSave(onClose);
 

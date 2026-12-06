@@ -1182,7 +1182,27 @@ export const id: typeof en = {
       saveChanges: 'Simpan perubahan',
       noChanges: 'Tidak ada perubahan untuk disimpan',
       updated: 'Profil berhasil diperbarui',
-      logout: 'Keluar',
+      signOut: 'Keluar',
+      devices: {
+        title: 'Perangkat',
+        thisDevice: 'Perangkat ini',
+        signedInAt: 'Masuk pada {{date}}',
+        activeNow: 'Aktif sekarang',
+        activeAgo: 'Aktif {{relativeTime}}',
+        signOutEverywhere: 'Keluar dari semua perangkat',
+        signOutEverywhereTitle: 'Keluar dari semua perangkat?',
+        signOutEverywhereDescription:
+          'Anda perlu masuk lagi di setiap perangkat, termasuk perangkat ini.',
+        kind: {
+          iphone: 'iPhone',
+          ipad: 'iPad',
+          android: 'Android',
+          windows: 'Windows',
+          macos: 'macOS',
+          linux: 'Linux',
+          other: 'Perangkat lain',
+        },
+      },
       changePassword: {
         title: 'Ubah kata sandi',
         newPasswordPlaceholder: 'Masukkan kata sandi baru',

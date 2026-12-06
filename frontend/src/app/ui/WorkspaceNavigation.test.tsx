@@ -55,7 +55,7 @@ const openApplication = (
   rememberedWorkspaceId?: string,
   databases: Database[] = [],
 ) => {
-  activateSession({ token: 'workspace-session', userId: 'owner-id' });
+  activateSession({ userId: 'owner-id' });
 
   if (rememberedWorkspaceId) localStorage.setItem('selected_workspace_id', rememberedWorkspaceId);
 
@@ -365,7 +365,7 @@ describe('Application database workspace access', () => {
 
       server.use(mockApi.get('/workspaces', 200, { items: [secondWorkspace] }));
 
-      act(() => activateSession({ token: 'replacement-session', userId: 'owner-id' }));
+      act(() => activateSession({ userId: 'owner-id' }));
       await waitFor(() =>
         expect(getWorkspaceSelection().getByText(secondWorkspace.name)).toBeTruthy(),
       );

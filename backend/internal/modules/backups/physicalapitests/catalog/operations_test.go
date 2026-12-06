@@ -30,9 +30,9 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalCancelRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusOK,
+				Request:      apptest.PhysicalCancelRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusOK,
 			},
 		)
 
@@ -64,10 +64,10 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalCancelRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusConflict,
-				Destination:   &problem,
+				Request:      apptest.PhysicalCancelRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusConflict,
+				Destination:  &problem,
 			},
 		)
 		assert.Equal(t, apiclient.ProblemCodeNotRunning, problem.Code)
@@ -124,9 +124,9 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalDeleteRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusNoContent,
+				Request:      apptest.PhysicalDeleteRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusNoContent,
 			},
 		)
 
@@ -196,9 +196,9 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalDeleteRequest(firstIncr.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusNoContent,
+				Request:      apptest.PhysicalDeleteRequest(firstIncr.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusNoContent,
 			},
 		)
 
@@ -231,10 +231,10 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalDeleteRequest(full.ID),
-				Authorization: "Bearer " + viewer.Token,
-				StatusCode:    http.StatusForbidden,
-				Destination:   &problem,
+				Request:      apptest.PhysicalDeleteRequest(full.ID),
+				SessionToken: viewer.Token,
+				StatusCode:   http.StatusForbidden,
+				Destination:  &problem,
 			},
 		)
 		assert.Equal(t, apiclient.ProblemCodePermissionDenied, problem.Code)
@@ -259,10 +259,10 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalCancelRequest(full.ID),
-				Authorization: "Bearer " + viewer.Token,
-				StatusCode:    http.StatusForbidden,
-				Destination:   &problem,
+				Request:      apptest.PhysicalCancelRequest(full.ID),
+				SessionToken: viewer.Token,
+				StatusCode:   http.StatusForbidden,
+				Destination:  &problem,
 			},
 		)
 		assert.Equal(t, apiclient.ProblemCodePermissionDenied, problem.Code)
@@ -291,9 +291,9 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalDeleteRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusNoContent,
+				Request:      apptest.PhysicalDeleteRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusNoContent,
 			},
 		)
 
@@ -314,9 +314,9 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalCancelRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusOK,
+				Request:      apptest.PhysicalCancelRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusOK,
 			},
 		)
 
@@ -330,9 +330,9 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalDeleteRequest(uuid.New()),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusNotFound,
+				Request:      apptest.PhysicalDeleteRequest(uuid.New()),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusNotFound,
 			},
 		)
 	})
@@ -344,9 +344,9 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalCancelRequest(uuid.New()),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusNotFound,
+				Request:      apptest.PhysicalCancelRequest(uuid.New()),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusNotFound,
 			},
 		)
 	})
@@ -372,9 +372,9 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalCancelRequest(walSegment.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusNotFound,
+				Request:      apptest.PhysicalCancelRequest(walSegment.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusNotFound,
 			},
 		)
 	})
@@ -393,9 +393,9 @@ func TestChangePhysicalBackup(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalDeleteRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusNoContent,
+				Request:      apptest.PhysicalDeleteRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusNoContent,
 			},
 		)
 
@@ -429,8 +429,8 @@ func TestPhysicalBackupMemberChanges(t *testing.T) {
 				}))
 
 				catalog.call(t, catalogCall{
-					Request:       apptest.PhysicalCancelRequest(running.ID),
-					Authorization: "Bearer " + member.Token, StatusCode: http.StatusOK,
+					Request:      apptest.PhysicalCancelRequest(running.ID),
+					SessionToken: member.Token, StatusCode: http.StatusOK,
 				})
 
 				assert.Nil(t, catalog.getRunningBackupID(t))
@@ -444,8 +444,8 @@ func TestPhysicalBackupMemberChanges(t *testing.T) {
 					StartLSN: fixtureLSN(0), StopLSN: fixtureLSN(segmentBytes),
 				}))
 				catalog.call(t, catalogCall{
-					Request:       apptest.PhysicalDeleteRequest(full.ID),
-					Authorization: "Bearer " + member.Token, StatusCode: http.StatusNoContent,
+					Request:      apptest.PhysicalDeleteRequest(full.ID),
+					SessionToken: member.Token, StatusCode: http.StatusNoContent,
 				})
 				catalog.assertFullGone(t, full.ID)
 			}

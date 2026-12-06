@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/users/internal/identity"
@@ -60,6 +61,25 @@ func (r *userRepository) updateBootstrapAdmin(ctx context.Context, userID uuid.U
 
 func (r *userRepository) getByID(ctx context.Context, userID uuid.UUID) (UserRecord, bool, error) {
 	return r.getWhere(ctx, "get the user by id", "id = ?", userID)
+}
+
+// getByIDForShare holds the row until the transaction ends, so an update of the user waits for it.
+func (r *userRepository) getByIDForShare(ctx context.Context, userID uuid.UUID) (UserRecord, bool, error) {
+	var record UserRecord
+
+	err := database.Conn(ctx, r.db).
+		Clauses(clause.Locking{Strength: clause.LockingStrengthShare}).
+		Where("id = ?", userID).
+		First(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return UserRecord{}, false, nil
+	}
+
+	if err != nil {
+		return UserRecord{}, false, fmt.Errorf("get the user by id for share: %w", err)
+	}
+
+	return record, true, nil
 }
 
 func (r *userRepository) listByIDs(ctx context.Context, userIDs []uuid.UUID) ([]UserRecord, error) {

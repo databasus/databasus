@@ -75,7 +75,7 @@ func TestGetUser(t *testing.T) {
 
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, app.URL+"/api/v1/users/not-a-uuid", nil)
 		require.NoError(t, err)
-		request.Header.Set("Authorization", "Bearer "+admin.Token)
+		request.AddCookie(&http.Cookie{Name: apiclient.SessionCookieName, Value: admin.Token})
 
 		response, err := http.DefaultClient.Do(request)
 		require.NoError(t, err)

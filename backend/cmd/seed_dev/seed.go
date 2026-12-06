@@ -67,10 +67,8 @@ func seedDevApp(ctx context.Context, httpClient *http.Client, params seedParams,
 		return err
 	}
 
-	client.token = session.Token
-
-	if session.UserID == uuid.Nil || session.Token == "" {
-		return fmt.Errorf("the dev account authentication response has no identity or token")
+	if session.UserID == uuid.Nil || client.sessionToken == "" {
+		return fmt.Errorf("the dev account authentication response has no identity or session cookie")
 	}
 
 	isChanged, err := app.EnsureDevSeedBootstrapAdmin(ctx, app.DevSeedAdminRequest{
@@ -141,26 +139,26 @@ func signInOrSignUp(
 	client *apiClient,
 	params seedParams,
 	logger *slog.Logger,
-) (sessionResponse, error) {
+) (signedInUser, error) {
 	var signIn signInResponse
 
 	signInErr := client.post(ctx, "/sessions",
 		signInRequest{Email: params.Email, Password: params.Password}, &signIn)
 	if signInErr == nil {
 		if signIn.Outcome != "COMPLETED" {
-			return sessionResponse{}, fmt.Errorf(
+			return signedInUser{}, fmt.Errorf(
 				"cannot sign in as %s: the instance requires two-factor sign-in", params.Email,
 			)
 		}
 
-		return sessionResponse{UserID: signIn.UserID, Token: signIn.Token}, nil
+		return signedInUser{UserID: signIn.UserID}, nil
 	}
 
 	if !isAPIRefusal(signInErr) {
-		return sessionResponse{}, fmt.Errorf("sign in as %s: %w", params.Email, signInErr)
+		return signedInUser{}, fmt.Errorf("sign in as %s: %w", params.Email, signInErr)
 	}
 
-	var signUp sessionResponse
+	var signUp signedInUser
 
 	signUpErr := client.post(ctx, "/users", signUpRequest{
 		Email:    params.Email,
@@ -168,7 +166,7 @@ func signInOrSignUp(
 		Name:     "Dev",
 	}, &signUp)
 	if signUpErr != nil {
-		return sessionResponse{}, fmt.Errorf("cannot sign in as %s (%w) and cannot register it (%w)",
+		return signedInUser{}, fmt.Errorf("cannot sign in as %s (%w) and cannot register it (%w)",
 			params.Email, signInErr, signUpErr)
 	}
 

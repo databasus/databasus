@@ -33,7 +33,7 @@ func TestSeedBootstrapAdminConcurrency(t *testing.T) {
 			fixture, params := setUpSeedTest(t)
 			router := fixture.router
 			devSession := signUpForTest(t, router, params.Email, seedPassword)
-			targetID := devSession.UserId
+			targetID := devSession.UserID
 
 			if scenario.isThirdAccount {
 				member := router.SignUp(t, apptest.NewTestEmail("third"))
@@ -42,7 +42,7 @@ func TestSeedBootstrapAdminConcurrency(t *testing.T) {
 
 			installBootstrapTrigger(t, router, bootstrapTriggerSpec{
 				table:     "users",
-				condition: fmt.Sprintf("NEW.is_root_admin AND NEW.id = '%s'::uuid", devSession.UserId),
+				condition: fmt.Sprintf("NEW.is_root_admin AND NEW.id = '%s'::uuid", devSession.UserID),
 				action:    "PERFORM pg_advisory_xact_lock(173, 29);",
 			})
 			barrier := router.BeginSQLTransaction(t)
@@ -103,7 +103,7 @@ func TestSeedBootstrapAdminConcurrency(t *testing.T) {
 
 			require.NoError(t, administration.err)
 			assert.Equal(t, http.StatusForbidden, administration.statusCode)
-			assertBootstrapAssignment(t, router, devSession.UserId)
+			assertBootstrapAssignment(t, router, devSession.UserID)
 
 			if scenario.isThirdAccount {
 				assert.Equal(t, apiclient.UserRoleMEMBER, getSeedAccount(t, router, targetID).Role)

@@ -257,7 +257,7 @@ func TestGetStorageBackupUsage(t *testing.T) {
 			nil,
 		)
 		require.NoError(t, err)
-		malformedRequest.Header.Set("Authorization", "Bearer "+backupTeam.owner.Token)
+		malformedRequest.AddCookie(&http.Cookie{Name: apiclient.SessionCookieName, Value: backupTeam.owner.Token})
 
 		malformedResponse, err := http.DefaultClient.Do(malformedRequest)
 		require.NoError(t, err)

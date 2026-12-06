@@ -68,7 +68,9 @@ for (const context of [
       httpFixtures,
     }) => {
       const dictionary = DICTIONARIES[context.locale];
-      const session = httpFixtures.find((fixture) => fixture.path === '/sessions')!;
+      const session = httpFixtures.find(
+        (fixture) => fixture.method === 'POST' && fixture.path === '/sessions',
+      )!;
       Object.assign(
         session,
         apiResponse({

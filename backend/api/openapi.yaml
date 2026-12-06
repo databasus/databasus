@@ -3,12 +3,12 @@ info:
   title: Databasus API
   version: 1.0.0
   description: >-
-    The API of a Databasus instance. The web interface and users' own scripts call it. Every error
+    The API of a Databasus instance, which its web interface calls. Every error
     answers with a `Problem` body whose `code` tells the cause apart.
 servers:
   - url: /api/v1
 security:
-  - sessionToken: []
+  - sessionCookie: []
 tags:
   - name: system
     description: The running Databasus instance itself
@@ -99,10 +99,18 @@ paths:
       responses:
         "201":
           description: The user exists and is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "403":
@@ -180,8 +188,8 @@ paths:
       summary: Replace the password of the signed-in user
       description: >-
         Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session
-        issued before the change stops working, the caller's own included, so the client signs in
-        again with the new password.
+        of the user ends, the caller's own included, so the client signs in again with the new
+        password.
       requestBody:
         description: The new password.
         required: true
@@ -191,7 +199,13 @@ paths:
               $ref: "#/components/schemas/PasswordChange"
       responses:
         "204":
-          description: The password is changed
+          description: The password is changed, and every session of the user has ended
+          headers:
+            Set-Cookie:
+              description: The deletion of the session cookie `databasus_session`
+              required: true
+              schema:
+                type: string
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -502,6 +516,13 @@ paths:
       responses:
         "200":
           description: The session, or the pending sign-in that waits for the second factor
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session` when the outcome is `COMPLETED`, with the
+                attributes of every sign-in; absent while a second factor is pending
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -515,6 +536,84 @@ paths:
         "429":
           $ref: "#/components/responses/Problem"
         "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    get:
+      operationId: listSessions
+      tags: [users]
+      summary: List the active sessions of the signed-in user
+      description: >-
+        Only the caller's own sessions that have not ended, the most recently used first.
+        `isCurrent` marks the session that sent the request.
+      parameters:
+        - name: limit
+          in: query
+          description: The largest number of sessions on the page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: after
+          in: query
+          description: The `nextCursor` of the previous page
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of sessions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: signOutEverywhere
+      tags: [users]
+      summary: Sign out on all devices
+      description: >-
+        Ends every session of the signed-in user, the one that sends the request included. Other
+        users' sessions keep working.
+      responses:
+        "204":
+          description: Every session of the user has ended
+          headers:
+            Set-Cookie:
+              description: The deletion of the session cookie `databasus_session`
+              required: true
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /sign-outs:
+    post:
+      operationId: signOut
+      tags: [users]
+      summary: Sign out of the current session
+      description: >-
+        Ends the session that sends the request. The user's other sessions keep working.
+      responses:
+        "204":
+          description: The session has ended
+          headers:
+            Set-Cookie:
+              description: The deletion of the session cookie `databasus_session`
+              required: true
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -543,10 +642,18 @@ paths:
       responses:
         "200":
           description: The user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "403":
@@ -580,10 +687,18 @@ paths:
       responses:
         "200":
           description: The user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "403":
@@ -751,10 +866,18 @@ paths:
       responses:
         "200":
           description: The user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                $ref: "#/components/schemas/SignedInUser"
         "400":
           $ref: "#/components/responses/Problem"
         "410":
@@ -830,6 +953,14 @@ paths:
       responses:
         "200":
           description: The app is connected and the user is signed in
+          headers:
+            Set-Cookie:
+              description: >-
+                The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+                a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -4585,13 +4716,19 @@ components:
         type: string
         format: uuid
   securitySchemes:
-    sessionToken:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: databasus_session
       description: >-
-        The session token that a sign-in operation returns. An operation without `x-access: public`
-        answers 401 `unauthenticated` without a valid one.
+        The session cookie that a completed sign-in sets. The page's JavaScript cannot read it, and
+        no response body carries its value. An operation without `x-access: public` answers 401
+        `unauthenticated` without a valid one. A session has no time limit. It ends at a sign-out,
+        and when a password change or reset, a deactivation or an authenticator app reset ends every
+        session of its user. A request that records a use of the session, at most once every five
+        minutes, answers with a renewed cookie. A `POST`, `PUT`, `PATCH` or
+        `DELETE` that the browser reports as coming from another site answers 403
+        `permission_denied` before any other check.
   responses:
     Problem:
       description: An error in the RFC 9457 format
@@ -5008,23 +5145,56 @@ components:
         cloudflareTurnstileToken:
           type: string
           description: The answer to the human-verification challenge, required when the instance has one
-    Session:
+    SignedInUser:
       type: object
-      description: >-
-        A session of a signed-in user. The operation that creates it returns the token once; no
-        other operation returns it
-      required: [userId, email, token]
+      description: The user a completed sign-in signed in; the session itself travels in the cookie
+      required: [userId]
       properties:
         userId:
           type: string
           format: uuid
           description: The ID of the signed-in user
-        email:
+    Session:
+      type: object
+      description: An active session of the signed-in user
+      required: [id, device, createdAt, lastUsedAt, isCurrent]
+      properties:
+        id:
           type: string
-          description: The address of the signed-in user
-        token:
+          format: uuid
+          description: The ID of the session
+        device:
+          $ref: "#/components/schemas/SessionDevice"
+        createdAt:
           type: string
-          description: "The session token to send as `Authorization: Bearer <token>`"
+          format: date-time
+          description: When the user signed in
+        lastUsedAt:
+          type: string
+          format: date-time
+          description: The last recorded use, written at most every five minutes
+        isCurrent:
+          type: boolean
+          description: Whether this session sent the request
+    SessionDevice:
+      type: string
+      description: >-
+        The kind of device the session was signed in from, classified once from the browser's
+        User-Agent at sign-in; `OTHER` when the User-Agent names none of the others
+      enum: [IPHONE, IPAD, ANDROID, WINDOWS, MACOS, LINUX, OTHER]
+    SessionPage:
+      type: object
+      description: One page of the user's active sessions, the most recently used first
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Session"
+          description: The sessions on the page
+        nextCursor:
+          type: string
+          description: The `after` of the next page, absent on the last page
     OAuthSignInRequest:
       type: object
       description: The answer of an identity provider's authorization page
@@ -5055,7 +5225,7 @@ components:
     SignInCompleted:
       type: object
       description: The user is signed in
-      required: [outcome, userId, email, token]
+      required: [outcome, userId]
       properties:
         outcome:
           type: string
@@ -5065,12 +5235,6 @@ components:
           type: string
           format: uuid
           description: The ID of the signed-in user
-        email:
-          type: string
-          description: The address of the signed-in user
-        token:
-          type: string
-          description: "The session token to send as `Authorization: Bearer <token>`, returned once"
     SignInCodeRequired:
       type: object
       description: The password was correct, and a code went to the user's address
@@ -5127,19 +5291,13 @@ components:
           description: When the setup stops being confirmable
     AuthenticatorAppSetupSession:
       type: object
-      description: The connected app's recovery codes and the session of the signed-in user
-      required: [userId, email, token, recoveryCodes]
+      description: The connected app's recovery codes and the signed-in user
+      required: [userId, recoveryCodes]
       properties:
         userId:
           type: string
           format: uuid
           description: The ID of the signed-in user
-        email:
-          type: string
-          description: The address of the signed-in user
-        token:
-          type: string
-          description: "The session token to send as `Authorization: Bearer <token>`, returned once"
         recoveryCodes:
           type: array
           items:

@@ -220,7 +220,7 @@ describe('EditHealthcheckConfigComponent', () => {
       async ({ buildAnswer }) => {
         const loadCall = vi.spyOn(healthcheckConfigApi, 'getHealthcheckConfig');
         const heldLoad = createPendingApiResponse();
-        activateSession({ token: 'first-token', userId: 'first-user' });
+        activateSession({ userId: 'first-user' });
         mockServer.use(http.get(configPath(databaseId), () => heldLoad.response));
 
         renderScreen(<EditHealthcheckConfigComponent databaseId={databaseId} onClose={vi.fn()} />);
@@ -242,7 +242,7 @@ describe('EditHealthcheckConfigComponent', () => {
         const saveCall = vi.spyOn(healthcheckConfigApi, 'saveHealthcheckConfig');
         const heldSave = createPendingApiResponse();
         const onClose = vi.fn();
-        activateSession({ token: 'first-token', userId: 'first-user' });
+        activateSession({ userId: 'first-user' });
         mockServer.use(
           http.get(configPath(databaseId), () => HttpResponse.json(config)),
           http.put(configPath(databaseId), () => heldSave.response),

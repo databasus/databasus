@@ -24,10 +24,10 @@ func getWalStreamStatistics(
 	catalog.call(
 		t,
 		catalogCall{
-			Request:       statisticsRequest(catalog.DatabaseID, period),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    http.StatusOK,
-			Destination:   &response,
+			Request:      statisticsRequest(catalog.DatabaseID, period),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   http.StatusOK,
+			Destination:  &response,
 		},
 	)
 

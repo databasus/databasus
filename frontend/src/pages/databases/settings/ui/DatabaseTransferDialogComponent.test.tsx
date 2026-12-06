@@ -173,8 +173,7 @@ describe('DatabaseTransferDialogComponent', () => {
         );
         fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
         await waitFor(() => expect(getNotifierRequests()).toHaveLength(2));
-      } else
-        act(() => activateSession({ token: 'replacement-session', userId: 'replacement-user' }));
+      } else act(() => activateSession({ userId: 'replacement-user' }));
 
       expect(getNotifierRequests()[0].signal.aborted).toBe(true);
 

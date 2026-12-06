@@ -453,7 +453,7 @@ describe('WorkspaceSettingsComponent', () => {
   )(
     'suppresses obsolete $operation responses after $lifetime with failure=$hasFailed',
     async ({ operation, lifetime, hasFailed }) => {
-      activateSession({ token: `initial-${lifetime}-${hasFailed}`, userId: user.id });
+      activateSession({ userId: user.id });
       const pending =
         operation === 'read'
           ? mockApi.pending('get', '/workspaces/{workspaceId}')
@@ -507,7 +507,7 @@ describe('WorkspaceSettingsComponent', () => {
       );
 
       if (lifetime === 'session') {
-        act(() => activateSession({ token: 'replacement-token', userId: 'replacement-user' }));
+        act(() => activateSession({ userId: 'replacement-user' }));
       } else view.unmount();
 
       const finishResponse = operation === 'read' ? finishCancelledApiResponse : finishApiResponse;

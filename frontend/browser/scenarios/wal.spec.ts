@@ -129,7 +129,6 @@ for (const theme of ['light', 'dark'] as const) {
   }) => {
     await page.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));
     await page.addInitScript((selectedTheme) => {
-      localStorage.setItem('databasus_user_token', 'synthetic-session');
       localStorage.setItem('databasus_user_id', 'owner-id');
       localStorage.setItem('databasus-locale', 'en');
       localStorage.setItem('databasus-theme', selectedTheme);
@@ -247,7 +246,6 @@ test('stops the verdict transition only while the reduced motion preference is s
 }) => {
   await page.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));
   await page.addInitScript(() => {
-    localStorage.setItem('databasus_user_token', 'synthetic-session');
     localStorage.setItem('databasus_user_id', 'owner-id');
     localStorage.setItem('databasus-locale', 'en');
   });

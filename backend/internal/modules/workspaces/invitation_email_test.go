@@ -65,7 +65,7 @@ func TestEmailWorkspaceInvitation(t *testing.T) {
 
 		session := requireSignUpByInvitation(t, app, apptest.NewTestEmail("another"), link[1])
 
-		findMemberOfUser(t, listAllMembers(t, admin.Client, workspace.Id), session.UserId)
+		findMemberOfUser(t, listAllMembers(t, admin.Client, workspace.Id), session.UserID)
 	})
 
 	t.Run("builds the link without a double slash when DATABASUS_URL ends with a slash", func(t *testing.T) {

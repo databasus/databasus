@@ -701,7 +701,7 @@ describe('Restore target composition', () => {
   });
 
   it('shows nothing when a start answers after the session changed', async () => {
-    activateSession({ token: 'first-token', userId: 'first-user' });
+    activateSession({ userId: 'first-user' });
     const startCall = vi.spyOn(restoreApi, 'startRestore');
     const restoreStart = mockApi.delayed({
       method: 'post',

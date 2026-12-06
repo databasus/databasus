@@ -78,10 +78,10 @@ func TestPhysicalRestoreHistory(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(timeline.at(4))),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &token,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(timeline.at(4))),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &token,
 			},
 		)
 
@@ -89,10 +89,10 @@ func TestPhysicalRestoreHistory(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &latestToken,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &latestToken,
 			},
 		)
 

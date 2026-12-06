@@ -170,7 +170,7 @@ func TestTwoFactorSignIn(t *testing.T) {
 			verified := verifySignInCode(t, app, pending.PendingSignInId, readLatestMailedCode(t, app, admin.Email))
 			require.Equal(t, http.StatusOK, verified.StatusCode(), string(verified.Body))
 
-			currentClient := app.NewSessionClient(t, verified.JSON200.Token)
+			currentClient := app.NewSessionClient(t, apiclient.GetSessionToken(t, verified.HTTPResponse))
 			changed := changeUserPassword(t, currentClient, admin.UserID, apptest.TestPassword)
 			require.Equal(t, http.StatusNoContent, changed.StatusCode(), string(changed.Body))
 		}
@@ -272,7 +272,11 @@ func TestVerifySignInCode(t *testing.T) {
 		require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 		assert.Equal(t, admin.UserID, response.JSON200.UserId)
 
-		readUser := getUser(t, app.NewSessionClient(t, response.JSON200.Token), admin.UserID)
+		readUser := getUser(
+			t,
+			app.NewSessionClient(t, apiclient.GetSessionToken(t, response.HTTPResponse)),
+			admin.UserID,
+		)
 		require.Equal(t, http.StatusOK, readUser.StatusCode(), string(readUser.Body))
 	})
 
@@ -546,7 +550,11 @@ func TestResendSignInCode(t *testing.T) {
 		require.Equal(
 			t,
 			http.StatusOK,
-			getUser(t, app.NewSessionClient(t, freshVerified.JSON200.Token), admin.UserID).StatusCode(),
+			getUser(
+				t,
+				app.NewSessionClient(t, apiclient.GetSessionToken(t, freshVerified.HTTPResponse)),
+				admin.UserID,
+			).StatusCode(),
 		)
 	})
 

@@ -1223,7 +1223,27 @@ export const en = {
       saveChanges: 'Save changes',
       noChanges: 'No changes to save',
       updated: 'Profile updated successfully',
-      logout: 'Logout',
+      signOut: 'Sign out',
+      devices: {
+        title: 'Devices',
+        thisDevice: 'This device',
+        signedInAt: 'Signed in on {{date}}',
+        activeNow: 'Active now',
+        activeAgo: 'Active {{relativeTime}}',
+        signOutEverywhere: 'Sign out on all devices',
+        signOutEverywhereTitle: 'Sign out on all devices?',
+        signOutEverywhereDescription:
+          'You will need to sign in again on every device, including this one.',
+        kind: {
+          iphone: 'iPhone',
+          ipad: 'iPad',
+          android: 'Android',
+          windows: 'Windows',
+          macos: 'macOS',
+          linux: 'Linux',
+          other: 'Other device',
+        },
+      },
       changePassword: {
         title: 'Change Password',
         newPasswordPlaceholder: 'Enter new password',

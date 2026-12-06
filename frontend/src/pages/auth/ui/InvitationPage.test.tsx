@@ -97,20 +97,14 @@ describe('InvitationPage', () => {
   });
 
   it('signs up with the token and enters the application', async () => {
-    server.use(
-      mockApi.post('/users', 201, {
-        token: 'new-session',
-        userId: 'invited-user',
-        email: 'invited@example.com',
-      }),
-    );
+    server.use(mockApi.post('/users', 201, { userId: 'invited-user' }));
     openInvitationLink(INVITATION_TOKEN);
     await screen.findByText('Join the Billing workspace');
 
     fillRegistration('invited@example.com');
 
     expect(await screen.findByText('Application root')).toBeTruthy();
-    expect(getSessionSnapshot().token).toBe('new-session');
+    expect(getSessionSnapshot().userId).toBe('invited-user');
     const signUpRequest = getApiRequests().find((request) =>
       new URL(request.url).pathname.endsWith('/users'),
     );
@@ -130,7 +124,7 @@ describe('InvitationPage', () => {
 
     expect(await screen.findByText('Invitation not found or expired')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Sign up' })).toBeNull();
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 
   it('keeps the form and marks the email field when the address is taken', async () => {
@@ -147,6 +141,6 @@ describe('InvitationPage', () => {
     );
     expect(screen.getByText('This email address is already in use.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign up' })).toBeTruthy();
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 });

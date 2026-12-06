@@ -38,7 +38,7 @@ const renderWidget = (
   status: InstanceBackupStatus,
   { isBackupSectionOpen = false, onOpenBackupSection = vi.fn() } = {},
 ) => {
-  activateSession({ token: 'root-session', userId: 'root' });
+  activateSession({ userId: 'root' });
   server.use(mockApi.get('/instance-backup-statuses', 200, status));
 
   return renderScreen(

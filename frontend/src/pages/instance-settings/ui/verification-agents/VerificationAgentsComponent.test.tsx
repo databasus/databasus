@@ -741,7 +741,7 @@ describe('VerificationAgentsComponent', () => {
 it.each([{ isRefused: false }, { isRefused: true }])(
   'suppresses old agent completion after the screen unmounts for a new session with refusal=$isRefused',
   async ({ isRefused }) => {
-    activateSession({ token: 'old-session', userId: 'old-owner' });
+    activateSession({ userId: 'old-owner' });
 
     mockServer.use(mockApi.get('/verification-agents', 200, { items: [buildAgent()] }));
     const view = renderScreen(<VerificationAgentsComponent />);
@@ -752,7 +752,7 @@ it.each([{ isRefused: false }, { isRefused: true }])(
     await pressRowDelete();
     await waitFor(() => expect(mockServer.getRequests()).toHaveLength(2));
 
-    act(() => activateSession({ token: 'new-session', userId: 'new-owner' }));
+    act(() => activateSession({ userId: 'new-owner' }));
     const provider = document.querySelector('style[data-mantine-styles="classes"]');
     expect(provider).not.toBeNull();
     view.rerender(<div>New account</div>);
@@ -776,6 +776,6 @@ it.each([{ isRefused: false }, { isRefused: true }])(
 
     expect(document.querySelector('style[data-mantine-styles="classes"]')).toBe(provider);
     expect(document.querySelector('[role="alert"], [role="status"]')).toBeNull();
-    expect(getSessionSnapshot().token).toBe('new-session');
+    expect(getSessionSnapshot().userId).toBe('new-owner');
   },
 );

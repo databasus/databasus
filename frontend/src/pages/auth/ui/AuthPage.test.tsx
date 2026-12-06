@@ -120,11 +120,7 @@ describe('AuthPage', () => {
         pendingSignInId: 'pending-id',
         email: 'owner@example.com',
       }),
-      mockApi.post('/pending-sign-ins/{pendingSignInId}/verify', 200, {
-        token: 'completed-session',
-        userId: 'owner-id',
-        email: 'owner@example.com',
-      }),
+      mockApi.post('/pending-sign-ins/{pendingSignInId}/verify', 200, { userId: 'owner-id' }),
     );
 
     const requests: Request[] = [];
@@ -153,16 +149,13 @@ describe('AuthPage', () => {
       fireEvent.click(signInButton);
       await screen.findByPlaceholderText('123456');
 
-      expect(getSessionSnapshot().token).toBeUndefined();
       expect(getSessionSnapshot().userId).toBeUndefined();
       expect(screen.getByRole('button', { name: 'Sign in' }).hasAttribute('disabled')).toBe(true);
 
       await answerChallenge();
       fireEvent.change(screen.getByPlaceholderText('123456'), { target: { value: '123456' } });
       fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-      await waitFor(() => expect(getSessionSnapshot().token).toBe('completed-session'));
-
-      expect(getSessionSnapshot().userId).toBe('owner-id');
+      await waitFor(() => expect(getSessionSnapshot().userId).toBe('owner-id'));
       expect(requests).toHaveLength(2);
       expect(await requests[0].json()).toMatchObject({
         password: 'replacement-password',
@@ -258,7 +251,7 @@ it('verifies the replacement attempt without activating a session before success
     method: 'post',
     path: '/pending-sign-ins/{pendingSignInId}/verify',
     status: 200,
-    body: { userId: 'owner-id', token: 'verified-replacement', email: 'owner@example.com' },
+    body: { userId: 'owner-id' },
   });
   mockServer.use(verification.handler);
 
@@ -277,7 +270,7 @@ it('verifies the replacement attempt without activating a session before success
   await answerChallenge();
   await user.click(screen.getByRole('button', { name: 'Send another code' }));
   await screen.findByText(DICTIONARIES.en.users.signInCode.codeResent);
-  expect(getSessionSnapshot().token).toBeUndefined();
+  expect(getSessionSnapshot().userId).toBeUndefined();
 
   await answerChallenge();
   fireEvent.change(screen.getByPlaceholderText('123456'), { target: { value: '123456' } });
@@ -294,8 +287,8 @@ it('verifies the replacement attempt without activating a session before success
   expect(
     mockServer.getRequests().some((request) => request.url.endsWith('/original-pending/verify')),
   ).toBe(false);
-  expect(getSessionSnapshot().token).toBeUndefined();
+  expect(getSessionSnapshot().userId).toBeUndefined();
 
   verification.release();
-  await waitFor(() => expect(getSessionSnapshot().token).toBe('verified-replacement'));
+  await waitFor(() => expect(getSessionSnapshot().userId).toBe('owner-id'));
 });

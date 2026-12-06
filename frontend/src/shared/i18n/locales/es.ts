@@ -1258,7 +1258,27 @@ export const es: typeof en = {
       saveChanges: 'Guardar cambios',
       noChanges: 'No hay cambios que guardar',
       updated: 'Perfil actualizado',
-      logout: 'Cerrar sesión',
+      signOut: 'Cerrar sesión',
+      devices: {
+        title: 'Dispositivos',
+        thisDevice: 'Este dispositivo',
+        signedInAt: 'Sesión iniciada el {{date}}',
+        activeNow: 'Activo ahora',
+        activeAgo: 'Activo {{relativeTime}}',
+        signOutEverywhere: 'Cerrar sesión en todos los dispositivos',
+        signOutEverywhereTitle: '¿Cerrar sesión en todos los dispositivos?',
+        signOutEverywhereDescription:
+          'Tendrás que volver a iniciar sesión en cada dispositivo, incluido este.',
+        kind: {
+          iphone: 'iPhone',
+          ipad: 'iPad',
+          android: 'Android',
+          windows: 'Windows',
+          macos: 'macOS',
+          linux: 'Linux',
+          other: 'Otro dispositivo',
+        },
+      },
       changePassword: {
         title: 'Cambiar contraseña',
         newPasswordPlaceholder: 'Introduzca la nueva contraseña',

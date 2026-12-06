@@ -243,7 +243,7 @@ Engines live in `internal/engines/<engine>`: `postgresql`, `mysql`, `mariadb`, `
 
 Two contracts describe the API. The servers, test clients and frontend types are generated from them.
 
-- `backend/api/openapi.yaml` describes what the SPA and users' scripts call, with paths relative to `/api/v1`. The SPA is the browser frontend.
+- `backend/api/openapi.yaml` describes what the SPA calls, with paths relative to `/api/v1`. The SPA is the browser frontend, and it is the user API's only client.
 - `backend/api/agent.yaml` describes what the verification agent calls.
 
 The `api-design` skill holds the rules for designing an operation.
@@ -256,7 +256,7 @@ The `api-design` skill holds the rules for designing an operation.
 - **Errors** use the `Problem` format (RFC 9457) with a machine-readable `code`. Every operation declares a `default` response with it.
   - An internal error's text never reaches the client. The frontend chooses its translation by `code`.
   - A request whose client left before the answer is closed with 499 and no body. An abandoned read is therefore logged as served rather than as a server failure.
-- **Access to the user API.** The `users` middleware authenticates a request and puts the `Actor` into its context. It also enforces the instance admin mark from `openapi.yaml`. `Authorize` checks workspace access, as [Modules](#modules) describes.
+- **Access to the user API.** The `users` middleware authenticates a request by its session cookie and puts the `Actor` into its context. It also enforces the instance admin mark from `openapi.yaml`. The browser keeps the cookie, so the SPA never handles the session itself. Before the middleware, an origin check refuses a state-changing request that a browser sent from another site, because a cookie travels with such a request too. `Authorize` checks workspace access, as [Modules](#modules) describes.
 - **Access to the agent API.** Its operations run on a separate route group behind their own contract guard. The verification module authenticates each with the agent token.
 - **Lists** are paged with a cursor through `limit` and `after`.
 - **Long operations**, such as a backup, a restore, a verification or a file scan, answer 202 with the resource in its in-progress state.
@@ -568,7 +568,7 @@ The [FSD skill](../.agents/skills/feature-sliced-design/SKILL.md) gives the plac
   - Inside a slice, code imports its own modules directly.
   - Shared libraries and test infrastructure may expose focused entry points without a single shared-layer barrel.
 - **Keep domain operations with their owner.** A domain API facade keeps its URLs, filters, request bodies and product policy in an entity, feature or page.
-  - Shared API holds transport, session-token plumbing, generated types, response normalization and the query client defaults.
+  - Shared API holds transport, generated types, response normalization and the query client defaults.
   - Domain-independent cursor traversal may be shared.
 - **An alias of a generated schema names a domain concept.** Keep aliases with their owner, and keep tiny shape aliases with the unit they describe.
 - **File layout.** Every script module sits in a layer, apart from the [source-root exceptions](../frontend/AGENTS.md#architecture-and-skills).
@@ -606,7 +606,7 @@ The [API request specification](../openspec/specs/frontend-api-requests/spec.md)
 
 ### Session and startup
 
-- **Shared session state owns account transitions.** Token and user form one coherent snapshot with a generation. Only the active authentication interaction can accept sign-in. An old response or 401 cannot replace or invalidate a newer session.
+- **Shared session state owns account transitions.** The session itself lives in a cookie the page cannot read, so the SPA keeps only the signed-in user's ID, in one snapshot with a generation. At startup, the first protected request tells whether the session is still alive: a `401` shows the sign-in screen. Only the active authentication interaction can accept sign-in. An old response or 401 cannot replace or invalidate a newer session.
 - **Account transitions reset account-owned state.** Navigation, selections, confirmations and cached requests belong to the account.
   - On a session change, app cancels reads and clears query and mutation stores synchronously.
   - Other providers stay mounted, so transition feedback survives.

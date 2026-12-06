@@ -61,7 +61,7 @@ describe('ResetPasswordComponent', () => {
     fireEvent.click(submit);
     fireEvent.click(submit);
     expect(server.getRequests()).toHaveLength(1);
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
     expect(onSignIn).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -93,7 +93,7 @@ describe('ResetPasswordComponent', () => {
     });
 
     expect(screen.getByText('Password reset successfully! Redirecting to sign in...')).toBeTruthy();
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
     expect(await server.getRequests()[0].json()).toEqual({
       email: 'owner@example.com',
       code: '123456',

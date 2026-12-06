@@ -68,7 +68,7 @@ export interface paths {
         get?: never;
         /**
          * Replace the password of the signed-in user
-         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session issued before the change stops working, the caller's own included, so the client signs in again with the new password.
+         * @description Only the user's own ID is accepted; any other gets 403 `permission_denied`. Every session of the user ends, the caller's own included, so the client signs in again with the new password.
          */
         put: operations["changeUserPassword"];
         post?: never;
@@ -271,13 +271,41 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List the active sessions of the signed-in user
+         * @description Only the caller's own sessions that have not ended, the most recently used first. `isCurrent` marks the session that sent the request.
+         */
+        get: operations["listSessions"];
         put?: never;
         /**
          * Sign in with an email address and a password
          * @description Public, because it creates the session the caller does not have yet. Refusals answer 401 with `email_not_found`, `password_incorrect` or `password_not_set`. Accounts without a password recommend linked, configured providers through `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`. A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise its refusal matches an equivalent active account. Human verification and the per-address rate limit run before these refusals. After a correct password the answer names the second factor that follows: a user with a connected authenticator app gets `AUTHENTICATOR_CODE_REQUIRED` and no mail; otherwise the emailed code method mails a code and answers `CODE_REQUIRED`, the authenticator app method starts a new app setup and answers `AUTHENTICATOR_SETUP_REQUIRED` with its secret, returned only here, and without a requirement the session is issued. A refused step sends no code, creates no new pending sign-in and leaves existing pending sign-ins unchanged.
          */
         post: operations["signIn"];
+        /**
+         * Sign out on all devices
+         * @description Ends every session of the signed-in user, the one that sends the request included. Other users' sessions keep working.
+         */
+        delete: operations["signOutEverywhere"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sign-outs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out of the current session
+         * @description Ends the session that sends the request. The user's other sessions keep working.
+         */
+        post: operations["signOut"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2537,17 +2565,46 @@ export interface components {
             /** @description The answer to the human-verification challenge, required when the instance has one */
             cloudflareTurnstileToken?: string;
         };
-        /** @description A session of a signed-in user. The operation that creates it returns the token once; no other operation returns it */
-        Session: {
+        /** @description The user a completed sign-in signed in; the session itself travels in the cookie */
+        SignedInUser: {
             /**
              * Format: uuid
              * @description The ID of the signed-in user
              */
             userId: string;
-            /** @description The address of the signed-in user */
-            email: string;
-            /** @description The session token to send as `Authorization: Bearer <token>` */
-            token: string;
+        };
+        /** @description An active session of the signed-in user */
+        Session: {
+            /**
+             * Format: uuid
+             * @description The ID of the session
+             */
+            id: string;
+            device: components["schemas"]["SessionDevice"];
+            /**
+             * Format: date-time
+             * @description When the user signed in
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description The last recorded use, written at most every five minutes
+             */
+            lastUsedAt: string;
+            /** @description Whether this session sent the request */
+            isCurrent: boolean;
+        };
+        /**
+         * @description The kind of device the session was signed in from, classified once from the browser's User-Agent at sign-in; `OTHER` when the User-Agent names none of the others
+         * @enum {string}
+         */
+        SessionDevice: "IPHONE" | "IPAD" | "ANDROID" | "WINDOWS" | "MACOS" | "LINUX" | "OTHER";
+        /** @description One page of the user's active sessions, the most recently used first */
+        SessionPage: {
+            /** @description The sessions on the page */
+            items: components["schemas"]["Session"][];
+            /** @description The `after` of the next page, absent on the last page */
+            nextCursor?: string;
         };
         /** @description The answer of an identity provider's authorization page */
         OAuthSignInRequest: {
@@ -2570,10 +2627,6 @@ export interface components {
              * @description The ID of the signed-in user
              */
             userId: string;
-            /** @description The address of the signed-in user */
-            email: string;
-            /** @description The session token to send as `Authorization: Bearer <token>`, returned once */
-            token: string;
         };
         /** @description The password was correct, and a code went to the user's address */
         SignInCodeRequired: {
@@ -2625,17 +2678,13 @@ export interface components {
              */
             expiresAt: string;
         };
-        /** @description The connected app's recovery codes and the session of the signed-in user */
+        /** @description The connected app's recovery codes and the signed-in user */
         AuthenticatorAppSetupSession: {
             /**
              * Format: uuid
              * @description The ID of the signed-in user
              */
             userId: string;
-            /** @description The address of the signed-in user */
-            email: string;
-            /** @description The session token to send as `Authorization: Bearer <token>`, returned once */
-            token: string;
             /** @description Ten single-use codes that replace an app code, returned only in this response */
             recoveryCodes: string[];
         };
@@ -5642,10 +5691,12 @@ export interface operations {
             /** @description The user exists and is signed in */
             201: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -5732,9 +5783,11 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The password is changed */
+            /** @description The password is changed, and every session of the user has ended */
             204: {
                 headers: {
+                    /** @description The deletion of the session cookie `databasus_session` */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -5994,6 +6047,34 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listSessions: {
+        parameters: {
+            query?: {
+                /** @description The largest number of sessions on the page */
+                limit?: number;
+                /** @description The `nextCursor` of the previous page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     signIn: {
         parameters: {
             query?: never;
@@ -6011,6 +6092,8 @@ export interface operations {
             /** @description The session, or the pending sign-in that waits for the second factor */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session` when the outcome is `COMPLETED`, with the attributes of every sign-in; absent while a second factor is pending */
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -6022,6 +6105,52 @@ export interface operations {
             403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    signOutEverywhere: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every session of the user has ended */
+            204: {
+                headers: {
+                    /** @description The deletion of the session cookie `databasus_session` */
+                    "Set-Cookie": string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    signOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session has ended */
+            204: {
+                headers: {
+                    /** @description The deletion of the session cookie `databasus_session` */
+                    "Set-Cookie": string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -6042,10 +6171,12 @@ export interface operations {
             /** @description The user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -6071,10 +6202,12 @@ export interface operations {
             /** @description The user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -6230,10 +6363,12 @@ export interface operations {
             /** @description The user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Session"];
+                    "application/json": components["schemas"]["SignedInUser"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -6296,6 +6431,8 @@ export interface operations {
             /** @description The app is connected and the user is signed in */
             200: {
                 headers: {
+                    /** @description The session cookie `databasus_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api`, a `Max-Age` of 400 days, and `Secure` when the browser reached the instance over HTTPS */
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content: {

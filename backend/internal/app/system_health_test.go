@@ -296,7 +296,11 @@ func TestInstanceHealthDiagnostics(t *testing.T) {
 			t.Context(),
 			apiclient.VerificationAgentInput{Name: "private agent"},
 			func(_ context.Context, request *http.Request) error {
-				request.Header.Set("Authorization", "Bearer "+signedUp.JSON201.Token)
+				request.AddCookie(&http.Cookie{
+					Name:  apiclient.SessionCookieName,
+					Value: apiclient.GetSessionToken(t, signedUp.HTTPResponse),
+				})
+
 				return nil
 			},
 		)

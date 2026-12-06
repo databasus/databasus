@@ -100,7 +100,7 @@ func checkReleasedAgentUpgrade(t *testing.T, spec releasedAgentUpgradeSpec) {
 			checkUpgradedAgentCapacity(t, spec.api, agent.agentID)
 
 			verificationID := getOrCreateAgentUpgradeVerification(t, spec.api, spec.upgradeData)
-			gateway.releaseClaims()
+			gateway.releaseClaims(verificationID)
 
 			checkAgentBackupVerification(
 				t,

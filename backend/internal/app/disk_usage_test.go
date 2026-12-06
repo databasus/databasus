@@ -28,7 +28,11 @@ func TestDiskInspectionFailure(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, signedUp.JSON201, string(signedUp.Body))
 
-		client := apiclient.New(t, server.URL, apiclient.WithSessionToken(signedUp.JSON201.Token))
+		client := apiclient.New(
+			t,
+			server.URL,
+			apiclient.WithSessionCookie(apiclient.GetSessionToken(t, signedUp.HTTPResponse)),
+		)
 		response, err := client.GetDiskUsageWithResponse(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusInternalServerError, response.StatusCode())

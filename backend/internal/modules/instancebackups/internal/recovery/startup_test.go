@@ -48,13 +48,13 @@ func TestStartupRecovery(t *testing.T) {
 		err := freshTarget.openForServer(t, freshTarget.newStartup(t, source))
 
 		require.NoError(t, err)
-		passwordVersion := freshTarget.readPasswordVersion(t)
+		sessionCount := freshTarget.countSessions(t)
 		var pendingDeletionCount int64
 		withTestDatabase(t, freshTarget.dsn, func(db *gorm.DB) {
 			require.NoError(t, db.Raw("SELECT count(*) FROM storages_pending_file_deletions").
 				Scan(&pendingDeletionCount).Error)
 		})
-		assert.NotEqual(t, source.passwordVersion, passwordVersion)
+		assert.Zero(t, sessionCount)
 		assert.Zero(t, pendingDeletionCount)
 		assert.Equal(t, 1, freshTarget.readJournal(t).LastCompleted.DiscardedCleanupCount)
 	})

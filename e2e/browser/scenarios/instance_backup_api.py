@@ -6,16 +6,12 @@ from playwright.sync_api import Page
 
 
 def call_api(page: Page, method: str, path: str, body: object = None) -> dict[str, object]:
-    """Calls the API inside the page, so the session token never reaches Python or its output."""
+    """Calls the API inside the page, so the session cookie never reaches Python or its output."""
     response: object = page.evaluate(
         """async ({ method, path, body }) => {
-            const token = localStorage.getItem('databasus_user_token');
             const response = await fetch(path, {
                 method,
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                    ...(body === null ? {} : { 'Content-Type': 'application/json' }),
-                },
+                headers: body === null ? {} : { 'Content-Type': 'application/json' },
                 body: body === null ? undefined : JSON.stringify(body),
             });
             return { isOk: response.ok, status: response.status, body: await response.text() };

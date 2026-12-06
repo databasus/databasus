@@ -186,7 +186,7 @@ func sendRawRequest(t *testing.T, app *apptest.App, session apptest.Session, met
 		bytes.NewBufferString(body))
 	require.NoError(t, err)
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Authorization", "Bearer "+session.Token)
+	request.AddCookie(&http.Cookie{Name: apiclient.SessionCookieName, Value: session.Token})
 
 	response, err := http.DefaultClient.Do(request)
 	require.NoError(t, err)

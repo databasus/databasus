@@ -195,10 +195,10 @@ func (catalog *catalogFixture) downloadRestore(t *testing.T, spec restoreRequest
 	catalog.call(
 		t,
 		catalogCall{
-			Request:       request,
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    status,
-			Destination:   &token,
+			Request:      request,
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   status,
+			Destination:  &token,
 		},
 	)
 
@@ -222,10 +222,10 @@ func (catalog *catalogFixture) openRestoreStream(t *testing.T, spec restoreReque
 	catalog.call(
 		t,
 		catalogCall{
-			Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, spec.TargetTime),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    http.StatusCreated,
-			Destination:   &token,
+			Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, spec.TargetTime),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   http.StatusCreated,
+			Destination:  &token,
 		},
 	)
 

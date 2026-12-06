@@ -51,7 +51,12 @@ func (a *App) registerContractRoutes(router *gin.Engine) error {
 	}
 
 	contractGuard := httpserver.RequireContractOperation(userContractRouter, a.logger)
-	contractRoutes := router.Group("/api/v1", contractGuard, a.usersModule.GetAccessMiddleware())
+	contractRoutes := router.Group(
+		"/api/v1",
+		contractGuard,
+		httpserver.RefuseCrossOriginChanges(a.logger),
+		a.usersModule.GetAccessMiddleware(),
+	)
 	errorHooks := apierror.NewHooks(apierror.Deps{Logger: a.logger})
 
 	a.usersModule.RegisterRoutes(contractRoutes, errorHooks)

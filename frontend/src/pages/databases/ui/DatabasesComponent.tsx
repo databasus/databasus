@@ -291,6 +291,10 @@ export const DatabasesComponent = ({
   const latestSelectedDatabaseId = useLatestRef(selectedDatabaseId);
   const latestRequestedDatabaseId = useLatestRef(requestedDatabaseId);
 
+  // A retry cancels the read of the attempt before it, and that cancelled read must not end the
+  // reconciliation while the retry's own read is still pending.
+  const latestReconciliationAttempt = useRef(0);
+
   const reconcileUnavailableDatabase = async (databaseId: string) => {
     if (
       !isCurrent() ||
@@ -299,6 +303,8 @@ export const DatabasesComponent = ({
     )
       return;
 
+    const reconciliationAttempt = latestReconciliationAttempt.current + 1;
+    latestReconciliationAttempt.current = reconciliationAttempt;
     setRejectedDatabaseIds((current) =>
       current.includes(databaseId) ? current : [...current, databaseId],
     );
@@ -308,6 +314,7 @@ export const DatabasesComponent = ({
     const reconciliation = await query.refetch();
     if (
       !isCurrent() ||
+      latestReconciliationAttempt.current !== reconciliationAttempt ||
       latestRequestedDatabaseId.current !== databaseId ||
       latestNavigationIntent.current !== navigationIntent
     )

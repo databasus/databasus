@@ -117,11 +117,19 @@ func (s *Service) ChangePassword(
 	})
 }
 
-// Run inside the caller's transaction so an audit failure also rolls back the password version.
+// ReplacePassword ends every session of the user, so each device signs in again with the new
+// password. Every password change passes through it: the profile, the host console and the emailed
+// reset. Run inside the caller's transaction so an audit failure also restores the old password and
+// sessions.
 func (s *Service) ReplacePassword(ctx context.Context, user UserRecord, hashedPassword, auditMessage string) error {
 	err := s.repository.updatePassword(ctx, passwordReplacement{
 		userID: user.ID, hashedPassword: hashedPassword, createdAt: s.clock.Now(),
 	})
+	if err != nil {
+		return err
+	}
+
+	err = s.sessions.EndUserSessions(ctx, user.ID)
 	if err != nil {
 		return err
 	}

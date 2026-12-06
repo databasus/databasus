@@ -394,7 +394,7 @@ describe('Request lifecycle', () => {
   });
 
   it('sends no action with replacement credentials when the session changes before dispatch', async () => {
-    activateSession({ token: 'first-session', userId: 'owner' });
+    activateSession({ userId: 'owner' });
     mockDetails();
     server.use(mockApi.get('/storages', 200, { items: [storage] }));
 
@@ -403,7 +403,7 @@ describe('Request lifecycle', () => {
 
     await act(async () => {
       fireEvent.click(test);
-      activateSession({ token: 'replacement-session', userId: 'another-owner' });
+      activateSession({ userId: 'another-owner' });
     });
 
     expect(server.getRequests().filter((request) => request.method === 'POST')).toHaveLength(0);
@@ -411,7 +411,7 @@ describe('Request lifecycle', () => {
   });
 
   it('clears cached data when the session ends', async () => {
-    activateSession({ token: 'first-session', userId: 'owner' });
+    activateSession({ userId: 'owner' });
     mockDetails();
     const action = mockApi.pending('post', '/storages/{storageId}/test');
     server.use(mockApi.get('/storages', 200, { items: [storage] }), action.handler);

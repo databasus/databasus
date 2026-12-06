@@ -40,8 +40,8 @@ func TestPhysicalHistoryInSecondaryStorage(t *testing.T) {
 					catalog.DatabaseID,
 					new(time.Now().UTC().Add(-30*time.Minute)),
 				),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
 			})
 
 			require.Contains(t, string(response.Body), `"token"`)

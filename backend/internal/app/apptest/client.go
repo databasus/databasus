@@ -13,9 +13,8 @@ func (a *App) NewClient(tb testing.TB) *apiclient.ClientWithResponses {
 	return apiclient.New(tb, a.URL)
 }
 
-// NewSessionClient returns a client that sends the session token.
 func (a *App) NewSessionClient(tb testing.TB, token string) *apiclient.ClientWithResponses {
 	tb.Helper()
 
-	return apiclient.New(tb, a.URL, apiclient.WithSessionToken(token))
+	return apiclient.New(tb, a.URL, apiclient.WithSessionCookie(token))
 }

@@ -617,7 +617,7 @@ describe('PhysicalBackupsComponent', () => {
     it.each(HELD_ACTIONS)(
       'shows nothing when a refused $action answers after the session changed',
       async ({ status, apiMethod, press }) => {
-        activateSession({ token: 'first-token', userId: 'first-user' });
+        activateSession({ userId: 'first-user' });
         const showAlert = await renderListedBackup(status);
         const heldAnswer = declareHeldAnswer();
         const actionCall = vi.spyOn(physicalBackupsApi, apiMethod);
@@ -679,7 +679,7 @@ describe('PhysicalBackupsComponent', () => {
     it.each(HELD_ACTIONS.filter(({ action }) => action !== 'start'))(
       'requests no list and clears protected rows when an accepted $action answers after the session changed',
       async (heldAction) => {
-        activateSession({ token: 'first-token', userId: 'first-user' });
+        activateSession({ userId: 'first-user' });
         const { heldAnswer, listCall, actionCall } = await renderAcceptedAction(heldAction);
 
         act(() => {

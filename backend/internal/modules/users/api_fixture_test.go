@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/app/apptest"
@@ -38,17 +39,21 @@ func signIn(t *testing.T, app *apptest.App, email, password string) *apiclient.S
 	return response
 }
 
-// requireCompletedSignIn checks that the sign-in answered a session and returns it.
-func requireCompletedSignIn(t *testing.T, response *apiclient.SignInResponse) apiclient.SignInCompleted {
+type signedInSession struct {
+	UserID uuid.UUID
+	Token  string
+}
+
+func requireCompletedSignIn(t *testing.T, response *apiclient.SignInResponse) signedInSession {
 	t.Helper()
 
 	require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 
-	completedSignIn, err := response.JSON200.AsSignInCompleted()
+	completed, err := response.JSON200.AsSignInCompleted()
 	require.NoError(t, err)
-	require.Equal(t, apiclient.SignInCompletedOutcomeCOMPLETED, completedSignIn.Outcome, string(response.Body))
+	require.Equal(t, apiclient.SignInCompletedOutcomeCOMPLETED, completed.Outcome, string(response.Body))
 
-	return completedSignIn
+	return signedInSession{UserID: completed.UserId, Token: apiclient.GetSessionToken(t, response.HTTPResponse)}
 }
 
 func getUser(t *testing.T, client *apiclient.ClientWithResponses, userID apiclient.UserId) *apiclient.GetUserResponse {
@@ -135,4 +140,19 @@ func readLatestMailedCode(t *testing.T, app *apptest.App, email string) string {
 	require.Len(t, match, 2, "the latest message to %s carries no code", email)
 
 	return match[1]
+}
+
+func newSignedInSession(t *testing.T, app *apptest.App, userID uuid.UUID, response *http.Response) apptest.Session {
+	t.Helper()
+
+	sessionToken := apiclient.GetSessionToken(t, response)
+	readUser := getUser(t, app.NewSessionClient(t, sessionToken), userID)
+	require.Equal(t, http.StatusOK, readUser.StatusCode(), string(readUser.Body))
+
+	return apptest.Session{
+		Client: app.NewSessionClient(t, sessionToken),
+		UserID: userID,
+		Email:  readUser.JSON200.Email,
+		Token:  sessionToken,
+	}
 }

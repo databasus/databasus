@@ -22,12 +22,11 @@ func TestSignIn(t *testing.T) {
 		app := apptest.New(t)
 		admin := app.CreateAdmin(t)
 
-		completedSignIn := requireCompletedSignIn(t, signIn(t, app, admin.Email, apptest.TestPassword))
+		signedIn := requireCompletedSignIn(t, signIn(t, app, admin.Email, apptest.TestPassword))
 
-		assert.Equal(t, admin.UserID, completedSignIn.UserId)
-		assert.Equal(t, admin.Email, completedSignIn.Email)
+		assert.Equal(t, admin.UserID, signedIn.UserID)
 
-		readUser := getUser(t, app.NewSessionClient(t, completedSignIn.Token), admin.UserID)
+		readUser := getUser(t, app.NewSessionClient(t, signedIn.Token), admin.UserID)
 		require.Equal(t, http.StatusOK, readUser.StatusCode(), string(readUser.Body))
 	})
 
@@ -92,6 +91,6 @@ func TestSignIn(t *testing.T) {
 
 			completedSignIn := requireCompletedSignIn(t, signIn(t, app, "admin", apptest.TestPassword))
 
-			assert.Equal(t, admin.UserID, completedSignIn.UserId)
+			assert.Equal(t, admin.UserID, completedSignIn.UserID)
 		})
 }

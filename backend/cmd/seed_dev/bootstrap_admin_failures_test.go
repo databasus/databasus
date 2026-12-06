@@ -44,7 +44,7 @@ func TestSeedBootstrapAdminFailures(t *testing.T) {
 			fixture, params := setUpSeedAccounts(t)
 			devSession := signUpForTest(t, fixture.router, params.Email, seedPassword)
 			previousAdmin := getSeedAccount(t, fixture.router, fixture.admin.UserID)
-			devAccount := getSeedAccount(t, fixture.router, devSession.UserId)
+			devAccount := getSeedAccount(t, fixture.router, devSession.UserID)
 			installBootstrapTrigger(t, fixture.router, scenario.trigger)
 
 			exitCode, output := runSeedForTest(t, params)
@@ -52,7 +52,7 @@ func TestSeedBootstrapAdminFailures(t *testing.T) {
 			require.Equal(t, 1, exitCode, output)
 			assert.Contains(t, output, "assign the dev account as bootstrap administrator")
 			assert.Equal(t, previousAdmin, getSeedAccount(t, fixture.router, fixture.admin.UserID))
-			assert.Equal(t, devAccount, getSeedAccount(t, fixture.router, devSession.UserId))
+			assert.Equal(t, devAccount, getSeedAccount(t, fixture.router, devSession.UserID))
 			assertBootstrapAssignment(t, fixture.router, fixture.admin.UserID)
 			assert.Empty(t, listBootstrapEvents(t, fixture.router))
 			assert.Empty(t, listSeededItems(t, fixture.router, devSession.Token).workspaceIDs)
@@ -68,16 +68,16 @@ func TestSeedBootstrapAdminFailures(t *testing.T) {
 			devSession := signUpForTest(t, fixture.router, params.Email, seedPassword)
 			otherApp := apptest.New(t)
 			otherSession := signUpForTest(t, otherApp, params.Email, seedPassword)
-			otherAccount := getSeedAccount(t, otherApp, otherSession.UserId)
+			otherAccount := getSeedAccount(t, otherApp, otherSession.UserID)
 			params.DatabaseDsn = otherApp.GetServerConfig().DatabaseDsn
 
 			exitCode, output := runSeedForTest(t, params)
 
 			require.Equal(t, 1, exitCode, output)
 			assert.Contains(t, output, "does not match an active account")
-			assert.Equal(t, otherAccount, getSeedAccount(t, otherApp, otherSession.UserId))
+			assert.Equal(t, otherAccount, getSeedAccount(t, otherApp, otherSession.UserID))
 			assertBootstrapAssignment(t, fixture.router, fixture.admin.UserID)
-			assertBootstrapAssignment(t, otherApp, otherSession.UserId)
+			assertBootstrapAssignment(t, otherApp, otherSession.UserID)
 			assert.Empty(t, listSeededItems(t, fixture.router, devSession.Token).workspaceIDs)
 		},
 	)
@@ -103,7 +103,7 @@ func TestSeedBootstrapAdminFailures(t *testing.T) {
 		fixture, params := setUpSeedAccounts(t)
 		devSession := signUpForTest(t, fixture.router, params.Email, seedPassword)
 		request := bootstrapRequest(fixture.router, devSession)
-		deactivated, err := fixture.admin.Client.DeactivateUserWithResponse(t.Context(), devSession.UserId)
+		deactivated, err := fixture.admin.Client.DeactivateUserWithResponse(t.Context(), devSession.UserID)
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, deactivated.StatusCode())
 
@@ -112,7 +112,7 @@ func TestSeedBootstrapAdminFailures(t *testing.T) {
 		require.ErrorContains(t, err, "does not match an active account")
 		assert.False(t, isChanged)
 		assertBootstrapAssignment(t, fixture.router, fixture.admin.UserID)
-		assert.Equal(t, apiclient.UserStatusINACTIVE, getSeedAccount(t, fixture.router, devSession.UserId).Status)
+		assert.Equal(t, apiclient.UserStatusINACTIVE, getSeedAccount(t, fixture.router, devSession.UserID).Status)
 	})
 
 	for _, scenario := range []struct {
@@ -179,7 +179,7 @@ func TestSeedBootstrapAdminFailures(t *testing.T) {
 
 		assert.Equal(t, 1, userCount)
 
-		request := bootstrapRequest(fixture.router, apiclient.Session{})
+		request := bootstrapRequest(fixture.router, testSession{})
 		request.EnvMode = config.EnvModeProduction
 
 		isChanged, err := app.EnsureDevSeedBootstrapAdmin(t.Context(), request)
@@ -226,7 +226,7 @@ func TestSeedBootstrapAdminFailures(t *testing.T) {
 
 		require.Equal(t, 1, exitCode, output)
 		assert.Contains(t, output, "cannot create workspace")
-		assertBootstrapAssignment(t, fixture.router, devSession.UserId)
+		assertBootstrapAssignment(t, fixture.router, devSession.UserID)
 		assert.Len(t, listBootstrapEvents(t, fixture.router), 1)
 		assert.Empty(t, listSeededItems(t, fixture.router, devSession.Token).workspaceIDs)
 	})

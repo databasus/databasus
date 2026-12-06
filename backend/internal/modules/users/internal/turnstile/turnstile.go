@@ -41,7 +41,7 @@ func New(deps Deps) *Client {
 }
 
 // Verify refuses a missing or rejected answer with human_verification_failed. It sends the client
-// IP that httpserver.RememberClientIP put into ctx.
+// IP that httpserver.RememberClient put into ctx.
 func (c *Client) Verify(ctx context.Context, answer *string) error {
 	if c.secretKey == "" {
 		return nil

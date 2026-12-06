@@ -85,7 +85,7 @@ const renderSection = (onConfigureSmtp = vi.fn()) =>
   );
 
 const openSection = () => {
-  activateSession({ token: 'root-session', userId: 'root' });
+  activateSession({ userId: 'root' });
 
   return renderSection();
 };
@@ -135,7 +135,7 @@ afterEach(() => {
 
 describe('InstanceBackupsSection', () => {
   it('shows the section only to root admin', async () => {
-    activateSession({ token: 'admin-session', userId: 'admin' });
+    activateSession({ userId: 'admin' });
     server.use(
       mockApi.get('/instance-settings', 200, {
         isAllowExternalRegistrations: false,
@@ -411,7 +411,7 @@ describe('InstanceBackupsSection', () => {
       );
 
       server.use(mockApi.get('/instance-backup-statuses', 200, partialStatus));
-      activateSession({ token: 'other-session', userId: 'other' });
+      activateSession({ userId: 'other' });
       status.release();
 
       expect(await screen.findByText(text.status.titles.partial)).toBeTruthy();
@@ -682,7 +682,7 @@ describe('InstanceBackupsSection', () => {
           />
         </>,
       );
-      activateSession({ token: 'root-session', userId: 'root' });
+      activateSession({ userId: 'root' });
 
       await user.click(await screen.findByRole('button', { name: text.setup.start }));
       await selectDestination(user, s3Choice.storageName);
@@ -1347,7 +1347,7 @@ describe('InstanceBackupsSection', () => {
   describe('mail server', () => {
     it('asks to configure the mail server and calls back when the action is chosen', async () => {
       useSectionResponses({ status: buildStatus({ isEmailConfigured: false }) });
-      activateSession({ token: 'root-session', userId: 'root' });
+      activateSession({ userId: 'root' });
       const onConfigureSmtp = vi.fn();
       const { user } = renderSection(onConfigureSmtp);
 
@@ -1383,7 +1383,7 @@ describe('InstanceBackupsSection', () => {
     });
 
     it('moves focus to the mail server section when Configure SMTP is chosen', async () => {
-      activateSession({ token: 'root-session', userId: 'root' });
+      activateSession({ userId: 'root' });
       server.use(
         mockApi.get('/instance-settings', 200, {
           isAllowExternalRegistrations: false,

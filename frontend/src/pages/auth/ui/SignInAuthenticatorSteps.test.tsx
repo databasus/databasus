@@ -15,7 +15,7 @@ const text = DICTIONARIES.en;
 const codeText = text.authenticatorApp.code;
 const setupSecret = 'JBSWY3DPEHPK3PXP';
 
-const session = { token: 'completed-session', userId: 'owner-id', email: 'owner@example.com' };
+const session = { userId: 'owner-id' };
 const setupOutcome = {
   outcome: 'AUTHENTICATOR_SETUP_REQUIRED',
   pendingSignInId: 'pending-id',
@@ -68,10 +68,10 @@ describe('Sign-in app code step', () => {
     await signInWithPassword(appCodeOutcome);
 
     expect(await screen.findByText(text.users.signInAuthenticatorCode.title)).toBeTruthy();
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
     await enterAppCode('123456');
 
-    await waitFor(() => expect(getSessionSnapshot().token).toBe('completed-session'));
+    await waitFor(() => expect(getSessionSnapshot().userId).toBe(session.userId));
     expect(submittedCodes).toEqual(['123456']);
   });
 
@@ -87,7 +87,7 @@ describe('Sign-in app code step', () => {
       screen.getByRole('button', { name: text.users.signInAuthenticatorCode.submit }),
     );
 
-    await waitFor(() => expect(getSessionSnapshot().token).toBe('completed-session'));
+    await waitFor(() => expect(getSessionSnapshot().userId).toBe(session.userId));
     expect(submittedCodes).toEqual(['abcde-fghij']);
   });
 
@@ -107,7 +107,7 @@ describe('Sign-in app code step', () => {
 
     expect(await screen.findByText(text.errors.signInCodeIncorrect)).toBeTruthy();
     expect((screen.getByLabelText(codeText.appCode) as HTMLInputElement).value).toBe('');
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 
   it('returns to the password step when the pending sign-in can no longer be completed', async () => {
@@ -128,7 +128,7 @@ describe('Sign-in app code step', () => {
     await enterAppCode('000000');
 
     expect(await screen.findByText(text.errors.tooManyWrongCodes)).toBeTruthy();
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 });
 
@@ -168,13 +168,13 @@ describe('Sign-in app setup step', () => {
 
     expect(await screen.findByText(recoveryCodes[0])).toBeTruthy();
     expect(screen.getByText(recoveryCodes[9])).toBeTruthy();
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
 
     fireEvent.click(
       screen.getByRole('button', { name: text.authenticatorApp.recoveryCodes.saved }),
     );
 
-    await waitFor(() => expect(getSessionSnapshot().token).toBe('completed-session'));
+    await waitFor(() => expect(getSessionSnapshot().userId).toBe(session.userId));
     expect(submittedCodes).toEqual(['123456']);
   });
 
@@ -187,7 +187,7 @@ describe('Sign-in app setup step', () => {
     expect(await screen.findByText(text.errors.signInCodeIncorrect)).toBeTruthy();
     expect(screen.getByText(setupSecret)).toBeTruthy();
     expect((screen.getByLabelText(codeText.appCode) as HTMLInputElement).value).toBe('');
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 
   it('returns to the password step when the setup can no longer be completed', async () => {

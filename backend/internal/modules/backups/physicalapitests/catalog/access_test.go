@@ -55,13 +55,13 @@ func TestPhysicalBackupAccess(t *testing.T) {
 			}
 
 			listResponse := catalog.call(t, catalogCall{
-				Request:       apptest.PhysicalListRequest(catalog.DatabaseID, ""),
-				Authorization: "Bearer " + session.Token, StatusCode: scenario.listStatus,
+				Request:      apptest.PhysicalListRequest(catalog.DatabaseID, ""),
+				SessionToken: session.Token, StatusCode: scenario.listStatus,
 			})
 
 			startResponse := catalog.call(t, catalogCall{
-				Request:       apptest.PhysicalStartRequest(catalog.DatabaseID, "FULL"),
-				Authorization: "Bearer " + session.Token, StatusCode: scenario.triggerStatus,
+				Request:      apptest.PhysicalStartRequest(catalog.DatabaseID, "FULL"),
+				SessionToken: session.Token, StatusCode: scenario.triggerStatus,
 			})
 
 			if scenario.triggerStatus >= 400 {

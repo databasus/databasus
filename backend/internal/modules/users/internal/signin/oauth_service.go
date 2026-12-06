@@ -64,7 +64,7 @@ func (s *Service) signInWithProvider(
 	s.logger.InfoContext(ctx, "user signed in",
 		slog.String("user_id", signedInUser.ID.String()), slog.String("provider", string(provider.GetProvider())))
 
-	return s.issueSession(signedInUser)
+	return s.issueSession(ctx, signedInUser)
 }
 
 // findOrCreateProviderUser signs in the user linked to the provider's account. Otherwise the user

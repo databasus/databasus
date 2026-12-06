@@ -13,11 +13,7 @@ const authorizedRequests = new WeakMap<Request, SessionSnapshot>();
 const apiMiddleware: Middleware = {
   onRequest({ request }) {
     const session = getSessionSnapshot();
-    const token = session.token;
-    if (token) {
-      request.headers.set('Authorization', `Bearer ${token}`);
-      authorizedRequests.set(request, session);
-    }
+    if (session.userId) authorizedRequests.set(request, session);
 
     return request;
   },

@@ -32,7 +32,7 @@ describe('SignUpComponent', () => {
       method: 'post',
       path: '/users',
       status: 201,
-      body: { token: 'new-session', userId: 'new-owner', email: 'owner@example.com' },
+      body: { userId: 'new-owner' },
     });
     server.use(registration.handler);
 
@@ -44,7 +44,7 @@ describe('SignUpComponent', () => {
     expect(server.getRequests()).toHaveLength(1);
 
     registration.release();
-    await waitFor(() => expect(getSessionSnapshot().token).toBe('new-session'));
+    await waitFor(() => expect(getSessionSnapshot().userId).toBe('new-owner'));
     expect(await server.getRequests()[0].json()).toMatchObject({
       name: 'New owner',
       email: 'owner@example.com',
@@ -86,7 +86,7 @@ describe('SignUpComponent', () => {
       method: 'post',
       path: '/users',
       status: 201,
-      body: { token: 'obsolete-session', userId: 'obsolete-owner', email: 'owner@example.com' },
+      body: { userId: 'obsolete-owner' },
     });
     server.use(registration.handler);
 
@@ -104,6 +104,6 @@ describe('SignUpComponent', () => {
       await processed;
     });
 
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 });

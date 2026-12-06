@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -53,17 +52,17 @@ type catalogResponse struct {
 }
 
 type catalogCall struct {
-	Request       apptest.PhysicalRequest
-	Authorization string
-	StatusCode    int
-	Destination   any
+	Request      apptest.PhysicalRequest
+	SessionToken string
+	StatusCode   int
+	Destination  any
 }
 
 func (catalog *catalogFixture) call(t *testing.T, call catalogCall) catalogResponse {
 	t.Helper()
 	response := catalog.App.OpenPhysicalAPI(
 		t,
-		apptest.Session{Token: strings.TrimPrefix(call.Authorization, "Bearer ")},
+		apptest.Session{Token: call.SessionToken},
 		call.Request,
 	)
 	defer func() { _ = response.Body.Close() }()

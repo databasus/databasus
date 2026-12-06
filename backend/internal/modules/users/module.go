@@ -27,6 +27,7 @@ import (
 	"databasus-backend/internal/modules/users/internal/module"
 	"databasus-backend/internal/modules/users/internal/oauth"
 	"databasus-backend/internal/modules/users/internal/passwordreset"
+	"databasus-backend/internal/modules/users/internal/sessions"
 	"databasus-backend/internal/modules/users/internal/settings"
 	"databasus-backend/internal/modules/users/internal/signin"
 	"databasus-backend/internal/modules/users/internal/turnstile"
@@ -208,6 +209,11 @@ func New(deps Deps) Module {
 		IsPublicURLConfigured: deps.IsPublicURLConfigured,
 	})
 
+	sessionsService := sessions.NewService(sessions.Deps{
+		Repositories: sessions.NewRepositories(deps.DB),
+		Clock:        deps.Clock,
+	})
+
 	authenticatorService := authenticator.NewService(authenticator.Deps{
 		Repositories: authenticator.NewRepositories(deps.DB),
 		Transactor:   deps.Transactor,
@@ -215,6 +221,7 @@ func New(deps Deps) Module {
 		MasterKey:    deps.MasterKey,
 		Users:        directory,
 		Settings:     settingsService,
+		Sessions:     sessionsService,
 		AuditLog:     deps.AuditLog,
 		Logger:       deps.Logger,
 	})
@@ -226,6 +233,7 @@ func New(deps Deps) Module {
 		AuditLog:      deps.AuditLog,
 		Settings:      settingsService,
 		Authenticator: authenticatorService,
+		Sessions:      sessionsService,
 		Logger:        deps.Logger,
 	})
 
@@ -239,7 +247,7 @@ func New(deps Deps) Module {
 		Repositories:  signin.NewRepositories(deps.DB),
 		Transactor:    deps.Transactor,
 		Clock:         deps.Clock,
-		MasterKey:     deps.MasterKey,
+		Sessions:      sessionsService,
 		Accounts:      accountsService,
 		Authenticator: authenticatorService,
 		Settings:      settingsService,
@@ -292,6 +300,7 @@ func New(deps Deps) Module {
 			Authenticator: authenticatorService,
 			Settings:      settingsService,
 			PasswordReset: passwordResetService,
+			Sessions:      sessionsService,
 		}),
 		Logger: deps.Logger,
 	})

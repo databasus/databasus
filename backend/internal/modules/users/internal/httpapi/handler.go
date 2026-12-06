@@ -4,6 +4,7 @@ import (
 	"databasus-backend/internal/modules/users/internal/accounts"
 	"databasus-backend/internal/modules/users/internal/authenticator"
 	"databasus-backend/internal/modules/users/internal/passwordreset"
+	"databasus-backend/internal/modules/users/internal/sessions"
 	"databasus-backend/internal/modules/users/internal/settings"
 	"databasus-backend/internal/modules/users/internal/signin"
 )
@@ -16,6 +17,7 @@ type Deps struct {
 	Authenticator *authenticator.Service
 	Settings      *settings.Service
 	PasswordReset *passwordreset.Service
+	Sessions      *sessions.Service
 }
 
 type Handler struct {
@@ -24,6 +26,7 @@ type Handler struct {
 	authenticator *authenticator.Service
 	settings      *settings.Service
 	passwordReset *passwordreset.Service
+	sessions      *sessions.Service
 }
 
 func NewHandler(deps Deps) *Handler {
@@ -33,6 +36,7 @@ func NewHandler(deps Deps) *Handler {
 		authenticator: deps.Authenticator,
 		settings:      deps.Settings,
 		passwordReset: deps.PasswordReset,
+		sessions:      deps.Sessions,
 	}
 }
 

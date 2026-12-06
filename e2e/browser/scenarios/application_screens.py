@@ -196,11 +196,10 @@ def create_local_storage(page: Page, name: str) -> None:
 
 
 def read_api(page: Page, path: str) -> dict[str, object]:
-    """Reads the API inside the page, so the session token never reaches Python and its failure output."""
+    """Reads the API inside the page, so the session cookie never reaches Python and its failure output."""
     response: object = page.evaluate(
         """async (path) => {
-            const token = localStorage.getItem('databasus_user_token');
-            const response = await fetch(path, { headers: { Authorization: `Bearer ${token}` } });
+            const response = await fetch(path);
             return { isOk: response.ok, status: response.status, body: await response.text() };
         }""",
         path,
@@ -216,13 +215,12 @@ def read_api(page: Page, path: str) -> dict[str, object]:
 
 
 def write_api(page: Page, method: str, path: str, body: dict[str, object]) -> None:
-    """Writes through the API inside the page, so the session token never reaches Python."""
+    """Writes through the API inside the page, so the session cookie never reaches Python."""
     response: object = page.evaluate(
         """async ({ method, path, body }) => {
-            const token = localStorage.getItem('databasus_user_token');
             const response = await fetch(path, {
                 method,
-                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body),
             });
             return { isOk: response.ok, status: response.status };

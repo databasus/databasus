@@ -69,49 +69,49 @@ func TestGetWalStreamStatistics(t *testing.T) {
 		testCases := []struct {
 			name           string
 			url            apptest.PhysicalRequest
-			authToken      string
+			sessionToken   string
 			expectedStatus int
 			code           apiclient.ProblemCode
 		}{
 			{
 				name:           "returns 404 without statistics when the user belongs to another workspace",
 				url:            statisticsRequest(catalog.DatabaseID, "HOUR"),
-				authToken:      "Bearer " + outsider.Token,
+				sessionToken:   outsider.Token,
 				expectedStatus: http.StatusNotFound,
 				code:           apiclient.ProblemCodeNotFound,
 			},
 			{
 				name:           "returns 401 without statistics when the request has no session",
 				url:            statisticsRequest(catalog.DatabaseID, "HOUR"),
-				authToken:      "",
+				sessionToken:   "",
 				expectedStatus: http.StatusUnauthorized,
 				code:           apiclient.ProblemCodeUnauthenticated,
 			},
 			{
 				name:           "returns 404 without statistics when the database does not exist",
 				url:            statisticsRequest(uuid.New(), "HOUR"),
-				authToken:      "Bearer " + catalog.Owner.Token,
+				sessionToken:   catalog.Owner.Token,
 				expectedStatus: http.StatusNotFound,
 				code:           apiclient.ProblemCodeNotFound,
 			},
 			{
 				name:           "returns 400 without statistics when the database uses logical backups",
 				url:            statisticsRequest(logicalDatabaseID, "HOUR"),
-				authToken:      "Bearer " + catalog.Owner.Token,
+				sessionToken:   catalog.Owner.Token,
 				expectedStatus: http.StatusBadRequest,
 				code:           apiclient.ProblemCodeInvalidRequest,
 			},
 			{
 				name:           "returns 400 without statistics when the period is unknown",
 				url:            statisticsRequest(catalog.DatabaseID, "MONTH"),
-				authToken:      "Bearer " + catalog.Owner.Token,
+				sessionToken:   catalog.Owner.Token,
 				expectedStatus: http.StatusBadRequest,
 				code:           apiclient.ProblemCodeInvalidRequest,
 			},
 			{
 				name:           "returns 400 without statistics when the period is missing",
 				url:            apptest.PhysicalStatisticsRequest(catalog.DatabaseID, ""),
-				authToken:      "Bearer " + catalog.Owner.Token,
+				sessionToken:   catalog.Owner.Token,
 				expectedStatus: http.StatusBadRequest,
 				code:           apiclient.ProblemCodeInvalidRequest,
 			},
@@ -122,9 +122,9 @@ func TestGetWalStreamStatistics(t *testing.T) {
 				response := catalog.call(
 					t,
 					catalogCall{
-						Request:       testCase.url,
-						Authorization: testCase.authToken,
-						StatusCode:    testCase.expectedStatus,
+						Request:      testCase.url,
+						SessionToken: testCase.sessionToken,
+						StatusCode:   testCase.expectedStatus,
 					},
 				)
 
@@ -276,8 +276,8 @@ func TestGetWalStreamStatistics(t *testing.T) {
 				Request: func(ctx context.Context, client *apiclient.ClientWithResponses) (*http.Response, error) {
 					return client.DeleteDatabase(ctx, catalog.DatabaseID)
 				},
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusNoContent,
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusNoContent,
 			},
 		)
 
@@ -372,9 +372,9 @@ func TestGetWalStreamStatistics(t *testing.T) {
 		response := catalog.call(
 			t,
 			catalogCall{
-				Request:       statisticsRequest(catalog.DatabaseID, "DAY"),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusOK,
+				Request:      statisticsRequest(catalog.DatabaseID, "DAY"),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusOK,
 			},
 		)
 
@@ -700,9 +700,9 @@ func TestGetWalStreamStatistics(t *testing.T) {
 		response := catalog.call(
 			t,
 			catalogCall{
-				Request:       statisticsRequest(catalog.DatabaseID, "HOUR"),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusOK,
+				Request:      statisticsRequest(catalog.DatabaseID, "HOUR"),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusOK,
 			},
 		)
 
@@ -745,9 +745,9 @@ func TestGetWalStreamStatistics(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalStartRequest(catalog.DatabaseID, "FULL"),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusAccepted,
+				Request:      apptest.PhysicalStartRequest(catalog.DatabaseID, "FULL"),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusAccepted,
 			},
 		)
 

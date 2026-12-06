@@ -154,7 +154,7 @@ func TestUpdateInstanceSettings(t *testing.T) {
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodPut, app.URL+"/api/v1/instance-settings",
 			http.NoBody)
 		require.NoError(t, err)
-		request.Header.Set("Authorization", "Bearer "+admin.Token)
+		request.AddCookie(&http.Cookie{Name: apiclient.SessionCookieName, Value: admin.Token})
 		request.Header.Set("Content-Type", "application/json")
 
 		response, err := http.DefaultClient.Do(request)
@@ -174,7 +174,7 @@ func TestUpdateInstanceSettings(t *testing.T) {
 			jsonBody(t, `{"isAllowExternalRegistrations":true,"isAllowMemberInvitations":true,`+
 				`"isMemberAllowedToCreateWorkspaces":true,"twoFactorRequirement":"OFF","isEmailConfigured":false}`))
 		require.NoError(t, err)
-		request.Header.Set("Authorization", "Bearer "+admin.Token)
+		request.AddCookie(&http.Cookie{Name: apiclient.SessionCookieName, Value: admin.Token})
 		request.Header.Set("Content-Type", "application/json")
 
 		response, err := http.DefaultClient.Do(request)
@@ -403,7 +403,11 @@ func TestSignUpWithClosedRegistration(t *testing.T) {
 		response := signUp(t, app, apptest.NewTestEmail("visitor"), apptest.TestPassword, "Visitor")
 
 		require.Equal(t, http.StatusCreated, response.StatusCode(), string(response.Body))
-		readUser := getUser(t, app.NewSessionClient(t, response.JSON201.Token), response.JSON201.UserId)
+		readUser := getUser(
+			t,
+			app.NewSessionClient(t, apiclient.GetSessionToken(t, response.HTTPResponse)),
+			response.JSON201.UserId,
+		)
 		require.Equal(t, http.StatusOK, readUser.StatusCode(), string(readUser.Body))
 		assert.Equal(t, apiclient.UserRoleMEMBER, readUser.JSON200.Role)
 	})

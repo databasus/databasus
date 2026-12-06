@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { USER_ROLE_LABEL_KEYS, type User, userApi } from '@/entities/users';
 import { AuthenticatorAppSection } from '@/pages/profile/ui/AuthenticatorAppSection';
+import { DevicesSection } from '@/pages/profile/ui/DevicesSection';
 import { useSessionMutation } from '@/shared/api';
 import { useSessionQuery } from '@/shared/api';
 import { invalidateSession, useSessionGuard } from '@/shared/auth';
@@ -165,9 +166,6 @@ export function ProfilePage({
     }
   };
 
-  const handleLogout = () => {
-    invalidateSession();
-  };
   const controlId = useId();
   const { t, i18n } = useTranslation();
   const notify = useFeedback();
@@ -203,7 +201,7 @@ export function ProfilePage({
           <div className="mt-5">
             {user ? (
               <>
-                <div className="mb-4">
+                <div className="mb-10">
                   <h3 className="mb-4 text-lg font-semibold">{t('users.profile.information')}</h3>
                   <div className="max-w-xs">
                     <div className="text-xs font-semibold">{t('users.profile.userId')}</div>
@@ -283,17 +281,6 @@ export function ProfilePage({
                   </div>
                 </div>
 
-                <div className="mb-10">
-                  <Button
-                    className="!h-auto min-h-8 max-w-full !whitespace-normal"
-                    variant="outline"
-                    onClick={handleLogout}
-                    color="danger"
-                  >
-                    {t('users.profile.logout')}
-                  </Button>
-                </div>
-
                 <AuthenticatorAppSection
                   user={user}
                   isAuthenticatorAppRequired={isAuthenticatorAppRequired}
@@ -304,6 +291,8 @@ export function ProfilePage({
                     onUserChanged?.(changedUser);
                   }}
                 />
+
+                <DevicesSection />
 
                 <div className="max-w-xs">
                   <h3 className="mb-4 text-lg font-semibold">

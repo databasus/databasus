@@ -14,7 +14,6 @@ import (
 // TestPassword is the password of every user the helpers sign up.
 const TestPassword = "test-password-123"
 
-// Session is a signed-in user with a client that sends their session token.
 type Session struct {
 	Client *apiclient.ClientWithResponses
 	UserID uuid.UUID
@@ -57,11 +56,12 @@ func (a *App) SignUp(tb testing.TB, email string) Session {
 		tb.Fatalf("sign up %s answered %d: %s", email, response.StatusCode(), response.Body)
 	}
 
+	token := apiclient.GetSessionToken(tb, response.HTTPResponse)
 	session := Session{
-		Client: a.NewSessionClient(tb, response.JSON201.Token),
+		Client: a.NewSessionClient(tb, token),
 		UserID: response.JSON201.UserId,
-		Email:  response.JSON201.Email,
-		Token:  response.JSON201.Token,
+		Email:  email,
+		Token:  token,
 		app:    a,
 	}
 

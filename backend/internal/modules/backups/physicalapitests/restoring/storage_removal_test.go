@@ -136,10 +136,10 @@ func (catalog *catalogFixture) issueBackupToken(t *testing.T, backupID uuid.UUID
 
 	var token restoreTokenResponse
 	catalog.call(t, catalogCall{
-		Request:       apptest.PhysicalBackupTokenRequest(backupID),
-		Authorization: "Bearer " + catalog.Owner.Token,
-		StatusCode:    http.StatusCreated,
-		Destination:   &token,
+		Request:      apptest.PhysicalBackupTokenRequest(backupID),
+		SessionToken: catalog.Owner.Token,
+		StatusCode:   http.StatusCreated,
+		Destination:  &token,
 	})
 
 	return token.Token

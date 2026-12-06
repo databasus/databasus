@@ -51,7 +51,7 @@ describe('ShowDatabaseNotifiersComponent', () => {
     async ({ buildAnswer }) => {
       const loadCall = vi.spyOn(notifierApi, 'listAllNotifiers');
       const heldLoad = createPendingApiResponse();
-      activateSession({ token: 'first-token', userId: 'first-user' });
+      activateSession({ userId: 'first-user' });
       mockServer.use(http.get(notifiersPath, () => heldLoad.response));
 
       renderScreen(<ShowDatabaseNotifiersComponent database={database} />);

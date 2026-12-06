@@ -142,13 +142,24 @@ func signUpByInvitation(t *testing.T, app *apptest.App, email, token string) *ap
 	return response
 }
 
-func requireSignUpByInvitation(t *testing.T, app *apptest.App, email, token string) apiclient.Session {
+func requireSignUpByInvitation(t *testing.T, app *apptest.App, email, token string) apptest.Session {
 	t.Helper()
 
 	response := signUpByInvitation(t, app, email, token)
 	require.Equal(t, http.StatusCreated, response.StatusCode(), string(response.Body))
+	sessionCookie, isSessionCookieSet := apiclient.GetSessionCookie(response.HTTPResponse)
+	require.True(t, isSessionCookieSet)
+	require.True(t, sessionCookie.HttpOnly)
+	require.NotContains(t, string(response.Body), sessionCookie.Value)
+	require.NotContains(t, string(response.Body), email)
+	sessionToken := sessionCookie.Value
 
-	return *response.JSON201
+	return apptest.Session{
+		Client: app.NewSessionClient(t, sessionToken),
+		UserID: response.JSON201.UserId,
+		Email:  email,
+		Token:  sessionToken,
+	}
 }
 
 func listWorkspaceAuditMessages(t *testing.T, reader apptest.Session, workspaceID uuid.UUID) []string {

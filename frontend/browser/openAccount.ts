@@ -18,7 +18,6 @@ export const openAccount = async ({
       localStorage.setItem('databasus-locale', locale);
       localStorage.setItem('databasus-theme', theme);
       if (isSignedIn) {
-        localStorage.setItem('databasus_user_token', 'synthetic-session');
         localStorage.setItem('databasus_user_id', 'owner-id');
       }
     },

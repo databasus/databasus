@@ -32,7 +32,7 @@ func TestSignUpByWorkspaceInvitation(t *testing.T) {
 		assert.Equal(t, workspace.Id, listedWorkspaces[0].Id)
 		require.NotNil(t, listedWorkspaces[0].CurrentUserRole)
 		assert.Equal(t, apiclient.WorkspaceRoleWORKSPACEVIEWER, *listedWorkspaces[0].CurrentUserRole)
-		invitedMember := findMemberOfUser(t, listAllMembers(t, admin.Client, workspace.Id), session.UserId)
+		invitedMember := findMemberOfUser(t, listAllMembers(t, admin.Client, workspace.Id), session.UserID)
 		assert.Equal(t, "Ivan Petrov", invitedMember.Name)
 		assert.Empty(t, listAllInvitations(t, admin, workspace.Id))
 	})
@@ -58,7 +58,7 @@ func TestSignUpByWorkspaceInvitation(t *testing.T) {
 		joining := findEventWithMessage(t, page.Items,
 			"User joined by invitation: "+invitedEmail+" as WORKSPACE_VIEWER")
 		require.NotNil(t, joining.Author)
-		assert.Equal(t, session.UserId, joining.Author.UserId)
+		assert.Equal(t, session.UserID, joining.Author.UserId)
 	})
 
 	t.Run("accepts the link a minute before it expires", func(t *testing.T) {

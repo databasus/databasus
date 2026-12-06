@@ -1248,7 +1248,27 @@ export const pt: typeof en = {
       saveChanges: 'Salvar alterações',
       noChanges: 'Não há alterações para salvar',
       updated: 'Perfil atualizado',
-      logout: 'Sair',
+      signOut: 'Sair',
+      devices: {
+        title: 'Dispositivos',
+        thisDevice: 'Este dispositivo',
+        signedInAt: 'Entrou em {{date}}',
+        activeNow: 'Ativo agora',
+        activeAgo: 'Ativo {{relativeTime}}',
+        signOutEverywhere: 'Sair de todos os dispositivos',
+        signOutEverywhereTitle: 'Sair de todos os dispositivos?',
+        signOutEverywhereDescription:
+          'Você precisará entrar novamente em cada dispositivo, incluindo este.',
+        kind: {
+          iphone: 'iPhone',
+          ipad: 'iPad',
+          android: 'Android',
+          windows: 'Windows',
+          macos: 'macOS',
+          linux: 'Linux',
+          other: 'Outro dispositivo',
+        },
+      },
       changePassword: {
         title: 'Alterar senha',
         newPasswordPlaceholder: 'Digite a nova senha',

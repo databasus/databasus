@@ -6,6 +6,7 @@ from application_screens import Account, open_application, read_api, sign_in, wr
 from navigation_api import NavigationRequest, get_identity, request_navigation_api
 from navigation_workspace import create_navigation_workspace
 from playwright.sync_api import Browser, Page, expect
+from second_factor_api import send_without_session
 
 
 class TestUrlNavigation:
@@ -156,12 +157,12 @@ def _sign_up_with_registration_opened(page: Page, account: Account) -> None:
     )
 
     try:
-        request_navigation_api(
+        sign_up_answer = send_without_session(
             page,
-            NavigationRequest(
-                "/users",
-                {"email": account.email, "password": account.password, "name": "URL member"},
-            ),
+            "POST",
+            "/api/v1/users",
+            {"email": account.email, "password": account.password, "name": "URL member"},
         )
+        assert sign_up_answer.status == 201, sign_up_answer.status
     finally:
         write_api(page, "PUT", INSTANCE_SETTINGS_PATH, editable_settings)

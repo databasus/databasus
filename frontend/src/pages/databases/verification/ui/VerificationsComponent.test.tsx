@@ -346,7 +346,7 @@ describe('VerificationsComponent', () => {
     ])(
       'shows nothing and requests no list when $answer arrives after the session changed',
       async ({ buildAnswer }) => {
-        activateSession({ token: 'first-token', userId: 'first-user' });
+        activateSession({ userId: 'first-user' });
         const { showAlert, listCall } = await renderRunningVerificationWithStoppedPolls();
         const cancelCall = vi.spyOn(verificationRunsApi, 'cancel');
         const heldCancel = declareHeldCancel();

@@ -10,20 +10,25 @@ import (
 	"strings"
 )
 
-// apiClient sends JSON to one Databasus instance. The requests and the response shapes belong to
+const sessionCookieName = "databasus_session"
+
+// The requests and the response shapes of apiClient belong to
 // previous_release_client_test.go and current_release_checks_test.go, because the two releases may
-// speak different APIs.
+// speak different APIs. The previous release returns its session token in the body and reads it
+// from Authorization; the current release sets the session cookie, which the client keeps.
 type apiClient struct {
-	httpClient *http.Client
-	baseURL    string
-	token      string
+	httpClient          *http.Client
+	baseURL             string
+	previousBearerToken string
+	sessionToken        string
 }
 
 func newAPIClient(hostPort int) *apiClient {
 	return &apiClient{
-		httpClient: &http.Client{},
-		baseURL:    fmt.Sprintf("http://127.0.0.1:%d/api/v1", hostPort),
-		token:      "",
+		httpClient:          &http.Client{},
+		baseURL:             fmt.Sprintf("http://127.0.0.1:%d/api/v1", hostPort),
+		previousBearerToken: "",
+		sessionToken:        "",
 	}
 }
 
@@ -54,8 +59,12 @@ func (c *apiClient) send(ctx context.Context, method, path string, body, respons
 
 	request.Header.Set("Content-Type", "application/json")
 
-	if c.token != "" {
-		request.Header.Set("Authorization", "Bearer "+c.token)
+	if c.previousBearerToken != "" {
+		request.Header.Set("Authorization", "Bearer "+c.previousBearerToken)
+	}
+
+	if c.sessionToken != "" {
+		request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: c.sessionToken})
 	}
 
 	httpResponse, err := c.httpClient.Do(request)
@@ -63,6 +72,12 @@ func (c *apiClient) send(ctx context.Context, method, path string, body, respons
 		return fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	defer func() { _ = httpResponse.Body.Close() }()
+
+	for _, cookie := range httpResponse.Cookies() {
+		if cookie.Name == sessionCookieName && cookie.Value != "" {
+			c.sessionToken = cookie.Value
+		}
+	}
 
 	responseBody, err := io.ReadAll(httpResponse.Body)
 	if err != nil {
@@ -84,4 +99,41 @@ func (c *apiClient) send(ctx context.Context, method, path string, body, respons
 	}
 
 	return nil
+}
+
+type problemAnswer struct {
+	status int
+	code   string
+}
+
+func (c *apiClient) getProblemWithoutSession(
+	ctx context.Context,
+	path string,
+	authorize func(request *http.Request),
+) (problemAnswer, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
+	if err != nil {
+		return problemAnswer{}, fmt.Errorf("build the request to GET %s: %w", path, err)
+	}
+
+	authorize(request)
+
+	httpResponse, err := c.httpClient.Do(request)
+	if err != nil {
+		return problemAnswer{}, fmt.Errorf("GET %s: %w", path, err)
+	}
+	defer func() { _ = httpResponse.Body.Close() }()
+
+	var problem struct {
+		Code string `json:"code"`
+	}
+
+	body, err := io.ReadAll(httpResponse.Body)
+	if err != nil {
+		return problemAnswer{}, fmt.Errorf("read the answer to GET %s: %w", path, err)
+	}
+
+	_ = json.Unmarshal(body, &problem)
+
+	return problemAnswer{status: httpResponse.StatusCode, code: problem.Code}, nil
 }

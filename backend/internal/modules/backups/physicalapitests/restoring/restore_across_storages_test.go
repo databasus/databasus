@@ -94,10 +94,10 @@ func TestPhysicalRestoreAcrossStorages(t *testing.T) {
 
 		var problem apiclient.Problem
 		catalog.call(t, catalogCall{
-			Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(timeline.at(5))),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    http.StatusConflict,
-			Destination:   &problem,
+			Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, new(timeline.at(5))),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   http.StatusConflict,
+			Destination:  &problem,
 		})
 		assert.Equal(t, apiclient.ProblemCodeTargetTimeUnreachable, problem.Code)
 	})

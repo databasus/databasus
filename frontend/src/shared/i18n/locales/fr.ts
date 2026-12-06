@@ -1263,7 +1263,27 @@ export const fr: typeof en = {
       saveChanges: 'Enregistrer les modifications',
       noChanges: 'Aucune modification à enregistrer',
       updated: 'Profil mis à jour',
-      logout: 'Se déconnecter',
+      signOut: 'Se déconnecter',
+      devices: {
+        title: 'Appareils',
+        thisDevice: 'Cet appareil',
+        signedInAt: 'Connecté le {{date}}',
+        activeNow: 'Actif maintenant',
+        activeAgo: 'Actif {{relativeTime}}',
+        signOutEverywhere: 'Se déconnecter de tous les appareils',
+        signOutEverywhereTitle: 'Se déconnecter de tous les appareils ?',
+        signOutEverywhereDescription:
+          'Vous devrez vous reconnecter sur chaque appareil, y compris celui-ci.',
+        kind: {
+          iphone: 'iPhone',
+          ipad: 'iPad',
+          android: 'Android',
+          windows: 'Windows',
+          macos: 'macOS',
+          linux: 'Linux',
+          other: 'Autre appareil',
+        },
+      },
       changePassword: {
         title: 'Changer le mot de passe',
         newPasswordPlaceholder: 'Saisissez le nouveau mot de passe',

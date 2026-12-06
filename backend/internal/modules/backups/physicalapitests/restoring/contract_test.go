@@ -23,10 +23,10 @@ func TestPhysicalRestoreTokenContract(t *testing.T) {
 		createStreamableFullBackup(t, catalog)
 		var token restoreTokenResponse
 		catalog.call(t, catalogCall{
-			Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
-			Authorization: "Bearer " + catalog.Owner.Token,
-			StatusCode:    http.StatusCreated,
-			Destination:   &token,
+			Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
+			SessionToken: catalog.Owner.Token,
+			StatusCode:   http.StatusCreated,
+			Destination:  &token,
 		})
 
 		assert.Equal(t, apiclient.PostgresqlVersionN17, token.PostgresqlVersion)
@@ -45,16 +45,16 @@ func TestPhysicalRestoreTokenContract(t *testing.T) {
 
 			var backupToken, latestToken restoreTokenResponse
 			catalog.call(t, catalogCall{
-				Request:       apptest.PhysicalBackupTokenRequest(closedFull.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &backupToken,
+				Request:      apptest.PhysicalBackupTokenRequest(closedFull.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &backupToken,
 			})
 			catalog.call(t, catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &latestToken,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &latestToken,
 			})
 
 			assert.Equal(t, apiclient.PostgresqlVersionN17, backupToken.PostgresqlVersion)
@@ -70,10 +70,10 @@ func TestPhysicalRestoreTokenContract(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalBackupTokenRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &token,
+				Request:      apptest.PhysicalBackupTokenRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &token,
 			},
 		)
 
@@ -97,10 +97,10 @@ func TestPhysicalRestoreTokenContract(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &token,
+				Request:      apptest.PhysicalPitrTokenRequest(catalog.DatabaseID, nil),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &token,
 			},
 		)
 
@@ -125,10 +125,10 @@ func TestPhysicalRestoreTokenContract(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalBackupTokenRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &token,
+				Request:      apptest.PhysicalBackupTokenRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &token,
 			},
 		)
 
@@ -153,10 +153,10 @@ func TestPhysicalRestoreTokenContract(t *testing.T) {
 		catalog.call(
 			t,
 			catalogCall{
-				Request:       apptest.PhysicalBackupTokenRequest(full.ID),
-				Authorization: "Bearer " + catalog.Owner.Token,
-				StatusCode:    http.StatusCreated,
-				Destination:   &token,
+				Request:      apptest.PhysicalBackupTokenRequest(full.ID),
+				SessionToken: catalog.Owner.Token,
+				StatusCode:   http.StatusCreated,
+				Destination:  &token,
 			},
 		)
 
@@ -187,10 +187,10 @@ func TestPhysicalRestoreTokenContract(t *testing.T) {
 			catalog.call(
 				t,
 				catalogCall{
-					Request:       apptest.PhysicalBackupTokenRequest(full.ID),
-					Authorization: "Bearer " + catalog.Owner.Token,
-					StatusCode:    http.StatusCreated,
-					Destination:   &token,
+					Request:      apptest.PhysicalBackupTokenRequest(full.ID),
+					SessionToken: catalog.Owner.Token,
+					StatusCode:   http.StatusCreated,
+					Destination:  &token,
 				},
 			)
 

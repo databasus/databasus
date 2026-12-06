@@ -56,8 +56,6 @@ describe('SignInComponent', () => {
         mockApi.post('/sessions', 200, {
           outcome: 'COMPLETED',
           userId: 'owner-id',
-          email: 'owner@example.com',
-          token: 'session-token',
         }),
       );
       const onCodeRequired = vi.fn();
@@ -65,11 +63,26 @@ describe('SignInComponent', () => {
 
       await submitPasswordSignIn();
 
-      await waitFor(() => expect(getSessionSnapshot().token).toBe('session-token'));
-      expect(getSessionSnapshot().userId).toBe('owner-id');
+      await waitFor(() => expect(getSessionSnapshot().userId).toBe('owner-id'));
       expect(onCodeRequired).not.toHaveBeenCalled();
     },
   );
+
+  it('keeps no session credential in browser storage after sign-in completes', async () => {
+    mockServer.use(mockApi.post('/sessions', 200, { outcome: 'COMPLETED', userId: 'owner-id' }));
+    localStorage.setItem('databasus_user_token', 'old-bearer');
+    renderScreen(<SignInComponent />);
+
+    await submitPasswordSignIn();
+    await waitFor(() => expect(getSessionSnapshot().userId).toBe('owner-id'));
+
+    const storedEntries = [localStorage, sessionStorage].flatMap((storage) =>
+      Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? ''),
+    );
+    expect(storedEntries.filter((key) => /token/i.test(key))).toEqual([]);
+    expect(localStorage.getItem('databasus_user_id')).toBe('owner-id');
+    expect(document.cookie).toBe('');
+  });
 
   it('asks for the emailed code when the instance requires a second factor', async () => {
     mockServer.use(
@@ -115,7 +128,7 @@ describe('SignInComponent', () => {
       'correct-password',
     );
     expect(mockServer.getRequests()).toHaveLength(1);
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 
   it.each([
@@ -190,7 +203,7 @@ describe('SignInComponent', () => {
     expect(screen.getByRole('alert').textContent).toContain(DICTIONARIES.en.errors[key]);
     expect(mockServer.getRequests()).toHaveLength(1);
     expect(navigate).not.toHaveBeenCalled();
-    expect(getSessionSnapshot().token).toBeUndefined();
+    expect(getSessionSnapshot().userId).toBeUndefined();
   });
 
   it('offers no sign-up action when registration is not offered', () => {
@@ -329,7 +342,7 @@ describe('SignInComponent', () => {
       expect(screen.queryByText(DICTIONARIES.en.users.signIn.contactAdministratorHint)).toBeNull();
       expect(screen.queryByRole('button', { name: 'Set a password' })).toBeNull();
       expect(mockServer.getRequests()).toHaveLength(1);
-      expect(getSessionSnapshot().token).toBeUndefined();
+      expect(getSessionSnapshot().userId).toBeUndefined();
     },
   );
 });
@@ -359,16 +372,14 @@ it('publishes neither a session nor a code transition after the sign-in page is 
   });
 
   expect(onCodeRequired).not.toHaveBeenCalled();
-  expect(getSessionSnapshot().token).toBeUndefined();
+  expect(getSessionSnapshot().userId).toBeUndefined();
 });
 
 it('preserves the bootstrap login when the existing administrator has no email address', async () => {
   mockServer.use(
     mockApi.post('/sessions', 200, {
       outcome: 'COMPLETED',
-      token: 'bootstrap-session',
       userId: 'bootstrap-admin',
-      email: 'admin',
     }),
   );
 
@@ -381,6 +392,6 @@ it('preserves the bootstrap login when the existing administrator has no email a
   });
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
-  await waitFor(() => expect(getSessionSnapshot().token).toBe('bootstrap-session'));
+  await waitFor(() => expect(getSessionSnapshot().userId).toBe('bootstrap-admin'));
   expect(await mockServer.getRequests()[0].json()).toMatchObject({ email: 'admin' });
 });

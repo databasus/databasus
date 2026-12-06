@@ -19,6 +19,17 @@ class TestOutputMask:
         assert "some.session-token" not in masked_line
         assert masked_line.endswith("next")
 
+    def test_masks_any_session_cookie_without_knowing_its_value(self) -> None:
+        output_mask = OutputMask([])
+
+        masked_line = output_mask.apply(
+            "Cookie: theme=dark; databasus_session=Some-Session_Cookie; lang=en next"
+        )
+
+        assert "Some-Session_Cookie" not in masked_line
+        assert "theme=dark" in masked_line
+        assert masked_line.endswith("lang=en next")
+
     def test_leaves_a_line_without_secrets_unchanged(self) -> None:
         output_mask = OutputMask(["generated-password"])
 
