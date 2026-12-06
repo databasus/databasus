@@ -6,16 +6,12 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
+	"databasus-backend/internal/modules/notifiers/internal/providers"
 	"databasus-backend/internal/modules/notifiers/internal/providers/redaction"
 )
-
-// maxErrorBodyBytes bounds the response body a failed send reports, so a misbehaving server cannot
-// push an arbitrarily large text into the last send error.
-const maxErrorBodyBytes = 8 * 1024
 
 type postRequest struct {
 	url string
@@ -117,7 +113,7 @@ func (p *Provider) post(ctx context.Context, request postRequest) error {
 		_ = response.Body.Close()
 	}()
 
-	responseBody, _ := io.ReadAll(io.LimitReader(response.Body, maxErrorBodyBytes))
+	responseBody := providers.ReadErrorBody(response.Body)
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		return fmt.Errorf(
 			"mattermost returned non-OK status: %s. Error: %s",

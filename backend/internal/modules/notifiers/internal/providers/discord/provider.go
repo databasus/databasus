@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 
 	"databasus-backend/internal/lib/crypto"
@@ -108,7 +107,7 @@ func (p *Provider) Send(ctx context.Context, settings providers.Settings, messag
 	}()
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		responseBody, _ := io.ReadAll(response.Body)
+		responseBody := providers.ReadErrorBody(response.Body)
 
 		return fmt.Errorf(
 			"discord API returned non-OK status: %s. Error: %s",

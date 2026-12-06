@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/modules/notifiers/internal/notification"
+	"databasus-backend/internal/modules/notifiers/internal/providers"
 	"databasus-backend/internal/modules/notifiers/internal/providers/providertest"
 	"databasus-backend/internal/modules/notifiers/internal/providers/telegram"
 )
@@ -164,6 +165,19 @@ func TestSend(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "400")
 		assert.NotContains(t, err.Error(), botToken)
+	})
+
+	t.Run("cuts an error body longer than the read limit", func(t *testing.T) {
+		t.Parallel()
+		botAPIURL, _ := providertest.StartRecordingServer(t, providertest.StubResponse{
+			StatusCode: http.StatusBadRequest, Body: strings.Repeat("x", 10*providers.MaxErrorBodyBytes),
+		})
+
+		err := newProvider(t, "").Send(t.Context(), newSettings(botAPIURL), newBackupFailedNotification("x"))
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), strings.Repeat("x", providers.MaxErrorBodyBytes))
+		assert.NotContains(t, err.Error(), strings.Repeat("x", providers.MaxErrorBodyBytes+1))
 	})
 }
 

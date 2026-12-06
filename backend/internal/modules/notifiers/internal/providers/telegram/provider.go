@@ -3,7 +3,6 @@ package telegram
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -168,7 +167,7 @@ func (p *Provider) Send(ctx context.Context, settings providers.Settings, messag
 	}()
 
 	if response.StatusCode != http.StatusOK {
-		responseBody, _ := io.ReadAll(response.Body)
+		responseBody := providers.ReadErrorBody(response.Body)
 
 		return fmt.Errorf(
 			"telegram API returned non-OK status: %s. Error: %s",

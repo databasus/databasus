@@ -18,9 +18,7 @@ import (
 const (
 	channelIDLength = 26
 	maxPostLength   = 16383
-	// maxErrorBodyBytes is the part of a failed response body the provider reports.
-	maxErrorBodyBytes = 8 * 1024
-	createPostPath    = "/api/v4/posts"
+	createPostPath  = "/api/v4/posts"
 )
 
 func TestSend(t *testing.T) {
@@ -187,12 +185,16 @@ func TestSend(t *testing.T) {
 
 	t.Run("cuts an error body longer than the read limit", func(t *testing.T) {
 		t.Parallel()
-		serverURL, _ := startMattermost(t, http.StatusInternalServerError, strings.Repeat("x", 10*maxErrorBodyBytes))
+		serverURL, _ := startMattermost(
+			t,
+			http.StatusInternalServerError,
+			strings.Repeat("x", 10*providers.MaxErrorBodyBytes),
+		)
 
 		err := send(t, newWebhookSettings(serverURL), newBackupFailedNotification())
 
 		require.Error(t, err)
-		assert.NotContains(t, err.Error(), strings.Repeat("x", maxErrorBodyBytes+1))
+		assert.NotContains(t, err.Error(), strings.Repeat("x", providers.MaxErrorBodyBytes+1))
 	})
 }
 

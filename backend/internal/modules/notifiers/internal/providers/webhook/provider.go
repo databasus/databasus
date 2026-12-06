@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -150,7 +149,7 @@ func (p *Provider) Send(ctx context.Context, settings providers.Settings, messag
 	}()
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		responseBody, _ := io.ReadAll(response.Body)
+		responseBody := providers.ReadErrorBody(response.Body)
 
 		headerValues := make([]string, 0, len(headers))
 		for _, header := range headers {
