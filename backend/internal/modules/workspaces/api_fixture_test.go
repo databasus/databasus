@@ -52,7 +52,7 @@ func newTeam(t *testing.T) team {
 func (tm team) addMember(
 	t *testing.T,
 	role apiclient.AssignableWorkspaceRole,
-) (apptest.Session, apiclient.AddedWorkspaceMember) {
+) (apptest.Session, apiclient.WorkspaceMember) {
 	t.Helper()
 
 	tm.app.Clock.Advance(time.Second)

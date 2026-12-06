@@ -55,7 +55,9 @@ describe('AuthPage', () => {
     );
   });
   it('shows sign-in after options load when the instance has users', async () => {
-    mockServer.use(mockApi.get('/sign-in-options', 200, { hasAnyUser: true }));
+    mockServer.use(
+      mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
+    );
     renderScreen(
       <ThemeProvider>
         <AuthPage />
@@ -66,8 +68,10 @@ describe('AuthPage', () => {
     expect(screen.getAllByPlaceholderText('********')).toHaveLength(1);
   });
 
-  it('shows first registration when the instance is unclaimed', async () => {
-    mockServer.use(mockApi.get('/sign-in-options', 200, { hasAnyUser: false }));
+  it('shows first registration that will administer the instance even with registration closed', async () => {
+    mockServer.use(
+      mockApi.get('/sign-in-options', 200, { hasAnyUser: false, isRegistrationOpen: false }),
+    );
     renderScreen(
       <ThemeProvider>
         <AuthPage />
@@ -75,10 +79,28 @@ describe('AuthPage', () => {
     );
     expect(await screen.findByRole('button', { name: 'Sign up' })).toBeTruthy();
     expect(screen.getAllByPlaceholderText('********')).toHaveLength(2);
+    expect(
+      screen.getByText('This is the first account on this instance, so it will administer it.'),
+    ).toBeTruthy();
+  });
+
+  it('offers no registration when the instance has users and registration is closed', async () => {
+    mockServer.use(
+      mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: false }),
+    );
+    renderScreen(
+      <ThemeProvider>
+        <AuthPage />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sign up' })).toBeNull();
   });
 
   it('keeps explicit registration navigation after the initial sign-in selection', async () => {
-    mockServer.use(mockApi.get('/sign-in-options', 200, { hasAnyUser: true }));
+    mockServer.use(
+      mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
+    );
     renderScreen(
       <ThemeProvider>
         <AuthPage />
@@ -92,7 +114,7 @@ describe('AuthPage', () => {
   });
   it('requires challenges and the emailed code before storing an ordinary sign-in session', async () => {
     mockServer.use(
-      mockApi.get('/sign-in-options', 200, { hasAnyUser: true }),
+      mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
       mockApi.post('/sessions', 200, {
         outcome: 'CODE_REQUIRED',
         pendingSignInId: 'pending-id',
@@ -157,7 +179,7 @@ describe('AuthPage', () => {
 
   it('preserves reset and code-step navigation after options load', async () => {
     mockServer.use(
-      mockApi.get('/sign-in-options', 200, { hasAnyUser: true }),
+      mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
       mockApi.post('/password-resets', 204, undefined),
       mockApi.post('/sessions', 200, {
         outcome: 'CODE_REQUIRED',
@@ -208,14 +230,16 @@ it('recovers the current authentication page when loading sign-in options fails'
 
   const view = renderScreen(<AuthPage />);
   const retry = await screen.findByRole('button', { name: 'Retry' });
-  mockServer.use(mockApi.get('/sign-in-options', 200, { hasAnyUser: true }));
+  mockServer.use(
+    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
+  );
   await view.user.click(retry);
   expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
 });
 
 it('verifies the replacement attempt without activating a session before successful code resend and verification', async () => {
   mockServer.use(
-    mockApi.get('/sign-in-options', 200, { hasAnyUser: true }),
+    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
     http.get('https://api.github.com/repos/databasus/databasus', () =>
       HttpResponse.json({ stargazers_count: 1 }),
     ),

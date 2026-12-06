@@ -77,6 +77,10 @@ func (m *Module) RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks) {
 	)
 }
 
+func (m *Module) SubscribeToUserSigningUpByInvitation(handler signin.SigningUpByInvitationHandler) {
+	m.signIn.SubscribeToSigningUpByInvitation(handler)
+}
+
 func (m *Module) GetJobs() []background.Job {
 	return []background.Job{m.newExpiredCodesCleanupJob()}
 }
@@ -118,12 +122,8 @@ func (m *Module) GetUserByEmail(ctx context.Context, email string) (identity.Use
 	return m.directory.GetUserByEmail(ctx, email)
 }
 
-func (m *Module) InviteUser(
-	ctx context.Context,
-	actor identity.Actor,
-	invitation accounts.Invitation,
-) (identity.User, error) {
-	return m.accounts.InviteUser(ctx, actor, invitation)
+func (m *Module) CanInviteUsers(ctx context.Context, actor identity.Actor) (bool, error) {
+	return m.settings.CanInviteUsers(ctx, actor)
 }
 
 func (m *Module) CanCreateWorkspaces(ctx context.Context, actor identity.Actor) (bool, error) {

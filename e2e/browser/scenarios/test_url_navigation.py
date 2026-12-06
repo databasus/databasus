@@ -2,7 +2,7 @@ import os
 import re
 import uuid
 
-from application_screens import Account, open_application, sign_in
+from application_screens import Account, open_application, read_api, sign_in, write_api
 from navigation_api import NavigationRequest, get_identity, request_navigation_api
 from navigation_workspace import create_navigation_workspace
 from playwright.sync_api import Browser, Page, expect
@@ -68,6 +68,7 @@ class TestUrlNavigation:
         available_workspace = create_navigation_workspace(page)
         foreign_workspace = create_navigation_workspace(page)
         member_account = Account(f"url-member-{uuid.uuid4()}@example.com", uuid.uuid4().hex)
+        _sign_up_with_registration_opened(page, member_account)
         membership = request_navigation_api(
             page,
             NavigationRequest(
@@ -76,17 +77,6 @@ class TestUrlNavigation:
                     "workspaceId": available_workspace.workspace_id,
                     "email": member_account.email,
                     "role": "WORKSPACE_ADMIN",
-                },
-            ),
-        )
-        request_navigation_api(
-            page,
-            NavigationRequest(
-                "/users",
-                {
-                    "email": member_account.email,
-                    "password": member_account.password,
-                    "name": "URL member",
                 },
             ),
         )
@@ -143,3 +133,35 @@ class TestUrlNavigation:
             expect(member_page.get_by_role("link", name="Profile", exact=True)).to_be_visible()
         finally:
             member_context.close()
+
+
+INSTANCE_SETTINGS_PATH = "/api/v1/instance-settings"
+EDITABLE_SETTINGS = (
+    "isAllowExternalRegistrations",
+    "isAllowMemberInvitations",
+    "isMemberAllowedToCreateWorkspaces",
+    "twoFactorRequirement",
+)
+
+
+def _sign_up_with_registration_opened(page: Page, account: Account) -> None:
+    # Registration is closed by default, and the other scenarios of the run expect it closed.
+    original_settings = read_api(page, INSTANCE_SETTINGS_PATH)
+    editable_settings = {name: original_settings[name] for name in EDITABLE_SETTINGS}
+    write_api(
+        page,
+        "PUT",
+        INSTANCE_SETTINGS_PATH,
+        {**editable_settings, "isAllowExternalRegistrations": True},
+    )
+
+    try:
+        request_navigation_api(
+            page,
+            NavigationRequest(
+                "/users",
+                {"email": account.email, "password": account.password, "name": "URL member"},
+            ),
+        )
+    finally:
+        write_api(page, "PUT", INSTANCE_SETTINGS_PATH, editable_settings)

@@ -1,4 +1,4 @@
-// Package members adds, invites, lists, changes and removes the members of a workspace and
+// Package members adds, lists, changes and removes the members of a workspace and
 // transfers its ownership.
 package members
 
@@ -24,24 +24,10 @@ type ListedMember struct {
 	Member
 	Email string
 	Name  string
-	// IsInvited is true while the user has not finished sign-up.
-	IsInvited bool
 }
-
-type AdditionOutcome string
-
-const (
-	AdditionOutcomeAdded   AdditionOutcome = "ADDED"
-	AdditionOutcomeInvited AdditionOutcome = "INVITED"
-)
 
 type Addition struct {
 	WorkspaceID uuid.UUID
 	Email       string
 	Role        access.Role
-}
-
-type AddedMember struct {
-	ListedMember
-	Outcome AdditionOutcome
 }

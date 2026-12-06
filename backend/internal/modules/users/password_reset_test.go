@@ -135,20 +135,6 @@ func TestRequestPasswordReset(t *testing.T) {
 		assert.Empty(t, app.Mail.GetMessagesTo(member.Email))
 	})
 
-	t.Run("answers alike and mails nothing for an invited user", func(t *testing.T) {
-		t.Parallel()
-
-		app := apptest.New(t)
-		admin := app.CreateAdmin(t)
-		invitedEmail := inviteThroughWorkspace(t, admin)
-		mailCountBeforeReset := len(app.Mail.GetMessagesTo(invitedEmail))
-
-		response := requestPasswordReset(t, app, invitedEmail)
-
-		require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
-		assert.Len(t, app.Mail.GetMessagesTo(invitedEmail), mailCountBeforeReset)
-	})
-
 	t.Run("answers alike and mails nothing for the placeholder address", func(t *testing.T) {
 		t.Parallel()
 

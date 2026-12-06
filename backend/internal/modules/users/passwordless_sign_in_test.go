@@ -102,7 +102,7 @@ func TestPasswordlessSignIn(t *testing.T) {
 					assert.NotContains(t, string(response.Body), "token")
 					require.Equal(t, http.StatusOK, getUser(t, admin.Client, admin.UserID).StatusCode())
 
-					twoFactorUpdate := defaultSettingsUpdate()
+					twoFactorUpdate := openRegistrationSettingsUpdate()
 					twoFactorUpdate.TwoFactorRequirement = apiclient.TwoFactorRequirementEMAIL
 					updatedSettings := updateInstanceSettings(t, admin.Client, twoFactorUpdate)
 					require.Equal(t, http.StatusOK, updatedSettings.StatusCode(), string(updatedSettings.Body))

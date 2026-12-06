@@ -48,7 +48,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Instance admin | A user with the global admin role, who manages users and instance settings. |
 | Root admin | The user persistently designated as the instance's bootstrap administrator. Only root admin manages Databasus backups, exports the master key and recovers the instance. Root admin is an active instance admin who also carries the designation. The global `ADMIN` role alone does not make an instance admin root admin. |
 | Global role | A user's role on the whole instance. `ADMIN` makes the user an instance admin. `MEMBER` grants nothing beyond the user's workspace roles. The word "member" alone means a member of a workspace. |
-| User | A person with an account on the instance: email, name, global role and status (`INVITED`, `ACTIVE` or `INACTIVE`). |
+| User | A person with an account on the instance: email, name, global role and status (`ACTIVE` or `INACTIVE`). |
 | Session | A signed-in user's right to call the API. It is carried as a token that the sign-in returns once. A session carries the user's password version. Every successful password replacement ends all earlier sessions, even those that have not expired. |
 | Password version | A random UUID assigned to each user. It is rotated atomically with every password replacement. Sessions and pending sign-ins are usable only with the current version. |
 | OAuth sign-in attempt | A single-use, time-limited browser record. It binds an external provider's callback to the sign-in started in that tab. Unlike a pending sign-in, which waits on the server for a second factor, it binds the OAuth state to the provider and the redirect address. It is consumed before the code exchange, where the provider's authorization code is traded for tokens. |
@@ -60,7 +60,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Authenticator setup | Connecting an authenticator app. The instance issues a new secret, and the setup completes when the user enters a code the app computes from it. A setup expires, and it ends after five wrong codes. |
 | Recovery code | One of ten single-use codes, each of which replaces an app code once. They are issued when an app is connected, and again on request. They are shown only in the answer that issues them. |
 | Sign-in options | What the sign-in page offers, such as the first registration on an instance without users. |
-| Invitation | A user with the status `INVITED`, created when a workspace adds an address that has no user. The user finishes the sign-up with that address. |
+| Invitation | A one-time link into a workspace with a role and a temporary name, valid for three days. A person without an account signs up through it and joins the workspace with that role. |
 | Password reset | Replacing a forgotten password with a code emailed to the user. |
 | Actor | The user on whose behalf a request runs: user ID and global role. |
 | Audit event | A record of who did what to which object. It is written in the transaction of the action, or right after an action that happens outside the database. |

@@ -15,6 +15,7 @@ type Message struct {
 	ID        string    `json:"ID"`
 	From      Address   `json:"From"`
 	To        []Address `json:"To"`
+	Bcc       []Address `json:"Bcc"`
 	Subject   string    `json:"Subject"`
 	MessageID string    `json:"MessageID"`
 	Snippet   string    `json:"Snippet"`

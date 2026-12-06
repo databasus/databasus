@@ -28,15 +28,13 @@ func CreateWorkspace(tb testing.TB, owner Session, name string) apiclient.Worksp
 	return *response.JSON201
 }
 
-// AddWorkspaceMember adds the address to the workspace through the API, inviting a user when the
-// address has none, and fails the test unless it succeeds.
 func AddWorkspaceMember(
 	tb testing.TB,
 	actor Session,
 	workspaceID uuid.UUID,
 	email string,
 	role apiclient.AssignableWorkspaceRole,
-) apiclient.AddedWorkspaceMember {
+) apiclient.WorkspaceMember {
 	tb.Helper()
 
 	response, err := actor.Client.AddWorkspaceMemberWithResponse(tb.Context(), apiclient.WorkspaceMemberAddition{

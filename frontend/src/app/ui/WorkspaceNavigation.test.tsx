@@ -81,6 +81,7 @@ const openApplication = (
       isAllowMemberInvitations: false,
       isMemberAllowedToCreateWorkspaces: false,
       isEmailConfigured: true,
+      isPublicUrlConfigured: false,
       twoFactorRequirement: 'OFF',
     }),
     mockApi.get('/workspaces', 200, { items: workspaces }),
@@ -103,6 +104,7 @@ const openApplication = (
     mockApi.get('/storages/{storageId}/backup-usage', 200, { totalUsageMb: 0 }),
     mockApi.get('/backup-configs', 200, { items: [] }),
     mockApi.get('/workspace-members', 200, { items: [] }),
+    mockApi.get('/workspace-invitations', 200, { items: [] }),
     mockApi.get('/audit-events', 200, { items: [] }),
     http.get('https://api.github.com/repos/databasus/databasus', () =>
       HttpResponse.json({ stargazers_count: 1 }),
@@ -908,7 +910,6 @@ describe('Application workspace switch', () => {
     email,
     name: email.split('@')[0],
     role: 'WORKSPACE_MEMBER',
-    isInvited: false,
     createdAt: firstWorkspace.createdAt,
   });
   const listScreens = [
@@ -1344,6 +1345,7 @@ describe('Master key onboarding before the application', () => {
       destinations: [],
       incident: null,
       isEmailConfigured: true,
+      isPublicUrlConfigured: false,
       isRootEmailUsable: true,
       pendingOnboardingSteps: [
         'LANGUAGE' as const,

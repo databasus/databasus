@@ -34,6 +34,7 @@ const user: User = {
 const mockChildren = () =>
   server.use(
     mockApi.get('/workspace-members', 200, { items: [] }),
+    mockApi.get('/workspace-invitations', 200, { items: [] }),
     mockApi.get('/audit-events', 200, { items: [] }),
   );
 
@@ -293,7 +294,7 @@ describe('WorkspaceSettingsComponent', () => {
         .disabled,
     ).toBe(true);
     expect(screen.queryByRole('button', { name: /Delete workspace/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Add member/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
   });
 
   it('deletes only once when confirmation repeats while the prerequisite database read is pending', async () => {

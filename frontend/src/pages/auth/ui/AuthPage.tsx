@@ -23,9 +23,10 @@ export function AuthPage() {
   }, []);
   const query = useSessionQuery({
     queryKey: ['registration-options'],
-    queryFn: (signal) => userApi.isAnyUserExists({ signal }),
+    queryFn: (signal) => userApi.getSignInOptions({ signal }),
   });
-  const hasAnyUser = query.data ?? true;
+  const hasAnyUser = query.data?.hasAnyUser ?? true;
+  const isRegistrationOpen = query.data?.isRegistrationOpen ?? false;
   const [authMode, setAuthMode] = useState<
     | 'signIn'
     | 'signUp'
@@ -54,7 +55,7 @@ export function AuthPage() {
   const { t } = useTranslation();
   const [isRestoredSignIn] = useState(isRestoredSignInExpected);
   useEffect(() => {
-    if (query.data !== undefined) setAuthMode(query.data ? 'signIn' : 'signUp');
+    if (query.data !== undefined) setAuthMode(query.data.hasAnyUser ? 'signIn' : 'signUp');
   }, [query.data]);
 
   return (
@@ -87,7 +88,7 @@ export function AuthPage() {
                 />
               ) : authMode === 'signIn' ? (
                 <SignInComponent
-                  onSwitchToSignUp={() => setAuthMode('signUp')}
+                  onSwitchToSignUp={isRegistrationOpen ? () => setAuthMode('signUp') : undefined}
                   onSwitchToResetPassword={() => setAuthMode('requestReset')}
                   onCodeRequired={(newPendingSignIn) => {
                     setPendingSignIn(newPendingSignIn);

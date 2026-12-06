@@ -121,6 +121,7 @@ export const en = {
     cleanupPending:
       'File cleanup is still running. Wait for it to finish, or delete the affected storages individually and acknowledge that any remaining files must be removed manually.',
     alreadyMember: 'This user is already a member of the workspace.',
+    userNotFound: 'No account has this email address.',
     cannotChangeOwnRole: 'You cannot change your own role in the workspace.',
     ownerRequiresTransfer:
       'The owner cannot be changed or removed. Transfer the ownership to another member first.',
@@ -172,6 +173,9 @@ export const en = {
       'A code was sent less than a minute ago. Wait a minute before requesting another.',
     rateLimited: 'Too many attempts. Wait a little and try again.',
     emailNotConfigured: 'The instance has no mail server configured.',
+    invitationNotFound: 'Invitation not found or expired.',
+    publicUrlNotConfigured:
+      'The instance has no public address configured. Set DATABASUS_URL to send invitation links by email.',
     adminEmailMissing: 'Your account has no valid email address to send a test email to.',
     invalidRequest: 'The server rejected the request as invalid. Reload the page and try again.',
     notFound: 'The requested item was not found. It may have been deleted.',
@@ -181,8 +185,6 @@ export const en = {
     humanVerificationFailed: 'The human verification failed. Complete the check and try again.',
     emailNotFound: 'No account was found with this email address. Check the address.',
     passwordIncorrect: 'The password is incorrect.',
-    registrationIncomplete:
-      'Registration is not complete. Sign up with this email address to accept your invitation.',
     passwordNotSet: 'This account has no password.',
     passwordNotSetGoogle: 'This account has no password. Sign in with Google.',
     passwordNotSetGithub: 'This account has no password. Sign in with GitHub.',
@@ -292,12 +294,12 @@ export const en = {
     externalRegistrations: {
       title: 'Allow external registrations',
       description:
-        'When enabled, new users can register accounts in Databasus. If disabled, new users can only register via invitation',
+        'Off by default. When enabled, anyone can create an account from the sign-in screen. When disabled, new people join through invitation links that workspace admins create.',
     },
     memberInvitations: {
       title: 'Allow member invitations',
       description:
-        'When enabled, existing members can invite new users to join Databasus. If not - only admins can invite users.',
+        'When enabled, workspace admins who are not instance admins can create invitation links. If not, only instance admins can invite new people.',
     },
     memberWorkspaceCreation: {
       title: 'Members can create workspaces',
@@ -1045,30 +1047,58 @@ export const en = {
         role: 'Role',
         joined: 'Joined',
         actions: 'Actions',
-        email: 'Email address',
-        emailPlaceholder: 'Enter email address',
+        user: 'User',
+        userPlaceholder: 'user@company.com',
       },
       add: {
-        button: 'Add member',
+        button: 'Add',
+        mode: 'How to add',
+        existingUser: 'Existing user',
+        invite: 'Invite',
         title: 'Add member',
         submit: 'Add member',
         emailRequired: 'Email is required',
-        hint: 'If the user exists, they will be added directly. Otherwise, an invitation will be sent.',
+        hint: 'Add a user who already has an account on this instance.',
+        inviteInstead: 'No user found. <inviteLink>Invite by link</inviteLink>',
         added: 'Member added successfully',
       },
-      invited: {
-        title: 'User invited',
-        sentTo: 'Invitation sent to {{email}}',
-        description:
-          'The user is not present in the system yet, but has been invited to the workspace. After the user signs up via specified email, they will automatically become a member of the workspace.',
-      },
-      invitedMark: 'Invited',
       roleChanged: 'Member role updated successfully',
       remove: {
         tooltip: 'Remove member',
         title: 'Remove member',
         question: 'Are you sure you want to remove "{{email}}" from this workspace?',
         removed: 'Member "{{email}}" removed successfully',
+      },
+      invitations: {
+        mark: 'Invitation',
+        expires: 'Expires {{time}}',
+        revoke: {
+          title: 'Revoke invitation',
+          question: 'Revoke the invitation for "{{name}}"? Its link will stop working.',
+          confirm: 'Revoke',
+          tooltip: 'Revoke invitation',
+          revoked: 'Invitation revoked',
+        },
+        dialog: {
+          hint: 'Create a one-time link for a person who has no account yet.',
+          name: 'Temporary name',
+          namePlaceholder: 'John',
+          nameRequired: 'Enter a name',
+          nameHint: 'Shown in the member list until the person signs up with their own name.',
+          sendEmail: 'Send the invitation by email',
+          recipient: 'Recipient',
+          emailHint: 'The person can sign up with any email address.',
+          submit: 'Create link',
+        },
+        created: {
+          title: 'Invitation link',
+          shownOnce:
+            'Copy the link now: it is shown only once. It works for one sign-up within 3 days.',
+          link: 'Invitation link',
+          emailSent: 'The invitation was sent to {{email}}.',
+          emailFailed: 'The email could not be sent. Send the link yourself.',
+          copyFailed: 'Could not copy the link. Select and copy it manually.',
+        },
       },
     },
     transferOwnership: {
@@ -1120,6 +1150,8 @@ export const en = {
       title: 'Sign in',
       submit: 'Sign in',
       noAccount: "Don't have an account? <signUpLink>Sign up</signUpLink>",
+      emailNotFound:
+        'No account was found with this email address. Check it or <docsLink>find your account</docsLink>.',
       forgotPassword: 'Forgot password?',
       setPassword: 'Set a password',
       passwordRecoveryHint: 'Use password recovery to set a password.',
@@ -1149,6 +1181,12 @@ export const en = {
         'This instance requires an authenticator app for signing in. Connect one now to continue.',
       submit: 'Confirm',
       backToSignIn: 'Back to sign in',
+    },
+    invitation: {
+      title: 'Join the {{workspaceName}} workspace',
+      notFound: 'Invitation not found or expired',
+      askForNewLink: 'Ask the person who invited you for a new link.',
+      toSignIn: 'Go to sign in',
     },
     signUp: {
       title: 'Sign up',

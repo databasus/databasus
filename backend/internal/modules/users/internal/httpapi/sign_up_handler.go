@@ -12,6 +12,7 @@ func (h *Handler) SignUp(ctx context.Context, request SignUpRequestObject) (Sign
 		Password:        getSecret(request.Body.Password),
 		Name:            request.Body.Name,
 		TurnstileAnswer: request.Body.CloudflareTurnstileToken,
+		InvitationToken: request.Body.InvitationToken,
 	})
 	if err != nil {
 		return nil, err

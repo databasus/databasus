@@ -43,14 +43,16 @@ func (Settings) TableName() string {
 	return "users_settings"
 }
 
-// InstanceSettings is what the settings operations answer. IsEmailConfigured is the instance's
-// own judgement about its mail server, so the screen and a refusal never disagree.
+// IsEmailConfigured is the instance's own judgement about its mail server, so the screen and a
+// refusal never disagree. IsPublicURLConfigured says whether DATABASUS_URL is set, which emailed
+// invitation links need.
 type InstanceSettings struct {
 	IsAllowExternalRegistrations      bool
 	IsAllowMemberInvitations          bool
 	IsMemberAllowedToCreateWorkspaces bool
 	TwoFactorRequirement              TwoFactorRequirement
 	IsEmailConfigured                 bool
+	IsPublicURLConfigured             bool
 }
 
 // Switches are the editable settings an administrator replaces.
@@ -64,7 +66,7 @@ type Switches struct {
 // DefaultSwitches are the settings a new instance starts with.
 func DefaultSwitches() Switches {
 	return Switches{
-		IsAllowExternalRegistrations:      true,
+		IsAllowExternalRegistrations:      false,
 		IsAllowMemberInvitations:          true,
 		IsMemberAllowedToCreateWorkspaces: true,
 		TwoFactorRequirement:              TwoFactorRequirementOff,

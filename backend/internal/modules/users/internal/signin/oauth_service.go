@@ -68,8 +68,8 @@ func (s *Service) signInWithProvider(
 }
 
 // findOrCreateProviderUser signs in the user linked to the provider's account. Otherwise the user
-// with the same address gets the account linked, and an invited one finishes sign-up with it.
-// Otherwise a new user is created under the rules of sign-up.
+// with the same address gets the account linked. Otherwise a new user is created under the rules
+// of sign-up.
 func (s *Service) findOrCreateProviderUser(
 	ctx context.Context,
 	provider oauth.Provider,
@@ -123,25 +123,7 @@ func (s *Service) linkProviderAccount(
 		return accounts.UserRecord{}, ErrUserDeactivated
 	}
 
-	var err error
-
-	if user.Status == identity.StatusInvited {
-		user, err = s.accounts.ActivateInvitedUser(ctx, user, account.Name, nil)
-		if err != nil {
-			return accounts.UserRecord{}, err
-		}
-
-		err = s.recordAuditEvent(
-			ctx,
-			user,
-			"Invited user completed registration with "+string(provider)+": "+user.Email,
-		)
-		if err != nil {
-			return accounts.UserRecord{}, err
-		}
-	}
-
-	err = s.accounts.LinkOAuthID(ctx, user.ID, provider, account.ID)
+	err := s.accounts.LinkOAuthID(ctx, user.ID, provider, account.ID)
 	if err != nil {
 		return accounts.UserRecord{}, err
 	}

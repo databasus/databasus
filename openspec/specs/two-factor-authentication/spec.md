@@ -111,7 +111,7 @@ This applies to every account on the instance without a connected authenticator 
 
 ### Requirement: A code is sent only after the password is verified
 
-The instance SHALL verify the password and admit the account to password sign-in before generating or sending any code. A sign-in refusal for an unknown address, an incorrect password, incomplete registration, an account without a password or verified deactivation SHALL send no mail and SHALL create no new pending sign-in. A refused password attempt SHALL NOT alter or invalidate an existing pending sign-in; its expiry, reuse and verification SHALL remain governed by the existing pending sign-in requirements. The refusal SHALL give the same status, specific error code and guidance as it does with the second factor off, so the answer does not disclose whether the second factor is on. Distinguishing the existence of the submitted address and the other specific refusal causes is intentional.
+The instance SHALL verify the password and admit the account to password sign-in before generating or sending any code. A sign-in refusal for an unknown address, an incorrect password, an account without a password or verified deactivation SHALL send no mail and SHALL create no new pending sign-in. A refused password attempt SHALL NOT alter or invalidate an existing pending sign-in; its expiry, reuse and verification SHALL remain governed by the existing pending sign-in requirements. The refusal SHALL give the same status, specific error code and guidance as it does with the second factor off, so the answer does not disclose whether the second factor is on. Distinguishing the existence of the submitted address and the other specific refusal causes is intentional.
 
 #### Scenario: Wrong password
 
@@ -131,8 +131,8 @@ The instance SHALL verify the password and admit the account to password sign-in
 
 #### Scenario: Incomplete registration or missing password
 
-- **WHEN** someone submits an invited account's address or an account without a password
-- **THEN** no mail is sent, no new pending sign-in is created, and the response gives the same respective cause and guidance as it does with the second factor off
+- **WHEN** someone submits the address of an account without a password
+- **THEN** no mail is sent, no new pending sign-in is created, and the response gives the same cause and guidance as it does with the second factor off
 
 #### Scenario: Correct password for an inactive account
 

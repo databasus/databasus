@@ -152,6 +152,8 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		Mailer:      environment.Mailer,
 		AuditLog:    auditLog,
 		RateLimiter: rateLimiter,
+
+		IsPublicURLConfigured: environment.Config.DatabasusURL != "",
 		Turnstile: users.TurnstileSettings{
 			SecretKey: environment.Config.CloudflareTurnstileSecretKey,
 			VerifyURL: environment.ExternalEndpoints.TurnstileVerifyURL,
@@ -321,6 +323,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	})
 
 	subscribeToWorkspaceDeleting(workspacesModule, databasesModule, notifiersModule, storagesModule)
+	subscribeToUserSigningUpByInvitation(usersModule, workspacesModule)
 	subscribeToNotifierTransferring(notifiersModule, databasesModule)
 	subscribeToStorageTransferring(storagesModule, backupsModule)
 	subscribeToStorageDeleting(storagesModule, instanceBackupsModule)
@@ -333,6 +336,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	subscribeToLogicalBackupEvents(backupsModule, verificationModule)
 
 	jobs := append([]background.Job{newAuditEventsCleanupJob(auditLog, appLogger)}, usersModule.GetJobs()...)
+	jobs = append(jobs, workspacesModule.GetJobs()...)
 	jobs = append(jobs, storagesModule.GetJobs()...)
 	jobs = append(jobs, backupsModule.GetJobs()...)
 	jobs = append(jobs, verificationModule.GetJobs()...)

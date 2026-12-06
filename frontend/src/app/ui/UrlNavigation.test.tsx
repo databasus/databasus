@@ -41,7 +41,7 @@ afterEach(() => window.history.replaceState(null, '', initialAddress));
 const prepareNavigation = (databases: Database[] = [database]) => {
   activateSession({ token: 'navigation-session', userId: 'owner-id' });
   server.use(
-    mockApi.get('/sign-in-options', 200, { hasAnyUser: true }),
+    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
     mockApi.get('/users/{userId}', 200, {
       id: 'owner-id',
       name: 'Owner',
@@ -59,6 +59,7 @@ const prepareNavigation = (databases: Database[] = [database]) => {
       isMemberAllowedToCreateWorkspaces: false,
       twoFactorRequirement: 'OFF',
       isEmailConfigured: false,
+      isPublicUrlConfigured: false,
     }),
     mockApi.get('/workspaces', 200, { items: [workspace] }),
     mockApi.get('/system/disk-usages', 200, {

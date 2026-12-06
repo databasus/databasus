@@ -34,7 +34,10 @@ func (h *Handler) GetSignInOptions(
 		return nil, err
 	}
 
-	return GetSignInOptions200JSONResponse{HasAnyUser: options.HasAnyUser}, nil
+	return GetSignInOptions200JSONResponse{
+		HasAnyUser:         options.HasAnyUser,
+		IsRegistrationOpen: options.IsRegistrationOpen,
+	}, nil
 }
 
 func toSignInOutcomeBody(outcome signin.SignInOutcome) (SignInOutcome, error) {

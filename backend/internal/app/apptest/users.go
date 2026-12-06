@@ -35,9 +35,13 @@ func (a *App) CreateAdmin(tb testing.TB) Session {
 }
 
 // SignUp signs up a user with TestPassword through the API and fails the test unless it succeeds. It
-// answers the challenge of WithTurnstile, which an instance without one ignores.
+// answers the challenge of WithTurnstile, which an instance without one ignores. After the first
+// account of the instance it opens external registration, unless WithDefaultInstanceSettings keeps it
+// closed.
 func (a *App) SignUp(tb testing.TB, email string) Session {
 	tb.Helper()
+
+	isFirstAccount := !a.hasAnyUser(tb)
 
 	response, err := a.NewClient(tb).SignUpWithResponse(tb.Context(), apiclient.SignUpRequest{
 		Email:                    openapi_types.Email(email),
@@ -53,23 +57,34 @@ func (a *App) SignUp(tb testing.TB, email string) Session {
 		tb.Fatalf("sign up %s answered %d: %s", email, response.StatusCode(), response.Body)
 	}
 
-	return Session{
+	session := Session{
 		Client: a.NewSessionClient(tb, response.JSON201.Token),
 		UserID: response.JSON201.UserId,
 		Email:  response.JSON201.Email,
 		Token:  response.JSON201.Token,
 		app:    a,
 	}
+
+	if isFirstAccount && !a.isRegistrationKeptClosed {
+		OpenRegistration(tb, session)
+	}
+
+	return session
 }
 
-// NewTestEmail returns a unique address that starts with the label.
-func NewTestEmail(label string) string {
-	return label + "-" + strings.ReplaceAll(uuid.NewString(), "-", "")[:12] + "@example.com"
+func (a *App) hasAnyUser(tb testing.TB) bool {
+	tb.Helper()
+
+	response, err := a.NewClient(tb).GetSignInOptionsWithResponse(tb.Context())
+	if err != nil || response.JSON200 == nil {
+		tb.Fatalf("read the sign-in options: %v", err)
+	}
+
+	return response.JSON200.HasAnyUser
 }
 
-// CreateNonAdminUser opens registration as the administrator, keeping the other settings, and signs
-// up a second user, who is not an instance admin.
-func (a *App) CreateNonAdminUser(tb testing.TB, admin Session) Session {
+// OpenRegistration turns external registration on as the instance admin, keeping the other settings.
+func OpenRegistration(tb testing.TB, admin Session) {
 	tb.Helper()
 
 	currentSettings, err := admin.Client.GetInstanceSettingsWithResponse(tb.Context())
@@ -89,6 +104,18 @@ func (a *App) CreateNonAdminUser(tb testing.TB, admin Session) Session {
 	if err != nil || updatedSettings.StatusCode() != http.StatusOK {
 		tb.Fatalf("open registration: %v", err)
 	}
+}
+
+func NewTestEmail(label string) string {
+	return label + "-" + strings.ReplaceAll(uuid.NewString(), "-", "")[:12] + "@example.com"
+}
+
+// CreateNonAdminUser opens registration as the administrator, keeping the other settings, and signs
+// up a second user, who is not an instance admin.
+func (a *App) CreateNonAdminUser(tb testing.TB, admin Session) Session {
+	tb.Helper()
+
+	OpenRegistration(tb, admin)
 
 	return a.SignUp(tb, NewTestEmail("member"))
 }

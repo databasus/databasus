@@ -10,6 +10,7 @@ export type { InstanceSettings } from '@/entities/users/model/InstanceSettings';
 export type { InstanceSettingsUpdate } from '@/entities/users/model/InstanceSettingsUpdate';
 export type { PendingSignIn } from '@/entities/users/model/PendingSignIn';
 export type { SignInOutcome } from '@/entities/users/model/SignInOutcome';
+export type { SignInOptions } from '@/entities/users/model/SignInOptions';
 export type { AuthenticatorAppSetup } from '@/entities/users/model/AuthenticatorAppSetup';
 export type { SignInAuthenticatorSetup } from '@/entities/users/model/SignInAuthenticatorSetup';
 export type { AuthenticatorAppSetupSession } from '@/entities/users/model/AuthenticatorAppSetupSession';

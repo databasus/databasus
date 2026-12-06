@@ -155,9 +155,9 @@ Return destinations SHALL be restricted to recognized application screen paths o
 
 ### Requirement: Password sign-in explains its refusal and offers the applicable correction path
 
-The sign-in form SHALL translate the server's specific refusal in every supported interface language. Unknown-address errors SHALL identify the email field and incorrect-password errors SHALL identify the password field. Other refusals SHALL appear as form-level feedback. The form SHALL retain entered values, SHALL NOT automatically repeat sign-in, and SHALL keep the existing registration, OAuth and password-recovery controls available according to instance configuration.
+The sign-in form SHALL translate the server's specific refusal in every supported interface language. Unknown-address errors SHALL identify the email field and SHALL offer a link to the website's guidance on listing administrator accounts, in the interface language; no other refusal SHALL show that link. Incorrect-password errors SHALL identify the password field. Other refusals SHALL appear as form-level feedback. The form SHALL retain entered values, SHALL NOT automatically repeat sign-in, and SHALL keep the existing registration, OAuth and password-recovery controls available according to instance configuration.
 
-Incomplete-registration feedback SHALL direct the user to finish sign-up with the submitted address. Password-absence feedback SHALL explicitly say that no password is set. When that feedback recommends Google, GitHub or both, it SHALL name those providers and use the existing provider buttons; it SHALL NOT initiate OAuth automatically. When no provider is recommended, the form SHALL point to existing password recovery if email delivery is configured, and otherwise SHALL direct the user to an administrator. Recovery guidance SHALL NOT promise that mail was sent or that the account is active. Feedback SHALL never suggest another account's address.
+Password-absence feedback SHALL explicitly say that no password is set. When that feedback recommends Google, GitHub or both, it SHALL name those providers and use the existing provider buttons; it SHALL NOT initiate OAuth automatically. When no provider is recommended, the form SHALL point to existing password recovery if email delivery is configured, and otherwise SHALL direct the user to an administrator. Recovery guidance SHALL NOT promise that mail was sent or that the account is active. Feedback SHALL never suggest another account's address.
 
 A language change SHALL retranslate visible feedback without losing the draft. Editing either credential after a refusal SHALL clear that refusal and its cause-specific guidance. Leaving the form or superseding the authentication attempt SHALL continue to prevent an obsolete response from publishing feedback or activating a session.
 
@@ -165,19 +165,21 @@ A language change SHALL retranslate visible feedback without losing the draft. E
 
 - **WHEN** the server refuses a password sign-in because the submitted address is unknown
 - **THEN** the email field reports that no account was found and asks the user to check the address
+- **AND** the same message links to the website's guidance on listing administrator accounts, in the interface language
 - **AND** both entered values remain available for correction
 
 #### Scenario: The submitted password is incorrect
 
 - **WHEN** the server refuses a password sign-in because the password does not match
 - **THEN** the password field reports an incorrect password, and the existing recovery control remains available when configured
+- **AND** the link to the administrator-listing guidance is not shown
 - **AND** no session is activated and no sign-in is repeated automatically
 
 #### Scenario: Registration is incomplete
 
-- **WHEN** the server identifies an invited account that has not completed registration
-- **THEN** the form explains that registration is incomplete and directs the user to sign up with that same email address
-- **AND** the existing sign-up action opens the registration flow
+- **WHEN** a live workspace invitation link exists and somebody signs in with an address that has no account
+- **THEN** the email field reports that no account was found
+- **AND** no incomplete-registration guidance is shown, and the sign-up control appears only according to the registration setting, as for any other unknown address
 
 #### Scenario: The account has no password and a recommended provider
 

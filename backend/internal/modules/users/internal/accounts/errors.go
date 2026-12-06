@@ -19,11 +19,6 @@ var (
 		Detail: "a user with this email address already exists",
 		Errors: nil,
 	}
-	ErrInvitationNotAllowed = &apierror.Problem{
-		Code:   apierror.CodePermissionDenied,
-		Detail: "the instance does not allow this user to invite users",
-		Errors: nil,
-	}
 	ErrNotOwnUser = &apierror.Problem{
 		Code:   apierror.CodePermissionDenied,
 		Detail: "a user can change only their own profile and password",

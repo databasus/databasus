@@ -7,26 +7,39 @@ import { userApi } from '@/entities/users';
 import { OAuthSignInButtons } from '@/features/oauth-sign-in';
 import { useCloudflareTurnstile } from '@/pages/auth/model/useCloudflareTurnstile';
 import { CloudflareTurnstileWidget } from '@/pages/auth/ui/CloudflareTurnstileWidget';
-import { useSessionMutation } from '@/shared/api';
+import { ApiError, useSessionMutation } from '@/shared/api';
 import { useAuthOperation } from '@/shared/auth';
 import { CLOUDFLARE_TURNSTILE_SITE_KEY, GITHUB_CLIENT_ID, GOOGLE_CLIENT_ID } from '@/shared/config';
 import { translateApiError } from '@/shared/i18n';
 import { FormValidator } from '@/shared/lib/FormValidator';
 
+export interface SignUpInvitation {
+  token: string;
+  workspaceName: string;
+  temporaryName: string;
+}
+
 interface SignUpComponentProps {
   onSwitchToSignIn?: () => void;
   isClaimingInstance?: boolean;
+  // Sign-up through an invitation link takes a password only, as the invitation spec requires.
+  invitation?: SignUpInvitation;
+  onSignedUp?: () => void;
+  onInvitationMissing?: () => void;
 }
 
 export function SignUpComponent({
   onSwitchToSignIn,
   isClaimingInstance,
+  invitation,
+  onSignedUp,
+  onInvitationMissing,
 }: SignUpComponentProps): JSX.Element {
   const signUpMutation = useSessionMutation({
     mutationFn: (parameters: Parameters<typeof userApi.signUp>) => userApi.signUp(...parameters),
   });
 
-  const [name, setName] = useState('');
+  const [name, setName] = useState(invitation?.temporaryName ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isPasswordVisible, setPasswordVisible] = useState(false);
@@ -100,11 +113,18 @@ export function SignUpComponent({
             password,
             name,
             cloudflareTurnstileToken: token,
+            invitationToken: invitation?.token,
           },
         ]);
-        authOperation.accept({ operation, session });
+        if (authOperation.accept({ operation, session })) onSignedUp?.();
       } catch (e) {
         if (!authOperation.isCurrent(operation)) return;
+
+        if (e instanceof ApiError && e.code === 'invitation_not_found' && onInvitationMissing) {
+          onInvitationMissing();
+          return;
+        }
+
         setSignUpError(e);
         resetCloudflareTurnstile();
       }
@@ -119,9 +139,16 @@ export function SignUpComponent({
 
   const { token, containerRef, resetCloudflareTurnstile } = useCloudflareTurnstile();
 
+  const isEmailTaken = signUpError instanceof ApiError && signUpError.code === 'email_taken';
+  const isOAuthOffered = !invitation && (!!GOOGLE_CLIENT_ID || !!GITHUB_CLIENT_ID);
+
   return (
     <div className="w-full max-w-[300px]">
-      <div className="mb-4 text-center text-xl font-semibold">{t('users.signUp.title')}</div>
+      <div className="mb-4 text-center text-xl font-semibold">
+        {invitation
+          ? t('users.invitation.title', { workspaceName: invitation.workspaceName })
+          : t('users.signUp.title')}
+      </div>
 
       {isClaimingInstance && (
         <div className="mb-5 text-center text-sm text-muted">
@@ -129,7 +156,7 @@ export function SignUpComponent({
         </div>
       )}
 
-      {(GOOGLE_CLIENT_ID || GITHUB_CLIENT_ID) && (
+      {isOAuthOffered && (
         <>
           <OAuthSignInButtons />
 
@@ -166,16 +193,23 @@ export function SignUpComponent({
           {t('users.fields.yourEmail')}
         </label>
         <TextInput
-          aria-invalid={isEmailError}
+          aria-invalid={isEmailError || isEmailTaken}
           id={controlId + 'field-2'}
           placeholder="your@email.com"
           value={email}
           onChange={(e) => {
             setEmailError(false);
+            if (isEmailTaken) setSignUpError(undefined);
             setEmail(e.currentTarget.value.trim().toLowerCase());
           }}
           type="email"
-          error={isEmailError ? <span>{t('users.validation.emailInvalid')}</span> : undefined}
+          error={
+            isEmailError ? (
+              <span>{t('users.validation.emailInvalid')}</span>
+            ) : isEmailTaken ? (
+              <span>{translateApiError(signUpError, t)}</span>
+            ) : undefined
+          }
         />
       </div>
 
@@ -247,7 +281,7 @@ export function SignUpComponent({
         {t('users.signUp.submit')}
       </Button>
 
-      {signUpError !== undefined && (
+      {signUpError !== undefined && !isEmailTaken && (
         <div className="mt-3 flex justify-center text-center text-sm text-danger">
           {translateApiError(signUpError, t)}
         </div>

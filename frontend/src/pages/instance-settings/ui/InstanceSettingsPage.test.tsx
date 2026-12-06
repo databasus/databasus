@@ -20,6 +20,7 @@ const settings: InstanceSettings = {
   isMemberAllowedToCreateWorkspaces: false,
   twoFactorRequirement: 'OFF',
   isEmailConfigured: true,
+  isPublicUrlConfigured: false,
 };
 const openSettings = async (onSettingsChanged = vi.fn(), initialSettings = settings) => {
   activateSession({ token: 'current-session', userId: 'admin' });
@@ -290,6 +291,7 @@ describe('InstanceSettingsPage second factor', () => {
     await openSettings(vi.fn(), {
       ...settings,
       isEmailConfigured: false,
+      isPublicUrlConfigured: false,
       twoFactorRequirement: 'EMAIL',
     });
 

@@ -50,6 +50,7 @@ type App struct {
 	physicalRunner            *background.Runner
 	physicalBackupStopTimeout time.Duration
 	recoveryStateDirectory    string
+	isRegistrationKeptClosed  bool
 }
 
 // backupRunsWaitTimeout bounds the wait for the backup runs a test leaves behind; a run whose context
@@ -70,6 +71,7 @@ func New(tb testing.TB, options ...Option) *App {
 		isGoogleEnabled:                   false,
 		isRecoveryPublished:               false,
 		isEveryStorageDatabasusBackupKept: false,
+		isRegistrationKeptClosed:          false,
 		publicURL:                         "",
 		clientToolsDir:                    "",
 		agentBinariesDir:                  "",
@@ -262,6 +264,7 @@ func New(tb testing.TB, options ...Option) *App {
 		physicalRunner:            nil,
 		physicalBackupStopTimeout: applied.physicalBackupStopTimeout,
 		recoveryStateDirectory:    appConfig.RecoveryStateDirectory,
+		isRegistrationKeptClosed:  applied.isRegistrationKeptClosed,
 	}
 	if applied.isPhysicalBackupLoopsEnabled {
 		testApp.startPhysicalLoops(tb)

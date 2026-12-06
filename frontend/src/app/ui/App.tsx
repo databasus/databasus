@@ -4,7 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate, useLocation } from
 import { useVersionCheck } from '@/app/model/useVersionCheck';
 import { ApplicationScreen } from '@/app/ui/ApplicationScreen';
 import { RequestConfiguration } from '@/app/ui/RequestConfiguration';
-import { AuthPage } from '@/pages/auth';
+import { AuthPage, InvitationPage } from '@/pages/auth';
 import { AuthCallbackPage } from '@/pages/auth-callback';
 import { useSession } from '@/shared/auth';
 import { LocaleProvider, ControlLocalization } from '@/shared/i18n';
@@ -46,6 +46,7 @@ function AppContent() {
       <BrowserRouter>
         <Routes>
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
+          <Route path="/invite" element={<InvitationPage />} />
           <Route path="*" element={<ApplicationEntry />} />
         </Routes>
       </BrowserRouter>

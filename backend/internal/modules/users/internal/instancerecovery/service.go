@@ -29,13 +29,23 @@ func (s *Service) Inspect(ctx context.Context) (State, error) {
 
 	switch {
 	case len(settingsRows) == 0:
-	case len(settingsRows) == 1 && settingsRows[0].GetSwitches() == settings.DefaultSwitches():
+	case len(settingsRows) == 1 && isAutomaticSwitches(settingsRows[0].GetSwitches()):
 		state.AutomaticTables = append(state.AutomaticTables, settingsTable)
 	default:
 		state.HasChangedSettings = true
 	}
 
 	return state, nil
+}
+
+// isAutomaticSwitches accepts the defaults of this release and of the previous one, which opened
+// external registration. The target is inspected before migrations run, so an empty instance of the
+// previous release still holds the row that release created.
+func isAutomaticSwitches(switches settings.Switches) bool {
+	previousReleaseDefaults := settings.DefaultSwitches()
+	previousReleaseDefaults.IsAllowExternalRegistrations = true
+
+	return switches == settings.DefaultSwitches() || switches == previousReleaseDefaults
 }
 
 // NormalizeRecoveredState ends every session, pending sign-in and emailed code of a recovered

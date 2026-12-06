@@ -51,24 +51,27 @@ type Service struct {
 	gitHub         *oauth.GitHub
 	google         *oauth.Google
 	logger         *slog.Logger
+
+	invitationHandlers []SigningUpByInvitationHandler
 }
 
 func NewService(deps Deps) *Service {
 	return &Service{
-		pendingSignIns: deps.Repositories.pendingSignIns,
-		transactor:     deps.Transactor,
-		clock:          deps.Clock,
-		sessions:       sessionTokens{masterKey: deps.MasterKey, clock: deps.Clock},
-		accounts:       deps.Accounts,
-		authenticator:  deps.Authenticator,
-		settings:       deps.Settings,
-		auditLog:       deps.AuditLog,
-		mailer:         deps.Mailer,
-		rateLimiter:    deps.RateLimiter,
-		turnstile:      deps.Turnstile,
-		gitHub:         deps.GitHub,
-		google:         deps.Google,
-		logger:         deps.Logger,
+		pendingSignIns:     deps.Repositories.pendingSignIns,
+		transactor:         deps.Transactor,
+		clock:              deps.Clock,
+		sessions:           sessionTokens{masterKey: deps.MasterKey, clock: deps.Clock},
+		accounts:           deps.Accounts,
+		authenticator:      deps.Authenticator,
+		settings:           deps.Settings,
+		auditLog:           deps.AuditLog,
+		mailer:             deps.Mailer,
+		rateLimiter:        deps.RateLimiter,
+		turnstile:          deps.Turnstile,
+		gitHub:             deps.GitHub,
+		google:             deps.Google,
+		logger:             deps.Logger,
+		invitationHandlers: nil,
 	}
 }
 
@@ -96,7 +99,8 @@ type SignInOutcome struct {
 }
 
 type SignInOptions struct {
-	HasAnyUser bool
+	HasAnyUser         bool
+	IsRegistrationOpen bool
 }
 
 func (s *Service) GetSignInOptions(ctx context.Context) (SignInOptions, error) {
@@ -105,7 +109,15 @@ func (s *Service) GetSignInOptions(ctx context.Context) (SignInOptions, error) {
 		return SignInOptions{}, err
 	}
 
-	return SignInOptions{HasAnyUser: hasAnyUser}, nil
+	instanceSettings, err := s.settings.GetSettings(ctx)
+	if err != nil {
+		return SignInOptions{}, err
+	}
+
+	return SignInOptions{
+		HasAnyUser:         hasAnyUser,
+		IsRegistrationOpen: instanceSettings.IsAllowExternalRegistrations,
+	}, nil
 }
 
 // completeSignIn records the sign-in where access is granted: the password step with one factor,

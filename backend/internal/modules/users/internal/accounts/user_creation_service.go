@@ -87,37 +87,6 @@ func (s *Service) CreateUserClaimingEmptyInstance(ctx context.Context, newUser N
 	return record, nil
 }
 
-// ActivateInvitedUser finishes the sign-up of an invited user with the name and the password
-// they chose, and answers the active user.
-func (s *Service) ActivateInvitedUser(
-	ctx context.Context,
-	invitedUser UserRecord,
-	name string,
-	hashedPassword *string,
-) (UserRecord, error) {
-	now := s.clock.Now()
-	passwordVersion := uuid.New()
-
-	err := s.repository.activateInvited(ctx, invitedUserActivation{
-		userID:               invitedUser.ID,
-		name:                 name,
-		hashedPassword:       hashedPassword,
-		passwordCreationTime: now,
-		passwordVersion:      passwordVersion,
-	})
-	if err != nil {
-		return UserRecord{}, err
-	}
-
-	invitedUser.Status = identity.StatusActive
-	invitedUser.Name = name
-	invitedUser.HashedPassword = hashedPassword
-	invitedUser.PasswordCreationTime = now
-	invitedUser.PasswordVersion = passwordVersion
-
-	return invitedUser, nil
-}
-
 func (s *Service) insertUnderSavepoint(ctx context.Context, record UserRecord) error {
 	return s.transactor.Transaction(ctx, func(ctx context.Context) error {
 		return s.repository.insert(ctx, record)

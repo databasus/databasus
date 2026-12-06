@@ -17,6 +17,11 @@ var (
 		Detail: "the workspace does not exist",
 		Errors: nil,
 	}
+	ErrUserNotFound = &apierror.Problem{
+		Code:   apierror.CodeUserNotFound,
+		Detail: "no user has this email address",
+		Errors: nil,
+	}
 	ErrAlreadyMember = &apierror.Problem{
 		Code:   apierror.CodeAlreadyMember,
 		Detail: "the user is already a member of the workspace",

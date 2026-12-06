@@ -75,5 +75,6 @@ func toInstanceSettingsBody(instanceSettings settings.InstanceSettings) Instance
 		IsMemberAllowedToCreateWorkspaces: instanceSettings.IsMemberAllowedToCreateWorkspaces,
 		TwoFactorRequirement:              TwoFactorRequirement(instanceSettings.TwoFactorRequirement),
 		IsEmailConfigured:                 instanceSettings.IsEmailConfigured,
+		IsPublicUrlConfigured:             instanceSettings.IsPublicURLConfigured,
 	}
 }

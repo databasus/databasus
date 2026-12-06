@@ -34,6 +34,30 @@ func TestGetSignInOptions(t *testing.T) {
 
 		assert.True(t, options.HasAnyUser)
 	})
+
+	t.Run("answers that registration is closed on a fresh instance", func(t *testing.T) {
+		t.Parallel()
+
+		app := apptest.New(t, apptest.WithDefaultInstanceSettings())
+		app.CreateAdmin(t)
+
+		options := getSignInOptions(t, app)
+
+		assert.False(t, options.IsRegistrationOpen)
+	})
+
+	t.Run("answers that registration is open after the admin opens it", func(t *testing.T) {
+		t.Parallel()
+
+		app := apptest.New(t, apptest.WithDefaultInstanceSettings())
+		admin := app.CreateAdmin(t)
+		require.Equal(t, http.StatusOK,
+			updateInstanceSettings(t, admin.Client, openRegistrationSettingsUpdate()).StatusCode())
+
+		options := getSignInOptions(t, app)
+
+		assert.True(t, options.IsRegistrationOpen)
+	})
 }
 
 // getSignInOptions calls the public operation without a session.
