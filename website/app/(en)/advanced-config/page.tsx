@@ -322,7 +322,7 @@ export default function AdvancedConfigPage() {
                       <code>DATABASUS_URL</code>
                     </td>
                     <td data-label="Description">
-                      Public base URL of your instance (e.g. <code>https://backup.example.com</code>). Optional: it adds a link to invitation emails and supplies the default greeting name. Mail works without it.
+                      Public base URL of your instance (e.g. <code>https://backup.example.com</code>). Invitation links in emails lead to this address, so set it if Databasus should email invitations. Other emails are sent without it.
                     </td>
                   </tr>
                 </tbody>

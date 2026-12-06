@@ -324,7 +324,7 @@ export default function AdvancedConfigPage() {
                       <code>DATABASUS_URL</code>
                     </td>
                     <td data-label="Descrição">
-                      URL base pública da sua instância (por exemplo, <code>https://backup.example.com</code>). Opcional: adiciona um link aos e-mails de convite e fornece o nome de saudação padrão. O e-mail funciona sem ela.
+                      URL base pública da sua instância (por exemplo, <code>https://backup.example.com</code>). Os links de convite dos e-mails levam a esse endereço, então configure-o se o Databasus precisar enviar convites por e-mail. Os outros e-mails são enviados sem ele.
                     </td>
                   </tr>
                 </tbody>

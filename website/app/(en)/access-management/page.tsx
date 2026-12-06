@@ -288,34 +288,13 @@ export default function AccessManagementPage() {
 
               <ol>
                 <li>
-                  <strong>Allow external registrations</strong> - by default,
-                  all users can sign up for your Databasus (but they still do
-                  not have access to any workspaces until they are invited or
-                  create their own workspaces).
+                  <strong>Allow external registrations</strong> - when it is on, anyone can sign up for your Databasus. A new user has no access to any workspace until someone invites them or they create their own.
                   <br />
                   <br />
-                  If you want to allow only invited users to sign up, you can
-                  disable this option. In this case, the sign up form will be
-                  closed until you invite the user to any of workspaces.
-                  <br />
-                  <br />
-                  To invite users to the workspace, you need to click &quot;Add
-                  user&quot; and enter an email. After this, the user with this
-                  email will be able to complete sign up.
+                  To invite a person, open the workspace members, click &quot;Add&quot;, choose &quot;Invite&quot; and enter a name and a role. Databasus shows a link: send it to the person, and they sign up with it. The link works once and expires in 3 days.
                 </li>
                 <li>
-                  <strong>Allow member invitations</strong> - this setting is
-                  needed when external registrations are disabled.
-                  <br />
-                  <br />
-                  Imagine you already have some users and you know they are
-                  reliable (for example, your team). You want to allow them to
-                  invite other users to join Databasus. In this case, you can
-                  enable this option and they will be able to invite other users
-                  to join workspaces via invitations.
-                  <br />
-                  <br />
-                  If it is disabled, only admins can invite users.
+                  <strong>Allow member invitations</strong> - lets workspace admins invite new people. When it is off, only the Databasus administrator can invite them.
                 </li>
                 <li>
                   <strong>Allow member workspace creation</strong> - by default,

@@ -231,7 +231,7 @@ export default function PasswordResetPage() {
                 every rollout. It does not change the password then: rotate the
                 password with the <code>--new-password</code> reset command
                 above. If the address belongs to an account with another role, a
-                deactivated or invited account, or an account that signs in
+                deactivated account, or an account that signs in
                 through Google or GitHub, the command fails and changes nothing.
               </p>
 

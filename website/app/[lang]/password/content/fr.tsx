@@ -240,7 +240,7 @@ export default function PasswordResetPage() {
                 reste alors inchangé ; pour le renouveler, utilisez la commande
                 de réinitialisation <code>--new-password</code> décrite plus
                 haut. Si l&apos;adresse appartient à un compte d&apos;un autre
-                rôle, à un compte désactivé ou invité, ou à un compte qui se
+                rôle, à un compte désactivé ou à un compte qui se
                 connecte via Google ou GitHub, la commande échoue et ne change
                 rien.
               </p>
