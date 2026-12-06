@@ -12,6 +12,7 @@ This review answers with a `findings` list instead of the `ok` and `reason` from
 - `architecture`: the code breaks `docs/architecture.md` or the architecture rules of the module docs, or an edit of `backend/api/agent.yaml` breaks the `api-design` skill;
 - `comment`: a comment the change added breaks the comment rules of `AGENTS.md` or a module doc;
 - `docs`: a task is not fully done, documentation disagrees with the code or with other documents, or an edit to agent instructions breaks the section "Documentation consistency" in `AGENTS.md`;
+- `interface`: a screen, a dialog or visible copy the change added or changed breaks a rule of the product design skill, `.agents/skills/product-design/SKILL.md`;
 - `minor`: a detail that does not stop the change from being accepted.
 
 In `file` write the path and, if you can, the line: `path:line`. In `summary` describe the problem and the fix in English. Return only problems, without retelling what is fine. If there are no problems, return an empty list.
@@ -49,6 +50,15 @@ Read `.agents/skills/testing/SKILL.md` and the testing rules of the module doc f
 - The test covers the cases the module doc asks for. A missing case is a `missing_test` finding.
 - The test waits for a condition up to a limit instead of a fixed pause, and it cleans up the data it created. A fixed pause, a flaky assertion or leaked data is a `bug` finding that names the condition to wait for or the data to clean up.
 - Check the test plan in `tests.md` against the diff, by the rules of the "Test plans" section of `docs/testing.md`. Every area the diff touches appears in the impact map. Every backend package, frontend test file and suite the change added or changed tests in is selected, directly or through a pattern that includes it. Every exclusion still holds for the code as written. Engine versions are those where the behavior under test differs, otherwise the oldest and the newest supported version. A change to browser end-to-end scenarios selects `suite e2e-browser`, a change to that suite's other code `suite e2e-unit`, plus `suite lifecycle` when a run's start or cleanup changed and `suite lifecycle-interruption-checks` when the lifecycle command changed. A change to the verification agent selects `backend ./internal/agent/e2e/...`, a change to tests under `backend/internal/modules/backups/e2e` or `backend/internal/modules/instancebackups/e2e` selects those packages, a change to the upgrade test `suite upgrade`, a change to the `Dockerfile` `suite upgrade` and `suite e2e-browser`, a change to `.agent-hooks/` `suite review-hooks` and a change to repository Python scripts `suite scripts`. Each gap is a `missing_test` finding that names the area, package or selector. A task verification that runs `mise run test`, which only a person runs, or the Go test command over the whole backend module is a `missing_test` finding that asks for the specific tests instead. Naming `mise run test` as something a task adds or edits, with a verification that runs another command, is never a finding.
+
+### Role: interface
+
+The change edits files that render the interface, frontend style sheets or interface dictionaries. Read `.agents/skills/product-design/SKILL.md` completely: its rules are the standard for this role. From the list of changed paths, read every changed component and style sheet under `frontend/src` in full, the components they render inside, and the changed entries of the interface dictionaries under `frontend/src/shared/i18n/locales`. Compare the screens with the screen sketches in the `## Screens` section of the change's `design.md`. When the list holds images under `frontend/browser/references/` and your client can show images, open each of them and look at the screen as the user sees it.
+
+- Return an `interface` finding for each broken rule of the skill: name the file, the screen or the text, the rule, and the simpler form, such as what to remove, merge, move into a dialog or reword, with the suggested text.
+- A preference that no rule of the skill backs is a `minor` finding.
+- Cutting a setting, screen or scenario that the delta specs require is a `minor` finding: that decision belongs to the proposal stage.
+- Do not judge how components are split into files and functions, names, architecture, tests or correctness. Other reviewers do that.
 
 ### Role: repeat review
 

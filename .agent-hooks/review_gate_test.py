@@ -1187,14 +1187,14 @@ class TestPlanCheckTest(unittest.TestCase):
         self.change_dir = Path(temporary_dir.name) / CHANGE_NAME
         self.change_dir.mkdir()
 
-    def check(self, test_plan: str) -> None:
+    def check(self, test_plan: str) -> list[review_gate.TestPlanSelector]:
         (self.change_dir / "tests.md").write_text(test_plan)
-        review_gate.check_test_plan(REPOSITORY_ROOT, self.change_dir)
+        return review_gate.get_checked_test_plan_selectors(REPOSITORY_ROOT, self.change_dir)
 
     def assert_rejected(self, test_plan: str | None, reason: str) -> None:
         with self.assertRaises(review_gate.TestPlanError) as context:
             if test_plan is None:
-                review_gate.check_test_plan(REPOSITORY_ROOT, self.change_dir)
+                review_gate.get_checked_test_plan_selectors(REPOSITORY_ROOT, self.change_dir)
             else:
                 self.check(test_plan)
         message = str(context.exception)
@@ -1202,15 +1202,24 @@ class TestPlanCheckTest(unittest.TestCase):
         self.assertIn(reason, message)
         self.assertIn("Allowed selectors", message)
 
-    def test_accepts_selectors_and_none(self) -> None:
-        self.check(
+    def test_returns_accepted_selectors_and_nothing_for_none(self) -> None:
+        selectors = self.check(
             make_test_plan(
                 "backend ./internal/modules/notifiers/...",
                 "frontend src/features/edit-notifier -t 'shows the error'",
                 "suite e2e-browser",
             )
         )
-        self.check(make_test_plan("none"))
+
+        self.assertEqual(
+            selectors,
+            [
+                ("backend", "./internal/modules/notifiers/...", ""),
+                ("frontend", "src/features/edit-notifier", "shows the error"),
+                ("suite", "e2e-browser"),
+            ],
+        )
+        self.assertEqual(self.check(make_test_plan("none")), [])
 
     def test_rejects_a_missing_plan(self) -> None:
         self.assert_rejected(None, "the change has no test plan")
@@ -1714,7 +1723,7 @@ class ImplementationGateChecksTest(ShortReplyAssertions, SummaryAssertions, unit
 
         self.assert_accepts_change_and_asks_for_summary(response)
         self.assertEqual(repository.check_calls(), [])
-        self.assertEqual(len(repository.reviewer_calls()), 4)
+        self.assertEqual(len(repository.reviewer_calls()), 5)
 
     def test_runs_no_selected_test_when_two_changes_select_the_same_suite(self) -> None:
         repository = HookRepository(self)
@@ -1985,7 +1994,7 @@ class ImplementationGateReviewTest(ShortReplyAssertions, SummaryAssertions, unit
             repository.review_client, {"sleep_seconds": THIRD_WAVE_REVIEWER_SECONDS}
         )
         repository.write_change(
-            spec_names=("widgets", *(f"spec{index}" for index in range(10))),
+            spec_names=("widgets", *(f"spec{index}" for index in range(17))),
             tasks="- [x] 1.1 Build\n",
         )
         repository.submit_prompt("Continue")
@@ -1997,7 +2006,7 @@ class ImplementationGateReviewTest(ShortReplyAssertions, SummaryAssertions, unit
 
         self.assertEqual(response["decision"], "block")
         self.assertIn(review_gate.BUDGET_EXHAUSTED_ERROR, response["reason"])
-        self.assertEqual(len(repository.reviewer_calls()), 12)
+        self.assertEqual(len(repository.reviewer_calls()), 20)
 
     def test_runs_two_waves_of_reviewers_without_running_checks(self) -> None:
         repository = HookRepository(self)
@@ -2725,9 +2734,9 @@ class ProposalGateReviewTest(ShortReplyAssertions, SummaryAssertions, unittest.T
             ],
         )
 
-    def test_runs_seven_reviewers_of_two_spec_proposal_at_most_six_at_a_time(self) -> None:
+    def test_runs_all_seven_reviewers_of_two_spec_proposal_at_once(self) -> None:
         repository = HookRepository(self)
-        repository.set_stub(repository.review_client, {"wait_for_concurrent": 6})
+        repository.set_stub(repository.review_client, {"wait_for_concurrent": 7})
         repository.submit_prompt("Write a spec")
         repository.write_proposal(spec_names=("gadgets", "gizmos"))
 
@@ -2736,7 +2745,27 @@ class ProposalGateReviewTest(ShortReplyAssertions, SummaryAssertions, unittest.T
         self.assertEqual(response, {})
         self.assertEqual(len(repository.reviewer_calls()), 7)
         concurrency = json.loads((repository.stubs_dir / "concurrency.json").read_text())
-        self.assertEqual(concurrency, {"active": 0, "peak": 6})
+        self.assertEqual(concurrency, {"active": 0, "peak": 7})
+
+    def test_runs_all_ten_reviewers_of_four_spec_interface_proposal_at_once(self) -> None:
+        repository = HookRepository(self)
+        repository.set_stub(repository.review_client, {"wait_for_concurrent": 10})
+        repository.submit_prompt("Write a spec")
+        repository.write_proposal(
+            spec_names=("gadgets", "gizmos", "widgets", "sprockets"),
+            test_plan=make_test_plan("frontend src/pages/widgets"),
+        )
+
+        response = repository.stop("proposal")
+
+        self.assertEqual(response, {})
+        self.assertEqual(len(repository.reviewer_calls()), 10)
+        self.assertIn(
+            "Role: interface",
+            [line for call in repository.reviewer_calls() for line in call["prompt"].splitlines()],
+        )
+        concurrency = json.loads((repository.stubs_dir / "concurrency.json").read_text())
+        self.assertEqual(concurrency, {"active": 0, "peak": 10})
 
     def get_proposal_role_section(
         self, repository: HookRepository, role: str, next_role: str
@@ -2856,7 +2885,7 @@ class ProposalGateReviewTest(ShortReplyAssertions, SummaryAssertions, unittest.T
             repository.review_client, {"sleep_seconds": THIRD_WAVE_REVIEWER_SECONDS}
         )
         repository.submit_prompt("Write a spec")
-        repository.write_proposal(spec_names=tuple(f"spec{index}" for index in range(11)))
+        repository.write_proposal(spec_names=tuple(f"spec{index}" for index in range(16)))
 
         response = repository.stop_in_process(
             "proposal", THIRD_WAVE_BUDGET_SECONDS, THIRD_WAVE_REVIEWER_TIMEOUT_SECONDS
@@ -2864,7 +2893,7 @@ class ProposalGateReviewTest(ShortReplyAssertions, SummaryAssertions, unittest.T
 
         self.assertEqual(response["decision"], "block")
         self.assertIn(review_gate.BUDGET_EXHAUSTED_ERROR, response["reason"])
-        self.assertEqual(len(repository.reviewer_calls()), 12)
+        self.assertEqual(len(repository.reviewer_calls()), 20)
 
     def test_runs_two_waves_of_reviewers_after_validation_uses_checks_total_limit(self) -> None:
         repository = HookRepository(self)

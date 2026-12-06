@@ -92,6 +92,8 @@ Follow the field, dirty-state and progressive-disclosure conventions in [fronten
 
 Apply the [frontend-design skill](../.agents/skills/frontend-design/SKILL.md) when changing UI layout, styles, controls or visible copy. It links to the design conventions and their code owners.
 
+Apply the [product-design skill](../.agents/skills/product-design/SKILL.md) when adding or changing a screen, a dialog or visible copy. It judges what the user sees: what to remove, the primary action, plain copy and quiet states.
+
 Apply the [frontend-localization skill](../.agents/skills/frontend-localization/SKILL.md) when adding or changing displayed copy, translations, language-dependent formatting or feedback.
 
 [Frontend localization](../docs/frontend-localization.md) holds the dictionary, safe interpolation and regional-format rules. They include English punctuation and the website translation-quality reference.

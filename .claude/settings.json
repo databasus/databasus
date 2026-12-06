@@ -107,6 +107,12 @@
             "type": "command"
           },
           {
+            "command": "\"$(git -C \"${CLAUDE_PROJECT_DIR}\" rev-parse --show-toplevel)/.agent-hooks/run.sh\" interface --client claude",
+            "statusMessage": "Checking the interface",
+            "timeout": 600,
+            "type": "command"
+          },
+          {
             "command": "\"$(git -C \"${CLAUDE_PROJECT_DIR}\" rev-parse --show-toplevel)/.agent-hooks/run.sh\" documentation --client claude",
             "statusMessage": "Checking documentation scope and clarity",
             "timeout": 600,

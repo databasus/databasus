@@ -61,7 +61,7 @@ The implementing agent SHALL run the relevant formatters, linters and tests befo
 
 ### Requirement: What the full implementation review checks
 
-The full implementation review SHALL run several read-only reviewers in parallel: one per delta spec of the change, one for documentation and the task list, one for tests, and one for architecture, plus one for comments when the change added or edited any whole-line comment in code. The delta spec reviewer SHALL find the code and the test for every requirement and scenario, check that the test actually proves the scenario, check the design decisions against the code, and look for bugs. The documentation reviewer SHALL check that everything each task states was done, including its verification, and that documentation agrees with itself and with the code. The documentation reviewer SHALL also check edits to agent instructions made by the change against the requirement "What belongs in agent instructions" of the `agent-instructions` capability.
+The full implementation review SHALL run several read-only reviewers in parallel: one per delta spec of the change, one for documentation and the task list, one for tests, and one for architecture, plus one for comments when the change added or edited any whole-line comment in code, and one for the interface when the change edits a frontend source file that renders the interface, a frontend style sheet or an interface dictionary. The delta spec reviewer SHALL find the code and the test for every requirement and scenario, check that the test actually proves the scenario, check the design decisions against the code, and look for bugs. The documentation reviewer SHALL check that everything each task states was done, including its verification, and that documentation agrees with itself and with the code. The documentation reviewer SHALL also check edits to agent instructions made by the change against the requirement "What belongs in agent instructions" of the `agent-instructions` capability.
 
 The tests reviewer SHALL check every test the change added or changed against the repository's testing skill and the testing rules of the module docs: the test fails without the behavior it pins, a bug fix has a test that reproduces the bug, the cases the module doc asks for are covered, the test waits for a condition instead of a fixed pause, and it cleans up its data. The tests reviewer SHALL also check the test plan against the diff: every area the diff touches appears in the impact map, every backend package, frontend test file and suite the change added or changed tests in is selected, every exclusion still holds for the code as written, engine versions follow the version rule of the `change-test-plans` capability, and a change to end-to-end code selects the suites that capability names. It SHALL also check that no task verification runs `mise run test`.
 
@@ -91,7 +91,7 @@ The comments reviewer SHALL receive, instead of the whole diff, every whole-line
 
 #### Scenario: A change with two delta specs
 
-- **WHEN** the full implementation review starts for a change with two delta specs
+- **WHEN** the full implementation review starts for a change with two delta specs that edits no file that renders the interface, no frontend style sheet and no interface dictionary
 - **THEN** the hook starts five reviewers in parallel: one per delta spec, one for documentation and tasks, one for tests, and one for architecture
 
 #### Scenario: A change that adds comments
@@ -187,7 +187,7 @@ The comments reviewer SHALL receive, instead of the whole diff, every whole-line
 
 ### Requirement: Full review models
 
-The review client SHALL be selected by the review-hook-launch capability. In Claude Code, full implementation and proposal reviewers SHALL run on Opus with `medium` effort, and quick checks SHALL run on Opus with `low` effort. In Codex, full implementation and proposal reviewers SHALL use the developer's configured Codex model with `high` reasoning effort, and quick checks SHALL use that model with `medium` reasoning effort. Full-review repeats SHALL use the same client and review profile for full reviews as their initial review. Quick checks include the plan, necessity, diff, architecture and code-shape gates wherever the client supports that gate. Review tooling MUST NOT require the other client to be installed or authenticated.
+The review client SHALL be selected by the review-hook-launch capability. In Claude Code, full implementation and proposal reviewers SHALL run on Opus with `medium` effort, and quick checks SHALL run on Opus with `low` effort. In Codex, full implementation and proposal reviewers SHALL use the developer's configured Codex model with `high` reasoning effort, and quick checks SHALL use that model with `medium` reasoning effort. Full-review repeats SHALL use the same client and review profile for full reviews as their initial review. Quick checks include the plan, necessity, diff, architecture, code-shape and interface gates wherever the client supports that gate. Review tooling MUST NOT require the other client to be installed or authenticated.
 
 #### Scenario: Full review in Claude Code
 
@@ -197,6 +197,11 @@ The review client SHALL be selected by the review-hook-launch capability. In Cla
 #### Scenario: Quick check in Claude Code
 
 - **WHEN** a supported quick check starts from Claude Code
+- **THEN** its reviewer runs in Claude Code on Opus with `low` effort
+
+#### Scenario: Quick interface check in Claude Code
+
+- **WHEN** the quick interface check starts from Claude Code
 - **THEN** its reviewer runs in Claude Code on Opus with `low` effort
 
 #### Scenario: Full review in Codex
@@ -216,7 +221,7 @@ The review client SHALL be selected by the review-hook-launch capability. In Cla
 
 ### Requirement: Which findings block the turn
 
-A reviewer SHALL return findings, each with a category (`bug`, `spec_mismatch`, `missing_test`, `architecture`, `comment`, `docs`, `minor`), a path and a description. The hook SHALL block the turn when at least one finding is not `minor`, and pass the agent every finding with `minor` marked optional. The block text SHALL require the agent to resolve every finding without asking the user: fix the code or, when the implementation is right, the change's delta spec; for an `architecture` finding, move the code to follow `docs/architecture.md`, or change `docs/architecture.md` in the same change when the rule itself is wrong; for a `comment` finding, delete the comment or rename the unit until the comment is redundant. The block text SHALL also require the agent to finish the turn again with one short line about its fixes that names every rejected finding with the reason, and to leave the summary for the user until the review accepts the change. With no findings or only `minor` ones, the review SHALL count as accepted. When the review accepts the change, the hook SHALL block the turn once and ask the agent to write the user the full summary of the change. The summary SHALL open by saying that the automatic review passed and accepted the change in its current state, because the agent's reply before the review could not know the outcome. It SHALL then give what was done for the change's tasks, which decisions were made, which checks passed, which `minor` findings were left, and the next step, and SHALL end with a short list of what the review made the agent fix. The hook SHALL pass the `minor` findings in that request.
+A reviewer SHALL return findings, each with a category (`bug`, `spec_mismatch`, `missing_test`, `architecture`, `comment`, `docs`, `interface`, `minor`), a path and a description. The hook SHALL block the turn when at least one finding is not `minor`, and pass the agent every finding with `minor` marked optional. The block text SHALL require the agent to resolve every finding without asking the user: fix the code or, when the implementation is right, the change's delta spec; for an `architecture` finding, move the code to follow `docs/architecture.md`, or change `docs/architecture.md` in the same change when the rule itself is wrong; for a `comment` finding, delete the comment or rename the unit until the comment is redundant; for an `interface` finding, simplify the interface as the finding says and update the delta spec and the screen sketch when they describe the old interface. The block text SHALL also require the agent to finish the turn again with one short line about its fixes that names every rejected finding with the reason, and to leave the summary for the user until the review accepts the change. With no findings or only `minor` ones, the review SHALL count as accepted. When the review accepts the change, the hook SHALL block the turn once and ask the agent to write the user the full summary of the change. The summary SHALL open by saying that the automatic review passed and accepted the change in its current state, because the agent's reply before the review could not know the outcome. It SHALL then give what was done for the change's tasks, which decisions were made, which checks passed, which `minor` findings were left, and the next step, and SHALL end with a short list of what the review made the agent fix. The hook SHALL pass the `minor` findings in that request.
 
 #### Scenario: Accepted at the first review
 
@@ -243,6 +248,11 @@ A reviewer SHALL return findings, each with a category (`bug`, `spec_mismatch`, 
 - **WHEN** a reviewer returns an `architecture` finding
 - **THEN** the turn is blocked, and the block text tells the agent to move the code or to change `docs/architecture.md` in the same change
 
+#### Scenario: An interface finding
+
+- **WHEN** a reviewer returns an `interface` finding
+- **THEN** the turn is blocked, and the block text tells the agent to simplify the interface and to update the delta spec and the screen sketch that describe the old interface
+
 #### Scenario: The reviewer cannot run
 
 - **WHEN** the reviewer process crashes or times out
@@ -264,7 +274,7 @@ After a blocked full review the next run SHALL check the previous findings and t
 
 ### Requirement: The whole review runs by hand
 
-The repository SHALL have a command, `mise run review [<change>] [--client <codex|claude>]`, that runs the review a finished change gets from the hooks without a hook event, as a fallback when hooks did not run or another review is needed. The client SHALL be selected by the review-hook-launch capability. It SHALL run only AI reviewers: the quick checks `diff`, `architecture` and `code-shape` over the working tree, `code-shape` only when a code file changed, and the full implementation review of the named change, or of every active change whose tasks are all checked. Quick and full reviewers SHALL share one parallel pool with at most six reviewers running at a time; full reviewers MUST NOT wait for all quick reviewers to finish. The command MUST NOT run linting, tests or builds. Verification is the implementing agent's preceding step, and manual review is not a routine extra step after the automatic hooks. The full review SHALL run even when the selected client and review profile accepted this state. When an earlier review stored findings for the same client, review profile and change, the full review SHALL be the repeat over those findings, as in the hook; otherwise it SHALL start from scratch. The command SHALL read no hook payload, report the selected client, print every finding and a closing verdict, and exit with code 0 when everything accepted the change, 1 when something did not or a reviewer could not run, and 2 when there is nothing to review or client selection is invalid. It SHALL store the full review's outcome per change and selected review profile like the hook does, so the next turn of that agent repeats review over those findings. The command SHALL run through the launcher of the hooks; when the launcher cannot start it, the command SHALL print the reason and exit with a non-zero code instead of answering with a stop message for the agent.
+The repository SHALL have a command, `mise run review [<change>] [--client <codex|claude>]`, that runs the review a finished change gets from the hooks without a hook event, as a fallback when hooks did not run or another review is needed. The client SHALL be selected by the review-hook-launch capability. It SHALL run only AI reviewers: the quick checks `diff`, `architecture`, `code-shape`, `documentation` and `interface` over the working tree, `code-shape` only when a code file changed, `documentation` only when a documentation file changed and `interface` only when a file that renders the interface, a frontend style sheet or an interface dictionary changed, and the full implementation review of the named change, or of every active change whose tasks are all checked. Quick and full reviewers SHALL share one parallel pool with at most ten reviewers running at a time; full reviewers MUST NOT wait for all quick reviewers to finish. The command MUST NOT run linting, tests or builds. Verification is the implementing agent's preceding step, and manual review is not a routine extra step after the automatic hooks. The full review SHALL run even when the selected client and review profile accepted this state. When an earlier review stored findings for the same client, review profile and change, the full review SHALL be the repeat over those findings, as in the hook; otherwise it SHALL start from scratch. The command SHALL read no hook payload, report the selected client, print every finding and a closing verdict, and exit with code 0 when everything accepted the change, 1 when something did not or a reviewer could not run, and 2 when there is nothing to review or client selection is invalid. It SHALL store the full review's outcome per change and selected review profile like the hook does, so the next turn of that agent repeats review over those findings. The command SHALL run through the launcher of the hooks; when the launcher cannot start it, the command SHALL print the reason and exit with a non-zero code instead of answering with a stop message for the agent.
 
 #### Scenario: Everything accepts
 
@@ -275,6 +285,16 @@ The repository SHALL have a command, `mise run review [<change>] [--client <code
 
 - **WHEN** manual review includes quick reviewers and full implementation reviewers
 - **THEN** both kinds run concurrently in the same pool without a separate quick-review phase
+
+#### Scenario: Manual review of a frontend change
+
+- **WHEN** manual review runs over a working tree that changed a frontend component file
+- **THEN** the quick interface check runs, and its result appears in the report next to the other quick checks
+
+#### Scenario: Manual review without interface files
+
+- **WHEN** manual review runs over a working tree that changed no file that renders the interface, no frontend style sheet and no interface dictionary
+- **THEN** the report says that the quick interface check was skipped because no relevant file changed
 
 #### Scenario: Verification already ran
 
@@ -397,3 +417,34 @@ The hook SHALL accept only the selector forms of the `change-test-plans` capabil
 
 - **WHEN** the selection is fenced as `sh` instead of `tests`
 - **THEN** the turn is blocked with the reason that the plan has no selection
+
+### Requirement: The interface reviewer judges implementations that change the interface
+When the change edits a frontend source file that renders the interface, a frontend style sheet or an interface dictionary, the full implementation review SHALL also start an interface reviewer. It SHALL judge the changed screens and copy against the repository's product design skill and return a blocking `interface` finding for each broken rule. A preference that no rule of the skill backs, and a cut of something the specs require, SHALL be `minor`.
+
+#### Scenario: A change that edits a screen
+- **WHEN** the full implementation review starts for a change that edits a frontend component file
+- **THEN** the hook starts the interface reviewer, and its prompt names the role, the product design skill and the changed interface files
+
+#### Scenario: A change that edits only copy
+- **WHEN** the change edits only the interface dictionaries
+- **THEN** the hook starts the interface reviewer
+
+#### Scenario: A change that edits only frontend tests
+- **WHEN** the change edits only frontend test files and no file that renders the interface
+- **THEN** the hook does not start the interface reviewer
+
+#### Scenario: A quiet case shown as an error
+- **WHEN** the change shows "user not found" as a red field error while the user typed a valid address of someone without an account
+- **THEN** the interface reviewer returns an `interface` finding that names the rule of the skill and suggests a quiet hint with the next step
+
+
+#### Scenario: A finding of taste
+- **WHEN** the interface reviewer prefers another wording that no rule of the skill requires
+- **THEN** it returns the suggestion as a `minor` finding, and the turn is not blocked for it
+
+### Requirement: The interface reviewer sees the changed interface files and reference images
+The prompt of the implementation interface reviewer SHALL name its role and the product design skill, and SHALL list the changed interface files and every changed committed browser reference image, so the reviewer can open them.
+
+#### Scenario: Changed browser references
+- **WHEN** the change edits a component file and adds or updates a committed browser reference image
+- **THEN** the interface reviewer's prompt lists both the component file and the image
