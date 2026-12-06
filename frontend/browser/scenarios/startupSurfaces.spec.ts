@@ -36,7 +36,7 @@ for (const context of visualContexts) {
     await assertEnlargedTextReflow(page);
 
     options.status = 200;
-    options.body = { hasAnyUser: false };
+    options.body = { hasAnyUser: false, isRegistrationOpen: false };
     await retry.focus();
     await page.keyboard.press('Enter');
     await expect(

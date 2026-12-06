@@ -2,12 +2,50 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	apiclient "databasus-backend/internal/lib/apiclient"
 )
+
+const healthRecheckInterval = 2 * time.Second
+
+// waitForHealthyBackend rechecks an unhealthy backend until the wait ends: right after a start,
+// the backend can report a failure that its next background pass clears, such as an overdue
+// Databasus self-backup that the incidents job closes a minute later.
+func waitForHealthyBackend(ctx context.Context, client *apiClient, wait time.Duration, logger *slog.Logger) error {
+	deadline := time.Now().Add(wait)
+	isWaitLogged := false
+
+	for {
+		err := checkBackendHealth(ctx, client, logger)
+
+		var unhealthy *unhealthyBackendError
+		if !errors.As(err, &unhealthy) {
+			return err
+		}
+
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return err
+		}
+
+		if !isWaitLogged {
+			logger.InfoContext(ctx, "waiting for the backend to report itself healthy",
+				slog.String("reason", unhealthy.Reason), slog.Duration("wait", wait))
+			isWaitLogged = true
+		}
+
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(min(healthRecheckInterval, remaining)):
+		}
+	}
+}
 
 func checkBackendHealth(ctx context.Context, client *apiClient, logger *slog.Logger) error {
 	healthClient, err := apiclient.NewClientWithResponses(client.baseURL+"/api/v1",
@@ -34,7 +72,7 @@ func checkBackendHealth(ctx context.Context, client *apiClient, logger *slog.Log
 			}
 			return nil
 		}
-		return fmt.Errorf("backend at %s reports itself unhealthy: %s", client.baseURL, describeHealthFailure(report))
+		return &unhealthyBackendError{BaseURL: client.baseURL, Reason: describeHealthFailure(report)}
 	}
 
 	return fmt.Errorf("backend at %s reports itself unhealthy: %s", client.baseURL,

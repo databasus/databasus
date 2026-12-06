@@ -16,24 +16,6 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for AddedWorkspaceMemberOutcome.
-const (
-	AddedWorkspaceMemberOutcomeADDED   AddedWorkspaceMemberOutcome = "ADDED"
-	AddedWorkspaceMemberOutcomeINVITED AddedWorkspaceMemberOutcome = "INVITED"
-)
-
-// Valid indicates whether the value is a known member of the AddedWorkspaceMemberOutcome enum.
-func (e AddedWorkspaceMemberOutcome) Valid() bool {
-	switch e {
-	case AddedWorkspaceMemberOutcomeADDED:
-		return true
-	case AddedWorkspaceMemberOutcomeINVITED:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for AssignableWorkspaceRole.
 const (
 	AssignableWorkspaceRoleWORKSPACEADMIN  AssignableWorkspaceRole = "WORKSPACE_ADMIN"
@@ -49,6 +31,24 @@ func (e AssignableWorkspaceRole) Valid() bool {
 	case AssignableWorkspaceRoleWORKSPACEMEMBER:
 		return true
 	case AssignableWorkspaceRoleWORKSPACEVIEWER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatedWorkspaceInvitationEmailDelivery.
+const (
+	CreatedWorkspaceInvitationEmailDeliveryFAILED CreatedWorkspaceInvitationEmailDelivery = "FAILED"
+	CreatedWorkspaceInvitationEmailDeliverySENT   CreatedWorkspaceInvitationEmailDelivery = "SENT"
+)
+
+// Valid indicates whether the value is a known member of the CreatedWorkspaceInvitationEmailDelivery enum.
+func (e CreatedWorkspaceInvitationEmailDelivery) Valid() bool {
+	switch e {
+	case CreatedWorkspaceInvitationEmailDeliveryFAILED:
+		return true
+	case CreatedWorkspaceInvitationEmailDeliverySENT:
 		return true
 	default:
 		return false
@@ -80,6 +80,7 @@ const (
 	ProblemCodeInternal                    ProblemCode = "internal"
 	ProblemCodeInvalidRequest              ProblemCode = "invalid_request"
 	ProblemCodeInvalidResetCode            ProblemCode = "invalid_reset_code"
+	ProblemCodeInvitationNotFound          ProblemCode = "invitation_not_found"
 	ProblemCodeNoExtendableChain           ProblemCode = "no_extendable_chain"
 	ProblemCodeNoRestorableBackup          ProblemCode = "no_restorable_backup"
 	ProblemCodeNotFound                    ProblemCode = "not_found"
@@ -96,11 +97,11 @@ const (
 	ProblemCodePendingSignInNotResendable  ProblemCode = "pending_sign_in_not_resendable"
 	ProblemCodePendingSignInNotUsable      ProblemCode = "pending_sign_in_not_usable"
 	ProblemCodePermissionDenied            ProblemCode = "permission_denied"
+	ProblemCodePublicUrlNotConfigured      ProblemCode = "public_url_not_configured"
 	ProblemCodeRateLimited                 ProblemCode = "rate_limited"
 	ProblemCodeRecoveryIncompatible        ProblemCode = "recovery_incompatible"
 	ProblemCodeRecoveryNotReady            ProblemCode = "recovery_not_ready"
 	ProblemCodeRegistrationClosed          ProblemCode = "registration_closed"
-	ProblemCodeRegistrationIncomplete      ProblemCode = "registration_incomplete"
 	ProblemCodeSecondFactorInvalid         ProblemCode = "second_factor_invalid"
 	ProblemCodeSignInCodeIncorrect         ProblemCode = "sign_in_code_incorrect"
 	ProblemCodeSignInCodeNotSent           ProblemCode = "sign_in_code_not_sent"
@@ -111,6 +112,7 @@ const (
 	ProblemCodeTooManyWrongCodes           ProblemCode = "too_many_wrong_codes"
 	ProblemCodeUnauthenticated             ProblemCode = "unauthenticated"
 	ProblemCodeUserDeactivated             ProblemCode = "user_deactivated"
+	ProblemCodeUserNotFound                ProblemCode = "user_not_found"
 	ProblemCodeWorkspaceNotEmpty           ProblemCode = "workspace_not_empty"
 )
 
@@ -163,6 +165,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodeInvalidResetCode:
 		return true
+	case ProblemCodeInvitationNotFound:
+		return true
 	case ProblemCodeNoExtendableChain:
 		return true
 	case ProblemCodeNoRestorableBackup:
@@ -195,6 +199,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodePermissionDenied:
 		return true
+	case ProblemCodePublicUrlNotConfigured:
+		return true
 	case ProblemCodeRateLimited:
 		return true
 	case ProblemCodeRecoveryIncompatible:
@@ -202,8 +208,6 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeRecoveryNotReady:
 		return true
 	case ProblemCodeRegistrationClosed:
-		return true
-	case ProblemCodeRegistrationIncomplete:
 		return true
 	case ProblemCodeSecondFactorInvalid:
 		return true
@@ -224,6 +228,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeUnauthenticated:
 		return true
 	case ProblemCodeUserDeactivated:
+		return true
+	case ProblemCodeUserNotFound:
 		return true
 	case ProblemCodeWorkspaceNotEmpty:
 		return true
@@ -255,39 +261,6 @@ func (e WorkspaceRole) Valid() bool {
 		return false
 	}
 }
-
-// AddedWorkspaceMember The new member and whether the user was added or invited
-type AddedWorkspaceMember struct {
-	// CreatedAt When the user joined the workspace
-	CreatedAt time.Time `json:"createdAt"`
-
-	// Email The address the user signs in with
-	Email string `json:"email"`
-
-	// Id The member ID
-	Id openapi_types.UUID `json:"id"`
-
-	// IsInvited Whether the user was invited and has not finished sign-up
-	IsInvited bool `json:"isInvited"`
-
-	// Name The name of the user
-	Name string `json:"name"`
-
-	// Outcome `ADDED` for a user who already had an account, `INVITED` for an address that got an invited user
-	Outcome AddedWorkspaceMemberOutcome `json:"outcome"`
-
-	// Role The role of a member in a workspace. A viewer sees it, a member also edits its content, an admin also renames it and manages members, and the owner also manages admins, transfers ownership and deletes it
-	Role WorkspaceRole `json:"role"`
-
-	// UserId The user of the member
-	UserId openapi_types.UUID `json:"userId"`
-
-	// WorkspaceId The workspace the member belongs to
-	WorkspaceId openapi_types.UUID `json:"workspaceId"`
-}
-
-// AddedWorkspaceMemberOutcome `ADDED` for a user who already had an account, `INVITED` for an address that got an invited user
-type AddedWorkspaceMemberOutcome string
 
 // AssignableWorkspaceRole A workspace role a request may set; the owner role changes hands only through a transfer
 type AssignableWorkspaceRole string
@@ -339,6 +312,36 @@ type AuditEventWorkspace struct {
 	// Name The current name of the workspace, null when the workspace has been deleted
 	Name *string `json:"name"`
 }
+
+// CreatedWorkspaceInvitation The new invitation with the token of its link, returned only here
+type CreatedWorkspaceInvitation struct {
+	// CreatedAt When the invitation was created
+	CreatedAt time.Time `json:"createdAt"`
+
+	// EmailDelivery Present when the request named an email address; `FAILED` when the mail server did not take the message, while the invitation stays live
+	EmailDelivery *CreatedWorkspaceInvitationEmailDelivery `json:"emailDelivery,omitempty"`
+
+	// ExpiresAt When the link stops working, three days after creation
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Id The invitation ID
+	Id openapi_types.UUID `json:"id"`
+
+	// Role A workspace role a request may set; the owner role changes hands only through a transfer
+	Role AssignableWorkspaceRole `json:"role"`
+
+	// TemporaryName The name the inviter gave; the invited person enters their own at sign-up
+	TemporaryName string `json:"temporaryName"`
+
+	// Token The token of the link `<origin>/invite#<token>`
+	Token string `json:"token"`
+
+	// WorkspaceId The workspace the invitation leads into
+	WorkspaceId openapi_types.UUID `json:"workspaceId"`
+}
+
+// CreatedWorkspaceInvitationEmailDelivery Present when the request named an email address; `FAILED` when the mail server did not take the message, while the invitation stays live
+type CreatedWorkspaceInvitationEmailDelivery string
 
 // FieldError A field of the request that breaks the contract or a validation rule
 type FieldError struct {
@@ -400,6 +403,66 @@ type WorkspaceCreate struct {
 	Name string `json:"name"`
 }
 
+// WorkspaceInvitation A live invitation into a workspace, without its link
+type WorkspaceInvitation struct {
+	// CreatedAt When the invitation was created
+	CreatedAt time.Time `json:"createdAt"`
+
+	// ExpiresAt When the link stops working, three days after creation
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Id The invitation ID
+	Id openapi_types.UUID `json:"id"`
+
+	// Role A workspace role a request may set; the owner role changes hands only through a transfer
+	Role AssignableWorkspaceRole `json:"role"`
+
+	// TemporaryName The name the inviter gave; the invited person enters their own at sign-up
+	TemporaryName string `json:"temporaryName"`
+
+	// WorkspaceId The workspace the invitation leads into
+	WorkspaceId openapi_types.UUID `json:"workspaceId"`
+}
+
+// WorkspaceInvitationCheck What the invitation page shows before sign-up
+type WorkspaceInvitationCheck struct {
+	// TemporaryName The name the inviter gave, offered as the name of the new account
+	TemporaryName string `json:"temporaryName"`
+
+	// WorkspaceName The name of the workspace the invitation leads into
+	WorkspaceName string `json:"workspaceName"`
+}
+
+// WorkspaceInvitationCheckRequest The token of an invitation link
+type WorkspaceInvitationCheckRequest struct {
+	// Token The token from the fragment of the link
+	Token *string `json:"token,omitempty"`
+}
+
+// WorkspaceInvitationCreation An invitation to create
+type WorkspaceInvitationCreation struct {
+	// Email An address to email the link to; the person may sign up with any address
+	Email *openapi_types.Email `json:"email,omitempty"`
+
+	// Role A workspace role a request may set; the owner role changes hands only through a transfer
+	Role AssignableWorkspaceRole `json:"role"`
+
+	// TemporaryName A name to tell the invitation apart until the person signs up
+	TemporaryName string `json:"temporaryName"`
+
+	// WorkspaceId The workspace to invite into
+	WorkspaceId openapi_types.UUID `json:"workspaceId"`
+}
+
+// WorkspaceInvitationPage One page of live invitations, the oldest first
+type WorkspaceInvitationPage struct {
+	// Items The invitations on the page
+	Items []WorkspaceInvitation `json:"items"`
+
+	// NextCursor The `after` of the next page, absent on the last page
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
 // WorkspaceMember A user in a workspace
 type WorkspaceMember struct {
 	// CreatedAt When the user joined the workspace
@@ -410,9 +473,6 @@ type WorkspaceMember struct {
 
 	// Id The member ID
 	Id openapi_types.UUID `json:"id"`
-
-	// IsInvited Whether the user was invited and has not finished sign-up
-	IsInvited bool `json:"isInvited"`
 
 	// Name The name of the user
 	Name string `json:"name"`
@@ -429,7 +489,7 @@ type WorkspaceMember struct {
 
 // WorkspaceMemberAddition A user to add to a workspace
 type WorkspaceMemberAddition struct {
-	// Email The address of the user; an address without a user invites one
+	// Email The address of an existing user
 	Email openapi_types.Email `json:"email"`
 
 	// Role A workspace role a request may set; the owner role changes hands only through a transfer
@@ -517,6 +577,9 @@ type UserId = openapi_types.UUID
 // WorkspaceId defines model for WorkspaceId.
 type WorkspaceId = openapi_types.UUID
 
+// WorkspaceInvitationId defines model for WorkspaceInvitationId.
+type WorkspaceInvitationId = openapi_types.UUID
+
 // ListAuditEventsParams defines parameters for ListAuditEvents.
 type ListAuditEventsParams struct {
 	// WorkspaceId The workspace whose events to list
@@ -526,6 +589,18 @@ type ListAuditEventsParams struct {
 	AuthorUserId *openapi_types.UUID `form:"authorUserId,omitempty" json:"authorUserId,omitempty"`
 
 	// Limit The largest number of events on the page
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// After The `nextCursor` of the previous page
+	After *string `form:"after,omitempty" json:"after,omitempty"`
+}
+
+// ListWorkspaceInvitationsParams defines parameters for ListWorkspaceInvitations.
+type ListWorkspaceInvitationsParams struct {
+	// WorkspaceId The workspace whose invitations to list
+	WorkspaceId openapi_types.UUID `form:"workspaceId" json:"workspaceId"`
+
+	// Limit The largest number of invitations on the page
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// After The `nextCursor` of the previous page
@@ -553,6 +628,12 @@ type ListWorkspacesParams struct {
 	After *string `form:"after,omitempty" json:"after,omitempty"`
 }
 
+// CheckWorkspaceInvitationJSONRequestBody defines body for CheckWorkspaceInvitation for application/json ContentType.
+type CheckWorkspaceInvitationJSONRequestBody = WorkspaceInvitationCheckRequest
+
+// CreateWorkspaceInvitationJSONRequestBody defines body for CreateWorkspaceInvitation for application/json ContentType.
+type CreateWorkspaceInvitationJSONRequestBody = WorkspaceInvitationCreation
+
 // AddWorkspaceMemberJSONRequestBody defines body for AddWorkspaceMember for application/json ContentType.
 type AddWorkspaceMemberJSONRequestBody = WorkspaceMemberAddition
 
@@ -573,6 +654,18 @@ type ServerInterface interface {
 	// ListAuditEvents List audit events
 	// (GET /audit-events)
 	ListAuditEvents(c *gin.Context, params ListAuditEventsParams)
+	// CheckWorkspaceInvitation Check an invitation link before signing up through it
+	// (POST /workspace-invitation-checks)
+	CheckWorkspaceInvitation(c *gin.Context)
+	// ListWorkspaceInvitations List the live invitations of a workspace
+	// (GET /workspace-invitations)
+	ListWorkspaceInvitations(c *gin.Context, params ListWorkspaceInvitationsParams)
+	// CreateWorkspaceInvitation Create a one-time invitation link into a workspace
+	// (POST /workspace-invitations)
+	CreateWorkspaceInvitation(c *gin.Context)
+	// RevokeWorkspaceInvitation Revoke an invitation, so its link stops working
+	// (DELETE /workspace-invitations/{workspaceInvitationId})
+	RevokeWorkspaceInvitation(c *gin.Context, workspaceInvitationId WorkspaceInvitationId)
 	// ListWorkspaceMembers List the members of a workspace
 	// (GET /workspace-members)
 	ListWorkspaceMembers(c *gin.Context, params ListWorkspaceMembersParams)
@@ -663,6 +756,100 @@ func (siw *ServerInterfaceWrapper) ListAuditEvents(c *gin.Context) {
 	}
 
 	siw.Handler.ListAuditEvents(c, params)
+}
+
+// CheckWorkspaceInvitation operation middleware
+func (siw *ServerInterfaceWrapper) CheckWorkspaceInvitation(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CheckWorkspaceInvitation(c)
+}
+
+// ListWorkspaceInvitations operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkspaceInvitations(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkspaceInvitationsParams
+
+	// ------------- Required query parameter "workspaceId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "workspaceId", c.Request.URL.Query(), &params.WorkspaceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter workspaceId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", c.Request.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter after: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListWorkspaceInvitations(c, params)
+}
+
+// CreateWorkspaceInvitation operation middleware
+func (siw *ServerInterfaceWrapper) CreateWorkspaceInvitation(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateWorkspaceInvitation(c)
+}
+
+// RevokeWorkspaceInvitation operation middleware
+func (siw *ServerInterfaceWrapper) RevokeWorkspaceInvitation(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceInvitationId" -------------
+	var workspaceInvitationId WorkspaceInvitationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceInvitationId", c.Param("workspaceInvitationId"), &workspaceInvitationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter workspaceInvitationId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RevokeWorkspaceInvitation(c, workspaceInvitationId)
 }
 
 // ListWorkspaceMembers operation middleware
@@ -956,6 +1143,10 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/workspace-members", wrapper.AddWorkspaceMember)
 	router.DELETE(options.BaseURL+"/workspace-members/:memberId", wrapper.RemoveWorkspaceMember)
 	router.PUT(options.BaseURL+"/workspace-members/:memberId", wrapper.ChangeWorkspaceMemberRole)
+	router.GET(options.BaseURL+"/workspace-invitations", wrapper.ListWorkspaceInvitations)
+	router.POST(options.BaseURL+"/workspace-invitations", wrapper.CreateWorkspaceInvitation)
+	router.DELETE(options.BaseURL+"/workspace-invitations/:workspaceInvitationId", wrapper.RevokeWorkspaceInvitation)
+	router.POST(options.BaseURL+"/workspace-invitation-checks", wrapper.CheckWorkspaceInvitation)
 	router.GET(options.BaseURL+"/audit-events", wrapper.ListAuditEvents)
 }
 
@@ -1058,6 +1249,374 @@ func (response ListAuditEventsdefaultApplicationProblemPlusJSONResponse) VisitLi
 	return err
 }
 
+type CheckWorkspaceInvitationRequestObject struct {
+	Body *CheckWorkspaceInvitationJSONRequestBody
+}
+
+type CheckWorkspaceInvitationResponseObject interface {
+	VisitCheckWorkspaceInvitationResponse(w http.ResponseWriter) error
+}
+
+type CheckWorkspaceInvitation200JSONResponse WorkspaceInvitationCheck
+
+func (response CheckWorkspaceInvitation200JSONResponse) VisitCheckWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckWorkspaceInvitation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CheckWorkspaceInvitation400ApplicationProblemPlusJSONResponse) VisitCheckWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckWorkspaceInvitation404ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckWorkspaceInvitation404ApplicationProblemPlusJSONResponse) VisitCheckWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckWorkspaceInvitationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CheckWorkspaceInvitationdefaultApplicationProblemPlusJSONResponse) VisitCheckWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceInvitationsRequestObject struct {
+	Params ListWorkspaceInvitationsParams
+}
+
+type ListWorkspaceInvitationsResponseObject interface {
+	VisitListWorkspaceInvitationsResponse(w http.ResponseWriter) error
+}
+
+type ListWorkspaceInvitations200JSONResponse WorkspaceInvitationPage
+
+func (response ListWorkspaceInvitations200JSONResponse) VisitListWorkspaceInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceInvitations400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListWorkspaceInvitations400ApplicationProblemPlusJSONResponse) VisitListWorkspaceInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceInvitations401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWorkspaceInvitations401ApplicationProblemPlusJSONResponse) VisitListWorkspaceInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceInvitations403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWorkspaceInvitations403ApplicationProblemPlusJSONResponse) VisitListWorkspaceInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceInvitations404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWorkspaceInvitations404ApplicationProblemPlusJSONResponse) VisitListWorkspaceInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspaceInvitationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListWorkspaceInvitationsdefaultApplicationProblemPlusJSONResponse) VisitListWorkspaceInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkspaceInvitationRequestObject struct {
+	Body *CreateWorkspaceInvitationJSONRequestBody
+}
+
+type CreateWorkspaceInvitationResponseObject interface {
+	VisitCreateWorkspaceInvitationResponse(w http.ResponseWriter) error
+}
+
+type CreateWorkspaceInvitation201JSONResponse CreatedWorkspaceInvitation
+
+func (response CreateWorkspaceInvitation201JSONResponse) VisitCreateWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkspaceInvitation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWorkspaceInvitation400ApplicationProblemPlusJSONResponse) VisitCreateWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkspaceInvitation401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateWorkspaceInvitation401ApplicationProblemPlusJSONResponse) VisitCreateWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkspaceInvitation403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateWorkspaceInvitation403ApplicationProblemPlusJSONResponse) VisitCreateWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkspaceInvitation404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateWorkspaceInvitation404ApplicationProblemPlusJSONResponse) VisitCreateWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkspaceInvitation409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateWorkspaceInvitation409ApplicationProblemPlusJSONResponse) VisitCreateWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkspaceInvitationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateWorkspaceInvitationdefaultApplicationProblemPlusJSONResponse) VisitCreateWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeWorkspaceInvitationRequestObject struct {
+	WorkspaceInvitationId WorkspaceInvitationId `json:"workspaceInvitationId"`
+}
+
+type RevokeWorkspaceInvitationResponseObject interface {
+	VisitRevokeWorkspaceInvitationResponse(w http.ResponseWriter) error
+}
+
+type RevokeWorkspaceInvitation204Response struct {
+}
+
+func (response RevokeWorkspaceInvitation204Response) VisitRevokeWorkspaceInvitationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeWorkspaceInvitation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeWorkspaceInvitation400ApplicationProblemPlusJSONResponse) VisitRevokeWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeWorkspaceInvitation401ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeWorkspaceInvitation401ApplicationProblemPlusJSONResponse) VisitRevokeWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeWorkspaceInvitation403ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeWorkspaceInvitation403ApplicationProblemPlusJSONResponse) VisitRevokeWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeWorkspaceInvitation404ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeWorkspaceInvitation404ApplicationProblemPlusJSONResponse) VisitRevokeWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeWorkspaceInvitationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeWorkspaceInvitationdefaultApplicationProblemPlusJSONResponse) VisitRevokeWorkspaceInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListWorkspaceMembersRequestObject struct {
 	Params ListWorkspaceMembersParams
 }
@@ -1149,7 +1708,7 @@ type AddWorkspaceMemberResponseObject interface {
 	VisitAddWorkspaceMemberResponse(w http.ResponseWriter) error
 }
 
-type AddWorkspaceMember201JSONResponse AddedWorkspaceMember
+type AddWorkspaceMember201JSONResponse WorkspaceMember
 
 func (response AddWorkspaceMember201JSONResponse) VisitAddWorkspaceMemberResponse(w http.ResponseWriter) error {
 
@@ -2004,6 +2563,18 @@ type StrictServerInterface interface {
 	// ListAuditEvents List audit events
 	// (GET /audit-events)
 	ListAuditEvents(ctx context.Context, request ListAuditEventsRequestObject) (ListAuditEventsResponseObject, error)
+	// CheckWorkspaceInvitation Check an invitation link before signing up through it
+	// (POST /workspace-invitation-checks)
+	CheckWorkspaceInvitation(ctx context.Context, request CheckWorkspaceInvitationRequestObject) (CheckWorkspaceInvitationResponseObject, error)
+	// ListWorkspaceInvitations List the live invitations of a workspace
+	// (GET /workspace-invitations)
+	ListWorkspaceInvitations(ctx context.Context, request ListWorkspaceInvitationsRequestObject) (ListWorkspaceInvitationsResponseObject, error)
+	// CreateWorkspaceInvitation Create a one-time invitation link into a workspace
+	// (POST /workspace-invitations)
+	CreateWorkspaceInvitation(ctx context.Context, request CreateWorkspaceInvitationRequestObject) (CreateWorkspaceInvitationResponseObject, error)
+	// RevokeWorkspaceInvitation Revoke an invitation, so its link stops working
+	// (DELETE /workspace-invitations/{workspaceInvitationId})
+	RevokeWorkspaceInvitation(ctx context.Context, request RevokeWorkspaceInvitationRequestObject) (RevokeWorkspaceInvitationResponseObject, error)
 	// ListWorkspaceMembers List the members of a workspace
 	// (GET /workspace-members)
 	ListWorkspaceMembers(ctx context.Context, request ListWorkspaceMembersRequestObject) (ListWorkspaceMembersResponseObject, error)
@@ -2112,6 +2683,120 @@ func (sh *strictHandler) ListAuditEvents(ctx *gin.Context, params ListAuditEvent
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(ListAuditEventsResponseObject); ok {
 		if err := validResponse.VisitListAuditEventsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckWorkspaceInvitation operation middleware
+func (sh *strictHandler) CheckWorkspaceInvitation(ctx *gin.Context) {
+	var request CheckWorkspaceInvitationRequestObject
+
+	var body CheckWorkspaceInvitationJSONRequestBody
+	if err := ctx.ShouldBindJSON(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.CheckWorkspaceInvitation(ctx.Request.Context(), request.(CheckWorkspaceInvitationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckWorkspaceInvitation")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CheckWorkspaceInvitationResponseObject); ok {
+		if err := validResponse.VisitCheckWorkspaceInvitationResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWorkspaceInvitations operation middleware
+func (sh *strictHandler) ListWorkspaceInvitations(ctx *gin.Context, params ListWorkspaceInvitationsParams) {
+	var request ListWorkspaceInvitationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListWorkspaceInvitations(ctx.Request.Context(), request.(ListWorkspaceInvitationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWorkspaceInvitations")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListWorkspaceInvitationsResponseObject); ok {
+		if err := validResponse.VisitListWorkspaceInvitationsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateWorkspaceInvitation operation middleware
+func (sh *strictHandler) CreateWorkspaceInvitation(ctx *gin.Context) {
+	var request CreateWorkspaceInvitationRequestObject
+
+	var body CreateWorkspaceInvitationJSONRequestBody
+	if err := ctx.ShouldBindJSON(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateWorkspaceInvitation(ctx.Request.Context(), request.(CreateWorkspaceInvitationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateWorkspaceInvitation")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateWorkspaceInvitationResponseObject); ok {
+		if err := validResponse.VisitCreateWorkspaceInvitationResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeWorkspaceInvitation operation middleware
+func (sh *strictHandler) RevokeWorkspaceInvitation(ctx *gin.Context, workspaceInvitationId WorkspaceInvitationId) {
+	var request RevokeWorkspaceInvitationRequestObject
+
+	request.WorkspaceInvitationId = workspaceInvitationId
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.RevokeWorkspaceInvitation(ctx.Request.Context(), request.(RevokeWorkspaceInvitationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeWorkspaceInvitation")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(RevokeWorkspaceInvitationResponseObject); ok {
+		if err := validResponse.VisitRevokeWorkspaceInvitationResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

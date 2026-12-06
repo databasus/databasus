@@ -211,28 +211,6 @@ func (r *userRepository) listAdmins(ctx context.Context) ([]UserRecord, error) {
 	return admins, nil
 }
 
-// activateInvited turns an invited user into an active one with the name and the password they
-// chose, as one transition.
-func (r *userRepository) activateInvited(ctx context.Context, activation invitedUserActivation) error {
-	err := database.Conn(ctx, r.db).Exec(
-		`UPDATE users
-		SET status = ?, name = ?, hashed_password = ?, password_creation_time = ?, password_version = ?
-		WHERE id = ? AND status = ?`,
-		identity.StatusActive,
-		activation.name,
-		activation.hashedPassword,
-		activation.passwordCreationTime,
-		activation.passwordVersion,
-		activation.userID,
-		identity.StatusInvited,
-	).Error
-	if err != nil {
-		return fmt.Errorf("activate the invited user: %w", err)
-	}
-
-	return nil
-}
-
 func (r *userRepository) getWhere(
 	ctx context.Context,
 	operation string,
@@ -273,12 +251,4 @@ type userListFilter struct {
 	limit  int
 	after  *userCursor
 	search string
-}
-
-type invitedUserActivation struct {
-	userID               uuid.UUID
-	name                 string
-	hashedPassword       *string
-	passwordCreationTime time.Time
-	passwordVersion      uuid.UUID
 }

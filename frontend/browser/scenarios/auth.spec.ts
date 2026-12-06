@@ -70,7 +70,6 @@ for (const refusal of [
     field: 'password',
     isEmailConfigured: true,
   },
-  { code: 'registration_incomplete', key: 'registrationIncomplete', isEmailConfigured: true },
   {
     code: 'password_not_set_google_github',
     key: 'passwordNotSetGoogleGithub',

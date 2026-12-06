@@ -31,8 +31,6 @@ func (r Role) IsValid() bool {
 type Status string
 
 const (
-	// StatusInvited is a user who was invited and has not finished sign-up.
-	StatusInvited  Status = "INVITED"
 	StatusActive   Status = "ACTIVE"
 	StatusInactive Status = "INACTIVE"
 )

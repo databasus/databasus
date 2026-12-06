@@ -13,6 +13,15 @@ import { openAccount } from '../openAccount';
 import { openWorkspaceScreen } from '../openWorkspaceScreen';
 import { visualContexts } from '../visualContexts';
 
+const liveInvitation = {
+  id: 'invitation-id',
+  workspaceId: workspace.id,
+  role: 'WORKSPACE_VIEWER' as const,
+  temporaryName: 'Guest',
+  createdAt: '2026-12-05T10:00:00Z',
+  expiresAt: '2026-12-08T10:00:00Z',
+};
+
 test.describe('Workspace recovery', () => {
   test.use({
     httpFixtures: [
@@ -33,6 +42,12 @@ test.describe('Workspace recovery', () => {
         apiResponse({
           method: 'get',
           path: '/workspace-members',
+          status: 200,
+          body: { items: [] },
+        }),
+        apiResponse({
+          method: 'get',
+          path: '/workspace-invitations',
           status: 200,
           body: { items: [] },
         }),
@@ -95,11 +110,16 @@ test.describe('Workspace ownership warning', () => {
                 name: 'Member',
                 email: 'member@example.com',
                 role: 'WORKSPACE_MEMBER',
-                isInvited: false,
                 createdAt: workspace.createdAt,
               },
             ],
           },
+        }),
+        apiResponse({
+          method: 'get',
+          path: '/workspace-invitations',
+          status: 200,
+          body: { items: [] },
         }),
         apiResponse({ method: 'get', path: '/audit-events', status: 200, body: { items: [] } }),
       ],
@@ -161,26 +181,33 @@ for (const context of visualContexts) {
                   name: 'Colleague',
                   email: 'colleague@example.com',
                   role: 'WORKSPACE_MEMBER',
-                  isInvited: false,
                   createdAt: workspace.createdAt,
                 },
               ],
             },
           }),
           apiResponse({
+            method: 'get',
+            path: '/workspace-invitations',
+            status: 200,
+            body: { items: [liveInvitation] },
+          }),
+          apiResponse({
+            method: 'post',
+            path: '/workspace-invitations',
+            status: 201,
+            body: { ...liveInvitation, id: 'created-invitation-id', token: 'created-token' },
+          }),
+          apiResponse({
             method: 'post',
             path: '/workspace-members',
-            status: 201,
+            status: 404,
             body: {
-              outcome: 'INVITED',
-              email: 'newcomer@example.com',
-              id: 'invited-id',
-              workspaceId: workspace.id,
-              userId: 'invited-user',
-              name: 'Newcomer',
-              role: 'WORKSPACE_MEMBER',
-              isInvited: true,
-              createdAt: workspace.createdAt,
+              type: 'urn:databasus:problem:user_not_found',
+              title: 'User not found',
+              detail: 'no user has this email address',
+              status: 404,
+              code: 'user_not_found',
             },
           }),
         ]),
@@ -214,7 +241,9 @@ for (const context of visualContexts) {
       await expect(name).not.toHaveAttribute('aria-invalid', 'true');
       await expect(name).not.toHaveAttribute('aria-describedby');
 
-      await page.getByRole('button', { name: dictionary.workspaces.members.add.button }).click();
+      await page
+        .getByRole('button', { name: dictionary.workspaces.members.add.button, exact: true })
+        .click();
       const add = page.getByRole('dialog', {
         name: dictionary.workspaces.members.add.title,
         exact: true,
@@ -230,25 +259,66 @@ for (const context of visualContexts) {
       await assertEnlargedTextReflow(page);
 
       await add
-        .getByRole('combobox', { name: dictionary.workspaces.members.fields.email })
+        .getByRole('combobox', { name: dictionary.workspaces.members.fields.user })
         .fill('newcomer@example.com');
       await add
         .getByRole('button', { name: dictionary.workspaces.members.add.submit, exact: true })
         .click();
 
-      const invited = page.getByRole('dialog', {
-        name: dictionary.workspaces.members.invited.title,
+      const inviteSuggestion = add.getByRole('button', {
+        name: dictionary.workspaces.members.add.inviteInstead.replace(
+          /^.*<inviteLink>(.*)<\/inviteLink>.*$/,
+          '$1',
+        ),
+        exact: true,
+      });
+      await expect(inviteSuggestion).toBeVisible();
+      await assertEnlargedTextReflow(page);
+
+      await add
+        .getByRole('button', { name: dictionary.common.actions.cancel, exact: true })
+        .click();
+
+      await expect(add).toBeHidden();
+
+      await expect(
+        page.getByText(dictionary.workspaces.members.invitations.mark, { exact: true }),
+      ).toBeVisible();
+      await expect(page.getByText(liveInvitation.temporaryName, { exact: true })).toBeVisible();
+
+      await page
+        .getByRole('button', { name: dictionary.workspaces.members.add.button, exact: true })
+        .click();
+      await add.getByText(dictionary.workspaces.members.add.invite, { exact: true }).click();
+
+      await add
+        .getByRole('textbox', { name: dictionary.workspaces.members.invitations.dialog.name })
+        .fill('Contractor');
+      await assertEnlargedTextReflow(page);
+      await add
+        .getByRole('button', {
+          name: dictionary.workspaces.members.invitations.dialog.submit,
+          exact: true,
+        })
+        .click();
+
+      const created = page.getByRole('dialog', {
+        name: dictionary.workspaces.members.invitations.created.title,
         exact: true,
       });
 
-      await expect(invited).toBeVisible();
+      await expect(
+        created.getByRole('textbox', {
+          name: dictionary.workspaces.members.invitations.created.link,
+        }),
+      ).toHaveValue(/\/invite#created-token$/);
       await assertEnlargedTextReflow(page);
-
-      await invited
-        .getByRole('button', { name: dictionary.common.actions.ok, exact: true })
+      await created
+        .getByRole('button', { name: dictionary.common.actions.close, exact: true })
+        .last()
         .click();
 
-      await expect(invited).toBeHidden();
+      await expect(created).toBeHidden();
 
       await page
         .getByRole('button', { name: dictionary.workspaces.transferOwnership.button })

@@ -82,8 +82,11 @@ paths:
       summary: Sign up and sign in as the new user
       description: >-
         Public, because it creates the user and the session the caller does not have yet. The
-        first user of an instance administers it, even when registration is closed. An invited
-        user finishes sign-up through it.
+        first user of an instance administers it, even when registration is closed. Anyone else
+        needs open registration, which answers 403 `registration_closed` otherwise, or an
+        `invitationToken`. A request with a token is decided only by its invitation: a live one
+        makes the user a member of its workspace with its role, whatever the registration setting,
+        and any other gets 404 `invitation_not_found`.
       x-access: public
       security: []
       requestBody:
@@ -103,6 +106,8 @@ paths:
         "400":
           $ref: "#/components/responses/Problem"
         "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
@@ -473,7 +478,7 @@ paths:
       summary: Sign in with an email address and a password
       description: >-
         Public, because it creates the session the caller does not have yet. Refusals answer 401
-        with `email_not_found`, `password_incorrect`, `registration_incomplete` or `password_not_set`.
+        with `email_not_found`, `password_incorrect` or `password_not_set`.
         Accounts without a password recommend linked, configured providers through
         `password_not_set_google`, `password_not_set_github` or `password_not_set_google_github`.
         A deactivated user gets 403 `user_deactivated` only after the correct password; otherwise
@@ -1085,10 +1090,10 @@ paths:
       tags: [workspaces]
       summary: Add a user to a workspace by email address
       description: >-
-        An address without a user invites one, which a user who is not an instance admin may do
-        only while the instance settings allow member invitations; otherwise the answer is 403
-        `permission_denied`. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else
-        `WORKSPACE_ADMIN`. A user who is already a member gets 409 `already_member`.
+        Adds an existing user. Adding an admin needs the role `WORKSPACE_OWNER`, adding anyone else
+        `WORKSPACE_ADMIN`; without it the answer is 403 `permission_denied` for any address. An
+        address without a user gets 404 `user_not_found`, and a user who is already a member gets
+        409 `already_member`. A person without an account joins through a workspace invitation.
       requestBody:
         description: The address, the workspace and the role of the new member.
         required: true
@@ -1098,11 +1103,11 @@ paths:
               $ref: "#/components/schemas/WorkspaceMemberAddition"
       responses:
         "201":
-          description: The new member and whether the user was added or invited
+          description: The new member
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AddedWorkspaceMember"
+                $ref: "#/components/schemas/WorkspaceMember"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -1172,6 +1177,147 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /workspace-invitations:
+    get:
+      operationId: listWorkspaceInvitations
+      tags: [workspaces]
+      summary: List the live invitations of a workspace
+      description: >-
+        Ordered by `createdAt`, the oldest first, then by ID. An expired invitation is never listed.
+        Needs the role `WORKSPACE_ADMIN`; another member gets 403 `permission_denied`, and a user
+        who is not a member gets 404 `not_found`. No invitation carries its link.
+      parameters:
+        - name: workspaceId
+          in: query
+          required: true
+          description: The workspace whose invitations to list
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          description: The largest number of invitations on the page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: after
+          in: query
+          description: The `nextCursor` of the previous page
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of invitations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceInvitationPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createWorkspaceInvitation
+      tags: [workspaces]
+      summary: Create a one-time invitation link into a workspace
+      description: >-
+        The invitation lives three days. Inviting an admin needs the role `WORKSPACE_OWNER`,
+        inviting anyone else `WORKSPACE_ADMIN`, and a user who is not an instance admin also needs
+        the instance settings to allow member invitations; otherwise the answer is 403
+        `permission_denied`. The response carries the token of the link once; the link is
+        `<origin>/invite#<token>`. With `email`, the instance emails the link after the invitation is
+        recorded and reports the delivery in `emailDelivery`; the address does not bind the sign-up.
+        A request with `email` gets 409 `email_not_configured` without a mail server and 409
+        `public_url_not_configured` without DATABASUS_URL, and creates nothing.
+      requestBody:
+        description: The workspace, the role and the temporary name of the invited person.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceInvitationCreation"
+      responses:
+        "201":
+          description: The invitation with the token of its link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedWorkspaceInvitation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /workspace-invitations/{workspaceInvitationId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceInvitationId"
+    delete:
+      operationId: revokeWorkspaceInvitation
+      tags: [workspaces]
+      summary: Revoke an invitation, so its link stops working
+      description: >-
+        Revoking an invitation for an admin needs the role `WORKSPACE_OWNER`, any other
+        `WORKSPACE_ADMIN`. An invitation that does not exist, expired, was used or was already
+        revoked gets 404 `not_found`.
+      responses:
+        "204":
+          description: The invitation is revoked
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /workspace-invitation-checks:
+    post:
+      operationId: checkWorkspaceInvitation
+      tags: [workspaces]
+      summary: Check an invitation link before signing up through it
+      description: >-
+        Public, because the invited person has no account yet. The token goes in the body, so it
+        stays out of the logs of proxies. An invitation that expired, was used or revoked, belongs
+        to a deleted workspace or never existed gets the same 404 `invitation_not_found`.
+      x-access: public
+      security: []
+      requestBody:
+        description: The token of the link.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceInvitationCheckRequest"
+      responses:
+        "200":
+          description: The workspace and the temporary name of the live invitation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceInvitationCheck"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -4340,6 +4486,14 @@ components:
       schema:
         type: string
         format: uuid
+    WorkspaceInvitationId:
+      name: workspaceInvitationId
+      in: path
+      required: true
+      description: The ID of the workspace invitation
+      schema:
+        type: string
+        format: uuid
     MemberId:
       name: memberId
       in: path
@@ -4835,6 +4989,10 @@ components:
         cloudflareTurnstileToken:
           type: string
           description: The answer to the human-verification challenge, required when the instance has one
+        invitationToken:
+          type: string
+          writeOnly: true
+          description: The token of a workspace invitation link, which the user accepts by signing up
     SignInRequest:
       type: object
       description: The credentials of a password sign-in
@@ -5021,11 +5179,14 @@ components:
     SignInOptions:
       type: object
       description: What the sign-in page offers
-      required: [hasAnyUser]
+      required: [hasAnyUser, isRegistrationOpen]
       properties:
         hasAnyUser:
           type: boolean
           description: Whether the instance has a user; without one the page offers the first registration
+        isRegistrationOpen:
+          type: boolean
+          description: Whether anyone may sign up without an invitation link
     User:
       type: object
       description: A user of the instance
@@ -5194,9 +5355,8 @@ components:
     UserStatus:
       type: string
       description: >-
-        `INVITED` for a user who was invited and has not finished sign-up, `ACTIVE`, or `INACTIVE`
-        for a deactivated user
-      enum: [INVITED, ACTIVE, INACTIVE]
+        `ACTIVE` for a user who can sign in, or `INACTIVE` for a deactivated user
+      enum: [ACTIVE, INACTIVE]
     InstanceSettings:
       type: object
       description: The settings of the instance
@@ -5206,6 +5366,7 @@ components:
         - isMemberAllowedToCreateWorkspaces
         - twoFactorRequirement
         - isEmailConfigured
+        - isPublicUrlConfigured
       properties:
         isAllowExternalRegistrations:
           type: boolean
@@ -5221,6 +5382,11 @@ components:
         isEmailConfigured:
           type: boolean
           description: Whether the operator configured a mail server; it cannot be changed here
+        isPublicUrlConfigured:
+          type: boolean
+          description: >-
+            Whether the operator set DATABASUS_URL, the address that emailed invitation links point
+            to; it cannot be changed here
     InstanceSettingsUpdate:
       type: object
       description: The editable instance settings
@@ -5339,7 +5505,7 @@ components:
     WorkspaceMember:
       type: object
       description: A user in a workspace
-      required: [id, workspaceId, userId, email, name, role, isInvited, createdAt]
+      required: [id, workspaceId, userId, email, name, role, createdAt]
       properties:
         id:
           type: string
@@ -5361,13 +5527,104 @@ components:
           description: The name of the user
         role:
           $ref: "#/components/schemas/WorkspaceRole"
-        isInvited:
-          type: boolean
-          description: Whether the user was invited and has not finished sign-up
         createdAt:
           type: string
           format: date-time
           description: When the user joined the workspace
+    WorkspaceInvitation:
+      type: object
+      description: A live invitation into a workspace, without its link
+      required: [id, workspaceId, role, temporaryName, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The invitation ID
+        workspaceId:
+          type: string
+          format: uuid
+          description: The workspace the invitation leads into
+        role:
+          $ref: "#/components/schemas/AssignableWorkspaceRole"
+        temporaryName:
+          type: string
+          description: The name the inviter gave; the invited person enters their own at sign-up
+        createdAt:
+          type: string
+          format: date-time
+          description: When the invitation was created
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the link stops working, three days after creation
+    CreatedWorkspaceInvitation:
+      description: The new invitation with the token of its link, returned only here
+      allOf:
+        - $ref: "#/components/schemas/WorkspaceInvitation"
+        - type: object
+          required: [token]
+          properties:
+            token:
+              type: string
+              description: The token of the link `<origin>/invite#<token>`
+            emailDelivery:
+              type: string
+              enum: [SENT, FAILED]
+              description: >-
+                Present when the request named an email address; `FAILED` when the mail server did
+                not take the message, while the invitation stays live
+    WorkspaceInvitationCreation:
+      type: object
+      description: An invitation to create
+      required: [workspaceId, role, temporaryName]
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+          description: The workspace to invite into
+        role:
+          $ref: "#/components/schemas/AssignableWorkspaceRole"
+        temporaryName:
+          type: string
+          minLength: 1
+          description: A name to tell the invitation apart until the person signs up
+        email:
+          type: string
+          format: email
+          description: An address to email the link to; the person may sign up with any address
+    WorkspaceInvitationPage:
+      type: object
+      description: One page of live invitations, the oldest first
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceInvitation"
+          description: The invitations on the page
+        nextCursor:
+          type: string
+          description: The `after` of the next page, absent on the last page
+    WorkspaceInvitationCheckRequest:
+      type: object
+      description: The token of an invitation link
+      required: [token]
+      properties:
+        token:
+          type: string
+          writeOnly: true
+          description: The token from the fragment of the link
+    WorkspaceInvitationCheck:
+      type: object
+      description: What the invitation page shows before sign-up
+      required: [workspaceName, temporaryName]
+      properties:
+        workspaceName:
+          type: string
+          description: The name of the workspace the invitation leads into
+        temporaryName:
+          type: string
+          description: The name the inviter gave, offered as the name of the new account
     WorkspaceMemberPage:
       type: object
       description: One page of members, the oldest first
@@ -5393,22 +5650,9 @@ components:
         email:
           type: string
           format: email
-          description: The address of the user; an address without a user invites one
+          description: The address of an existing user
         role:
           $ref: "#/components/schemas/AssignableWorkspaceRole"
-    AddedWorkspaceMember:
-      description: The new member and whether the user was added or invited
-      allOf:
-        - $ref: "#/components/schemas/WorkspaceMember"
-        - type: object
-          required: [outcome]
-          properties:
-            outcome:
-              type: string
-              enum: [ADDED, INVITED]
-              description: >-
-                `ADDED` for a user who already had an account, `INVITED` for an address that got
-                an invited user
     WorkspaceMemberRoleChange:
       type: object
       description: A new workspace role
@@ -7601,7 +7845,6 @@ components:
         - human_verification_failed
         - email_not_found
         - password_incorrect
-        - registration_incomplete
         - password_not_set
         - password_not_set_google
         - password_not_set_github
@@ -7625,6 +7868,9 @@ components:
         - email_not_configured
         - admin_email_missing
         - already_member
+        - user_not_found
+        - invitation_not_found
+        - public_url_not_configured
         - cannot_change_own_role
         - owner_requires_transfer
         - workspace_not_empty

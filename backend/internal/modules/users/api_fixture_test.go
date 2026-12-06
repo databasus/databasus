@@ -93,8 +93,9 @@ func updateInstanceSettings(
 	return response
 }
 
-// defaultSettingsUpdate is the update that keeps the settings of a new instance.
-func defaultSettingsUpdate() apiclient.InstanceSettingsUpdate {
+// openRegistrationSettingsUpdate is the update that keeps the settings apptest.SignUp leaves: the
+// defaults of a new instance with external registration open.
+func openRegistrationSettingsUpdate() apiclient.InstanceSettingsUpdate {
 	return apiclient.InstanceSettingsUpdate{
 		IsAllowExternalRegistrations:      true,
 		IsAllowMemberInvitations:          true,

@@ -8,26 +8,35 @@ import (
 	"github.com/google/uuid"
 
 	"databasus-backend/internal/lib/apierror"
+	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/modules/users"
 	"databasus-backend/internal/modules/workspaces/internal/access"
 	workspaceshttpapi "databasus-backend/internal/modules/workspaces/internal/httpapi"
+	"databasus-backend/internal/modules/workspaces/internal/invitations"
 	"databasus-backend/internal/modules/workspaces/internal/workspace"
 )
 
 type Deps struct {
-	Authorizer *access.Authorizer
-	Workspaces *workspace.Service
-	Handler    *workspaceshttpapi.Handler
+	Authorizer  *access.Authorizer
+	Workspaces  *workspace.Service
+	Invitations *invitations.Service
+	Handler     *workspaceshttpapi.Handler
 }
 
 type Module struct {
-	authorizer *access.Authorizer
-	workspaces *workspace.Service
-	handler    *workspaceshttpapi.Handler
+	authorizer  *access.Authorizer
+	workspaces  *workspace.Service
+	invitations *invitations.Service
+	handler     *workspaceshttpapi.Handler
 }
 
 func New(deps Deps) *Module {
-	return &Module{authorizer: deps.Authorizer, workspaces: deps.Workspaces, handler: deps.Handler}
+	return &Module{
+		authorizer:  deps.Authorizer,
+		workspaces:  deps.Workspaces,
+		invitations: deps.Invitations,
+		handler:     deps.Handler,
+	}
 }
 
 func (m *Module) RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks) {
@@ -40,6 +49,10 @@ func (m *Module) RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks) {
 		}),
 		workspaceshttpapi.GinServerOptions{BaseURL: "", Middlewares: nil, ErrorHandler: hooks.HandleParameterError},
 	)
+}
+
+func (m *Module) GetJobs() []background.Job {
+	return m.invitations.GetJobs()
 }
 
 func (m *Module) Authorize(
@@ -57,4 +70,8 @@ func (m *Module) GetWorkspaces(ctx context.Context, workspaceIDs []uuid.UUID) ([
 
 func (m *Module) SubscribeToWorkspaceDeleting(handler workspace.DeletingHandler) {
 	m.workspaces.SubscribeToDeleting(handler)
+}
+
+func (m *Module) OnUserSigningUpByInvitation(ctx context.Context, event users.UserSigningUpByInvitation) error {
+	return m.invitations.AcceptOnSignUp(ctx, event)
 }

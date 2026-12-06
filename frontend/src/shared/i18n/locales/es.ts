@@ -122,6 +122,7 @@ export const es: typeof en = {
     cleanupPending:
       'La limpieza de archivos sigue en curso. Espera a que termine o elimina los almacenamientos afectados de forma individual, aceptando que tendrás que eliminar manualmente los archivos restantes.',
     alreadyMember: 'Este usuario ya es miembro del espacio de trabajo.',
+    userNotFound: 'Ninguna cuenta usa esta dirección de correo electrónico.',
     cannotChangeOwnRole: 'No puede cambiar su propio rol en el espacio de trabajo.',
     ownerRequiresTransfer:
       'No se puede cambiar ni quitar al propietario. Primero transfiera la propiedad a otro miembro.',
@@ -176,6 +177,9 @@ export const es: typeof en = {
       'Se envió un código hace menos de un minuto. Espere un minuto antes de pedir otro.',
     rateLimited: 'Demasiados intentos. Espere un poco e inténtelo de nuevo.',
     emailNotConfigured: 'La instancia no tiene un servidor de correo configurado.',
+    invitationNotFound: 'Invitación no encontrada o caducada.',
+    publicUrlNotConfigured:
+      'La instancia no tiene una dirección pública configurada. Define DATABASUS_URL para enviar enlaces de invitación por correo.',
     adminEmailMissing:
       'Su cuenta no tiene una dirección de correo válida a la que enviar un correo de prueba.',
     invalidRequest:
@@ -188,8 +192,6 @@ export const es: typeof en = {
     emailNotFound:
       'No se encontró ninguna cuenta con este correo electrónico. Revise la dirección.',
     passwordIncorrect: 'La contraseña es incorrecta.',
-    registrationIncomplete:
-      'El registro no está completo. Regístrese con este correo electrónico para aceptar la invitación.',
     passwordNotSet: 'Esta cuenta no tiene contraseña.',
     passwordNotSetGoogle: 'Esta cuenta no tiene contraseña. Inicie sesión con Google.',
     passwordNotSetGithub: 'Esta cuenta no tiene contraseña. Inicie sesión con GitHub.',
@@ -302,12 +304,12 @@ export const es: typeof en = {
     externalRegistrations: {
       title: 'Permitir registros externos',
       description:
-        'Si está activado, cualquier persona puede crear una cuenta en Databasus. Si está desactivado, solo es posible registrarse por invitación.',
+        'Desactivado por defecto. Si está activado, cualquier persona puede crear una cuenta desde la pantalla de inicio de sesión. Si está desactivado, las personas nuevas entran con enlaces de invitación que crean los administradores de los espacios de trabajo.',
     },
     memberInvitations: {
       title: 'Permitir invitaciones de miembros',
       description:
-        'Si está activado, los miembros pueden invitar a nuevos usuarios a Databasus. Si no, solo pueden invitar los administradores.',
+        'Si está activado, los administradores de espacios de trabajo que no administran la instancia pueden crear enlaces de invitación. Si no, solo los administradores de la instancia pueden invitar a personas nuevas.',
     },
     memberWorkspaceCreation: {
       title: 'Los miembros pueden crear espacios de trabajo',
@@ -1076,30 +1078,59 @@ export const es: typeof en = {
         role: 'Rol',
         joined: 'Miembro desde',
         actions: 'Acciones',
-        email: 'Correo electrónico',
-        emailPlaceholder: 'Introduzca el correo electrónico',
+        user: 'Usuario',
+        userPlaceholder: 'user@company.com',
       },
       add: {
-        button: 'Añadir miembro',
+        button: 'Añadir',
+        mode: 'Forma de añadir',
+        existingUser: 'Usuario existente',
+        invite: 'Invitar',
         title: 'Añadir miembro',
         submit: 'Añadir miembro',
         emailRequired: 'El correo electrónico es obligatorio',
-        hint: 'Si el usuario ya existe, se añadirá directamente. Si no, se le enviará una invitación.',
+        hint: 'Añada a un usuario que ya tenga una cuenta en esta instancia.',
+        inviteInstead: 'No se encontró ningún usuario. <inviteLink>Invitar con enlace</inviteLink>',
         added: 'Miembro añadido',
       },
-      invited: {
-        title: 'Usuario invitado',
-        sentTo: 'Invitación enviada a {{email}}',
-        description:
-          'El usuario todavía no existe en el sistema, pero ya está invitado al espacio de trabajo. Cuando se registre con ese correo electrónico, pasará a ser miembro del espacio de trabajo automáticamente.',
-      },
-      invitedMark: 'Invitado',
       roleChanged: 'Rol del miembro actualizado',
       remove: {
         tooltip: 'Eliminar miembro',
         title: 'Eliminar miembro',
         question: '¿Seguro que desea eliminar a "{{email}}" de este espacio de trabajo?',
         removed: 'Miembro "{{email}}" eliminado',
+      },
+      invitations: {
+        mark: 'Invitación',
+        expires: 'Caduca {{time}}',
+        revoke: {
+          title: 'Revocar invitación',
+          question: '¿Revocar la invitación de «{{name}}»? Su enlace dejará de funcionar.',
+          confirm: 'Revocar',
+          tooltip: 'Revocar invitación',
+          revoked: 'Invitación revocada',
+        },
+        dialog: {
+          hint: 'Cree un enlace de un solo uso para una persona que aún no tiene cuenta.',
+          name: 'Nombre temporal',
+          namePlaceholder: 'Juan',
+          nameRequired: 'Introduce un nombre',
+          nameHint:
+            'Se muestra en la lista de miembros hasta que la persona se registre con su propio nombre.',
+          sendEmail: 'Enviar la invitación por correo',
+          recipient: 'Destinatario',
+          emailHint: 'La persona puede registrarse con cualquier dirección de correo.',
+          submit: 'Crear enlace',
+        },
+        created: {
+          title: 'Enlace de invitación',
+          shownOnce:
+            'Copia el enlace ahora: solo se muestra una vez. Sirve para un registro durante 3 días.',
+          link: 'Enlace de invitación',
+          emailSent: 'La invitación se envió a {{email}}.',
+          emailFailed: 'No se pudo enviar el correo. Envía el enlace tú mismo.',
+          copyFailed: 'No se pudo copiar el enlace. Selecciónalo y cópialo manualmente.',
+        },
       },
     },
     transferOwnership: {
@@ -1151,6 +1182,8 @@ export const es: typeof en = {
       title: 'Iniciar sesión',
       submit: 'Iniciar sesión',
       noAccount: '¿No tiene cuenta? <signUpLink>Regístrese</signUpLink>',
+      emailNotFound:
+        'No se encontró ninguna cuenta con este correo electrónico. Revíselo o <docsLink>vea cómo encontrar su cuenta</docsLink>.',
       forgotPassword: '¿Olvidó su contraseña?',
       setPassword: 'Establecer una contraseña',
       passwordRecoveryHint: 'Use la recuperación de contraseña para establecer una.',
@@ -1182,6 +1215,12 @@ export const es: typeof en = {
         'Esta instancia exige una aplicación de autenticación para iniciar sesión. Conecte una ahora para continuar.',
       submit: 'Confirmar',
       backToSignIn: 'Volver al inicio de sesión',
+    },
+    invitation: {
+      title: 'Únete al espacio de trabajo {{workspaceName}}',
+      notFound: 'Invitación no encontrada o caducada',
+      askForNewLink: 'Pide un enlace nuevo a la persona que te invitó.',
+      toSignIn: 'Ir al inicio de sesión',
     },
     signUp: {
       title: 'Registro',

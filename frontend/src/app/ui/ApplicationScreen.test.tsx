@@ -54,6 +54,7 @@ const renderDiskUsage = async ({
       isAllowMemberInvitations: false,
       isMemberAllowedToCreateWorkspaces: false,
       isEmailConfigured: false,
+      isPublicUrlConfigured: false,
       twoFactorRequirement: 'OFF',
     }),
     http.get('https://api.github.com/repos/databasus/databasus', () =>
@@ -147,6 +148,7 @@ describe('Requiring the authenticator app from the instance settings', () => {
     isAllowMemberInvitations: false,
     isMemberAllowedToCreateWorkspaces: false,
     isEmailConfigured: false,
+    isPublicUrlConfigured: false,
     twoFactorRequirement: 'OFF',
   };
 

@@ -42,6 +42,7 @@ const (
 	ProblemCodeInternal                    ProblemCode = "internal"
 	ProblemCodeInvalidRequest              ProblemCode = "invalid_request"
 	ProblemCodeInvalidResetCode            ProblemCode = "invalid_reset_code"
+	ProblemCodeInvitationNotFound          ProblemCode = "invitation_not_found"
 	ProblemCodeNoExtendableChain           ProblemCode = "no_extendable_chain"
 	ProblemCodeNoRestorableBackup          ProblemCode = "no_restorable_backup"
 	ProblemCodeNotFound                    ProblemCode = "not_found"
@@ -58,11 +59,11 @@ const (
 	ProblemCodePendingSignInNotResendable  ProblemCode = "pending_sign_in_not_resendable"
 	ProblemCodePendingSignInNotUsable      ProblemCode = "pending_sign_in_not_usable"
 	ProblemCodePermissionDenied            ProblemCode = "permission_denied"
+	ProblemCodePublicUrlNotConfigured      ProblemCode = "public_url_not_configured"
 	ProblemCodeRateLimited                 ProblemCode = "rate_limited"
 	ProblemCodeRecoveryIncompatible        ProblemCode = "recovery_incompatible"
 	ProblemCodeRecoveryNotReady            ProblemCode = "recovery_not_ready"
 	ProblemCodeRegistrationClosed          ProblemCode = "registration_closed"
-	ProblemCodeRegistrationIncomplete      ProblemCode = "registration_incomplete"
 	ProblemCodeSecondFactorInvalid         ProblemCode = "second_factor_invalid"
 	ProblemCodeSignInCodeIncorrect         ProblemCode = "sign_in_code_incorrect"
 	ProblemCodeSignInCodeNotSent           ProblemCode = "sign_in_code_not_sent"
@@ -73,6 +74,7 @@ const (
 	ProblemCodeTooManyWrongCodes           ProblemCode = "too_many_wrong_codes"
 	ProblemCodeUnauthenticated             ProblemCode = "unauthenticated"
 	ProblemCodeUserDeactivated             ProblemCode = "user_deactivated"
+	ProblemCodeUserNotFound                ProblemCode = "user_not_found"
 	ProblemCodeWorkspaceNotEmpty           ProblemCode = "workspace_not_empty"
 )
 
@@ -125,6 +127,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodeInvalidResetCode:
 		return true
+	case ProblemCodeInvitationNotFound:
+		return true
 	case ProblemCodeNoExtendableChain:
 		return true
 	case ProblemCodeNoRestorableBackup:
@@ -157,6 +161,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodePermissionDenied:
 		return true
+	case ProblemCodePublicUrlNotConfigured:
+		return true
 	case ProblemCodeRateLimited:
 		return true
 	case ProblemCodeRecoveryIncompatible:
@@ -164,8 +170,6 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeRecoveryNotReady:
 		return true
 	case ProblemCodeRegistrationClosed:
-		return true
-	case ProblemCodeRegistrationIncomplete:
 		return true
 	case ProblemCodeSecondFactorInvalid:
 		return true
@@ -186,6 +190,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeUnauthenticated:
 		return true
 	case ProblemCodeUserDeactivated:
+		return true
+	case ProblemCodeUserNotFound:
 		return true
 	case ProblemCodeWorkspaceNotEmpty:
 		return true
@@ -297,7 +303,6 @@ func (e UserRole) Valid() bool {
 const (
 	UserStatusACTIVE   UserStatus = "ACTIVE"
 	UserStatusINACTIVE UserStatus = "INACTIVE"
-	UserStatusINVITED  UserStatus = "INVITED"
 )
 
 // Valid indicates whether the value is a known member of the UserStatus enum.
@@ -306,8 +311,6 @@ func (e UserStatus) Valid() bool {
 	case UserStatusACTIVE:
 		return true
 	case UserStatusINACTIVE:
-		return true
-	case UserStatusINVITED:
 		return true
 	default:
 		return false
@@ -372,6 +375,9 @@ type InstanceSettings struct {
 
 	// IsMemberAllowedToCreateWorkspaces A user who is not an instance admin may create workspaces
 	IsMemberAllowedToCreateWorkspaces bool `json:"isMemberAllowedToCreateWorkspaces"`
+
+	// IsPublicUrlConfigured Whether the operator set DATABASUS_URL, the address that emailed invitation links point to; it cannot be changed here
+	IsPublicUrlConfigured bool `json:"isPublicUrlConfigured"`
 
 	// TwoFactorRequirement The second factor a password sign-in needs: none, a code emailed to the user, or a code from an authenticator app the user connects at the next sign-in. A user with a connected app presents the app under every value. Requiring `EMAIL` needs a mail server and a usable address on every active administrator.
 	TwoFactorRequirement TwoFactorRequirement `json:"twoFactorRequirement"`
@@ -561,6 +567,9 @@ type SignInCompletedOutcome string
 type SignInOptions struct {
 	// HasAnyUser Whether the instance has a user; without one the page offers the first registration
 	HasAnyUser bool `json:"hasAnyUser"`
+
+	// IsRegistrationOpen Whether anyone may sign up without an invitation link
+	IsRegistrationOpen bool `json:"isRegistrationOpen"`
 }
 
 // SignInOutcome The session, or the pending sign-in that waits for the second factor
@@ -587,6 +596,9 @@ type SignUpRequest struct {
 
 	// Email The address the user signs in with
 	Email openapi_types.Email `json:"email"`
+
+	// InvitationToken The token of a workspace invitation link, which the user accepts by signing up
+	InvitationToken *string `json:"invitationToken,omitempty"`
 
 	// Name The name other users see
 	Name string `json:"name"`
@@ -633,7 +645,7 @@ type User struct {
 	// Role The global role; an instance admin administers the instance
 	Role UserRole `json:"role"`
 
-	// Status `INVITED` for a user who was invited and has not finished sign-up, `ACTIVE`, or `INACTIVE` for a deactivated user
+	// Status `ACTIVE` for a user who can sign in, or `INACTIVE` for a deactivated user
 	Status UserStatus `json:"status"`
 
 	// UnusedRecoveryCodeCount How many recovery codes the user has not used yet; null without an app
@@ -658,7 +670,7 @@ type UserRoleChange struct {
 	Role UserRole `json:"role"`
 }
 
-// UserStatus `INVITED` for a user who was invited and has not finished sign-up, `ACTIVE`, or `INACTIVE` for a deactivated user
+// UserStatus `ACTIVE` for a user who can sign in, or `INACTIVE` for a deactivated user
 type UserStatus string
 
 // UserUpdate The editable fields of a user
@@ -723,6 +735,9 @@ type UserId = openapi_types.UUID
 
 // WorkspaceId defines model for WorkspaceId.
 type WorkspaceId = openapi_types.UUID
+
+// WorkspaceInvitationId defines model for WorkspaceInvitationId.
+type WorkspaceInvitationId = openapi_types.UUID
 
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
@@ -2715,6 +2730,20 @@ func (response SignUp403ApplicationProblemPlusJSONResponse) VisitSignUpResponse(
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUp404ApplicationProblemPlusJSONResponse Problem
+
+func (response SignUp404ApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }

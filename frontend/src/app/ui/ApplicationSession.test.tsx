@@ -94,6 +94,7 @@ const seedAccount = () => {
       isMemberAllowedToCreateWorkspaces: false,
       twoFactorRequirement: 'OFF',
       isEmailConfigured: true,
+      isPublicUrlConfigured: false,
     }),
     mockApi.get('/system/disk-usages', 200, {
       usedSpaceBytes: 1,
@@ -101,7 +102,7 @@ const seedAccount = () => {
       freeSpaceBytes: 9,
     }),
     mockApi.get('/system/version', 200, { version: 'dev' }),
-    mockApi.get('/sign-in-options', 200, { hasAnyUser: true }),
+    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
     mockApi.get('/databases', 200, { items: [] }),
     mockApi.get('/backup-configs', 200, { items: [] }),
     mockApi.get('/storages', 200, { items: [] }),

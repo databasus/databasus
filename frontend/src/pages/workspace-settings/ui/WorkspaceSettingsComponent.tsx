@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { databaseApi } from '@/entities/databases';
-import type { User } from '@/entities/users';
+import type { InstanceSettings, User } from '@/entities/users';
 import { UserRole } from '@/entities/users';
 import { type Workspace, WorkspaceRole, workspaceApi } from '@/entities/workspaces';
 import { WorkspaceAuditLogsComponent } from '@/pages/workspace-settings/ui/WorkspaceAuditLogsComponent';
@@ -23,6 +23,7 @@ import { LoadFailure } from '@/shared/ui';
 interface Props {
   selectedWorkspace: Workspace;
   user: User;
+  instanceSettings?: InstanceSettings;
   onRenamed?: (workspace: Workspace) => void;
   onDeleted?: (workspaceId: string) => void;
   onUnavailable?: (workspaceId: string) => void;
@@ -34,6 +35,7 @@ const DATABASUS_BACKUP_IN_USE_CODE = 'databasus_backup_in_use';
 export function WorkspaceSettingsComponent({
   selectedWorkspace,
   user,
+  instanceSettings,
   onRenamed,
   onDeleted,
   onUnavailable,
@@ -350,6 +352,7 @@ export function WorkspaceSettingsComponent({
                   <WorkspaceMembersComponent
                     selectedWorkspace={selectedWorkspace}
                     user={user}
+                    instanceSettings={instanceSettings}
                     onUnavailable={handleUnavailable}
                   />
                 </div>

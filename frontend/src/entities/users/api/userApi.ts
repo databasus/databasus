@@ -1,5 +1,6 @@
 import { getSignedInUserId } from '@/entities/users/api/getSignedInUserId';
 import type { AuthenticatorAppSetupSession } from '@/entities/users/model/AuthenticatorAppSetupSession';
+import type { SignInOptions } from '@/entities/users/model/SignInOptions';
 import type { SignInOutcome } from '@/entities/users/model/SignInOutcome';
 import type { User } from '@/entities/users/model/User';
 import type { ReadOptions } from '@/shared/api';
@@ -59,10 +60,8 @@ export const userApi = {
     );
   },
 
-  async isAnyUserExists(options: ReadOptions = {}): Promise<boolean> {
-    const signInOptions = requireData(await getApiClient(options).GET('/sign-in-options'));
-
-    return signInOptions.hasAnyUser;
+  async getSignInOptions(options: ReadOptions = {}): Promise<SignInOptions> {
+    return requireData(await getApiClient(options).GET('/sign-in-options'));
   },
 
   async changePassword(request: Schemas['PasswordChange']): Promise<void> {

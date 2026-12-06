@@ -218,7 +218,7 @@ A reset requested while an upgraded account still holds the placeholder address 
 
 ### Requirement: Sign-in explains refusals without disclosing other accounts
 
-A failed password sign-in SHALL distinguish an unknown email address, an incorrect password, incomplete registration and an account with no password. The response SHALL carry a stable, specific error code for its cause. These refusals SHALL answer 401 and SHALL issue no access token. An account without a password SHALL be refused cleanly and SHALL leave the instance serving other requests.
+A failed password sign-in SHALL distinguish an unknown email address, an incorrect password and an account with no password. The response SHALL carry a stable, specific error code for its cause. These refusals SHALL answer 401 and SHALL issue no access token. An account without a password SHALL be refused cleanly and SHALL leave the instance serving other requests.
 
 For an account with no password, the response SHALL distinguish guidance to use Google, GitHub, either provider, or neither provider. A provider SHALL be recommended only when it is linked to that account and configured on the instance. A stored password SHALL remain usable regardless of linked OAuth providers.
 
@@ -245,8 +245,8 @@ A failed sign-in SHALL NOT disclose another account's address, suggest the `admi
 
 #### Scenario: Invited account that has not finished sign-up
 
-- **WHEN** somebody signs in with the address of an account that was invited and has not finished sign-up
-- **THEN** the response identifies incomplete registration rather than an incorrect password or a missing password
+- **WHEN** a live workspace invitation link exists and somebody signs in with an address that has no account
+- **THEN** the response is the unknown-address refusal, as for any address without an account
 
 #### Scenario: Deactivated account with a wrong password
 
@@ -388,7 +388,7 @@ When the command and a registration create the first account at the same moment,
 
 Running the command for an address that already belongs to an active account holding the requested role and a password SHALL succeed. It SHALL report that the account already exists, that nothing changed and that its password was not changed, and SHALL leave that account's password, name and sessions untouched. A deployment can therefore run the command on every rollout.
 
-Running the command for an address that belongs to any other account SHALL fail and change nothing. This covers an account holding the other role, a deactivated account, an invited account that has not completed sign-up, and an account without a password, such as one created through Google or GitHub.
+Running the command for an address that belongs to any other account SHALL fail and change nothing. This covers an account holding the other role, a deactivated account and an account without a password, such as one created through Google or GitHub.
 
 #### Scenario: Re-running provisioning on every deployment
 
@@ -408,8 +408,8 @@ Running the command for an address that belongs to any other account SHALL fail 
 
 #### Scenario: The address belongs to an invited account
 
-- **WHEN** an operator creates an account for an address that was invited and has not completed sign-up
-- **THEN** the command fails, and the account stays invited and without a password
+- **WHEN** a live workspace invitation link exists and an operator creates an account for an address that has no account
+- **THEN** the account is created, and the invitation stays live
 
 #### Scenario: The address belongs to an account without a password
 
@@ -565,7 +565,7 @@ Password sign-in SHALL report account deactivation only after successfully verif
 
 ### Requirement: Specific sign-in refusals remain behind existing attempt controls
 
-Human verification, when configured, and the existing limit of ten attempts per submitted address within a minute SHALL run before account-specific sign-in refusals. The controls SHALL count unknown addresses, incomplete registrations, accounts without passwords and incorrect passwords alike. Once the limit is reached, the response SHALL be 429 `rate_limited` without an account-specific reason.
+Human verification, when configured, and the existing limit of ten attempts per submitted address within a minute SHALL run before account-specific sign-in refusals. The controls SHALL count unknown addresses, accounts without passwords and incorrect passwords alike. Once the limit is reached, the response SHALL be 429 `rate_limited` without an account-specific reason.
 
 #### Scenario: Any refusal exhausts the address limit
 

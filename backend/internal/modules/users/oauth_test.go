@@ -96,7 +96,7 @@ func TestSignInWithGitHub(t *testing.T) {
 
 		app := apptest.New(t, apptest.WithGitHub())
 		admin := app.CreateAdmin(t)
-		closedRegistration := defaultSettingsUpdate()
+		closedRegistration := openRegistrationSettingsUpdate()
 		closedRegistration.IsAllowExternalRegistrations = false
 		updatedSettings := updateInstanceSettings(t, admin.Client, closedRegistration)
 		require.Equal(t, http.StatusOK, updatedSettings.StatusCode(), string(updatedSettings.Body))
@@ -231,6 +231,24 @@ func TestSignInWithGoogle(t *testing.T) {
 		require.Equal(t, http.StatusOK, readUser.StatusCode(), string(readUser.Body))
 		assert.Equal(t, apiclient.UserRoleADMIN, readUser.JSON200.Role)
 		assert.Equal(t, "Google User", readUser.JSON200.Name)
+	})
+
+	t.Run("returns 403 registration_closed for a new user on a fresh instance", func(t *testing.T) {
+		t.Parallel()
+
+		app := apptest.New(t, apptest.WithGoogle(), apptest.WithDefaultInstanceSettings())
+		admin := app.CreateAdmin(t)
+
+		response := signInWithGoogle(
+			t,
+			app,
+			app.Google.Authorize(apptest.NewGoogleAccount(apptest.NewTestEmail("new"))),
+		)
+
+		requireProblem(t, response.StatusCode(), response.Body, http.StatusForbidden,
+			apiclient.ProblemCodeRegistrationClosed)
+		userPage := requireUserPage(t, admin.Client, &apiclient.ListUsersParams{Limit: nil, After: nil, Query: nil})
+		assert.Len(t, userPage.Items, 1)
 	})
 
 	t.Run("signs in the existing user with the same address and links the account", func(t *testing.T) {

@@ -433,7 +433,11 @@ func TestVerifySignInCode(t *testing.T) {
 
 		app, admin := newTwoFactorApp(t)
 		pendingSignIn := startTwoFactorSignIn(t, app, admin.Email)
-		require.Equal(t, http.StatusOK, updateInstanceSettings(t, admin.Client, defaultSettingsUpdate()).StatusCode())
+		require.Equal(
+			t,
+			http.StatusOK,
+			updateInstanceSettings(t, admin.Client, openRegistrationSettingsUpdate()).StatusCode(),
+		)
 
 		response := verifySignInCode(t, app, pendingSignIn.PendingSignInId, readLatestMailedCode(t, app, admin.Email))
 
@@ -634,7 +638,7 @@ func newTwoFactorApp(t *testing.T, options ...apptest.Option) (*apptest.App, app
 
 	app := apptest.New(t, options...)
 	admin := app.CreateAdmin(t)
-	twoFactorUpdate := defaultSettingsUpdate()
+	twoFactorUpdate := openRegistrationSettingsUpdate()
 	twoFactorUpdate.TwoFactorRequirement = apiclient.TwoFactorRequirementEMAIL
 
 	response := updateInstanceSettings(t, admin.Client, twoFactorUpdate)

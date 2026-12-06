@@ -42,12 +42,9 @@ func TestRunConsoleCommand(t *testing.T) {
 		assert.Contains(t, getAdminLine(t, testApp, email), "bootstrap administrator")
 		require.NoError(t, signIn(t, client, email, consolePassword))
 
-		signedUpEmail := newConsoleEmail()
-		signUp(t, client, signedUpEmail)
-		signedUpUser, isFound, err := testApp.usersModule.GetUserByEmail(t.Context(), signedUpEmail)
+		signUpResponse, err := requestSignUp(t.Context(), client, newConsoleEmail())
 		require.NoError(t, err)
-		require.True(t, isFound)
-		assert.Equal(t, users.RoleMember, signedUpUser.Role)
+		assert.Equal(t, http.StatusForbidden, signUpResponse.StatusCode(), string(signUpResponse.Body))
 		assert.Nil(t, testApp.backgroundGroup)
 	})
 
@@ -97,7 +94,8 @@ func TestRunConsoleCommand(t *testing.T) {
 
 			require.NoError(t, consoleError)
 			require.NoError(t, signUpError)
-			require.Equal(t, http.StatusCreated, signUpStatus)
+			// The sign-up that loses the claim meets the closed registration of a fresh instance.
+			require.Contains(t, []int{http.StatusCreated, http.StatusForbidden}, signUpStatus)
 			assert.Equal(t, 1, countBootstrapAdministrators(t, testApp))
 			assert.Contains(t, getAdminLine(t, testApp, consoleEmail), "| active")
 		}
@@ -139,6 +137,28 @@ func TestRunConsoleCommand(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, output, "with the MEMBER role")
 		require.NoError(t, signIn(t, client, email, consolePassword))
+	})
+
+	t.Run("creates an account and keeps a live workspace invitation", func(t *testing.T) {
+		testApp := newTestApp(t)
+		serverURL := newConsoleTestServer(t, testApp)
+		signUpResponse, err := requestSignUp(t.Context(), apiclient.New(t, serverURL), newConsoleEmail())
+		require.NoError(t, err)
+		require.Equal(t, http.StatusCreated, signUpResponse.StatusCode(), string(signUpResponse.Body))
+		adminClient := apiclient.New(t, serverURL, apiclient.WithSessionToken(signUpResponse.JSON201.Token))
+		workspaceID := createConsoleWorkspaceWithInvitation(t, adminClient)
+
+		email := newConsoleEmail()
+
+		_, err = createConsoleUser(t, testApp, email, consolePassword, "member")
+
+		require.NoError(t, err)
+		require.NoError(t, signIn(t, apiclient.New(t, serverURL), email, consolePassword))
+		listResponse, err := adminClient.ListWorkspaceInvitationsWithResponse(t.Context(),
+			&apiclient.ListWorkspaceInvitationsParams{WorkspaceId: workspaceID, Limit: nil, After: nil})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, listResponse.StatusCode(), string(listResponse.Body))
+		assert.Len(t, listResponse.JSON200.Items, 1)
 	})
 
 	t.Run("names the user after the local part when the name is omitted", func(t *testing.T) {
@@ -206,7 +226,6 @@ func TestRunConsoleCommand(t *testing.T) {
 		}{
 			{"member asked to become an administrator", "admin", "role = 'MEMBER', status = 'ACTIVE'"},
 			{"deactivated user", "member", "role = 'MEMBER', status = 'INACTIVE'"},
-			{"invited user", "member", "role = 'MEMBER', status = 'INVITED', hashed_password = NULL"},
 			{"administrator without a password", "admin", "role = 'ADMIN', status = 'ACTIVE', hashed_password = NULL"},
 		}
 
@@ -452,6 +471,27 @@ func createConsoleUser(t *testing.T, testApp *App, email, password, role string)
 	return testApp.RunConsoleCommand(t.Context(), ConsoleCommand{
 		Kind: ConsoleCommandCreateUser, Email: email, Password: password, Role: role,
 	})
+}
+
+func createConsoleWorkspaceWithInvitation(t *testing.T, adminClient *apiclient.ClientWithResponses) uuid.UUID {
+	t.Helper()
+
+	workspaceResponse, err := adminClient.CreateWorkspaceWithResponse(t.Context(),
+		apiclient.WorkspaceCreate{Name: "Invited"})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, workspaceResponse.StatusCode(), string(workspaceResponse.Body))
+
+	invitationResponse, err := adminClient.CreateWorkspaceInvitationWithResponse(t.Context(),
+		apiclient.WorkspaceInvitationCreation{
+			WorkspaceId:   workspaceResponse.JSON201.Id,
+			Role:          apiclient.AssignableWorkspaceRoleWORKSPACEMEMBER,
+			TemporaryName: "Guest",
+			Email:         nil,
+		})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, invitationResponse.StatusCode(), string(invitationResponse.Body))
+
+	return workspaceResponse.JSON201.Id
 }
 
 func newConsoleEmail() string {

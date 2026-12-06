@@ -14,7 +14,7 @@ import (
 func setTwoFactorRequirement(t *testing.T, admin apptest.Session, requirement apiclient.TwoFactorRequirement) {
 	t.Helper()
 
-	settingsUpdate := defaultSettingsUpdate()
+	settingsUpdate := openRegistrationSettingsUpdate()
 	settingsUpdate.TwoFactorRequirement = requirement
 
 	response := updateInstanceSettings(t, admin.Client, settingsUpdate)

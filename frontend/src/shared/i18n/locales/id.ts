@@ -102,6 +102,7 @@ export const id: typeof en = {
     cleanupPending:
       'Pembersihan file masih berlangsung. Tunggu sampai selesai, atau hapus penyimpanan terkait satu per satu dan konfirmasikan bahwa file yang tersisa harus dihapus secara manual.',
     alreadyMember: 'Pengguna ini sudah menjadi anggota ruang kerja.',
+    userNotFound: 'Tidak ada akun dengan alamat email ini.',
     cannotChangeOwnRole: 'Kamu tidak bisa mengubah role sendiri di ruang kerja.',
     ownerRequiresTransfer:
       'Pemilik tidak bisa diubah atau dihapus. Alihkan kepemilikan ke anggota lain terlebih dahulu.',
@@ -153,6 +154,9 @@ export const id: typeof en = {
       'Kode baru dikirim kurang dari semenit lalu. Tunggu satu menit sebelum meminta kode lagi.',
     rateLimited: 'Terlalu banyak percobaan. Tunggu sebentar dan coba lagi.',
     emailNotConfigured: 'Server email belum dikonfigurasi pada instance ini.',
+    invitationNotFound: 'Undangan tidak ditemukan atau sudah kedaluwarsa.',
+    publicUrlNotConfigured:
+      'Alamat publik instance belum dikonfigurasi. Atur DATABASUS_URL untuk mengirim tautan undangan lewat email.',
     adminEmailMissing: 'Akun kamu tidak memiliki alamat email yang valid untuk menerima email uji.',
     invalidRequest:
       'Server menolak permintaan karena tidak valid. Muat ulang halaman dan coba lagi.',
@@ -163,8 +167,6 @@ export const id: typeof en = {
     humanVerificationFailed: 'Verifikasi manusia gagal. Selesaikan pemeriksaan dan coba lagi.',
     emailNotFound: 'Tidak ada akun dengan alamat email ini. Periksa alamatnya.',
     passwordIncorrect: 'Kata sandi salah.',
-    registrationIncomplete:
-      'Pendaftaran belum selesai. Daftar dengan alamat email ini untuk menerima undangan.',
     passwordNotSet: 'Akun ini belum memiliki kata sandi.',
     passwordNotSetGoogle: 'Akun ini belum memiliki kata sandi. Masuk dengan Google.',
     passwordNotSetGithub: 'Akun ini belum memiliki kata sandi. Masuk dengan GitHub.',
@@ -266,12 +268,12 @@ export const id: typeof en = {
     externalRegistrations: {
       title: 'Izinkan pendaftaran eksternal',
       description:
-        'Jika aktif, pengguna baru bisa mendaftar akun di Databasus. Jika nonaktif, pengguna baru hanya bisa mendaftar melalui undangan.',
+        'Nonaktif secara bawaan. Jika aktif, siapa pun bisa membuat akun dari layar masuk. Jika nonaktif, orang baru bergabung lewat tautan undangan yang dibuat admin ruang kerja.',
     },
     memberInvitations: {
       title: 'Izinkan undangan dari anggota',
       description:
-        'Jika aktif, anggota bisa mengundang pengguna baru ke Databasus. Jika nonaktif, hanya admin yang bisa mengundang pengguna.',
+        'Jika aktif, admin ruang kerja yang bukan admin instance bisa membuat tautan undangan. Jika nonaktif, hanya admin instance yang bisa mengundang orang baru.',
     },
     memberWorkspaceCreation: {
       title: 'Anggota bisa membuat ruang kerja',
@@ -1006,30 +1008,59 @@ export const id: typeof en = {
         role: 'Role',
         joined: 'Bergabung',
         actions: 'Tindakan',
-        email: 'Alamat email',
-        emailPlaceholder: 'Masukkan alamat email',
+        user: 'Pengguna',
+        userPlaceholder: 'user@company.com',
       },
       add: {
-        button: 'Tambah anggota',
+        button: 'Tambah',
+        mode: 'Cara menambahkan',
+        existingUser: 'Pengguna terdaftar',
+        invite: 'Undang',
         title: 'Tambah anggota',
         submit: 'Tambah anggota',
         emailRequired: 'Email wajib diisi',
-        hint: 'Jika pengguna sudah terdaftar, pengguna akan langsung ditambahkan. Jika belum, undangan akan dikirim.',
+        hint: 'Tambahkan pengguna yang sudah punya akun di instance ini.',
+        inviteInstead: 'Pengguna tidak ditemukan. <inviteLink>Undang lewat tautan</inviteLink>',
         added: 'Anggota berhasil ditambahkan',
       },
-      invited: {
-        title: 'Pengguna diundang',
-        sentTo: 'Undangan dikirim ke {{email}}',
-        description:
-          'Pengguna belum terdaftar di sistem, tetapi sudah diundang ke ruang kerja. Setelah mendaftar dengan email tersebut, pengguna otomatis menjadi anggota ruang kerja.',
-      },
       roleChanged: 'Role anggota berhasil diperbarui',
-      invitedMark: 'Diundang',
       remove: {
         tooltip: 'Hapus anggota',
         title: 'Hapus anggota',
         question: 'Yakin ingin menghapus "{{email}}" dari ruang kerja ini?',
         removed: 'Anggota "{{email}}" berhasil dihapus',
+      },
+      invitations: {
+        mark: 'Undangan',
+        expires: 'Berakhir {{time}}',
+        revoke: {
+          title: 'Cabut undangan',
+          question: 'Cabut undangan untuk "{{name}}"? Tautannya tidak akan berfungsi lagi.',
+          confirm: 'Cabut',
+          tooltip: 'Cabut undangan',
+          revoked: 'Undangan dicabut',
+        },
+        dialog: {
+          hint: 'Buat tautan sekali pakai untuk orang yang belum punya akun.',
+          name: 'Nama sementara',
+          namePlaceholder: 'Budi',
+          nameRequired: 'Masukkan nama',
+          nameHint:
+            'Ditampilkan di daftar anggota sampai orang tersebut mendaftar dengan namanya sendiri.',
+          sendEmail: 'Kirim undangan lewat email',
+          recipient: 'Penerima',
+          emailHint: 'Orang tersebut dapat mendaftar dengan alamat email apa pun.',
+          submit: 'Buat tautan',
+        },
+        created: {
+          title: 'Tautan undangan',
+          shownOnce:
+            'Salin tautan sekarang: tautan hanya ditampilkan sekali. Tautan berlaku untuk satu pendaftaran selama 3 hari.',
+          link: 'Tautan undangan',
+          emailSent: 'Undangan telah dikirim ke {{email}}.',
+          emailFailed: 'Email tidak dapat dikirim. Kirim tautannya sendiri.',
+          copyFailed: 'Tautan tidak dapat disalin. Pilih dan salin secara manual.',
+        },
       },
     },
     transferOwnership: {
@@ -1076,6 +1107,8 @@ export const id: typeof en = {
       title: 'Masuk',
       submit: 'Masuk',
       noAccount: 'Belum punya akun? <signUpLink>Daftar</signUpLink>',
+      emailNotFound:
+        'Tidak ada akun dengan alamat email ini. Periksa alamatnya atau <docsLink>cari tahu cara menemukan akun Anda</docsLink>.',
       forgotPassword: 'Lupa kata sandi?',
       setPassword: 'Tetapkan kata sandi',
       passwordRecoveryHint: 'Gunakan pemulihan kata sandi untuk menetapkan kata sandi.',
@@ -1106,6 +1139,12 @@ export const id: typeof en = {
         'Instance ini mewajibkan aplikasi autentikator untuk masuk. Hubungkan aplikasi sekarang untuk melanjutkan.',
       submit: 'Konfirmasi',
       backToSignIn: 'Kembali ke halaman masuk',
+    },
+    invitation: {
+      title: 'Bergabung dengan ruang kerja {{workspaceName}}',
+      notFound: 'Undangan tidak ditemukan atau sudah kedaluwarsa',
+      askForNewLink: 'Minta tautan baru kepada orang yang mengundang Anda.',
+      toSignIn: 'Ke halaman masuk',
     },
     signUp: {
       title: 'Daftar',

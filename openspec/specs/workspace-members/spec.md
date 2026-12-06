@@ -8,31 +8,17 @@ Defines how the people of a workspace are managed: adding and inviting members, 
 
 ### Requirement: Adding an existing user makes them a member
 
-Adding a member by the email address of an existing user SHALL make that user a member of the workspace with the requested role, and the answer SHALL report that the user was added. Adding a user who is already a member SHALL get `409` with `code` `already_member` and SHALL NOT change their role.
+Adding a member by the email address of an existing user SHALL make that user a member of the workspace with the requested role. Adding a user who is already a member SHALL get `409` with `code` `already_member` and SHALL NOT change their role.
 
 #### Scenario: User with an account
 
 - **WHEN** an admin of a workspace adds the address of an existing user as a member with the role `WORKSPACE_MEMBER`
-- **THEN** the user is listed among the workspace's members with that role, and the answer reports that the user was added
+- **THEN** the user is listed among the workspace's members with that role
 
 #### Scenario: User who is already a member
 
 - **WHEN** an admin of a workspace adds the address of a user who is already a viewer there, asking for `WORKSPACE_MEMBER`
 - **THEN** the response is `409` with `code` `already_member`, and the user stays a viewer
-
-### Requirement: Adding an unknown address invites the user
-
-Adding a member by an address that has no user SHALL invite a user with that address and make them a member with the requested role, and the answer SHALL report that the user was invited. A user who is not an instance admin SHALL be allowed to invite only while the instance settings allow member invitations. Otherwise the request SHALL get `403` with `code` `permission_denied`, and no user, member or email SHALL be created.
-
-#### Scenario: Invitation allowed
-
-- **WHEN** the instance settings allow member invitations and an admin of a workspace adds an address that has no user
-- **THEN** the address is listed among the workspace's members as an invited user with the requested role, and the answer reports that the user was invited
-
-#### Scenario: Invitation not allowed
-
-- **WHEN** the instance settings do not allow member invitations and an admin of a workspace who is not an instance admin adds an address that has no user
-- **THEN** the response is `403` with `code` `permission_denied`, no user with that address exists, and no email is sent
 
 ### Requirement: The owner role changes hands only through a transfer
 
@@ -131,14 +117,47 @@ The owner of a workspace and an instance admin SHALL be able to transfer ownersh
 
 ### Requirement: The member list shows who the members are
 
-The member list SHALL show for each member the user's email address, name and workspace role, and whether the user was invited and has not finished sign-up. It SHALL list the members in the order they joined, oldest first, and SHALL page with a cursor.
+The member list SHALL show for each member the user's email address, name and workspace role. It SHALL list the members in the order they joined, oldest first, and SHALL page with a cursor.
 
 #### Scenario: Invited member in the list
 
-- **WHEN** an admin of a workspace invites an address and then lists the members
-- **THEN** the list shows that address with the requested role, marked as invited, after the members who joined earlier
+- **WHEN** an admin of a workspace creates an invitation link and then lists the members
+- **THEN** the member list holds the same members as before the invitation was created, and no entry carries the invitation's temporary name
 
 #### Scenario: Member list longer than one page
 
 - **WHEN** a workspace has more members than the requested page size and a client follows the cursor to the end
 - **THEN** every member is listed exactly once, in the order they joined
+
+### Requirement: An address without an account is not added to the workspace
+
+Adding a member SHALL first check the right to add a member with the requested role and only then look up the account. A user without the right SHALL get `403` with the code `permission_denied` for any address. A user with the right SHALL get `404` with the code `user_not_found` for an address without an account, and no user, member or email is created. The member invitations setting SHALL NOT affect adding by email.
+
+#### Scenario: An admin adds an unknown address
+
+- **WHEN** a workspace admin adds a member by an address that has no account
+- **THEN** the response is `404` with the code `user_not_found`, there is no user with this address, and the member list has not changed
+
+#### Scenario: Not allowed to add
+
+- **WHEN** a user with the role `WORKSPACE_VIEWER` adds a member by an address that has no account
+- **THEN** the response is `403` with the code `permission_denied`, the same as for an address with an account
+
+#### Scenario: Member invitations are forbidden
+
+- **WHEN** the instance settings forbid member invitations, and a workspace admin who is not an instance admin adds an existing user
+- **THEN** the user becomes a member with the requested role
+
+### Requirement: The add form suggests an invitation link
+
+On the `user_not_found` response, the add-member form SHALL report that there is no account with this address. The suggestion to invite the person by link SHALL appear only if the user can create an invitation under the rules of `workspace-invitations`.
+
+#### Scenario: Inviting is allowed
+
+- **WHEN** a workspace admin who is allowed to create invitations enters an address without an account in the add form
+- **THEN** the form reports that there is no account with this address and suggests inviting the person by link
+
+#### Scenario: Inviting is not allowed
+
+- **WHEN** the instance settings forbid member invitations, and a workspace admin who is not an instance admin enters an address without an account
+- **THEN** the form reports that there is no account with this address and does not suggest an invitation

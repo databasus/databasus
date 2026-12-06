@@ -11,7 +11,6 @@ import (
 	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/lib/ratelimit"
 	"databasus-backend/internal/modules/users/internal/accounts"
-	"databasus-backend/internal/modules/users/internal/identity"
 	"databasus-backend/internal/modules/users/internal/settings"
 )
 
@@ -149,8 +148,6 @@ func (s *Service) getPasswordSignInRefusal(user accounts.UserRecord, isFound boo
 	switch {
 	case !isFound:
 		return ErrEmailNotFound
-	case user.Status == identity.StatusInvited:
-		return ErrRegistrationIncomplete
 	case user.HasPassword():
 		return nil
 	}

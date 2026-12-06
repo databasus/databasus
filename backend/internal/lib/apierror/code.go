@@ -16,7 +16,6 @@ const (
 	CodeHumanVerificationFailed     Code = "human_verification_failed"
 	CodeEmailNotFound               Code = "email_not_found"
 	CodePasswordIncorrect           Code = "password_incorrect"
-	CodeRegistrationIncomplete      Code = "registration_incomplete"
 	CodePasswordNotSet              Code = "password_not_set"
 	CodePasswordNotSetGoogle        Code = "password_not_set_google"
 	CodePasswordNotSetGitHub        Code = "password_not_set_github"
@@ -40,6 +39,9 @@ const (
 	CodeEmailNotConfigured          Code = "email_not_configured"
 	CodeAdminEmailMissing           Code = "admin_email_missing"
 	CodeAlreadyMember               Code = "already_member"
+	CodeUserNotFound                Code = "user_not_found"
+	CodeInvitationNotFound          Code = "invitation_not_found"
+	CodePublicURLNotConfigured      Code = "public_url_not_configured"
 	CodeCannotChangeOwnRole         Code = "cannot_change_own_role"
 	CodeOwnerRequiresTransfer       Code = "owner_requires_transfer"
 	CodeWorkspaceNotEmpty           Code = "workspace_not_empty"
@@ -84,8 +86,6 @@ func describeCode(code Code) (int, string) {
 		return http.StatusUnauthorized, "Email not found"
 	case CodePasswordIncorrect:
 		return http.StatusUnauthorized, "Incorrect password"
-	case CodeRegistrationIncomplete:
-		return http.StatusUnauthorized, "Incomplete registration"
 	case CodePasswordNotSet:
 		return http.StatusUnauthorized, "Password not set"
 	case CodePasswordNotSetGoogle:
@@ -132,6 +132,12 @@ func describeCode(code Code) (int, string) {
 		return http.StatusConflict, "Admin email missing"
 	case CodeAlreadyMember:
 		return http.StatusConflict, "Already a member"
+	case CodeUserNotFound:
+		return http.StatusNotFound, "User not found"
+	case CodeInvitationNotFound:
+		return http.StatusNotFound, "Invitation not found"
+	case CodePublicURLNotConfigured:
+		return http.StatusConflict, "Public URL not configured"
 	case CodeCannotChangeOwnRole:
 		return http.StatusConflict, "Cannot change own role"
 	case CodeOwnerRequiresTransfer:

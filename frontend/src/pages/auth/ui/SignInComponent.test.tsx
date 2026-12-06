@@ -27,6 +27,22 @@ const submitPasswordSignIn = async () => {
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
 };
 
+const findFeedback = (message: string) => {
+  const text = message.replace(/<\/?docsLink>/g, '');
+  return screen.findByText(
+    (_, element) =>
+      element?.textContent === text &&
+      !Array.from(element.children).some((child) => child.textContent === text),
+  );
+};
+
+const getRefusalMessage = (locale: 'en' | 'ru', code: string) =>
+  code === 'email_not_found'
+    ? DICTIONARIES[locale].users.signIn.emailNotFound
+    : DICTIONARIES[locale].errors[
+        code === 'password_incorrect' ? 'passwordIncorrect' : 'passwordNotSet'
+      ];
+
 function LocaleSwitch() {
   const { setLocale } = useLocale();
   return <button onClick={() => setLocale('ru')}>Switch language</button>;
@@ -103,15 +119,15 @@ describe('SignInComponent', () => {
   });
 
   it.each([
-    ['email_not_found', 'emailNotFound', 'Your email'],
-    ['password_incorrect', 'passwordIncorrect', 'Password'],
-  ] as const)('marks the affected field when the refusal is %s', async (code, key, label) => {
+    ['email_not_found', 'Your email'],
+    ['password_incorrect', 'Password'],
+  ] as const)('marks the affected field when the refusal is %s', async (code, label) => {
     mockServer.use(mockApi.post('/sessions', 401, buildProblem(code, 401)));
     renderScreen(<SignInComponent />);
 
     await submitPasswordSignIn();
 
-    const feedback = await screen.findByText(DICTIONARIES.en.errors[key]);
+    const feedback = await findFeedback(getRefusalMessage('en', code));
     const input = screen.getByLabelText(label, { selector: 'input' });
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(feedback.id);
@@ -119,7 +135,45 @@ describe('SignInComponent', () => {
   });
 
   it.each([
-    ['registration_incomplete', 'registrationIncomplete', 401],
+    ['email_not_found', true],
+    ['password_incorrect', false],
+  ] as const)(
+    'links to finding the account email only when the refusal is %s: %s',
+    async (code, isOffered) => {
+      mockServer.use(mockApi.post('/sessions', 401, buildProblem(code, 401)));
+      renderScreen(<SignInComponent />);
+
+      await submitPasswordSignIn();
+
+      await findFeedback(getRefusalMessage('en', code));
+      const link = screen.queryByRole('link', { name: 'find your account' });
+      expect(link?.getAttribute('href') ?? null).toBe(
+        isOffered ? 'https://databasus.com/password/#list-admins' : null,
+      );
+    },
+  );
+
+  it('opens the account email guidance in the interface language after a language change', async () => {
+    mockServer.use(mockApi.post('/sessions', 401, buildProblem('email_not_found', 401)));
+    const { user } = renderScreen(
+      <>
+        <SignInComponent />
+        <LocaleSwitch />
+      </>,
+    );
+    await submitPasswordSignIn();
+    await screen.findByRole('link', { name: 'find your account' });
+
+    await user.click(screen.getByRole('button', { name: 'Switch language' }));
+
+    expect(
+      (await screen.findByRole('link', { name: 'узнайте, как найти аккаунт' })).getAttribute(
+        'href',
+      ),
+    ).toBe('https://databasus.com/ru/password/#list-admins');
+  });
+
+  it.each([
     ['password_not_set', 'passwordNotSet', 401],
     ['password_not_set_google', 'passwordNotSetGoogle', 401],
     ['password_not_set_github', 'passwordNotSetGithub', 401],
@@ -139,12 +193,15 @@ describe('SignInComponent', () => {
     expect(getSessionSnapshot().token).toBeUndefined();
   });
 
-  it('opens registration when an invited user follows the sign-up action', async () => {
-    mockServer.use(mockApi.post('/sessions', 401, buildProblem('registration_incomplete', 401)));
+  it('offers no sign-up action when registration is not offered', () => {
+    renderScreen(<SignInComponent />);
+
+    expect(screen.queryByRole('button', { name: 'Sign up' })).toBeNull();
+  });
+
+  it('opens registration when the visitor follows the sign-up action', async () => {
     const onSwitchToSignUp = vi.fn();
     const { user } = renderScreen(<SignInComponent onSwitchToSignUp={onSwitchToSignUp} />);
-    await submitPasswordSignIn();
-    await screen.findByText(DICTIONARIES.en.errors.registrationIncomplete);
 
     await user.click(screen.getByRole('button', { name: 'Sign up' }));
 
@@ -196,17 +253,11 @@ describe('SignInComponent', () => {
         </>,
       );
       await submitPasswordSignIn();
-      const key =
-        code === 'email_not_found'
-          ? 'emailNotFound'
-          : code === 'password_incorrect'
-            ? 'passwordIncorrect'
-            : 'passwordNotSet';
-      await screen.findByText(DICTIONARIES.en.errors[key]);
+      await findFeedback(getRefusalMessage('en', code));
 
       await user.click(screen.getByRole('button', { name: 'Switch language' }));
 
-      expect(await screen.findByText(DICTIONARIES.ru.errors[key])).toBeTruthy();
+      expect(await findFeedback(getRefusalMessage('ru', code))).toBeTruthy();
       expect(
         screen.getByRole<HTMLInputElement>('textbox', {
           name: DICTIONARIES.ru.users.fields.yourEmail,

@@ -27,7 +27,7 @@ const recoveryCodes = Array.from({ length: 10 }, (_, index) => `code${index}-abc
 
 const signInWithPassword = async (outcome: object) => {
   mockServer.use(
-    mockApi.get('/sign-in-options', 200, { hasAnyUser: true }),
+    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
     http.get('https://api.github.com/repos/databasus/databasus', () =>
       HttpResponse.json({ stargazers_count: 1 }),
     ),

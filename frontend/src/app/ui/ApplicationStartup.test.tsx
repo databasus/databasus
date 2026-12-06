@@ -31,6 +31,7 @@ const settings = {
   isMemberAllowedToCreateWorkspaces: false,
   twoFactorRequirement: 'OFF' as const,
   isEmailConfigured: true,
+  isPublicUrlConfigured: false,
 };
 const seed = () => {
   activateSession({ token: 'current-session', userId: user.id });
@@ -44,7 +45,7 @@ const seed = () => {
       totalSpaceBytes: 10,
       freeSpaceBytes: 9,
     }),
-    mockApi.get('/sign-in-options', 200, { hasAnyUser: true }),
+    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
     http.get('https://api.github.com/repos/databasus/databasus', () =>
       HttpResponse.json({ stargazers_count: 1 }),
     ),
@@ -353,6 +354,7 @@ it.each([false, true])(
       mockApi.get('/workspaces', 200, { items: [ownedWorkspace] }),
       mockApi.get('/workspaces/{workspaceId}', 200, ownedWorkspace),
       mockApi.get('/workspace-members', 200, { items: [] }),
+      mockApi.get('/workspace-invitations', 200, { items: [] }),
       mockApi.get('/audit-events', 200, { items: [] }),
       mockApi.delete('/workspaces/{workspaceId}', 204, undefined),
     );

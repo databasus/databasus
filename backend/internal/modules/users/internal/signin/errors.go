@@ -26,9 +26,9 @@ var (
 		Detail: "the password is incorrect",
 		Errors: nil,
 	}
-	ErrRegistrationIncomplete = &apierror.Problem{
-		Code:   apierror.CodeRegistrationIncomplete,
-		Detail: "incomplete registration",
+	ErrInvitationNotFound = &apierror.Problem{
+		Code:   apierror.CodeInvitationNotFound,
+		Detail: "the invitation does not exist or expired",
 		Errors: nil,
 	}
 	ErrPasswordNotSet = &apierror.Problem{

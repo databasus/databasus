@@ -23,7 +23,12 @@ export const smtpNotifier: ApiComponents['schemas']['Notifier'] = {
   },
 };
 export const applicationFixtures = (): HttpFixture[] => [
-  apiResponse({ method: 'get', path: '/sign-in-options', status: 200, body: { hasAnyUser: true } }),
+  apiResponse({
+    method: 'get',
+    path: '/sign-in-options',
+    status: 200,
+    body: { hasAnyUser: true, isRegistrationOpen: true },
+  }),
   apiResponse({
     method: 'get',
     path: '/system/disk-usages',
@@ -67,6 +72,7 @@ export const applicationFixtures = (): HttpFixture[] => [
       isAllowMemberInvitations: false,
       isMemberAllowedToCreateWorkspaces: false,
       isEmailConfigured: true,
+      isPublicUrlConfigured: false,
       twoFactorRequirement: 'OFF',
     },
   }),

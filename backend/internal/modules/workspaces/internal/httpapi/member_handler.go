@@ -52,19 +52,7 @@ func (h *Handler) AddWorkspaceMember(
 		return nil, err
 	}
 
-	memberBody := toMemberBody(addedMember.ListedMember)
-
-	return AddWorkspaceMember201JSONResponse{
-		Id:          memberBody.Id,
-		WorkspaceId: memberBody.WorkspaceId,
-		UserId:      memberBody.UserId,
-		Email:       memberBody.Email,
-		Name:        memberBody.Name,
-		Role:        memberBody.Role,
-		IsInvited:   memberBody.IsInvited,
-		CreatedAt:   memberBody.CreatedAt,
-		Outcome:     AddedWorkspaceMemberOutcome(addedMember.Outcome),
-	}, nil
+	return AddWorkspaceMember201JSONResponse(toMemberBody(addedMember)), nil
 }
 
 func (h *Handler) ChangeWorkspaceMemberRole(
@@ -126,7 +114,6 @@ func toMemberBody(listedMember members.ListedMember) WorkspaceMember {
 		Email:       listedMember.Email,
 		Name:        listedMember.Name,
 		Role:        WorkspaceRole(listedMember.Role),
-		IsInvited:   listedMember.IsInvited,
 		CreatedAt:   listedMember.CreatedAt,
 	}
 }
