@@ -11,7 +11,7 @@ import (
 const previousPhysicalHistoryTimelineID = 2
 
 // writePreviousPhysicalHistory adds a timeline history row and its stored copy to the previous
-// release's catalog, in the storage its WAL went to. The source cluster never forks, so the previous
+// release's catalog, in the storage and source cluster its WAL went to. The source cluster never forks, so the previous
 // release publishes no history of its own. The row records no fork point, so no timeline line crosses
 // it and the restore set stays the same.
 func writePreviousPhysicalHistory(
@@ -25,14 +25,15 @@ func writePreviousPhysicalHistory(
 	}
 
 	statement := fmt.Sprintf(`WITH segment_copy AS (
-			SELECT segment.database_id, copy.storage_id, copy.config_storage_id
+			SELECT segment.database_id, segment.source_cluster_id, copy.storage_id, copy.config_storage_id
 			FROM backups_physical_wal_segments segment
 			JOIN backups_physical_wal_segment_copies copy ON copy.wal_segment_id = segment.id
 			WHERE segment.database_id = '%[1]s' AND segment.committed_at IS NOT NULL AND copy.status = 'STORED'
 			LIMIT 1
 		), history AS (
-			INSERT INTO backups_physical_wal_history_files (database_id, timeline_id, history_filename)
-			SELECT database_id, %[2]d, '%08[2]X.history' FROM segment_copy
+			INSERT INTO backups_physical_wal_history_files
+			(database_id, source_cluster_id, timeline_id, history_filename)
+			SELECT database_id, source_cluster_id, %[2]d, '%08[2]X.history' FROM segment_copy
 			RETURNING id, database_id
 		)
 		INSERT INTO backups_physical_wal_history_file_copies
