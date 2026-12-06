@@ -39,8 +39,11 @@ type Config struct {
 	// DatabasusURL is the address email links point to.
 	DatabasusURL string `env:"DATABASUS_URL"`
 
-	LogLevel             string `env:"LOG_LEVEL"`
-	LogFileIsEnabled     string `env:"LOG_FILE_IS_ENABLED"`
+	LogLevel         string `env:"LOG_LEVEL"`
+	LogFileIsEnabled string `env:"LOG_FILE_IS_ENABLED"`
+	// IsLogConsoleColored colors the console log for a developer's terminal. Only the local run
+	// sets it, because log collectors and test output would receive the escape codes as text.
+	IsLogConsoleColored  bool   `env:"LOG_CONSOLE_IS_COLORED"`
 	OpenTelemetryURL     string `env:"OPEN_TELEMETRY_URL"`
 	OpenTelemetryHeaders string `env:"OPEN_TELEMETRY_HEADERS"`
 	AppVersion           string `env:"APP_VERSION"            envDefault:"dev"`
