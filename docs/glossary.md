@@ -165,6 +165,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Secret scan finding | A gitleaks result, which can only be allowlisted in `.gitleaksignore`. |
 | Review client | The CLI that runs AI reviews and apply consultations: `codex` or `claude`. It is selected explicitly or by the active agent environment. |
 | Review profile | The model selection, reasoning effort, review contract and execution policy of a review. Together they identify which full-review findings and acceptance can be reused. |
+| Screen sketch | A plain ASCII drawing of one new or changed screen or dialog in the `## Screens` section of an OpenSpec change's design. It shows the elements in order, the primary action and the visible English texts, so the interface can be judged before code exists. |
 | Hook tool check | The first part of `mise run doctor`. It reports the review client and whether the review hooks can find Python, git, OpenSpec and that client's CLI. |
 | Development environment check | The second part of `mise run doctor`. It only reads the machine's state, reports each prerequisite on its own line and names the section of the [VM setup guide](how-to-setup-vm.md) that fixes a missing one. A prerequisite is a property of the machine that the project's commands and tests rely on, such as Docker, an ext4 root or the installed commit hook; any missing one fails the check. |
 | Module | A part of the backend that owns one domain area and its tables. Only its `module.go` is visible from outside. |
