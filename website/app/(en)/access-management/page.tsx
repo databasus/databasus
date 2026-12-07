@@ -288,7 +288,7 @@ export default function AccessManagementPage() {
 
               <ol>
                 <li>
-                  <strong>Allow external registrations</strong> - when it is on, anyone can sign up for your Databasus. A new user has no access to any workspace until someone invites them or they create their own.
+                  <strong>Allow external registrations</strong> - off by default, so new people join only by invitation links. When it is on, anyone can sign up for your Databasus. A new user has no access to any workspace until someone invites them or they create their own.
                   <br />
                   <br />
                   To invite a person, open the workspace members, click &quot;Add&quot;, choose &quot;Invite&quot; and enter a name and a role. Databasus shows a link: send it to the person, and they sign up with it. The link works once and expires in 3 days.

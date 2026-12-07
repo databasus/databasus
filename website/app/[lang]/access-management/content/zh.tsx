@@ -275,7 +275,7 @@ export default function AccessManagementPage() {
 
               <ol>
                 <li>
-                  <strong>允许外部注册</strong> - 开启后，任何人都可以在你的 Databasus 中注册。新用户在被邀请或创建自己的工作区之前，无法访问任何工作区。
+                  <strong>允许外部注册</strong> - 默认关闭，新成员只能通过邀请链接加入。开启后，任何人都可以在你的 Databasus 中注册。新用户在被邀请或创建自己的工作区之前，无法访问任何工作区。
                   <br />
                   <br />
                   要邀请某人，打开工作区成员，点击 &quot;Add&quot;，选择 &quot;Invite&quot;，填写名称和角色。Databasus 会显示一个链接：把它发给对方，对方用它注册。链接只能使用一次，3 天后失效。

@@ -297,7 +297,7 @@ export default function AccessManagementPage() {
 
               <ol>
                 <li>
-                  <strong>Allow external registrations</strong> - quando está ativado, qualquer pessoa pode se cadastrar no seu Databasus. Um usuário novo não tem acesso a nenhum espaço de trabalho até ser convidado ou criar o próprio.
+                  <strong>Allow external registrations</strong> - vem desativado por padrão, então pessoas novas só entram por links de convite. Quando está ativado, qualquer pessoa pode se cadastrar no seu Databasus. Um usuário novo não tem acesso a nenhum espaço de trabalho até ser convidado ou criar o próprio.
                   <br />
                   <br />
                   Para convidar uma pessoa, abra os membros do espaço de trabalho, clique em &quot;Add&quot;, escolha &quot;Invite&quot; e informe um nome e um papel. O Databasus mostra um link: envie para a pessoa, e ela se cadastra por ele. O link funciona uma vez e expira em 3 dias.

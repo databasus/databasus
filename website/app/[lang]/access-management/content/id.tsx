@@ -276,7 +276,7 @@ export default function AccessManagementPage() {
 
               <ol>
                 <li>
-                  <strong>Allow external registrations</strong> - jika aktif, siapa saja bisa mendaftar di Databasus. Pengguna baru belum punya akses ke ruang kerja mana pun sampai diundang atau membuat ruang kerja sendiri.
+                  <strong>Allow external registrations</strong> - nonaktif secara default, jadi orang baru hanya bisa bergabung lewat tautan undangan. Jika aktif, siapa saja bisa mendaftar di Databasus. Pengguna baru belum punya akses ke ruang kerja mana pun sampai diundang atau membuat ruang kerja sendiri.
                   <br />
                   <br />
                   Untuk mengundang seseorang, buka anggota ruang kerja, klik &quot;Add&quot;, pilih &quot;Invite&quot;, lalu isi nama dan peran. Databasus menampilkan tautan: kirimkan ke orang tersebut, lalu ia mendaftar lewat tautan itu. Tautan hanya bisa dipakai sekali dan kedaluwarsa setelah 3 hari.
