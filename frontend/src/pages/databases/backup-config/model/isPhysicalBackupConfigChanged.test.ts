@@ -25,7 +25,7 @@ describe('isPhysicalBackupConfigChanged', () => {
         config: { storages: [{ storageId: 'storage-id' }] },
       },
     },
-    { name: 'encryption', shown: { config: { encryption: 'ENCRYPTED' as const } } },
+    { name: 'encryption', shown: { config: { encryption: 'NONE' as const } } },
     { name: 'backups switch', shown: { config: { isBackupsEnabled: false } } },
     { name: 'retention policy', shown: { retention: { policy: 'CHAINS' as const } } },
     { name: 'chain count', shown: { retention: { chainsCount: 8 } } },

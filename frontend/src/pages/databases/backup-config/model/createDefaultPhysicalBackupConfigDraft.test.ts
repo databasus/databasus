@@ -31,6 +31,7 @@ describe('createDefaultPhysicalBackupConfigDraft', () => {
       expect(draft.settings.retention.policy).toBe(policy);
       expect(draft.settings.incrementalBackupSchedule !== null).toBe(hasIncrementalSchedule);
       expect(draft.settings.walLagThresholdBytes).toBe(walLagThresholdBytes);
+      expect(draft.encryption).toBe('ENCRYPTED');
       expect(isPhysicalBackupConfigComplete(draft, backupType)).toBe(true);
     },
   );
