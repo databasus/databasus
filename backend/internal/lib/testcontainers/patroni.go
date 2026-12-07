@@ -119,7 +119,7 @@ func StartPatroni(t *testing.T, spec PatroniSpec) *Patroni {
 	fixture.observe(t)
 
 	fixture.start(t, testcontainers.ContainerRequest{
-		Image: GetPinnedImage(t, "quay.io/coreos/etcd:v3.6.16"),
+		Image: GetPinnedImage(t, "quay.io/coreos/etcd:v3.6.17"),
 		Cmd: []string{
 			"/usr/local/bin/etcd", "--name=etcd", "--data-dir=/etcd-data",
 			"--listen-client-urls=http://0.0.0.0:2379", "--advertise-client-urls=http://etcd:2379",
@@ -187,7 +187,7 @@ func StartPatroni(t *testing.T, spec PatroniSpec) *Patroni {
 		command   []string
 		version   string
 	}{
-		{container: fixture.containers[0], command: []string{"/usr/local/bin/etcd", "--version"}, version: "3.6.16"},
+		{container: fixture.containers[0], command: []string{"/usr/local/bin/etcd", "--version"}, version: "3.6.17"},
 		{container: fixture.Nodes[0].Container, command: []string{"patroni", "--version"}, version: "4.1.5"},
 		{container: proxy, command: []string{"haproxy", "-v"}, version: "3.2.26"},
 	} {

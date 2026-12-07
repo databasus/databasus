@@ -17,7 +17,7 @@ func TestMongodbVersionChange(t *testing.T) {
 
 	mongodb7Server := connectToMongodb(t, containers.StartMongodb(t, "mongo:7.0"), "")
 	mongodb7Server.createTestDataCollection(t)
-	mongodb8Server := connectToMongodb(t, containers.StartMongodb(t, "mongo:8.2.3-noble"), "")
+	mongodb8Server := connectToMongodb(t, containers.StartMongodb(t, "mongo:8.2.12-noble"), "")
 	mongodb8Server.createTestDataCollection(t)
 
 	t.Run("records 8 and restores the backup onto 8 after an upgrade from 7", func(t *testing.T) {

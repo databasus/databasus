@@ -59,7 +59,7 @@ services:
   # Keeps every message it receives and answers them over its HTTP API, which the scenarios read
   # through the browser, as the only service on this network they can reach.
   mail:
-    image: docker.io/axllent/mailpit:v1.20.5@sha256:cd75e91719cace4e3100eab9f848ecf2ecdd7f4db01e1573a0114769dad4ba2e
+    image: docker.io/axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: "true"
       MP_SMTP_AUTH_ALLOW_INSECURE: "true"
@@ -89,7 +89,7 @@ services:
       start_interval: 1s
 
   recovery-engine:
-    image: docker.io/library/docker:29.9.2-dind@sha256:9e79b879b177fbd72c34376a3dd3d91747da5db49e1f560f76aea59561471977
+    image: docker.io/library/docker:29.10.0-dind@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c
     privileged: true
     environment:
       DOCKER_TLS_CERTDIR: ""
@@ -133,7 +133,7 @@ services:
   # The server is the driver of the locked Python Playwright package, so nothing is downloaded at run time.
   # This image supplies the browsers of that version: pyproject.toml pins the same one.
   browser:
-    image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea
+    image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
     init: true
     shm_size: 1g
     user: pwuser

@@ -196,7 +196,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -358,7 +358,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -398,7 +398,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -430,7 +430,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -461,7 +461,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -489,7 +489,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -513,7 +513,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -552,7 +552,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -614,7 +614,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -707,7 +707,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -777,7 +777,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -813,7 +813,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -859,7 +859,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -1044,7 +1044,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -1090,7 +1090,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -1155,7 +1155,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -1259,7 +1259,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -1600,7 +1600,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -1723,7 +1723,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}

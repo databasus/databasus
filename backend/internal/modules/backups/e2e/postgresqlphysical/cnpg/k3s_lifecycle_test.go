@@ -19,7 +19,7 @@ func TestCNPGFixtureLifecycle(t *testing.T) {
 
 		k3sVersion, err := fixture.GetK3sVersion(t.Context())
 		require.NoError(t, err)
-		require.Equal(t, "v1.36.5+k3s1", k3sVersion)
+		require.Equal(t, "v1.36.6+k3s1", k3sVersion)
 
 		operatorVersion, err := fixture.GetOperatorVersion(t.Context())
 		require.NoError(t, err)

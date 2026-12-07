@@ -26,8 +26,8 @@ import (
 const LabelK3sFixture = "databasus.k3s-fixture"
 
 const (
-	k3sImage               = "rancher/k3s:v1.36.5-k3s1"
-	k3sVersion             = "v1.36.5+k3s1"
+	k3sImage               = "rancher/k3s:v1.36.6-k3s1"
+	k3sVersion             = "v1.36.6+k3s1"
 	k3sAPIPort             = 6443
 	k3sDataDirectory       = "/var/lib/rancher/k3s"
 	k3sRegistriesFile      = "/etc/databasus-registries.yaml"

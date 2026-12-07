@@ -19,9 +19,9 @@ type K3sImage struct {
 }
 
 const (
-	CNPGPostgres17Image = "ghcr.io/cloudnative-pg/postgresql:17.11-202610260819-standard-trixie"
-	CNPGPostgres18Image = "ghcr.io/cloudnative-pg/postgresql:18.6-202610260820-standard-trixie"
-	cnpgOperatorImage   = "ghcr.io/cloudnative-pg/cloudnative-pg:1.30.1"
+	CNPGPostgres17Image = "ghcr.io/cloudnative-pg/postgresql:17.12-202611201711-standard-trixie"
+	CNPGPostgres18Image = "ghcr.io/cloudnative-pg/postgresql:18.7-202611201711-standard-trixie"
+	cnpgOperatorImage   = "ghcr.io/cloudnative-pg/cloudnative-pg:1.30.2"
 )
 
 //nolint:gochecknoglobals // Immutable shared table of the images every k3s container imports.

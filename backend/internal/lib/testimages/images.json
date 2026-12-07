@@ -7,12 +7,12 @@
       },
       "reference": "docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
     },
-    "axllent/mailpit:v1.20.5": {
+    "axllent/mailpit:v1.34.0": {
       "platforms": {
-        "linux-arm64": "sha256:aae33ecddbd4a85a61f5a22f4092cfe059b3f03314d75a8bf912aea84a294ff6",
-        "linux-x64": "sha256:0654f65727b89d5f5eb6a325581a987f3c456075772ed79eda771dcb03df4b36"
+        "linux-arm64": "sha256:fbcdc3ae58bf9b84fab363f53cdccb40698cd88e185e910335e812045e78b54b",
+        "linux-x64": "sha256:5040a9c533087d25dcb8f2ac748f45c9be5f7bc1d9fe5b860afb9597a2471d57"
       },
-      "reference": "docker.io/axllent/mailpit:v1.20.5@sha256:cd75e91719cace4e3100eab9f848ecf2ecdd7f4db01e1573a0114769dad4ba2e"
+      "reference": "docker.io/axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e"
     },
     "databasus/databasus:v3.67.0@sha256:356f0d75d8e7d3e964fe7be6e353f8a0370f3b661d2dc77a0afb6f7d067b44c6": {
       "platforms": {
@@ -91,26 +91,26 @@
       },
       "reference": "docker.io/databasus/verification-postgres:19.0@sha256:e9b29c4152d6e690f5f95545bca5976a1231f86c28d077805d403dfc0e6f8ae3"
     },
-    "debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3": {
+    "debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc": {
       "platforms": {
-        "linux-arm64": "sha256:7ccb8b5b60c7654f5b795d94ee7d751cd0811500803f0b09cefcd555e755a55a",
-        "linux-x64": "sha256:a3bba7dc7dbcc1f37c2856c51fc9a7fac96608f50cb87b1b4e4d8b8c85ae988e"
+        "linux-arm64": "sha256:ec8534cda2cb30f29f44f23e135297af7a1496f2990fd8e4e84aa36b081a757a",
+        "linux-x64": "sha256:c67e92c8099ba22853ab4cfda7cfb494d253d6012ca82dee98ba8976772af018"
       },
-      "reference": "docker.io/library/debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3"
+      "reference": "docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc"
     },
     "docker/dockerfile:1": {
       "platforms": {
-        "linux-arm64": "sha256:e291cde6b1429712d3951bca77be92338719212df6654812f1a55874a481742d",
-        "linux-x64": "sha256:7b32114e84ca21aeb2d6f871a0b62b3a0762193f75d9afd048ee4cbe889f3148"
+        "linux-arm64": "sha256:2a7313260ffd27f0b060b2dd0e210bcedbf117162e75a3035ed2355fd9842e99",
+        "linux-x64": "sha256:5ced2b5924f16646d161345ccad27201d92ad077c3037ad9eff7b630528fbf12"
       },
-      "reference": "docker.io/docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e"
+      "reference": "docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183"
     },
-    "docker:29.9.2-dind@sha256:9e79b879b177fbd72c34376a3dd3d91747da5db49e1f560f76aea59561471977": {
+    "docker:29.10.0-dind@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c": {
       "platforms": {
-        "linux-arm64": "sha256:cb160a57fcb936668f8ab8e4a9d73c66b7975226aa87e466233734edbcd83ccc",
-        "linux-x64": "sha256:97545b7bab66319a476800a85b008b25c06681733d484909e2a776281e41574f"
+        "linux-arm64": "sha256:eef28e5a97a3f31e277a8416e2e849d882e52670f1f72fba0569a53159abc379",
+        "linux-x64": "sha256:4eea5f48923988bc80515bf582ffec1eece35f5c13bceae1b2074dc80ead1e3d"
       },
-      "reference": "docker.io/library/docker:29.9.2-dind@sha256:9e79b879b177fbd72c34376a3dd3d91747da5db49e1f560f76aea59561471977"
+      "reference": "docker.io/library/docker:29.10.0-dind@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c"
     },
     "dperson/samba:latest": {
       "platforms": {
@@ -126,26 +126,26 @@
         "linux-x64": "sha256:a26a00a576e248e73230eff35c8fbe77279bf0d8b6550d3007c56ee69287c664"
       }
     },
-    "ghcr.io/cloudnative-pg/cloudnative-pg:1.30.1": {
+    "ghcr.io/cloudnative-pg/cloudnative-pg:1.30.2": {
       "platforms": {
-        "linux-arm64": "sha256:9a10dd7d7466310d5d543f618478cb905093cfc7a5463b538f449da626660083",
-        "linux-x64": "sha256:b0f9805bd5f98592e7320b5ea624dd10a7a6ef8e477df5650655c94f0b242497"
+        "linux-arm64": "sha256:9be85561bd93beb1dfac8c1976562b4acb6585c9b58c0dfd5169fba8d6b85807",
+        "linux-x64": "sha256:7172ea6acc90b0af204e513ee7b5f05fb04a44dcf96a8666655de88511758d7f"
       },
-      "reference": "ghcr.io/cloudnative-pg/cloudnative-pg:1.30.1@sha256:923c267ec29636db3bee20f993d0ec4973fa22998e1adad37da79e4d32b5bc07"
+      "reference": "ghcr.io/cloudnative-pg/cloudnative-pg:1.30.2@sha256:f96f6be3d81ec93819b443c665c575c609342fca840df90d4d87dae314a5b913"
     },
-    "ghcr.io/cloudnative-pg/postgresql:17.11-202610260819-standard-trixie": {
+    "ghcr.io/cloudnative-pg/postgresql:17.12-202611201711-standard-trixie": {
       "platforms": {
-        "linux-arm64": "sha256:e941e0f640f3b7688cf98ffbf7065f4de56a1331f2108b93cd67c0860383d7e1",
-        "linux-x64": "sha256:27eff6e0d9ffa2bdbc61c8a2bc512a50202de629ccb081364b821dd2720e0eea"
+        "linux-arm64": "sha256:9cedd9f5ced8eb52efae808a2bbbd449792e2e8db955fa85ff2f23d48850a8cd",
+        "linux-x64": "sha256:8c4f7a8e3a75c14844aaecf97f7136574d713b6b5bfd7a9d16eae00f0c5fb36a"
       },
-      "reference": "ghcr.io/cloudnative-pg/postgresql:17.11-202610260819-standard-trixie@sha256:ed6923f9ba2399cf9070379a353c710c29ced8a294be73986a2c3dae7e599ce3"
+      "reference": "ghcr.io/cloudnative-pg/postgresql:17.12-202611201711-standard-trixie@sha256:48478b54981de2a4f38d20ed1ef85fc9b3e1f3920aa16ed37ca6d2e78b6defd1"
     },
-    "ghcr.io/cloudnative-pg/postgresql:18.6-202610260820-standard-trixie": {
+    "ghcr.io/cloudnative-pg/postgresql:18.7-202611201711-standard-trixie": {
       "platforms": {
-        "linux-arm64": "sha256:fd150f7237ae15549a2e10f90c437b39f5473689cf938d824d9b1ff11ebe42a5",
-        "linux-x64": "sha256:9d1808e9b9c82fb1175ecc7aba615e88b16013e8f118c536a8b5a9aca017ec03"
+        "linux-arm64": "sha256:a2ef6c55354b734e57a29b6d1e2f94974f989c702de102443ad504bd7b7f6eeb",
+        "linux-x64": "sha256:7a9e91495f62115001b305d2a14fbd0fdd259bb48216383555f5434908853bf6"
       },
-      "reference": "ghcr.io/cloudnative-pg/postgresql:18.6-202610260820-standard-trixie@sha256:39add80f5b1e573e2f6b641c66fd1a2f8dede67ca0330e870285bc1078551390"
+      "reference": "ghcr.io/cloudnative-pg/postgresql:18.7-202611201711-standard-trixie@sha256:5827829071060876c4029650c04183e4ee562da3ebb9e88c914d67c8dc8669d6"
     },
     "ghcr.io/ferretdb/postgres-documentdb:17-0.107.0-ferretdb-2.7.0": {
       "platforms": {
@@ -218,17 +218,17 @@
     },
     "mcr.microsoft.com/azure-storage/azurite": {
       "platforms": {
-        "linux-arm64": "sha256:31df561bf46f4b2856635b0c633c6924568f41ae2500c66837cc6bb09d9327a5",
-        "linux-x64": "sha256:f9791d0a0613e93057c06ae31f7ac0c0222f0530590e67e020b0986c66a36fa6"
+        "linux-arm64": "sha256:13e1b2df884dbd433748472ee8feb65f9a1a2bd79fa8e22d353de4e14a0942cb",
+        "linux-x64": "sha256:a60e44b56e24a6fdd7c13c3e05c2009fa1e6111f0092fdf92f8793b2dda0bfe5"
       },
-      "reference": "mcr.microsoft.com/azure-storage/azurite@sha256:830430c1da1a2d537e08f3e6764dd1f5ae00cf0346bcaf625b968ec3f0971fd5"
+      "reference": "mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec"
     },
-    "mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea": {
+    "mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe": {
       "platforms": {
-        "linux-arm64": "sha256:969a9e3655576186a7f3b3d85502f8c4041f4afce571df7aadba6384d93ee61f",
-        "linux-x64": "sha256:d65108d1a8095d8b0c4a5e32bf1807a40a5ce90ff0c78473e1116b1c243235e8"
+        "linux-arm64": "sha256:714043ec4d54008d194a4b3835bc2a1156c51862d8bb45d72bea414f0ce9ed61",
+        "linux-x64": "sha256:f6fe3cf9a493670b9a20f33597a807262abb25c40c31839ba4ac1dbc51fe7366"
       },
-      "reference": "mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea"
+      "reference": "mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe"
     },
     "mongo:4.2": {
       "platforms": {
@@ -253,17 +253,17 @@
     },
     "mongo:7.0": {
       "platforms": {
-        "linux-arm64": "sha256:ac1b6a874c5af924c3128c09ee5c9cb801c79a82028b0eb7282cbb13008c9fa8",
-        "linux-x64": "sha256:e634fcaae4d0915b365fb88c076dd33c851ed61a611c7ee9816aba6d6b5159cd"
+        "linux-arm64": "sha256:73833ef4e14bb6838e0225c081ce83c38f6d9e604fc608929010ccd54a0a0818",
+        "linux-x64": "sha256:b0a2eaadfed52aa4dab7b84d324f8d7ca3c6989793695aa9e05c81fe282642b0"
       },
-      "reference": "docker.io/library/mongo:7.0@sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4"
+      "reference": "docker.io/library/mongo:7.0@sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1"
     },
-    "mongo:8.2.3-noble": {
+    "mongo:8.2.12-noble": {
       "platforms": {
-        "linux-arm64": "sha256:302152741a2170bc97ff81b9d1948bcada6772ec826e80f1c6db9763cd318657",
-        "linux-x64": "sha256:7bb3bbcfb45e3f3110707aa6656d787be856c88593db0cb0a8be336f04142d64"
+        "linux-arm64": "sha256:21ca0269db1ebbd1c59f5cbc04928d7e3f6ab6186d7ceafc8fa489c0486525b4",
+        "linux-x64": "sha256:41afd6e1183f57e4e4d03ab733070671fca8553da2b36f15d6e3fc9760494d17"
       },
-      "reference": "docker.io/library/mongo:8.2.3-noble@sha256:e30bf5231ff01512e7db91feda37b7ef4fd499867b89a1e13bd6988a55745cf4"
+      "reference": "docker.io/library/mongo:8.2.12-noble@sha256:dc23b0dde2221277b581dd76933f39f8a765fee9dbd99b9deb19184c063c061f"
     },
     "mongo:9.0.2-noble": {
       "platforms": {
@@ -306,12 +306,12 @@
       },
       "reference": "docker.io/library/mysql:9@sha256:df90258da46f6e7ff8574ff84f17618aba0765cac749928299c69fd4e7cb8ad8"
     },
-    "node:24.21.0-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1": {
+    "node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5": {
       "platforms": {
-        "linux-arm64": "sha256:38a36422dc7de80f3ced964270f23b3b17f73af816728d21a5fbbf84bf8be46f",
-        "linux-x64": "sha256:83f1c388c31fb2e51f7cbd4dea949b96260798c98f206e8e4696bc93bd964e3a"
+        "linux-arm64": "sha256:f44b069ce4b5d00cb4f7dff81821a4a6953e3790420040abf300139b1d317c6c",
+        "linux-x64": "sha256:d8d97e479cdc64f052f81f129362168717c59783ade8dcc1abd22e1cca8dbd7c"
       },
-      "reference": "docker.io/library/node:24.21.0-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1"
+      "reference": "docker.io/library/node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5"
     },
     "pgsty/minio:RELEASE.2026-08-04T00-00-00Z": {
       "platforms": {
@@ -404,19 +404,19 @@
       },
       "reference": "docker.io/library/postgres:19@sha256:aaa10f7ba7328b4a221a6c3184d83eef885bd16bf1f6de864757863156b0a4d1"
     },
-    "quay.io/coreos/etcd:v3.6.16": {
+    "quay.io/coreos/etcd:v3.6.17": {
       "platforms": {
-        "linux-arm64": "sha256:07f85c14d7e231cdae5be7f1eeba170eab86c93af3e02ca2e782549e9e5d04f8",
-        "linux-x64": "sha256:2524e87ee7a2b5ee35eda29c57d826d666783faa0fdcd9fc8dd435fccf3c46a3"
+        "linux-arm64": "sha256:960ea8d19062c3e2e85cb827884fa002fffa754616071f86f01196a1fdd42bc8",
+        "linux-x64": "sha256:c521f860433f4f1696e95ff2124c90e8a979766c8443f5f487bdf1b02d238de2"
       },
-      "reference": "quay.io/coreos/etcd:v3.6.16@sha256:a9c7cc12156f4b26ca41f0b57ba5b76c45037ff6c1e47ea3d68cb7908d48a965"
+      "reference": "quay.io/coreos/etcd:v3.6.17@sha256:316f5d367455f75a327f9dc72f669cbf645651859fa2e272f692a1f2dee6f5c9"
     },
-    "rancher/k3s:v1.36.5-k3s1": {
+    "rancher/k3s:v1.36.6-k3s1": {
       "platforms": {
-        "linux-arm64": "sha256:4ceb591dd1e592b98b7c51ff3bdb7143914e1bee0677e7bf3c4f6addde2c93b3",
-        "linux-x64": "sha256:81fc7349ba265f842f9b67311fabd9e7d72698798ba513b7cdf41ffdf1e923e4"
+        "linux-arm64": "sha256:6d654de9f73e36a5a7879c051349a6f43a7941f3552a2f2a00fa9087bd546b85",
+        "linux-x64": "sha256:c47f384b997da1718c009c95b5e3abb4bcb906ceeeae64c37ffa9cab1e3d9537"
       },
-      "reference": "docker.io/rancher/k3s:v1.36.5-k3s1@sha256:057cfd5a9d51b89f1f0ee139c28d5d5fdd5aa7ddeac2742a0ba90c6dbc0329bb"
+      "reference": "docker.io/rancher/k3s:v1.36.6-k3s1@sha256:88d3fac10eb4a429d3c5275f4868fe4b13620f6bbca5bdb5dca0627ac76ae2a0"
     },
     "rancher/local-path-provisioner:v0.0.37": {
       "platforms": {
