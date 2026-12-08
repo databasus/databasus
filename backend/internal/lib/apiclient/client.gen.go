@@ -137,6 +137,7 @@ const (
 	DatabaseConnectionFailureHOSTPLATFORMUNSUPPORTED        DatabaseConnectionFailure = "HOST_PLATFORM_UNSUPPORTED"
 	DatabaseConnectionFailureNOREPLICATIONPRIVILEGE         DatabaseConnectionFailure = "NO_REPLICATION_PRIVILEGE"
 	DatabaseConnectionFailureNOREPLICATIONSLOTS             DatabaseConnectionFailure = "NO_REPLICATION_SLOTS"
+	DatabaseConnectionFailureNOSLOTWALLIMIT                 DatabaseConnectionFailure = "NO_SLOT_WAL_LIMIT"
 	DatabaseConnectionFailureNOTSQLITEDATABASE              DatabaseConnectionFailure = "NOT_SQLITE_DATABASE"
 	DatabaseConnectionFailureNOWALSENDERS                   DatabaseConnectionFailure = "NO_WAL_SENDERS"
 	DatabaseConnectionFailureNOWALSWITCHPRIVILEGE           DatabaseConnectionFailure = "NO_WAL_SWITCH_PRIVILEGE"
@@ -170,6 +171,8 @@ func (e DatabaseConnectionFailure) Valid() bool {
 	case DatabaseConnectionFailureNOREPLICATIONPRIVILEGE:
 		return true
 	case DatabaseConnectionFailureNOREPLICATIONSLOTS:
+		return true
+	case DatabaseConnectionFailureNOSLOTWALLIMIT:
 		return true
 	case DatabaseConnectionFailureNOTSQLITEDATABASE:
 		return true
@@ -1518,6 +1521,8 @@ const (
 	ProblemCodeSignInCodeIncorrect         ProblemCode = "sign_in_code_incorrect"
 	ProblemCodeSignInCodeNotSent           ProblemCode = "sign_in_code_not_sent"
 	ProblemCodeSignInCodeResentTooSoon     ProblemCode = "sign_in_code_resent_too_soon"
+	ProblemCodeSlotWalLimitMissing         ProblemCode = "slot_wal_limit_missing"
+	ProblemCodeSlotWalLimitNotSettable     ProblemCode = "slot_wal_limit_not_settable"
 	ProblemCodeStorageUnavailable          ProblemCode = "storage_unavailable"
 	ProblemCodeTargetTimeUnreachable       ProblemCode = "target_time_unreachable"
 	ProblemCodeTooManySignInCodes          ProblemCode = "too_many_sign_in_codes"
@@ -1628,6 +1633,10 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeSignInCodeNotSent:
 		return true
 	case ProblemCodeSignInCodeResentTooSoon:
+		return true
+	case ProblemCodeSlotWalLimitMissing:
+		return true
+	case ProblemCodeSlotWalLimitNotSettable:
 		return true
 	case ProblemCodeStorageUnavailable:
 		return true
@@ -2781,7 +2790,7 @@ type Database struct {
 	WorkspaceId openapi_types.UUID `json:"workspaceId"`
 }
 
-// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
+// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. NO_SLOT_WAL_LIMIT means that the source of a physical PostgreSQL database has no max_slot_wal_keep_size, so a replication slot left behind could fill its disk. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
 type DatabaseConnectionFailure string
 
 // DatabaseCreate A new database
@@ -2836,7 +2845,7 @@ type DatabaseTestResult struct {
 	// IsConnected Whether the database could be connected to and backed up
 	IsConnected bool `json:"isConnected"`
 
-	// Reason The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
+	// Reason The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. NO_SLOT_WAL_LIMIT means that the source of a physical PostgreSQL database has no max_slot_wal_keep_size, so a replication slot left behind could fill its disk. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
 	Reason *DatabaseConnectionFailure `json:"reason,omitempty"`
 }
 
@@ -4979,6 +4988,36 @@ type SlackNotifierSettings struct {
 // SlackNotifierSettingsType Always `SLACK`
 type SlackNotifierSettingsType string
 
+// SlotWalLimit The slot WAL limit a source has
+type SlotWalLimit struct {
+	// LimitBytes The value of max_slot_wal_keep_size in bytes
+	LimitBytes int64 `json:"limitBytes"`
+}
+
+// SlotWalLimitCheck The slot WAL limit of a physical PostgreSQL source and what Databasus proposes
+type SlotWalLimitCheck struct {
+	// CanSetLimit Whether the connecting user may set the limit: a superuser, or a user granted ALTER SYSTEM on the parameter and EXECUTE on pg_reload_conf(), on a source that is not in recovery
+	CanSetLimit bool `json:"canSetLimit"`
+
+	// HasOtherSlots Whether the source has replication slots besides the database's own
+	HasOtherSlots bool `json:"hasOtherSlots"`
+
+	// IsLimitSet Whether max_slot_wal_keep_size is other than -1
+	IsLimitSet bool `json:"isLimitSet"`
+
+	// IsManagedService Whether the source has the platform roles of Amazon RDS, Azure or Google Cloud SQL
+	IsManagedService bool `json:"isManagedService"`
+
+	// IsOtherSlotAboveProposedLimit Whether another slot holds more WAL than the proposed limit, so setting it would drop that slot; false on a source in recovery, where it cannot be measured
+	IsOtherSlotAboveProposedLimit bool `json:"isOtherSlotAboveProposedLimit"`
+
+	// LimitBytes The current limit, present only when one is set
+	LimitBytes *int64 `json:"limitBytes,omitempty"`
+
+	// ProposedLimitBytes A quarter of the size of the databases the user may connect to, at least 10 GB, rounded up to whole gigabytes
+	ProposedLimitBytes int64 `json:"proposedLimitBytes"`
+}
+
 // SmtpSecurity How the connection to the SMTP server is encrypted
 type SmtpSecurity string
 
@@ -6447,6 +6486,12 @@ type StartRestoreJSONRequestBody = RestoreStart
 
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = SignInRequest
+
+// CheckSlotWalLimitJSONRequestBody defines body for CheckSlotWalLimit for application/json ContentType.
+type CheckSlotWalLimitJSONRequestBody = DatabaseSettingsTarget
+
+// SetSlotWalLimitJSONRequestBody defines body for SetSlotWalLimit for application/json ContentType.
+type SetSlotWalLimitJSONRequestBody = DatabaseSettingsTarget
 
 // TestStorageSettingsJSONRequestBody defines body for TestStorageSettings for application/json ContentType.
 type TestStorageSettingsJSONRequestBody = StorageSettingsTest
@@ -8117,7 +8162,7 @@ type ClientInterface interface {
 
 	// CreateDatabaseWithBody Create a database in a workspace
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. Every notifier must belong to the workspace.
+	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -8126,7 +8171,7 @@ type ClientInterface interface {
 
 	// CreateDatabase Create a database in a workspace
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. Every notifier must belong to the workspace.
+	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -8149,7 +8194,7 @@ type ClientInterface interface {
 
 	// UpdateDatabaseWithBody Replace the name, the settings and the notifiers of a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
+	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -8158,7 +8203,7 @@ type ClientInterface interface {
 
 	// UpdateDatabase Replace the name, the settings and the notifiers of a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
+	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -8952,6 +8997,42 @@ type ClientInterface interface {
 	// Corresponds with POST /sign-outs (the `SignOut` operationId).
 	SignOut(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CheckSlotWalLimitWithBody Check the slot WAL limit of a physical PostgreSQL source
+	//
+	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
+	CheckSlotWalLimitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CheckSlotWalLimit Check the slot WAL limit of a physical PostgreSQL source
+	//
+	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
+	CheckSlotWalLimit(ctx context.Context, body CheckSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSlotWalLimitWithBody Set the proposed slot WAL limit on a physical PostgreSQL source
+	//
+	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
+	SetSlotWalLimitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSlotWalLimit Set the proposed slot WAL limit on a physical PostgreSQL source
+	//
+	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
+	SetSlotWalLimit(ctx context.Context, body SetSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// TestStorageSettingsWithBody Test the connection with settings that are not saved
 	//
 	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, because a test connects wherever the request points. With `storageId`, a secret the request leaves out is taken from that storage, which must belong to the same workspace, or the answer is 404 `not_found`; settings of another type or another prefix than that storage's get 400 `invalid_request`. With another resource address than the storage's, a secret the settings use must be sent again or the answer is 400 `invalid_request`, as in `updateStorage`. Nothing leaves the backend on a refusal, and nothing is saved. SFTP uses only credentials selected by `authMethods`, with the same retained-secret fallback and validation as saving.
@@ -9726,7 +9807,7 @@ func (c *Client) ListDatabases(ctx context.Context, params *ListDatabasesParams,
 
 // CreateDatabaseWithBody Create a database in a workspace
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. Every notifier must belong to the workspace.
+// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9745,7 +9826,7 @@ func (c *Client) CreateDatabaseWithBody(ctx context.Context, contentType string,
 
 // CreateDatabase Create a database in a workspace
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. Every notifier must belong to the workspace.
+// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9798,7 +9879,7 @@ func (c *Client) GetDatabase(ctx context.Context, databaseId DatabaseId, reqEdit
 
 // UpdateDatabaseWithBody Replace the name, the settings and the notifiers of a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
+// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9817,7 +9898,7 @@ func (c *Client) UpdateDatabaseWithBody(ctx context.Context, databaseId Database
 
 // UpdateDatabase Replace the name, the settings and the notifiers of a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
+// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -11581,6 +11662,82 @@ func (c *Client) GetSignInOptions(ctx context.Context, reqEditors ...RequestEdit
 // Corresponds with POST /sign-outs (the `SignOut` operationId).
 func (c *Client) SignOut(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSignOutRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CheckSlotWalLimitWithBody Check the slot WAL limit of a physical PostgreSQL source
+//
+// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
+func (c *Client) CheckSlotWalLimitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCheckSlotWalLimitRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CheckSlotWalLimit Check the slot WAL limit of a physical PostgreSQL source
+//
+// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
+func (c *Client) CheckSlotWalLimit(ctx context.Context, body CheckSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCheckSlotWalLimitRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSlotWalLimitWithBody Set the proposed slot WAL limit on a physical PostgreSQL source
+//
+// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
+func (c *Client) SetSlotWalLimitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSlotWalLimitRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSlotWalLimit Set the proposed slot WAL limit on a physical PostgreSQL source
+//
+// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
+func (c *Client) SetSlotWalLimit(ctx context.Context, body SetSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSlotWalLimitRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -16527,6 +16684,86 @@ func NewSignOutRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewCheckSlotWalLimitRequest calls the generic CheckSlotWalLimit builder with application/json body
+func NewCheckSlotWalLimitRequest(server string, body CheckSlotWalLimitJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCheckSlotWalLimitRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCheckSlotWalLimitRequestWithBody constructs an http.Request for the CheckSlotWalLimit method, with any body, and a specified content type
+func NewCheckSlotWalLimitRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/slot-wal-limit-checks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSetSlotWalLimitRequest calls the generic SetSlotWalLimit builder with application/json body
+func NewSetSlotWalLimitRequest(server string, body SetSlotWalLimitJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetSlotWalLimitRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewSetSlotWalLimitRequestWithBody constructs an http.Request for the SetSlotWalLimit method, with any body, and a specified content type
+func NewSetSlotWalLimitRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/slot-wal-limits"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewTestStorageSettingsRequest calls the generic TestStorageSettings builder with application/json body
 func NewTestStorageSettingsRequest(server string, body TestStorageSettingsJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -19019,7 +19256,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateDatabaseWithBodyWithResponse Create a database in a workspace
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. Every notifier must belong to the workspace.
+	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19028,7 +19265,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateDatabaseWithResponse Create a database in a workspace
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. Every notifier must belong to the workspace.
+	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19055,7 +19292,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateDatabaseWithBodyWithResponse Replace the name, the settings and the notifiers of a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
+	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19064,7 +19301,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateDatabaseWithResponse Replace the name, the settings and the notifiers of a database
 	//
-	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
+	// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19937,6 +20174,42 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /sign-outs (the `SignOut` operationId).
 	SignOutWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SignOutResponse, error)
+
+	// CheckSlotWalLimitWithBodyWithResponse Check the slot WAL limit of a physical PostgreSQL source
+	//
+	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
+	CheckSlotWalLimitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CheckSlotWalLimitResponse, error)
+
+	// CheckSlotWalLimitWithResponse Check the slot WAL limit of a physical PostgreSQL source
+	//
+	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
+	CheckSlotWalLimitWithResponse(ctx context.Context, body CheckSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*CheckSlotWalLimitResponse, error)
+
+	// SetSlotWalLimitWithBodyWithResponse Set the proposed slot WAL limit on a physical PostgreSQL source
+	//
+	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
+	SetSlotWalLimitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSlotWalLimitResponse, error)
+
+	// SetSlotWalLimitWithResponse Set the proposed slot WAL limit on a physical PostgreSQL source
+	//
+	// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
+	SetSlotWalLimitWithResponse(ctx context.Context, body SetSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSlotWalLimitResponse, error)
 
 	// TestStorageSettingsWithBodyWithResponse Test the connection with settings that are not saved
 	//
@@ -26478,6 +26751,165 @@ func (r SignOutResponse) ContentType() string {
 	return ""
 }
 
+type CheckSlotWalLimitResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SlotWalLimitCheck
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CheckSlotWalLimitResponse) GetJSON200() *SlotWalLimitCheck {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CheckSlotWalLimitResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CheckSlotWalLimitResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CheckSlotWalLimitResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CheckSlotWalLimitResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CheckSlotWalLimitResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CheckSlotWalLimitResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CheckSlotWalLimitResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CheckSlotWalLimitResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CheckSlotWalLimitResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetSlotWalLimitResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SlotWalLimit
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r SetSlotWalLimitResponse) GetJSON201() *SlotWalLimit {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetSlotWalLimitResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SetSlotWalLimitResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SetSlotWalLimitResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetSlotWalLimitResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetSlotWalLimitResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetSlotWalLimitResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetSlotWalLimitResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetSlotWalLimitResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetSlotWalLimitResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetSlotWalLimitResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type TestStorageSettingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -30538,7 +30970,7 @@ func (c *ClientWithResponses) ListDatabasesWithResponse(ctx context.Context, par
 
 // CreateDatabaseWithBodyWithResponse Create a database in a workspace
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. Every notifier must belong to the workspace.
+// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -30553,7 +30985,7 @@ func (c *ClientWithResponses) CreateDatabaseWithBodyWithResponse(ctx context.Con
 
 // CreateDatabaseWithResponse Create a database in a workspace
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. Every notifier must belong to the workspace.
+// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -30598,7 +31030,7 @@ func (c *ClientWithResponses) GetDatabaseWithResponse(ctx context.Context, datab
 
 // UpdateDatabaseWithBodyWithResponse Replace the name, the settings and the notifiers of a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
+// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -30613,7 +31045,7 @@ func (c *ClientWithResponses) UpdateDatabaseWithBodyWithResponse(ctx context.Con
 
 // UpdateDatabaseWithResponse Replace the name, the settings and the notifiers of a database
 //
-// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
+// For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32073,6 +32505,66 @@ func (c *ClientWithResponses) SignOutWithResponse(ctx context.Context, reqEditor
 		return nil, err
 	}
 	return ParseSignOutResponse(rsp)
+}
+
+// CheckSlotWalLimitWithBodyWithResponse Check the slot WAL limit of a physical PostgreSQL source
+//
+// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
+func (c *ClientWithResponses) CheckSlotWalLimitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CheckSlotWalLimitResponse, error) {
+	rsp, err := c.CheckSlotWalLimitWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCheckSlotWalLimitResponse(rsp)
+}
+
+// CheckSlotWalLimitWithResponse Check the slot WAL limit of a physical PostgreSQL source
+//
+// Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /slot-wal-limit-checks (the `CheckSlotWalLimit` operationId).
+func (c *ClientWithResponses) CheckSlotWalLimitWithResponse(ctx context.Context, body CheckSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*CheckSlotWalLimitResponse, error) {
+	rsp, err := c.CheckSlotWalLimit(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCheckSlotWalLimitResponse(rsp)
+}
+
+// SetSlotWalLimitWithBodyWithResponse Set the proposed slot WAL limit on a physical PostgreSQL source
+//
+// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
+func (c *ClientWithResponses) SetSlotWalLimitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSlotWalLimitResponse, error) {
+	rsp, err := c.SetSlotWalLimitWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSlotWalLimitResponse(rsp)
+}
+
+// SetSlotWalLimitWithResponse Set the proposed slot WAL limit on a physical PostgreSQL source
+//
+// Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /slot-wal-limits (the `SetSlotWalLimit` operationId).
+func (c *ClientWithResponses) SetSlotWalLimitWithResponse(ctx context.Context, body SetSlotWalLimitJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSlotWalLimitResponse, error) {
+	rsp, err := c.SetSlotWalLimit(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSlotWalLimitResponse(rsp)
 }
 
 // TestStorageSettingsWithBodyWithResponse Test the connection with settings that are not saved
@@ -37982,6 +38474,135 @@ func ParseSignOutResponse(rsp *http.Response) (*SignOutResponse, error) {
 			headers.SetCookie = value
 		}
 		response.Headers204 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseCheckSlotWalLimitResponse parses an HTTP response from a CheckSlotWalLimitWithResponse call
+func ParseCheckSlotWalLimitResponse(rsp *http.Response) (*CheckSlotWalLimitResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CheckSlotWalLimitResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SlotWalLimitCheck
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetSlotWalLimitResponse parses an HTTP response from a SetSlotWalLimitWithResponse call
+func ParseSetSlotWalLimitResponse(rsp *http.Response) (*SetSlotWalLimitResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetSlotWalLimitResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SlotWalLimit
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil

@@ -85,6 +85,13 @@ type previousWorkspaceRequest struct {
 	Name string `json:"name"`
 }
 
+type previousInstanceSettingsRequest struct {
+	IsAllowExternalRegistrations      bool   `json:"isAllowExternalRegistrations"`
+	IsAllowMemberInvitations          bool   `json:"isAllowMemberInvitations"`
+	IsMemberAllowedToCreateWorkspaces bool   `json:"isMemberAllowedToCreateWorkspaces"`
+	TwoFactorRequirement              string `json:"twoFactorRequirement"`
+}
+
 type previousMemberRequest struct {
 	Email       string `json:"email"`
 	Role        string `json:"role"`
@@ -133,6 +140,11 @@ func writeUpgradeData(t *testing.T, api *apiClient, sourceHostPort int) (written
 	err = api.post(ctx, "/workspaces", previousWorkspaceRequest{Name: workspaceName}, &workspace)
 	if err != nil {
 		return writtenUpgradeData{}, fmt.Errorf("create the workspace: %w", err)
+	}
+
+	err = openRegistrations(ctx, api)
+	if err != nil {
+		return writtenUpgradeData{}, err
 	}
 
 	err = addMembers(ctx, api, workspace.ID)
@@ -239,6 +251,22 @@ func writeUpgradeData(t *testing.T, api *apiClient, sourceHostPort int) (written
 	}, nil
 }
 
+// openRegistrations lets the members sign up themselves, because a new instance accepts only invited
+// users.
+func openRegistrations(ctx context.Context, api *apiClient) error {
+	err := api.send(ctx, http.MethodPut, "/instance-settings", previousInstanceSettingsRequest{
+		IsAllowExternalRegistrations:      true,
+		IsAllowMemberInvitations:          true,
+		IsMemberAllowedToCreateWorkspaces: true,
+		TwoFactorRequirement:              "OFF",
+	}, nil)
+	if err != nil {
+		return fmt.Errorf("open registrations: %w", err)
+	}
+
+	return nil
+}
+
 func addMembers(ctx context.Context, api *apiClient, workspaceID string) error {
 	err := addMember(ctx, api, workspaceID, previousSignUpRequest{
 		Email:    memberEmail,
@@ -263,7 +291,7 @@ func addMember(
 	signUp previousSignUpRequest,
 	role string,
 ) error {
-	err := api.post(ctx, "/users", signUp, nil)
+	err := api.withoutSession().post(ctx, "/users", signUp, nil)
 	if err != nil {
 		return fmt.Errorf("sign up %s: %w", signUp.Email, err)
 	}

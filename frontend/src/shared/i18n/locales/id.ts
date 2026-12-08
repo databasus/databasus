@@ -109,6 +109,10 @@ export const id: typeof en = {
     workspaceNotEmpty:
       'Ruang kerja masih memiliki database. Hapus database terlebih dahulu, lalu hapus ruang kerja.',
     databaseConnectionFailed: 'Tidak dapat terhubung ke database: {{detail}}',
+    slotWalLimitMissing:
+      'Server ini tidak membatasi perubahan yang disimpannya untuk Databasus. Atur batasnya, lalu simpan lagi.',
+    slotWalLimitNotSettable:
+      'Databasus tidak dapat mengatur batas. Jalankan perintah ini sebagai superuser, lalu gunakan Periksa lagi.',
     inUse:
       'Masih digunakan oleh database, backup, atau restore yang sedang berjalan. Coba lagi setelah tidak ada yang menggunakannya.',
     backupNotCompleted: 'Hanya backup yang sudah selesai yang bisa diverifikasi.',
@@ -623,6 +627,48 @@ export const id: typeof en = {
       addTitle: 'Tambah kanal notifikasi',
       notifyTo: 'Kirim notifikasi ke',
       empty: 'Belum ada kanal notifikasi yang dikonfigurasi',
+    },
+    slotWalLimit: {
+      title: 'Batasi perubahan yang disimpan server untuk Databasus',
+      explanation:
+        'Databasus membaca perubahan database Anda melalui replication slot. Cara kerjanya seperti antrean: PostgreSQL menyimpan setiap perubahan di disk sebagai file WAL sampai Databasus membacanya. Jika Databasus berhenti lama, antrean terus bertambah sampai disk penuh, dan database berhenti.',
+      checking: 'Memeriksa server...',
+      checkFailed:
+        'Databasus tidak dapat memeriksa server. Perbaiki penyebabnya, lalu gunakan Periksa lagi: {{reason}}',
+      limitAlreadySet: 'Server ini sekarang memiliki batas. Gunakan Periksa lagi.',
+      recommendation:
+        'Kami menyarankan batas {{size}}: seperempat ukuran database Anda, minimal 10 GB. Jika lebih banyak menumpuk, PostgreSQL menghapus file tertua alih-alih memenuhi disk. Backup yang membutuhkannya gagal, dan backup berikutnya dimulai dari backup penuh.',
+      replicaWarning:
+        'Batas ini berlaku untuk setiap replication slot di server ini. Replika yang tertinggal lebih dari {{size}} kehilangan koneksinya dan harus dibangun ulang.',
+      replicaAboveLimit:
+        'Sebuah replika di server ini sudah tertinggal lebih dari {{size}}, dan batas ini akan memutusnya. Periksa replika itu dulu.',
+      or: 'atau',
+      platformLabel: 'Di mana PostgreSQL berjalan?',
+      platforms: {
+        singleServer: 'PostgreSQL biasa',
+        cloudProvider: 'Penyedia cloud',
+      },
+      instructions: {
+        runManually:
+          'Jalankan perintah ini secara manual sebagai superuser, lalu gunakan Periksa lagi.',
+        setByDatabasus: 'Databasus akan menjalankan perintah ini di server. Tidak perlu restart.',
+        runAsSuperuser: 'Jalankan perintah ini sebagai superuser, lalu gunakan Periksa lagi.',
+        patroni:
+          'Jalankan ini di node Patroni mana pun, lalu gunakan Periksa lagi. Patroni menerapkan pengaturan ke setiap node, sehingga tetap berlaku setelah switchover.',
+        cloudNativePg:
+          'Tambahkan parameter ke resource Cluster Anda dan terapkan, lalu gunakan Periksa lagi. CloudNativePG menerapkannya ke setiap instance.',
+        cloudProvider:
+          'Atur <code>max_slot_wal_keep_size</code> ke <code>{{value}}</code> di parameter server penyedia Anda, misalnya di parameter group Amazon RDS, lalu gunakan Periksa lagi.',
+      },
+      stillMissing: 'Server masih belum memiliki batas.',
+      setLimit: 'Atur batas {{size}}',
+      checkAgain: 'Periksa lagi',
+      formNotice: 'Server tidak membatasi perubahan yang disimpannya untuk Databasus.',
+      howToSet: 'Cara mengatur batas',
+      settingsNotice:
+        'Backup tetap berjalan, tetapi server ini harus membatasi perubahan yang disimpannya untuk Databasus sebelum database dapat diubah.',
+      viewerHint:
+        'Backup tetap berjalan. Seorang editor harus membatasi perubahan yang disimpan server ini untuk Databasus sebelum database dapat diubah.',
     },
     readOnlyUser: {
       dialogTitle: 'Buat pengguna read-only',
@@ -1702,7 +1748,6 @@ export const id: typeof en = {
       storageDescription: 'Penyimpanan adalah tempat menyimpan backup (disk lokal, S3, dll.)',
       encryption: 'Enkripsi',
       notifications: 'Notifikasi',
-      backupFailedHint: 'Termasuk kegagalan menulis ke penyimpanan dalam daftar.',
       noNotifications: 'Tidak ada',
       gfs: {
         hourly: 'Per jam: {{count}}',

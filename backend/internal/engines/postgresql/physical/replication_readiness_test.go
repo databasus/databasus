@@ -52,6 +52,66 @@ func TestTestReplicationConnection(t *testing.T) {
 			})
 		})
 
+		t.Run("without a slot wal limit", func(t *testing.T) {
+			unlimitedServer := startTestServer(t, server.image, containers.WithoutSlotWalLimit())
+
+			t.Run(
+				"returns no slot wal limit code for every backup type when the limit is required",
+				func(t *testing.T) {
+					t.Parallel()
+
+					for _, check := range []ReplicationCheck{getFullOnlyCheck(), getIncrementalCheck(), getWalStreamCheck()} {
+						err := unlimitedServer.newSource(getAdminRole()).
+							TestReplicationConnection(t.Context(), newTestLogger(t), check)
+
+						assert.Equal(
+							t,
+							pgshared.ConnErrNoSlotWalLimit,
+							getConnectionTestErrorCode(t, err),
+							"check %+v",
+							check,
+						)
+						assert.ErrorContains(t, err, "max_slot_wal_keep_size")
+					}
+				},
+			)
+
+			t.Run("succeeds when the limit is not required", func(t *testing.T) {
+				t.Parallel()
+
+				check := getWalStreamCheck()
+				check.IsSlotWalLimitRequired = false
+
+				err := unlimitedServer.newSource(getAdminRole()).
+					TestReplicationConnection(t.Context(), newTestLogger(t), check)
+
+				assert.NoError(t, err)
+			})
+		})
+
+		t.Run("succeeds with any slot wal limit", func(t *testing.T) {
+			limitedServer := startTestServer(t, server.image, containers.WithoutSlotWalLimit())
+
+			for _, limit := range []string{"1GB", "100GB"} {
+				limitedServer.setSlotWalKeepSize(t, "'"+limit+"'")
+
+				err := limitedServer.newSource(getAdminRole()).
+					TestReplicationConnection(t.Context(), newTestLogger(t), getWalStreamCheck())
+
+				require.NoError(t, err, limit)
+			}
+		})
+
+		t.Run("succeeds for a replication-only user with a slot wal limit", func(t *testing.T) {
+			t.Parallel()
+			replicationOnlyRole := server.createLoginRole(t, "REPLICATION")
+
+			err := server.newSource(replicationOnlyRole).
+				TestReplicationConnection(t.Context(), newTestLogger(t), getIncrementalCheck())
+
+			assert.NoError(t, err)
+		})
+
 		t.Run("returns custom tablespaces code when cluster has a custom tablespace", func(t *testing.T) {
 			tablespaceServer := startTestServer(t, server.image, containers.WithTablespace())
 

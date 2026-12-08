@@ -662,13 +662,18 @@ func (s *Service) loadNotifierIDs(ctx context.Context, databases []Database) ([]
 	return attachedDatabases, nil
 }
 
-// ToConnectionError answers the refusal of the user's server as database_connection_failed, and keeps
-// an internal failure, such as a secret that does not decrypt, internal.
+// ToConnectionError answers the refusal of the user's server as database_connection_failed, a source
+// without a slot WAL limit as slot_wal_limit_missing, and keeps an internal failure, such as a secret
+// that does not decrypt, internal.
 func ToConnectionError(err error) error {
 	var problem *apierror.Problem
 	if errors.As(err, &problem) || errors.Is(err, providers.ErrSecretUnreadable) ||
 		errors.Is(err, providers.ErrSettingsOfAnotherType) {
 		return err
+	}
+
+	if errors.Is(err, providers.ErrSlotWalLimitMissing) {
+		return NewSlotWalLimitMissingError(err)
 	}
 
 	return NewConnectionFailedError(err)

@@ -85,6 +85,8 @@ const (
 	ProblemCodeSignInCodeIncorrect         ProblemCode = "sign_in_code_incorrect"
 	ProblemCodeSignInCodeNotSent           ProblemCode = "sign_in_code_not_sent"
 	ProblemCodeSignInCodeResentTooSoon     ProblemCode = "sign_in_code_resent_too_soon"
+	ProblemCodeSlotWalLimitMissing         ProblemCode = "slot_wal_limit_missing"
+	ProblemCodeSlotWalLimitNotSettable     ProblemCode = "slot_wal_limit_not_settable"
 	ProblemCodeStorageUnavailable          ProblemCode = "storage_unavailable"
 	ProblemCodeTargetTimeUnreachable       ProblemCode = "target_time_unreachable"
 	ProblemCodeTooManySignInCodes          ProblemCode = "too_many_sign_in_codes"
@@ -195,6 +197,10 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeSignInCodeNotSent:
 		return true
 	case ProblemCodeSignInCodeResentTooSoon:
+		return true
+	case ProblemCodeSlotWalLimitMissing:
+		return true
+	case ProblemCodeSlotWalLimitNotSettable:
 		return true
 	case ProblemCodeStorageUnavailable:
 		return true

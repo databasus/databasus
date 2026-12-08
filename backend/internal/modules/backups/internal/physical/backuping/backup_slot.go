@@ -29,23 +29,24 @@ const (
 // WithBackupSlot creates a fresh per-backup replication slot on the source
 // PG, runs fn, then drops the slot. Drop-if-exists at the start picks up
 // any orphan from a previous crashed backup; defer drop covers the happy
-// path and most failure paths.
+// path and most failure paths. isSlotLost reports that the source removed
+// WAL the slot reserved while fn ran, which max_slot_wal_keep_size causes.
 func WithBackupSlot(
 	ctx context.Context,
 	sourceDB databases.PostgresqlPhysicalConnectionSettings,
 	logger *slog.Logger,
 	fn func() error,
-) error {
+) (isSlotLost bool, err error) {
 	conn, err := pgphysical.NewSource(sourceDB.Engine).OpenInspection(ctx)
 	if err != nil {
-		return fmt.Errorf("open conn for backup slot: %w", err)
+		return false, fmt.Errorf("open conn for backup slot: %w", err)
 	}
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 
 	slotName := sourceDB.BackupSlotName
 
 	if err := conn.DropBackupSlotIfExists(ctx, slotName); err != nil {
-		return fmt.Errorf("pre-create drop of backup slot %q: %w", slotName, err)
+		return false, fmt.Errorf("pre-create drop of backup slot %q: %w", slotName, err)
 	}
 
 	if err := conn.CreateSlot(ctx, slotName); err != nil {
@@ -58,7 +59,7 @@ func WithBackupSlot(
 			)
 		}
 
-		return fmt.Errorf("create backup slot %q: %w", slotName, err)
+		return false, fmt.Errorf("create backup slot %q: %w", slotName, err)
 	}
 
 	logger.InfoContext(ctx, "per-backup replication slot created", slog.Any("slot_name", slotName))
@@ -84,7 +85,29 @@ func WithBackupSlot(
 		}
 	}()
 
-	return fn()
+	if err := fn(); err != nil {
+		return false, err
+	}
+
+	return isBackupSlotLost(ctx, conn, slotName, logger), nil
+}
+
+// isBackupSlotLost treats an unreadable slot as kept, because the backup's own result already says
+// what failed and the lost-slot explanation only adds a cause.
+func isBackupSlotLost(ctx context.Context, conn *pgphysical.Inspection, slotName string, logger *slog.Logger) bool {
+	slot, err := conn.GetSlot(context.WithoutCancel(ctx), slotName)
+	if err != nil {
+		logger.WarnContext(
+			ctx,
+			"failed to read the backup slot state",
+			slog.Any("slot_name", slotName),
+			slog.Any("error", err),
+		)
+
+		return false
+	}
+
+	return slot != nil && slot.WalStatus == pgphysical.SlotWalStatusLost
 }
 
 // dropBackupSlotAfterFailedCreate drops a slot the server may have created after the client gave

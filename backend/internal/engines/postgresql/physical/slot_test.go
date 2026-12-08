@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/lib/testwait"
 )
 
@@ -30,23 +31,27 @@ func TestInspectionSlot(t *testing.T) {
 			require.NotNil(t, slot)
 			require.NotNil(t, slot.CurrentLSN)
 			require.NotNil(t, slot.LagBytes)
-			assert.Nil(t, slot.SafeWalSizeBytes)
+			require.NotNil(t, slot.SafeWalSizeBytes)
+			assert.Positive(t, *slot.SafeWalSizeBytes)
 			assert.GreaterOrEqual(t, *slot.CurrentLSN, positionBeforeInspect)
 
 			adminConn := server.connectAs(t, getAdminRole())
-			execStatements(t, adminConn, "ALTER SYSTEM SET max_slot_wal_keep_size = '100GB'", "SELECT pg_reload_conf()")
+			execStatements(t, adminConn, "ALTER SYSTEM SET max_slot_wal_keep_size = -1", "SELECT pg_reload_conf()")
 			t.Cleanup(func() {
-				_, _ = adminConn.Exec(context.WithoutCancel(t.Context()), "ALTER SYSTEM RESET max_slot_wal_keep_size")
+				_, _ = adminConn.Exec(
+					context.WithoutCancel(t.Context()),
+					"ALTER SYSTEM SET max_slot_wal_keep_size = '"+containers.DefaultSlotWalLimit+"'",
+				)
 				_, _ = adminConn.Exec(context.WithoutCancel(t.Context()), "SELECT pg_reload_conf()")
 			})
 
-			testwait.Until(t, "slot allowance is visible", func(ctx context.Context) error {
+			testwait.Until(t, "slot allowance disappears without a limit", func(ctx context.Context) error {
 				slot, err := inspection.GetSlot(ctx, slotName)
 				if err != nil {
 					return err
 				}
-				if slot.SafeWalSizeBytes == nil || *slot.SafeWalSizeBytes <= 0 {
-					return fmt.Errorf("slot has no positive allowance")
+				if slot.SafeWalSizeBytes != nil {
+					return fmt.Errorf("slot still has an allowance of %d bytes", *slot.SafeWalSizeBytes)
 				}
 				return nil
 			})

@@ -29,6 +29,7 @@ const (
 	DatabaseConnectionFailureHOSTPLATFORMUNSUPPORTED        DatabaseConnectionFailure = "HOST_PLATFORM_UNSUPPORTED"
 	DatabaseConnectionFailureNOREPLICATIONPRIVILEGE         DatabaseConnectionFailure = "NO_REPLICATION_PRIVILEGE"
 	DatabaseConnectionFailureNOREPLICATIONSLOTS             DatabaseConnectionFailure = "NO_REPLICATION_SLOTS"
+	DatabaseConnectionFailureNOSLOTWALLIMIT                 DatabaseConnectionFailure = "NO_SLOT_WAL_LIMIT"
 	DatabaseConnectionFailureNOTSQLITEDATABASE              DatabaseConnectionFailure = "NOT_SQLITE_DATABASE"
 	DatabaseConnectionFailureNOWALSENDERS                   DatabaseConnectionFailure = "NO_WAL_SENDERS"
 	DatabaseConnectionFailureNOWALSWITCHPRIVILEGE           DatabaseConnectionFailure = "NO_WAL_SWITCH_PRIVILEGE"
@@ -62,6 +63,8 @@ func (e DatabaseConnectionFailure) Valid() bool {
 	case DatabaseConnectionFailureNOREPLICATIONPRIVILEGE:
 		return true
 	case DatabaseConnectionFailureNOREPLICATIONSLOTS:
+		return true
+	case DatabaseConnectionFailureNOSLOTWALLIMIT:
 		return true
 	case DatabaseConnectionFailureNOTSQLITEDATABASE:
 		return true
@@ -459,6 +462,8 @@ const (
 	ProblemCodeSignInCodeIncorrect         ProblemCode = "sign_in_code_incorrect"
 	ProblemCodeSignInCodeNotSent           ProblemCode = "sign_in_code_not_sent"
 	ProblemCodeSignInCodeResentTooSoon     ProblemCode = "sign_in_code_resent_too_soon"
+	ProblemCodeSlotWalLimitMissing         ProblemCode = "slot_wal_limit_missing"
+	ProblemCodeSlotWalLimitNotSettable     ProblemCode = "slot_wal_limit_not_settable"
 	ProblemCodeStorageUnavailable          ProblemCode = "storage_unavailable"
 	ProblemCodeTargetTimeUnreachable       ProblemCode = "target_time_unreachable"
 	ProblemCodeTooManySignInCodes          ProblemCode = "too_many_sign_in_codes"
@@ -570,6 +575,10 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodeSignInCodeResentTooSoon:
 		return true
+	case ProblemCodeSlotWalLimitMissing:
+		return true
+	case ProblemCodeSlotWalLimitNotSettable:
+		return true
 	case ProblemCodeStorageUnavailable:
 		return true
 	case ProblemCodeTargetTimeUnreachable:
@@ -651,7 +660,7 @@ type Database struct {
 	WorkspaceId openapi_types.UUID `json:"workspaceId"`
 }
 
-// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
+// DatabaseConnectionFailure The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. NO_SLOT_WAL_LIMIT means that the source of a physical PostgreSQL database has no max_slot_wal_keep_size, so a replication slot left behind could fill its disk. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
 type DatabaseConnectionFailure string
 
 // DatabaseCreate A new database
@@ -706,7 +715,7 @@ type DatabaseTestResult struct {
 	// IsConnected Whether the database could be connected to and backed up
 	IsConnected bool `json:"isConnected"`
 
-	// Reason The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
+	// Reason The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. NO_SLOT_WAL_LIMIT means that the source of a physical PostgreSQL database has no max_slot_wal_keep_size, so a replication slot left behind could fill its disk. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
 	Reason *DatabaseConnectionFailure `json:"reason,omitempty"`
 }
 
@@ -1121,6 +1130,36 @@ type Problem struct {
 // ProblemCode The cause of the error for programs; a value never changes its meaning
 type ProblemCode string
 
+// SlotWalLimit The slot WAL limit a source has
+type SlotWalLimit struct {
+	// LimitBytes The value of max_slot_wal_keep_size in bytes
+	LimitBytes int64 `json:"limitBytes"`
+}
+
+// SlotWalLimitCheck The slot WAL limit of a physical PostgreSQL source and what Databasus proposes
+type SlotWalLimitCheck struct {
+	// CanSetLimit Whether the connecting user may set the limit: a superuser, or a user granted ALTER SYSTEM on the parameter and EXECUTE on pg_reload_conf(), on a source that is not in recovery
+	CanSetLimit bool `json:"canSetLimit"`
+
+	// HasOtherSlots Whether the source has replication slots besides the database's own
+	HasOtherSlots bool `json:"hasOtherSlots"`
+
+	// IsLimitSet Whether max_slot_wal_keep_size is other than -1
+	IsLimitSet bool `json:"isLimitSet"`
+
+	// IsManagedService Whether the source has the platform roles of Amazon RDS, Azure or Google Cloud SQL
+	IsManagedService bool `json:"isManagedService"`
+
+	// IsOtherSlotAboveProposedLimit Whether another slot holds more WAL than the proposed limit, so setting it would drop that slot; false on a source in recovery, where it cannot be measured
+	IsOtherSlotAboveProposedLimit bool `json:"isOtherSlotAboveProposedLimit"`
+
+	// LimitBytes The current limit, present only when one is set
+	LimitBytes *int64 `json:"limitBytes,omitempty"`
+
+	// ProposedLimitBytes A quarter of the size of the databases the user may connect to, at least 10 GB, rounded up to whole gigabytes
+	ProposedLimitBytes int64 `json:"proposedLimitBytes"`
+}
+
 // SqliteSettings One SQLite database, backed up over SSH as a consistent copy of its file. Databasus does not restore it; the backup downloads as the `.db` file
 type SqliteSettings struct {
 	// FilePath The absolute path of the database file on the server, without control characters. Any other character is part of the file name
@@ -1270,6 +1309,12 @@ type CheckLimitedUserJSONRequestBody = DatabaseSettingsTarget
 
 // CreateLimitedUserJSONRequestBody defines body for CreateLimitedUser for application/json ContentType.
 type CreateLimitedUserJSONRequestBody = DatabaseSettingsTarget
+
+// CheckSlotWalLimitJSONRequestBody defines body for CheckSlotWalLimit for application/json ContentType.
+type CheckSlotWalLimitJSONRequestBody = DatabaseSettingsTarget
+
+// SetSlotWalLimitJSONRequestBody defines body for SetSlotWalLimit for application/json ContentType.
+type SetSlotWalLimitJSONRequestBody = DatabaseSettingsTarget
 
 // AsPostgresqlLogicalSettings returns the union data inside the DatabaseSettings as a PostgresqlLogicalSettings
 func (t DatabaseSettings) AsPostgresqlLogicalSettings() (PostgresqlLogicalSettings, error) {
@@ -1593,6 +1638,12 @@ type ServerInterface interface {
 	// CreateLimitedUser Create a limited user on the database's server
 	// (POST /limited-users)
 	CreateLimitedUser(c *gin.Context)
+	// CheckSlotWalLimit Check the slot WAL limit of a physical PostgreSQL source
+	// (POST /slot-wal-limit-checks)
+	CheckSlotWalLimit(c *gin.Context)
+	// SetSlotWalLimit Set the proposed slot WAL limit on a physical PostgreSQL source
+	// (POST /slot-wal-limits)
+	SetSlotWalLimit(c *gin.Context)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1895,6 +1946,32 @@ func (siw *ServerInterfaceWrapper) CreateLimitedUser(c *gin.Context) {
 	siw.Handler.CreateLimitedUser(c)
 }
 
+// CheckSlotWalLimit operation middleware
+func (siw *ServerInterfaceWrapper) CheckSlotWalLimit(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CheckSlotWalLimit(c)
+}
+
+// SetSlotWalLimit operation middleware
+func (siw *ServerInterfaceWrapper) SetSlotWalLimit(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SetSlotWalLimit(c)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -1935,6 +2012,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/file-scans/:fileScanId/cancel", wrapper.CancelFileScan)
 	router.POST(options.BaseURL+"/limited-user-checks", wrapper.CheckLimitedUser)
 	router.POST(options.BaseURL+"/limited-users", wrapper.CreateLimitedUser)
+	router.POST(options.BaseURL+"/slot-wal-limit-checks", wrapper.CheckSlotWalLimit)
+	router.POST(options.BaseURL+"/slot-wal-limits", wrapper.SetSlotWalLimit)
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
@@ -3153,6 +3232,214 @@ func (response CreateLimitedUserdefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type CheckSlotWalLimitRequestObject struct {
+	Body *CheckSlotWalLimitJSONRequestBody
+}
+
+type CheckSlotWalLimitResponseObject interface {
+	VisitCheckSlotWalLimitResponse(w http.ResponseWriter) error
+}
+
+type CheckSlotWalLimit200JSONResponse SlotWalLimitCheck
+
+func (response CheckSlotWalLimit200JSONResponse) VisitCheckSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckSlotWalLimit400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CheckSlotWalLimit400ApplicationProblemPlusJSONResponse) VisitCheckSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckSlotWalLimit401ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckSlotWalLimit401ApplicationProblemPlusJSONResponse) VisitCheckSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckSlotWalLimit403ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckSlotWalLimit403ApplicationProblemPlusJSONResponse) VisitCheckSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckSlotWalLimit404ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckSlotWalLimit404ApplicationProblemPlusJSONResponse) VisitCheckSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckSlotWalLimitdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CheckSlotWalLimitdefaultApplicationProblemPlusJSONResponse) VisitCheckSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSlotWalLimitRequestObject struct {
+	Body *SetSlotWalLimitJSONRequestBody
+}
+
+type SetSlotWalLimitResponseObject interface {
+	VisitSetSlotWalLimitResponse(w http.ResponseWriter) error
+}
+
+type SetSlotWalLimit201JSONResponse SlotWalLimit
+
+func (response SetSlotWalLimit201JSONResponse) VisitSetSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSlotWalLimit400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetSlotWalLimit400ApplicationProblemPlusJSONResponse) VisitSetSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSlotWalLimit401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetSlotWalLimit401ApplicationProblemPlusJSONResponse) VisitSetSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSlotWalLimit403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetSlotWalLimit403ApplicationProblemPlusJSONResponse) VisitSetSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSlotWalLimit404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetSlotWalLimit404ApplicationProblemPlusJSONResponse) VisitSetSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSlotWalLimit409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetSlotWalLimit409ApplicationProblemPlusJSONResponse) VisitSetSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSlotWalLimitdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetSlotWalLimitdefaultApplicationProblemPlusJSONResponse) VisitSetSlotWalLimitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// TestDatabaseSettings Test the connection with settings that are not saved
@@ -3194,6 +3481,12 @@ type StrictServerInterface interface {
 	// CreateLimitedUser Create a limited user on the database's server
 	// (POST /limited-users)
 	CreateLimitedUser(ctx context.Context, request CreateLimitedUserRequestObject) (CreateLimitedUserResponseObject, error)
+	// CheckSlotWalLimit Check the slot WAL limit of a physical PostgreSQL source
+	// (POST /slot-wal-limit-checks)
+	CheckSlotWalLimit(ctx context.Context, request CheckSlotWalLimitRequestObject) (CheckSlotWalLimitResponseObject, error)
+	// SetSlotWalLimit Set the proposed slot WAL limit on a physical PostgreSQL source
+	// (POST /slot-wal-limits)
+	SetSlotWalLimit(ctx context.Context, request SetSlotWalLimitRequestObject) (SetSlotWalLimitResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -3685,6 +3978,90 @@ func (sh *strictHandler) CreateLimitedUser(ctx *gin.Context) {
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(CreateLimitedUserResponseObject); ok {
 		if err := validResponse.VisitCreateLimitedUserResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckSlotWalLimit operation middleware
+func (sh *strictHandler) CheckSlotWalLimit(ctx *gin.Context) {
+	var request CheckSlotWalLimitRequestObject
+
+	var body CheckSlotWalLimitJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CheckSlotWalLimit(ctx.Request.Context(), request.(CheckSlotWalLimitRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckSlotWalLimit")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CheckSlotWalLimitResponseObject); ok {
+		if err := validResponse.VisitCheckSlotWalLimitResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetSlotWalLimit operation middleware
+func (sh *strictHandler) SetSlotWalLimit(ctx *gin.Context) {
+	var request SetSlotWalLimitRequestObject
+
+	var body SetSlotWalLimitJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.SetSlotWalLimit(ctx.Request.Context(), request.(SetSlotWalLimitRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetSlotWalLimit")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(SetSlotWalLimitResponseObject); ok {
+		if err := validResponse.VisitSetSlotWalLimitResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {

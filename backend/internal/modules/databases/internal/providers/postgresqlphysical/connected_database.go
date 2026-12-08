@@ -2,10 +2,12 @@ package postgresqlphysical
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
 	pgphysical "databasus-backend/internal/engines/postgresql/physical"
+	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	"databasus-backend/internal/modules/databases/internal/providers"
 )
 
@@ -38,8 +40,8 @@ func openConnectedDatabase(ctx context.Context, logger *slog.Logger, toOpen conn
 }
 
 // TestConnection checks the WAL summarization and the forced WAL switch that the backup type needs,
-// and that the cluster is still the one detected at the first save. The physical-backups specs
-// require both gates.
+// the slot WAL limit every physical backup needs, and that the cluster is still the one detected at
+// the first save. The physical-backups specs require these gates.
 func (d *connectedDatabase) TestConnection(ctx context.Context, logger *slog.Logger) error {
 	ctx, cancel := context.WithTimeout(ctx, replicationTestTimeout)
 	defer cancel()
@@ -49,11 +51,21 @@ func (d *connectedDatabase) TestConnection(ctx context.Context, logger *slog.Log
 		expectedSystemIdentifier = *d.settings.SystemIdentifier
 	}
 
-	return d.tunnel.GetSource().TestReplicationConnection(ctx, logger, pgphysical.ReplicationCheck{
+	err := d.tunnel.GetSource().TestReplicationConnection(ctx, logger, pgphysical.ReplicationCheck{
 		IsWalSummaryRequired:     d.settings.BackupType.IsRequiringWalSummary(),
 		IsWalRotationRequired:    d.settings.BackupType.IsWalStreaming(),
+		IsSlotWalLimitRequired:   true,
 		ExpectedSystemIdentifier: expectedSystemIdentifier,
 	})
+
+	if connectionTestErr, isConnectionTestError := errors.AsType[*pgshared.ConnectionTestError](
+		err,
+	); isConnectionTestError &&
+		connectionTestErr.Code == pgshared.ConnErrNoSlotWalLimit {
+		return &providers.SlotWalLimitMissingError{Err: err}
+	}
+
+	return err
 }
 
 // Detect reads the version every time, and the identity of the cluster only while it is unknown.

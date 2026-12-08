@@ -7,6 +7,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	containers "databasus-backend/internal/lib/testcontainers"
 )
 
 func TestPhysicalInitialBackup(t *testing.T) {
@@ -29,6 +31,25 @@ func TestPhysicalInitialBackup(t *testing.T) {
 		assert.Equal(t, "FULL", listedBackups[0].Type)
 		assert.Equal(t, "COMPLETED", listedBackups[0].Status)
 		assert.False(t, team.hasFullBackupRequest(t))
+	})
+
+	t.Run("completes a scheduled full when the source lost its slot WAL limit after the save", func(t *testing.T) {
+		t.Parallel()
+
+		team := newBackupTeam(t, backupTeamSpec{})
+		team.setSchedules(t, false)
+		containers.SetSlotWalKeepSize(t, team.Source, "-1")
+
+		team.App.RunJobPass(t, "backups_physical_scheduler")
+		team.App.WaitForBackupRuns(t)
+		team.App.RunJobPass(t, backupRequestJob)
+		team.App.RunJobPass(t, "backups_physical_scheduler")
+		team.App.WaitForBackupRuns(t)
+
+		listedBackups := team.listBackups(t)
+		require.Len(t, listedBackups, 1)
+		assert.Equal(t, "FULL", listedBackups[0].Type)
+		assert.Equal(t, "COMPLETED", listedBackups[0].Status)
 	})
 
 	t.Run("puts the first full of a new PostgreSQL 18 database into its only source cluster", func(t *testing.T) {

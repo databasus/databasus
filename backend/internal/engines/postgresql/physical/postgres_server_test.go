@@ -33,6 +33,7 @@ func getFullOnlyCheck() ReplicationCheck {
 	return ReplicationCheck{
 		IsWalSummaryRequired:     false,
 		IsWalRotationRequired:    false,
+		IsSlotWalLimitRequired:   true,
 		ExpectedSystemIdentifier: "",
 	}
 }
@@ -41,6 +42,7 @@ func getIncrementalCheck() ReplicationCheck {
 	return ReplicationCheck{
 		IsWalSummaryRequired:     true,
 		IsWalRotationRequired:    false,
+		IsSlotWalLimitRequired:   true,
 		ExpectedSystemIdentifier: "",
 	}
 }
@@ -49,6 +51,7 @@ func getWalStreamCheck() ReplicationCheck {
 	return ReplicationCheck{
 		IsWalSummaryRequired:     true,
 		IsWalRotationRequired:    true,
+		IsSlotWalLimitRequired:   true,
 		ExpectedSystemIdentifier: "",
 	}
 }

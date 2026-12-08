@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
+  ConnectionErrorCode,
   type DatabaseConnectionDraft,
   type DatabaseCreateDraft,
   type DatabaseEditDraft,
@@ -12,6 +13,7 @@ import {
   DatabaseType,
   type ManagedPostgresqlProvider,
   type RestoreTargetDraft,
+  isSlotWalLimitMissingError,
   isSshServerSettings,
   toDatabaseSettingsTarget,
 } from '@/entities/databases';
@@ -19,7 +21,10 @@ import type { PostgresqlRestoreOptions } from '@/entities/restores';
 import { getUnreadableExclusionPatterns } from '@/features/database-connection/lib/getUnreadableExclusionPatterns';
 import { isConnectionAddressChanged } from '@/features/database-connection/lib/isConnectionAddressChanged';
 import { isConnectionDraftFilled } from '@/features/database-connection/lib/isConnectionDraftFilled';
-import { useDatabaseConnectionTest } from '@/features/database-connection/model/useDatabaseConnectionTest';
+import {
+  type DatabaseConnectionTestOutcome,
+  useDatabaseConnectionTest,
+} from '@/features/database-connection/model/useDatabaseConnectionTest';
 import { useFileScan } from '@/features/database-connection/model/useFileScan';
 import { ConnectionTestFeedback } from '@/features/database-connection/ui/ConnectionTestFeedback';
 import { EditFilesConnectionComponent } from '@/features/database-connection/ui/EditFilesConnectionComponent';
@@ -29,6 +34,8 @@ import { EditPostgresqlLogicalConnectionComponent } from '@/features/database-co
 import { EditPostgresqlPhysicalConnectionComponent } from '@/features/database-connection/ui/EditPostgresqlPhysicalConnectionComponent';
 import { EditSqliteConnectionComponent } from '@/features/database-connection/ui/EditSqliteConnectionComponent';
 import { FileScanPanel } from '@/features/database-connection/ui/FileScanPanel';
+import { MissingSlotWalLimitNotice } from '@/features/database-connection/ui/MissingSlotWalLimitNotice';
+import { SlotWalLimitDialog } from '@/features/database-connection/ui/SlotWalLimitDialog';
 import { useSessionGuard } from '@/shared/auth';
 import { translateApiError } from '@/shared/i18n';
 import { useFeedback } from '@/shared/lib/feedback';
@@ -59,6 +66,11 @@ const getSavedClientCertificate = (savedSettings: DatabaseSettings | undefined) 
     ? savedSettings.sslClientCert
     : undefined;
 
+const isSlotWalLimitTestFailure = (outcome: DatabaseConnectionTestOutcome) =>
+  outcome.kind === 'failed' &&
+  outcome.failure.kind === 'result' &&
+  outcome.failure.result.reason === ConnectionErrorCode.NoSlotWalLimit;
+
 // The user the PostgreSQL steps of a classified failure name in their commands.
 const getConnectionUsername = (settings: DatabaseSettings): string =>
   isSshServerSettings(settings) ? settings.sshConnection.username : settings.username;
@@ -70,6 +82,7 @@ export const DatabaseConnectionForm = (props: Props) => {
   const notify = useFeedback({ scope: 'screen' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitFailure, setSubmitFailure] = useState<unknown>();
+  const [isSlotWalLimitDialogOpen, setIsSlotWalLimitDialogOpen] = useState(false);
 
   // The props pair each draft type with callbacks of the same type, and the editors keep the type
   // of the settings they receive, so a changed draft always matches the callback.
@@ -81,6 +94,7 @@ export const DatabaseConnectionForm = (props: Props) => {
   const connectionTest = useDatabaseConnectionTest<DatabaseConnectionDraft>({
     onChange: reportDraft,
     onTestSucceeded: (target: DatabaseSettingsTarget) => {
+      setSubmitFailure(undefined);
       if (target.settings.type === DatabaseType.FILES) void fileScan.start(target);
 
       notify({
@@ -102,6 +116,17 @@ export const DatabaseConnectionForm = (props: Props) => {
     setSubmitFailure(undefined);
     fileScan.discard();
     connectionTest.changeConnection(applySettings(settings, hasUserChosenSslMode));
+  };
+
+  const testConnection = async () => {
+    if (draft.scenario === 'restore') return;
+
+    const outcome = await connectionTest.testConnection(toDatabaseSettingsTarget(draft));
+    if (outcome.kind === 'superseded' || !isActive()) return;
+
+    // The test result replaces an earlier save refusal, so the form shows one message about the source.
+    setSubmitFailure(undefined);
+    setIsSlotWalLimitDialogOpen(isSlotWalLimitTestFailure(outcome));
   };
 
   const changeNonConnection = (settings: DatabaseSettings) => {
@@ -144,7 +169,10 @@ export const DatabaseConnectionForm = (props: Props) => {
         structuredClone(draft),
       );
     } catch (e) {
-      if (isActive()) setSubmitFailure(e);
+      if (isActive()) {
+        setSubmitFailure(e);
+        setIsSlotWalLimitDialogOpen(isSlotWalLimitMissingError(e));
+      }
     } finally {
       isSubmitPending.current = false;
       if (isActive()) setIsSubmitting(false);
@@ -228,6 +256,9 @@ export const DatabaseConnectionForm = (props: Props) => {
   }, [hasClassifiedFailure, onConnectionErrorChange]);
 
   const isFilled = isConnectionDraftFilled(draft);
+  const isSaveRefusedForSlotWalLimit = isSlotWalLimitMissingError(submitFailure);
+  const isTestOffered =
+    draft.scenario !== 'restore' && (!connectionTest.isTested || isSaveRefusedForSlotWalLimit);
 
   return (
     <fieldset disabled={isSubmitting} aria-busy={isSubmitting} className="min-w-0 border-0 p-0">
@@ -238,6 +269,7 @@ export const DatabaseConnectionForm = (props: Props) => {
           failure={connectionTest.failure}
           databaseType={draft.settings.type}
           username={getConnectionUsername(draft.settings)}
+          onOpenSlotWalLimitDialog={() => setIsSlotWalLimitDialogOpen(true)}
         />
       )}
 
@@ -253,7 +285,11 @@ export const DatabaseConnectionForm = (props: Props) => {
         />
       )}
 
-      {submitFailure !== undefined && (
+      {isSaveRefusedForSlotWalLimit && (
+        <MissingSlotWalLimitNotice onOpenDialog={() => setIsSlotWalLimitDialogOpen(true)} />
+      )}
+
+      {submitFailure !== undefined && !isSaveRefusedForSlotWalLimit && (
         <Alert
           color="danger"
           icon={<CircleAlert aria-hidden size={16} />}
@@ -265,11 +301,11 @@ export const DatabaseConnectionForm = (props: Props) => {
       <div className="mt-5 flex flex-wrap gap-2">
         {secondaryActions}
 
-        {draft.scenario !== 'restore' && !connectionTest.isTested && (
+        {isTestOffered && (
           <Button
             className="!h-auto min-h-8 max-w-full !whitespace-normal"
             variant="filled"
-            onClick={() => connectionTest.testConnection(toDatabaseSettingsTarget(draft))}
+            onClick={() => void testConnection()}
             loading={connectionTest.isTesting}
             disabled={!isFilled}
             aria-busy={connectionTest.isTesting}
@@ -278,7 +314,7 @@ export const DatabaseConnectionForm = (props: Props) => {
           </Button>
         )}
 
-        {(draft.scenario === 'restore' || connectionTest.isTested) && (
+        {!isTestOffered && (draft.scenario === 'restore' || connectionTest.isTested) && (
           <Button
             className="!h-auto min-h-8 max-w-full !whitespace-normal"
             variant="filled"
@@ -291,6 +327,14 @@ export const DatabaseConnectionForm = (props: Props) => {
           </Button>
         )}
       </div>
+
+      {isSlotWalLimitDialogOpen && draft.scenario !== 'restore' && (
+        <SlotWalLimitDialog
+          target={toDatabaseSettingsTarget(draft)}
+          onCheckAgain={testConnection}
+          onClose={() => setIsSlotWalLimitDialogOpen(false)}
+        />
+      )}
     </fieldset>
   );
 };

@@ -1,10 +1,10 @@
-import { Alert, Button, Tooltip } from '@mantine/core';
-import { CircleAlert, Copy } from 'lucide-react';
+import { Alert } from '@mantine/core';
+import { CircleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import {
+  ConnectionErrorCode,
   DatabaseType,
-  type ConnectionErrorCode,
   filesConnectionFailureContent,
   isFilesConnectionFailure,
   isPostgresqlConnectionErrorCode,
@@ -13,49 +13,28 @@ import {
   sqliteConnectionFailureContent,
 } from '@/entities/databases';
 import type { DatabaseConnectionTestFailure } from '@/features/database-connection/model/useDatabaseConnectionTest';
+import { CopyableCommand } from '@/features/database-connection/ui/CopyableCommand';
+import { MissingSlotWalLimitNotice } from '@/features/database-connection/ui/MissingSlotWalLimitNotice';
 import { TransByKey, translateApiError, translateLocalizedText } from '@/shared/i18n';
-import { BrowserClipboard } from '@/shared/lib/BrowserClipboard';
-import { useFeedback } from '@/shared/lib/feedback';
 
 interface Props {
   failure: DatabaseConnectionTestFailure;
   databaseType: DatabaseType;
   username: string;
+  onOpenSlotWalLimitDialog: () => void;
 }
 
 type PostgresqlConnectionErrorCode = keyof typeof postgresqlConnectionErrorContent;
 
-export const ConnectionTestFeedback = ({ failure, databaseType, username }: Props) => {
+export const ConnectionTestFeedback = ({
+  failure,
+  databaseType,
+  username,
+  onOpenSlotWalLimitDialog,
+}: Props) => {
   const { t } = useTranslation();
   const isPhysical = databaseType === DatabaseType.POSTGRES_PHYSICAL;
   const isSshServer = databaseType === DatabaseType.SQLITE || databaseType === DatabaseType.FILES;
-  const notify = useFeedback();
-  const copyCommand = async (command: string) => {
-    try {
-      await BrowserClipboard.copyToClipboard(command);
-      notify({ kind: 'success', title: t('common.messages.copiedToClipboard') });
-    } catch {
-      notify({ kind: 'error', title: t('databases.edit.copyFailed') });
-    }
-  };
-
-  const renderCopyableCommand = (command: string) => (
-    <div className="relative mt-2">
-      <pre className="rounded-md bg-code p-3 pr-10 font-mono text-xs break-all whitespace-pre-wrap text-content">
-        {command}
-      </pre>
-      <Tooltip label={t('common.actions.copy')}>
-        <Button
-          variant="subtle"
-          size="xs"
-          className="!absolute top-2 right-2"
-          aria-label={t('common.actions.copy')}
-          leftSection={<Copy aria-hidden size={14} />}
-          onClick={() => copyCommand(command)}
-        />
-      </Tooltip>
-    </div>
-  );
 
   const renderClassifiedFailure = (reason: PostgresqlConnectionErrorCode, serverError?: string) => {
     const content = postgresqlConnectionErrorContent[reason];
@@ -73,7 +52,7 @@ export const ConnectionTestFeedback = ({ failure, databaseType, username }: Prop
           <div>{t(content.summaryKey)}</div>
           {steps.map((step, index) =>
             step.type === 'command' ? (
-              <div key={index}>{renderCopyableCommand(step.command)}</div>
+              <CopyableCommand key={index} command={step.command} />
             ) : (
               <p key={index} className="mt-2 text-sm">
                 <TransByKey i18nKey={step.key} components={{ bold: <strong /> }} />
@@ -130,6 +109,10 @@ export const ConnectionTestFeedback = ({ failure, databaseType, username }: Prop
 
   if (failure.kind === 'result' && failure.result.reason) {
     const { reason, error } = failure.result;
+
+    if (isPhysical && reason === ConnectionErrorCode.NoSlotWalLimit) {
+      return <MissingSlotWalLimitNotice onOpenDialog={onOpenSlotWalLimitDialog} />;
+    }
 
     const sshServerContent = getSshServerFailureContent(reason);
 

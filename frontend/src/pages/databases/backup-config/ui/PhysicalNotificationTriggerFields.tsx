@@ -38,11 +38,6 @@ export const PhysicalNotificationTriggerFields = ({ triggers, backupType, onChan
             checked={triggers.includes(trigger)}
             onChange={(event) => toggleTrigger(trigger, event.target.checked)}
             label={<>{t(PHYSICAL_NOTIFICATION_TRIGGER_LABEL_KEYS[trigger])}</>}
-            description={
-              trigger === PhysicalNotificationTrigger.BACKUP_FAILED
-                ? t('backups.config.backupFailedHint')
-                : undefined
-            }
           />
         ))}
       </div>

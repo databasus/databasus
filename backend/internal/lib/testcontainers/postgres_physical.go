@@ -39,6 +39,8 @@ type physicalPostgresOptions struct {
 	shouldOmitReplicationHbaEntry bool
 	shouldSpreadCheckpoints       bool
 	shouldDisableAutovacuum       bool
+	shouldOmitSlotWalLimit        bool
+	commandLineSlotWalLimit       string
 	maxConnections                int
 	maxWorkerProcesses            int
 	maxPreparedTransactions       int
@@ -78,6 +80,22 @@ func WithoutReplicationHbaEntry() PhysicalPostgresOption {
 
 func WithWalKeepSize(megabytes int) PhysicalPostgresOption {
 	return func(options *physicalPostgresOptions) { options.walKeepSizeMB = megabytes }
+}
+
+// WithoutSlotWalLimit starts the source with max_slot_wal_keep_size=-1, the PostgreSQL default, so
+// creating or saving a physical database on it is refused for the missing limit.
+func WithoutSlotWalLimit() PhysicalPostgresOption {
+	return func(o *physicalPostgresOptions) { o.shouldOmitSlotWalLimit = true }
+}
+
+// WithCommandLineSlotWalLimit passes max_slot_wal_keep_size with -c instead of writing it to
+// postgresql.auto.conf. A command-line value outranks that file, so ALTER SYSTEM still succeeds on
+// such a source, but a reload never applies its value.
+func WithCommandLineSlotWalLimit(value string) PhysicalPostgresOption {
+	return func(o *physicalPostgresOptions) {
+		o.shouldOmitSlotWalLimit = true
+		o.commandLineSlotWalLimit = value
+	}
 }
 
 // WithMaxConnections runs the source with a raised max_connections so a restored cluster booted at
@@ -220,6 +238,10 @@ func physicalPostgresCmd(opts physicalPostgresOptions) []string {
 		cmd = append(cmd, "-c", "autovacuum=off")
 	}
 
+	if opts.commandLineSlotWalLimit != "" {
+		cmd = append(cmd, "-c", "max_slot_wal_keep_size="+opts.commandLineSlotWalLimit)
+	}
+
 	return cmd
 }
 
@@ -280,6 +302,10 @@ func physicalPostgresRequest(image string, options physicalPostgresOptions) test
 	var files []testcontainers.ContainerFile
 	if hasWalSummarizer(image) {
 		files = append(files, summarizerInitScript(options.shouldSummarizeWal))
+	}
+
+	if !options.shouldOmitSlotWalLimit {
+		files = append(files, slotWalLimitInitScript())
 	}
 
 	if !options.shouldOmitReplicationHbaEntry {

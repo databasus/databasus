@@ -126,6 +126,9 @@ export const zh: typeof en = {
     ownerRequiresTransfer: '不能更改或移除所有者。请先将所有权转让给其他成员。',
     workspaceNotEmpty: '工作区中仍有数据库。请先删除这些数据库，再删除工作区。',
     databaseConnectionFailed: '无法连接到数据库：{{detail}}',
+    slotWalLimitMissing: '此服务器没有限制为 Databasus 保留的变更。请设置限制，然后再次保存。',
+    slotWalLimitNotSettable:
+      'Databasus 无法设置限制。请以超级用户身份运行这些命令，然后使用“重新检查”。',
     inUse: '它仍被数据库或正在进行的备份或恢复使用。请在不再被使用后重试。',
     backupNotCompleted: '只能验证已完成的备份。',
     alreadyRunning: '该操作已在进行中。请等待其完成后重试。',
@@ -625,6 +628,44 @@ export const zh: typeof en = {
       addTitle: '添加通知渠道',
       notifyTo: '通知发送到',
       empty: '未配置通知渠道',
+    },
+    slotWalLimit: {
+      title: '限制服务器为 Databasus 保留的变更',
+      explanation:
+        'Databasus 通过复制槽读取数据库的变更。它的工作方式类似队列：PostgreSQL 会把每个变更以 WAL 文件的形式保存在磁盘上，直到 Databasus 读取它。如果 Databasus 长时间停止，队列会不断增长，直到磁盘写满，数据库随之停止。',
+      checking: '正在检查服务器...',
+      checkFailed: 'Databasus 无法检查服务器。请先解决原因，再使用“重新检查”：{{reason}}',
+      limitAlreadySet: '此服务器现在已有限制。请使用“重新检查”。',
+      recommendation:
+        '我们建议将限制设为 {{size}}：数据库总大小的四分之一，至少 10 GB。超过限制后，PostgreSQL 会删除最旧的文件，而不是写满磁盘。需要这些文件的备份会失败，下一次备份将从完整备份开始。',
+      replicaWarning:
+        '此限制适用于该服务器上的所有复制槽。落后超过 {{size}} 的副本会断开连接，需要重建。',
+      replicaAboveLimit:
+        '此服务器上的一个副本已落后超过 {{size}}，此限制会将其断开。请先检查该副本。',
+      or: '或',
+      platformLabel: 'PostgreSQL 运行在哪里？',
+      platforms: {
+        singleServer: '普通 PostgreSQL',
+        cloudProvider: '云服务商',
+      },
+      instructions: {
+        runManually: '以超级用户身份手动运行这些命令，然后使用“重新检查”。',
+        setByDatabasus: 'Databasus 将在服务器上运行这些命令。无需重启。',
+        runAsSuperuser: '请以超级用户身份运行这些命令，然后使用“重新检查”。',
+        patroni:
+          '在任一 Patroni 节点上运行此命令，然后使用“重新检查”。Patroni 会将设置应用到所有节点，因此切换后设置依然有效。',
+        cloudNativePg:
+          '将该参数添加到 Cluster 资源中并应用，然后使用“重新检查”。CloudNativePG 会将其应用到所有实例。',
+        cloudProvider:
+          '在云服务商的服务器参数中将 <code>max_slot_wal_keep_size</code> 设为 <code>{{value}}</code>，例如 Amazon RDS 的参数组，然后使用“重新检查”。',
+      },
+      stillMissing: '服务器仍然没有限制。',
+      setLimit: '设置 {{size}} 限制',
+      checkAgain: '重新检查',
+      formNotice: '服务器没有限制为 Databasus 保留的变更。',
+      howToSet: '如何设置限制',
+      settingsNotice: '备份仍在运行，但必须先限制此服务器为 Databasus 保留的变更，才能修改数据库。',
+      viewerHint: '备份仍在运行。编辑者必须先限制此服务器为 Databasus 保留的变更，才能修改数据库。',
     },
     readOnlyUser: {
       dialogTitle: '创建只读用户',
@@ -1717,7 +1758,6 @@ export const zh: typeof en = {
       storageDescription: '存储是存放备份的位置（本地磁盘、S3 等）',
       encryption: '加密',
       notifications: '通知',
-      backupFailedHint: '包括写入列表中存储失败的情况。',
       noNotifications: '无',
       gfs: {
         hourly: '每小时：{{count}}',

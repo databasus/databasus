@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -32,7 +33,12 @@ const alertsNotifier = {
 const renderSection = async (onSaved: (database: Database) => void = () => {}) => {
   mockServer.use(mockApi.get('/notifiers', 200, { items: [alertsNotifier] }));
   renderScreen(
-    <EditDatabaseNotifiersSection database={database} onCancel={() => {}} onSaved={onSaved} />,
+    <EditDatabaseNotifiersSection
+      database={database}
+      onCancel={() => {}}
+      onSaved={onSaved}
+      onSlotWalLimitMissingChange={() => {}}
+    />,
   );
 
   return screen.findByRole('combobox', { name: 'Notifiers' });
@@ -50,6 +56,73 @@ const toggleAlertsNotifier = async (combobox: HTMLElement) => {
 };
 
 describe('EditDatabaseNotifiersSection', () => {
+  it('reports a missing slot WAL limit and shows the given notice instead of the refusal', async () => {
+    mockServer.use(
+      mockApi.get('/notifiers', 200, { items: [alertsNotifier] }),
+      mockApi.put('/databases/{databaseId}', 400, buildProblem('slot_wal_limit_missing', 400)),
+    );
+    const onSlotWalLimitMissingChange = vi.fn();
+    const { rerender } = renderScreen(
+      <EditDatabaseNotifiersSection
+        database={database}
+        onCancel={() => {}}
+        onSaved={() => {}}
+        onSlotWalLimitMissingChange={onSlotWalLimitMissingChange}
+      />,
+    );
+    await toggleAlertsNotifier(await screen.findByRole('combobox', { name: 'Notifiers' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onSlotWalLimitMissingChange).toHaveBeenLastCalledWith(true));
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    rerender(
+      <EditDatabaseNotifiersSection
+        database={database}
+        onCancel={() => {}}
+        onSaved={() => {}}
+        onSlotWalLimitMissingChange={onSlotWalLimitMissingChange}
+        slotWalLimitNotice={<p>The slot WAL limit notice</p>}
+      />,
+    );
+
+    expect(screen.getByText('The slot WAL limit notice')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
+  });
+
+  it('replaces the slot WAL limit notice with the refusal of a later save', async () => {
+    mockServer.use(
+      mockApi.get('/notifiers', 200, { items: [alertsNotifier] }),
+      mockApi.put('/databases/{databaseId}', 400, buildProblem('slot_wal_limit_missing', 400)),
+    );
+    const SectionWithNotice = () => {
+      const [isSlotWalLimitMissing, setIsSlotWalLimitMissing] = useState(false);
+
+      return (
+        <EditDatabaseNotifiersSection
+          database={database}
+          onCancel={() => {}}
+          onSaved={() => {}}
+          onSlotWalLimitMissingChange={setIsSlotWalLimitMissing}
+          slotWalLimitNotice={isSlotWalLimitMissing && <p>The slot WAL limit notice</p>}
+        />
+      );
+    };
+    renderScreen(<SectionWithNotice />);
+    await toggleAlertsNotifier(await screen.findByRole('combobox', { name: 'Notifiers' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('The slot WAL limit notice')).toBeTruthy();
+
+    mockServer.use(
+      mockApi.put('/databases/{databaseId}', 403, buildProblem('permission_denied', 403)),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('You do not have permission to do this.')).toBeTruthy();
+    expect(screen.queryByText('The slot WAL limit notice')).toBeNull();
+  });
+
   it('offers Save only while the selection differs from the saved one', async () => {
     const combobox = await renderSection();
 
@@ -91,7 +164,12 @@ describe('EditDatabaseNotifiersSection', () => {
     const notifiers = mockApi.pending('get', '/notifiers');
     mockServer.use(notifiers.handler);
     const view = renderScreen(
-      <EditDatabaseNotifiersSection database={database} onCancel={() => {}} onSaved={() => {}} />,
+      <EditDatabaseNotifiersSection
+        database={database}
+        onCancel={() => {}}
+        onSaved={() => {}}
+        onSlotWalLimitMissingChange={() => {}}
+      />,
     );
 
     expect(document.querySelector('[role="status"]')).toBeTruthy();
@@ -125,6 +203,7 @@ describe('EditDatabaseNotifiersSection', () => {
         database={{ ...database, notifierIds: [alertsNotifier.id] }}
         onCancel={() => {}}
         onSaved={() => {}}
+        onSlotWalLimitMissingChange={() => {}}
       />,
     );
 

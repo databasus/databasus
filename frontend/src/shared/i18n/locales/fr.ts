@@ -129,6 +129,10 @@ export const fr: typeof en = {
     workspaceNotEmpty:
       "L'espace de travail contient encore des bases de données. Supprimez-les d'abord, puis supprimez l'espace de travail.",
     databaseConnectionFailed: 'Impossible de se connecter à la base de données : {{detail}}',
+    slotWalLimitMissing:
+      "Ce serveur ne limite pas les modifications qu'il conserve pour Databasus. Définissez la limite, puis enregistrez à nouveau.",
+    slotWalLimitNotSettable:
+      "Databasus n'a pas pu définir la limite. Exécutez ces commandes en tant que superutilisateur, puis utilisez Vérifier à nouveau.",
     inUse:
       "Il est encore utilisé par une base de données ou par une sauvegarde ou une restauration en cours. Réessayez quand plus rien ne l'utilise.",
     backupNotCompleted: 'Seule une sauvegarde terminée peut être vérifiée.',
@@ -672,6 +676,50 @@ export const fr: typeof en = {
       addTitle: 'Ajouter un canal de notification',
       notifyTo: 'Notifier via',
       empty: 'Aucun canal de notification configuré',
+    },
+    slotWalLimit: {
+      title: 'Limitez les modifications que le serveur conserve pour Databasus',
+      explanation:
+        "Databasus lit les modifications de votre base de données via un slot de réplication. Il fonctionne comme une file d'attente : PostgreSQL conserve chaque modification sur le disque dans des fichiers WAL jusqu'à ce que Databasus la lise. Si Databasus reste arrêté longtemps, la file grossit jusqu'à remplir le disque, et la base de données s'arrête.",
+      checking: 'Vérification du serveur...',
+      checkFailed:
+        "Databasus n'a pas pu vérifier le serveur. Corrigez la cause, puis utilisez Vérifier à nouveau : {{reason}}",
+      limitAlreadySet: 'Ce serveur a maintenant une limite. Utilisez Vérifier à nouveau.',
+      recommendation:
+        "Nous recommandons une limite de {{size}} : un quart de la taille de vos bases de données, au moins 10 GB. Au-delà, PostgreSQL supprime les fichiers les plus anciens au lieu de remplir le disque. La sauvegarde qui en avait besoin échoue, et la suivante repart d'une sauvegarde complète.",
+      replicaWarning:
+        "Cette limite s'applique à tous les slots de réplication de ce serveur. Une réplique qui prend plus de {{size}} de retard perd sa connexion et doit être reconstruite.",
+      replicaAboveLimit:
+        "Une réplique de ce serveur a déjà plus de {{size}} de retard, et cette limite la couperait. Vérifiez d'abord la réplique.",
+      or: 'ou',
+      platformLabel: "Où PostgreSQL s'exécute-t-il ?",
+      platforms: {
+        singleServer: 'PostgreSQL classique',
+        cloudProvider: 'Fournisseur cloud',
+      },
+      instructions: {
+        runManually:
+          'Exécutez ces commandes manuellement en tant que superutilisateur, puis utilisez Vérifier à nouveau.',
+        setByDatabasus:
+          "Databasus exécutera ces commandes sur le serveur. Aucun redémarrage n'est nécessaire.",
+        runAsSuperuser:
+          'Exécutez ces commandes en tant que superutilisateur, puis utilisez Vérifier à nouveau.',
+        patroni:
+          "Exécutez ceci sur n'importe quel nœud Patroni, puis utilisez Vérifier à nouveau. Patroni applique le paramètre à tous les nœuds, il est donc conservé après une bascule.",
+        cloudNativePg:
+          "Ajoutez le paramètre à votre ressource Cluster et appliquez-la, puis utilisez Vérifier à nouveau. CloudNativePG l'applique à toutes les instances.",
+        cloudProvider:
+          'Réglez <code>max_slot_wal_keep_size</code> sur <code>{{value}}</code> dans les paramètres du serveur de votre fournisseur, par exemple dans le groupe de paramètres sur Amazon RDS, puis utilisez Vérifier à nouveau.',
+      },
+      stillMissing: "Le serveur n'a toujours pas de limite.",
+      setLimit: 'Définir une limite de {{size}}',
+      checkAgain: 'Vérifier à nouveau',
+      formNotice: "Le serveur ne limite pas les modifications qu'il conserve pour Databasus.",
+      howToSet: 'Comment définir la limite',
+      settingsNotice:
+        "Les sauvegardes continuent, mais ce serveur doit limiter les modifications qu'il conserve pour Databasus avant que la base de données puisse être modifiée.",
+      viewerHint:
+        'Les sauvegardes continuent. Un éditeur doit limiter les modifications que ce serveur conserve pour Databasus avant que la base de données puisse être modifiée.',
     },
     readOnlyUser: {
       dialogTitle: 'Créer un utilisateur en lecture seule',
@@ -1836,7 +1884,6 @@ export const fr: typeof en = {
         "Un stockage est l'endroit où les sauvegardes sont conservées (disque local, S3, etc.)",
       encryption: 'Chiffrement',
       notifications: 'Notifications',
-      backupFailedHint: "Inclut les échecs d'écriture dans un stockage de la liste.",
       noNotifications: 'Aucune',
       gfs: {
         hourly: 'Horaires : {{count}}',

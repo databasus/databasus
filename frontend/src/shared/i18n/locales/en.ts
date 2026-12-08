@@ -128,6 +128,10 @@ export const en = {
     workspaceNotEmpty:
       'The workspace still has databases. Delete them first, then delete the workspace.',
     databaseConnectionFailed: 'Could not connect to the database: {{detail}}',
+    slotWalLimitMissing:
+      'This server has no limit on the changes it keeps for Databasus. Set the limit, then save again.',
+    slotWalLimitNotSettable:
+      'Databasus could not set the limit. Run these commands as a superuser, then use Check again.',
     inUse:
       'It is still in use by a database or by a running backup or restore. Try again once nothing uses it.',
     backupNotCompleted: 'Only a completed backup can be verified.',
@@ -659,6 +663,47 @@ export const en = {
       addTitle: 'Add notifier',
       notifyTo: 'Notify to',
       empty: 'No notifiers configured',
+    },
+    slotWalLimit: {
+      title: 'Limit the changes the server keeps for Databasus',
+      explanation:
+        "Databasus reads your database's changes through a replication slot. It works like a queue: PostgreSQL keeps every change on disk as WAL files until Databasus reads it. If Databasus stops for a long time, the queue keeps growing until the disk is full, and the database stops.",
+      checking: 'Checking the server...',
+      checkFailed:
+        'Databasus could not check the server. Fix the cause, then use Check again: {{reason}}',
+      limitAlreadySet: 'This server now has a limit. Use Check again.',
+      recommendation:
+        'We recommend a limit of {{size}}: a quarter of the size of your databases, at least 10 GB. If more piles up, PostgreSQL deletes the oldest files instead of filling the disk. The backup that needed them fails, and the next one starts from a full backup.',
+      replicaWarning:
+        'This limit applies to every replication slot on this server. A replica that falls more than {{size}} behind loses its connection and has to be rebuilt.',
+      replicaAboveLimit:
+        'A replica on this server is already more than {{size}} behind, and this limit would cut it off. Check the replica first.',
+      or: 'or',
+      platformLabel: 'Where does PostgreSQL run?',
+      platforms: {
+        singleServer: 'Regular PostgreSQL',
+        cloudProvider: 'Cloud provider',
+      },
+      instructions: {
+        runManually: 'Run these commands manually as a superuser, then use Check again.',
+        setByDatabasus: 'Databasus will run these commands on the server. No restart is needed.',
+        runAsSuperuser: 'Run these commands as a superuser, then use Check again.',
+        patroni:
+          'Run this on any Patroni node, then use Check again. Patroni applies the setting to every node, so it stays after a switchover.',
+        cloudNativePg:
+          'Add the parameter to your Cluster resource and apply it, then use Check again. CloudNativePG applies it to every instance.',
+        cloudProvider:
+          "Set <code>max_slot_wal_keep_size</code> to <code>{{value}}</code> in your provider's server parameters, for example in the parameter group on Amazon RDS, then use Check again.",
+      },
+      stillMissing: 'The server still has no limit.',
+      setLimit: 'Set {{size}} limit',
+      checkAgain: 'Check again',
+      formNotice: 'The server has no limit on the changes it keeps for Databasus.',
+      howToSet: 'How to set the limit',
+      settingsNotice:
+        'Backups keep running, but this server must limit the changes it keeps for Databasus before the database can be changed.',
+      viewerHint:
+        'Backups keep running. An editor must limit the changes this server keeps for Databasus before the database can be changed.',
     },
     readOnlyUser: {
       dialogTitle: 'Create read-only user',
@@ -1785,7 +1830,6 @@ export const en = {
         'Storage - is a place where backups will be stored (local disk, S3, etc.)',
       encryption: 'Encryption',
       notifications: 'Notifications',
-      backupFailedHint: 'Includes failed writes to a storage of the list.',
       noNotifications: 'None',
       gfs: {
         hourly: 'Hourly: {{count}}',

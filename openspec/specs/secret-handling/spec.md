@@ -133,7 +133,7 @@ The first line of the console warning SHALL start with `WARNING:`, and the log r
 
 ### Requirement: A stored secret is used only at the resource address it was saved for
 
-The resource address of a saved storage, notifier or database is the set of its settings that decide where its stored secrets go, as listed below. When a request names a saved resource and a resource address other than the saved one, a stored secret SHALL NOT fill a secret the request leaves out. This SHALL hold for a change, for a test of unsaved settings, for starting a file scan, and for checking whether a limited user is advisable and creating one.
+The resource address of a saved storage, notifier or database is the set of its settings that decide where its stored secrets go, as listed below. When a request names a saved resource and a resource address other than the saved one, a stored secret SHALL NOT fill a secret the request leaves out. This SHALL hold for a change, for a test of unsaved settings, for starting a file scan, for checking whether a limited user is advisable and creating one, and for checking and setting the slot WAL limit.
 
 If the settings in the request use the secret, the request SHALL get `400` with `code` `invalid_request` and a field error for a secret it still needs, nothing SHALL be saved and nothing SHALL leave the backend. If the settings no longer use the secret, a change SHALL remove it from the saved settings, so a later request cannot bring it back at the new address. A secret with no stored value SHALL be treated as a secret the request left out always was: only the rules for a required setting apply. A secret the request supplies SHALL be used as supplied, and a stored secret SHALL keep working while the resource address stays the same. This SHALL hold for every workspace role. This is a security rule: a user who may not see a stored secret must not be able to send it to a server of their choice.
 
@@ -173,6 +173,11 @@ A secret that carries its own address, such as a Discord or Teams webhook URL, a
 
 - **WHEN** a member checks whether a limited user is advisable, or creates one, naming a saved database and another host, without the password
 - **THEN** the response is `400` with `code` `invalid_request`, and no connection reaches that host
+
+#### Scenario: A slot WAL limit at another address
+
+- **WHEN** a member checks or sets the slot WAL limit, naming a saved database and another host, without the password
+- **THEN** the response is `400` with `code` `invalid_request`, no connection reaches that host, nothing changes on any source and no audit event is recorded
 
 #### Scenario: A workspace owner follows the same rule
 

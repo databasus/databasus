@@ -133,7 +133,7 @@ func (c *recoveryCycle) startSourceServer(t *testing.T) {
 			"sh",
 			"-ec",
 			`printf '%s\n' '#!/bin/sh' 'echo "host replication all all scram-sha-256" >> "$PGDATA/pg_hba.conf"' > /docker-entrypoint-initdb.d/replication.sh
-exec docker-entrypoint.sh postgres -c summarize_wal=on`,
+exec docker-entrypoint.sh postgres -c summarize_wal=on -c max_slot_wal_keep_size=` + containers.DefaultSlotWalLimit,
 		},
 		Env: []string{
 			"POSTGRES_USER=" + sourceUsername,

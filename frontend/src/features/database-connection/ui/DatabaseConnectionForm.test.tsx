@@ -16,7 +16,7 @@ import {
   renderEditableForm,
 } from '@/features/database-connection/ui/connectionForm.fixture';
 import { DatabaseConnectionForm } from '@/features/database-connection/ui/DatabaseConnectionForm';
-import { API_BASE_PATH, type ApiComponents } from '@/shared/api';
+import { API_BASE_PATH, ApiError, type ApiComponents } from '@/shared/api';
 import { useLocale } from '@/shared/i18n';
 import { en } from '@/shared/i18n/locales/en';
 import { ru } from '@/shared/i18n/locales/ru';
@@ -669,5 +669,219 @@ describe('DatabaseConnectionForm address change', () => {
     changeField('Host', 'moved.example.com');
 
     expect(screen.queryByText(addressChangedMessage)).toBeNull();
+  });
+});
+
+describe('DatabaseConnectionForm with a source without a slot WAL limit', () => {
+  const slotWalLimitCopy = en.databases.slotWalLimit;
+
+  const missingLimitResult = {
+    isConnected: false,
+    reason: 'NO_SLOT_WAL_LIMIT',
+    error: 'max_slot_wal_keep_size is -1 on this server',
+  } as const;
+
+  const unsettableCheck: ApiComponents['schemas']['SlotWalLimitCheck'] = {
+    isLimitSet: false,
+    proposedLimitBytes: 10 * 1024 * 1024 * 1024,
+    canSetLimit: false,
+    hasOtherSlots: false,
+    isOtherSlotAboveProposedLimit: false,
+    isManagedService: false,
+  };
+
+  const mockTestResultsInOrder = (...results: ApiComponents['schemas']['DatabaseTestResult'][]) => {
+    const sentTests: ApiComponents['schemas']['DatabaseSettingsTarget'][] = [];
+    mockServer.use(
+      http.post(`*${API_BASE_PATH}/database-tests`, async ({ request }) => {
+        sentTests.push(
+          (await request.json()) as ApiComponents['schemas']['DatabaseSettingsTarget'],
+        );
+
+        return HttpResponse.json(results[Math.min(sentTests.length, results.length) - 1]);
+      }),
+    );
+
+    return sentTests;
+  };
+
+  const mockChecks = () => {
+    const sentChecks: ApiComponents['schemas']['DatabaseSettingsTarget'][] = [];
+    mockServer.use(
+      http.post(`*${API_BASE_PATH}/slot-wal-limit-checks`, async ({ request }) => {
+        sentChecks.push(
+          (await request.json()) as ApiComponents['schemas']['DatabaseSettingsTarget'],
+        );
+
+        return HttpResponse.json(unsettableCheck);
+      }),
+    );
+
+    return sentChecks;
+  };
+
+  const findDialog = () => screen.findByRole('dialog', { name: slotWalLimitCopy.title });
+
+  const clickCheckAgain = () =>
+    fireEvent.click(screen.getByRole('button', { name: slotWalLimitCopy.checkAgain }));
+
+  const physicalCreateSettings: DatabaseSettings = {
+    ...createDefaultDatabaseSettings(DatabaseType.POSTGRES_PHYSICAL),
+    host: 'db.example.com',
+    username: 'postgres',
+    password: 'admin-secret',
+  };
+
+  it('opens the dialog after a failed test and keeps the entered values', async () => {
+    mockTestResultsInOrder(missingLimitResult);
+    mockChecks();
+    renderEditableForm(buildCreateDraft(physicalCreateSettings));
+
+    clickTest();
+
+    expect(await findDialog()).toBeTruthy();
+    expect(screen.getByText(slotWalLimitCopy.explanation)).toBeTruthy();
+    expect(screen.queryByText(missingLimitResult.error)).toBeNull();
+    expect(screen.queryByText(/Could not connect/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Submit draft' })).toBeNull();
+    expect(getHostInput().value).toBe('db.example.com');
+  });
+
+  it('leaves one sentence after closing and opens the dialog again with a new check', async () => {
+    mockTestResultsInOrder(missingLimitResult);
+    const sentChecks = mockChecks();
+    renderEditableForm(buildCreateDraft(physicalCreateSettings));
+    clickTest();
+    await findDialog();
+    await screen.findByText(slotWalLimitCopy.instructions.runAsSuperuser);
+
+    const [, footerCloseButton] = screen.getAllByRole('button', { name: 'Close' });
+    fireEvent.click(footerCloseButton);
+
+    expect(await screen.findByText(slotWalLimitCopy.formNotice)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Submit draft' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: slotWalLimitCopy.howToSet }));
+
+    expect(await findDialog()).toBeTruthy();
+    await waitFor(() => expect(sentChecks).toHaveLength(2));
+  });
+
+  it('closes the dialog and offers saving when Check again passes', async () => {
+    mockTestResultsInOrder(missingLimitResult, { isConnected: true });
+    mockChecks();
+    renderEditableForm(buildCreateDraft(physicalCreateSettings));
+    clickTest();
+    await findDialog();
+    await screen.findByText(slotWalLimitCopy.instructions.runAsSuperuser);
+
+    clickCheckAgain();
+
+    expect(await screen.findByRole('button', { name: 'Submit draft' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(slotWalLimitCopy.formNotice)).toBeNull();
+  });
+
+  it('keeps the dialog open when Check again still finds no limit', async () => {
+    const sentTests = mockTestResultsInOrder(missingLimitResult);
+    mockChecks();
+    renderEditableForm(buildCreateDraft(physicalCreateSettings));
+    clickTest();
+    await findDialog();
+    await screen.findByText(slotWalLimitCopy.instructions.runAsSuperuser);
+
+    clickCheckAgain();
+
+    expect(await screen.findByText(slotWalLimitCopy.stillMissing)).toBeTruthy();
+    expect(sentTests).toHaveLength(2);
+    expect(screen.getByRole('dialog', { name: slotWalLimitCopy.title })).toBeTruthy();
+  });
+
+  it('closes the dialog and shows another failure in the form', async () => {
+    mockTestResultsInOrder(missingLimitResult, {
+      isConnected: false,
+      reason: 'BAD_CREDENTIALS',
+      error: 'password authentication failed',
+    });
+    mockChecks();
+    renderEditableForm(buildCreateDraft(physicalCreateSettings));
+    clickTest();
+    await findDialog();
+    await screen.findByText(slotWalLimitCopy.instructions.runAsSuperuser);
+
+    clickCheckAgain();
+
+    expect(
+      await screen.findByText(en.databases.physicalConnectionErrors.badCredentials.title),
+    ).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(slotWalLimitCopy.formNotice)).toBeNull();
+  });
+
+  it('sets the limit and retests until the form offers saving', async () => {
+    mockTestResultsInOrder(missingLimitResult, { isConnected: true });
+    mockServer.use(
+      mockApi.post('/slot-wal-limit-checks', 200, { ...unsettableCheck, canSetLimit: true }),
+      mockApi.post('/slot-wal-limits', 201, { limitBytes: unsettableCheck.proposedLimitBytes }),
+    );
+    renderEditableForm(buildCreateDraft(physicalCreateSettings));
+    clickTest();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Set 10 GB limit' }));
+
+    expect(await screen.findByRole('button', { name: 'Submit draft' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('checks the saved database with its stored secrets when its connection section is tested', async () => {
+    mockTestResultsInOrder(missingLimitResult);
+    const sentChecks = mockChecks();
+    renderEditableForm(buildEditDraft(savedPhysicalSettings));
+
+    clickTest();
+
+    await findDialog();
+    await waitFor(() => expect(sentChecks).toHaveLength(1));
+    expect(sentChecks[0].databaseId).toBe('database-id');
+    expect(sentChecks[0].settings).not.toHaveProperty('password');
+  });
+
+  it('opens the dialog without a connection failure when a save is refused for the limit', async () => {
+    mockTestResultsInOrder({ isConnected: true });
+    mockChecks();
+    renderEditableForm(buildEditDraft(savedPhysicalSettings), () => {
+      throw new ApiError({ code: 'slot_wal_limit_missing', status: 400 });
+    });
+    clickTest();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit draft' }));
+
+    expect(await findDialog()).toBeTruthy();
+    expect(screen.queryByText(/Could not connect/)).toBeNull();
+    expect(screen.queryByText(en.errors.slotWalLimitMissing)).toBeNull();
+    expect(getHostInput().value).toBe('db.example.com');
+  });
+
+  it('leaves one notice after a refused save, a failing Check again and a closed dialog', async () => {
+    mockTestResultsInOrder({ isConnected: true }, missingLimitResult);
+    mockChecks();
+    renderEditableForm(buildEditDraft(savedPhysicalSettings), () => {
+      throw new ApiError({ code: 'slot_wal_limit_missing', status: 400 });
+    });
+    clickTest();
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit draft' }));
+    await findDialog();
+    await screen.findByText(slotWalLimitCopy.instructions.runAsSuperuser);
+
+    clickCheckAgain();
+    await screen.findByText(slotWalLimitCopy.stillMissing);
+    const [, footerCloseButton] = screen.getAllByRole('button', { name: 'Close' });
+    fireEvent.click(footerCloseButton);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getAllByRole('button', { name: slotWalLimitCopy.howToSet })).toHaveLength(1);
+    expect(screen.getAllByText(slotWalLimitCopy.formNotice)).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Submit draft' })).toBeNull();
   });
 });

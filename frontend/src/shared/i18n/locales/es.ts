@@ -129,6 +129,10 @@ export const es: typeof en = {
     workspaceNotEmpty:
       'El espacio de trabajo todavía tiene bases de datos. Elimínelas primero y después elimine el espacio de trabajo.',
     databaseConnectionFailed: 'No se pudo conectar a la base de datos: {{detail}}',
+    slotWalLimitMissing:
+      'Este servidor no tiene un límite para los cambios que guarda para Databasus. Establece el límite y vuelve a guardar.',
+    slotWalLimitNotSettable:
+      'Databasus no pudo establecer el límite. Ejecuta estos comandos como superusuario y luego usa Comprobar de nuevo.',
     inUse:
       'Todavía lo usa una base de datos o una copia de seguridad o restauración en curso. Inténtelo de nuevo cuando nada lo use.',
     backupNotCompleted: 'Solo se puede verificar una copia de seguridad completada.',
@@ -675,6 +679,49 @@ export const es: typeof en = {
       addTitle: 'Añadir canal de notificación',
       notifyTo: 'Notificar a',
       empty: 'No hay canales de notificación configurados',
+    },
+    slotWalLimit: {
+      title: 'Limita los cambios que el servidor guarda para Databasus',
+      explanation:
+        'Databasus lee los cambios de tu base de datos a través de un slot de replicación. Funciona como una cola: PostgreSQL guarda cada cambio en disco como archivos WAL hasta que Databasus lo lee. Si Databasus se detiene durante mucho tiempo, la cola crece hasta llenar el disco, y la base de datos se detiene.',
+      checking: 'Comprobando el servidor...',
+      checkFailed:
+        'Databasus no pudo comprobar el servidor. Corrige la causa y usa Comprobar de nuevo: {{reason}}',
+      limitAlreadySet: 'Este servidor ya tiene un límite. Usa Comprobar de nuevo.',
+      recommendation:
+        'Recomendamos un límite de {{size}}: una cuarta parte del tamaño de tus bases de datos, como mínimo 10 GB. Si se acumula más, PostgreSQL borra los archivos más antiguos en lugar de llenar el disco. La copia de seguridad que los necesitaba falla, y la siguiente empieza con una copia completa.',
+      replicaWarning:
+        'Este límite se aplica a todos los slots de replicación de este servidor. Una réplica que se retrase más de {{size}} pierde su conexión y hay que reconstruirla.',
+      replicaAboveLimit:
+        'Una réplica de este servidor ya va más de {{size}} por detrás, y este límite la desconectaría. Revisa primero la réplica.',
+      or: 'o',
+      platformLabel: '¿Dónde se ejecuta PostgreSQL?',
+      platforms: {
+        singleServer: 'PostgreSQL normal',
+        cloudProvider: 'Proveedor en la nube',
+      },
+      instructions: {
+        runManually:
+          'Ejecuta estos comandos manualmente como superusuario y luego usa Comprobar de nuevo.',
+        setByDatabasus:
+          'Databasus ejecutará estos comandos en el servidor. No hace falta reiniciar.',
+        runAsSuperuser: 'Ejecuta estos comandos como superusuario y luego usa Comprobar de nuevo.',
+        patroni:
+          'Ejecuta esto en cualquier nodo de Patroni y luego usa Comprobar de nuevo. Patroni aplica el ajuste a todos los nodos, así que se mantiene tras un cambio de primario.',
+        cloudNativePg:
+          'Añade el parámetro a tu recurso Cluster y aplícalo, luego usa Comprobar de nuevo. CloudNativePG lo aplica a todas las instancias.',
+        cloudProvider:
+          'Establece <code>max_slot_wal_keep_size</code> en <code>{{value}}</code> en los parámetros del servidor de tu proveedor, por ejemplo en el grupo de parámetros de Amazon RDS, y luego usa Comprobar de nuevo.',
+      },
+      stillMissing: 'El servidor sigue sin límite.',
+      setLimit: 'Establecer límite de {{size}}',
+      checkAgain: 'Comprobar de nuevo',
+      formNotice: 'El servidor no tiene un límite para los cambios que guarda para Databasus.',
+      howToSet: 'Cómo establecer el límite',
+      settingsNotice:
+        'Las copias de seguridad siguen funcionando, pero este servidor debe limitar los cambios que guarda para Databasus antes de poder modificar la base de datos.',
+      viewerHint:
+        'Las copias de seguridad siguen funcionando. Un editor debe limitar los cambios que este servidor guarda para Databasus antes de poder modificar la base de datos.',
     },
     readOnlyUser: {
       dialogTitle: 'Crear usuario de solo lectura',
@@ -1828,7 +1875,6 @@ export const es: typeof en = {
         'Un almacenamiento es el lugar donde se guardan las copias de seguridad (disco local, S3, etc.)',
       encryption: 'Cifrado',
       notifications: 'Notificaciones',
-      backupFailedHint: 'Incluye los fallos de escritura en un almacenamiento de la lista.',
       noNotifications: 'Ninguna',
       gfs: {
         hourly: 'Horarias: {{count}}',

@@ -2235,8 +2235,9 @@ paths:
         once the database exists. The backend connects first and saves what the server reports, such
         as its version. Settings the type refuses get 400 `invalid_request` with the field in
         `errors`; a server that cannot be reached or refuses the connection gets 400
-        `database_connection_failed` with the server's reason in `detail`. Every notifier must belong
-        to the workspace.
+        `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source
+        without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and
+        nothing is created. Every notifier must belong to the workspace.
       requestBody:
         description: The database to create, with every secret its type needs.
         required: true
@@ -2304,7 +2305,9 @@ paths:
         a secret they no longer use is removed. Settings of another type than the database's get 400
         `invalid_request`. The backend
         connects with the resulting settings first; when that fails, the answer is 400
-        `database_connection_failed`, and the database keeps its stored settings.
+        `database_connection_failed`, and the database keeps its stored settings. A physical
+        PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even
+        for a rename.
       requestBody:
         description: The editable fields of the database.
         required: true
@@ -2600,6 +2603,82 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LimitedUser"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /slot-wal-limit-checks:
+    post:
+      operationId: checkSlotWalLimit
+      tags: [databases]
+      summary: Check the slot WAL limit of a physical PostgreSQL source
+      description: >-
+        Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason
+        `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at
+        another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`,
+        the limit Databasus proposes and whether the connecting user may set it, and changes nothing
+        on the source. Only physical PostgreSQL has the limit; another type gets 400
+        `invalid_request` without a connection. A server that cannot be reached gets 400
+        `database_connection_failed`.
+      requestBody:
+        description: The settings to connect with.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatabaseSettingsTarget"
+      responses:
+        "200":
+          description: The source's slot WAL limit and the limit Databasus proposes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlotWalLimitCheck"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /slot-wal-limits:
+    post:
+      operationId: setSlotWalLimit
+      tags: [databases]
+      summary: Set the proposed slot WAL limit on a physical PostgreSQL source
+      description: >-
+        Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as
+        `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that
+        limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the
+        connecting user's rights and reloads the configuration without a restart, and records an
+        audit event. A user who may not set it, a source in recovery, another replication slot that
+        holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409
+        `slot_wal_limit_not_settable`, and nothing changes.
+      requestBody:
+        description: The settings to connect with.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DatabaseSettingsTarget"
+      responses:
+        "201":
+          description: The slot WAL limit the source has now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlotWalLimit"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -6683,7 +6762,9 @@ components:
       description: >-
         The class of a failed connection where the type tells it, absent for any other failure.
         DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB
-        collections, which its backup cannot restore, so it must be added as MongoDB instead. The
+        collections, which its backup cannot restore, so it must be added as MongoDB instead.
+        NO_SLOT_WAL_LIMIT means that the source of a physical PostgreSQL database has no
+        max_slot_wal_keep_size, so a replication slot left behind could fill its disk. The
         SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a
         server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not
         run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the
@@ -6704,6 +6785,7 @@ components:
         - CUSTOM_TABLESPACES
         - SYSTEM_IDENTIFIER_MISMATCH
         - NO_WAL_SWITCH_PRIVILEGE
+        - NO_SLOT_WAL_LIMIT
         - PHYSICAL_REPLICATION_UNSUPPORTED
         - DOCUMENTDB_COLLECTIONS
         - HOST_PLATFORM_UNSUPPORTED
@@ -6713,6 +6795,50 @@ components:
         - WAL_SHM_NOT_ACCESSIBLE
         - NOT_SQLITE_DATABASE
         - SFTP_UNAVAILABLE
+    SlotWalLimitCheck:
+      type: object
+      description: The slot WAL limit of a physical PostgreSQL source and what Databasus proposes
+      required:
+        [isLimitSet, proposedLimitBytes, canSetLimit, hasOtherSlots, isOtherSlotAboveProposedLimit, isManagedService]
+      properties:
+        isLimitSet:
+          type: boolean
+          description: Whether max_slot_wal_keep_size is other than -1
+        limitBytes:
+          type: integer
+          format: int64
+          description: The current limit, present only when one is set
+        proposedLimitBytes:
+          type: integer
+          format: int64
+          description: >-
+            A quarter of the size of the databases the user may connect to, at least 10 GB, rounded
+            up to whole gigabytes
+        canSetLimit:
+          type: boolean
+          description: >-
+            Whether the connecting user may set the limit: a superuser, or a user granted ALTER SYSTEM
+            on the parameter and EXECUTE on pg_reload_conf(), on a source that is not in recovery
+        hasOtherSlots:
+          type: boolean
+          description: Whether the source has replication slots besides the database's own
+        isOtherSlotAboveProposedLimit:
+          type: boolean
+          description: >-
+            Whether another slot holds more WAL than the proposed limit, so setting it would drop
+            that slot; false on a source in recovery, where it cannot be measured
+        isManagedService:
+          type: boolean
+          description: Whether the source has the platform roles of Amazon RDS, Azure or Google Cloud SQL
+    SlotWalLimit:
+      type: object
+      description: The slot WAL limit a source has
+      required: [limitBytes]
+      properties:
+        limitBytes:
+          type: integer
+          format: int64
+          description: The value of max_slot_wal_keep_size in bytes
     LimitedUserCheck:
       type: object
       description: Whether the connecting user may do more than a backup needs
@@ -8035,6 +8161,8 @@ components:
         - in_use
         - cleanup_pending
         - database_connection_failed
+        - slot_wal_limit_missing
+        - slot_wal_limit_not_settable
         - backup_not_completed
         - already_running
         - not_running

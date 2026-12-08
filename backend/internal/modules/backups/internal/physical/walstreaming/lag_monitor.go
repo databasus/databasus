@@ -92,7 +92,7 @@ func (c *slotBreakClassifier) recordSampleAndClassifyBreak(
 		return breakReasonSlotStolen, slotBreakActionRebuild
 	}
 
-	if state.WalStatus == "lost" {
+	if state.WalStatus == pgphysical.SlotWalStatusLost {
 		c.warningStatusSince = time.Time{}
 		c.lagWindow.clear()
 

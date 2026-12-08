@@ -10,6 +10,9 @@ import (
 	"databasus-backend/internal/engines/postgresql/physical/walmath"
 )
 
+// SlotWalStatusLost is the wal_status of a slot whose reserved WAL the source already removed.
+const SlotWalStatusLost = "lost"
+
 type Slot struct {
 	SlotName        string
 	Type            string

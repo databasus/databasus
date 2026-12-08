@@ -13,6 +13,7 @@ export const ConnectionErrorCode = {
   NoReplicationSlots: 'NO_REPLICATION_SLOTS',
   WalSummaryDisabled: 'WAL_SUMMARY_DISABLED',
   NoWalSwitchPrivilege: 'NO_WAL_SWITCH_PRIVILEGE',
+  NoSlotWalLimit: 'NO_SLOT_WAL_LIMIT',
   CustomTablespaces: 'CUSTOM_TABLESPACES',
   SystemIdentifierMismatch: 'SYSTEM_IDENTIFIER_MISMATCH',
   PhysicalReplicationUnsupported: 'PHYSICAL_REPLICATION_UNSUPPORTED',

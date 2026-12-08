@@ -1,6 +1,8 @@
 package backuping_test
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
+	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/modules/storages"
 )
 
@@ -27,6 +32,7 @@ func TestPhysicalBackupFailures(t *testing.T) {
 			assert.Contains(t, *backup.FailMessage, "exit status 1")
 			assert.Contains(t, *backup.FailMessage, "FATAL")
 			assert.NotContains(t, *backup.FailMessage, "assets/tools")
+			assert.NotContains(t, *backup.FailMessage, "max_slot_wal_keep_size")
 
 			team.assertNoRunningBackup(t)
 			team.assertTerminalDetails(t, backup, "PG_BASEBACKUP_FAILED")
@@ -47,8 +53,75 @@ func TestPhysicalBackupFailures(t *testing.T) {
 		require.Equal(t, "ERROR", backup.Status)
 		require.NotNil(t, backup.FailMessage)
 		assert.NotEmpty(t, *backup.FailMessage)
+		assert.NotContains(t, *backup.FailMessage, "max_slot_wal_keep_size")
 		team.assertNoRunningBackup(t)
 		team.assertTerminalDetails(t, backup, "")
+	})
+	t.Run("names max_slot_wal_keep_size when the source removed WAL the running full needed", func(t *testing.T) {
+		t.Parallel()
+
+		sourceEndpoint := containers.StartPhysicalPostgres(t, "postgres:17", containers.WithWalKeepSize(0))
+		team := newBackupTeam(t, backupTeamSpec{SourceEndpoint: &sourceEndpoint})
+		source := team.openSource(t)
+
+		var slotName string
+		team.App.QuerySQL(
+			t,
+			&slotName,
+			"SELECT backup_slot_name FROM databases_postgresql_physical WHERE database_id=?",
+			team.Database.Id,
+		)
+
+		bucket := apptest.CreateStorageNamespace(t, team.Owner, team.Database.WorkspaceId)
+		team.StorageID = bucket.StorageID
+		apptest.SaveBackupConfigWithStorage(t, team.Owner,
+			apptest.StorageUse{DatabaseID: team.Database.Id, StorageID: team.StorageID})
+		team.seedIncompressibleData(t, 160)
+		heldUploads := bucket.HoldUploads(t, team.Owner, team.Database.Id.String()+"-")
+
+		earlierBackupIDs := team.startBackup(t, "full")
+		waitForHeldUpload(t, heldUploads)
+
+		for _, statement := range []string{
+			"ALTER SYSTEM SET max_slot_wal_keep_size='1MB'",
+			"ALTER SYSTEM SET max_wal_size='32MB'",
+			"SELECT pg_reload_conf()",
+			"CREATE TABLE lost_slot_payload(payload text)",
+		} {
+			_, err := source.Exec(t.Context(), statement)
+			require.NoError(t, err)
+		}
+
+		testwait.Until(t, "the source loses the backup slot", func(ctx context.Context) error {
+			for _, statement := range []string{
+				"INSERT INTO lost_slot_payload SELECT repeat('x',1024) FROM generate_series(1,16000)",
+				"SELECT pg_switch_wal()",
+				"CHECKPOINT",
+			} {
+				if _, err := source.Exec(ctx, statement); err != nil {
+					return err
+				}
+			}
+
+			var walStatus string
+			if err := source.QueryRow(ctx, "SELECT COALESCE(wal_status,'') FROM pg_replication_slots WHERE slot_name=$1", slotName).
+				Scan(&walStatus); err != nil {
+				return err
+			}
+			if walStatus != "lost" {
+				return fmt.Errorf("the backup slot is %q", walStatus)
+			}
+			return nil
+		})
+
+		heldUploads.Release()
+		full := team.waitForNewTerminalBackup(t, earlierBackupIDs)
+
+		require.Equal(t, "ERROR", full.Status)
+		assert.Contains(t, getFailMessage(full), "max_slot_wal_keep_size")
+		assert.Contains(t, getFailMessage(full), "one full backup")
+		assert.Contains(t, getFailMessage(full), "exit status")
+		team.assertNoRunningBackup(t)
 	})
 	t.Run(
 		"records a failed incremental when the source becomes unreachable",

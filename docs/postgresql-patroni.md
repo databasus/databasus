@@ -25,6 +25,20 @@ promotion.
 Keep the source's normal TLS and HBA policy. Test-network authentication
 settings are not a deployment recommendation.
 
+Databasus saves the database only when the source has a slot WAL limit,
+`max_slot_wal_keep_size`. Without one, a slot left behind while Databasus is
+down keeps WAL until the disk fills and the database stops. Set it in Patroni's
+dynamic configuration, so every node gets it and it survives a switchover:
+
+```sh
+patronictl edit-config -p 'max_slot_wal_keep_size=10GB'
+```
+
+Size it above the WAL the cluster writes during one full backup. Databasus
+proposes a quarter of the size of the databases, at least 10 GB. The limit
+applies to every slot on the node, so a replica that falls further behind loses
+its slot and must be rebuilt.
+
 Databasus owns its physical replication slot. Before enabling WAL reception,
 inspect the saved slot name in Databasus's internal database. The user API does
 not expose it. Use the managed database's ID in this read-only query:

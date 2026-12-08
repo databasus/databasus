@@ -79,6 +79,7 @@ spec:
   postgresql:
     parameters:
       summarize_wal: "on"
+      max_slot_wal_keep_size: "10GB"
     pg_hba:
       - hostnossl all databasus_backup all reject
       - hostnossl replication databasus_backup all reject
@@ -178,6 +179,13 @@ what Databasus finds on a promoted standby:
 
 Keep synchronization enabled and make sure no exclusion pattern matches the
 saved slot name.
+
+`max_slot_wal_keep_size` in `postgresql.parameters` is required: Databasus
+saves the database only when the source has this slot WAL limit. Without it, a
+slot left behind while Databasus is down keeps WAL until the volume fills and
+PostgreSQL stops. Size it above the WAL the cluster writes during one full
+backup; Databasus proposes a quarter of the size of the databases, at least
+10 GB.
 
 `wal_keep_size` makes every PostgreSQL node keep at least that much WAL
 regardless of slots. That leaves more WAL available to a recreated slot after

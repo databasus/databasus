@@ -46,6 +46,8 @@ const CONTRACT_ERROR_CODE_KEYS = {
   in_use: 'errors.inUse',
   cleanup_pending: 'errors.cleanupPending',
   database_connection_failed: 'errors.databaseConnectionFailed',
+  slot_wal_limit_missing: 'errors.slotWalLimitMissing',
+  slot_wal_limit_not_settable: 'errors.slotWalLimitNotSettable',
   backup_not_completed: 'errors.backupNotCompleted',
   already_running: 'errors.alreadyRunning',
   no_extendable_chain: 'errors.noExtendableChain',

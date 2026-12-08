@@ -101,7 +101,12 @@ describe('Database notifier creation composition', () => {
     );
 
     const { user } = renderScreen(
-      <EditDatabaseNotifiersSection database={database} onCancel={() => {}} onSaved={onSaved} />,
+      <EditDatabaseNotifiersSection
+        database={database}
+        onCancel={() => {}}
+        onSaved={onSaved}
+        onSlotWalLimitMissingChange={() => {}}
+      />,
     );
     const selection = await screen.findByRole('combobox', { name: 'Notifiers' });
 
@@ -435,7 +440,12 @@ describe('Database notifier creation composition', () => {
       const onTransferred = vi.fn();
       const view = renderScreen(
         composition === 'selection' ? (
-          <EditDatabaseNotifiersSection database={database} onCancel={() => {}} onSaved={onSaved} />
+          <EditDatabaseNotifiersSection
+            database={database}
+            onCancel={() => {}}
+            onSaved={onSaved}
+            onSlotWalLimitMissingChange={() => {}}
+          />
         ) : (
           <DatabaseTransferDialogComponent
             database={database}

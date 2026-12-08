@@ -79,7 +79,7 @@ services:
       POSTGRES_PASSWORD: ${E2E_DATABASE_PASSWORD:?}
     volumes:
       - ./prepare_source.sh:/docker-entrypoint-initdb.d/prepare-source.sh:ro,z
-    command: ["postgres", "-c", "wal_level=replica", "-c", "summarize_wal=on", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10"]
+    command: ["postgres", "-c", "wal_level=replica", "-c", "summarize_wal=on", "-c", "max_slot_wal_keep_size=10GB", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10"]
     healthcheck:
       test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=e2e", "--dbname=e2e_backed_up"]
       interval: 30s

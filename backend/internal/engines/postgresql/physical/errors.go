@@ -14,6 +14,7 @@ import (
 var (
 	ErrInvalidTimelineHistory         = errors.New("invalid timeline history")
 	ErrSlotNameTaken                  = errors.New("replication slot name is taken")
+	ErrSlotWalLimitNotSettable        = errors.New("the slot WAL limit cannot be set on this source")
 	ErrWalSwitchDenied                = errors.New("WAL switch permission denied")
 	ErrUnsupportedVersion             = errors.New("unsupported PostgreSQL version")
 	ErrVersionTooOldForPhysicalBackup = errors.New("physical backups need PostgreSQL 17 or later")
