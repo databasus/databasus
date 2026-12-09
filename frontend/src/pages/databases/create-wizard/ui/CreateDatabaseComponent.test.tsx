@@ -1396,6 +1396,75 @@ describe('completing the wizard', () => {
     );
   });
 
+  it('creates a physical database with the replication-only user after the limit is set at the connection step', async () => {
+    const completionServer = declareCompletionServer(DatabaseType.POSTGRES_PHYSICAL);
+    const sentSlotWalLimits: ApiComponents['schemas']['DatabaseSettingsTarget'][] = [];
+    let testCount = 0;
+    mockServer.use(
+      http.post(`*${API_BASE_PATH}/database-tests`, () => {
+        testCount++;
+
+        return HttpResponse.json(
+          testCount === 1
+            ? { isConnected: false, reason: 'NO_SLOT_WAL_LIMIT', error: 'no limit' }
+            : { isConnected: true },
+        );
+      }),
+      mockApi.post('/slot-wal-limit-checks', 200, {
+        isLimitSet: false,
+        proposedLimitBytes: 10 * 1024 * 1024 * 1024,
+        canSetLimit: true,
+        hasOtherSlots: false,
+        isOtherSlotAboveProposedLimit: false,
+        isManagedService: false,
+      }),
+      http.post(`*${API_BASE_PATH}/slot-wal-limits`, async ({ request }) => {
+        sentSlotWalLimits.push(
+          (await request.json()) as ApiComponents['schemas']['DatabaseSettingsTarget'],
+        );
+
+        return HttpResponse.json({ limitBytes: 10 * 1024 * 1024 * 1024 }, { status: 201 });
+      }),
+      mockApi.post('/limited-user-checks', 200, { isAdvisable: true, privileges: [] }),
+      mockApi.post('/limited-users', 201, {
+        username: 'databasus_replicator',
+        password: 'generated-secret',
+        isForcedWalRotationAvailable: true,
+      }),
+    );
+    const { onClose } = renderCompletableWizard();
+    enterBaseInfo('PostgreSQL');
+    await choosePostgresBackupType('Physical');
+    fireEvent.change(await screen.findByPlaceholderText(/host$/), {
+      target: { value: 'db.example.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/username$/), { target: { value: 'postgres' } });
+    fireEvent.change(screen.getByPlaceholderText(/password$/), {
+      target: { value: 'admin-secret' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Set 10 GB limit' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Yes, create replication-only user' }),
+    );
+    await continueToNotifiers('Archive');
+    await clickComplete();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(sentSlotWalLimits).toHaveLength(1);
+    expect(sentSlotWalLimits[0].settings).toMatchObject({
+      username: 'postgres',
+      password: 'admin-secret',
+    });
+    expect(completionServer.sentCreations[0].settings).toMatchObject({
+      type: 'POSTGRES_PHYSICAL',
+      username: 'databasus_replicator',
+      password: 'generated-secret',
+    });
+  });
+
   describe('when a limited user is suggested', () => {
     const SUGGESTION_TITLE = 'Create a read-only user for Databasus?';
     const CREATE_READ_ONLY_USER = 'Yes, create read-only user';

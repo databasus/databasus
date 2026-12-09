@@ -1101,7 +1101,7 @@ export interface paths {
         put?: never;
         /**
          * Create a database in a workspace
-         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. Every notifier must belong to the workspace.
+         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher in the workspace. The type in `settings` is fixed once the database exists. The backend connects first and saves what the server reports, such as its version. Settings the type refuses get 400 `invalid_request` with the field in `errors`; a server that cannot be reached or refuses the connection gets 400 `database_connection_failed` with the server's reason in `detail`. A physical PostgreSQL source without a slot WAL limit (`max_slot_wal_keep_size`) gets 400 `slot_wal_limit_missing`, and nothing is created. Every notifier must belong to the workspace.
          */
         post: operations["createDatabase"];
         delete?: never;
@@ -1127,7 +1127,7 @@ export interface paths {
         get: operations["getDatabase"];
         /**
          * Replace the name, the settings and the notifiers of a database
-         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings.
+         * @description For logical PostgreSQL, validation rejects roles subject to row-level security (RLS) on included table data, accounting for effective ownership and RLS bypass privileges. Needs the role `WORKSPACE_MEMBER` or higher. A secret the request leaves out keeps its stored value while the address it is used at stays the stored one. The password and the PostgreSQL client key follow the database's resource address: its host, its port, the address of its SSH tunnel and, for MongoDB, the SRV flag. The SSH secrets follow the tunnel's resource address: whether it is enabled, and its host and port while it is. The SSH secrets of a SQLite database follow its SSH host and port; its user name and file path are not part of that address. The SSH secrets of a Files database follow its SSH host and port too; its user name, paths and exclusion patterns are not part of that address. At another address, a secret the settings use must be sent again or the answer is 400 `invalid_request` with a field error, and a secret they no longer use is removed. Settings of another type than the database's get 400 `invalid_request`. The backend connects with the resulting settings first; when that fails, the answer is 400 `database_connection_failed`, and the database keeps its stored settings. A physical PostgreSQL source without a slot WAL limit gets 400 `slot_wal_limit_missing` instead, even for a rename.
          */
         put: operations["updateDatabase"];
         post?: never;
@@ -1307,6 +1307,46 @@ export interface paths {
          * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Creates a read-only user, or for physical PostgreSQL a replication-only user, with a generated name and password. The password is returned only in this answer; the database itself is not changed. A SQLite or Files database has no users and gets 400 `invalid_request` without a connection.
          */
         post: operations["createLimitedUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/slot-wal-limit-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the slot WAL limit of a physical PostgreSQL source
+         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace, for the reason `testDatabaseSettings` gives, and refuses the same requests, including a secret left out at another resource address, which gets 400 `invalid_request`. Reads `max_slot_wal_keep_size`, the limit Databasus proposes and whether the connecting user may set it, and changes nothing on the source. Only physical PostgreSQL has the limit; another type gets 400 `invalid_request` without a connection. A server that cannot be reached gets 400 `database_connection_failed`.
+         */
+        post: operations["checkSlotWalLimit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/slot-wal-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the proposed slot WAL limit on a physical PostgreSQL source
+         * @description Needs the role `WORKSPACE_MEMBER` or higher in the workspace and refuses the same requests as `checkSlotWalLimit`. A source that already has a limit keeps it, and the answer carries that limit. Otherwise Databasus sets `max_slot_wal_keep_size` to the proposed limit with the connecting user's rights and reloads the configuration without a restart, and records an audit event. A user who may not set it, a source in recovery, another replication slot that holds more WAL than the proposed limit, or a source that refuses `ALTER SYSTEM` gets 409 `slot_wal_limit_not_settable`, and nothing changes.
+         */
+        post: operations["setSlotWalLimit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3612,10 +3652,41 @@ export interface components {
             error?: string;
         };
         /**
-         * @description The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
+         * @description The class of a failed connection where the type tells it, absent for any other failure. DOCUMENTDB_COLLECTIONS means that the selected logical PostgreSQL database stores DocumentDB collections, which its backup cannot restore, so it must be added as MongoDB instead. NO_SLOT_WAL_LIMIT means that the source of a physical PostgreSQL database has no max_slot_wal_keep_size, so a replication slot left behind could fill its disk. The SQLite values name the step of a SQLite check that failed: HOST_PLATFORM_UNSUPPORTED for a server other than Linux on amd64 or arm64, READER_NOT_STARTED for a server that could not run the SQLite reader from the home directory, FILE_NOT_FOUND and FILE_NOT_READABLE for the database file, WAL_SHM_NOT_ACCESSIBLE for the `-wal` or `-shm` file of a WAL database the user cannot read, and NOT_SQLITE_DATABASE for a file that is not a SQLite 3 database. A Files test uses CONNECTION_FAILED and BAD_CREDENTIALS for the SSH sign-in, SFTP_UNAVAILABLE for a server that refuses the SFTP subsystem, and FILE_NOT_FOUND and FILE_NOT_READABLE for a listed path that is missing, cannot be read or listed, or is a socket, a FIFO or a device file
          * @enum {string}
          */
-        DatabaseConnectionFailure: "CONNECTION_FAILED" | "PG_HBA_NO_ENTRY" | "BAD_CREDENTIALS" | "NO_REPLICATION_PRIVILEGE" | "WAL_LEVEL_INVALID" | "NO_WAL_SENDERS" | "NO_REPLICATION_SLOTS" | "WAL_SUMMARY_DISABLED" | "CUSTOM_TABLESPACES" | "SYSTEM_IDENTIFIER_MISMATCH" | "NO_WAL_SWITCH_PRIVILEGE" | "PHYSICAL_REPLICATION_UNSUPPORTED" | "DOCUMENTDB_COLLECTIONS" | "HOST_PLATFORM_UNSUPPORTED" | "READER_NOT_STARTED" | "FILE_NOT_FOUND" | "FILE_NOT_READABLE" | "WAL_SHM_NOT_ACCESSIBLE" | "NOT_SQLITE_DATABASE" | "SFTP_UNAVAILABLE";
+        DatabaseConnectionFailure: "CONNECTION_FAILED" | "PG_HBA_NO_ENTRY" | "BAD_CREDENTIALS" | "NO_REPLICATION_PRIVILEGE" | "WAL_LEVEL_INVALID" | "NO_WAL_SENDERS" | "NO_REPLICATION_SLOTS" | "WAL_SUMMARY_DISABLED" | "CUSTOM_TABLESPACES" | "SYSTEM_IDENTIFIER_MISMATCH" | "NO_WAL_SWITCH_PRIVILEGE" | "NO_SLOT_WAL_LIMIT" | "PHYSICAL_REPLICATION_UNSUPPORTED" | "DOCUMENTDB_COLLECTIONS" | "HOST_PLATFORM_UNSUPPORTED" | "READER_NOT_STARTED" | "FILE_NOT_FOUND" | "FILE_NOT_READABLE" | "WAL_SHM_NOT_ACCESSIBLE" | "NOT_SQLITE_DATABASE" | "SFTP_UNAVAILABLE";
+        /** @description The slot WAL limit of a physical PostgreSQL source and what Databasus proposes */
+        SlotWalLimitCheck: {
+            /** @description Whether max_slot_wal_keep_size is other than -1 */
+            isLimitSet: boolean;
+            /**
+             * Format: int64
+             * @description The current limit, present only when one is set
+             */
+            limitBytes?: number;
+            /**
+             * Format: int64
+             * @description A quarter of the size of the databases the user may connect to, at least 10 GB, rounded up to whole gigabytes
+             */
+            proposedLimitBytes: number;
+            /** @description Whether the connecting user may set the limit: a superuser, or a user granted ALTER SYSTEM on the parameter and EXECUTE on pg_reload_conf(), on a source that is not in recovery */
+            canSetLimit: boolean;
+            /** @description Whether the source has replication slots besides the database's own */
+            hasOtherSlots: boolean;
+            /** @description Whether another slot holds more WAL than the proposed limit, so setting it would drop that slot; false on a source in recovery, where it cannot be measured */
+            isOtherSlotAboveProposedLimit: boolean;
+            /** @description Whether the source has the platform roles of Amazon RDS, Azure or Google Cloud SQL */
+            isManagedService: boolean;
+        };
+        /** @description The slot WAL limit a source has */
+        SlotWalLimit: {
+            /**
+             * Format: int64
+             * @description The value of max_slot_wal_keep_size in bytes
+             */
+            limitBytes: number;
+        };
         /** @description Whether the connecting user may do more than a backup needs */
         LimitedUserCheck: {
             /** @description Whether a limited user is advisable */
@@ -4440,7 +4511,7 @@ export interface components {
          * @description The cause of the error for programs; a value never changes its meaning
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "user_not_found" | "invitation_not_found" | "public_url_not_configured" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "database_connection_failed" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
+        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "user_not_found" | "invitation_not_found" | "public_url_not_configured" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "database_connection_failed" | "slot_wal_limit_missing" | "slot_wal_limit_not_settable" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
         /** @description A field of the request that breaks the contract or a validation rule */
         FieldError: {
             /** @description The path of the field in the request, such as `name` or `settings.bucket` */
@@ -7898,6 +7969,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LimitedUser"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    checkSlotWalLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The settings to connect with. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatabaseSettingsTarget"];
+            };
+        };
+        responses: {
+            /** @description The source's slot WAL limit and the limit Databasus proposes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotWalLimitCheck"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    setSlotWalLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The settings to connect with. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatabaseSettingsTarget"];
+            };
+        };
+        responses: {
+            /** @description The slot WAL limit the source has now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotWalLimit"];
                 };
             };
             400: components["responses"]["Problem"];

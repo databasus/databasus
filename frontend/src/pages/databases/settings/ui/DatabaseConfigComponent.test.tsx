@@ -2846,3 +2846,269 @@ describe('DatabaseConfigComponent restore verification of a physical database', 
     expect(screen.getByText('Full')).toBeTruthy();
   });
 });
+
+describe('DatabaseConfigComponent of a physical database whose source has no slot WAL limit', () => {
+  const slotWalLimitCopy = DICTIONARIES.en.databases.slotWalLimit;
+  const physicalDatabase = buildSavedDatabase(DatabaseType.POSTGRES_PHYSICAL);
+  const missingLimitServerText = 'max_slot_wal_keep_size is -1 on this server';
+  const missingLimitResult = {
+    isConnected: false,
+    reason: 'NO_SLOT_WAL_LIMIT',
+    error: missingLimitServerText,
+  } as const;
+  const slotWalLimitRefusal = buildProblem('slot_wal_limit_missing', 400);
+  const unsettableCheck: ApiComponents['schemas']['SlotWalLimitCheck'] = {
+    isLimitSet: false,
+    proposedLimitBytes: 10 * 1024 * 1024 * 1024,
+    canSetLimit: false,
+    hasOtherSlots: false,
+    isOtherSlotAboveProposedLimit: false,
+    isManagedService: false,
+  };
+
+  const mockSavedTestResultsInOrder = (
+    ...results: ApiComponents['schemas']['DatabaseTestResult'][]
+  ) => {
+    let testCount = 0;
+
+    return http.post(`*${API_BASE_PATH}/databases/:databaseId/test`, () => {
+      testCount++;
+
+      return HttpResponse.json(results[Math.min(testCount, results.length) - 1]);
+    });
+  };
+
+  const recordChecks = () => {
+    const sentChecks: ApiComponents['schemas']['DatabaseSettingsTarget'][] = [];
+    const handler = http.post(`*${API_BASE_PATH}/slot-wal-limit-checks`, async ({ request }) => {
+      sentChecks.push((await request.json()) as ApiComponents['schemas']['DatabaseSettingsTarget']);
+
+      return HttpResponse.json(unsettableCheck);
+    });
+
+    return { sentChecks, handler };
+  };
+
+  const renderPhysicalConfig = (handlers: RequestHandler[], isCanManageDBs = true) => {
+    mockServer.use(
+      ...handlers,
+      mockApi.get('/notifiers', 200, {
+        items: [
+          {
+            id: 'alerts-id',
+            workspaceId: 'workspace-id',
+            name: 'Alerts',
+            lastSendError: null,
+            settings: { type: 'DISCORD' as const },
+          },
+        ],
+      }),
+      mockApi.pending('get', '/backup-configs/{databaseId}').handler,
+      mockApi.pending('get', '/storages').handler,
+      mockApi.pending('get', '/healthcheck-configs/{databaseId}').handler,
+      mockApi.pending('get', '/verification-configs/{databaseId}').handler,
+    );
+
+    return renderScreen(
+      <DatabaseConfigComponent
+        database={physicalDatabase}
+        onDatabaseChanged={() => {}}
+        onDatabaseDeleted={() => {}}
+        onDatabaseCopied={() => {}}
+        onDatabaseTransferred={() => {}}
+        isCanManageDBs={isCanManageDBs}
+      />,
+    );
+  };
+
+  const clickScreenTest = async () =>
+    fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
+
+  const openDialogFromNotice = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: slotWalLimitCopy.howToSet }));
+    await screen.findByRole('dialog', { name: slotWalLimitCopy.title });
+    await screen.findByText(slotWalLimitCopy.instructions.runAsSuperuser);
+  };
+
+  const renameTo = async (user: ReturnType<typeof renderScreen>['user'], name: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Shop' }));
+    const nameInput = screen.getByPlaceholderText('Enter name...') as HTMLInputElement;
+    await user.clear(nameInput);
+    await user.type(nameInput, name);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    return nameInput;
+  };
+
+  it('shows the notice with its action when an editor tests the database', async () => {
+    renderPhysicalConfig([mockSavedTestResultsInOrder(missingLimitResult)]);
+
+    await clickScreenTest();
+
+    expect(await screen.findByText(slotWalLimitCopy.settingsNotice)).toBeTruthy();
+    expect(screen.getByRole('button', { name: slotWalLimitCopy.howToSet })).toBeTruthy();
+    expect(screen.queryByText(new RegExp(missingLimitServerText))).toBeNull();
+    expect(screen.queryByText(/could not be reached/)).toBeNull();
+  });
+
+  it('shows a calm hint without the action when a viewer tests the database', async () => {
+    renderPhysicalConfig([mockSavedTestResultsInOrder(missingLimitResult)], false);
+
+    await clickScreenTest();
+
+    expect(await screen.findByText(slotWalLimitCopy.viewerHint)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: slotWalLimitCopy.howToSet })).toBeNull();
+    expect(screen.queryByText(slotWalLimitCopy.settingsNotice)).toBeNull();
+    expect(screen.queryByText(new RegExp(missingLimitServerText))).toBeNull();
+    expect(screen.queryByText(/could not be reached/)).toBeNull();
+  });
+
+  it('keeps the name editor open under the notice when a rename is refused', async () => {
+    const { user } = renderPhysicalConfig([
+      mockApi.put('/databases/{databaseId}', 400, slotWalLimitRefusal),
+    ]);
+
+    const nameInput = await renameTo(user, 'Storefront');
+
+    expect(await screen.findByText(slotWalLimitCopy.settingsNotice)).toBeTruthy();
+    expect(nameInput.value).toBe('Storefront');
+    expect(screen.queryByText(/Could not connect/)).toBeNull();
+  });
+
+  it('shows the notice inside the notifiers section with the chosen notifiers when their save is refused', async () => {
+    renderPhysicalConfig([mockApi.put('/databases/{databaseId}', 400, slotWalLimitRefusal)]);
+    const notifiersTitle = (await screen.findByText('Notifiers settings')).parentElement!;
+    fireEvent.click(notifiersTitle.querySelector(EDIT_ICON_SELECTOR)!.parentElement!);
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Notifiers' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Alerts' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(slotWalLimitCopy.settingsNotice)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    // Save stays offered only while the chosen notifiers differ from the saved ones.
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
+    expect(screen.queryByText(/Could not connect/)).toBeNull();
+  });
+
+  it('opens the dialog without a separate notice when a connection section save is refused', async () => {
+    const { handler: checkHandler } = recordChecks();
+    renderPhysicalConfig([
+      mockApi.post('/database-tests', 200, { isConnected: true }),
+      mockApi.put('/databases/{databaseId}', 400, slotWalLimitRefusal),
+      checkHandler,
+    ]);
+    await openConnectionSection();
+    fireEvent.change(getInputByPlaceholder(/host$/), { target: { value: 'replica.example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'replica-password' } });
+
+    clickTest();
+    await clickSave();
+
+    expect(await screen.findByRole('dialog', { name: slotWalLimitCopy.title })).toBeTruthy();
+    expect(screen.queryByText(slotWalLimitCopy.settingsNotice)).toBeNull();
+    expect(getInputByPlaceholder(/host$/).value).toBe('replica.example.com');
+  });
+
+  it('checks with the stored secrets and keeps the name editor open when the dialog opens', async () => {
+    const { sentChecks, handler: checkHandler } = recordChecks();
+    const { user } = renderPhysicalConfig([
+      mockApi.put('/databases/{databaseId}', 400, slotWalLimitRefusal),
+      checkHandler,
+    ]);
+    const nameInput = await renameTo(user, 'Storefront');
+
+    await openDialogFromNotice();
+
+    expect(sentChecks).toHaveLength(1);
+    expect(sentChecks[0].databaseId).toBe('database-id');
+    expect(sentChecks[0].settings).toMatchObject({ host: 'db.example.com' });
+    expect(sentChecks[0].settings).not.toHaveProperty('password');
+    expect(nameInput.value).toBe('Storefront');
+  });
+
+  it('keeps the refused rename open after a passing Check again and saves it again', async () => {
+    const { handler: checkHandler } = recordChecks();
+    const sentNames: string[] = [];
+    let isSaveAccepted = false;
+    const { user } = renderPhysicalConfig([
+      http.put(`*${API_BASE_PATH}/databases/:databaseId`, async ({ request }) => {
+        const sentDatabase = (await request.json()) as { name: string };
+        sentNames.push(sentDatabase.name);
+
+        return isSaveAccepted
+          ? HttpResponse.json({ ...physicalDatabase, name: sentDatabase.name })
+          : HttpResponse.json(slotWalLimitRefusal, { status: 400 });
+      }),
+      mockSavedTestResultsInOrder({ isConnected: true }),
+      checkHandler,
+    ]);
+    const nameInput = await renameTo(user, 'Storefront');
+    await openDialogFromNotice();
+
+    fireEvent.click(screen.getByRole('button', { name: slotWalLimitCopy.checkAgain }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(slotWalLimitCopy.settingsNotice)).toBeNull();
+    expect(nameInput.value).toBe('Storefront');
+
+    isSaveAccepted = true;
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(sentNames).toEqual(['Storefront', 'Storefront']));
+  });
+
+  it('closes the dialog and the notice when Check again passes', async () => {
+    const { handler: checkHandler } = recordChecks();
+    renderPhysicalConfig([
+      mockSavedTestResultsInOrder(missingLimitResult, { isConnected: true }),
+      checkHandler,
+    ]);
+    await clickScreenTest();
+    await openDialogFromNotice();
+
+    fireEvent.click(screen.getByRole('button', { name: slotWalLimitCopy.checkAgain }));
+
+    expect(await screen.findByText('Connection test successful!')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(slotWalLimitCopy.settingsNotice)).toBeNull();
+  });
+
+  it('closes the dialog and shows the connection failure when Check again fails for another reason', async () => {
+    const { handler: checkHandler } = recordChecks();
+    renderPhysicalConfig([
+      mockSavedTestResultsInOrder(missingLimitResult, {
+        isConnected: false,
+        reason: 'BAD_CREDENTIALS',
+        error: 'password authentication failed',
+      }),
+      checkHandler,
+    ]);
+    await clickScreenTest();
+    await openDialogFromNotice();
+
+    fireEvent.click(screen.getByRole('button', { name: slotWalLimitCopy.checkAgain }));
+
+    expect(
+      await screen.findByText('The database could not be reached: password authentication failed'),
+    ).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(slotWalLimitCopy.settingsNotice)).toBeNull();
+  });
+
+  it('keeps the notice and its action after the dialog is closed', async () => {
+    const { handler: checkHandler } = recordChecks();
+    renderPhysicalConfig([mockSavedTestResultsInOrder(missingLimitResult), checkHandler]);
+    await clickScreenTest();
+    await openDialogFromNotice();
+
+    const [, footerCloseButton] = within(screen.getByRole('dialog')).getAllByRole('button', {
+      name: 'Close',
+    });
+    fireEvent.click(footerCloseButton);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByText(slotWalLimitCopy.settingsNotice)).toBeTruthy();
+    expect(screen.getByRole('button', { name: slotWalLimitCopy.howToSet })).toBeTruthy();
+  });
+});

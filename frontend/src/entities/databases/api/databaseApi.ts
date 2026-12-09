@@ -5,6 +5,7 @@ import type { DatabaseTestResult } from '@/entities/databases/model/DatabaseTest
 import type { DatabaseUpdate } from '@/entities/databases/model/DatabaseUpdate';
 import type { FileScan } from '@/entities/databases/model/files/FileScan';
 import type { LimitedUser, LimitedUserCheck } from '@/entities/databases/model/LimitedUser';
+import type { SlotWalLimit, SlotWalLimitCheck } from '@/entities/databases/model/SlotWalLimit';
 import { toDatabaseSettingsRequest } from '@/entities/databases/model/toDatabaseSettingsRequest';
 import { getApiClient, requireData, requireSuccess, type ReadOptions } from '@/shared/api';
 import { collectCursorPages } from '@/shared/lib/collectCursorPages';
@@ -119,6 +120,21 @@ export const databaseApi = {
   async createLimitedUser(target: DatabaseSettingsTarget): Promise<LimitedUser> {
     return requireData(
       await getApiClient().POST('/limited-users', { body: toSettingsTargetRequest(target) }),
+    );
+  },
+
+  async checkSlotWalLimit(target: DatabaseSettingsTarget): Promise<SlotWalLimitCheck> {
+    return requireData(
+      await getApiClient().POST('/slot-wal-limit-checks', {
+        body: toSettingsTargetRequest(target),
+      }),
+    );
+  },
+
+  // A source that already has a limit keeps it, and the answer carries that limit.
+  async setSlotWalLimit(target: DatabaseSettingsTarget): Promise<SlotWalLimit> {
+    return requireData(
+      await getApiClient().POST('/slot-wal-limits', { body: toSettingsTargetRequest(target) }),
     );
   },
 

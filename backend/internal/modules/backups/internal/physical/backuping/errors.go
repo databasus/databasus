@@ -15,6 +15,12 @@ var (
 
 	errParentBackupMissing     = errors.New("parent backup missing or has no stop_lsn")
 	errParentManifestNotStored = errors.New("parent backup has no stored copy with a manifest")
+
+	errBackupSlotLost = errors.New(
+		"the source removed WAL this backup needed, because max_slot_wal_keep_size is smaller than " +
+			"the WAL written while the backup ran; set max_slot_wal_keep_size above the WAL the source " +
+			"writes during one full backup",
+	)
 )
 
 type parentManifestOpenError struct {

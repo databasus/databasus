@@ -52,37 +52,37 @@ url_api = "https://api.github.com/repos/aquasecurity/trivy/releases/assets/71340
 provenance = "cosign"
 
 [[tools."aqua:pressly/goose"]]
-version = "3.30.1"
+version = "3.30.2"
 backend = "aqua:pressly/goose"
-specifiers = ["3.30.1"]
+specifiers = ["3.30.2"]
 
 [tools."aqua:pressly/goose"."platforms.linux-arm64"]
-checksum = "sha256:a34264b912b6da50b383ab9199cc78dba124d4f85ca1ae657eaa29a15d8bdc40"
+checksum = "sha256:405956e6af9cfc4d585423eadccdce74c337b51d632986c83bbeeb763d235730"
 checksum_source = "mise-versions"
-url = "https://github.com/pressly/goose/releases/download/v3.30.1/goose_linux_arm64"
-url_api = "https://api.github.com/repos/pressly/goose/releases/assets/739708641"
+url = "https://github.com/pressly/goose/releases/download/v3.30.2/goose_linux_arm64"
+url_api = "https://api.github.com/repos/pressly/goose/releases/assets/792805635"
 
 [tools."aqua:pressly/goose"."platforms.linux-x64"]
-checksum = "sha256:18e32a18f6b49c45c2ea9ce75445c4d34a0a5f110d1a58e05e464d62a03b15e6"
+checksum = "sha256:82d5818c1f33a28396822ce6bbaa18d05ee1c4591ed4b2257a2395743f2d12b5"
 checksum_source = "mise-versions"
-url = "https://github.com/pressly/goose/releases/download/v3.30.1/goose_linux_x86_64"
-url_api = "https://api.github.com/repos/pressly/goose/releases/assets/739708413"
+url = "https://github.com/pressly/goose/releases/download/v3.30.2/goose_linux_x86_64"
+url_api = "https://api.github.com/repos/pressly/goose/releases/assets/792805464"
 
 [[tools.gh]]
-version = "2.104.0"
+version = "2.106.0"
 backend = "aqua:cli/cli"
-specifiers = ["2.104.0"]
+specifiers = ["2.106.0"]
 
 [tools.gh."platforms.linux-arm64"]
-checksum = "sha256:cb34cefc6f4e77b90731374a2b737516bb8f3033c6ca46aa949e5344f68069e3"
-url = "https://github.com/cli/cli/releases/download/v2.104.0/gh_2.104.0_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/cli/cli/releases/assets/740718938"
+checksum = "sha256:5e8a0c51e1a8345f36bd0b8bb88604b6a5388df16f3ab3e3b9b6d794fa223a67"
+url = "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/cli/cli/releases/assets/793444867"
 provenance = "github-attestations"
 
 [tools.gh."platforms.linux-x64"]
-checksum = "sha256:98cb101ad87dbbd3f6b2f2bfcbd43197ccd07643140121d8a9cfaa91eadbc24e"
-url = "https://github.com/cli/cli/releases/download/v2.104.0/gh_2.104.0_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/cli/cli/releases/assets/740718892"
+checksum = "sha256:a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033"
+url = "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/cli/cli/releases/assets/793444853"
 provenance = "github-attestations"
 
 [[tools.gitleaks]]
@@ -144,19 +144,19 @@ checksum = "sha256:d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53
 url = "https://get.helm.sh/helm-v4.3.2-linux-amd64.tar.gz"
 
 [[tools.hk]]
-version = "2.13.0"
+version = "2.14.0"
 backend = "packslip:github.com/jdx/hk"
-specifiers = ["2.13.0"]
+specifiers = ["2.14.0"]
 
 [tools.hk."platforms.linux-arm64"]
-checksum = "sha256:490196a4e638991c671f42941d72ade4d00b14750145f34fc64377b49fc070bb"
-url = "https://github.com/jdx/hk/releases/download/v2.13.0/hk-aarch64-unknown-linux-gnu.tar.gz"
+checksum = "sha256:a5503bc4a6cef77697aed92c966f7b444b3fdea4b62b63d9fb0b2b1af7f08c83"
+url = "https://github.com/jdx/hk/releases/download/v2.14.0/hk-aarch64-unknown-linux-gnu.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/hk/.github/workflows/release.yml"
 repository_ids = { repository = "922514152" }
 
 [tools.hk."platforms.linux-x64"]
-checksum = "sha256:8ff0b29c9925d73df9b14af7fc43ace86de03db73eafa3046750fce5c39e1955"
-url = "https://github.com/jdx/hk/releases/download/v2.13.0/hk-x86_64-unknown-linux-gnu.tar.gz"
+checksum = "sha256:230e89eaa3bf78aea23ac1584c8de9dd49141487f6067083003d8bdb38fa6c34"
+url = "https://github.com/jdx/hk/releases/download/v2.14.0/hk-x86_64-unknown-linux-gnu.tar.gz"
 signer = "sigstore-oidc:https://github.com/jdx/hk/.github/workflows/release.yml"
 repository_ids = { repository = "922514152" }
 
@@ -195,17 +195,17 @@ url_api = "https://api.github.com/repos/evilmartians/lefthook/releases/assets/62
 provenance = "github-attestations"
 
 [[tools.node]]
-version = "24.21.0"
+version = "24.22.3"
 backend = "core:node"
-specifiers = ["24.21.0"]
+specifiers = ["24.22.3"]
 
 [tools.node."platforms.linux-arm64"]
-checksum = "sha256:724282c3b43aec998aa9527380465b45d229e021b58035f5f4f63095eabfe5d5"
-url = "https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-arm64.tar.gz"
+checksum = "sha256:261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8"
+url = "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-arm64.tar.gz"
 
 [tools.node."platforms.linux-x64"]
-checksum = "sha256:6e1db87ef58b8819e5d5402eff1536491b18edd8eb7bee5ef7897876e88dc5ff"
-url = "https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-x64.tar.gz"
+checksum = "sha256:061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2"
+url = "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.gz"
 
 [[tools."npm:@fission-ai/openspec"]]
 version = "1.17.0"
@@ -214,10 +214,10 @@ backend = "npm:@fission-ai/openspec"
 specifiers = ["1.17.0"]
 
 [[tools."npm:chrome-devtools-mcp"]]
-version = "1.13.0"
-aube = { path = ".mise/locks/npm-chrome-devtools-mcp/1.13.0", digest = "sha256:defcb2e5c4e53aba11dccb04dda16b6a237879f9875f3cdda7ac25b0a2060613" }
+version = "1.14.0"
+aube = { path = ".mise/locks/npm-chrome-devtools-mcp/1.14.0", digest = "sha256:fb573dbdd2e6f2d5c3c7b05b796317f48ef8375a9ba2f7c7bc1b1bd5a2c8e54d" }
 backend = "npm:chrome-devtools-mcp"
-specifiers = ["1.13.0"]
+specifiers = ["1.14.0"]
 
 [[tools."npm:semver"]]
 version = "7.8.6"
@@ -232,20 +232,20 @@ backend = "npm:typescript-language-server"
 specifiers = ["6.1.0"]
 
 [[tools.pnpm]]
-version = "12.21.0"
+version = "12.25.1"
 backend = "github:pnpm/pnpm"
-specifiers = ["12.21.0"]
+specifiers = ["12.25.1"]
 
 [tools.pnpm."platforms.linux-arm64"]
-checksum = "sha256:6c5913a48c93b3a556b71c3bd9bf12c6bf9fbfbbbd2dcbd1d52a85c539751b9e"
-url = "https://github.com/pnpm/pnpm/releases/download/v12.21.0/pnpm-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/744357257"
+checksum = "sha256:808a65b1794fd9da3f573e250694fd643c5c756c3c4dd54df36dafb165c710a3"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.25.1/pnpm-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/810135311"
 provenance = "github-attestations"
 
 [tools.pnpm."platforms.linux-x64"]
-checksum = "sha256:84c4773bcf4a217f4083cd7b2a91e4cee6103cf42426c1282ef37d308f55a410"
-url = "https://github.com/pnpm/pnpm/releases/download/v12.21.0/pnpm-linux-x64.tar.gz"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/744357264"
+checksum = "sha256:390495e98adbed7ff00d8c2828d68ee39ad0b5bd95490e1e1be745e5fdbb7723"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.25.1/pnpm-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/810135310"
 provenance = "github-attestations"
 
 [[tools.process-compose]]
@@ -266,10 +266,10 @@ url = "https://github.com/F1bonacc1/process-compose/releases/download/v1.124.0/p
 url_api = "https://api.github.com/repos/F1bonacc1/process-compose/releases/assets/679841813"
 
 [[tools."pypi:semgrep"]]
-version = "1.185.0"
+version = "1.187.0"
 backend = "pypi:semgrep"
-specifiers = ["1.185.0"]
-uv = { path = ".mise/locks/pypi-semgrep/1.185.0", digest = "sha256:f1bfa831300dbd69b7fd0f8266adede9cb9168de1e134499f7e0e4e171868e23" }
+specifiers = ["1.187.0"]
+uv = { path = ".mise/locks/pypi-semgrep/1.187.0", digest = "sha256:57ab16f9dba0bc1c483eada3009a8a84bcfb9ff5c98c3d9fb4dd914a0f24f05a" }
 
 [[tools.python]]
 version = "3.14.10"
@@ -302,20 +302,20 @@ url = "https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15
 url_api = "https://api.github.com/repos/BurntSushi/ripgrep/releases/assets/478120097"
 
 [[tools.ruff]]
-version = "0.17.5"
+version = "0.17.6"
 backend = "aqua:astral-sh/ruff"
-specifiers = ["0.17.5"]
+specifiers = ["0.17.6"]
 
 [tools.ruff."platforms.linux-arm64"]
-checksum = "sha256:4d959d4322a8cd3effe11e9fc6743da1dbb41cd0b2476e433b6e6bfd9a69b626"
-url = "https://github.com/astral-sh/ruff/releases/download/0.17.5/ruff-aarch64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/ruff/releases/assets/740496838"
+checksum = "sha256:d4eea36ee6228f6c6bbcf0aea4ebf66fe0e595eedc6cffe628d7b8ba3623390f"
+url = "https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/ruff/releases/assets/768306985"
 provenance = "github-attestations"
 
 [tools.ruff."platforms.linux-x64"]
-checksum = "sha256:7d261fc981a784668e19e9fa6ad437bfd95b67f2dc263fc1eab87d54d72fcc90"
-url = "https://github.com/astral-sh/ruff/releases/download/0.17.5/ruff-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/ruff/releases/assets/740497139"
+checksum = "sha256:94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3"
+url = "https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/ruff/releases/assets/768307340"
 provenance = "github-attestations"
 
 [[tools.shellcheck]]
@@ -334,52 +334,52 @@ url = "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellche
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/279056942"
 
 [[tools.ty]]
-version = "0.0.104"
+version = "0.0.113"
 backend = "aqua:astral-sh/ty"
-specifiers = ["0.0.104"]
+specifiers = ["0.0.113"]
 
 [tools.ty."platforms.linux-arm64"]
-checksum = "sha256:47386ea5ae924841cbd54167fe571fa220219da271bb2bf0dc51c6e8212431c2"
-url = "https://github.com/astral-sh/ty/releases/download/0.0.104/ty-aarch64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/ty/releases/assets/745145445"
+checksum = "sha256:92bcf08ad48794c5762cddc6ca582fa6757363a40f4cb988019b49d85415d121"
+url = "https://github.com/astral-sh/ty/releases/download/0.0.113/ty-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/ty/releases/assets/806811142"
 provenance = "github-attestations"
 
 [tools.ty."platforms.linux-x64"]
-checksum = "sha256:f4cd2dd31eb21382fd46bb5b7dcdc13a5990d0b31fa787dc0dd77030a98738c9"
-url = "https://github.com/astral-sh/ty/releases/download/0.0.104/ty-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/ty/releases/assets/745145682"
+checksum = "sha256:ab890fcfadd24410dc86192c5d83ce9336ff0ac24bb06a88f9d279c409ed7557"
+url = "https://github.com/astral-sh/ty/releases/download/0.0.113/ty-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/ty/releases/assets/806811354"
 provenance = "github-attestations"
 
 [[tools.uv]]
-version = "0.13.8"
+version = "0.13.10"
 backend = "aqua:astral-sh/uv"
-specifiers = ["0.13.8"]
+specifiers = ["0.13.10"]
 
 [tools.uv."platforms.linux-arm64"]
-checksum = "sha256:74f2f5c6024d397481db228db8fc25eed420db192243f88438c118e7e013e585"
-url = "https://github.com/astral-sh/uv/releases/download/0.13.8/uv-aarch64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/740313629"
+checksum = "sha256:14590f644805a6234ffe071154340669e38137f38e60aa9629690119704107d2"
+url = "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/788884668"
 provenance = "github-attestations"
 
 [tools.uv."platforms.linux-x64"]
-checksum = "sha256:5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91"
-url = "https://github.com/astral-sh/uv/releases/download/0.13.8/uv-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/740313966"
+checksum = "sha256:bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c"
+url = "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/788885027"
 provenance = "github-attestations"
 
 [[tools.vacuum]]
-version = "0.41.0"
+version = "0.43.0"
 backend = "aqua:daveshanley/vacuum"
-specifiers = ["0.41.0"]
+specifiers = ["0.43.0"]
 
 [tools.vacuum."platforms.linux-arm64"]
-checksum = "sha256:3ff590d05aa3ee42b9608f871ae14ae8bc1f90a594c06f3820079f498d9b0cac"
-url = "https://github.com/daveshanley/vacuum/releases/download/v0.41.0/vacuum_0.41.0_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/daveshanley/vacuum/releases/assets/747563397"
+checksum = "sha256:28994fff7f72ddb9bc3db693ac02bd02bd10673d2d4bb5a1e11bf1a0a3c62feb"
+url = "https://github.com/daveshanley/vacuum/releases/download/v0.43.0/vacuum_0.43.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/daveshanley/vacuum/releases/assets/792048998"
 provenance = "cosign"
 
 [tools.vacuum."platforms.linux-x64"]
-checksum = "sha256:17b9ca0f23c4f926bac3814393684acc81dc40e2f8fffd28812e4bf885d4269f"
-url = "https://github.com/daveshanley/vacuum/releases/download/v0.41.0/vacuum_0.41.0_linux_x86_64.tar.gz"
-url_api = "https://api.github.com/repos/daveshanley/vacuum/releases/assets/747563400"
+checksum = "sha256:dda7f381ad4429b0a788b888e646989554246c0116e93b7cf577b1ed1e8864c5"
+url = "https://github.com/daveshanley/vacuum/releases/download/v0.43.0/vacuum_0.43.0_linux_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/daveshanley/vacuum/releases/assets/792048930"
 provenance = "cosign"

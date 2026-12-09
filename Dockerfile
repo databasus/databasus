@@ -1,5 +1,5 @@
 # ========= BUILD FRONTEND =========
-FROM --platform=$BUILDPLATFORM docker.io/library/node:24.21.0-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS frontend-build
+FROM --platform=$BUILDPLATFORM docker.io/library/node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS frontend-build
 
 WORKDIR /frontend
 
@@ -101,7 +101,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 #   - Anything pulled in for a single build step is purged within the same layer.
 #   - We keep this tight because every extra binary widens the attack surface and
 #     adds another CVE to track.
-FROM docker.io/library/debian:bookworm-slim@sha256:99c0b25c46d0214d5a2091092e7908907dcaecd6a962cde0ac700acee222b6f3
+FROM docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
 
 ARG TARGETARCH
 ENV CONTAINER_ARCH=$TARGETARCH

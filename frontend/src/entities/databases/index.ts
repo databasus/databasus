@@ -22,6 +22,7 @@ export { type DatabaseUpdate } from '@/entities/databases/model/DatabaseUpdate';
 export { type DatabaseSettingsTarget } from '@/entities/databases/model/DatabaseSettingsTarget';
 export { type DatabaseTestResult } from '@/entities/databases/model/DatabaseTestResult';
 export { type LimitedUser, type LimitedUserCheck } from '@/entities/databases/model/LimitedUser';
+export { type SlotWalLimit, type SlotWalLimitCheck } from '@/entities/databases/model/SlotWalLimit';
 export { DatabaseType } from '@/entities/databases/model/DatabaseType';
 export {
   type DatabaseServerSettings,
@@ -46,6 +47,7 @@ export { getManagedPostgresqlProviderFromHost } from '@/entities/databases/model
 export { POSTGRESQL_SHORT_NAME } from '@/entities/databases/model/postgresql/postgresqlShortName';
 export { PhysicalDatabaseBackupType } from '@/entities/databases/model/postgresql/physical/PhysicalDatabaseBackupType';
 export { PHYSICAL_DATABASE_BACKUP_TYPE_LABEL_KEYS } from '@/entities/databases/model/postgresql/physical/PhysicalDatabaseBackupTypeLabelKeys';
+export { isSlotWalLimitMissingError } from '@/entities/databases/model/postgresql/physical/isSlotWalLimitMissingError';
 export { ConnectionErrorCode } from '@/entities/databases/model/postgresql/ConnectionErrorCode';
 export {
   isPostgresqlConnectionErrorCode,

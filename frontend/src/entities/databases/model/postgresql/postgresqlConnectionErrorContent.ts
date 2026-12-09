@@ -27,9 +27,11 @@ interface PostgresqlConnectionErrorContent {
 const REPLICATION_HBA_ADDRESS = 'all';
 
 // The classes only a SQLite or Files check reports; sqliteConnectionFailureContent and
-// filesConnectionFailureContent describe them.
+// filesConnectionFailureContent describe them. NO_SLOT_WAL_LIMIT opens the slot WAL limit dialog
+// instead of listing steps.
 type PostgresqlConnectionErrorCode = Exclude<
   ConnectionErrorCode,
+  | 'NO_SLOT_WAL_LIMIT'
   | 'SFTP_UNAVAILABLE'
   | 'HOST_PLATFORM_UNSUPPORTED'
   | 'READER_NOT_STARTED'

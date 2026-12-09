@@ -12,9 +12,9 @@ import (
 )
 
 const (
-	CNPGOperatorVersion   = "1.30.1"
-	cnpgManifestFile      = "cnpg-1.30.1.yaml"
-	cnpgManifestSHA256    = "37237f145d8138256ea25ae830f87759255665ff08f8d552fdd8224a5ec032fb"
+	CNPGOperatorVersion   = "1.30.2"
+	cnpgManifestFile      = "cnpg-1.30.2.yaml"
+	cnpgManifestSHA256    = "ea4cc355b394e10661d30c6b409cefb19029dd973bccb76b1ed8c789985bc68c"
 	cnpgOperatorNamespace = "cnpg-system"
 	cnpgOperatorName      = "cnpg-controller-manager"
 )

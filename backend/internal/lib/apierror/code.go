@@ -48,6 +48,8 @@ const (
 	CodeInUse                       Code = "in_use"
 	CodeCleanupPending              Code = "cleanup_pending"
 	CodeDatabaseConnectionFailed    Code = "database_connection_failed"
+	CodeSlotWalLimitMissing         Code = "slot_wal_limit_missing"
+	CodeSlotWalLimitNotSettable     Code = "slot_wal_limit_not_settable"
 	CodeAlreadyRunning              Code = "already_running"
 	CodeNoExtendableChain           Code = "no_extendable_chain"
 	CodeNoRestorableBackup          Code = "no_restorable_backup"
@@ -150,6 +152,10 @@ func describeCode(code Code) (int, string) {
 		return http.StatusConflict, "In use"
 	case CodeDatabaseConnectionFailed:
 		return http.StatusBadRequest, "Database connection failed"
+	case CodeSlotWalLimitMissing:
+		return http.StatusBadRequest, "Slot WAL limit missing"
+	case CodeSlotWalLimitNotSettable:
+		return http.StatusConflict, "Slot WAL limit not settable"
 	case CodeAlreadyRunning:
 		return http.StatusConflict, "Already running"
 	case CodeNoExtendableChain:

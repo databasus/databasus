@@ -91,7 +91,7 @@ func StartMongodbSSL(t *testing.T, pemPath, crtPath string) Endpoint {
 	t.Helper()
 
 	req := testcontainers.ContainerRequest{
-		Image:        "mongo:8.2.3-noble",
+		Image:        "mongo:8.2.12-noble",
 		ExposedPorts: []string{mongodbPort},
 		Env:          mongodbEnv(),
 		Files: []testcontainers.ContainerFile{

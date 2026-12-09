@@ -50,6 +50,10 @@ func (r *connectionRecorder) getAcceptedCount() int64 {
 	return r.acceptedCount.Load()
 }
 
+func (r *connectionRecorder) getEndpoint() containers.Endpoint {
+	return containers.Endpoint{Host: r.host, Port: r.port}
+}
+
 func (r *connectionRecorder) getPostgresqlTarget() postgresqlTarget {
 	return postgresqlTarget{
 		host:     r.host,

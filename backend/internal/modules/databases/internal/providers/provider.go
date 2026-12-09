@@ -56,6 +56,31 @@ type FileScanner interface {
 	NewFileScan(settings Settings) (*filesengine.Scan, error)
 }
 
+// SlotWalLimiter is the optional capability of a provider whose source keeps WAL for a replication
+// slot, so its max_slot_wal_keep_size bounds the disk a slot left behind can fill. Only the slot WAL
+// limit service asks for it, so no code outside the family switches on the type.
+type SlotWalLimiter interface {
+	CheckSlotWalLimit(ctx context.Context, logger *slog.Logger, settings Settings) (SlotWalLimitCheck, error)
+	// SetSlotWalLimit sets the proposed limit unless the source already has one, and returns the
+	// source's limit with whether this call set it. A refusal is ErrSlotWalLimitNotSettable.
+	SetSlotWalLimit(ctx context.Context, logger *slog.Logger, settings Settings) (SlotWalLimitSet, error)
+}
+
+type SlotWalLimitCheck struct {
+	// LimitBytes is nil when the source has no limit.
+	LimitBytes                    *int64
+	ProposedLimitBytes            int64
+	CanSetLimit                   bool
+	HasOtherSlots                 bool
+	IsOtherSlotAboveProposedLimit bool
+	IsManagedService              bool
+}
+
+type SlotWalLimitSet struct {
+	LimitBytes int64
+	IsChanged  bool
+}
+
 // SettingsMerge names both sides, so a swapped call cannot keep the stored settings over the edit.
 type SettingsMerge struct {
 	Incoming Settings

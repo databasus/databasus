@@ -94,6 +94,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Archive staleness threshold | How long the archive progress point may stay still while the source writes. After that, archiving counts as fallen behind. |
 | Local WAL queue | The directory where `pg_receivewal` writes segments before they are uploaded. |
 | Replication slot | A slot on the source that keeps WAL until Databasus has received it. |
+| Slot WAL limit | The source's `max_slot_wal_keep_size`, the most WAL any replication slot may hold back. Past it, PostgreSQL removes the oldest WAL and the slot is lost instead of the disk filling up. Databasus saves a physical database only on a source with a limit and proposes a quarter of the size of the databases, at least 10 GB. |
+| Per-backup slot | A replication slot Databasus creates for one full or incremental backup and drops when that backup ends, so the source keeps the WAL the backup needs. |
 | Primary | The PostgreSQL node accepting writes and serving physical backups and WAL reception. |
 | Standby | A PostgreSQL node replaying WAL from the primary until it is promoted. |
 | Promotion | Making a standby writable on a new PostgreSQL timeline. |

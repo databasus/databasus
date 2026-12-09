@@ -26,7 +26,7 @@ func StartMailpit(t *testing.T) MailpitEndpoint {
 	t.Helper()
 
 	req := testcontainers.ContainerRequest{
-		Image:        "axllent/mailpit:v1.20.5",
+		Image:        "axllent/mailpit:v1.34.0",
 		ExposedPorts: []string{mailpitSMTPPort, mailpitHTTPPort},
 		Env: map[string]string{
 			"MP_SMTP_AUTH_ACCEPT_ANY":     "true",

@@ -119,6 +119,10 @@ http.createServer((request,response)=>response.end()).listen(0,'127.0.0.1');
   }
 };
 
+const browserEnvironment: { nodeArchiveSha256: { x64: string; arm64: string } } = JSON.parse(
+  await readFile('browser/environment.json', 'utf8'),
+);
+
 describe('Browser runner resource ownership', () => {
   it('rejects mismatching pnpm versions before starting Docker', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'databasus-browser-version-'));
@@ -146,12 +150,12 @@ describe('Browser runner resource ownership', () => {
     {
       architecture: 'x64',
       platform: 'linux/amd64',
-      checksum: '6e1db87ef58b8819e5d5402eff1536491b18edd8eb7bee5ef7897876e88dc5ff',
+      checksum: browserEnvironment.nodeArchiveSha256.x64,
     },
     {
       architecture: 'arm64',
       platform: 'linux/arm64',
-      checksum: '724282c3b43aec998aa9527380465b45d229e021b58035f5f4f63095eabfe5d5',
+      checksum: browserEnvironment.nodeArchiveSha256.arm64,
     },
   ])(
     'selects native tools when running on $architecture',

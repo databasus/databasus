@@ -13,6 +13,13 @@ export type DatabaseConnectionTestFailure =
   | { kind: 'result'; result: DatabaseTestResult }
   | { kind: 'api'; error: unknown };
 
+// A superseded test was overtaken by changed settings, another session or a test already running,
+// so its answer says nothing about the current settings.
+export type DatabaseConnectionTestOutcome =
+  | { kind: 'passed' }
+  | { kind: 'failed'; failure: DatabaseConnectionTestFailure }
+  | { kind: 'superseded' };
+
 interface Options<Change> {
   onChange: (change: Change) => void;
   onTestSucceeded: (target: DatabaseSettingsTarget) => void;
@@ -48,8 +55,10 @@ export function useDatabaseConnectionTest<Change>(options: Options<Change>) {
     callbacks.current.onChange(change);
   };
 
-  const testConnection = async (target: DatabaseSettingsTarget) => {
-    if (isTestActive.current) return;
+  const testConnection = async (
+    target: DatabaseSettingsTarget,
+  ): Promise<DatabaseConnectionTestOutcome> => {
+    if (isTestActive.current) return { kind: 'superseded' };
 
     const session = getSessionSnapshot();
     const contextRevision = revisions.current.context.GetCurrent();
@@ -67,16 +76,28 @@ export function useDatabaseConnectionTest<Change>(options: Options<Change>) {
 
     try {
       const testResult = await testDatabaseSettingsMutation.mutateAsync([target]);
-      if (!isCurrent()) return;
+      if (!isCurrent()) return { kind: 'superseded' };
 
       if (testResult.isConnected) {
         setIsTested(true);
         callbacks.current.onTestSucceeded(target);
-      } else {
-        setFailure({ kind: 'result', result: testResult });
+
+        return { kind: 'passed' };
       }
+
+      const failure: DatabaseConnectionTestFailure = { kind: 'result', result: testResult };
+      setIsTested(false);
+      setFailure(failure);
+
+      return { kind: 'failed', failure };
     } catch (e) {
-      if (isCurrent()) setFailure({ kind: 'api', error: e });
+      if (!isCurrent()) return { kind: 'superseded' };
+
+      const failure: DatabaseConnectionTestFailure = { kind: 'api', error: e };
+      setIsTested(false);
+      setFailure(failure);
+
+      return { kind: 'failed', failure };
     } finally {
       if (revisions.current.test.IsCurrent(testRevision)) {
         isTestActive.current = false;

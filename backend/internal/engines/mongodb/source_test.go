@@ -31,7 +31,7 @@ func getSupportedServers() []supportedServer {
 		{"MongoDB 5.0", Version5, "mongo:5.0"},
 		{"MongoDB 6.0", Version6, "mongo:6.0"},
 		{"MongoDB 7.0", Version7, "mongo:7.0"},
-		{"MongoDB 8.2", Version8, "mongo:8.2.3-noble"},
+		{"MongoDB 8.2", Version8, "mongo:8.2.12-noble"},
 		{"MongoDB 9.0", Version9, "mongo:9.0.2-noble"},
 	}
 }

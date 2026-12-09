@@ -17,6 +17,9 @@ import (
 type ReplicationCheck struct {
 	IsWalSummaryRequired  bool
 	IsWalRotationRequired bool
+	// IsSlotWalLimitRequired refuses a source whose max_slot_wal_keep_size is -1, as the spec
+	// physical-backups/slot-wal-limit requires before a physical database is saved.
+	IsSlotWalLimitRequired bool
 	// ExpectedSystemIdentifier refuses another cluster at the same address; empty skips the check.
 	ExpectedSystemIdentifier string
 }
@@ -26,6 +29,7 @@ type replicationSettings struct {
 	SummarizeWal        string
 	MaxWalSenders       int
 	MaxReplicationSlots int
+	MaxSlotWalKeepSize  string
 }
 
 // TestReplicationConnection checks that the cluster can be backed up physically. The
@@ -94,6 +98,15 @@ func checkReplicationSettings(ctx context.Context, conn *pgx.Conn, check Replica
 
 	if check.IsWalSummaryRequired && settings.SummarizeWal != "on" {
 		return &pgshared.ConnectionTestError{Code: pgshared.ConnErrWalSummaryDisabled, Message: ""}
+	}
+
+	if check.IsSlotWalLimitRequired && settings.MaxSlotWalKeepSize == unlimitedSlotWalKeepSize {
+		return &pgshared.ConnectionTestError{
+			Code: pgshared.ConnErrNoSlotWalLimit,
+			Message: "the source has no slot WAL limit, so a replication slot left behind can fill its disk. " +
+				"Set max_slot_wal_keep_size on the source, for example ALTER SYSTEM SET " +
+				"max_slot_wal_keep_size = '10GB' followed by SELECT pg_reload_conf()",
+		}
 	}
 
 	return nil
@@ -171,12 +184,14 @@ func readReplicationSettings(ctx context.Context, conn *pgx.Conn) (replicationSe
 			(SELECT setting FROM pg_settings WHERE name = 'wal_level'),
 			COALESCE((SELECT setting FROM pg_settings WHERE name = 'summarize_wal'), 'off'),
 			(SELECT setting::int FROM pg_settings WHERE name = 'max_wal_senders'),
-			(SELECT setting::int FROM pg_settings WHERE name = 'max_replication_slots')
+			(SELECT setting::int FROM pg_settings WHERE name = 'max_replication_slots'),
+			(SELECT setting FROM pg_settings WHERE name = 'max_slot_wal_keep_size')
 	`).Scan(
 		&settings.WalLevel,
 		&settings.SummarizeWal,
 		&settings.MaxWalSenders,
 		&settings.MaxReplicationSlots,
+		&settings.MaxSlotWalKeepSize,
 	); err != nil {
 		return replicationSettings{}, fmt.Errorf("failed to read replication settings: %w", err)
 	}

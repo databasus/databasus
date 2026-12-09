@@ -48,6 +48,14 @@ var (
 	errSettingsMissing = errors.New("the database has no row in the table of its provider")
 )
 
+func NewSlotWalLimitMissingError(connectionErr error) error {
+	return &apierror.Problem{
+		Code:   apierror.CodeSlotWalLimitMissing,
+		Detail: connectionErr.Error(),
+		Errors: nil,
+	}
+}
+
 // NewConnectionFailedError carries the reason the user's server gave. It comes from the user's own
 // server, and the engines never send our secrets in a query, so it reveals nothing of ours.
 func NewConnectionFailedError(connectionErr error) error {

@@ -219,7 +219,8 @@ func (cluster *CNPGCluster) getClusterManifest(image string) map[string]any {
 			}},
 			"postgresql": map[string]any{
 				"parameters": map[string]string{
-					"summarize_wal": "on",
+					"summarize_wal":          "on",
+					"max_slot_wal_keep_size": DefaultSlotWalLimit,
 					// CloudNativePG's default of 512MB would hide slot loss within a scenario's WAL.
 					"wal_keep_size": "64MB",
 					"max_wal_size":  "256MB",

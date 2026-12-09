@@ -1,9 +1,9 @@
 import { Alert, Button } from '@mantine/core';
 import { CircleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { type Database, databaseApi } from '@/entities/databases';
+import { type Database, databaseApi, isSlotWalLimitMissingError } from '@/entities/databases';
 import { hasSameNotifierIds } from '@/pages/databases/settings/model/hasSameNotifierIds';
 import { DatabaseNotifiersFields } from '@/pages/databases/settings/ui/DatabaseNotifiersFields';
 import { useSessionMutation } from '@/shared/api';
@@ -14,9 +14,18 @@ interface Props {
   database: Database;
   onCancel: () => void;
   onSaved: (database: Database) => void;
+  onSlotWalLimitMissingChange: (isSlotWalLimitMissing: boolean) => void;
+  // Shown in place of the save failure while the source lacks a slot WAL limit.
+  slotWalLimitNotice?: ReactNode;
 }
 
-export const EditDatabaseNotifiersSection = ({ database, onCancel, onSaved }: Props) => {
+export const EditDatabaseNotifiersSection = ({
+  database,
+  onCancel,
+  onSaved,
+  onSlotWalLimitMissingChange,
+  slotWalLimitNotice,
+}: Props) => {
   const updateDatabaseMutation = useSessionMutation({
     mutationFn: (parameters: Parameters<typeof databaseApi.updateDatabase>) =>
       databaseApi.updateDatabase(...parameters),
@@ -29,6 +38,7 @@ export const EditDatabaseNotifiersSection = ({ database, onCancel, onSaved }: Pr
 
   const saveNotifiers = async () => {
     setSaveError(undefined);
+    onSlotWalLimitMissingChange(false);
 
     try {
       const savedDatabase = await updateDatabaseMutation.mutateAsync([
@@ -44,7 +54,11 @@ export const EditDatabaseNotifiersSection = ({ database, onCancel, onSaved }: Pr
     } catch (e) {
       if (!isCurrent()) return;
 
-      setSaveError(e);
+      if (isSlotWalLimitMissingError(e)) {
+        onSlotWalLimitMissingChange(true);
+      } else {
+        setSaveError(e);
+      }
     }
 
     updateDatabaseMutation.reset();
@@ -59,6 +73,8 @@ export const EditDatabaseNotifiersSection = ({ database, onCancel, onSaved }: Pr
         notifierIds={notifierIds}
         onNotifierIdsChange={setNotifierIds}
       />
+
+      {slotWalLimitNotice}
 
       {saveError !== undefined && (
         <Alert

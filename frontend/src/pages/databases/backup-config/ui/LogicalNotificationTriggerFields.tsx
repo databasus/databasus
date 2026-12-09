@@ -40,11 +40,6 @@ export const LogicalNotificationTriggerFields = ({ triggers, onChange }: Props) 
             checked={triggers.includes(trigger)}
             onChange={(event) => toggleTrigger(trigger, event.target.checked)}
             label={<>{t(LOGICAL_NOTIFICATION_TRIGGER_LABEL_KEYS[trigger])}</>}
-            description={
-              trigger === LogicalNotificationTrigger.BACKUP_FAILED
-                ? t('backups.config.backupFailedHint')
-                : undefined
-            }
           />
         ))}
       </div>

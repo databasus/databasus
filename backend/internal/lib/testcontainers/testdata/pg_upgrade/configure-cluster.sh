@@ -15,6 +15,7 @@ max_wal_senders = 10
 max_replication_slots = 10
 wal_keep_size = 512MB
 summarize_wal = on
+max_slot_wal_keep_size = 10GB
 CONF
 
 cat >> "$data_directory/pg_hba.conf" <<'HBA'

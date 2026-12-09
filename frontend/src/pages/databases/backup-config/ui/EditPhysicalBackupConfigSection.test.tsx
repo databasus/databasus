@@ -274,20 +274,6 @@ describe('EditPhysicalBackupConfigSection', () => {
       ]);
     });
 
-    it('says that the backup failed trigger includes failed storage writes', async () => {
-      renderIncrementalSection(hourlySchedules);
-
-      expect(
-        await screen.findByRole('checkbox', {
-          name: 'Backup failed',
-          description: 'Includes failed writes to a storage of the list.',
-        }),
-      ).toBeTruthy();
-      expect(
-        screen.getByRole('checkbox', { name: 'Chain broken' }).getAttribute('aria-describedby'),
-      ).toBeNull();
-    });
-
     it('disables Save again when encryption returns to the saved value', async () => {
       renderIncrementalSection(hourlySchedules);
 

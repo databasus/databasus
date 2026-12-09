@@ -75,7 +75,7 @@ by `tools/refresh-mariadb-bundle.sh`:
 | bundle         | patch    | source repository and suite            |
 |----------------|----------|----------------------------------------|
 | `mariadb-10.6` | 10.6.28  | `repo/10.6/ubuntu`, `ubu2204`          |
-| `mariadb-12.3` | 12.3.3   | `repo/12.3/debian`, `deb12` (bookworm) |
+| `mariadb-12.3` | 12.3.4   | `repo/12.3/debian`, `deb12` (bookworm) |
 | `mariadb-13.0` | 13.0.2   | `repo/13.0/ubuntu`, `ubu2204`          |
 
 MariaDB ships three client tiers, mapped to server versions in

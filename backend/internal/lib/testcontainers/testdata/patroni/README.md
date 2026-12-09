@@ -7,7 +7,7 @@ PostgreSQL bases and the etcd index/platform digests are selected through
 | Component | Version | Official publication evidence checked on 2026-11-11 |
 | --- | --- | --- |
 | Patroni | 4.1.5 | [PyPI metadata](https://pypi.org/pypi/patroni/4.1.5/json), 2026-08-12 |
-| etcd | 3.6.16 | [Quay tag metadata](https://quay.io/api/v1/repository/coreos/etcd/tag/?specificTag=v3.6.16), 2026-10-22 22:58:43 UTC; index `sha256:a9c7cc12156f4b26ca41f0b57ba5b76c45037ff6c1e47ea3d68cb7908d48a965` |
+| etcd | 3.6.17 | [Quay tag metadata](https://quay.io/api/v1/repository/coreos/etcd/tag/?specificTag=v3.6.17), 2026-11-18 22:52:00 UTC; index `sha256:316f5d367455f75a327f9dc72f669cbf645651859fa2e272f692a1f2dee6f5c9` |
 | HAProxy source | 3.2.26 | [Upstream directory](https://www.haproxy.org/download/3.2/src/), 2026-10-14; [SHA256](https://www.haproxy.org/download/3.2/src/haproxy-3.2.26.tar.gz.sha256) verified before extraction |
 
 The current Docker Hub HAProxy 3.2.26 image was published on 2026-11-05,

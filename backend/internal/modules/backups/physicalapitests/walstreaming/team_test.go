@@ -297,17 +297,23 @@ func (team *walTeam) listBackups(t *testing.T) []backupRow {
 func (team *walTeam) waitForWal(t *testing.T, minimum int) {
 	t.Helper()
 	testwait.Until(t, "the API reports committed WAL segments", func(context.Context) error {
-		count := 0
-		for _, backup := range team.listBackups(t) {
-			if backup.Type == "WAL" && backup.WalSegmentsCount != nil {
-				count += *backup.WalSegmentsCount
-			}
-		}
+		count := countCommittedWalSegments(team.listBackups(t))
 		if count < minimum {
 			return fmt.Errorf("%d WAL segments, need %d", count, minimum)
 		}
 		return nil
 	})
+}
+
+func countCommittedWalSegments(listedBackups []backupRow) int {
+	segmentsCount := 0
+	for _, backup := range listedBackups {
+		if backup.Type == "WAL" && backup.WalSegmentsCount != nil {
+			segmentsCount += *backup.WalSegmentsCount
+		}
+	}
+
+	return segmentsCount
 }
 
 func generateWal(t *testing.T, source *pgx.Conn, minimum int64) {

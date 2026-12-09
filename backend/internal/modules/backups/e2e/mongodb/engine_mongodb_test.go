@@ -34,7 +34,7 @@ func getMongodbVersions() []struct {
 		{"MongoDB 5.0", apiclient.MongodbVersionN5, "mongo:5.0"},
 		{"MongoDB 6.0", apiclient.MongodbVersionN6, "mongo:6.0"},
 		{"MongoDB 7.0", apiclient.MongodbVersionN7, "mongo:7.0"},
-		{"MongoDB 8.2", apiclient.MongodbVersionN8, "mongo:8.2.3-noble"},
+		{"MongoDB 8.2", apiclient.MongodbVersionN8, "mongo:8.2.12-noble"},
 		{"MongoDB 9.0", apiclient.MongodbVersionN9, "mongo:9.0.2-noble"},
 	}
 }

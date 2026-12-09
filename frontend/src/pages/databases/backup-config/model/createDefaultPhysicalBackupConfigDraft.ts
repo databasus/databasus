@@ -14,7 +14,7 @@ export const createDefaultPhysicalBackupConfigDraft = (
 ): PhysicalBackupConfigDraft => ({
   isBackupsEnabled: true,
   storages: [],
-  encryption: BackupEncryption.NONE,
+  encryption: BackupEncryption.ENCRYPTED,
   settings: {
     type: BackupSettingsType.PHYSICAL,
     fullBackupSchedule: { type: ScheduleType.WEEKLY, timeOfDay: '00:00', weekday: 1 },

@@ -67,64 +67,64 @@
     },
     {
       "bundle": "mariadb-12.3",
-      "version": "1:12.3.3+maria~deb12",
+      "version": "1:12.3.4+maria~deb12",
       "build_family": "debian12",
       "architecture": "x64",
-      "url": "https://archive.mariadb.org/mariadb-12.3.3/repo/debian/pool/main/m/mariadb/mariadb-client_12.3.3+maria~deb12_amd64.deb",
-      "sha256": "ec33ee21a2d99741578bf2b72706f14da9a80da10ed39cc97d420bab3843ce31",
+      "url": "https://archive.mariadb.org/mariadb-12.3.4/repo/debian/pool/main/m/mariadb/mariadb-client_12.3.4+maria~deb12_amd64.deb",
+      "sha256": "58b5202e6af0bf70cc08836ca70fb162cb7fbdb669724f30c254ff3af7331a83",
       "files": [
         {
           "path": "assets/tools/x64/mariadb/mariadb-12.3/bin/mariadb-dump",
           "member": "usr/bin/mariadb-dump",
-          "sha256": "f95f3f649ce2f89fc21767f91c1576283bb87545fcaf4f5fa28b0d13609ec8db",
+          "sha256": "41dde9cefb59fc9dcec31244bec57cd9db03425d7b8d8768513b90748b5de3db",
           "mode": 493
         }
       ]
     },
     {
       "bundle": "mariadb-12.3",
-      "version": "1:12.3.3+maria~deb12",
+      "version": "1:12.3.4+maria~deb12",
       "build_family": "debian12",
       "architecture": "x64",
-      "url": "https://archive.mariadb.org/mariadb-12.3.3/repo/debian/pool/main/m/mariadb/mariadb-client-core_12.3.3+maria~deb12_amd64.deb",
-      "sha256": "990db747e0bbb4aa1aba9c8fab4fb64e60336e869d5701e953843b58bb88b061",
+      "url": "https://archive.mariadb.org/mariadb-12.3.4/repo/debian/pool/main/m/mariadb/mariadb-client-core_12.3.4+maria~deb12_amd64.deb",
+      "sha256": "34a3a936250cd94876181696773416e781775bf7ce2913bf81bf4b1cbbd0aa81",
       "files": [
         {
           "path": "assets/tools/x64/mariadb/mariadb-12.3/bin/mariadb",
           "member": "usr/bin/mariadb",
-          "sha256": "9fb54cb55dcc29ca6dcc5c4cfb1fd975e11b36860ce6228878bbe57713b47184",
+          "sha256": "18038cb1867f67e1e869019c6ed3d745e6b0da5b0d17aa5bda5fccba936cedcb",
           "mode": 493
         }
       ]
     },
     {
       "bundle": "mariadb-12.3",
-      "version": "1:12.3.3+maria~deb12",
+      "version": "1:12.3.4+maria~deb12",
       "build_family": "debian12",
       "architecture": "arm",
-      "url": "https://archive.mariadb.org/mariadb-12.3.3/repo/debian/pool/main/m/mariadb/mariadb-client_12.3.3+maria~deb12_arm64.deb",
-      "sha256": "978ea77efa6bc24e8f8c59c8e83124ffe212f0eb867485f30cec557c82178733",
+      "url": "https://archive.mariadb.org/mariadb-12.3.4/repo/debian/pool/main/m/mariadb/mariadb-client_12.3.4+maria~deb12_arm64.deb",
+      "sha256": "fb8f73c7415b37f353459589b4741635579c0c2438657ba431c0bb2a89e5bd62",
       "files": [
         {
           "path": "assets/tools/arm/mariadb/mariadb-12.3/bin/mariadb-dump",
           "member": "usr/bin/mariadb-dump",
-          "sha256": "e31fe7d189c3df5cec2517419076b8be8e5f2431a754f57bb56322dcf9853f4d",
+          "sha256": "aa198a0414bfa68e8722d4f13dfe0514269110450ac76e996860d4b958c73ec9",
           "mode": 493
         }
       ]
     },
     {
       "bundle": "mariadb-12.3",
-      "version": "1:12.3.3+maria~deb12",
+      "version": "1:12.3.4+maria~deb12",
       "build_family": "debian12",
       "architecture": "arm",
-      "url": "https://archive.mariadb.org/mariadb-12.3.3/repo/debian/pool/main/m/mariadb/mariadb-client-core_12.3.3+maria~deb12_arm64.deb",
-      "sha256": "e11b7257b243dd5129f3ed808185e45e69ca12aeefb83407bd7eb43af9fabb36",
+      "url": "https://archive.mariadb.org/mariadb-12.3.4/repo/debian/pool/main/m/mariadb/mariadb-client-core_12.3.4+maria~deb12_arm64.deb",
+      "sha256": "7a32af5357f1a8145406cb29249035fe77b1df8a3c166395eba306f0f8618f3f",
       "files": [
         {
           "path": "assets/tools/arm/mariadb/mariadb-12.3/bin/mariadb",
           "member": "usr/bin/mariadb",
-          "sha256": "45a0ae89d8c8ab0f47dd3467f76e82f75fcda1d898e38e20f00f5512bf8af5f2",
+          "sha256": "eb67c9d8579ee43e88b89cbad5ca1cffe986a1c003b6f2a5861155227e0c9ec0",
           "mode": 493
         }
       ]

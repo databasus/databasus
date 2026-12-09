@@ -18,10 +18,10 @@
     "@types/node": "24.19.2",
     "@types/react": "~19.2.18",
     "@types/react-dom": "~19.2.7",
-    "eslint": "10.15.0",
+    "eslint": "10.16.0",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "^4.3.5",
     "typescript": "6.0.3"
   },
-  "packageManager": "pnpm@12.21.0"
+  "packageManager": "pnpm@12.25.1"
 }

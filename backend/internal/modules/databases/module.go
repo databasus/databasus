@@ -32,6 +32,7 @@ import (
 	"databasus-backend/internal/modules/databases/internal/providers/postgresqllogical"
 	"databasus-backend/internal/modules/databases/internal/providers/postgresqlphysical"
 	"databasus-backend/internal/modules/databases/internal/providers/sqlite"
+	"databasus-backend/internal/modules/databases/internal/slotwallimit"
 	"databasus-backend/internal/modules/databases/internal/userdatabase"
 	"databasus-backend/internal/modules/notifiers"
 	"databasus-backend/internal/modules/users"
@@ -289,6 +290,11 @@ func New(deps Deps) Module {
 			Databases:   databaseService,
 			Connections: connectionService,
 			LimitedUsers: limiteduser.NewService(limiteduser.Deps{
+				Databases: databaseService,
+				Registry:  registry,
+				Logger:    deps.Logger,
+			}),
+			SlotWalLimits: slotwallimit.NewService(slotwallimit.Deps{
 				Databases: databaseService,
 				Registry:  registry,
 				Logger:    deps.Logger,

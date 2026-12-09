@@ -145,8 +145,9 @@ class DependencyVerificationTest(unittest.TestCase):
 
     def test_reports_independent_pin_and_checksum_failures(self) -> None:
         configuration = self.root / "mise.toml"
+        node_version = tomllib.loads(configuration.read_text())["tools"]["node"]
         configuration.write_text(
-            configuration.read_text().replace('node = "24.21.0"', 'node = "latest"')
+            configuration.read_text().replace(f'node = "{node_version}"', 'node = "latest"')
         )
         (self.root / "assets/tools/x64/mongodb/bin/mongodump").write_bytes(b"replaced")
 
@@ -246,6 +247,7 @@ class DependencyVerificationTest(unittest.TestCase):
 
     def test_rejects_a_backend_alias_that_disagrees_with_the_native_lock(self) -> None:
         configuration = self.root / "mise.toml"
+        node_version = tomllib.loads(configuration.read_text())["tools"]["node"]
         configuration.write_text(
             configuration.read_text().replace(
                 "[tool_alias]", '[tool_alias]\nnode = "github:nodejs/node"'
@@ -256,7 +258,7 @@ class DependencyVerificationTest(unittest.TestCase):
 
         self.assertNotEqual(execution.returncode, 0)
         self.assertIn(
-            "node@24.21.0: configured alias and locked backend disagree", execution.stdout
+            f"node@{node_version}: configured alias and locked backend disagree", execution.stdout
         )
 
     def test_rejects_a_missing_download_url_on_either_architecture(self) -> None:

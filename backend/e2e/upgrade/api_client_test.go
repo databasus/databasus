@@ -32,6 +32,17 @@ func newAPIClient(hostPort int) *apiClient {
 	}
 }
 
+// withoutSession talks to the same instance as nobody, so a sign-up through it leaves the session of c
+// unchanged.
+func (c *apiClient) withoutSession() *apiClient {
+	return &apiClient{
+		httpClient:          c.httpClient,
+		baseURL:             c.baseURL,
+		previousBearerToken: "",
+		sessionToken:        "",
+	}
+}
+
 func (c *apiClient) get(ctx context.Context, path string, response any) error {
 	return c.send(ctx, http.MethodGet, path, nil, response)
 }

@@ -13,7 +13,7 @@ import (
 )
 
 // cnpgSwitchoverPhase is the phase the pinned `kubectl cnpg promote` plugin writes together with the
-// target primary (internal/cmd/plugin/promote/promote.go in CloudNativePG 1.30.1). The fixture
+// target primary (internal/cmd/plugin/promote/promote.go in CloudNativePG 1.30.2). The fixture
 // applies the same status patch instead of pinning the plugin binary for every architecture.
 const cnpgSwitchoverPhase = "Switchover in progress"
 

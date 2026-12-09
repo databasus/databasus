@@ -59,7 +59,7 @@ func executeBackup(ctx context.Context, spec backupExecutionSpec) (executionResu
 	}
 
 	var result Result
-	slotErr := WithBackupSlot(ctx, spec.SourceDB, spec.Logger, func() error {
+	isSlotLost, slotErr := WithBackupSlot(ctx, spec.SourceDB, spec.Logger, func() error {
 		defer func() {
 			if result.CompletedAt.IsZero() {
 				result.CompletedAt = spec.Clock.Now()
@@ -98,6 +98,10 @@ func executeBackup(ctx context.Context, spec backupExecutionSpec) (executionResu
 	})
 	if slotErr != nil {
 		return errorResult(catalog.BackupErrorNetworkFailure, "per-backup slot lifecycle", slotErr)
+	}
+
+	if isSlotLost && result.Status == catalog.BackupStatusError {
+		result.ErrorMessage = fmt.Sprintf("%v: %s", errBackupSlotLost, result.ErrorMessage)
 	}
 
 	return result

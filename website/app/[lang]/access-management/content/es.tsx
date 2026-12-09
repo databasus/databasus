@@ -298,7 +298,7 @@ export default function AccessManagementPage() {
 
               <ol>
                 <li>
-                  <strong>Allow external registrations</strong> - cuando está activado, cualquier persona puede registrarse en su Databasus. Un usuario nuevo no tiene acceso a ningún espacio de trabajo hasta que alguien lo invite o cree el suyo propio.
+                  <strong>Allow external registrations</strong> - está desactivado de forma predeterminada, así que las personas nuevas solo entran con un enlace de invitación. Cuando está activado, cualquier persona puede registrarse en su Databasus. Un usuario nuevo no tiene acceso a ningún espacio de trabajo hasta que alguien lo invite o cree el suyo propio.
                   <br />
                   <br />
                   Para invitar a una persona, abra los miembros del espacio de trabajo, haga clic en &quot;Add&quot;, elija &quot;Invite&quot; e indique un nombre y un rol. Databasus muestra un enlace: envíeselo a la persona y podrá registrarse con él. El enlace sirve una sola vez y caduca a los 3 días.

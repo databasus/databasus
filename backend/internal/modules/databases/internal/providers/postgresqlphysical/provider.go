@@ -173,17 +173,7 @@ func (p *Provider) CopyForNewDatabase(settings providers.Settings) providers.Set
 }
 
 func (p *Provider) Connect(ctx context.Context, settings providers.Settings) (providers.ConnectedDatabase, error) {
-	physicalSettings, err := providers.CastSettings[Settings](settings)
-	if err != nil {
-		return nil, err
-	}
-
-	engineSettings, err := p.decryptEngineSettings(physicalSettings)
-	if err != nil {
-		return nil, err
-	}
-
-	return openConnectedDatabase(ctx, p.logger, connection{settings: physicalSettings, engineSettings: engineSettings})
+	return p.openConnectedDatabase(ctx, settings)
 }
 
 func (p *Provider) GetTelemetryFacts(settings providers.Settings) (providers.TelemetryFacts, error) {
