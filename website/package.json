@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "postbuild": "node scripts/publish-markdown-versions.mts",
     "start": "next start",
     "lint": "eslint"
   },
@@ -20,6 +21,8 @@
     "@types/react-dom": "~19.2.7",
     "eslint": "10.16.0",
     "eslint-config-next": "16.4.6",
+    "node-html-markdown": "2.0.0",
+    "node-html-parser": "6.1.13",
     "tailwindcss": "^4.3.5",
     "typescript": "6.0.3"
   },
