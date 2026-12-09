@@ -1,0 +1,5 @@
+User-Agent: *
+Allow: /
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+
+Sitemap: https://databasus.com/sitemap.xml

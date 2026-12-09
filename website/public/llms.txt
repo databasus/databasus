@@ -4,7 +4,7 @@
 
 - License: Apache 2.0
 - Repository: [github.com/databasus/databasus](https://github.com/databasus/databasus)
-- Website: [databasus.com](https://databasus.com)
+- Website: [databasus.com](https://databasus.com/index.md)
 - Community: [Telegram chat](https://t.me/databasus_community)
 - Developer: Rostislav Dugin, [rostislav-dugin.com](https://rostislav-dugin.com)
 
@@ -16,17 +16,17 @@
 - **Proven restores.** Restore verification restores the latest backup into a real database Docker container and checks it against the source.
 - **No vendor lock-in.** Backups can be decrypted and restored with standard tools, without Databasus.
 - **Simple to run.** A web UI manages many databases at once, unlike tools that need command-line configuration per database. Installation is zero-config through Docker.
-- **Recognized.** In March 2026 Databasus was accepted into both Claude for Open Source by Anthropic and Codex for Open Source by OpenAI. See [OSS programs](https://databasus.com/faq#oss-programs).
+- **Recognized.** In March 2026 Databasus was accepted into both Claude for Open Source by Anthropic and Codex for Open Source by OpenAI. See [OSS programs](https://databasus.com/faq/index.md).
 
 ## Features
 
 - **Databases:** PostgreSQL 12-19 (physical backups 17-19), MySQL 5.7, 8.0, 8.4, 9 and 26, MariaDB 5.5, 10, 11, 12 and 13, MongoDB 4.2+, 5, 6, 7, 8 and 9, SQLite 3. PostgreSQL is the primary focus.
-- **Files next to the database:** Databasus is about databases, but there is often something next to them worth a backup, such as code or configs. It also backs up files and folders of a server over SSH, with nothing installed there, as a `.tar.gz` archive you download and extract yourself. See [file backups](https://databasus.com/#files-backup).
+- **Files next to the database:** Databasus is about databases, but there is often something next to them worth a backup, such as code or configs. It also backs up files and folders of a server over SSH, with nothing installed there, as a `.tar.gz` archive you download and extract yourself. See [file backups](https://databasus.com/index.md).
 - **Schedules:** hourly, daily, weekly, monthly or cron, with an exact run time. Weekly schedules take weekdays, and monthly schedules take calendar days.
 - **Storages:** local disk, S3 and S3-compatible services such as Cloudflare R2 and Neon Object Storage, NAS, Azure Blob Storage, FTP and SFTP.
 - **Several storages at once:** each backup is copied to every storage of the database, so you don't depend on a single cloud or region.
 - **3-2-1-1-0 rule:** three copies on two different media, one off-site, one immutable (Object Lock switched on at the storage provider) and zero errors confirmed by restore verification.
-- **Self-backup out of the box:** Databasus backs up its own internal database to the same storages as your database backups, encrypted with the master key. A fresh installation is protected without any setup, so you don't have to plan how to back up Databasus separately. See [how to back up Databasus](https://databasus.com/faq#backup-databasus).
+- **Self-backup out of the box:** Databasus backs up its own internal database to the same storages as your database backups, encrypted with the master key. A fresh installation is protected without any setup, so you don't have to plan how to back up Databasus separately. See [how to back up Databasus](https://databasus.com/faq/index.md).
 - **Notifications:** email, Slack, Telegram, Discord, Microsoft Teams, Mattermost and webhooks.
 - **Compression:** balanced compression shrinks dumps 4-8x with about 20% runtime overhead.
 - **Encryption:** AES-256-GCM for backup files, useless to attackers even if the storage is compromised.
@@ -38,7 +38,7 @@ Databasus suits single developers, DevOps teams, startups, system administrators
 
 ## Backup types
 
-Every type can run over an SSH tunnel. Physical, full, incremental and WAL backups require PostgreSQL 17 or newer. See [how physical and PITR backups work](https://databasus.com/faq#pitr).
+Every type can run over an SSH tunnel. Physical, full, incremental and WAL backups require PostgreSQL 17 or newer. See [how physical and PITR backups work](https://databasus.com/faq/index.md).
 
 - **Physical:** a file-level copy of the whole cluster, faster to back up and restore for large datasets than logical dumps.
 - **Full:** a complete, self-contained copy of the cluster, the base of every backup chain.
@@ -67,7 +67,7 @@ Before every release, we run engineering checks:
 - GitHub Actions pinned to commit SHAs, least-privilege workflow permissions and periodic Codex Security audits from OpenAI;
 - integration tests against real database containers for every engine, and full backup-then-restore cycles before every release.
 
-See [Security & reliability engineering](https://databasus.com/security#security-and-reliability-engineering).
+See [Security & reliability engineering](https://databasus.com/security/index.md).
 
 ## AI-assisted development
 
@@ -77,53 +77,53 @@ Automatic hooks launch independent reviewers in separate, read-only sessions. Th
 
 Development uses OpenSpec to agree on behavior before implementation. Strict linting and architecture checks run alongside tests with real databases and backup-and-restore scenarios. Required CI checks must pass before release.
 
-See [AI usage and the development process](https://databasus.com/faq#ai-usage).
+See [AI usage and the development process](https://databasus.com/faq/index.md).
 
 ## Documentation
 
 ### Setup
 
-- [Installation](https://databasus.com/installation): automated script, Docker run, Docker Compose and Helm for Kubernetes.
-- [Advanced Config](https://databasus.com/advanced-config): optional environment variables for OAuth sign-in, SMTP email, Cloudflare Turnstile, telemetry, OpenTelemetry log export and an analytics script.
-- [Access Management](https://databasus.com/access-management): workspaces, roles, audit logs and global settings.
-- [Password Reset](https://databasus.com/password): resetting a password with the command-line tool.
+- [Installation](https://databasus.com/installation/index.md): automated script, Docker run, Docker Compose and Helm for Kubernetes.
+- [Advanced Config](https://databasus.com/advanced-config/index.md): optional environment variables for OAuth sign-in, SMTP email, Cloudflare Turnstile, telemetry, OpenTelemetry log export and an analytics script.
+- [Access Management](https://databasus.com/access-management/index.md): workspaces, roles, audit logs and global settings.
+- [Password Reset](https://databasus.com/password/index.md): resetting a password with the command-line tool.
 
 ### Storages and notifications
 
-- [Storages](https://databasus.com/storages): supported storages and how to configure them.
-- [Cloudflare R2](https://databasus.com/storages/cloudflare-r2): S3-compatible storage setup.
-- [Neon Object Storage](https://databasus.com/storages/neon-object-storage): step-by-step setup with screenshots: create a bucket and a credential in Neon, then paste the credentials into Databasus.
-- [Notifiers](https://databasus.com/notifiers): supported notification channels and how to configure them.
-- [Slack](https://databasus.com/notifiers/slack): webhook setup.
-- [Microsoft Teams](https://databasus.com/notifiers/teams): webhook setup.
+- [Storages](https://databasus.com/storages/index.md): supported storages and how to configure them.
+- [Cloudflare R2](https://databasus.com/storages/cloudflare-r2/index.md): S3-compatible storage setup.
+- [Neon Object Storage](https://databasus.com/storages/neon-object-storage/index.md): step-by-step setup with screenshots: create a bucket and a credential in Neon, then paste the credentials into Databasus.
+- [Notifiers](https://databasus.com/notifiers/index.md): supported notification channels and how to configure them.
+- [Slack](https://databasus.com/notifiers/slack/index.md): webhook setup.
+- [Microsoft Teams](https://databasus.com/notifiers/teams/index.md): webhook setup.
 
 ### Database guides
 
-- [MySQL and MariaDB Backup](https://databasus.com/mysql-backup): mysqldump and mariadb-dump backups, including AWS RDS, Google Cloud SQL, Azure Database for MySQL and PlanetScale.
-- [MongoDB Backup](https://databasus.com/mongodb-backup): mongodump backups, including MongoDB Atlas, replica sets and self-hosted deployments.
-- [SQLite Backup](https://databasus.com/sqlite-backup): consistent copies of SQLite database files straight from their server, with nothing to install there.
-- [Backing up localhost databases](https://databasus.com/faq/localhost): Docker network setup for a database on the host machine.
-- [Backing up Supabase](https://databasus.com/faq/supabase): connecting through the Session Pooler or the IPv4 add-on.
-- [Backing up Neon](https://databasus.com/faq/neon): step-by-step setup with screenshots, a read-only user, health checks that let the compute sleep, and restoring into a Neon database or branch.
+- [MySQL and MariaDB Backup](https://databasus.com/mysql-backup/index.md): mysqldump and mariadb-dump backups, including AWS RDS, Google Cloud SQL, Azure Database for MySQL and PlanetScale.
+- [MongoDB Backup](https://databasus.com/mongodb-backup/index.md): mongodump backups, including MongoDB Atlas, replica sets and self-hosted deployments.
+- [SQLite Backup](https://databasus.com/sqlite-backup/index.md): consistent copies of SQLite database files straight from their server, with nothing to install there.
+- [Backing up localhost databases](https://databasus.com/faq/localhost/index.md): Docker network setup for a database on the host machine.
+- [Backing up Supabase](https://databasus.com/faq/supabase/index.md): connecting through the Session Pooler or the IPv4 add-on.
+- [Backing up Neon](https://databasus.com/faq/neon/index.md): step-by-step setup with screenshots, a read-only user, health checks that let the compute sleep, and restoring into a Neon database or branch.
 
 ### Restore
 
-- [Backing up and recovering Databasus itself](https://databasus.com/faq#backup-databasus): hourly encrypted backups of the internal database to your storages, a separately saved master key and recovery at startup or in the interface, so Databasus stays recoverable even if its own server is lost.
-- [Restore Verification](https://databasus.com/restore-verification): the verification agent, resource budgets, schedules and reading results.
+- [Backing up and recovering Databasus itself](https://databasus.com/faq/index.md): hourly encrypted backups of the internal database to your storages, a separately saved master key and recovery at startup or in the interface, so Databasus stays recoverable even if its own server is lost.
+- [Restore Verification](https://databasus.com/restore-verification/index.md): the verification agent, resource budgets, schedules and reading results.
 
 ### Comparisons
 
-- [Databasus vs pg_dump](https://databasus.com/pgdump-alternative): built on pg_dump, adding a web UI, scheduling, cloud storage, notifications, team features and encryption.
-- [Databasus vs pgBackRest](https://databasus.com/databasus-vs-pgbackrest): backup approach, audience, ease of use and recovery options.
-- [Databasus vs Barman](https://databasus.com/databasus-vs-barman): backup approach, PITR, ease of use and team features.
-- [Databasus vs WAL-G](https://databasus.com/databasus-vs-wal-g): backup approach, multi-database support, ease of use and team features.
-- [Databasus vs PgBackWeb](https://databasus.com/databasus-vs-pgbackweb): features, security, team support, storages and notifications.
+- [Databasus vs pg_dump](https://databasus.com/pgdump-alternative/index.md): built on pg_dump, adding a web UI, scheduling, cloud storage, notifications, team features and encryption.
+- [Databasus vs pgBackRest](https://databasus.com/databasus-vs-pgbackrest/index.md): backup approach, audience, ease of use and recovery options.
+- [Databasus vs Barman](https://databasus.com/databasus-vs-barman/index.md): backup approach, PITR, ease of use and team features.
+- [Databasus vs WAL-G](https://databasus.com/databasus-vs-wal-g/index.md): backup approach, multi-database support, ease of use and team features.
+- [Databasus vs PgBackWeb](https://databasus.com/databasus-vs-pgbackweb/index.md): features, security, team support, storages and notifications.
 
 ### Legal and FAQ
 
-- [FAQ](https://databasus.com/faq): backup formats, installation directory, backup types, PITR and disaster recovery.
-- [Privacy Policy](https://databasus.com/privacy): covers the website, the self-hosted app with its optional anonymous telemetry and payments through Paddle.
-- [Terms of Use](https://databasus.com/terms-of-use): paid services sold through Paddle. The open source software is governed solely by its Apache 2.0 license.
+- [FAQ](https://databasus.com/faq/index.md): backup formats, installation directory, backup types, PITR and disaster recovery.
+- [Privacy Policy](https://databasus.com/privacy/index.md): covers the website, the self-hosted app with its optional anonymous telemetry and payments through Paddle.
+- [Terms of Use](https://databasus.com/terms-of-use/index.md): paid services sold through Paddle. The open source software is governed solely by its Apache 2.0 license.
 
 ## Installation
 

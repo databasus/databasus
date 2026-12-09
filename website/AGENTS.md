@@ -17,10 +17,12 @@ The site is translated into 6 locales (`ru`, `es`, `pt`, `zh`, `fr`, `id`) by fu
 - **`app/components/SiteDocument.tsx`** is the shared document skeleton: head preloads, analytics script and body.
   - Both root layouts are thin wrappers over it.
   - Never duplicate head markup in a layout.
+- **`scripts/publish-markdown-versions.mts`** runs after `next build`. It writes the Markdown version of every page that has a `<main>` next to its HTML as `index.md`, and it adds the `text/markdown` alternate link to that page's `<head>`. It is the one place outside `SiteDocument` that adds head markup, because only it knows which pages got a Markdown file.
 - **`app/components/LandingHeaderComponent.tsx` and `LandingFooterComponent.tsx`** are the navbar and footer of the landing pages in every locale. The landing pages are home, `mysql-backup`, `mongodb-backup` and `sqlite-backup`.
   - Their labels live in `landingLabels.ts`.
   - Each page passes only `lang` and its own in-page anchor links.
   - Never copy the navbar or footer markup back into a page.
+- **Every page keeps its whole primary content in its single `<main>`.** The navbar, the documentation sidebars and the footer stay outside it. Screen readers jump to `<main>`, and the Markdown version of the page is made from it, so content left outside is lost to both.
 - **`app/i18n.ts`** is the single source of truth for:
   - `LOCALES`, hreflang codes, OG locales and `TRANSLATED_PATHS`;
   - `getLocalizedUrl()`, absolute, for metadata;
@@ -143,7 +145,7 @@ Identifiers, comments, file names (locale codes aside), commit messages and ever
 
 ## Verification
 
-- `pnpm build`: the static export must succeed, and `out/index.html` and `out/404.html` must exist.
+- `pnpm build`: the static export must succeed, and `out/index.html` and `out/404.html` must exist. The build also publishes the Markdown versions. It fails when a page in the sitemap gets no `index.md`, or when a page's `<main>` does not hold exactly one `<h1>`, or when its canonical URL does not match its location.
 - `pnpm lint`, because `next lint` was removed in Next 16.
 - Completeness: for every `TRANSLATED_PATHS` × locale pair, `out/{lang}/{path}/index.html` exists with:
   - the right `<html lang=`;
