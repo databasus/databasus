@@ -197,7 +197,7 @@ func (s *Startup) startBesideAnotherProcess(ctx context.Context, lock *Lifecycle
 		if !journal.IsStartupArchiveConsumed(archiveSha256) {
 			return s.refuse(ctx, &RefusalError{
 				Reason:      RefusalNoExclusiveAccess,
-				Explanation: "another Databasus server or console command uses this data directory",
+				Explanation: "startup recovery requires exclusive access to this installation",
 				NextStep:    "Stop every other Databasus process that uses this data directory, then restart",
 				Cause:       ErrLifecycleBusy,
 			})
