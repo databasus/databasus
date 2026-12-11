@@ -214,27 +214,27 @@ The quick architecture check SHALL check a plan that adds or changes an HTTP ope
 - **THEN** the quick architecture check judges the turn against `docs/architecture.md` and the module docs only
 
 ### Requirement: The quick code-shape check reviews how new code is split
-When a finished turn changes a Go or TypeScript source file of the backend, the verification agent, the frontend or the website, the quick code-shape check SHALL review the code the turn added or changed on two counts. First, the split: each new file and each new function holds one concept, and a turn that adds a second, unrelated concept to an existing file moves it into a file of its own. Second, the names and comments that the rules of the repository govern. The check SHALL reject the turn for each broken rule, name the file or the unit and the rule, and suggest the split or the name that follows the rule. The check SHALL NOT judge where code belongs across packages, modules and layers, which the quick architecture check judges. It SHALL NOT reject an addition to a file whose content the architecture document or a module doc fixes, such as the public contract file of a module or the errors file of a package. It SHALL NOT reject a turn for concepts that were already mixed in a file before the turn.
+When a finished turn changes a Go or TypeScript source file of the backend, the verification agent, the frontend or the website, the quick code-shape check SHALL review the code the turn added or changed on two counts. First, the split: each new file and each new function holds one concept, and a turn that adds a second, unrelated concept to an existing file moves it into a file of its own. Second, the names and comments that the rules of the repository govern. For each broken rule the check SHALL return an advisory finding, name the file or the unit and the rule, and suggest the split or the name that follows the rule. The check SHALL NOT judge where code belongs across packages, modules and layers, which the quick architecture check judges. It SHALL NOT flag an addition to a file whose content the architecture document or a module doc fixes, such as the public contract file of a module or the errors file of a package. It SHALL NOT flag concepts that were already mixed in a file before the turn.
 
 #### Scenario: A new file holds two concepts
 - **WHEN** a turn adds a source file that holds a token store and an unrelated mail template renderer
-- **THEN** the quick code-shape check rejects the turn, names the file and the rule, and suggests a file for each concept
+- **THEN** the quick code-shape check reports an advisory finding, names the file and the rule, and suggests a file for each concept
 
 #### Scenario: A new function does two things
 - **WHEN** a turn adds a function that validates a request and also sends the notification mail
-- **THEN** the quick code-shape check rejects the turn, names the function and the rule, and suggests a function for each concept
+- **THEN** the quick code-shape check reports an advisory finding, names the function and the rule, and suggests a function for each concept
 
 #### Scenario: An event added to the public contract of a module
 - **WHEN** a turn adds an event to the file that holds a module's whole public contract, as the architecture document requires
-- **THEN** the quick code-shape check does not reject the turn for that file
+- **THEN** the quick code-shape check returns no finding for that file
 
 #### Scenario: A new concept appended to an existing file
 - **WHEN** a turn adds a rate limiter to an existing file that holds only a request ID middleware
-- **THEN** the quick code-shape check rejects the turn and suggests moving the rate limiter into a file of its own
+- **THEN** the quick code-shape check reports an advisory finding and suggests moving the rate limiter into a file of its own
 
 #### Scenario: An edit inside a file that was already mixed
 - **WHEN** a turn changes one function in a file that already held two concepts before the turn, and adds no new concept to it
-- **THEN** the quick code-shape check does not reject the turn for the mixed file
+- **THEN** the quick code-shape check returns no finding for the mixed file
 
 #### Scenario: A unit in the wrong layer
 - **WHEN** a turn adds a well-split file with a clear name to a package of a layer that must not hold it
@@ -242,7 +242,7 @@ When a finished turn changes a Go or TypeScript source file of the backend, the 
 
 #### Scenario: A comment that restates the code
 - **WHEN** a turn adds a comment above a function that only says what the function does
-- **THEN** the quick code-shape check rejects the turn and suggests a name for the function that makes the comment redundant
+- **THEN** the quick code-shape check reports an advisory finding and suggests a name for the function that makes the comment redundant
 
 ### Requirement: Every agent reads the module rules of the code it changes
 Before the agent changes a file under a folder that holds its own `AGENTS.md`, it SHALL read that `AGENTS.md`, unless the file is already in its context. A folder whose rules extend another module's rules SHALL name that module's `AGENTS.md`, and the agent SHALL read both. The rule SHALL hold for every client, including one that loads only the `AGENTS.md` files on the path from the repository root to the directory it was started in.
@@ -283,11 +283,15 @@ During apply the agent SHALL resolve routine questions itself. When a decision i
 - **AND** it asks the user only if the decision needs information, a decision or authorization that only the user can supply
 
 ### Requirement: The quick interface check reviews frontend edits
-When a finished turn changes a frontend source file that renders the interface, a frontend style sheet or an interface dictionary, the quick interface check SHALL review the screens and copy the turn changed against the repository's product design skill, whether or not the turn belongs to an OpenSpec change. It SHALL reject the turn for each broken rule of the skill, name the screen or the text and the rule, and suggest the simpler form.
+The quick interface check SHALL review changes to frontend files that render the interface, frontend style sheets and interface dictionaries against the product design skill, with or without an OpenSpec change. It SHALL block violations that can be fixed within agreed behavior, name the affected screen or text and the rule, and suggest a fix. It SHALL report proposals to change agreed behavior, including decisions in the approved design, as advice for the user to decide.
 
 #### Scenario: A turn adds a second button for one action
-- **WHEN** a turn adds a header button that opens a second way to add a member next to the existing one
+- **WHEN** a turn adds a header button that opens a second way to add a member next to the existing one, and the agreed behavior does not require both
 - **THEN** the quick interface check rejects the turn, names the screen and the rule, and suggests one entry point
+
+#### Scenario: An approved design requires two entry points for one action
+- **WHEN** the approved design requires opening the member invitation action from both the header and the empty state, and the turn implements that design
+- **THEN** the quick interface check reports any proposal to remove an entry point as advice and does not reject the turn on that basis
 
 #### Scenario: A turn changes only copy
 - **WHEN** a turn changes only an interface dictionary and the new label names the mechanism instead of the user's task

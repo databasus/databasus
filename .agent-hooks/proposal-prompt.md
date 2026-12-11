@@ -10,12 +10,12 @@ This review answers with a `findings` list instead of the `ok` and `reason` from
 - `mismatch`: the artifacts contradict each other, the main specs, the code, `docs/architecture.md`, the architecture rules of the module docs, the `api-design` skill, or the naming rules of `AGENTS.md`, the module docs and `docs/glossary.md`; the design relies on a function, table or file that does not exist in the repository or works differently;
 - `tasks`: a scenario is not covered by a task with a test, a task has no verification, the task order cannot be followed;
 - `simplify`: the same result for the user is reachable noticeably more simply, and the user loses nothing;
-- `scope`: an option where the user loses a feature, screen, scenario or setting, in exchange for saving a noticeable part of the work;
+- `scope`: an option that changes the agreed behavior, for example cutting a feature to save work or adding a new guarantee with its own cost;
 - `minor`: a detail that does not stop the proposal from being accepted.
 
-What the user gets decides between `simplify` and `scope`. If the user loses a feature, screen, scenario or setting, it is `scope`, even when the option looks clearly better. Otherwise it is `simplify`.
+Use `simplify` only when the user gets the same result. An option that adds or removes a guarantee, feature, screen, scenario or setting is `scope`.
 
-In `file` write the path and, if you can, the line: `path:line`. In `summary` describe the problem and the fix in English. For `simplify` and `scope` name the option and where it lives in the repository; for `scope` also what the user loses and what is saved. Return only problems, without retelling what is fine. If there are no problems, return an empty list.
+In `file` write the path and, if you can, the line: `path:line`. In `summary` describe the problem and the fix in English. For `simplify` and `scope` name the option and where it lives in the repository; for `scope` also what the user gains or gives up and how the work changes. Return only problems, without retelling what is fine. If there are no problems, return an empty list.
 
 ### Role: delta spec
 
@@ -28,7 +28,7 @@ Review only the requirements of your delta spec.
 ### Role: necessity
 
 - Look for a way to reach the same result noticeably more simply, per the section "The best code is unwritten" in `AGENTS.md`: something that already exists in the repository or its dependencies, a small refactoring instead of new code, a narrower option.
-- Return a `simplify` finding when the user loses nothing, and a `scope` finding when the user loses a feature, screen, scenario or setting.
+- Use the `simplify` and `scope` rule above. For a scope option, explain what the user gains or gives up and how the work changes.
 - Do not check architecture, names or consistency. Other reviewers do that.
 
 ### Role: architecture
@@ -79,5 +79,6 @@ The change's test plan selects frontend tests or the browser UI suite, so it may
 The previous review of this proposal blocked the turn, and the agent fixed the findings. The previous findings and the change's files that changed after the previous review are passed below.
 
 - For every previous finding except `scope` and `minor`, check that it is fixed or that the agent rejected it with a sound reason in the response. Return an unfixed finding without such a reason again.
+- Return each still-relevant `scope` option again with its trade-offs so it reaches the user for a decision.
 - Check that the edits after the previous review introduced no new contradictions.
 - Do not review the whole proposal again.

@@ -91,7 +91,7 @@ Review profiles and state:
   Claude uses opus with low effort for quick checks and medium for full and repeat reviews.
   Codex uses its configured default model with medium effort for quick checks and high for full
   and repeat reviews. It inherits local Codex configuration, not the main session's one-off model
-  override. The documentation check uses gpt-6.1-sol with medium effort in Codex and Opus with low
+  override. The documentation check uses gpt-6.2-sol with medium effort in Codex and Opus with low
   effort in Claude. Unsupported effort or unavailable models fail the review without lowering effort.
   Request snapshots and per-request counters retain their session-ID paths in the worktree's
   Git directory. Full acceptance and findings use client/profile/gate/change namespaces and are
@@ -178,6 +178,8 @@ from review_state import Finding, HookState, QuickReviewResult, is_finding, is_h
 AUTOMATIC_REVIEW_PREFIX = "AUTOMATIC REVIEW:"
 MAX_REVISIONS = 15
 MAX_FULL_REVIEW_REVISIONS = 15
+MAX_STALLED_REPEATS = 2
+REVIEWER_ERROR_PREFIX = "The automatic reviewer ("
 MAX_PARALLEL_REVIEWERS = 10
 CHECK_TIMEOUT_SECONDS = 900
 CHECKS_TOTAL_TIMEOUT_SECONDS = 1800
@@ -265,7 +267,9 @@ class Check:
 
 
 class TestPlanError(Exception):
-    pass
+    def __init__(self, message: str, *, selector_errors: int = 0) -> None:
+        super().__init__(message)
+        self.selector_errors = selector_errors
 
 
 # The reviewed checkout's own parser decides, so the grammar matches the plan it reads.
@@ -290,9 +294,15 @@ def get_checked_test_plan_selectors(root: Path, change_dir: Path) -> list[TestPl
             f"The test plan check of `{change_dir.name}` could not run: {error}"
         ) from None
     if completed.returncode != 0:
+        try:
+            selector_errors = max(0, int(completed.stdout.strip()))
+        except ValueError:
+            selector_errors = 0
+
         raise TestPlanError(
             completed.stderr.strip()
-            or f"The test plan check of `{change_dir.name}` exited with {completed.returncode}"
+            or f"The test plan check of `{change_dir.name}` exited with {completed.returncode}",
+            selector_errors=selector_errors,
         )
 
     lines = completed.stdout.splitlines()
@@ -486,13 +496,13 @@ def get_change_state_path(root: Path, gate: str, change_name: str) -> Path:
 
 
 def get_changes_with_findings(root: Path) -> set[str]:
-    return {
-        change_dir.name
-        for change_dir in get_active_changes(root)
-        if load_state(get_change_state_path(root, "implementation", change_dir.name)).get(
-            "findings"
-        )
-    }
+    changes = set()
+    for change_dir in get_active_changes(root):
+        state = load_state(get_change_state_path(root, "implementation", change_dir.name))
+        if state.get("findings") or any(state.get("partial_findings", {}).values()):
+            changes.add(change_dir.name)
+
+    return changes
 
 
 def get_openspec_proposal_hashes(
@@ -707,21 +717,21 @@ def validate_review_answer(answer: object, schema: object) -> None:
 
 def describe_reviewer_error(error: object) -> str:
     message = str(error).strip()[-1200:] or "unknown reviewer error"
-    return f"The automatic reviewer ({REVIEW_PROFILE.client}) could not run: {message}"
+    return f"{REVIEWER_ERROR_PREFIX}{REVIEW_PROFILE.client}) could not run: {message}"
 
 
 def review(root: Path, prompt: str, gate: str) -> tuple[bool, str]:
     reviewer = QUICK_REVIEWER
     if gate == "documentation" and REVIEW_PROFILE.client == "codex":
-        reviewer = replace(reviewer, model="gpt-6.1-sol")
+        reviewer = replace(reviewer, model="gpt-6.2-sol")
 
     try:
         result = parse_review_result(run_reviewer(root, prompt, reviewer))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         return False, describe_reviewer_error(error)
 
-    if result["ok"]:
-        return True, ""
+    if result["ok"] or gate == "code-shape":
+        return True, result["reason"].strip()
     return False, result["reason"].strip() or "The reviewer rejected the result without a reason."
 
 
@@ -787,6 +797,53 @@ def get_stop_subject(
     return None
 
 
+@dataclass(frozen=True)
+class ReviewProgress:
+    unresolved: int | str
+    stage: str = ""
+    unparsed_plans: int = 0
+    has_replacement_outage: bool = False
+
+
+def record_stop_block(gate_path: Path, progress: ReviewProgress, limit: int) -> str:
+    state: HookState = load_state(gate_path)
+    previous = state.get("unresolved")
+    unresolved = progress.unresolved
+    is_stalled = unresolved == previous
+    if isinstance(unresolved, int) and isinstance(previous, int):
+        is_stalled = (progress.unparsed_plans, unresolved) >= (
+            state.get("unparsed_plans", 0),
+            previous,
+        )
+        if progress.has_replacement_outage and unresolved == previous:
+            is_stalled = False
+
+    previous_stage = state.get("stage", progress.stage)
+    is_earlier_stage = False
+    if previous_stage != progress.stage:
+        stage_order = {"test plans": 0, "validation": 1, "": 2}
+        is_earlier_stage = stage_order[progress.stage] < stage_order.get(previous_stage, -1)
+        is_stalled = is_earlier_stage
+
+    stalled_repeats = (state.get("stalled_repeats") or 0) + 1 if is_stalled else 0
+    blocks = (state.get("blocks") or 0) + 1
+    if not is_earlier_stage:
+        state = {
+            "unresolved": unresolved,
+            "stage": progress.stage,
+            "unparsed_plans": progress.unparsed_plans,
+        }
+
+    state["blocks"] = blocks
+    state["stalled_repeats"] = stalled_repeats
+    save_state(gate_path, state)
+    if stalled_repeats >= MAX_STALLED_REPEATS:
+        return f"after {MAX_STALLED_REPEATS} repeats without progress"
+    if blocks > limit:
+        return f"after {limit} repeats"
+    return ""
+
+
 def gate_stop(session: Session, gate: str) -> None:
     request = session.load_request()
     if gate in GATES_YIELDING_TO_PROPOSAL_REVIEW and is_proposal_review_turn(session.root, request):
@@ -817,24 +874,27 @@ def gate_stop(session: Session, gate: str) -> None:
     prompt = build_review_prompt(session, gate, subject, candidate, get_changed_paths(session.root))
     is_accepted, reason = review(session.root, prompt, gate)
 
+    is_unavailable = reason.startswith(REVIEWER_ERROR_PREFIX)
     if is_accepted:
         save_state(gate_path, {"blocks": 0, "accepted": fingerprint})
-        emit({})
+        emit({"systemMessage": reason} if reason else {})
         return
 
-    blocks += 1
-    save_state(gate_path, {"blocks": blocks})
-    if blocks > MAX_REVISIONS:
+    progress = ReviewProgress("" if is_unavailable else reason)
+    limit_reason = record_stop_block(gate_path, progress, MAX_REVISIONS)
+    if limit_reason:
         emit(
             {
                 "continue": False,
-                "stopReason": f"Automatic review ({gate}) still fails after {MAX_REVISIONS} revisions: {reason}",
+                "stopReason": f"Automatic review ({gate}) still fails {limit_reason}: {reason}",
                 "systemMessage": f"Automatic review ({gate}) reached its revision limit. The result was not accepted.",
             }
         )
         return
 
-    if subject == "plan":
+    if is_unavailable:
+        instruction = "Retry the unavailable review. Change files only for a verified finding."
+    elif subject == "plan":
         instruction = "Revise the plan and show it again; the review will repeat."
     else:
         instruction = (
@@ -1015,11 +1075,18 @@ def run_checks(
     checks: Sequence[Check],
     check_timeout_seconds: float = CHECK_TIMEOUT_SECONDS,
     total_timeout_seconds: float = CHECKS_TOTAL_TIMEOUT_SECONDS,
-) -> str | None:
+) -> list[str]:
     deadline = time.monotonic() + total_timeout_seconds
+    failures: list[str] = []
     for check in checks:
         command = f"`{' '.join(check.arguments)}` in `{check.directory}`"
-        remaining_seconds = max(deadline - time.monotonic(), 0)
+        remaining_seconds = deadline - time.monotonic()
+        if remaining_seconds <= 0:
+            failures.append(
+                f"{command} did not start within the total limit of {total_timeout_seconds} seconds for all checks."
+            )
+            continue
+
         if check_timeout_seconds <= remaining_seconds:
             timeout_seconds, exceeded_limit = (
                 check_timeout_seconds,
@@ -1044,17 +1111,24 @@ def run_checks(
                 start_new_session=True,
             )
         except OSError as error:
-            return f"{command} could not start: {error}"
+            failures.append(f"{command} could not start: {error}")
+            continue
 
         try:
             output = process.communicate(timeout=timeout_seconds)[0]
         except subprocess.TimeoutExpired:
             output = stop_process_group(process)
-            return f"{command} did not finish within {exceeded_limit} and was stopped with every process it started.\n\nEnd of output:\n{get_output_tail(output)}"
+            failures.append(
+                f"{command} did not finish within {exceeded_limit} and was stopped with every process it started.\n\nEnd of output:\n{get_output_tail(output)}"
+            )
+            continue
 
         if process.returncode != 0:
-            return f"{command} exited with code {process.returncode}.\n\nEnd of output:\n{get_output_tail(output)}"
-    return None
+            failures.append(
+                f"{command} exited with code {process.returncode}.\n\nEnd of output:\n{get_output_tail(output)}"
+            )
+
+    return failures
 
 
 @dataclass(frozen=True)
@@ -1091,6 +1165,7 @@ class FullReview:
 @dataclass(frozen=True)
 class ReviewJob:
     change_name: str
+    role: str
     prompt: str
 
 
@@ -1105,6 +1180,16 @@ def format_findings(full_review: FullReview, findings: Sequence[Finding]) -> str
         note = full_review.category_notes.get(finding["category"], "")
         lines.append(f"- [{finding['category']}]{note} {finding['file']}: {finding['summary']}")
     return "\n".join(lines)
+
+
+def get_blockers(
+    full_review: FullReview, findings: Sequence[Finding]
+) -> dict[tuple[str, str], Finding]:
+    return {
+        (finding["file"], finding["summary"]): finding
+        for finding in findings
+        if finding["category"] not in full_review.non_blocking_categories
+    }
 
 
 def build_full_review_prompt(
@@ -1145,6 +1230,18 @@ Agent response:
 """
 
 
+def format_repeat_details(
+    full_review: FullReview, state: HookState, current_files: dict[str, str]
+) -> str:
+    changed_since_review = get_paths_changed_since(state.get("reviewed_files", {}), current_files)
+    findings = format_findings(full_review, state.get("findings", [])) or "- none"
+    return (
+        f"Previous review findings:\n{findings}\n\n"
+        f"Paths changed after the previous review:\n"
+        f"{format_paths(get_reviewed_paths(changed_since_review))}"
+    )
+
+
 def build_review_jobs(
     session: Session,
     full_review: FullReview,
@@ -1152,20 +1249,29 @@ def build_review_jobs(
     selectors: Sequence[TestPlanSelector],
 ) -> list[ReviewJob]:
     change_dir = target.change_dir
-    findings = target.state.get("findings")
-    if findings:
-        changed_since_review = get_paths_changed_since(
-            target.state.get("reviewed_files") or {}, target.files
-        )
-        details = (
-            f"Previous review findings:\n{format_findings(full_review, findings)}\n\n"
-            f"Paths changed after the previous review:\n"
-            f"{format_paths(get_reviewed_paths(changed_since_review))}"
-        )
+    if target.state.get("findings"):
+        details = format_repeat_details(full_review, target.state, target.files)
         prompt = build_full_review_prompt(
             session, full_review, change_dir, "repeat review", details
         )
-        return [ReviewJob(change_dir.name, prompt)]
+        return [ReviewJob(change_dir.name, "repeat review", prompt)]
+
+    reviewed_files_by_role = target.state.get("reviewed_files_by_role", {})
+    partial_findings = target.state.get("partial_findings", {})
+
+    def build_role_job(role: str, details: str) -> ReviewJob:
+        if role in reviewed_files_by_role:
+            previous_review: HookState = {
+                "findings": partial_findings.get(role, []),
+                "reviewed_files": reviewed_files_by_role[role],
+            }
+            details = (
+                "Repeat only this role's review using the repeat review instructions.\n\n"
+                + format_repeat_details(full_review, previous_review, target.files)
+            )
+
+        prompt = build_full_review_prompt(session, full_review, change_dir, role, details)
+        return ReviewJob(change_dir.name, role, prompt)
 
     details = (
         f"{full_review.files_title}:\n{format_paths(get_reviewed_paths(sorted(target.files)))}"
@@ -1175,27 +1281,14 @@ def build_review_jobs(
     roles.extend(full_review.first_roles)
     if full_review.should_review_interface(target, selectors):
         roles.append("interface")
-    jobs = [
-        ReviewJob(
-            change_dir.name,
-            build_full_review_prompt(session, full_review, change_dir, role, details),
-        )
-        for role in roles
-    ]
+    jobs = [build_role_job(role, details) for role in roles]
 
     if full_review.should_review_added_comments:
         code_paths = [path for path in sorted(target.files) if is_code_path(path)]
         comments = list_added_comments(session.root, code_paths)
         if comments:
             comments_details = f"Comments the change added:\n\n{format_added_comments(comments)}"
-            jobs.append(
-                ReviewJob(
-                    change_dir.name,
-                    build_full_review_prompt(
-                        session, full_review, change_dir, "comments", comments_details
-                    ),
-                )
-            )
+            jobs.append(build_role_job("comments", comments_details))
     return jobs
 
 
@@ -1223,17 +1316,26 @@ def run_review_job(
         return [], describe_reviewer_error(error)
 
 
+@dataclass(frozen=True)
+class FullReviewOutcome:
+    is_accepted: bool
+    report: str
+    block_instruction: str = ""
+    has_summary_findings: bool = False
+    progress: ReviewProgress = ReviewProgress(0)
+
+
 def block_full_review(
-    session: Session, full_review: FullReview, report: str, instruction: str
+    session: Session, full_review: FullReview, outcome: FullReviewOutcome
 ) -> None:
-    gate_path = session.gate_path(full_review.gate)
-    blocks = int(load_state(gate_path).get("blocks") or 0) + 1
-    save_state(gate_path, {"blocks": blocks})
-    if blocks > MAX_FULL_REVIEW_REVISIONS:
+    limit_reason = record_stop_block(
+        session.gate_path(full_review.gate), outcome.progress, MAX_FULL_REVIEW_REVISIONS
+    )
+    if limit_reason:
         emit(
             {
                 "continue": False,
-                "stopReason": f"{full_review.title} still fails after {MAX_FULL_REVIEW_REVISIONS} repeats.{full_review.repeat_limit_note}\n\n{report}",
+                "stopReason": f"{full_review.title} still fails {limit_reason}.{full_review.repeat_limit_note}\n\n{outcome.report}",
                 "systemMessage": f"{full_review.title} reached its repeat limit. The result was not accepted.",
             }
         )
@@ -1242,17 +1344,9 @@ def block_full_review(
     emit(
         {
             "decision": "block",
-            "reason": f"{AUTOMATIC_REVIEW_PREFIX} {full_review.gate}\n{report}\n\n{instruction}",
+            "reason": f"{AUTOMATIC_REVIEW_PREFIX} {full_review.gate}\n{outcome.report}\n\n{outcome.block_instruction}",
         }
     )
-
-
-@dataclass(frozen=True)
-class FullReviewOutcome:
-    is_accepted: bool
-    report: str
-    block_instruction: str = ""
-    has_summary_findings: bool = False
 
 
 def run_full_review(
@@ -1263,29 +1357,42 @@ def run_full_review(
     executor: ThreadPoolExecutor | None = None,
 ) -> FullReviewOutcome:
     root = session.root
-    try:
-        selectors_by_change = {
-            target.change_dir: get_checked_test_plan_selectors(root, target.change_dir)
-            for target in targets
-        }
-        checks = full_review.get_checks(root, targets) if full_review.get_checks else []
-    except TestPlanError as error:
+    selectors_by_change: dict[Path, list[TestPlanSelector]] = {}
+    plan_errors: list[TestPlanError] = []
+    for target in targets:
+        try:
+            selectors_by_change[target.change_dir] = get_checked_test_plan_selectors(
+                root, target.change_dir
+            )
+        except TestPlanError as error:
+            plan_errors.append(error)
+
+    if plan_errors:
+        diagnostics = "\n\n".join(str(error) for error in plan_errors)
         return FullReviewOutcome(
             False,
-            f"{error}\n\nNo check or reviewer ran.",
+            f"{diagnostics}\n\nNo check or reviewer ran.",
             "Fix the test plan. " + FULL_REVIEW_REPLY_INSTRUCTION,
+            progress=ReviewProgress(
+                sum(error.selector_errors for error in plan_errors),
+                stage="test plans",
+                unparsed_plans=sum(error.selector_errors == 0 for error in plan_errors),
+            ),
         )
 
+    checks = full_review.get_checks(root, targets) if full_review.get_checks else []
     if checks:
         checks_timeout_seconds = min(
             CHECKS_TOTAL_TIMEOUT_SECONDS, max(deadline - time.monotonic(), 0)
         )
-        check_failure = run_checks(root, checks, total_timeout_seconds=checks_timeout_seconds)
-        if check_failure:
+        check_failures = run_checks(root, checks, total_timeout_seconds=checks_timeout_seconds)
+        if check_failures:
+            diagnostics = "\n\n".join(check_failures)
             return FullReviewOutcome(
                 False,
-                f"{check_failure}\n\nNo reviewer ran.",
+                f"{diagnostics}\n\nNo reviewer ran.",
                 "Fix the failure. " + FULL_REVIEW_REPLY_INSTRUCTION,
+                progress=ReviewProgress(len(check_failures), stage="validation"),
             )
 
     jobs = [
@@ -1305,43 +1412,96 @@ def run_full_review(
         )
 
     reports = []
-    has_blocking = False
+    blockers = 0
+    known_blockers = 0
+    unavailable = 0
+    has_recovered_reviewer = False
+    has_new_outage = False
     has_summary_findings = False
     for target in targets:
         change_name = target.change_dir.name
-        change_results = [
-            result
+        role_results = {
+            job.role: result
             for job, result in zip(jobs, results, strict=True)
             if job.change_name == change_name
+        }
+        findings = [
+            finding for role_findings, _ in role_results.values() for finding in role_findings
         ]
-        findings = [finding for change_findings, _ in change_results for finding in change_findings]
-        errors = [error for _, error in change_results if error]
-        is_blocking = bool(errors) or any(
-            finding["category"] not in full_review.non_blocking_categories for finding in findings
+        failures = {role: error for role, (_, error) in role_results.items() if error}
+        reported_blockers = get_blockers(full_review, findings)
+        blocker_count = len(reported_blockers)
+        blockers += blocker_count
+        previously_unavailable = set(target.state.get("unavailable_roles", []))
+        has_recovered_reviewer |= bool(
+            previously_unavailable.intersection(role_results) - failures.keys()
         )
+        has_new_outage |= bool(failures.keys() - previously_unavailable)
 
+        lines = [format_findings(full_review, findings)]
         state_path = get_change_state_path(root, full_review.gate, change_name)
-        if is_blocking and not errors:
+        if failures:
+            unavailable += 1
+            previous_findings = target.state.get("partial_findings", {})
+            partial_findings = {
+                role: previous_findings.get(role, []) if role in failures else role_findings
+                for role, (role_findings, _) in role_results.items()
+            }
+            previous_files = target.state.get("reviewed_files_by_role", {})
+            reviewed_files_by_role = {
+                role: previous_files[role] if role in failures else target.files
+                for role in role_results
+                if role not in failures or role in previous_files
+            }
+            pending_findings = [finding for role in failures for finding in partial_findings[role]]
+            pending_findings.extend(target.state.get("findings", []))
+            pending_blockers = [
+                finding
+                for key, finding in get_blockers(full_review, pending_findings).items()
+                if key not in reported_blockers
+            ]
+            known_blockers += blocker_count + len(pending_blockers)
+            save_state(
+                state_path,
+                {
+                    **target.state,
+                    "partial_findings": partial_findings,
+                    "reviewed_files_by_role": reviewed_files_by_role,
+                    "unavailable_roles": list(failures),
+                },
+            )
+            lines.append("Review unavailable:\n" + "\n".join(dict.fromkeys(failures.values())))
+            if pending_blockers:
+                lines.append(
+                    "Confirmed blockers pending recheck:\n"
+                    + format_findings(full_review, pending_blockers)
+                )
+        elif blocker_count:
+            known_blockers += blocker_count
             save_state(state_path, {"findings": findings, "reviewed_files": target.files})
-        elif not is_blocking:
+        else:
             save_state(
                 state_path, {"accepted": target.accepted, "findings": [], "reviewed_files": {}}
             )
 
-        has_blocking = has_blocking or is_blocking
         has_summary_findings = has_summary_findings or any(
             finding["category"] in full_review.summary_categories for finding in findings
         )
-        lines = [format_findings(full_review, findings), *errors]
         if any(lines):
             reports.append(f"Change `{change_name}`:\n" + "\n".join(line for line in lines if line))
 
     report = "\n\n".join(reports)
-    if has_blocking:
+    if blockers or unavailable:
         return FullReviewOutcome(
             False,
             f"{full_review.title} did not accept the {full_review.subject}.\n\n{report}",
-            full_review.block_instruction,
+            full_review.block_instruction
+            if blockers
+            else "Retry the unavailable review. Change files only for a verified finding.",
+            progress=ReviewProgress(
+                known_blockers + unavailable,
+                has_replacement_outage=has_recovered_reviewer and has_new_outage,
+            ),
         )
     return FullReviewOutcome(True, report, has_summary_findings=has_summary_findings)
 
@@ -1354,7 +1514,7 @@ def gate_full_review(session: Session, full_review: FullReview, deadline: float)
 
     outcome = run_full_review(session, full_review, targets, deadline)
     if not outcome.is_accepted:
-        block_full_review(session, full_review, outcome.report, outcome.block_instruction)
+        block_full_review(session, full_review, outcome)
         return
 
     gate_path = session.gate_path(full_review.gate)
@@ -1401,6 +1561,8 @@ def select_implementation_targets(session: Session) -> list[ReviewTarget]:
     change_dirs = [
         change_dir for change_dir in get_active_changes(root) if is_implemented(change_dir)
     ]
+    if not change_dirs or is_proposal_review_turn(root, request):
+        return []
     states = {
         change_dir: load_state(get_change_state_path(root, "implementation", change_dir.name))
         for change_dir in change_dirs
@@ -1480,31 +1642,38 @@ IMPLEMENTATION_REVIEW = FullReview(
         "comment",
         "docs",
         "interface",
+        "baseline",
+        "scope",
         "minor",
     ),
-    non_blocking_categories=("minor",),
+    non_blocking_categories=("comment", "baseline", "scope", "minor"),
     summary_categories=(),
-    category_notes={"minor": " (optional)"},
+    category_notes={
+        "comment": " (optional)",
+        "baseline": " (pre-existing, report separately)",
+        "scope": " (the user decides)",
+        "minor": " (optional)",
+    },
     first_roles=("architecture", "documentation and tasks", "tests"),
     should_review_interface=has_interface_files,
     should_review_added_comments=True,
     files_title="Paths changed relative to HEAD",
     select_targets=select_implementation_targets,
     get_checks=None,
-    block_instruction="Resolve every finding yourself, without asking the user. Fix a bug in the code. "
+    block_instruction="Resolve every in-scope blocking finding yourself, without asking the user. Fix a bug in the code. "
     "On a spec mismatch, pick the right side and fix the other one, including the change's delta spec. "
     "On an architecture finding, move the code to follow docs/architecture.md, "
     "or change docs/architecture.md in the same change when the rule itself is wrong. "
-    "On a comment finding, delete the comment or rename the unit until the comment is redundant. "
     "On an interface finding, simplify the interface as the finding says, and update the delta spec "
     "and the screen sketch that describe the old interface. "
-    "Reject a false finding. Minor findings are optional. "
-    "If a reviewer could not run, find the cause of the failure. " + FULL_REVIEW_REPLY_INSTRUCTION,
+    "Reject a false finding. Leave scope decisions to the user and report pre-existing issues separately. "
+    "Retry an unavailable review without treating its error as a finding. "
+    + FULL_REVIEW_REPLY_INSTRUCTION,
     optional_findings_title="Optional findings",
     summary_instruction="Do not change files any more. Write the user the full summary of the change. "
     "Open it by saying that the automatic review passed and accepted the change in its current state. "
     "Then say what was done for the change's tasks, which decisions were made, which checks passed, "
-    "which minor findings you left, and the next step. "
+    "which advisory findings you left, and the next step. "
     "End with a short list of what the review made you fix, or say it found nothing to fix.",
     should_always_ask_for_summary=True,
     repeat_limit_note=" The edits stay in the working tree, but the change is not accepted. "
@@ -1527,14 +1696,14 @@ PROPOSAL_REVIEW = FullReview(
     get_checks=get_proposal_checks,
     block_instruction="Resolve every gap, mismatch, tasks and simplify finding yourself, without asking the user: "
     "fix the change's artifacts, and reject a false finding. "
-    "Do not apply scope findings: cutting the feature needs the user's consent, and the user sees them in the summary. "
+    "Do not apply scope findings. Changes to agreed scope need the user's consent and belong in the summary. "
     "Minor findings are optional. If a reviewer could not run, find the cause of the failure. "
     + FULL_REVIEW_REPLY_INSTRUCTION,
     optional_findings_title="Findings that do not block the turn",
     summary_instruction="Do not change files any more. Write the user a summary of the proposal as if there had been no review: "
     "what is proposed and which decisions were made. "
     "Leave out review rounds, findings and the fixes made for them. "
-    "List every scope finding separately: what the user loses and what they save, the decision is theirs. "
+    "List each scope finding separately and explain what the user gains or gives up and how the work changes. The user decides. "
     "End with the next step.",
     should_always_ask_for_summary=False,
     repeat_limit_note="",
@@ -1593,10 +1762,10 @@ def select_manual_targets(root: Path, change_name: str | None) -> list[ReviewTar
             f"No active OpenSpec change has every task checked. Active changes: {names}."
         )
 
-    states = {}
-    for change_dir in implemented_dirs:
-        state = load_state(get_change_state_path(root, "implementation", change_dir.name))
-        states[change_dir] = state if state.get("findings") else {}
+    states = {
+        change_dir: load_state(get_change_state_path(root, "implementation", change_dir.name))
+        for change_dir in implemented_dirs
+    }
     return build_implementation_targets(root, get_workspace_fingerprint(root), states)
 
 
@@ -1649,11 +1818,9 @@ def run_manual_review(change_name: str | None, deadline: float) -> int:
             continue
         is_gate_accepted, reason = result
         is_accepted = is_accepted and is_gate_accepted
-        sections.append(
-            f"Quick check `{gate}`: accepted."
-            if is_gate_accepted
-            else f"Quick check `{gate}`: not accepted.\n{reason}"
-        )
+        verdict = "accepted" if is_gate_accepted else "not accepted"
+        section = f"Quick check `{gate}`: {verdict}."
+        sections.append(f"{section}\n{reason}" if reason else section)
 
     is_accepted = is_accepted and outcome.is_accepted
     if outcome.is_accepted:

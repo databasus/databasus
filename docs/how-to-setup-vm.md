@@ -469,6 +469,24 @@ hk install --mise
 
 The hook comes from [`hk.pkl`](../hk.pkl). It checks formatting, lint and staged secrets on every commit without changing files. Worktrees of the clone share it.
 
+### Read-only sandbox for Codex reviews
+
+On Ubuntu 24.04, install the system copy of Bubblewrap and load its AppArmor profile in the guest. The profile lets `bwrap` create the isolated environment that Codex reviewers use to read the checkout. Without it, a review can stop at `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted` before reading a file.
+
+```sh
+sudo apt update
+sudo apt install bubblewrap apparmor-profiles
+sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
+  /etc/apparmor.d/bwrap-userns-restrict
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+```
+
+From the repository root, check that Codex can read a tracked file as your ordinary user. The command should print the first line of `AGENTS.md`.
+
+```sh
+codex -s read-only sandbox -- head -n 1 AGENTS.md
+```
+
 ### Browser for coding agents
 
 Coding agents check pages through the `chrome-devtools` MCP server, which drives a Chromium inside the guest. `BROWSER_HEADLESS` in `.env` chooses whether it runs headless or as a visible window. Install the Chromium build of the Playwright version the frontend pins:
@@ -512,11 +530,13 @@ Set a context limit for every coding agent on the machine where it runs, the gue
   }
   ```
 
-- **Codex: 350,000 tokens.** Add the key to `~/.codex/config.toml`:
+- **Codex: 300,000 tokens.** Set the system-wide default at the top level of `/etc/codex/config.toml` on the Ubuntu guest:
 
   ```toml
-  model_auto_compact_token_limit = 350000
+  model_auto_compact_token_limit = 300000
   ```
+
+  If you previously set `model_auto_compact_token_limit = 350000` in `~/.codex/config.toml`, remove that key from your user configuration. User settings take precedence over the system-wide default.
 
 Both settings apply to sessions started after the change.
 

@@ -93,10 +93,11 @@ class InterfaceGateTest(unittest.TestCase):
         repository = fixtures.HookRepository(self)
         repository.submit_prompt("Add an invite button")
         repository.write(COMPONENT_PATH, "export const header = ['Add', 'Invite'];\n")
+        advice = "Advice: Ask whether to keep both approved export entry points."
         repository.set_reviewer_result(
             {
                 "ok": False,
-                "reason": "WidgetsPage: one action has one entry point; merge the buttons.",
+                "reason": f"WidgetsPage: one action has one entry point; merge the buttons.\n\n{advice}",
             }
         )
 
@@ -104,6 +105,7 @@ class InterfaceGateTest(unittest.TestCase):
 
         self.assertEqual(rejection["decision"], "block")
         self.assertIn("merge the buttons", rejection["reason"])
+        self.assertIn(advice, rejection["reason"])
         repository.set_reviewer_result({"ok": True, "reason": ""})
         repository.write(COMPONENT_PATH, "export const header = ['Add'];\n")
         self.assertEqual(repository.stop("interface"), {})
@@ -114,11 +116,35 @@ class InterfaceGateTest(unittest.TestCase):
 
         self.assertIn(f"Read `{PRODUCT_DESIGN_SKILL}` completely", prompt)
         self.assertIn(
-            "Block only a concrete violation of a rule of the product design skill, not a wording "
-            "or layout preference that no rule backs.",
+            "Block only a concrete violation of a product design rule that can be fixed "
+            "within the agreed behavior.",
             prompt,
         )
+        self.assertIn(
+            "Treat preferences and proposals to change agreed behavior, including decisions "
+            "in the approved design, as advisory.",
+            prompt,
+        )
+        self.assertIn("For either verdict", prompt)
         self.assertIn("Do not judge how components are split into files or functions.", prompt)
+
+    def test_shows_advice_without_blocking_two_approved_entry_points(self) -> None:
+        repository = fixtures.HookRepository(self)
+        repository.write_proposal()
+        repository.write(
+            f"openspec/changes/{fixtures.PROPOSAL_NAME}/design.md",
+            "# Design\n\n## Screens\n\nMember invitations open from the header and the empty state.\n",
+        )
+        repository.submit_prompt("Implement the approved member invitation design")
+        repository.write(
+            COMPONENT_PATH, "export const inviteEntrypoints = ['header', 'empty state'];\n"
+        )
+        advice = "Ask the user whether to keep both approved entry points."
+        repository.set_reviewer_result({"ok": True, "reason": advice})
+
+        response = repository.stop("interface")
+
+        self.assertEqual(response, {"systemMessage": advice})
 
     def test_manual_review_runs_interface_only_when_relevant(self) -> None:
         for has_interface in (False, True):
@@ -241,10 +267,15 @@ class ImplementationInterfaceRoleTest(unittest.TestCase):
         [prompt] = get_interface_prompts(repository)
         role = prompt[prompt.index("### Role: interface") : prompt.index("### Role: repeat review")]
         self.assertIn(f"Read `{PRODUCT_DESIGN_SKILL}` completely", role)
-        self.assertIn("Return an `interface` finding for each broken rule of the skill", role)
+        self.assertIn(
+            "Return an `interface` finding for each broken rule of the skill "
+            "that can be fixed within the agreed behavior.",
+            role,
+        )
         self.assertIn("A preference that no rule of the skill backs is a `minor` finding.", role)
         self.assertIn(
-            "Cutting a setting, screen or scenario that the delta specs require is a `minor` finding",
+            "Use `scope` for any proposal to change the agreed behavior, "
+            "including decisions in the approved design.",
             role,
         )
         changed_paths = prompt.split("Paths changed relative to HEAD:\n", 1)[1]

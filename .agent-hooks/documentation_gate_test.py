@@ -33,7 +33,7 @@ class DocumentationGateTest(unittest.TestCase):
                     arguments = call["arguments"]
                     self.assertEqual(
                         arguments[arguments.index("--model") + 1],
-                        "gpt-6.1-sol" if client == "codex" else "opus",
+                        "gpt-6.2-sol" if client == "codex" else "opus",
                     )
                     self.assertIn("## Documentation review", call["prompt"])
 

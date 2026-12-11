@@ -221,12 +221,14 @@ The review client SHALL be selected by the review-hook-launch capability. In Cla
 
 ### Requirement: Which findings block the turn
 
-A reviewer SHALL return findings, each with a category (`bug`, `spec_mismatch`, `missing_test`, `architecture`, `comment`, `docs`, `interface`, `minor`), a path and a description. The hook SHALL block the turn when at least one finding is not `minor`, and pass the agent every finding with `minor` marked optional. The block text SHALL require the agent to resolve every finding without asking the user: fix the code or, when the implementation is right, the change's delta spec; for an `architecture` finding, move the code to follow `docs/architecture.md`, or change `docs/architecture.md` in the same change when the rule itself is wrong; for a `comment` finding, delete the comment or rename the unit until the comment is redundant; for an `interface` finding, simplify the interface as the finding says and update the delta spec and the screen sketch when they describe the old interface. The block text SHALL also require the agent to finish the turn again with one short line about its fixes that names every rejected finding with the reason, and to leave the summary for the user until the review accepts the change. With no findings or only `minor` ones, the review SHALL count as accepted. When the review accepts the change, the hook SHALL block the turn once and ask the agent to write the user the full summary of the change. The summary SHALL open by saying that the automatic review passed and accepted the change in its current state, because the agent's reply before the review could not know the outcome. It SHALL then give what was done for the change's tasks, which decisions were made, which checks passed, which `minor` findings were left, and the next step, and SHALL end with a short list of what the review made the agent fix. The hook SHALL pass the `minor` findings in that request.
+A reviewer SHALL return each finding with a category, path and description. A blocker SHALL identify the approved requirement or applicable rule, a concrete scenario and a material consequence attributable to the change. The categories `minor` and `comment` are optional. A pre-existing issue outside the change's impact (`baseline`) and a change to the agreed scope (`scope`) SHALL be advisory and reported separately. The user decides scope findings.
+
+The hook SHALL block on verified in-scope findings and request a short reply covering fixes and rejected findings. Reviewer failures SHALL prevent acceptance and be reported separately from findings. Upon acceptance the hook SHALL request a full summary once. The summary opens with the accepted review, describes the work, decisions, checks, advisory findings and next step, and ends with the fixes the review prompted.
 
 #### Scenario: Accepted at the first review
 
-- **WHEN** every finding is `minor` or there are none, and no earlier review in this request blocked the turn
-- **THEN** the state is stored as accepted, and the hook blocks the turn once and asks the agent for a summary that opens with the accepted review and lists the `minor` findings
+- **WHEN** every finding is advisory or there are none, and no earlier review in this request blocked the turn
+- **THEN** the state is stored as accepted, and the hook blocks the turn once and asks the agent for a summary that opens with the accepted review and lists the advisory findings
 
 #### Scenario: Only minor findings
 
@@ -260,16 +262,21 @@ A reviewer SHALL return findings, each with a category (`bug`, `spec_mismatch`, 
 
 ### Requirement: Repeat review after fixes
 
-After a blocked full review the next run SHALL check the previous findings and the files changed after that review, not the whole change again. The repeat SHALL run on the same models. There SHALL be at most 15 repeats per user request, after which the hook SHALL stop the agent and show the remaining findings.
+After a blocked full review the next run SHALL check the previous findings and the files changed after that review, not the whole change again. The repeat SHALL run on the same models. The hook SHALL stop and display the remaining blockers or reviewer failures after two consecutive repeats without progress or 15 repeats in total per request. Moving past a validation stage counts as progress. During AI review, progress means fewer blockers or affected changes with unavailable reviewers in total.
 
 #### Scenario: Findings are fixed
 
 - **WHEN** the agent fixed every finding of the previous review and finishes the turn
 - **THEN** the repeat review checks the previous findings and the new edits and accepts the change
 
+#### Scenario: An unavailable reviewer recovers while another becomes unavailable
+
+- **WHEN** one previously unavailable reviewer returns a result and a different reviewer cannot run
+- **THEN** the hook retains each unavailable reviewer's last confirmed blockers and counts the recovery as progress if the combined total of blockers and affected changes with unavailable reviewers has not increased
+
 #### Scenario: Repeat limit
 
-- **WHEN** the 15th repeat within one user request blocks the turn again
+- **WHEN** two consecutive repeats within one user request do not reduce the remaining blockers or reviewer failures
 - **THEN** the hook stops the agent and shows the remaining findings, says that the edits stay in the working tree without being accepted, and names `mise run review` for running the review again
 
 ### Requirement: The whole review runs by hand
@@ -419,7 +426,7 @@ The hook SHALL accept only the selector forms of the `change-test-plans` capabil
 - **THEN** the turn is blocked with the reason that the plan has no selection
 
 ### Requirement: The interface reviewer judges implementations that change the interface
-When the change edits a frontend source file that renders the interface, a frontend style sheet or an interface dictionary, the full implementation review SHALL also start an interface reviewer. It SHALL judge the changed screens and copy against the repository's product design skill and return a blocking `interface` finding for each broken rule. A preference that no rule of the skill backs, and a cut of something the specs require, SHALL be `minor`.
+The full review SHALL start an interface reviewer when a change edits a frontend file that renders the interface, a frontend style sheet or an interface dictionary. It SHALL return a blocking `interface` finding for each product design rule violation that can be fixed within the agreed behavior. Preferences without a supporting rule SHALL be `minor`. Proposals to change agreed behavior, including decisions in the approved design, SHALL be advisory `scope` findings for the user to decide.
 
 #### Scenario: A change that edits a screen
 - **WHEN** the full implementation review starts for a change that edits a frontend component file
@@ -441,6 +448,10 @@ When the change edits a frontend source file that renders the interface, a front
 #### Scenario: A finding of taste
 - **WHEN** the interface reviewer prefers another wording that no rule of the skill requires
 - **THEN** it returns the suggestion as a `minor` finding, and the turn is not blocked for it
+
+#### Scenario: An approved design requires two entry points for one action
+- **WHEN** the interface reviewer proposes removing one of two entry points required by the approved design
+- **THEN** it returns the proposal as a `scope` finding for the user to decide, and the turn is not blocked for it
 
 ### Requirement: The interface reviewer sees the changed interface files and reference images
 The prompt of the implementation interface reviewer SHALL name its role and the product design skill, and SHALL list the changed interface files and every changed committed browser reference image, so the reviewer can open them.
