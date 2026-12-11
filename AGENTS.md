@@ -116,7 +116,7 @@ An agent never runs `mise run test`, which runs every suite. Only a person start
 
 When you write, change, run or review tests, load the [testing skill](.agents/skills/testing/SKILL.md) first. It says how to write a test. [`docs/testing.md`](docs/testing.md) says which kinds of tests exist and how they are isolated.
 
-During implementation, immediately fix flaky tests, insufficient test timeouts and other important defects that the implementation or its checks expose. The fix includes the code changes needed to repair the defect and updates to the OpenSpec artifacts. No separate approval is needed.
+Fix a defect during verification when the change caused it or it prevents the agreed behavior from working. Report unrelated defects separately. The fix includes the code changes needed to repair the defect and updates to the OpenSpec artifacts. No separate approval is needed.
 
 - Fix the cause rather than weakening assertions, bypassing checks or hiding failures with retries.
 - Increase a timeout when the operation legitimately needs more time.

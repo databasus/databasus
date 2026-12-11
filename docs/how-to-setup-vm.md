@@ -471,7 +471,22 @@ The hook comes from [`hk.pkl`](../hk.pkl). It checks formatting, lint and staged
 
 ### Read-only sandbox for Codex reviews
 
-On Ubuntu 24.04, install the system copy of Bubblewrap and load its AppArmor profile in the guest. The profile lets `bwrap` create the isolated environment that Codex reviewers use to read the checkout. Without it, a review can stop at `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted` before reading a file.
+On Ubuntu 24.04, first check the Codex review sandbox from the repository root as your ordinary user. If it prints the first line of `AGENTS.md`, the sandbox is ready.
+
+```sh
+codex -s read-only sandbox -- head -n 1 AGENTS.md
+```
+
+If the check fails with a user namespace error such as `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`, check for an existing AppArmor profile attached to `/usr/bin/bwrap`. Look at both the loaded profiles and the local policy files.
+
+```sh
+sudo aa-status | grep -i bwrap
+sudo grep -R -nF -- /usr/bin/bwrap /etc/apparmor.d
+```
+
+If another profile already covers the executable, follow its package's setup instructions. Loading a second profile for the same executable can break Bubblewrap for other applications. [Reported AppArmor profile conflict](https://github.com/openai/codex/issues/38715)
+
+Install and load Ubuntu's profile only if you saw the namespace error and confirmed there is no conflicting profile.
 
 ```sh
 sudo apt update
@@ -481,11 +496,7 @@ sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
 sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
 ```
 
-From the repository root, check that Codex can read a tracked file as your ordinary user. The command should print the first line of `AGENTS.md`.
-
-```sh
-codex -s read-only sandbox -- head -n 1 AGENTS.md
-```
+Run the sandbox check again as your ordinary user after loading the profile.
 
 ### Browser for coding agents
 
