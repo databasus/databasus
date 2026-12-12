@@ -27,6 +27,7 @@ type jobImageRequest struct {
 	spawn           SpawnRequest
 	engineImageRepo string
 	pinnedVersions  PinnedPostgresVersions
+	haImage         string
 }
 
 // ensureJobImage makes the job's restore image available locally and returns
@@ -101,6 +102,13 @@ func ensureRefreshedImage(
 
 func imageForJob(request jobImageRequest) (string, error) {
 	if request.spawn.TimescaledbVersion != "" {
+		if _, ok := request.pinnedVersions.GetPinnedPostgresVersion(request.spawn.PgMajor); !ok {
+			return "", fmt.Errorf("no pinned PostgreSQL version for major %q", request.spawn.PgMajor)
+		}
+		if request.haImage != "" {
+			return request.haImage, nil
+		}
+
 		return fmt.Sprintf(
 			"%s:%s-pg%s", timescaleImageRepo, request.spawn.TimescaledbVersion, request.spawn.PgMajor,
 		), nil

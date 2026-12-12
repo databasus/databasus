@@ -155,7 +155,7 @@ Run refreshed binaries in the runtime image. Follow the database engine's test r
 
 Keep third-party image digests in their existing declarations or the test-image catalog. The verification Dockerfile pins a base image for each PostgreSQL major version. This makes `PG_MAJOR` select the same base locally and in CI.
 
-The verification agent restores into the [pinned PostgreSQL version](glossary.md) of each major. These versions are listed in `backend/internal/agent/container/postgres_versions.json`. The test catalog holds each major's base under `postgres:<major>` and each published verification image under `databasus/verification-postgres:<version>`. The image of a new pinned version exists only after the release that raises it, so a raise takes two commits:
+For ordinary PostgreSQL the verification agent restores into the [pinned PostgreSQL version](glossary.md) of each major. These versions are listed in `backend/internal/agent/container/postgres_versions.json`. The test catalog holds each major's base under `postgres:<major>` and each published verification image under `databasus/verification-postgres:<version>`. The image of a new pinned version exists only after the release that raises it, so a raise takes two commits:
 
 1. The raise commit changes the version in the list, the Dockerfile's base digest and the catalog's `postgres:<major>` record together. It removes the catalog record of the old version's verification image. Until the next step, the agent tests of that major build the image from the Dockerfile.
 2. After the release publishes the new verification image, a later commit adds its record to the catalog, and the agent tests restore into the published image.
@@ -168,6 +168,16 @@ Two checks catch a mismatch:
 
 - The image build fails when its base or installed server is not the pinned version.
 - `mise run verify-deps` fails when a major's Dockerfile base differs from the catalog's `postgres:<major>` record, or when a catalog record of a verification image names a version that is not pinned.
+
+#### TimescaleDB verification
+
+For each supported PostgreSQL major, page through [Docker Hub tags](https://hub.docker.com/v2/repositories/timescale/timescaledb-ha/tags) with the filter `name=pg<major>.`. Keep exact `pg<major>.<minor>-ts<x>.<y>.<z>` tags for stable single-major full images. Check the [release notes and build recipe](https://github.com/timescale/timescaledb-docker-ha/releases) for Toolkit and PostGIS, the Linux amd64 and arm64 manifests and the index publication date. Apply the fourteen-day waiting period to the digest. For each major and TimescaleDB patch choose the highest eligible PostgreSQL minor.
+
+Update `backend/internal/agent/container/timescale_ha.json` with each tag and index digest. Compare the complete eligible set and digests against the inventory and record the cutoff, coverage and exclusions in the change. Update the test catalog for affected fixtures, run `mise run verify-deps` and the agent container and end-to-end tests.
+
+Before upgrading an offline agent, preload each matching image with `docker pull timescale/timescaledb-ha@sha256:<index-digest>` on a connected host of the same architecture. Transfer it with a method that preserves the index reference and verify that exact reference with `docker image inspect` on the agent host. This includes backups without Toolkit or PostGIS. A cached standard image cannot replace a selected HA image. For an unlisted pair on a supported major, preload `timescale/timescaledb:<extension-version>-pg<major>`.
+
+#### Verification extensions
 
 Standalone VectorChord downloads check their recorded SHA256 before installation. The original VectorChord project has published nothing after 1.1.1, so PostgreSQL 15 and newer take VectorChord from the Pigsty fork, which Immich installs too. The fork publishes each package's checksum in the same release as the package, without a signature or attestation. The recorded hash therefore detects a replaced file after review, but does not authenticate who built the package. Keep database clients committed to the repository; application image builds do not download them.
 

@@ -16,17 +16,9 @@ type verificationImageEngine interface {
 	RemoveImageTag(ctx context.Context, reference string) error
 }
 
-// removeSupersededVerificationImages removes every local tag of the
-// verification image repository that is not a pinned PostgreSQL version: the
-// old "<major>" tags and earlier versions. Pinning by version gives every
-// version raise a new image of more than a gigabyte, and nothing else removes
-// them.
-//
-// The official postgres repository is left alone: it is shared with whatever
-// else runs on the host, and the agent cannot tell its own pulls from the
-// owner's. Removal is by tag and never forced, so an image a container uses
-// stays and an image with another tag keeps it. Best-effort, like the
-// container purge: a failure is logged and never blocks startup.
+// Each version upgrade can leave over a gigabyte of obsolete images on disk.
+// Upstream PostgreSQL and TimescaleDB images may belong to other applications.
+// Never force removal because running containers and other tags can share an image.
 func removeSupersededVerificationImages(
 	ctx context.Context,
 	engine verificationImageEngine,
@@ -34,7 +26,9 @@ func removeSupersededVerificationImages(
 	pinnedVersions PinnedPostgresVersions,
 	log *slog.Logger,
 ) {
-	if isOfficialPostgresRepository(verificationRepository) {
+	if isOfficialPostgresRepository(verificationRepository) ||
+		isSameImageRepository(verificationRepository, timescaleImageRepo) ||
+		isSameImageRepository(verificationRepository, timescaleHARepo) {
 		return
 	}
 

@@ -353,7 +353,7 @@ class ImagePreparationTest(unittest.TestCase):
             (ROOT / "backend/internal/lib/testcontainers/unavailable_images.json").read_text()
         )
         for architecture in ("x86_64", "aarch64"):
-            for failing_image in ("", "mysql:8.0"):
+            for failing_image in ("", "mysql:8.0", "ha-index"):
                 with (
                     self.subTest(architecture=architecture, failure=failing_image),
                     tempfile.TemporaryDirectory() as directory,
@@ -372,6 +372,13 @@ class ImagePreparationTest(unittest.TestCase):
                         if platform in record["platforms"]
                     }
 
+                    ha_targets = {
+                        "timescale/timescaledb-ha@" + record["reference"].split("@")[1]
+                        for name, record in catalog.items()
+                        if name.startswith("timescale/timescaledb-ha:")
+                    }
+                    self.assertTrue(ha_targets)
+                    references["ha-index"] = min(ha_targets)
                     pull_log = binary / "pulled"
                     (binary / "uname").write_text(f"#!/bin/sh\necho {architecture}\n")
                     (binary / "sleep").write_text("#!/bin/sh\nexit 0\n")
@@ -400,9 +407,19 @@ class ImagePreparationTest(unittest.TestCase):
                         record["reference"].split("@", 1)[0]: name
                         for name, record in catalog.items()
                     }
+                    pulls = pull_log.read_text().splitlines()
+                    for name, reference in references.items():
+                        if name.startswith("timescale/"):
+                            self.assertIn(reference, pulls)
+                    for target in ha_targets:
+                        self.assertEqual(
+                            pulls.count(target), 3 if target == references.get(failing_image) else 1
+                        )
+
                     pulled_images = {
                         catalog_keys[reference.split("@", 1)[0]]
-                        for reference in pull_log.read_text().splitlines()
+                        for reference in pulls
+                        if reference not in ha_targets
                     }
 
                     self.assertIn("mysql:8.0", pulled_images)

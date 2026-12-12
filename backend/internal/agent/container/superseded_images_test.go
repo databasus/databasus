@@ -94,7 +94,11 @@ func TestRemoveSupersededVerificationImages(t *testing.T) {
 	t.Run("removes nothing when the official repository is configured", func(t *testing.T) {
 		t.Parallel()
 
-		for _, officialRepository := range []string{"postgres", "docker.io/library/postgres"} {
+		for _, officialRepository := range []string{
+			"postgres", "docker.io/library/postgres",
+			"timescale/timescaledb", "docker.io/timescale/timescaledb",
+			"timescale/timescaledb-ha", "docker.io/timescale/timescaledb-ha",
+		} {
 			registry := &fakeImageRegistry{tagsByRepository: map[string][]string{
 				officialRepository: {"18.6"},
 			}}

@@ -5,9 +5,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"log/slog"
 	"time"
 
+	"databasus-backend/internal/agent/containerexec"
 	"databasus-backend/internal/agent/psql"
 )
 
@@ -46,18 +48,31 @@ func getRestoreTunedPostgresCmd() []string {
 	}
 }
 
+type managerEngine interface {
+	Exec(context.Context, string, []string, io.Reader, []string) (containerexec.Result, error)
+	imageEngine
+	leftoverEngine
+	verificationImageEngine
+	verificationImageRegistryHost
+	Ping(context.Context) error
+	GetHostCapabilities(context.Context) (HostCapabilities, error)
+	CreateContainer(context.Context, SpawnSpec) (string, error)
+	StartContainer(context.Context, string) error
+}
+
 type Manager struct {
-	engine              *DockerEngine
+	engine              managerEngine
 	agentID             string
 	engineImageRepo     string
 	pinnedVersions      PinnedPostgresVersions
+	timescaleImages     timescaleImages
 	imageRefresh        *verificationImageRefresh
 	isCPULimitSupported bool
 	log                 *slog.Logger
 }
 
 type Deps struct {
-	Engine          *DockerEngine
+	Engine          managerEngine
 	AgentID         string
 	EngineImageRepo string
 	Logger          *slog.Logger
@@ -69,11 +84,17 @@ func NewManager(deps Deps) (*Manager, error) {
 		return nil, err
 	}
 
+	images, err := parseTimescaleImages(timescaleHADocument, pinnedVersions)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Manager{
 		engine:              deps.Engine,
 		agentID:             deps.AgentID,
 		engineImageRepo:     deps.EngineImageRepo,
 		pinnedVersions:      pinnedVersions,
+		timescaleImages:     images,
 		imageRefresh:        newVerificationImageRefresh(deps.Engine, deps.Logger),
 		isCPULimitSupported: true,
 		log:                 deps.Logger,
@@ -136,8 +157,10 @@ func (m *Manager) Spawn(jobCtx context.Context, req SpawnRequest) (*PostgresCont
 		return m.spawnPhysical(jobCtx, req)
 	}
 
+	haImage := m.timescaleImages[timescalePair{req.PgMajor, req.TimescaledbVersion}]
 	image, err := ensureJobImage(jobCtx, m.engine, m.imageRefresh, jobImageRequest{
 		spawn:           req,
+		haImage:         haImage,
 		engineImageRepo: m.engineImageRepo,
 		pinnedVersions:  m.pinnedVersions,
 	}, m.log)
@@ -175,7 +198,13 @@ func (m *Manager) Spawn(jobCtx context.Context, req SpawnRequest) (*PostgresCont
 		return nil, fmt.Errorf("create container: %w", err)
 	}
 
-	c := &PostgresContainer{engine: m.engine, id: containerID, password: password, log: m.log}
+	c := &PostgresContainer{
+		engine:        m.engine,
+		isTimescaleHA: haImage != "",
+		id:            containerID,
+		password:      password,
+		log:           m.log,
+	}
 
 	if err := m.engine.StartContainer(jobCtx, containerID); err != nil {
 		_ = c.Terminate(jobCtx)
@@ -186,6 +215,13 @@ func (m *Manager) Spawn(jobCtx context.Context, req SpawnRequest) (*PostgresCont
 	if err := waitForReady(jobCtx, readiness, containerReadyTimeout); err != nil {
 		_ = c.Terminate(jobCtx)
 		return nil, fmt.Errorf("container never became ready: %w", err)
+	}
+
+	if c.isTimescaleHA {
+		if err := c.checkTimescaleHA(jobCtx, req); err != nil {
+			_ = c.Terminate(jobCtx)
+			return nil, fmt.Errorf("check TimescaleDB HA environment: %w", err)
+		}
 	}
 
 	return c, nil
