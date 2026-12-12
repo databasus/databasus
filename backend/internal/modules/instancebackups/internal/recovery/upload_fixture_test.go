@@ -52,7 +52,7 @@ func newUploadTargetWith(t *testing.T, spec uploadTargetSpec) uploadTarget {
 
 	manualClock := clock.NewManual(time.Date(2026, 11, 14, 13, 0, 0, 0, time.UTC))
 	logger := slog.New(slog.NewJSONHandler(initializedTarget.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	journal := NewJournalStore(directory)
+	journal := initializedTarget.journal
 
 	return uploadTarget{
 		target: initializedTarget,

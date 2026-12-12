@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"databasus-backend/internal/app"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/storages"
 )
@@ -24,6 +25,23 @@ func WithPublishedRecovery() Option {
 }
 
 func (a *App) GetDataFolder() string { return a.dataFolder }
+
+func (a *App) TakeRebuildRequest() bool {
+	select {
+	case <-a.environment.RebuildRequest.GetSignal():
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *App) FailRecoveryDrain(tb testing.TB) {
+	tb.Helper()
+
+	if err := app.PublishAcceptedRecovery(tb.Context(), a.environment, false); err != nil {
+		tb.Fatalf("end recovery after a drain timeout: %v", err)
+	}
+}
 
 // PreparedRecovery is an uploaded recovery that is ready for apply.
 type PreparedRecovery struct {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -32,12 +34,15 @@ func TestServeUntilStopped(t *testing.T) {
 	t.Run("publishes an accepted recovery and serves the recovered instance without a restart",
 		func(t *testing.T) {
 			source := newRecoverySource(t)
-			target := startRebuildingServer(t, testdb.Open(t))
-			targetRoot := target.signUp(t)
+			target := startRebuildingServer(t, newOperatorHost(t), testdb.Open(t))
+			targetRoot, _ := target.signUp(t)
 			recoveryID := target.prepareRecovery(t, targetRoot, source)
 
 			applyResponse := applyTargetRecovery(t, targetRoot, recoveryID)
-			restoredRoot := target.waitForSignIn(t, source.rootEmail)
+			restoredRoot := target.waitForSignIn(
+				t,
+				signInCredentials{email: source.rootEmail, password: apptest.TestPassword},
+			)
 
 			require.Equal(t, http.StatusAccepted, applyResponse.StatusCode(), string(applyResponse.Body))
 			assert.Equal(t, http.StatusUnauthorized, getStatusCode(t, targetRoot))
@@ -49,28 +54,39 @@ func TestServeUntilStopped(t *testing.T) {
 			target.requireServing(t)
 
 			target.restart(t)
-			restartedRoot := target.waitForSignIn(t, source.rootEmail)
-			assert.Equal(t, recoveryID, getRecoveryStatus(t, restartedRoot).Recovery.Id)
+			restartedRoot := target.waitForSignIn(
+				t,
+				signInCredentials{email: source.rootEmail, password: apptest.TestPassword},
+			)
+			restarted := getRecoveryStatus(t, restartedRoot)
+			require.NotNil(t, restarted.Recovery)
+			assert.Equal(t, recoveryID, restarted.Recovery.Id)
+			assert.Equal(t, apiclient.InstanceRecoveryStatusCOMPLETED, restarted.Recovery.Status)
 		})
 
-	t.Run("ends the accepted recovery as QUIESCENCE_FAILED and keeps serving while a console command runs",
+	t.Run("resumes the original installation when an active request exceeds the drain deadline",
 		func(t *testing.T) {
 			source := newRecoverySource(t)
-			target := startRebuildingServer(t, testdb.Open(t))
-			targetRoot := target.signUp(t)
+			target := startRebuildingServer(t, newOperatorHost(t), testdb.Open(t))
+			targetRoot, targetEmail := target.signUp(t)
 			targetKey := target.readMasterKey(t)
 			recoveryID := target.prepareRecovery(t, targetRoot, source)
-			consoleLock, err := app.OpenConsoleLifecycle(target.environment)
-			require.NoError(t, err)
-			t.Cleanup(func() { _ = consoleLock.Close() })
+			release := target.holdSignInRequest(t)
 
 			applyResponse := applyTargetRecovery(t, targetRoot, recoveryID)
 			failedRecovery := waitForRecoveryStatus(t, targetRoot, recoveryID, apiclient.InstanceRecoveryStatusFAILED)
 
 			require.Equal(t, http.StatusAccepted, applyResponse.StatusCode(), string(applyResponse.Body))
+			release()
+			require.Equal(t, recoveryID, failedRecovery.Id)
 			require.NotNil(t, failedRecovery.Failure)
 			assert.Equal(t, apiclient.InstanceRecoveryFailureQUIESCENCEFAILED, *failedRecovery.Failure)
-			assert.Nil(t, getRecoveryStatus(t, targetRoot).Recovery, "a failed apply leaves no completed recovery")
+			resumedRoot := target.waitForSignIn(t, signInCredentials{email: targetEmail, password: targetRootPassword})
+			retry := applyTargetRecovery(t, resumedRoot, recoveryID)
+			require.Equal(t, http.StatusConflict, retry.StatusCode(), string(retry.Body))
+			require.NotNil(t, retry.ApplicationproblemJSON409)
+			assert.Equal(t, apiclient.ProblemCodeRecoveryNotReady, retry.ApplicationproblemJSON409.Code)
+			assert.Nil(t, getRecoveryStatus(t, resumedRoot).Recovery, "a failed apply leaves no completed recovery")
 			assert.Equal(t, targetKey, target.readMasterKey(t))
 			target.requireServing(t)
 		})
@@ -131,14 +147,14 @@ type rebuildingServer struct {
 	stop        func()
 }
 
-func startRebuildingServer(t *testing.T, databaseDsn string) *rebuildingServer {
+func startRebuildingServer(t *testing.T, host operatorHost, databaseDsn string) *rebuildingServer {
 	t.Helper()
 
 	t.Setenv("ENV_MODE", "production")
 	t.Setenv("DATABASE_DSN", databaseDsn)
 	t.Setenv("IS_DISABLE_ANONYMOUS_TELEMETRY", "true")
 
-	rootDirectory := t.TempDir()
+	rootDirectory := filepath.Dir(host.dataDirectory)
 
 	environment, err := app.LoadEnvironment(t.Context(), config.LoadSpec{
 		IsDatabaseRequired:       true,
@@ -156,15 +172,13 @@ func startRebuildingServer(t *testing.T, databaseDsn string) *rebuildingServer {
 func (s *rebuildingServer) start(t *testing.T) {
 	t.Helper()
 
-	lifecycleLock, err := app.OpenServerLifecycle(t.Context(), s.environment)
-	require.NoError(t, err)
+	require.NoError(t, app.OpenServerLifecycle(t.Context(), s.environment))
 
 	serveCtx, stopServing := context.WithCancel(context.WithoutCancel(t.Context()))
 	exitCodes := make(chan int, 1)
 
 	go func() {
-		exitCodes <- serveUntilStopped(serveCtx, s.environment, lifecycleLock, s.address)
-		_ = lifecycleLock.Close()
+		exitCodes <- serveUntilStopped(serveCtx, s.environment, s.address)
 	}()
 
 	var stopOnce sync.Once
@@ -200,11 +214,12 @@ func (s *rebuildingServer) newClient(t *testing.T, options ...apiclient.ClientOp
 	return apiclient.New(t, "http://"+s.address, options...)
 }
 
-func (s *rebuildingServer) signUp(t *testing.T) *apiclient.ClientWithResponses {
+func (s *rebuildingServer) signUp(t *testing.T) (*apiclient.ClientWithResponses, string) {
 	t.Helper()
 
+	email := apptest.NewTestEmail("target-root")
 	response, err := s.newClient(t).SignUpWithResponse(t.Context(), apiclient.SignUpRequest{
-		Email:                    openapi_types.Email(apptest.NewTestEmail("target-root")),
+		Email:                    openapi_types.Email(email),
 		Password:                 new(targetRootPassword),
 		Name:                     "Target root",
 		CloudflareTurnstileToken: nil,
@@ -212,20 +227,45 @@ func (s *rebuildingServer) signUp(t *testing.T) *apiclient.ClientWithResponses {
 	require.NoError(t, err)
 	require.NotNil(t, response.JSON201, string(response.Body))
 
-	return s.newClient(t, apiclient.WithSessionCookie(apiclient.GetSessionToken(t, response.HTTPResponse)))
+	return s.newClient(t, apiclient.WithSessionCookie(apiclient.GetSessionToken(t, response.HTTPResponse))), email
 }
 
-// waitForSignIn waits until the rebuilt server accepts the account, which exists only in the
-// recovered database.
-func (s *rebuildingServer) waitForSignIn(t *testing.T, email string) *apiclient.ClientWithResponses {
+// A 100 Continue response proves the handler started reading the incomplete request.
+func (s *rebuildingServer) holdSignInRequest(t *testing.T) func() {
+	t.Helper()
+
+	var dialer net.Dialer
+	connection, err := dialer.DialContext(t.Context(), "tcp", s.address)
+	require.NoError(t, err)
+	release := sync.OnceFunc(func() { require.NoError(t, connection.Close()) })
+	t.Cleanup(release)
+	require.NoError(t, connection.SetDeadline(time.Now().Add(2*time.Minute)))
+
+	_, err = fmt.Fprintf(connection, "POST /api/v1/sessions HTTP/1.1\r\nHost: %s\r\n"+
+		"Expect: 100-continue\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n", s.address)
+	require.NoError(t, err)
+	response, err := http.ReadResponse(bufio.NewReader(connection), nil)
+	require.NoError(t, err)
+	defer func() { _ = response.Body.Close() }()
+	require.Equal(t, http.StatusContinue, response.StatusCode)
+
+	return release
+}
+
+type signInCredentials struct {
+	email    string
+	password string
+}
+
+func (s *rebuildingServer) waitForSignIn(t *testing.T, credentials signInCredentials) *apiclient.ClientWithResponses {
 	t.Helper()
 
 	var sessionToken string
 
-	testwait.Until(t, "the recovered root admin to sign in", func(ctx context.Context) error {
+	testwait.Until(t, "the root admin to sign in after rebuild", func(ctx context.Context) error {
 		response, err := s.newClient(t).SignInWithResponse(ctx, apiclient.SignInRequest{
-			Email:                    email,
-			Password:                 new(apptest.TestPassword),
+			Email:                    credentials.email,
+			Password:                 new(credentials.password),
 			CloudflareTurnstileToken: nil,
 		})
 		if err != nil {

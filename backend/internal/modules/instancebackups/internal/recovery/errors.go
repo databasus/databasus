@@ -14,7 +14,6 @@ var (
 	// ErrPublishedKeyMismatch refuses a start whose key file is not the one published with the
 	// database, because the database's secrets would not decrypt.
 	ErrPublishedKeyMismatch = errors.New("the master key file is not the one published with the recovered database")
-	ErrLifecycleBusy        = errors.New("another Databasus process is using this installation")
 	ErrArchiveChanged       = errors.New("the Databasus backup file changed while it was copied")
 	ErrStagedStateInvalid   = errors.New("the recovered database does not match its Databasus backup")
 	// ErrPublicationNotStarted is a publication that failed before it changed the active database
@@ -81,7 +80,6 @@ const (
 	RefusalInvalidArchive      RefusalReason = "INVALID_ARCHIVE"
 	RefusalIncompatibleRelease RefusalReason = "INCOMPATIBLE_RELEASE"
 	RefusalIncompatibleSchema  RefusalReason = "INCOMPATIBLE_SCHEMA"
-	RefusalNoExclusiveAccess   RefusalReason = "NO_EXCLUSIVE_ACCESS"
 	RefusalInsufficientDisk    RefusalReason = "INSUFFICIENT_DISK_SPACE"
 	RefusalImportFailed        RefusalReason = "IMPORT_FAILED"
 )

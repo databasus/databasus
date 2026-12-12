@@ -22,13 +22,52 @@ func TestApplyInstanceRecovery(t *testing.T) {
 		prepared := owner.App.PrepareRecovery(t)
 
 		firstResponse := applyRecovery(t, owner.RootAdmin, prepared.ID, nil)
+		require.Equal(t, http.StatusAccepted, firstResponse.StatusCode(), string(firstResponse.Body))
+		require.True(t, owner.App.TakeRebuildRequest())
+
 		repeatedResponse := applyRecovery(t, owner.RootAdmin, prepared.ID, nil)
 
-		require.Equal(t, http.StatusAccepted, firstResponse.StatusCode(), string(firstResponse.Body))
+		assert.False(t, owner.App.TakeRebuildRequest())
 		require.Equal(t, http.StatusAccepted, repeatedResponse.StatusCode(), string(repeatedResponse.Body))
 		assert.Equal(t, apiclient.InstanceRecoveryStatusAPPLYING, firstResponse.JSON202.Status)
 		assert.Equal(t, *firstResponse.JSON202, *repeatedResponse.JSON202)
 		assert.Equal(t, apiclient.InstanceRecoveryStatusAPPLYING, getRecovery(t, owner.RootAdmin, prepared.ID).Status)
+	})
+
+	t.Run("returns the completed recovery without another rebuild when apply is retried", func(t *testing.T) {
+		t.Parallel()
+		owner := newInstanceOwner(t, apptest.WithPublishedRecovery())
+		completed := getStatus(t, owner.RootAdmin).Recovery
+		require.NotNil(t, completed)
+
+		retry := applyRecovery(t, owner.RootAdmin, completed.Id, nil)
+
+		require.Equal(t, http.StatusAccepted, retry.StatusCode(), string(retry.Body))
+		assert.Equal(t, completed, retry.JSON202)
+		assert.False(t, owner.App.TakeRebuildRequest())
+	})
+
+	t.Run("refuses another rebuild after a drain timeout", func(t *testing.T) {
+		t.Parallel()
+		owner := newInstanceOwner(t)
+		prepared := owner.App.PrepareRecovery(t)
+		accepted := applyRecovery(t, owner.RootAdmin, prepared.ID, nil)
+		require.Equal(t, http.StatusAccepted, accepted.StatusCode(), string(accepted.Body))
+		require.True(t, owner.App.TakeRebuildRequest())
+		owner.App.FailRecoveryDrain(t)
+		failed := getRecovery(t, owner.RootAdmin, prepared.ID)
+		require.Equal(t, new(apiclient.InstanceRecoveryFailureQUIESCENCEFAILED), failed.Failure)
+
+		retry := applyRecovery(t, owner.RootAdmin, prepared.ID, nil)
+
+		requireProblemCode(
+			t,
+			retry.StatusCode(),
+			retry.Body,
+			http.StatusConflict,
+			apiclient.ProblemCodeRecoveryNotReady,
+		)
+		assert.False(t, owner.App.TakeRebuildRequest())
 	})
 
 	t.Run("accepts the apply without a code and answers 409 to a confirmation request when nothing is "+

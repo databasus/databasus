@@ -22,7 +22,7 @@ import (
 const stagingHeadroomBytes = 64 << 20
 
 type StartupDeps struct {
-	Directory     Directory
+	Journal       *JournalStore
 	Server        internaldb.Connection
 	SecretKeyPath string
 	DataFolder    string
@@ -41,8 +41,6 @@ type StartupDeps struct {
 	InspectDisk func(string) (diskusage.Usage, error)
 }
 
-// Startup runs before the application opens its database. It takes the lifecycle lock, finishes a
-// publication a previous process left unfinished and runs a configured startup recovery.
 type Startup struct {
 	directory           Directory
 	journal             *JournalStore
@@ -60,11 +58,9 @@ type Startup struct {
 }
 
 func NewStartup(deps StartupDeps) *Startup {
-	journal := NewJournalStore(deps.Directory)
-
 	return &Startup{
-		directory:           deps.Directory,
-		journal:             journal,
+		directory:           deps.Journal.directory,
+		journal:             deps.Journal,
 		server:              deps.Server,
 		secretKeyPath:       deps.SecretKeyPath,
 		dumpPath:            deps.DumpPath,
@@ -84,8 +80,8 @@ func NewStartup(deps StartupDeps) *Startup {
 			Logger:      deps.Logger,
 		}),
 		publisher: NewPublisher(PublisherDeps{
-			Directory:     deps.Directory,
-			Journal:       journal,
+			Directory:     deps.Journal.directory,
+			Journal:       deps.Journal,
 			Server:        deps.Server,
 			SecretKeyPath: deps.SecretKeyPath,
 			Clock:         deps.Clock,
@@ -94,59 +90,13 @@ func NewStartup(deps StartupDeps) *Startup {
 	}
 }
 
-// OpenForServer returns the lifecycle lock held shared for the server's lifetime. A refused
-// configured recovery is logged for the operator and returned, so the server does not start.
-func (s *Startup) OpenForServer(ctx context.Context) (*LifecycleLock, error) {
-	lock, err := s.openLock()
-	if err != nil {
-		return nil, err
-	}
-
-	err = s.prepareServerStart(ctx, lock)
-	if err != nil {
-		_ = lock.Close()
-
-		return nil, err
-	}
-
-	return lock, nil
-}
-
-// OpenForConsole returns the lifecycle lock held shared for a console command. It never runs a
-// recovery and refuses while one is unfinished.
-func (s *Startup) OpenForConsole() (*LifecycleLock, error) {
-	lock, err := s.openLock()
-	if err != nil {
-		return nil, err
-	}
-
-	err = s.openShared(lock)
-	if err != nil {
-		_ = lock.Close()
-
-		return nil, err
-	}
-
-	return lock, nil
-}
-
-func (s *Startup) openLock() (*LifecycleLock, error) {
+func (s *Startup) OpenForServer(ctx context.Context) error {
 	if err := s.directory.Ensure(); err != nil {
-		return nil, err
-	}
-
-	return OpenLifecycleLock(s.directory)
-}
-
-func (s *Startup) prepareServerStart(ctx context.Context, lock *LifecycleLock) error {
-	isExclusive, err := lock.TryExclusive()
-	if err != nil {
 		return err
 	}
 
-	if !isExclusive {
-		return s.startBesideAnotherProcess(ctx, lock)
-	}
+	s.journal.mutex.Lock()
+	defer s.journal.mutex.Unlock()
 
 	journal, err := s.journal.Read()
 	if err != nil {
@@ -158,68 +108,23 @@ func (s *Startup) prepareServerStart(ctx context.Context, lock *LifecycleLock) e
 		return err
 	}
 
-	if err := s.checkPublishedKey(journal); err != nil {
+	if err := checkPublishedKey(journal, s.secretKeyPath); err != nil {
 		return err
 	}
 
 	if s.isConfigured() {
-		if err := s.runConfigured(ctx, journal); err != nil {
-			return err
-		}
-	}
-
-	isShared, err := lock.TryShared()
-	if err != nil {
-		return err
-	}
-
-	if !isShared {
-		return ErrLifecycleBusy
+		return s.runConfigured(ctx, journal)
 	}
 
 	return nil
 }
 
-// startBesideAnotherProcess serves next to a running server or console command. A configured
-// archive may only be skipped as consumed, because recovery needs the lock exclusive.
-func (s *Startup) startBesideAnotherProcess(ctx context.Context, lock *LifecycleLock) error {
-	if s.isConfigured() {
-		archiveSha256, err := hashFile(s.dumpPath)
-		if err != nil {
-			return s.refuse(ctx, newInputRefusal("the Databasus backup file", s.dumpPath, err))
-		}
-
-		journal, err := s.journal.Read()
-		if err != nil {
-			return err
-		}
-
-		if !journal.IsStartupArchiveConsumed(archiveSha256) {
-			return s.refuse(ctx, &RefusalError{
-				Reason:      RefusalNoExclusiveAccess,
-				Explanation: "startup recovery requires exclusive access to this installation",
-				NextStep:    "Stop every other Databasus process that uses this data directory, then restart",
-				Cause:       ErrLifecycleBusy,
-			})
-		}
-
-		s.logSkip(ctx, archiveSha256)
-	}
-
-	return s.openShared(lock)
-}
-
-func (s *Startup) openShared(lock *LifecycleLock) error {
-	isShared, err := lock.TryShared()
-	if err != nil {
+func CheckConsoleStartup(store *JournalStore, secretKeyPath string) error {
+	if err := store.directory.Ensure(); err != nil {
 		return err
 	}
 
-	if !isShared {
-		return ErrLifecycleBusy
-	}
-
-	journal, err := s.journal.Read()
+	journal, err := store.Read()
 	if err != nil {
 		return err
 	}
@@ -229,7 +134,7 @@ func (s *Startup) openShared(lock *LifecycleLock) error {
 			ErrPublicationUnfinished)
 	}
 
-	return s.checkPublishedKey(journal)
+	return checkPublishedKey(journal, secretKeyPath)
 }
 
 // resolveUnfinished finishes an operation that reached publication or whose apply was accepted,
@@ -261,19 +166,19 @@ func (s *Startup) resolveUnfinished(ctx context.Context, journal Journal) (Journ
 	return s.publisher.Discard(ctx, journal)
 }
 
-func (s *Startup) checkPublishedKey(journal Journal) error {
+func checkPublishedKey(journal Journal, secretKeyPath string) error {
 	if journal.PublishedKeySha256 == "" {
 		return nil
 	}
 
-	keyContent, err := os.ReadFile(s.secretKeyPath)
+	keyContent, err := os.ReadFile(secretKeyPath)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrPublishedKeyMismatch, err)
 	}
 
 	if hashBytes(keyContent) != journal.PublishedKeySha256 {
 		return fmt.Errorf("%w: restore the key file the recovery installed at %s",
-			ErrPublishedKeyMismatch, s.secretKeyPath)
+			ErrPublishedKeyMismatch, secretKeyPath)
 	}
 
 	return nil
@@ -423,8 +328,7 @@ func (s *Startup) stageAndImport(
 	return journal, s.journal.Write(journal)
 }
 
-// publishPrepared rechecks the target under the exclusive lock, so user state created while the
-// archive was imported is never replaced, then publishes.
+// User state may have appeared since the initial eligibility check.
 func (s *Startup) publishPrepared(ctx context.Context, journal Journal) (Journal, error) {
 	if err := s.inspectTarget(ctx); err != nil {
 		journal, discardErr := s.publisher.Discard(context.WithoutCancel(ctx), journal)

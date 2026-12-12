@@ -183,11 +183,8 @@ func (s *UploadService) cancel(ctx context.Context, recoveryID uuid.UUID) (Recov
 	s.preparationMutex.Lock()
 	defer s.preparationMutex.Unlock()
 
-	unlock, err := s.journal.Lock()
-	if err != nil {
-		return Recovery{}, err
-	}
-	defer unlock()
+	s.journal.mutex.Lock()
+	defer s.journal.mutex.Unlock()
 
 	journal, err := s.journal.Read()
 	if err != nil {
@@ -216,11 +213,8 @@ func (s *UploadService) cancel(ctx context.Context, recoveryID uuid.UUID) (Recov
 // reserve records the upload's operation before any byte is staged, so a second upload is refused
 // and a restart removes a partial file.
 func (s *UploadService) reserve() (uuid.UUID, error) {
-	unlock, err := s.journal.Lock()
-	if err != nil {
-		return uuid.Nil, err
-	}
-	defer unlock()
+	s.journal.mutex.Lock()
+	defer s.journal.mutex.Unlock()
 
 	journal, err := s.journal.Read()
 	if err != nil {
@@ -260,11 +254,8 @@ func (s *UploadService) reserve() (uuid.UUID, error) {
 }
 
 func (s *UploadService) recordReceived(operationID uuid.UUID, archiveSha256 string) (Recovery, error) {
-	unlock, err := s.journal.Lock()
-	if err != nil {
-		return Recovery{}, err
-	}
-	defer unlock()
+	s.journal.mutex.Lock()
+	defer s.journal.mutex.Unlock()
 
 	journal, err := s.journal.Read()
 	if err != nil {
@@ -394,11 +385,8 @@ func (s *UploadService) expire(ctx context.Context, operationID uuid.UUID) error
 // withOperation runs change under the journal lock while the operation is still the journal's,
 // and does nothing once it ended.
 func (s *UploadService) withOperation(operationID uuid.UUID, change func(journal Journal) error) error {
-	unlock, err := s.journal.Lock()
-	if err != nil {
-		return err
-	}
-	defer unlock()
+	s.journal.mutex.Lock()
+	defer s.journal.mutex.Unlock()
 
 	journal, err := s.journal.Read()
 	if err != nil {
@@ -460,7 +448,7 @@ func getFailure(err error) Failure {
 	case RefusalInsufficientDisk:
 		return FailureInsufficientDiskSpace
 	case RefusalExistingAccounts, RefusalChangedSettings, RefusalUserData, RefusalUnknownState,
-		RefusalNewerSchema, RefusalInputUnreadable, RefusalNoExclusiveAccess, RefusalImportFailed:
+		RefusalNewerSchema, RefusalInputUnreadable, RefusalImportFailed:
 		return FailureImportFailed
 	default:
 		return FailureImportFailed

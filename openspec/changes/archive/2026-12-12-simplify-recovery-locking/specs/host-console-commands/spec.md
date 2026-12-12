@@ -6,12 +6,6 @@
 
 Operators SHALL run console commands that open the internal database outside recovery. Concurrent execution is unsupported, and the product SHALL NOT promise exclusion or safe failure for such overlap. Mounted-file recovery targets SHALL defer account creation until recovery succeeds. Ordinary console commands beside a running server remain supported outside recovery.
 
-#### Scenario: Operator follows the command timing instructions
-
-- **WHEN** an operator prepares to run a database-opening command on an installation being recovered
-- **THEN** the documented procedure directs them to wait until recovery finishes
-- **AND** mounted-file recovery instructions defer account provisioning until after successful recovery
-
 #### Scenario: Command beside a running server outside recovery
 
 - **WHEN** an operator runs a password reset beside a running server with no recovery in progress

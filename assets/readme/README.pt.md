@@ -295,7 +295,7 @@ Para criar uma conta sem passar pelo cadastro no navegador, por exemplo a partir
 docker exec -it databasus ./main --create-user --email="ops@example.com" --password="YourSecurePassword123" --role=admin
 ```
 
-`--role` aceita `admin` ou `member`, a senha precisa ter pelo menos 8 caracteres e `--name` define, se quiser, o nome de exibição. Em uma instância que ainda não tem nenhuma conta, a primeira precisa usar `--role=admin` e passa a administrar a instância. Rodar o comando de novo para a mesma conta não altera nada, então um deploy pode executá-lo a cada rollout; para trocar a senha, use `--new-password`.
+`--role` aceita `admin` ou `member`, a senha precisa ter pelo menos 8 caracteres e `--name` define, se quiser, o nome de exibição. Em uma instância que ainda não tem nenhuma conta, a primeira precisa usar `--role=admin` e passa a administrar a instância. Para trocar a senha, use `--new-password`.
 
 ### 💾 Fazer backup do próprio Databasus
 

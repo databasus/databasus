@@ -49,8 +49,7 @@ func NewPublisher(deps PublisherDeps) *Publisher {
 	}
 }
 
-// Publish finishes the journal's operation, which must be IMPORTED or later. The caller holds the
-// lifecycle lock exclusive and has closed every connection to the active database.
+// The caller must close active database connections before publication.
 func (p *Publisher) Publish(ctx context.Context, journal Journal) (Journal, error) {
 	operation := journal.Operation
 	if operation.Phase == PhaseCompleted {

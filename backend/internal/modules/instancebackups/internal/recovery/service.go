@@ -180,11 +180,8 @@ func (s *Service) acceptApply(ctx context.Context, rootAdmin users.User, confirm
 			return err
 		}
 
-		unlock, err := s.journal.Lock()
-		if err != nil {
-			return err
-		}
-		defer unlock()
+		s.journal.mutex.Lock()
+		defer s.journal.mutex.Unlock()
 
 		journal, err := s.journal.Read()
 		if err != nil {

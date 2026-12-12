@@ -11,7 +11,7 @@ One operator recovers one Databasus installation at a time. The single backend s
 - Before opening the database for a console command, read the journal and check the recorded key without building server recovery services. A command that passes these checks still uses normal application initialization and migrations.
 - **BREAKING** Concurrent recovery and console commands that open the internal database become unsupported. Operators must run those commands outside recovery. Delete the lifecycle-lock exclusion and contention behavior without replacing it with another cross-process protocol.
 - Keep the durable journal, its format, publication phases, existing published-key check and restart behavior.
-- Document the timing restriction for commands that open the internal database. On mounted-file recovery targets, defer account provisioning until recovery succeeds because any account makes the target ineligible.
+- Shorten the account creation guidance and remove the suggestion to provision accounts on every deployment.
 
 ## Capabilities
 
@@ -23,11 +23,11 @@ None.
 
 - `databasus-recovery`: remove cross-process exclusion guarantees while preserving eligibility checks, application drain and the existing recovery protocol. Keep the existing limit of one pending import. Simultaneous imports have no guaranteed outcome. Storage probes and healthchecks remain supported.
 - `host-console-commands`: require operators to keep database-opening commands outside recovery and retain checks for recorded unfinished publication and the published key before initialization.
-- `root-admin-account`: qualify provisioning instructions for mounted-file recovery targets.
+- `root-admin-account`: keep repeat provisioning outside recovery and simplify the account creation instructions.
 
 ## Impact
 
-The implementation touches the instancebackups module, application composition and binary entry points under `backend/AGENTS.md`. Application composition owns wiring. Persistent recovery behavior remains inside instancebackups. Update `docs/architecture.md`, the README provisioning instructions and their six translations, and the website password guide and home-page FAQ in all seven languages, including visible answers and JSON-LD. Website edits follow `website/AGENTS.md`. README translations follow `assets/readme/AGENTS.md`.
+The implementation touches the instancebackups module, application composition and binary entry points under `backend/AGENTS.md`. Application composition owns wiring. Persistent recovery behavior remains inside instancebackups. Correct the recovery description in `docs/architecture.md` and shorten the provisioning note in the README and website password guide across all seven languages.
 
 API shapes, HTTP statuses, CLI syntax and the on-disk journal format do not change. Existing volumes need no migration. Obsolete lock files can remain unused. This removes the recovery locks that would otherwise need a Windows port. The follow-up `portable-recovery-locks` ports private file creation and replacement only.
 

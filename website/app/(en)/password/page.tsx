@@ -226,13 +226,7 @@ export default function PasswordResetPage() {
               </p>
 
               <p>
-                Running the command again for an existing account with the same
-                role succeeds and changes nothing, so a deployment can run it on
-                every rollout. It does not change the password then: rotate the
-                password with the <code>--new-password</code> reset command
-                above. If the address belongs to an account with another role, a
-                deactivated account, or an account that signs in
-                through Google or GitHub, the command fails and changes nothing.
+                To change the password, use <code>--new-password</code>.
               </p>
 
               <h2 id="disable-two-factor">Stop requiring 2FA</h2>

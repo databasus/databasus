@@ -494,8 +494,8 @@ The specs `databasus-backups`, `databasus-recovery`, `databasus-backup-alerts` a
   - the same code as the master-key export, while a second factor is required.
 
   The server drains the application, publishes the recovered state and builds a new application in the same process. It does not rely on a container restart policy.
-- **Administrative commands.** Run them before or after recovery. If they overlap, the command or recovery may fail. PostgreSQL switches the internal database names in one transaction. If it refuses the switch, the original internal database and master key stay in place.
-- **State outside the snapshot.** A lifecycle lock and a recovery journal live on the data volume, outside the internal database, so they survive the replacement. The journal makes publication resumable after a crash. It also remembers consumed startup archives, so an archive left configured is not imported again.
+- **Console commands.** Run commands that open the internal database outside Databasus recovery. PostgreSQL switches the internal database names in one transaction. If it refuses the switch, the original internal database and master key stay in place.
+- **State outside the snapshot.** The recovery journal survives database replacement on the data volume. One mutex protects journal updates within the server. After a crash, the server can resume publication from the journal. It also remembers consumed startup archives, so an archive left configured is not imported again.
 - **Recovered instance.** A recovered instance runs its schedules, notifications and storage writes from its first start, with no confirmation step.
   - The old installation must therefore be stopped before the recovery. Two installations running at once write to the same storages and databases.
   - Publication marks the database with the recovery that produced it, so a resumed publication recognizes its own staged database.

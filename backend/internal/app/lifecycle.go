@@ -16,28 +16,19 @@ import (
 	"databasus-backend/migrations"
 )
 
-// LifecycleLock is held shared by the process while it uses the internal database.
-type LifecycleLock = instancebackups.LifecycleLock
-
-// OpenServerLifecycle runs before New for the server: it finishes an interrupted recovery
-// publication and runs the startup recovery RECOVERY_DUMP_PATH and RECOVERY_MASTER_KEY_PATH
-// configure, before any migration touches the database. The returned lock stays held until the
-// server stops.
-func OpenServerLifecycle(ctx context.Context, environment *Environment) (*instancebackups.LifecycleLock, error) {
+// Recovery must finish before migrations touch the database.
+func OpenServerLifecycle(ctx context.Context, environment *Environment) error {
 	deps, err := newStartupDeps(environment)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	return instancebackups.OpenServerLifecycle(ctx, deps)
 }
 
-// PublishAcceptedRecovery runs after Serve returned because root admin accepted a recovery and
-// after Close released the database connections; see instancebackups.PublishAcceptedRecovery.
 func PublishAcceptedRecovery(
 	ctx context.Context,
 	environment *Environment,
-	lock *instancebackups.LifecycleLock,
 	isDrained bool,
 ) error {
 	deps, err := newStartupDeps(environment)
@@ -45,17 +36,11 @@ func PublishAcceptedRecovery(
 		return err
 	}
 
-	return instancebackups.PublishAcceptedRecovery(ctx, deps, lock, isDrained)
+	return instancebackups.PublishAcceptedRecovery(ctx, deps, isDrained)
 }
 
-// OpenConsoleLifecycle runs before New for a console command, which never runs a recovery.
-func OpenConsoleLifecycle(environment *Environment) (*instancebackups.LifecycleLock, error) {
-	deps, err := newStartupDeps(environment)
-	if err != nil {
-		return nil, err
-	}
-
-	return instancebackups.OpenConsoleLifecycle(deps)
+func CheckConsoleStartup(environment *Environment) error {
+	return instancebackups.CheckConsoleStartup(environment.recoveryJournal, environment.Config.SecretKeyPath)
 }
 
 func newStartupDeps(environment *Environment) (instancebackups.StartupDeps, error) {
@@ -65,20 +50,20 @@ func newStartupDeps(environment *Environment) (instancebackups.StartupDeps, erro
 	}
 
 	return instancebackups.StartupDeps{
-		DatabaseDsn:            environment.Config.DatabaseDsn,
-		RecoveryStateDirectory: environment.Config.RecoveryStateDirectory,
-		SecretKeyPath:          environment.Config.SecretKeyPath,
-		DataFolder:             environment.Config.DataFolder,
-		ClientToolsDir:         environment.ClientToolsDir,
-		Release:                environment.Config.AppVersion,
-		Bundle:                 bundle,
-		DumpPath:               environment.Config.RecoveryDumpPath,
-		MasterKeyPath:          environment.Config.RecoveryMasterKeyPath,
-		NewerSchemaGuidance:    olderVersionRefusal,
-		Normalizers:            getRecoveredStateNormalizers(),
-		Clock:                  environment.Clock,
-		Logger:                 environment.Logging.GetLogger(),
-		InspectDisk:            environment.InspectDisk,
+		DatabaseDsn:         environment.Config.DatabaseDsn,
+		Journal:             environment.recoveryJournal,
+		SecretKeyPath:       environment.Config.SecretKeyPath,
+		DataFolder:          environment.Config.DataFolder,
+		ClientToolsDir:      environment.ClientToolsDir,
+		Release:             environment.Config.AppVersion,
+		Bundle:              bundle,
+		DumpPath:            environment.Config.RecoveryDumpPath,
+		MasterKeyPath:       environment.Config.RecoveryMasterKeyPath,
+		NewerSchemaGuidance: olderVersionRefusal,
+		Normalizers:         getRecoveredStateNormalizers(),
+		Clock:               environment.Clock,
+		Logger:              environment.Logging.GetLogger(),
+		InspectDisk:         environment.InspectDisk,
 	}, nil
 }
 

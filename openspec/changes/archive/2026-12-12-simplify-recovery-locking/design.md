@@ -38,9 +38,9 @@ Operators control when they run console commands. An advisory lock or process ch
 
 Keep the journal file, its durable write sequence and current restart decisions. Preserve existing authentication and publication checks without adding verifiers. Leave PostgreSQL switch errors and repeated Apply responses as they work today. Reject rewriting the protocol here because those changes are independent of removing locks and would expand implementation and verification substantially.
 
-### Document operator sequencing
+### Keep account instructions brief
 
-Update the Recovery section of `docs/architecture.md` to describe the mutex, durable journal and unsupported command overlap. State the timing restriction in the README, website password guide and home-page FAQ in all seven languages. The FAQ lists the commands directly in its visible answer and JSON-LD (`website/app/(en)/page.tsx:1724`, `website/app/(en)/page.tsx:270`). Put the warning before the commands in both copies. Beside account provisioning, require mounted-file recovery to finish before creating accounts. Retaining a claim that overlapping commands only fail safely would contradict the removed protection.
+Keep the recovery restriction in the architecture guide. In the README and password guide, keep only the password reset command after the account creation instructions. Recommending it on every deployment would include recovery targets that must remain empty.
 
 ## Risks / Trade-offs
 

@@ -229,14 +229,7 @@ export default function PasswordResetPage() {
               </p>
 
               <p>
-                Si vuelve a ejecutar el comando para una cuenta que ya existe con
-                el mismo rol, termina sin error y no cambia nada, así que puede
-                incluirlo en cada despliegue. En ese caso la contraseña no se
-                toca: para cambiarla, use el comando de restablecimiento{" "}
-                <code>--new-password</code> descrito más arriba. Si la dirección
-                pertenece a una cuenta con otro rol, a una cuenta desactivada
-                o a una cuenta que inicia sesión con Google o GitHub,
-                el comando falla y no cambia nada.
+                Para cambiar la contraseña, use <code>--new-password</code>.
               </p>
               <h2 id="disable-two-factor">Dejar de exigir 2FA</h2>
 

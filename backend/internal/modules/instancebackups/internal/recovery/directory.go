@@ -1,6 +1,3 @@
-// Package recovery replaces the internal database and the master key with a recovered Databasus
-// backup: the lifecycle lock every process holds, the journal that makes publication resumable,
-// the checks of a startup recovery target and the publication itself.
 package recovery
 
 import (
@@ -16,9 +13,7 @@ const (
 	privateFileMode      = 0o600
 )
 
-// Directory is the private recovery directory in the data volume. It holds the lifecycle lock, the
-// journal and the staged copies of one operation's archive and key, outside the temporary folder
-// whose cleanup runs at every start.
+// The journal and staged inputs must survive cleanup of the temporary folder at startup.
 type Directory struct {
 	root string
 }
@@ -40,16 +35,8 @@ func (d Directory) Ensure() error {
 	return nil
 }
 
-func (d Directory) getLockPath() string {
-	return filepath.Join(d.root, "lifecycle.lock")
-}
-
 func (d Directory) getJournalPath() string {
 	return filepath.Join(d.root, "journal.json")
-}
-
-func (d Directory) getJournalLockPath() string {
-	return filepath.Join(d.root, "journal.lock")
 }
 
 func (d Directory) getOperationPath(operationID uuid.UUID) string {

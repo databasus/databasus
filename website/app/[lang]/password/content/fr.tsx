@@ -234,15 +234,7 @@ export default function PasswordResetPage() {
               </p>
 
               <p>
-                Relancer la commande pour un compte existant avec le même rôle
-                réussit sans rien modifier : un déploiement peut donc
-                l&apos;exécuter à chaque mise en production. Le mot de passe
-                reste alors inchangé ; pour le renouveler, utilisez la commande
-                de réinitialisation <code>--new-password</code> décrite plus
-                haut. Si l&apos;adresse appartient à un compte d&apos;un autre
-                rôle, à un compte désactivé ou à un compte qui se
-                connecte via Google ou GitHub, la commande échoue et ne change
-                rien.
+                Pour changer le mot de passe, utilisez <code>--new-password</code>.
               </p>
 
               <h2 id="disable-two-factor">Ne plus exiger la 2FA</h2>

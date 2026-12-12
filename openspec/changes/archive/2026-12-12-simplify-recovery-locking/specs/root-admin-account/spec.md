@@ -4,7 +4,7 @@
 
 ### Requirement: Setting up and recovering an instance are documented
 
-The product documentation SHALL describe how an instance gets its administrator - the first account created on it - and SHALL describe how to create an account from the host console, how to reset an administrator password and how to recover a forgotten administrator address, in the same place and in every language the documentation ships. The description of account creation SHALL say that the first account created from the console on an empty instance becomes its administrator, that a repeated run with the same address and role changes nothing, and that the password is then rotated with the console reset. Console command instructions SHALL require operators to keep database-opening commands outside recovery. The provisioning instructions SHALL direct operators to defer creating any accounts on a mounted-file recovery target until recovery succeeds. The public documentation SHALL also answer the question of what to do when the administrator address or password is lost, and link to those steps.
+The product documentation SHALL describe how an instance gets its administrator - the first account created on it - and SHALL describe how to create an account from the host console, how to reset an administrator password and how to recover a forgotten administrator address, in the same place and in every language the documentation ships. The description of account creation SHALL say that the first account created from the console on an empty instance becomes its administrator. It SHALL identify the console command for changing passwords. The public documentation SHALL also answer the question of what to do when the administrator address or password is lost, and link to those steps.
 
 Documented command examples SHALL NOT present `admin` as the address an owner is expected to use, and the documentation SHALL NOT describe the instance as holding a user named `admin`. Where the placeholder address is mentioned at all, it SHALL be as the account an instance created before this change still carries until its owner replaces it.
 
@@ -14,22 +14,15 @@ Documented command examples SHALL NOT present `admin` as the address an owner is
 - **THEN** it explains both resetting the password and listing the administrator addresses
 - **AND** the same guidance is reachable from the questions answered on the home page
 
-#### Scenario: An owner follows commands in the home-page FAQ
-
-- **WHEN** an owner reads the lost-credentials answer in any of the seven published languages
-- **THEN** both the visible answer and its structured FAQ data warn the owner to wait until recovery finishes before listing administrators, resetting a password or disabling two-factor sign-in
-- **AND** the visible answer links to the password guide in the same language
-
 #### Scenario: An operator automates the first administrator
 
-- **WHEN** an operator who deploys instances from scripts reads the README or website password guide in English or any of their six translations
+- **WHEN** an operator who deploys instances from scripts reads the published password documentation in any published language
 - **THEN** it shows the command that creates an account from the console with its parameters
-- **AND** it says the command changes nothing when run again for the same account, and that the password is rotated with the reset command
-- **AND** both guides instruct the operator beside `--create-user` to wait until mounted-file recovery succeeds because even the first account makes the target ineligible
+- **AND** it points to `--new-password` for password changes
 
 #### Scenario: Reading about roles
 
-- **WHEN** a reader consults the access-management documentation in any of the six published languages
+- **WHEN** a reader consults the access-management documentation in any published language
 - **THEN** it describes the first account created on the instance as its administrator, without claiming that account's address is `admin`
 
 ### Requirement: Creating the same account from the host again changes nothing

@@ -187,12 +187,7 @@ export default function PasswordResetPage() {
                 adalah administrator biasa.
               </p>
               <p>
-                Menjalankan kembali perintah untuk akun yang sudah ada dengan peran yang sama akan
-                berhasil tanpa mengubah apa pun, sehingga deployment bisa menjalankannya pada setiap
-                rollout. Kata sandi juga tidak berubah. Untuk menggantinya, gunakan perintah reset{" "}
-                <code>--new-password</code> di atas. Jika alamat itu milik akun dengan peran lain,
-                akun nonaktif, atau akun yang masuk lewat Google atau GitHub, perintah
-                akan gagal tanpa mengubah apa pun.
+                Untuk mengganti kata sandi, gunakan <code>--new-password</code>.
               </p>
               <h2 id="disable-two-factor">Nonaktifkan kewajiban 2FA</h2>
               <p>

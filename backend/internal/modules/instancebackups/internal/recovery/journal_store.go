@@ -6,45 +6,29 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
+	"sync"
 )
 
 // JournalStore reads and replaces the journal file. A replacement is written to a temporary file,
 // synced and renamed over the journal, then the directory is synced, so a crash leaves either the
 // old or the new journal.
 type JournalStore struct {
-	path     string
-	lockPath string
+	directory Directory
+	// Writers hold this across the full update. Readers see an atomic snapshot.
+	mutex sync.Mutex
 }
 
 func NewJournalStore(directory Directory) *JournalStore {
-	return &JournalStore{path: directory.getJournalPath(), lockPath: directory.getJournalLockPath()}
+	return &JournalStore{directory: directory}
 }
 
-// Lock holds the journal for one read, change and write, waiting for another request or process
-// holding it. The returned function releases it.
-func (s *JournalStore) Lock() (func(), error) {
-	if err := os.MkdirAll(filepath.Dir(s.lockPath), privateDirectoryMode); err != nil {
-		return nil, fmt.Errorf("create the recovery directory: %w", err)
-	}
-
-	file, err := os.OpenFile(s.lockPath, os.O_RDWR|os.O_CREATE, privateFileMode)
-	if err != nil {
-		return nil, fmt.Errorf("open the recovery journal lock: %w", err)
-	}
-
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
-		_ = file.Close()
-
-		return nil, fmt.Errorf("take the recovery journal lock: %w", err)
-	}
-
-	return func() { _ = file.Close() }, nil
+func (s *JournalStore) GetDirectory() Directory {
+	return s.directory
 }
 
 // Read returns an empty journal before the first recovery.
 func (s *JournalStore) Read() (Journal, error) {
-	content, err := os.ReadFile(s.path)
+	content, err := os.ReadFile(s.directory.getJournalPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return Journal{
 			PublicationGeneration:   0,
@@ -78,7 +62,7 @@ func (s *JournalStore) Write(journal Journal) error {
 		return fmt.Errorf("encode the recovery journal: %w", err)
 	}
 
-	return writeFileDurably(s.path, content)
+	return writeFileDurably(s.directory.getJournalPath(), content)
 }
 
 // writeFileDurably replaces path with content so that a crash leaves either the old or the new

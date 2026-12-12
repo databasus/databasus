@@ -296,7 +296,7 @@ Untuk membuat akun tanpa mendaftar lewat browser, misalnya dari skrip deployment
 docker exec -it databasus ./main --create-user --email="ops@example.com" --password="YourSecurePassword123" --role=admin
 ```
 
-`--role` berisi `admin` atau `member`, password minimal 8 karakter, dan `--name` opsional untuk mengatur nama tampilan. Di instance yang belum punya akun, akun pertama harus memakai `--role=admin` dan akan mengelola instance. Menjalankan perintah yang sama untuk akun yang sama tidak mengubah apa pun, jadi deployment bisa menjalankannya di setiap rollout. Ganti password dengan `--new-password`.
+`--role` berisi `admin` atau `member`, password minimal 8 karakter, dan `--name` opsional untuk mengatur nama tampilan. Di instance yang belum punya akun, akun pertama harus memakai `--role=admin` dan akan mengelola instance. Untuk mengganti kata sandi, gunakan `--new-password`.
 
 ### 💾 Backup Databasus itu sendiri
 

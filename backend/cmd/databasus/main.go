@@ -99,13 +99,12 @@ func serve(ctx context.Context, environment *app.Environment, standardOutput io.
 		return 1
 	}
 
-	lifecycleLock, err := app.OpenServerLifecycle(ctx, environment)
+	err = app.OpenServerLifecycle(ctx, environment)
 	if err != nil {
 		environment.Logging.GetLogger().ErrorContext(ctx, "failed to start the application", slog.Any("error", err))
 
 		return 1
 	}
-	defer func() { _ = lifecycleLock.Close() }()
 
 	if !environment.Config.IsDisableAnonymousTelemetry {
 		_, _ = fmt.Fprintln(standardOutput, telemetryAnnouncer)
@@ -114,17 +113,13 @@ func serve(ctx context.Context, environment *app.Environment, standardOutput io.
 	stopSignalCtx, stopListening := shutdown.ListenForStopSignal(ctx)
 	defer stopListening()
 
-	return serveUntilStopped(stopSignalCtx, environment, lifecycleLock, serverAddress)
+	return serveUntilStopped(stopSignalCtx, environment, serverAddress)
 }
 
-// serveUntilStopped builds and serves the application until the stop signal. An accepted recovery
-// stops it without a container restart: the closed application frees the internal database, the
-// recovery is published under the lifecycle lock, and a new application starts from the recovered
-// database and master key with its schedules running.
+// Closing the application frees the internal database for replacement without a container restart.
 func serveUntilStopped(
 	ctx context.Context,
 	environment *app.Environment,
-	lifecycleLock *app.LifecycleLock,
 	address string,
 ) int {
 	logger := environment.Logging.GetLogger()
@@ -150,7 +145,7 @@ func serveUntilStopped(
 			return 0
 		}
 
-		err = app.PublishAcceptedRecovery(context.WithoutCancel(ctx), environment, lifecycleLock, outcome.IsDrained)
+		err = app.PublishAcceptedRecovery(context.WithoutCancel(ctx), environment, outcome.IsDrained)
 		if err != nil {
 			logger.ErrorContext(ctx, "failed to publish the accepted recovery; restart Databasus to finish it",
 				slog.Any("error", err))
@@ -168,13 +163,11 @@ func runConsoleCommand(
 ) int {
 	defer flushLogs(ctx, environment)
 
-	lifecycleLock, err := app.OpenConsoleLifecycle(environment)
-	if err != nil {
+	if err := app.CheckConsoleStartup(environment); err != nil {
 		environment.Logging.GetLogger().ErrorContext(ctx, "failed to start the application", slog.Any("error", err))
 
 		return 1
 	}
-	defer func() { _ = lifecycleLock.Close() }()
 
 	application, err := app.New(ctx, environment)
 	if err != nil {
