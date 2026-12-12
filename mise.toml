@@ -114,7 +114,7 @@ hide = true
 description = "Build a Go development tool from its frozen module graph"
 dir = "tools/go"
 usage = 'arg "<tool>" help="gopls or govulncheck"'
-tools = { go = "1.27.4" }
+tools = { go = "1.27.5" }
 env = { GOFLAGS = "-mod=readonly", GOTOOLCHAIN = "local", GOENV = "off", GOWORK = "off", GOPROXY = "https://proxy.golang.org", GOSUMDB = "sum.golang.org", GONOSUMDB = "", GOPRIVATE = "", GOINSECURE = "" }
 run = '''
 case "$usage_tool" in
@@ -161,7 +161,7 @@ hide = true
 # Dependencies
 
 [tools]
-go = "1.27.4"
+go = "1.27.5"
 node = "24.22.3"
 pnpm = "12.25.1"
 hk = "2.14.0"
