@@ -41,13 +41,14 @@ const (
 // installation is one Databasus deployment with its own data. Every start runs a new container on
 // that data, the way an operator recreates a container with changed settings.
 type installation struct {
-	cycle         *recoveryCycle
-	name          string
-	mount         string
-	hostDirectory string
-	owner         containers.FileOwner
-	startCount    int
-	resources     containers.DockerResources
+	cycle                     *recoveryCycle
+	name                      string
+	mount                     string
+	hostDirectory             string
+	owner                     containers.FileOwner
+	startCount                int
+	shouldBlockKeyReplacement bool
+	resources                 containers.DockerResources
 }
 
 func (c *recoveryCycle) newInstallation(t *testing.T, label string, layout dataLayout) *installation {
@@ -186,6 +187,12 @@ func (i *installation) startUntilExit(t *testing.T, environment ...string) exite
 func (i *installation) startContainer(t *testing.T, environment []string) runningInstance {
 	t.Helper()
 
+	var extraMounts []string
+	if i.shouldBlockKeyReplacement {
+		extraMounts = append(extraMounts, i.getHostPath(t, installedKeyPath)+":"+installedKeyPath)
+		i.shouldBlockKeyReplacement = false
+	}
+
 	containerName := i.nextContainerName("instance")
 	require.NoError(t, i.cycle.docker.StartContainer(t.Context(), containers.RunSpec{
 		Name:  containerName,
@@ -200,7 +207,7 @@ func (i *installation) startContainer(t *testing.T, environment []string) runnin
 		NetworkName:   i.cycle.networkName,
 		NetworkAlias:  containerName,
 		PublishedPort: instancePublishedPort,
-	}))
+	}, extraMounts...))
 
 	return runningInstance{cycle: i.cycle, containerName: containerName}
 }

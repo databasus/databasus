@@ -183,7 +183,7 @@ func (s *Service) acceptApply(ctx context.Context, rootAdmin users.User, confirm
 		s.journal.mutex.Lock()
 		defer s.journal.mutex.Unlock()
 
-		journal, err := s.journal.Read()
+		journal, err := s.journal.readLocked()
 		if err != nil {
 			return err
 		}

@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -256,19 +257,17 @@ func runInitializedDirectoryRecovery(t *testing.T, cycle *recoveryCycle, lost lo
 	assert.NotEqual(t, http.StatusOK, requestSignIn(t, preservedStart, lost.rootEmail).StatusCode())
 	preservedStart.stop(t)
 
-	// A directory where the key's temporary file goes stops the publication after the databases
-	// were swapped and before the key is installed, as a crash at that moment does.
 	installation.putRecoveryFiles(t, lost.archive, lost.masterKey)
-	blockedKeyPath := installation.getHostPath(t, installedKeyPath+".tmp")
-	require.NoError(t, os.Mkdir(blockedKeyPath, 0o700))
-
+	installation.shouldBlockKeyReplacement = true
 	interruptedStart := installation.startUntilExit(t, getRecoveryEnvironment()...)
 	assert.NotEqual(t, 0, interruptedStart.exitCode)
 	assert.Contains(t, interruptedStart.logs, "startup recovery publication did not finish")
 	assert.NotContains(t, interruptedStart.logs, "recovery published")
-	require.NoError(t, os.Remove(blockedKeyPath))
+	require.Contains(t, interruptedStart.logs, "install the recovered master key")
+	pendingID := installation.requirePendingKey(t, generatedKey, lost.masterKey)
 
 	resumedStart := installation.start(t, getRecoveryEnvironment()...)
+	installation.requireCleanup(t, pendingID)
 	resumedLogs := resumedStart.getLogs(t)
 	assert.Contains(t, resumedLogs, "finishing an interrupted recovery publication")
 	assert.Contains(t, resumedLogs, "recovery published")
@@ -292,6 +291,8 @@ func runFileImport(t *testing.T, cycle *recoveryCycle, lost lostInstallation) {
 	defer cycle.physicalSourceTurn.Unlock()
 
 	installation := cycle.newInstallation(t, "import", bindMountLayout)
+	installation.start(t).stop(t)
+	installation.shouldBlockKeyReplacement = true
 	instance := installation.start(t)
 	targetRoot := signUp(t, instance, newAccountEmail("target-root"))
 	targetKey := installation.readFile(t, installedKeyPath)
@@ -312,9 +313,6 @@ func runFileImport(t *testing.T, cycle *recoveryCycle, lost lostInstallation) {
 	assert.Equal(t, http.StatusOK, targetRoot.getOwnAccount(t).StatusCode())
 
 	preparedRecovery := prepareImport(t, targetRoot, lost.archive, lost.masterKey)
-	blockedKeyPath := installation.getHostPath(t, installedKeyPath+".tmp")
-	require.NoError(t, os.Mkdir(blockedKeyPath, 0o700))
-
 	// The blocked key file stops the publication and the process at once, which can take the apply's
 	// answer with it: an answer lost to a crash, which the next start resolves from the journal.
 	applyImport(t, targetRoot, preparedRecovery.Id)
@@ -322,9 +320,12 @@ func runFileImport(t *testing.T, cycle *recoveryCycle, lost lostInstallation) {
 	interruptedPublication := instance.waitForExit(t)
 	assert.NotEqual(t, 0, interruptedPublication.exitCode)
 	assert.Contains(t, interruptedPublication.logs, "failed to publish the accepted recovery")
-	require.NoError(t, os.Remove(blockedKeyPath))
+	require.Contains(t, interruptedPublication.logs, "install the recovered master key")
+	pendingID := installation.requirePendingKey(t, targetKey, lost.masterKey)
+	require.Equal(t, preparedRecovery.Id.String(), pendingID)
 
 	resumedStart := installation.start(t)
+	installation.requireCleanup(t, pendingID)
 	assert.Contains(t, resumedStart.getLogs(t), "finishing an interrupted recovery publication")
 	assert.Equal(t, lost.masterKey, installation.readFile(t, installedKeyPath))
 	replacedSession := accountSession{
@@ -351,4 +352,40 @@ func runFileImport(t *testing.T, cycle *recoveryCycle, lost lostInstallation) {
 
 	requireRunningRecovery(t, resumedStart, root, importedRecovery, lost)
 	resumedStart.stop(t)
+}
+
+func (i *installation) requirePendingKey(t *testing.T, original, staged []byte) string {
+	t.Helper()
+	require.True(t, bytes.Equal(original, i.readFile(t, installedKeyPath)))
+	var journal struct {
+		Operation struct {
+			ID    string
+			Phase string
+		}
+	}
+	require.NoError(t, json.Unmarshal(i.readFile(t, dataDirectory+"/instance-recovery/journal.json"), &journal))
+	require.Equal(t, "PUBLISHING", journal.Operation.Phase)
+	require.NotEmpty(t, journal.Operation.ID)
+	directory := filepath.Join(i.hostDirectory, "instance-recovery", "operations", journal.Operation.ID)
+	content, err := os.ReadFile(filepath.Join(directory, "master.key"))
+	require.NoError(t, err)
+	require.True(t, bytes.Equal(content, staged))
+	entries, err := os.ReadDir(directory)
+	require.NoError(t, err)
+	for _, entry := range entries {
+		require.NotEqual(t, "previous.key", entry.Name())
+		info, err := entry.Info()
+		require.NoError(t, err)
+		if info.Size() == int64(len(original)) {
+			content, err := os.ReadFile(filepath.Join(directory, entry.Name()))
+			require.NoError(t, err)
+			require.False(t, bytes.Equal(content, original))
+		}
+	}
+	return journal.Operation.ID
+}
+
+func (i *installation) requireCleanup(t *testing.T, operationID string) {
+	t.Helper()
+	require.NoDirExists(t, filepath.Join(i.hostDirectory, "instance-recovery", "operations", operationID))
 }

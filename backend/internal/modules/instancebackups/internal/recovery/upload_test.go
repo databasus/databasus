@@ -48,14 +48,14 @@ func TestUploadPreparation(t *testing.T) {
 		db := openTestDatabase(t, target.dsn)
 		expiry := make(chan error, 1)
 
-		// Apply has read the prepared operation. Let expiry see that same snapshot before Apply writes.
+		// Expiry selected the prepared operation before Apply acquired the journal.
 		applyClock := applyCheckClock{check: func() time.Time {
 			if target.journal.mutex.TryLock() {
 				target.journal.mutex.Unlock()
 				t.Fatal("apply released the journal before the final eligibility check")
 			}
 
-			go func() { expiry <- target.service.RunPass(t.Context(), *operation.ExpiresAt) }()
+			go func() { expiry <- target.service.expire(t.Context(), operation.ID) }()
 			testwait.Until(t, "expiry to select the prepared recovery", func(context.Context) error {
 				if !strings.Contains(target.getLogs(), "prepared recovery expired without apply") {
 					return fmt.Errorf("expiry has not selected the recovery")

@@ -37,7 +37,7 @@ This document explains the system's boundaries, data flow and the reasons behind
 - **One image, one container.** Installing is one `docker run`, and upgrading is pulling a newer image.
   - A separate database service was rejected. Users managed two images and two volumes and never upgraded the database.
   - A single static binary was rejected, because users would have to install a dozen client tool versions.
-- **The internal database is PostgreSQL.** It always runs inside the container, and the image pins its version.
+- **The internal database is PostgreSQL.** In the supplied Docker deployment it runs inside the container, and the image pins its version.
 - **Client tools are vendored** under `assets/`: the repository keeps a copy per engine, major version and architecture. The build is therefore reproducible and works offline. The `client-tool-bundles` skill covers adding and refreshing them.
 - **One process per installation** (spec `single-instance-runtime`). It owns the cache, the rate-limit counters, task cancellation and the WAL streamers, which receive PostgreSQL's write-ahead log (WAL). So there is no worker process and no shared cache service.
 - **Backups run remotely**, over the network or through an SSH tunnel to a jump host. Managed databases forbid host installs. An agent on the host would also double the release and test surface.
@@ -495,10 +495,11 @@ The specs `databasus-backups`, `databasus-recovery`, `databasus-backup-alerts` a
 
   The server drains the application, publishes the recovered state and builds a new application in the same process. It does not rely on a container restart policy.
 - **Console commands.** Run commands that open the internal database outside Databasus recovery. PostgreSQL switches the internal database names in one transaction. If it refuses the switch, the original internal database and master key stay in place.
-- **State outside the snapshot.** The recovery journal survives database replacement on the data volume. One mutex protects journal updates within the server. After a crash, the server can resume publication from the journal. It also remembers consumed startup archives, so an archive left configured is not imported again.
+- **Recovery files.** Keep recovery state (`instance-recovery`) and the live master key (`secret.key`) on one local volume that enforces private access and supports atomic rename between those paths. A separate mount can block key installation after the internal database switches. If installation fails, the server refuses requests and keeps the staged key for the next start. Save the original master key separately if you need it after recovery.
+- **State outside the snapshot.** The recovery journal survives internal database replacement on the data volume. The server uses one mutex for journal reads and updates so each reader closes the file before replacement. After a crash, the server can resume publication from the journal. It also remembers consumed startup archives, so an archive left configured is not imported again.
 - **Recovered instance.** A recovered instance runs its schedules, notifications and storage writes from its first start, with no confirmation step.
   - The old installation must therefore be stopped before the recovery. Two installations running at once write to the same storages and databases.
-  - Publication marks the database with the recovery that produced it, so a resumed publication recognizes its own staged database.
+  - Publication marks the internal database with the recovery that produced it, so a resumed publication recognizes its own staged database.
   - The lost server's unfinished work ends as interrupted. Its sessions and tokens are revoked, and its pending file deletions are dropped. The Databasus backups section names the dropped deletions.
   - Recovered storages are used as they were, local ones included. The Databasus backup does not restore a local storage's folder, so the owner restores or remounts it on the new host. Until then, a local storage without a sub-path fails its writes with the data folder's own error. A local storage with a sub-path recreates its folder on the next write, so its backups land on the Databasus disk until the owner mounts or restores the volume at that folder.
 

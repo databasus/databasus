@@ -9,7 +9,7 @@ func (s *Startup) PublishAccepted(ctx context.Context, isDrained bool) error {
 	s.journal.mutex.Lock()
 	defer s.journal.mutex.Unlock()
 
-	journal, err := s.journal.Read()
+	journal, err := s.journal.readLocked()
 	if err != nil {
 		return err
 	}

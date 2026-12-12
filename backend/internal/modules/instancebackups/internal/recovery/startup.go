@@ -15,6 +15,7 @@ import (
 	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/diskusage"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/modules/instancebackups/internal/archive"
 )
 
@@ -98,7 +99,7 @@ func (s *Startup) OpenForServer(ctx context.Context) error {
 	s.journal.mutex.Lock()
 	defer s.journal.mutex.Unlock()
 
-	journal, err := s.journal.Read()
+	journal, err := s.journal.readLocked()
 	if err != nil {
 		return err
 	}
@@ -310,7 +311,7 @@ func (s *Startup) stageAndImport(
 		return journal, newInputRefusal("the Databasus backup file", s.dumpPath, ErrArchiveChanged)
 	}
 
-	if err := writeFileDurably(s.directory.getStagedKeyPath(operation.ID), keyContent); err != nil {
+	if err := privatefiles.Write(s.directory.getStagedKeyPath(operation.ID), keyContent); err != nil {
 		return journal, err
 	}
 

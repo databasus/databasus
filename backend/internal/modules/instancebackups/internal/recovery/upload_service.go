@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"mime/multipart"
-	"os"
 	"sync"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/lib/diskusage"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/modules/instancebackups/internal/archive"
 	"databasus-backend/internal/modules/users"
 )
@@ -150,7 +150,7 @@ func (s *UploadService) receive(ctx context.Context, body *multipart.Reader) (Re
 		diskPath:        s.directory.root,
 	}).receive()
 	if err == nil {
-		err = writeFileDurably(s.directory.getStagedKeyPath(operationID), received.keyContent)
+		err = privatefiles.Write(s.directory.getStagedKeyPath(operationID), received.keyContent)
 	}
 
 	if err != nil {
@@ -186,7 +186,7 @@ func (s *UploadService) cancel(ctx context.Context, recoveryID uuid.UUID) (Recov
 	s.journal.mutex.Lock()
 	defer s.journal.mutex.Unlock()
 
-	journal, err := s.journal.Read()
+	journal, err := s.journal.readLocked()
 	if err != nil {
 		return Recovery{}, err
 	}
@@ -216,7 +216,7 @@ func (s *UploadService) reserve() (uuid.UUID, error) {
 	s.journal.mutex.Lock()
 	defer s.journal.mutex.Unlock()
 
-	journal, err := s.journal.Read()
+	journal, err := s.journal.readLocked()
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -257,7 +257,7 @@ func (s *UploadService) recordReceived(operationID uuid.UUID, archiveSha256 stri
 	s.journal.mutex.Lock()
 	defer s.journal.mutex.Unlock()
 
-	journal, err := s.journal.Read()
+	journal, err := s.journal.readLocked()
 	if err != nil {
 		return Recovery{}, err
 	}
@@ -339,7 +339,7 @@ func (s *UploadService) prepare(ctx context.Context, operationID uuid.UUID) erro
 }
 
 func (s *UploadService) prepareStaged(ctx context.Context, operation *Operation) error {
-	keyContent, err := os.ReadFile(s.directory.getStagedKeyPath(operation.ID))
+	keyContent, err := privatefiles.Read(s.directory.getStagedKeyPath(operation.ID))
 	if err != nil {
 		return fmt.Errorf("read the staged master key: %w", err)
 	}
@@ -388,7 +388,7 @@ func (s *UploadService) withOperation(operationID uuid.UUID, change func(journal
 	s.journal.mutex.Lock()
 	defer s.journal.mutex.Unlock()
 
-	journal, err := s.journal.Read()
+	journal, err := s.journal.readLocked()
 	if err != nil {
 		return err
 	}

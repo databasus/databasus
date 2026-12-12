@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"databasus-backend/internal/engines/postgresql/internaldb"
+	"databasus-backend/internal/lib/privatefiles"
 )
 
 // hashFile returns the lowercase hexadecimal SHA-256 of a whole file: the fingerprint that
@@ -40,7 +41,7 @@ func copyFileDurably(sourcePath, targetPath string) (string, error) {
 	}
 	defer func() { _ = source.Close() }()
 
-	target, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, privateFileMode)
+	target, err := privatefiles.Create(targetPath)
 	if err != nil {
 		return "", fmt.Errorf("create the staged copy: %w", err)
 	}
