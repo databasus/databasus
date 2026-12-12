@@ -22,6 +22,7 @@ const logicalBackupProgressInterval = 5 * time.Second
 // runBackup dumps the database and publishes the backup, then sends the
 // notification and publishes BackupCompleted. Every exit writes the backup's terminal state.
 func (s *Service) runBackup(runCtx context.Context, backup LogicalBackup, backupDatabase databases.Database) {
+	runCtx = storages.WithPrimaryWrites(runCtx)
 	startedAt := s.clock.Now()
 
 	// A stop must not cut this read short: without the config a failure cannot send its notification,
@@ -277,8 +278,6 @@ func (s *Service) endBackupAndDiscardFiles(
 	})
 }
 
-// Every file the copies name is deleted, written or not: the dump may have reached the storage before
-// another stage failed.
 func (s *Service) discardCopiesOfEndedBackups(ctx context.Context, backupIDs []uuid.UUID) error {
 	discardedCopies, err := s.copies.deleteByBackupIDs(ctx, backupIDs)
 	if err != nil {

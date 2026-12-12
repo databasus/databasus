@@ -36,11 +36,7 @@ func TestDeleteStreamingPhysicalDatabase(t *testing.T) {
 			)
 			require.NoError(t, err)
 
-			team.App.InstallStorageWriteBarrier(t)
-			storageLock := team.App.BeginSQLTransaction(t)
-			var storageIDs []string
-			storageLock.QuerySQL(t, &storageIDs, "SELECT id FROM storages WHERE id=? FOR NO KEY UPDATE", team.StorageID)
-			require.Len(t, storageIDs, 1)
+			releaseStorage := team.App.HoldLocalWrites(t, apptest.AfterRegistration, "").Release
 
 			team.call(
 				t,
@@ -131,7 +127,7 @@ func TestDeleteStreamingPhysicalDatabase(t *testing.T) {
 			require.NoError(t, deletion.Err)
 			require.Equal(t, http.StatusNoContent, deletion.Status, "%s", deletion.Body)
 			resumeBackup()
-			storageLock.Rollback(t)
+			releaseStorage()
 			team.App.WaitForPhysicalBackups(t)
 
 			testwait.Until(t, "the deleted database has no slots, streamer or queue", func(ctx context.Context) error {

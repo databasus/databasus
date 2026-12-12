@@ -325,7 +325,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	subscribeToWorkspaceDeleting(workspacesModule, databasesModule, notifiersModule, storagesModule)
 	subscribeToUserSigningUpByInvitation(usersModule, workspacesModule)
 	subscribeToNotifierTransferring(notifiersModule, databasesModule)
-	subscribeToStorageTransferring(storagesModule, backupsModule)
+	subscribeToStorageEvents(storagesModule, backupsModule)
 	subscribeToStorageDeleting(storagesModule, instanceBackupsModule)
 	subscribeToDatabaseEvents(databaseSubscriptions{
 		Databases:    databasesModule,

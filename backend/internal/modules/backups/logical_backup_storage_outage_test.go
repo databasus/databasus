@@ -185,9 +185,17 @@ func TestLogicalBackupStorageOutages(t *testing.T) {
 			require.True(t, truncatingA.HasCut())
 			partialFileNames := listPendingDeletionFileNames(t, tm, storageCID)
 			require.Len(t, partialFileNames, 1)
-			require.True(t, tm.app.IsLocalStorageStagingFilePresent(t, partialFileNames[0]))
+			partial, err := os.ReadFile(tm.app.GetLocalStorageFilePath(partialFileNames[0]))
+			require.NoError(t, err)
+			source := readBucketObject(
+				t,
+				database.storageB,
+				getStoredCopyFileName(t, tm, copiedBackup.Id, database.storageB.StorageID),
+			)
+			require.NotEmpty(t, partial)
+			require.Less(t, len(partial), len(source))
+			assert.Equal(t, source[:len(partial)], partial)
 			waitUntilPendingDeletionsProcessed(t, tm, storageCID)
-			assert.False(t, tm.app.IsLocalStorageStagingFilePresent(t, partialFileNames[0]))
 			assert.False(t, tm.app.IsLocalStorageFilePresent(t, partialFileNames[0]))
 
 			deliverCopyAfterBackoffUntil(t, tm, copiedBackup.Id, storageCID, apiclient.LogicalBackupCopyStatusSTORED)
@@ -196,8 +204,7 @@ func TestLogicalBackupStorageOutages(t *testing.T) {
 				getStoredCopyFileName(t, tm, copiedBackup.Id, storageCID),
 			))
 			require.NoError(t, err)
-			assert.Equal(t, readBucketObject(t, database.storageB,
-				getStoredCopyFileName(t, tm, copiedBackup.Id, database.storageB.StorageID)), copiedContent)
+			assert.Equal(t, source, copiedContent)
 		})
 }
 

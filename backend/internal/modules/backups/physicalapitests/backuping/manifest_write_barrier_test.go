@@ -11,6 +11,7 @@ import (
 )
 
 type manifestWriteBarrier struct {
+	write       *apptest.StorageWriteBarrier
 	team        *backupTeam
 	transaction *apptest.SQLTransaction
 	blockingPID int
@@ -22,7 +23,7 @@ type manifestWriteBarrier struct {
 func holdBackupManifest(t *testing.T, team *backupTeam) *manifestWriteBarrier {
 	t.Helper()
 
-	return holdManifestStatement(t, team, "INSERT")
+	return &manifestWriteBarrier{write: team.App.HoldLocalWrites(t, apptest.AfterRegistration, ".manifest")}
 }
 
 // holdBackupManifestConfirmation holds the publication of a backup whose files are all written, at
@@ -30,23 +31,13 @@ func holdBackupManifest(t *testing.T, team *backupTeam) *manifestWriteBarrier {
 func holdBackupManifestConfirmation(t *testing.T, team *backupTeam) *manifestWriteBarrier {
 	t.Helper()
 
-	return holdManifestStatement(t, team, "DELETE")
-}
-
-func holdManifestStatement(t *testing.T, team *backupTeam, statement string) *manifestWriteBarrier {
-	t.Helper()
 	team.App.ExecuteSQL(t, `CREATE FUNCTION hold_backup_manifest_write() RETURNS trigger AS $$ BEGIN
-		IF TG_OP = 'INSERT' AND right(NEW.file_name, length('.manifest')) = '.manifest'
-			AND NEW.not_before > NEW.created_at THEN
-		PERFORM pg_advisory_xact_lock(1);
-		END IF;
-		IF TG_OP = 'DELETE' THEN
 		IF right(OLD.file_name, length('.manifest')) = '.manifest' THEN PERFORM pg_advisory_xact_lock(1); END IF;
-		RETURN OLD;
-		END IF;
-		RETURN NEW; END $$ LANGUAGE plpgsql`)
-	team.App.ExecuteSQL(t, `CREATE TRIGGER hold_backup_manifest_write BEFORE `+statement+
-		` ON storages_pending_file_deletions FOR EACH ROW EXECUTE FUNCTION hold_backup_manifest_write()`)
+		RETURN OLD; END $$ LANGUAGE plpgsql`)
+	team.App.ExecuteSQL(
+		t,
+		`CREATE TRIGGER hold_backup_manifest_write BEFORE DELETE ON storages_pending_file_deletions FOR EACH ROW EXECUTE FUNCTION hold_backup_manifest_write()`,
+	)
 
 	transaction := team.App.BeginSQLTransaction(t)
 	transaction.ExecuteSQL(t, "SELECT pg_advisory_xact_lock(1)")
@@ -61,6 +52,10 @@ func holdManifestStatement(t *testing.T, team *backupTeam, statement string) *ma
 
 func (barrier *manifestWriteBarrier) Wait(t *testing.T) {
 	t.Helper()
+	if barrier.write != nil {
+		barrier.write.Wait(t)
+		return
+	}
 	testwait.Until(t, "the backup waits at its manifest", func(context.Context) error {
 		if !barrier.isWriteHeld(t) {
 			return fmt.Errorf("the backup has not reached the manifest barrier")
@@ -72,6 +67,10 @@ func (barrier *manifestWriteBarrier) Wait(t *testing.T) {
 
 func (barrier *manifestWriteBarrier) Release(t *testing.T) {
 	t.Helper()
+	if barrier.write != nil {
+		barrier.write.Release()
+		return
+	}
 	barrier.releaseOnce.Do(func() { barrier.transaction.Rollback(t) })
 }
 

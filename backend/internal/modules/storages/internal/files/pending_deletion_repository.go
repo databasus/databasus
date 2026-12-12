@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"databasus-backend/internal/lib/database"
+	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
 // Registration is the obligation a write records before its first byte leaves.
@@ -62,6 +63,17 @@ func (r *PendingDeletionRepository) IsInTransaction(ctx context.Context) bool {
 	return isInTransaction
 }
 
+func (r *PendingDeletionRepository) HasPendingDeletion(
+	ctx context.Context,
+	reference StoredFileReference,
+) (bool, error) {
+	var exists bool
+	err := database.Conn(ctx, r.db).Raw(`SELECT EXISTS (
+        SELECT 1 FROM storages_pending_file_deletions WHERE storage_id = ? AND file_name = ?
+    )`, reference.StorageID, reference.FileName).Scan(&exists).Error
+	return exists, err
+}
+
 // InsertIfAbsent refuses on a conflict, because the pair already carries an obligation and the write
 // must not start: either a cascade reached the file first, or a second writer picked a name
 // per-attempt naming should have made unique.
@@ -90,6 +102,26 @@ func (r *PendingDeletionRepository) InsertIfAbsent(
 	return &inserted[0], nil
 }
 
+func (r *PendingDeletionRepository) GetStorageIDsByType(
+	ctx context.Context,
+	ids []uuid.UUID,
+	types []providers.Type,
+) ([]uuid.UUID, error) {
+	var matching []uuid.UUID
+	if len(ids) == 0 || len(types) == 0 {
+		return nil, nil
+	}
+
+	if err := database.Conn(ctx, r.db).
+		Table("storages").
+		Where("type IN ? AND id IN ?", types, ids).
+		Pluck("id", &matching).
+		Error; err != nil {
+		return nil, fmt.Errorf("read storage types: %w", err)
+	}
+	return matching, nil
+}
+
 // InsertOrTake also increments the generation of an existing row, which is what takes the file away
 // from a writer that is still running and stops it publishing.
 func (r *PendingDeletionRepository) InsertOrTake(
@@ -110,6 +142,22 @@ func (r *PendingDeletionRepository) InsertOrTake(
 		var databaseID, workspaceID *uuid.UUID
 		if request.Scope != nil {
 			databaseID, workspaceID = &request.Scope.DatabaseID, &request.Scope.WorkspaceID
+		}
+
+		if pendingID, takeOnly := request.registrations[reference]; takeOnly {
+			if err := database.Conn(ctx, r.db).Exec(`
+                UPDATE storages_pending_file_deletions
+                SET generation = generation + 1,
+                    not_before = CASE WHEN attempt_count = 0 THEN least(not_before, ?) ELSE not_before END,
+                    cleanup_database_id = coalesce(cleanup_database_id, ?),
+                    cleanup_workspace_id = coalesce(cleanup_workspace_id, ?),
+                    updated_at = ?
+                WHERE storage_id = ? AND file_name = ? AND (? OR id = ?)`,
+				now, databaseID, workspaceID, now, reference.StorageID, reference.FileName, pendingID == uuid.Nil, pendingID).
+				Error; err != nil {
+				return fmt.Errorf("take pending deletion: %w", err)
+			}
+			continue
 		}
 
 		if err := database.Conn(ctx, r.db).Exec(`

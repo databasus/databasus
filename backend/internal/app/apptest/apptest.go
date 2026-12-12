@@ -7,6 +7,7 @@ package apptest
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -39,6 +40,7 @@ type App struct {
 	GitHub *FakeGitHub
 	Google *FakeGoogle
 
+	storageWrites             *storageWriteObserver
 	dataFolder                string
 	tempFolder                string
 	databaseDsn               string
@@ -76,13 +78,13 @@ func New(tb testing.TB, options ...Option) *App {
 		clientToolsDir:                    "",
 		agentBinariesDir:                  "",
 		sqliteReaderBuildsDir:             "",
-		logSink:                           nil,
-		walStreamTimings:                  nil,
-		storageWriteIncidentTimings:       nil,
-		storageFileTimings:                nil,
-		inspectDisk:                       nil,
-		notificationDeliveryTimeout:       0,
-		fileScanTimeLimit:                 0,
+		storageWrites:                     nil, logSink: nil,
+		walStreamTimings:            nil,
+		storageWriteIncidentTimings: nil,
+		storageFileTimings:          nil,
+		inspectDisk:                 nil,
+		notificationDeliveryTimeout: 0,
+		fileScanTimeLimit:           0,
 		// A test never reaches the real Slack or Telegram: an unset address points at a host that
 		// does not resolve.
 		notifierEndpoints: NotifierEndpoints{
@@ -151,8 +153,15 @@ func New(tb testing.TB, options ...Option) *App {
 		}
 	})
 
-	if applied.logSink != nil {
-		environment.Logging = logging.NewWithSinks(configuredLogging.GetLogger().Handler(), applied.logSink)
+	if applied.logSink != nil || applied.storageWrites != nil {
+		sinks := []slog.Handler{configuredLogging.GetLogger().Handler()}
+		if applied.logSink != nil {
+			sinks = append(sinks, applied.logSink)
+		}
+		if applied.storageWrites != nil {
+			sinks = append(sinks, applied.storageWrites)
+		}
+		environment.Logging = logging.NewWithSinks(sinks...)
 	}
 
 	if applied.isTurnstileEnabled {
@@ -248,12 +257,12 @@ func New(tb testing.TB, options ...Option) *App {
 	tb.Cleanup(server.Close)
 
 	testApp := &App{
-		URL:                       server.URL,
-		Clock:                     manualClock,
-		Mail:                      mailRecorder,
-		GitHub:                    fakeGitHub,
-		Google:                    fakeGoogle,
-		dataFolder:                appConfig.DataFolder,
+		URL:           server.URL,
+		Clock:         manualClock,
+		Mail:          mailRecorder,
+		GitHub:        fakeGitHub,
+		Google:        fakeGoogle,
+		storageWrites: applied.storageWrites, dataFolder: appConfig.DataFolder,
 		tempFolder:                appConfig.TempFolder,
 		databaseDsn:               databaseDsn,
 		secretKeyPath:             appConfig.SecretKeyPath,

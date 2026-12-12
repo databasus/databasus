@@ -123,7 +123,11 @@ func finishBackupAfterStorageChange(
 		team.saveStorageList(t, team.StorageID, keptStorageID)
 	}
 
-	manifest := holdBackupManifest(t, team)
+	stage := apptest.AfterRegistration
+	if storageChange == staleByHistoryReset {
+		stage = apptest.BeforeRegistration
+	}
+	manifest := &manifestWriteBarrier{write: team.App.HoldLocalWrites(t, stage, ".manifest")}
 	team.trigger(t, "full")
 	team.App.RunJobPass(t, "backups_physical_scheduler")
 	manifest.Wait(t)
@@ -145,6 +149,10 @@ func finishBackupAfterStorageChange(
 
 	manifest.Release(t)
 	team.App.WaitForBackupRuns(t)
+
+	if storageChange == staleByHistoryReset {
+		assertRejectedWrite(t, team, manifest.write, copiedFileName+".manifest")
+	}
 
 	return staleStorageRun{
 		team:      team,

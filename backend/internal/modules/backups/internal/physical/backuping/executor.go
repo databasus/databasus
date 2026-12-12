@@ -22,6 +22,7 @@ func (s CommonBackupSpec) runStreamParams(
 	codec catalog.BackupCompression,
 ) runStreamParams {
 	return runStreamParams{
+		Selection:  s.Publication.Publication.GetWriteSelection(),
 		FileStore:  s.FileStore,
 		StorageID:  s.StorageID,
 		Logger:     s.Logger,
@@ -98,6 +99,9 @@ func streamWithCodecFallback(
 				Classify: spec.Classify,
 			},
 		)
+		if (err != nil || outcome.isCompressionUnsupported) && len(outcome.Receipts) > 0 {
+			discardAttemptFiles(context.WithoutCancel(ctx), spec.Common, outcome.Receipts[0])
+		}
 		if err != nil {
 			return Result{}, err
 		}
@@ -111,12 +115,6 @@ func streamWithCodecFallback(
 					slog.Any("selected_codec", codecs[i+1]),
 					slog.Any("backup_id", spec.BackupID),
 				)
-
-				// The next attempt writes a different name, so this one's bytes are
-				// owned by nobody. Handing them back now rather than letting the
-				// commit window expire keeps the rejected attempt from sitting in
-				// the user's storage for as long as a healthy upload would.
-				discardAttemptFiles(ctx, spec.Common, fileName)
 
 				continue
 			}
@@ -134,21 +132,22 @@ func streamWithCodecFallback(
 	return resultFromOutcome(settled, settledFileName), nil
 }
 
-func discardAttemptFiles(ctx context.Context, common CommonBackupSpec, fileName string) {
+func discardAttemptFiles(ctx context.Context, common CommonBackupSpec, receipt storages.WriteReceipt) {
 	err := common.Transactor.Transaction(ctx, func(ctx context.Context) error {
 		return common.FileStore.RequestDiscardedFileDeletions(
 			ctx,
 			storages.DiscardedFiles{
-				DatabaseID: common.Publication.Publication.DatabaseID,
-				References: []storages.StoredFileReference{{StorageID: common.StorageID, FileName: fileName}},
+				DatabaseID:        common.Publication.Publication.DatabaseID,
+				References:        []storages.StoredFileReference{receipt.Reference},
+				PendingDeletionID: receipt.PendingDeletionID,
 			},
 		)
 	})
 	if err != nil {
 		common.Logger.ErrorContext(
 			ctx,
-			"failed to discard a rejected codec attempt",
-			slog.Any("file_name", fileName),
+			"failed to discard an unpublished backup archive",
+			slog.Any("file_name", receipt.Reference.FileName),
 			slog.Any("error", err),
 		)
 	}

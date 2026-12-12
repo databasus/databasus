@@ -310,7 +310,9 @@ Backups, restores and periodic jobs outlive any single request. They follow one 
 
 Backup and restore data streams in bounded chunks with backpressure. The producer cannot run ahead of the consumer by more than a small window. A producer is, for example, a dump tool, `pg_basebackup` or a storage download. Memory per operation therefore does not depend on the database size, and a slow storage only slows the backup.
 
-Backup data does not touch the host's disk, with three exceptions:
+Local storage streams directly into the final file in the selected folder. A mounted backup volume needs space for one copy, and a destination on the host still uses host space. A growing or closed file can be visible before publication. Databasus uses only committed copies for downloads, restores and secondary copies.
+
+Three operations also need local working space:
 
 - A PostgreSQL restore reads the archive more than once when it runs `pg_restore -j`, excludes extensions or skips user mappings. Such a restore downloads the archive into a file after checking that the disk has room.
 - `pg_receivewal` writes WAL segments into a local queue before they are uploaded.
@@ -320,15 +322,18 @@ Backups are encrypted per file. The key for each file is derived from the master
 
 ## Stored files
 
-A file in a storage must never lose its owner, even when a backup crashes halfway. Backup code therefore never calls a storage provider directly. Every write and delete goes through the file store of `storages`, and every read goes through its storage reader.
+Every byte written to storage belongs to a pending deletion or a published copy. Backup code therefore never calls a storage provider directly. Every write and delete goes through the file store of `storages`, and every read goes through its storage reader.
 
 - A write records a pending deletion before the first byte leaves, and returns a write receipt. A pending deletion is a record that the file must be deleted unless something keeps it. The transaction that publishes the backup spends the receipt and so keeps the file.
-- Any other outcome leaves the pending deletion in place, and the deletion worker removes the file. That covers a provider error, a crash, a rolled-back publication and a cancellation.
+- Local storage creates the final file exclusively, then registers it before reading the stream. A collision never authorizes deletion. If registration fails, the writer closes and tries to remove its empty file. A crash or failed removal in that interval can leave an empty file. Cleanup cannot distinguish it from a pre-existing file, so it leaves it alone.
+- Physical primary writes and secondary copies validate their selection during local registration. Physical primary writes also check the history generation. The locks end before streaming. Publication repeats the checks.
+- Any other outcome after registration leaves the pending deletion in place, and the deletion worker removes the file. That covers a provider error, a crash, a rolled-back publication and a cancellation.
 - A terminal failure asks for the deletion in the same transaction that records the failure.
 - A committed deletion request wakes the deletion worker immediately.
   - Full batches schedule another pass.
   - A finished write wakes cleanup again, so files protected during the write can be removed.
   - The periodic pass remains available for retries and recovery after a restart.
+- Startup clears the instance temporary folder, including staged archives from older installations. It logs failures, continues with other entries and retries leftovers on the next startup. During normal operation restores may use that folder. The worker only removes local targets in the selected destination.
 - Every write attempt gets its own object name. A retry that reused a name would address an object a pending deletion already owns.
 - A provider's delete removes every object it derives from the name, such as chunk objects, part manifests and incomplete multipart uploads. Only a confirmed absence counts as success.
 
@@ -380,7 +385,7 @@ A storage switch changes the list of a backup config. The new list takes effect 
   - A valid lease protects each attempt.
   - Counts measure started deletions, not row reservations. Consumers read current counts in batches instead of copying cleanup state.
 - **Delete storage explicitly.**
-  - Ordinary removal refuses outstanding queue entries, including protected uploads. Live references take priority.
+  - Ordinary removal refuses outstanding queue entries, including registered uploads. Live references take priority. If storage or workspace removal wins before registration, the local writer cannot start streaming.
   - Explicit abandonment deletes the storage and its queue entries atomically and records a bounded audit snapshot.
   - Neither path contacts the provider.
   - Workspace removal applies the ordinary guard to every storage. On a refusal, it rolls back the whole deletion.

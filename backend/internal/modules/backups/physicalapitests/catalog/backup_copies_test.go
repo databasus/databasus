@@ -20,6 +20,65 @@ import (
 func TestPhysicalBackupCopies(t *testing.T) {
 	t.Parallel()
 
+	for _, registered := range []bool{false, true} {
+		name := "keeps an unregistered empty file after restart during delivery"
+		if registered {
+			name = "removes the abandoned copy after restarting and completing a retry"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			catalog := newCatalog(t, apptest.WithStorageWriteBarriers())
+			target := catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
+			catalog.saveStorageList(t, catalog.StorageID, target)
+			full := catalog.seedStoredFull(
+				t,
+				storedFullSpec{StorageIDs: []uuid.UUID{catalog.StorageID}, Content: []byte("primary")},
+			)
+			old := catalog.App.SeedInterruptedCopy(t, apptest.InterruptedCopy{
+				Job: copyDeliveryJobName, StorageID: target, IsRegistered: registered,
+			})
+			catalog.App.ExecuteSQL(
+				t,
+				"UPDATE backups_physical_copies SET status='COPYING',next_attempt_at=now()-interval '1 day',last_failed_at=NULL,last_error=NULL WHERE backup_id=? AND storage_id=?",
+				full.Copies.ArtifactID,
+				target,
+			)
+
+			catalog.App.RestartModules(t)
+			assert.Equal(t, "PENDING", catalog.getCopyState(t, full.Copies, target).Status)
+			require.FileExists(t, catalog.App.GetLocalStorageFilePath(old))
+			fresh := catalog.deliverCopyUntil(t, full.Copies, target, "STORED")
+			require.NotEqual(t, old, fresh.FileName)
+			catalog.App.Clock.Advance(time.Minute)
+			catalog.App.RunJobPass(t, storageFileDeletionJobName)
+			assert.Equal(t, !registered, catalog.App.IsLocalStorageFilePresent(t, old))
+			assert.Equal(t, catalog.readLocalFile(t, full.FileNames[0]), catalog.readLocalFile(t, fresh.FileName))
+		})
+	}
+	t.Run("rejects a replaced selection before reading a local secondary copy", func(t *testing.T) {
+		t.Parallel()
+		catalog := newCatalog(t, apptest.WithStorageWriteBarriers())
+		peer := *catalog
+		peer.App = catalog.App.StartConcurrentInstance(t)
+		peer.Owner.Client = peer.App.NewSessionClient(t, catalog.Owner.Token)
+		target := catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
+		catalog.saveStorageList(t, catalog.StorageID, target)
+		full := catalog.seedStoredFull(
+			t,
+			storedFullSpec{StorageIDs: []uuid.UUID{catalog.StorageID}, Content: []byte("primary")},
+		)
+		pause := catalog.App.HoldLocalWrites(t, apptest.BeforeRegistration, "")
+		catalog.App.RunJobPass(t, copyDeliveryJobName)
+		name := pause.Wait(t)
+		peer.saveStorageList(t, catalog.StorageID)
+		peer.saveStorageList(t, catalog.StorageID, target)
+		pause.Release()
+		catalog.App.WaitForBackupRuns(t)
+		assert.Empty(t, catalog.pendingFiles(t, target))
+		assert.False(t, catalog.App.IsLocalStorageFilePresent(t, name))
+		fresh := catalog.deliverCopyUntil(t, full.Copies, target, "STORED")
+		assert.NotEqual(t, name, fresh.FileName)
+	})
 	t.Run("copies a full and its manifest into the second storage with the same bytes", func(t *testing.T) {
 		t.Parallel()
 		catalog := newCopyDeliveryCatalog(t)
@@ -124,9 +183,12 @@ func TestPhysicalBackupCopies(t *testing.T) {
 			require.True(t, truncatingFirst.HasCut())
 			partialFileNames := catalog.listPendingDeletionFileNames(t, catalog.StorageID)
 			require.Len(t, partialFileNames, 1)
-			require.True(t, catalog.App.IsLocalStorageStagingFilePresent(t, partialFileNames[0]))
+			partial := catalog.readLocalFile(t, partialFileNames[0])
+			source := readBucketObject(t, second, full.FileNames[0])
+			require.NotEmpty(t, partial)
+			require.Less(t, len(partial), len(source))
+			assert.Equal(t, source[:len(partial)], partial)
 			catalog.waitUntilPendingDeletionsProcessed(t, catalog.StorageID)
-			assert.False(t, catalog.App.IsLocalStorageStagingFilePresent(t, partialFileNames[0]))
 			assert.False(t, catalog.App.IsLocalStorageFilePresent(t, partialFileNames[0]))
 
 			testwait.Until(t, "the copy is stored from the second storage", func(ctx context.Context) error {

@@ -197,7 +197,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Pending backup request | A request timestamp in a physical database's backup config. A manual start, a WAL slot rebuild or a physical history reset writes it. |
 | Full scheduler pass | A pass of the physical backup scheduler that evaluates every enabled backup config. |
 | Backup request job | The background job that evaluates only the backup configs with a pending backup request, between full scheduler passes. |
-| File store | The storages module's only way to write, read and delete files in a storage. It records every write so that no file is left without an owner. |
+| File store | The storages module's only way to write, read and delete files in a storage. It registers cleanup before the first backup byte. A crash or failed removal before registration can leave an empty local file. |
 | Write receipt | What the file store returns for a written file. The transaction that publishes the backup spends it to keep the file. |
 | Stored file reference | The storage and the name of one stored file, which backup code keeps to read or delete the file later. |
 | Storage reader | Opens the files of one storage for reading. A restore or a download can then read many files without looking the storage up for each one. |

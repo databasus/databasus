@@ -57,9 +57,17 @@ func TestBackupOfDocumentDBCollections(t *testing.T) {
 		assert.Zero(t, copyCount)
 
 		// The deletion pass has not run yet, so an empty storage shows that the backup wrote nothing.
-		failedFileName := getRequestedFileDeletionOfBackup(t, tm, failedBackup)
-		assert.Empty(t, tm.App.ListLocalStorageFiles(t, failedFileName))
-		assert.False(t, tm.App.IsLocalStorageStagingFilePresent(t, failedFileName))
+		var pending int
+		tm.App.QuerySQL(
+			t,
+			&pending,
+			"SELECT count(*) FROM storages_pending_file_deletions WHERE file_name LIKE '%' || ?",
+			failedBackup.Id,
+		)
+		assert.Zero(t, pending)
+		for _, fileName := range tm.App.ListLocalStorageFiles(t, "") {
+			assert.NotContains(t, fileName, failedBackup.Id.String())
+		}
 	})
 
 	// The image installs its extensions into public, and a restore that recreates public fails on

@@ -34,7 +34,7 @@ func (WalSegmentCopy) TableName() string {
 }
 
 func (c WalSegmentCopy) GetStoredFiles() []storages.StoredFileReference {
-	return getStoredFiles(c.StorageID, c.FileName)
+	return getStoredFiles(c.StorageID, c.Status, c.FileName)
 }
 
 func (c WalSegmentCopy) GetID() uuid.UUID {

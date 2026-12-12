@@ -246,17 +246,47 @@ func (u *WalUploader) uploadAndCommit(
 
 	segmentWriteStartedAt := u.deps.Clock.Now()
 
-	receipt, err := u.deps.FileStore.WriteFile(saveCtx, u.reference(objectName), artifact)
+	receipt, err := u.deps.FileStore.WriteSelectedFile(
+		saveCtx,
+		storages.SelectedFile{
+			Reference: u.reference(objectName),
+			Selection: u.deps.Publication.Publication.GetWriteSelection(),
+		},
+		artifact,
+	)
 	if err != nil {
+		defer u.deps.Logger.DebugContext(
+			ctx,
+			"upload attempt failed",
+			slog.String("file_name", objectName),
+			slog.Any("error", err),
+		)
 		isLocalReadFailure := artifact.getReadError() != nil
 		artifact.abort(err)
 		_, _ = artifact.wait()
-		u.discardAttempt(ctx, objectName)
+		if registered, ok := errors.AsType[*storages.RegisteredWriteError](err); ok {
+			u.discardAttempt(ctx, objectName, registered.PendingDeletionID)
+		}
 		u.releaseClaim(ctx, claim.ID)
 
 		if ctx.Err() == nil && !isLocalReadFailure {
-			u.deps.WriteIncidents.RecordWriteFailure(ctx, u.deps.ConfigStorageID,
-				storagewriteincidents.WriteKindWalSegment)
+			failure := storagewriteincidents.WriteFailure{
+				Selection: u.deps.Publication.Publication.GetWriteSelection(),
+				Kind:      storagewriteincidents.WriteKindWalSegment,
+				Cause:     err,
+			}
+			if _, failureErr := u.deps.WriteIncidents.RecordWriteFailure(ctx, failure); failureErr != nil {
+				if errors.Is(failureErr, config.ErrStaleStoragePublication) {
+					u.deps.Logger.DebugContext(
+						ctx,
+						"skipping superseded wal upload",
+						slog.String("file_name", objectName),
+						slog.Any("error", failureErr),
+					)
+					return nil
+				}
+				return fmt.Errorf("upload wal segment: %w", failureErr)
+			}
 		}
 
 		return fmt.Errorf("upload wal segment: %w", err)
@@ -264,7 +294,7 @@ func (u *WalUploader) uploadAndCommit(
 
 	compressedSizeBytes, err := artifact.wait()
 	if err != nil {
-		u.discardAttempt(ctx, objectName)
+		u.discardAttempt(ctx, objectName, receipt.PendingDeletionID)
 		u.releaseClaim(ctx, claim.ID)
 
 		return fmt.Errorf("stream wal segment artifact: %w", err)
@@ -297,7 +327,7 @@ func (u *WalUploader) uploadAndCommit(
 			slog.Any("wal_segment_id", claim.ID),
 		)
 
-		u.discardAttempt(ctx, objectName)
+		u.discardAttempt(ctx, objectName, receipt.PendingDeletionID)
 		u.releaseClaim(ctx, claim.ID)
 
 		return nil
@@ -311,7 +341,7 @@ func (u *WalUploader) uploadAndCommit(
 			slog.Any("wal_segment_id", claim.ID),
 		)
 
-		u.discardAttempt(ctx, objectName)
+		u.discardAttempt(ctx, objectName, receipt.PendingDeletionID)
 		u.removeLocal(ctx, localPath, claim.WalFilename)
 
 		return nil
@@ -451,7 +481,7 @@ func (u *WalUploader) reference(objectName string) storages.StoredFileReference 
 	return storages.StoredFileReference{StorageID: u.deps.StorageID, FileName: objectName}
 }
 
-func (u *WalUploader) discardAttempt(ctx context.Context, objectName string) {
+func (u *WalUploader) discardAttempt(ctx context.Context, objectName string, pendingID uuid.UUID) {
 	references := []storages.StoredFileReference{u.reference(objectName)}
 
 	ctx = context.WithoutCancel(ctx)
@@ -459,7 +489,11 @@ func (u *WalUploader) discardAttempt(ctx context.Context, objectName string) {
 	if err := u.deps.Transactor.Transaction(ctx, func(ctx context.Context) error {
 		return u.deps.FileStore.RequestDiscardedFileDeletions(
 			ctx,
-			storages.DiscardedFiles{DatabaseID: u.deps.DatabaseID, References: references},
+			storages.DiscardedFiles{
+				PendingDeletionID: pendingID,
+				DatabaseID:        u.deps.DatabaseID,
+				References:        references,
+			},
 		)
 	}); err != nil {
 		u.deps.Logger.WarnContext(

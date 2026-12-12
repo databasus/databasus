@@ -62,6 +62,7 @@ type backupExecutionSpec struct {
 }
 
 type Result struct {
+	IsSuperseded bool
 	Status       catalog.BackupStatus
 	ErrorReason  *catalog.BackupErrorReason
 	ErrorMessage string

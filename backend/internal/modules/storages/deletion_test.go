@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -272,8 +273,8 @@ func TestDeleteStorage(t *testing.T) {
 					return fmt.Errorf("no pending deletion of %s yet", runningFileName)
 				}
 
-				if !tm.app.IsLocalStorageStagingFilePresent(t, runningFileName) {
-					return fmt.Errorf("no staging file of %s yet", runningFileName)
+				if !tm.app.IsLocalStorageFilePresent(t, runningFileName) {
+					return fmt.Errorf("no destination file for %s yet", runningFileName)
 				}
 
 				return nil
@@ -294,7 +295,7 @@ func TestDeleteStorage(t *testing.T) {
 			require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
 			assert.Contains(t, listAuditMessages(t, tm, tm.workspace.Id),
 				"Storage deleted: Local; automatic cleanup abandoned for 1 outstanding file(s): "+runningFileName)
-			assert.True(t, tm.app.IsLocalStorageStagingFilePresent(t, runningFileName),
+			assert.True(t, tm.app.IsLocalStorageFilePresent(t, runningFileName),
 				"the deletion must leave the file of the running write in place")
 
 			require.NoError(t, contentWriter.Close())
@@ -672,6 +673,48 @@ type storageDeletionOutcome struct {
 
 func TestDeleteStorageRegistrationRace(t *testing.T) {
 	t.Parallel()
+	for _, scenario := range []struct {
+		name         string
+		shouldRefuse bool
+	}{
+		{"removes the empty file when deletion wins before registration", false},
+		{"reports both errors when deletion wins and unlink fails", true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+			tm := newTeam(t, apptest.WithStorageWriteBarriers())
+			storage := tm.createLocalStorage(t, "race")
+			barrier := tm.app.HoldLocalWrites(t, apptest.BeforeRegistration, "race")
+			payload := strings.NewReader("payload")
+			finished := make(chan apptest.StorageWriteResult, 1)
+			go func() {
+				finished <- tm.app.WriteStorageFileWithReceipt(t.Context(), storages.StoredFileReference{StorageID: storage.Id, FileName: "race"}, payload)
+			}()
+			barrier.Wait(t)
+			require.True(t, tm.app.IsLocalStorageFilePresent(t, "race"))
+			if scenario.shouldRefuse {
+				require.NoError(t, os.Chmod(tm.app.GetDataFolder(), 0o500))
+				t.Cleanup(func() { _ = os.Chmod(tm.app.GetDataFolder(), 0o700) })
+			}
+			response := deleteStorage(t, tm.owner, storage.Id)
+			require.Equal(t, http.StatusNoContent, response.StatusCode())
+			barrier.Release()
+			result := <-finished
+			err := result.Err
+			require.ErrorContains(t, err, "already registered")
+			assert.Zero(t, result.Receipt)
+			assert.Equal(t, int(payload.Size()), payload.Len())
+			assert.Zero(t, countPendingDeletions(t, tm.app, storage.Id))
+			if scenario.shouldRefuse {
+				require.ErrorIs(t, err, os.ErrPermission)
+				info, statErr := os.Stat(tm.app.GetLocalStorageFilePath("race"))
+				require.NoError(t, statErr)
+				assert.Zero(t, info.Size())
+			} else {
+				assert.False(t, tm.app.IsLocalStorageFilePresent(t, "race"))
+			}
+		})
+	}
 
 	t.Run("refuses deletion when a concurrent registration takes the storage lock first", func(t *testing.T) {
 		t.Parallel()

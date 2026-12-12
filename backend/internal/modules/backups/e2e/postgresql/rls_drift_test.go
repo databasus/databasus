@@ -80,7 +80,6 @@ func testPostgresqlBackupFailsAfterRLSDrift(t *testing.T, endpoint containers.En
 	tm.App.RunJobPass(t, "storage_file_deletion")
 
 	assert.Empty(t, tm.App.ListLocalStorageFiles(t, failedFileName))
-	assert.False(t, tm.App.IsLocalStorageStagingFilePresent(t, failedFileName))
 	assert.Equal(t, []string{baselineFileName}, tm.App.ListLocalStorageFiles(t, baselineFileName))
 
 	baselineResponse, err := tm.Owner.Client.GetLogicalBackupWithResponse(t.Context(), baselineBackup.Id)

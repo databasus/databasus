@@ -26,13 +26,13 @@ func TestPhysicalPrimaryStorageChange(t *testing.T) {
 		secondStorageID := team.App.CreateLocalStorage(t, team.Owner, team.Database.WorkspaceId)
 		team.saveStorageList(t, firstStorageID, secondStorageID)
 
-		manifest := holdBackupManifest(t, team)
+		manifest := team.App.HoldLocalWrites(t, apptest.BeforeRegistration, ".manifest")
 		team.trigger(t, "full")
 		team.App.RunJobPass(t, "backups_physical_scheduler")
 		manifest.Wait(t)
 
 		team.saveStorageList(t, secondStorageID, firstStorageID)
-		manifest.Release(t)
+		manifest.Release()
 		team.App.WaitForBackupRuns(t)
 
 		backups := team.listBackups(t)

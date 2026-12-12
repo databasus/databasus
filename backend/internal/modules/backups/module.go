@@ -90,6 +90,7 @@ type Module interface {
 	// WaitForRuns returns once every backup run has written its outcome, or with ctx's error.
 	WaitForRuns(ctx context.Context) error
 
+	OnLocalFileRegistering(ctx context.Context, event storages.LocalFileRegistering) error
 	OnStorageTransferring(ctx context.Context, event storages.StorageTransferring) error
 	OnDatabaseCopied(ctx context.Context, event databases.DatabaseCopied) error
 	OnDatabaseBackupTypeChanged(ctx context.Context, event databases.DatabaseBackupTypeChanged) error
@@ -189,6 +190,7 @@ func New(deps Deps) Module {
 	})
 
 	writeIncidents := storagewriteincidents.New(storagewriteincidents.Deps{
+		Configs: configService, Transactor: deps.Transactor,
 		Repositories: storagewriteincidents.NewRepositories(deps.DB),
 		Databases:    deps.Databases,
 		Workspaces:   deps.Workspaces,

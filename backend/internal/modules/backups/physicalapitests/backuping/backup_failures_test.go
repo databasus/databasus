@@ -3,6 +3,7 @@ package backuping_test
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -13,11 +14,53 @@ import (
 	"databasus-backend/internal/app/apptest"
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/lib/testwait"
-	"databasus-backend/internal/modules/storages"
 )
 
 func TestPhysicalBackupFailures(t *testing.T) {
 	t.Parallel()
+	t.Run("preserves an earlier deletion when the manifest cannot register", func(t *testing.T) {
+		t.Parallel()
+		team := newBackupTeam(t, backupTeamSpec{})
+		barrier := team.App.HoldLocalWrites(t, apptest.BeforeRegistration, ".manifest")
+		earlier := team.startBackup(t, "full")
+		name := barrier.Wait(t)
+		checkUnchanged := team.App.SeedConflictingDeletion(t, team.StorageID, name)
+
+		barrier.Release()
+		backup := team.waitForNewTerminalBackup(t, earlier)
+		assert.NotEqual(t, "COMPLETED", backup.Status)
+		checkUnchanged()
+		assert.False(t, team.App.IsLocalStorageFilePresent(t, name))
+		team.App.RunJobPass(t, "storage_file_deletion")
+		assert.False(t, team.App.IsLocalStorageFilePresent(t, strings.TrimSuffix(name, ".manifest")))
+		checkUnchanged()
+	})
+
+	t.Run("leaves only an empty manifest when registration and unlink both fail", func(t *testing.T) {
+		t.Parallel()
+		team := newBackupTeam(t, backupTeamSpec{})
+		barrier := team.App.HoldLocalWrites(t, apptest.BeforeRegistration, ".manifest")
+		team.trigger(t, "full")
+		team.App.RunJobPass(t, "backups_physical_scheduler")
+		manifest := barrier.Wait(t)
+		archive := strings.TrimSuffix(manifest, ".manifest")
+		require.True(t, team.App.IsLocalStorageFilePresent(t, archive))
+		team.App.RefuseStorageFileDeletions(t)
+		require.NoError(t, os.Chmod(team.App.GetDataFolder(), 0o500))
+		t.Cleanup(func() { _ = os.Chmod(team.App.GetDataFolder(), 0o700) })
+		barrier.Release()
+		team.App.WaitForBackupRuns(t)
+		team.App.AcceptStorageFileDeletions(t)
+		require.NoError(t, os.Chmod(team.App.GetDataFolder(), 0o700))
+		backups := team.listBackups(t)
+		require.Len(t, backups, 1)
+		assert.NotEqual(t, "COMPLETED", backups[0].Status)
+		team.App.RunJobPass(t, "storage_file_deletion")
+		assert.False(t, team.App.IsLocalStorageFilePresent(t, archive))
+		info, err := os.Stat(team.App.GetLocalStorageFilePath(manifest))
+		require.NoError(t, err)
+		assert.Zero(t, info.Size())
+	})
 
 	t.Run(
 		"records the tool exit and server rejection when physical replication is denied by pg_hba",
@@ -223,10 +266,10 @@ func TestPhysicalBackupFailures(t *testing.T) {
 		var manifest string
 		team.App.QuerySQL(t, &manifest,
 			"SELECT manifest_file_name FROM backups_physical_copies WHERE backup_id=? AND status='STORED'", full.ID)
-		team.App.PublishStorageFile(
+		require.NotEmpty(t, manifest)
+		require.NoError(
 			t,
-			storages.StoredFileReference{StorageID: team.StorageID, FileName: manifest},
-			strings.NewReader("corrupted manifest"),
+			os.WriteFile(team.App.GetLocalStorageFilePath(manifest), []byte("corrupted manifest"), 0o600),
 		)
 
 		incremental := team.runBackup(t, "incremental")

@@ -13,6 +13,28 @@ import (
 func TestTransferPhysicalBackupStorage(t *testing.T) {
 	t.Parallel()
 
+	t.Run("rejects a local archive when a transfer wins before registration", func(t *testing.T) {
+		t.Parallel()
+		team := newBackupTeam(t, backupTeamSpec{})
+		peer := team.App.StartConcurrentInstance(t)
+		owner := team.Owner
+		owner.Client = peer.NewSessionClient(t, owner.Token)
+		workspace := apptest.CreateWorkspace(t, owner, "Transferred backups")
+		target := peer.CreateLocalStorage(t, owner, workspace.Id)
+		barrier := team.App.HoldLocalWrites(t, apptest.BeforeRegistration, "-FULL-")
+		team.startBackup(t, "full")
+		name := barrier.Wait(t)
+		require.True(t, team.App.IsLocalStorageFilePresent(t, name))
+
+		apptest.TransferToStorage(t, owner, apptest.StorageSwitchTransfer{
+			DatabaseID: team.Database.Id, WorkspaceID: workspace.Id, StorageID: target,
+		})
+		barrier.Release()
+		team.App.WaitForBackupRuns(t)
+		assertRejectedWrite(t, team, barrier, name)
+		assert.Empty(t, team.listBackups(t))
+	})
+
 	for _, isSourceUnreachable := range []bool{false, true} {
 		scenario := "starts a new full in a separate namespace after transferring old chains"
 		if isSourceUnreachable {
@@ -65,4 +87,15 @@ func TestTransferPhysicalBackupStorage(t *testing.T) {
 			target.RequireFile(t, fileName)
 		})
 	}
+}
+
+func assertRejectedWrite(t *testing.T, team *backupTeam, barrier *apptest.StorageWriteBarrier, name string) {
+	t.Helper()
+	assert.False(t, barrier.HasRegistered(name))
+	assert.False(t, team.App.IsLocalStorageFilePresent(t, name))
+	var count int
+	team.App.QuerySQL(t, &count, "SELECT count(*) FROM storages_pending_file_deletions WHERE file_name=?", name)
+	assert.Zero(t, count)
+	team.App.QuerySQL(t, &count, "SELECT count(*) FROM backups_storage_write_incidents")
+	assert.Zero(t, count)
 }

@@ -1,8 +1,11 @@
 package backups_test
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -10,6 +13,7 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/testwait"
 )
 
 // Tests write copies directly for states the API reaches only after real copying and real outages.
@@ -213,6 +217,93 @@ func TestChangeLogicalBackupStorageListDuringBackup(t *testing.T) {
 	t.Parallel()
 	server := startRestoreServer(t, "postgres:17")
 
+	t.Run("rejects a replaced logical destination before registration", func(t *testing.T) {
+		tm := newTeam(t, apptest.WithStorageWriteBarriers())
+		peer := tm
+		peer.app = tm.app.StartConcurrentInstance(t)
+		peer.owner.Client = peer.app.NewSessionClient(t, tm.owner.Token)
+		primary, target := tm.createLocalStorage(t), tm.createLocalStorage(t)
+		databaseID := createSubPathSourceDatabase(t, tm, server, primary)
+		saveStorageList(t, tm, databaseID, apiclient.BackupEncryptionNONE, apptest.ToStorageInputs(primary, target))
+		backup := completeRestorableBackup(t, tm.owner, databaseID)
+		barrier := tm.app.HoldLocalWrites(t, apptest.BeforeRegistration, "")
+		tm.app.RunJobPass(t, logicalBackupCopyDeliveryJobName)
+		name := barrier.Wait(t)
+		require.True(t, tm.app.IsLocalStorageFilePresent(t, name))
+
+		saveStorageList(t, peer, databaseID, apiclient.BackupEncryptionNONE, apptest.ToStorageInputs(primary))
+		saveStorageList(t, peer, databaseID, apiclient.BackupEncryptionNONE, apptest.ToStorageInputs(primary, target))
+		barrier.Release()
+		tm.app.WaitForBackupRuns(t)
+
+		assert.False(t, barrier.HasRegistered(name))
+		assert.False(t, tm.app.IsLocalStorageFilePresent(t, name))
+		assert.Zero(t, countRows(t, tm, "SELECT count(*) FROM storages_pending_file_deletions WHERE file_name=?", name))
+		assert.Zero(t, countRows(t, tm, "SELECT count(*) FROM backups_storage_write_incidents"))
+		deliverCopyUntil(t, tm, backup.Id, target, apiclient.LogicalBackupCopyStatusSTORED)
+		assert.NotEqual(t, name, getStoredCopyFileName(t, tm, backup.Id, target))
+	})
+
+	t.Run("waits for registration and drops the running copy before its stream ends", func(t *testing.T) {
+		tm := newTeam(t, apptest.WithStorageWriteBarriers())
+		peer := tm.app.StartConcurrentInstance(t)
+		client := peer.NewSessionClient(t, tm.owner.Token)
+		primary, target := tm.createLocalStorage(t), tm.createLocalStorage(t)
+		databaseID := createSubPathSourceDatabase(t, tm, server, primary)
+		saveStorageList(t, tm, databaseID, apiclient.BackupEncryptionNONE, apptest.ToStorageInputs(primary, target))
+		backup := completeRestorableBackup(t, tm.owner, databaseID)
+		barrier := tm.app.BeginSQLTransaction(t)
+		barrier.ExecuteSQL(t, "SELECT pg_advisory_xact_lock(492013)")
+		tm.app.ExecuteSQL(t, `CREATE FUNCTION hold_registration() RETURNS trigger AS $$ BEGIN
+ PERFORM pg_advisory_xact_lock(492013); RETURN NEW; END $$ LANGUAGE plpgsql`)
+		tm.app.ExecuteSQL(
+			t,
+			"CREATE TRIGGER hold_registration BEFORE INSERT ON storages_pending_file_deletions FOR EACH ROW EXECUTE FUNCTION hold_registration()",
+		)
+		stream := tm.app.HoldLocalWrites(t, apptest.AfterRegistration, "")
+		tm.app.RunJobPass(t, logicalBackupCopyDeliveryJobName)
+		waitForLock := func(minimum int) {
+			testwait.Until(t, "the save and upload reach the controlled locks", func(context.Context) error {
+				count := countRows(
+					t,
+					tm,
+					"SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'",
+				)
+				if count < minimum {
+					return fmt.Errorf("%d blocked queries", count)
+				}
+				return nil
+			})
+		}
+		waitForLock(1)
+		config := apptest.GetBackupConfig(t, tm.owner, databaseID)
+		input := apiclient.BackupConfigInput{
+			IsBackupsEnabled: true,
+			Storages:         apptest.ToStorageInputs(primary),
+			Encryption:       config.Encryption,
+			Settings:         config.Settings,
+		}
+		finished := make(chan error, 1)
+		go func() {
+			response, err := client.UpdateBackupConfigWithResponse(t.Context(), databaseID, input)
+			if err == nil && response.StatusCode() != http.StatusOK {
+				err = fmt.Errorf("save failed: %s", response.Body)
+			}
+			finished <- err
+		}()
+		waitForLock(2)
+		barrier.Commit(t)
+		name := stream.Wait(t)
+		require.NoError(t, <-finished)
+		assert.Zero(t, tm.app.CountLogicalBackupCopies(t, backup.Id, target))
+		require.True(t, tm.app.IsLocalStorageFilePresent(t, name))
+		stream.Release()
+		tm.app.WaitForBackupRuns(t)
+		assert.Zero(t, tm.app.CountLogicalBackupCopies(t, backup.Id, target))
+		tm.app.Clock.Advance(time.Minute)
+		tm.app.RunJobPass(t, storageFileDeletionJobName)
+		assert.False(t, tm.app.IsLocalStorageFilePresent(t, name))
+	})
 	t.Run("returns 409 in_use when a running backup writes into the dropped storage", func(t *testing.T) {
 		tm := newTeam(t)
 		database := newCopiedDatabase(t, tm, server, apiclient.BackupEncryptionNONE)
