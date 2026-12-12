@@ -44,16 +44,7 @@ func TestPhysicalBackupSlots(t *testing.T) {
 
 					source := team.openSource(t)
 					slotName, _ := team.slotNames(t)
-					team.App.InstallStorageWriteBarrier(t)
-					lock := team.App.BeginSQLTransaction(t)
-					var storageIDs []string
-					lock.QuerySQL(
-						t,
-						&storageIDs,
-						"SELECT id FROM storages WHERE id=? FOR NO KEY UPDATE",
-						team.StorageID,
-					)
-					require.Len(t, storageIDs, 1)
+					releaseStorage := holdStorageWrites(t, team)
 
 					team.trigger(t, kind)
 					team.App.RunJobPass(t, "backups_physical_scheduler")
@@ -75,7 +66,7 @@ func TestPhysicalBackupSlots(t *testing.T) {
 						},
 					)
 
-					lock.Rollback(t)
+					releaseStorage()
 					team.App.WaitForPhysicalBackups(t)
 					rows := team.listBackups(t)
 					require.Equal(t, "COMPLETED", rows[0].Status)

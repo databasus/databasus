@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -20,6 +21,48 @@ var errLaterStepFailed = errors.New("a later step of the deletion failed: secret
 
 func TestDeleteWorkspace(t *testing.T) {
 	t.Parallel()
+	for _, stage := range []string{apptest.BeforeRegistration, apptest.AfterRegistration} {
+		t.Run("checks pending cleanup when "+stage, func(t *testing.T) {
+			t.Parallel()
+			tm := newTeam(t, apptest.WithStorageWriteBarriers())
+			storageID := tm.app.CreateLocalStorage(t, tm.owner, tm.workspace.Id)
+			barrier := tm.app.HoldLocalWrites(t, stage, "race")
+			payload := strings.NewReader("payload")
+			finished := make(chan apptest.StorageWriteResult, 1)
+			go func() {
+				finished <- tm.app.WriteStorageFileWithReceipt(t.Context(), storages.StoredFileReference{StorageID: storageID, FileName: "race"}, payload)
+			}()
+			barrier.Wait(t)
+			response := deleteWorkspace(t, tm.owner, tm.workspace.Id)
+			barrier.Release()
+			result := <-finished
+			err := result.Err
+			if stage == apptest.BeforeRegistration {
+				assert.Zero(t, result.Receipt)
+				require.Equal(t, http.StatusNoContent, response.StatusCode())
+				require.Error(t, err)
+				assert.Equal(t, int(payload.Size()), payload.Len())
+				assert.False(t, tm.app.IsLocalStorageFilePresent(t, "race"))
+				var count int
+				tm.app.QuerySQL(
+					t,
+					&count,
+					"SELECT count(*) FROM storages_pending_file_deletions WHERE storage_id=?",
+					storageID,
+				)
+				assert.Zero(t, count)
+			} else {
+				requireProblem(
+					t,
+					response.StatusCode(),
+					response.Body,
+					http.StatusConflict,
+					apiclient.ProblemCodeCleanupPending,
+				)
+				require.NoError(t, err)
+			}
+		})
+	}
 
 	t.Run("returns 409 and deletes nothing when the workspace has a database", func(t *testing.T) {
 		t.Parallel()

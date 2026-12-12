@@ -3,6 +3,7 @@ package backups_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -39,6 +40,7 @@ func TestCurrentStorageCleanup(t *testing.T) {
 		saveLogicalBackupConfig(t, tm.owner, databaseID, storageA)
 		backup := insertLogicalBackupInStorage(t, tm, databaseID, storageA, "COMPLETED")
 
+		tm.app.WriteUnpublishedFile(t, storageA, "unclaimed")
 		first := acceptLogicalStorageSwitch(
 			t,
 			tm,
@@ -57,8 +59,11 @@ func TestCurrentStorageCleanup(t *testing.T) {
 		tm.app.RunJobPass(t, storageFileDeletionJobName)
 		assert.Zero(t, apptest.GetBackupConfig(t, tm.owner, databaseID).Cleanup.PendingFileCount)
 		assert.False(t, tm.app.IsLocalStorageFilePresent(t, backup.fileName))
+		require.True(t, tm.app.IsLocalStorageFilePresent(t, "unclaimed"))
+		tm.app.Clock.Advance(time.Minute)
+		tm.app.RunJobPass(t, storageFileDeletionJobName)
+		assert.False(t, tm.app.IsLocalStorageFilePresent(t, "unclaimed"))
 	})
-
 	t.Run(
 		"deletes old files from both original storages when two changes overlap with files published in the selected storage",
 		func(t *testing.T) {

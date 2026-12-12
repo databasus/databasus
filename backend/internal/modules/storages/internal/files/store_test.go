@@ -14,6 +14,12 @@ import (
 func TestWriteFile(t *testing.T) {
 	t.Parallel()
 
+	t.Run("rejects a name already claimed for deletion before opening it", testLocalRegistration)
+	t.Run("schedules immediately after cancellation", func(t *testing.T) { t.Parallel(); testCanceledSave(t, false) })
+	t.Run(
+		"keeps the original deadline when scheduling after cancellation fails",
+		func(t *testing.T) { t.Parallel(); testCanceledSave(t, true) },
+	)
 	t.Run("returns a receipt and holds the obligation when the provider accepts the file", func(t *testing.T) {
 		t.Parallel()
 		files := newTestFiles(t)
@@ -94,7 +100,7 @@ func TestWriteFile(t *testing.T) {
 		assert.Zero(t, files.getLiveWriteCount())
 	})
 
-	t.Run("leaves the file eligible when the storage cannot be located", func(t *testing.T) {
+	t.Run("creates no obligation when the storage cannot be located", func(t *testing.T) {
 		t.Parallel()
 		files := newTestFiles(t)
 		files.locator.err = errors.New("no such storage")
@@ -103,10 +109,8 @@ func TestWriteFile(t *testing.T) {
 		_, err := files.store.WriteFile(t.Context(), reference, strings.NewReader("payload"))
 
 		require.ErrorIs(t, err, files.locator.err)
-
 		_, isPending := files.findPending(t, reference)
-		require.True(t, isPending)
-		assert.True(t, files.isDue(t, reference))
+		assert.False(t, isPending)
 	})
 
 	t.Run("fails without sending bytes when the storage was deleted", func(t *testing.T) {

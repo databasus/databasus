@@ -62,7 +62,7 @@ func TestSubPathFiles(t *testing.T) {
 		assert.NoDirExists(t, filepath.Join(folders.DataFolder, "team-a"))
 	})
 
-	t.Run("removes the staging file and creates no folder when the sub-path folder is missing", func(t *testing.T) {
+	t.Run("keeps the temporary namesake and creates no folder when the sub-path folder is missing", func(t *testing.T) {
 		t.Parallel()
 		provider, folders := newTestProvider(t)
 		stagingPath := filepath.Join(folders.TempFolder, "backup")
@@ -71,19 +71,21 @@ func TestSubPathFiles(t *testing.T) {
 		err := provider.DeleteFile(t.Context(), newSubPathFileAccess("team-a", "backup"))
 
 		require.NoError(t, err)
-		assert.NoFileExists(t, stagingPath)
+		assert.FileExists(t, stagingPath)
 		assert.NoDirExists(t, filepath.Join(folders.DataFolder, "team-a"))
 	})
 
 	t.Run(
-		"publishes a sub-path file through the copy when the data folder is on another filesystem",
+		"writes a sub-path file directly when the data folder is on another filesystem",
 		func(t *testing.T) {
 			t.Parallel()
 			_, folders := newTestProvider(t)
 			otherFilesystemFolder := getOtherFilesystemFolder(t, folders.TempFolder)
+			require.NoError(t, os.Chmod(folders.TempFolder, 0o500))
+			t.Cleanup(func() { _ = os.Chmod(folders.TempFolder, 0o700) })
 			require.NoError(t, os.Symlink(otherFilesystemFolder, filepath.Join(folders.DataFolder, "mounted")))
 			folders.DataFolder = filepath.Join(folders.DataFolder, "mounted")
-			provider := New(Deps{Repositories: Repositories{settings: nil}, Folders: folders})
+			provider := New(Deps{WrapDestination: nil, Repositories: Repositories{settings: nil}, Folders: folders})
 			fileAccess := newSubPathFileAccess("team-a", "backup")
 
 			require.NoError(t, provider.SaveFile(t.Context(), fileAccess, strings.NewReader("payload")))
@@ -227,8 +229,6 @@ func readStoredFile(t *testing.T, provider *Provider, fileAccess providers.FileA
 	return string(storedContent)
 }
 
-// getOtherFilesystemFolder returns a folder in /dev/shm, a tmpfs, when the temp folder lives on another
-// device, so publishing has to copy instead of rename.
 func getOtherFilesystemFolder(t *testing.T, tempFolder string) string {
 	t.Helper()
 

@@ -87,6 +87,7 @@ func (s *Service) listUnfinishedWrites(
 	var unfinishedFiles []storages.StoredFileReference
 	for _, pendingFile := range pendingFiles {
 		if slices.Contains(request.UnfinishedWriteStorageIDs, pendingFile.StorageID) {
+			pendingFile.IsUnpublished = true
 			unfinishedFiles = append(unfinishedFiles, pendingFile)
 		}
 	}

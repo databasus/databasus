@@ -25,6 +25,7 @@ type LocatedStorage struct {
 }
 
 type StorageLocator interface {
+	GetExclusiveWriteTypes() []providers.Type
 	LocateStorage(ctx context.Context, storageID uuid.UUID) (LocatedStorage, error)
 }
 
@@ -46,6 +47,10 @@ type Locator struct {
 
 func NewLocator(deps LocatorDeps) *Locator {
 	return &Locator{registry: deps.Registry, settings: deps.Settings}
+}
+
+func (l *Locator) GetExclusiveWriteTypes() []providers.Type {
+	return l.registry.GetExclusiveWriteTypes()
 }
 
 func (l *Locator) LocateStorage(ctx context.Context, storageID uuid.UUID) (LocatedStorage, error) {

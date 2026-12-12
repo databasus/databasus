@@ -174,3 +174,7 @@ func (m *Module) GetLatestCompletedLogicalBackups(
 ) (map[uuid.UUID]logical.LogicalBackup, error) {
 	return m.logicalBackups.GetLatestCompletedBackups(ctx, ids)
 }
+
+func (m *Module) OnLocalFileRegistering(ctx context.Context, event storages.LocalFileRegistering) error {
+	return m.configs.CheckWriteSelection(ctx, event)
+}

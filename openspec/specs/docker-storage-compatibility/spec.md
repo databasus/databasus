@@ -42,7 +42,14 @@ When an override is absent, startup SHALL select that ID independently from the 
 
 Startup SHALL attempt to prepare the data root, PostgreSQL data, temporary and backup paths with the selected identity and required modes. A failed ownership or mode change SHALL NOT stop startup when the selected account can still perform every required operation.
 
-Startup SHALL run the main Databasus binary with `--test-storage` under the selected account before starting PostgreSQL or the Databasus application. The storage probe SHALL save a unique file through the configured local storage and remove that file through the same storage path. Startup SHALL also verify the operations required for PostgreSQL data and Databasus control files. A failed check SHALL stop startup before PostgreSQL or the Databasus application runs. Startup SHALL NOT start or wait for a separate cache service.
+Startup SHALL run the main Databasus binary with `--test-storage` under the selected account before starting PostgreSQL or the Databasus application. The command SHALL run the same write, sync, close and remove check independently in the temporary and backup folders, with a unique file in each. The backup probe SHALL share the configured local storage's file operations. Startup SHALL also verify the operations required for PostgreSQL data and Databasus control files. A failed check SHALL stop startup before PostgreSQL or the Databasus application runs. Startup SHALL NOT start or wait for a separate cache service.
+
+#### Scenario: A probe fails after creating a file
+
+- **WHEN** either startup probe fails after creating its file, including a partial write in the backup folder
+- **THEN** the command attempts to remove each file it created, leaves no probe where removal succeeds and fails with the original error
+- **AND** it reports any cleanup failure alongside the original error and leaves pre-existing files untouched
+- **AND** cleanup requires neither an internal database nor a running deletion job
 
 #### Scenario: Filesystem denies metadata changes but permits operations
 
@@ -56,9 +63,15 @@ Startup SHALL run the main Databasus binary with `--test-storage` under the sele
 
 #### Scenario: Backup publication is not permitted
 
-- **WHEN** the selected account cannot publish a file from the temporary path to the backup path
+- **WHEN** the selected account cannot write directly to the backup path
 - **THEN** the container exits before starting the application
 - **AND** the English error names the affected path, required operation, effective user and group IDs and `https://databasus.com/advanced-config/#docker-storage-permissions`
+
+#### Scenario: Only the temporary path refuses writes
+
+- **WHEN** the backup destination is writable but the selected account cannot write the required temporary file
+- **THEN** startup fails before PostgreSQL or the application starts
+- **AND** the error identifies the temporary path, failed operation, effective user and group IDs and permissions documentation
 
 #### Scenario: Mounted path is read-only
 
@@ -109,7 +122,7 @@ The repository SHALL provide `mise run test-filesystem` as the single entry poin
 
 CI SHALL build the candidate once and run each case group as its own check from that same candidate. The candidate SHALL pass between CI jobs only as a short-lived workflow artifact and SHALL NOT be pushed to or pulled from an image registry.
 
-Each positive case SHALL start the real container and invoke `databasus --test-storage`, which uses the public local-storage save and delete methods. Each negative case SHALL assert the startup failure and its actionable error. Every case SHALL clean its containers, volumes, networks, mounts, and temporary files.
+Each positive case SHALL start the real container and invoke `databasus --test-storage`, which exercises the same exclusive creation, write, sync, close and removal operations as the local storage provider. Each negative case SHALL assert the startup failure and its actionable error. Every case SHALL clean its containers, volumes, networks, mounts, and temporary files.
 
 #### Scenario: Developer runs the complete suite
 
@@ -148,7 +161,8 @@ The suite SHALL cover an ext4 bind-mounted data root, a Docker named volume, sep
 #### Scenario: Temporary and backup paths use different filesystems
 
 - **WHEN** the temporary and backup paths have different device IDs
-- **THEN** `LocalStorage.SaveFile` succeeds through its supported cross-filesystem path and `LocalStorage.DeleteFile` removes the probe
+- **THEN** the storage command checks the temporary folder separately and saves the backup probe directly in the backup folder
+- **AND** both checks remove their own files
 
 #### Scenario: CIFS maps numeric ownership
 

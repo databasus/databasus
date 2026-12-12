@@ -3,6 +3,7 @@ package backups_test
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
@@ -30,6 +31,58 @@ func TestStorageWriteIncidents(t *testing.T) {
 	t.Parallel()
 	server := startRestoreServer(t, "postgres:17")
 
+	for _, scenario := range []string{"current", "superseded", "unreadable", "failed incident insert"} {
+		t.Run("handles a local refusal with "+scenario, func(t *testing.T) {
+			tm := newTeam(t, apptest.WithStorageWriteBarriers())
+			primary, target := tm.createLocalStorage(t), tm.createLocalStorage(t)
+			databaseID := createSubPathSourceDatabase(t, tm, server, primary)
+			saveStorageList(t, tm, databaseID, apiclient.BackupEncryptionNONE, apptest.ToStorageInputs(primary, target))
+			backup := completeRestorableBackup(t, tm.owner, databaseID)
+			barrier := tm.app.HoldLocalWrites(t, apptest.BeforeCreation, "")
+			tm.app.RunJobPass(t, logicalBackupCopyDeliveryJobName)
+			name := barrier.Wait(t)
+			require.NoError(t, os.WriteFile(tm.app.GetLocalStorageFilePath(name), []byte("existing"), 0o600))
+			switch scenario {
+			case "superseded":
+				tm.app.ExecuteSQL(t, "DELETE FROM backups_config_storages WHERE storage_id=?", target)
+			case "failed incident insert":
+				tm.app.ExecuteSQL(t, "ALTER TABLE backups_storage_write_incidents RENAME TO inaccessible_incidents")
+			case "unreadable":
+				tm.app.ExecuteSQL(t, "ALTER TABLE backups_config_storages RENAME TO inaccessible_selections")
+			}
+			barrier.Release()
+			tm.app.WaitForBackupRuns(t)
+			if scenario == "failed incident insert" {
+				tm.app.ExecuteSQL(t, "ALTER TABLE inaccessible_incidents RENAME TO backups_storage_write_incidents")
+			}
+			if scenario == "unreadable" {
+				tm.app.ExecuteSQL(t, "ALTER TABLE inaccessible_selections RENAME TO backups_config_storages")
+			}
+			var state struct {
+				Status    string
+				HasFailed bool
+			}
+			tm.app.QuerySQL(t, &state, `SELECT status,last_failed_at IS NOT NULL AS has_failed
+ FROM backups_logical_copies WHERE backup_id=? AND storage_id=?`, backup.Id, target)
+			assert.Equal(t, "PENDING", state.Status)
+			assert.Equal(t, scenario != "superseded", state.HasFailed)
+			incidents := countRows(t, tm, "SELECT count(*) FROM backups_storage_write_incidents")
+			if scenario == "current" {
+				assert.Equal(t, 1, incidents)
+			} else {
+				assert.Zero(t, incidents)
+			}
+			assert.True(t, tm.app.IsLocalStorageFilePresent(t, name))
+			if scenario == "failed incident insert" {
+				tm.app.Clock.Advance(2 * time.Hour)
+				deliverCopyUntil(t, tm, backup.Id, target, apiclient.LogicalBackupCopyStatusSTORED)
+				assert.NotEqual(t, name, getStoredCopyFileName(t, tm, backup.Id, target))
+				original, err := os.ReadFile(tm.app.GetLocalStorageFilePath(name))
+				require.NoError(t, err)
+				assert.Equal(t, "existing", string(original))
+			}
+		})
+	}
 	t.Run("sends one notification naming the database, workspace, B and the first failure when copies into B fail "+
 		"for 15 minutes", func(t *testing.T) {
 		tm := newTeam(t)

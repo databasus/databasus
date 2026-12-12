@@ -473,6 +473,13 @@ run_split_mounts() {
     backup_device_id="$(docker exec "${container_name}" stat -c %d /databasus-data/backups)"
     [[ "${temporary_device_id}" != "${backup_device_id}" ]]
     assert_running_container "${container_name}"
+    local remaining_probe
+    remaining_probe="$(docker exec "${container_name}" find /databasus-data/temp /databasus-data/backups \
+        -name '.databasus-storage-test-*' -print -quit)" || return 1
+    if [[ -n "${remaining_probe}" ]]; then
+        echo "Storage probe remains on a split mount: ${remaining_probe}" >&2
+        return 1
+    fi
 }
 
 run_no_unix_sockets() {
@@ -512,6 +519,15 @@ run_read_only() {
         --env PGID=999 \
         --volume "${data_root}:/databasus-data:ro"
     assert_storage_permission_failure "${container_name}"
+
+    local temporary_container="databasus-storage-read-only-temp-${run_id}"
+    start_failing_databasus "${temporary_container}" \
+        --env PUID=999 --env PGID=999 \
+        --volume "${data_root}:/databasus-data" \
+        --volume "${data_root}/temp:/databasus-data/temp:ro"
+    assert_storage_permission_failure "${temporary_container}" \
+        "Failed operation: save a file through local storage: storage folder /databasus-data/temp:"
+    assert_log_contains "${temporary_container}" "as UID 999 and GID 999."
 }
 
 run_wrong_owner() {

@@ -141,6 +141,74 @@ func TestDeleteDatabaseWithPhysicalBackups(t *testing.T) {
 		},
 	)
 
+	t.Run("rolls back both kinds of cleanup when either pending change fails", func(t *testing.T) {
+		tm := newTeam(t)
+		source := tm.createPhysicalDatabase(t, physicalServer, apiclient.PhysicalBackupTypeFULLINCREMENTALWALSTREAM)
+		primary := tm.createLocalStorage(t)
+		target := tm.createLocalStorage(t)
+		full := insertCompletedPhysicalFullBackup(t, tm, source.Id, primary)
+		tm.app.InsertPhysicalBackupCopy(
+			t,
+			apptest.PhysicalArtifactCopySeed{
+				ArtifactID: full,
+				DatabaseID: source.Id,
+				StorageID:  target,
+				FileName:   "unfinished",
+			},
+		)
+		tm.app.ExecuteSQL(
+			t,
+			"UPDATE backups_physical_copies SET status='COPYING',stored_at=NULL WHERE storage_id=?",
+			target,
+		)
+		tm.app.WriteUnpublishedFile(t, target, "unfinished")
+		snapshot := func() string {
+			var rows string
+			tm.app.QuerySQL(t, &rows, `SELECT jsonb_build_array(
+ (SELECT jsonb_agg(b ORDER BY id) FROM backups_physical b),
+ (SELECT jsonb_agg(c ORDER BY id) FROM backups_physical_copies c),
+ (SELECT jsonb_agg(q ORDER BY id) FROM storages_pending_file_deletions q))::text`)
+			return rows
+		}
+		before := snapshot()
+		tm.app.ExecuteSQL(
+			t,
+			`CREATE FUNCTION refuse_cleanup() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'cleanup refused'; END $$ LANGUAGE plpgsql`,
+		)
+		for _, operation := range []string{"INSERT", "UPDATE"} {
+			tm.app.ExecuteSQL(
+				t,
+				"CREATE TRIGGER refuse_cleanup BEFORE "+operation+" ON storages_pending_file_deletions FOR EACH ROW EXECUTE FUNCTION refuse_cleanup()",
+			)
+			response, err := tm.owner.Client.DeleteDatabaseWithResponse(t.Context(), source.Id)
+			require.NoError(t, err)
+			require.Equal(t, http.StatusInternalServerError, response.StatusCode(), string(response.Body))
+			assert.Equal(t, before, snapshot())
+			tm.app.ExecuteSQL(t, "DROP TRIGGER refuse_cleanup ON storages_pending_file_deletions")
+		}
+		response, err := tm.owner.Client.DeleteDatabaseWithResponse(t.Context(), source.Id)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusNoContent, response.StatusCode(), string(response.Body))
+		assert.Equal(
+			t,
+			1,
+			countRows(
+				t,
+				tm,
+				"SELECT count(*) FROM storages_pending_file_deletions WHERE storage_id=? AND generation>0",
+				target,
+			),
+		)
+		assert.Equal(
+			t,
+			1,
+			countRows(t, tm, "SELECT count(*) FROM storages_pending_file_deletions WHERE storage_id=?", target),
+		)
+		assert.Positive(
+			t,
+			countRows(t, tm, "SELECT count(*) FROM storages_pending_file_deletions WHERE storage_id=?", primary),
+		)
+	})
 	t.Run("deletes the database when its stored password does not decrypt", func(t *testing.T) {
 		tm := newTeam(t)
 		physicalDatabase := tm.createPhysicalDatabase(

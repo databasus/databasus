@@ -45,10 +45,11 @@ func subscribeToStorageDeleting(storagesModule storages.Module, instanceBackupsM
 	storagesModule.SubscribeToStorageDeleting(instanceBackupsModule.OnStorageDeleting)
 }
 
-// subscribeToStorageTransferring lets the backup configs refuse to move a storage that a database
+// subscribeToStorageEvents lets the backup configs refuse to move a storage that a database
 // outside the target workspace uses.
-func subscribeToStorageTransferring(storagesModule storages.Module, backupsModule backups.Module) {
+func subscribeToStorageEvents(storagesModule storages.Module, backupsModule backups.Module) {
 	storagesModule.SubscribeToStorageTransferring(backupsModule.OnStorageTransferring)
+	storagesModule.SubscribeToLocalFileRegistering(backupsModule.OnLocalFileRegistering)
 }
 
 type databaseSubscriptions struct {

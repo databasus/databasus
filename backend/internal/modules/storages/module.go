@@ -53,7 +53,12 @@ type (
 	// error refuses the deletion.
 	StorageDeletingHandler = storage.DeletingHandler
 	// StoredFileReference names a file in a storage.
-	StoredFileReference = files.StoredFileReference
+	StoredFileReference  = files.StoredFileReference
+	SelectedFile         = files.SelectedFile
+	LocalFileRegistering = files.LocalFileRegistering
+	RegistrationHandler  = files.RegistrationHandler
+	RegisteredWriteError = files.RegisteredWriteError
+	SelectionCheckError  = files.SelectionCheckError
 	// WriteReceipt is the permission to publish one uploaded file in a catalog transaction.
 	WriteReceipt = files.WriteReceipt
 	// StorageReader opens files of one storage.
@@ -103,15 +108,11 @@ func ProductionFileTimings() FileTimings {
 	}
 }
 
-// LocalStorageProbe is what the local storage probe needs; it runs without Deps.
-type LocalStorageProbe struct {
-	Folders LocalFolders
-	Logger  *slog.Logger
-}
-
 type Module interface {
 	RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks)
 
+	SubscribeToLocalFileRegistering(handler RegistrationHandler)
+	WriteSelectedFile(ctx context.Context, target SelectedFile, file io.Reader) (WriteReceipt, error)
 	// WriteFile records the obligation to delete the file before the first byte leaves.
 	WriteFile(ctx context.Context, reference StoredFileReference, file io.Reader) (WriteReceipt, error)
 	StartBackgroundWrite(ctx context.Context, spec BackgroundWriteSpec) BackgroundWrite
@@ -172,7 +173,9 @@ func New(deps Deps) Module {
 	writes := background.New(background.Deps{Logger: deps.Logger})
 
 	registry := providers.NewRegistry(
-		local.New(local.Deps{Repositories: local.NewRepositories(deps.DB), Folders: deps.LocalFolders}),
+		local.New(
+			local.Deps{WrapDestination: nil, Repositories: local.NewRepositories(deps.DB), Folders: deps.LocalFolders},
+		),
 		s3.New(s3.Deps{
 			Repositories:   s3.NewRepositories(deps.DB, deps.FieldEncryptor),
 			FieldEncryptor: deps.FieldEncryptor,
@@ -253,10 +256,13 @@ func New(deps Deps) Module {
 	})
 }
 
-// ProbeLocalStorage saves and deletes a file through local storage. Container startup runs it before
-// the internal database exists, so it needs no Deps.
-func ProbeLocalStorage(ctx context.Context, probe LocalStorageProbe) error {
-	return local.Probe(ctx, local.ProbeSpec{Folders: probe.Folders, Logger: probe.Logger})
+func WithPrimaryWrites(ctx context.Context) context.Context {
+	return files.WithPrimaryWrites(ctx)
+}
+
+// Container startup runs this before the internal database exists.
+func ProbeLocalStorage(ctx context.Context, folders LocalFolders) error {
+	return local.Probe(ctx, folders)
 }
 
 func CheckUpgradeEligibility(ctx context.Context, db *gorm.DB) error {

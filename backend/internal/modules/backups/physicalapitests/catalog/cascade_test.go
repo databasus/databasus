@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,6 +16,66 @@ import (
 func TestCascadePhysicalBackup(t *testing.T) {
 	t.Parallel()
 
+	for _, scenario := range []struct {
+		name       string
+		shouldStop bool
+	}{
+		{"rejects late publication when a peer deletes the parent before registration", false},
+		{"reclaims the registered file at its deadline when the caller stops after a cascade", true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+			catalog := newCatalog(t, apptest.WithStorageWriteBarriers())
+			peer := *catalog
+			peer.App = catalog.App.StartConcurrentInstance(t)
+			target := catalog.App.CreateLocalStorage(t, catalog.Owner, catalog.WorkspaceID)
+			catalog.saveStorageList(t, catalog.StorageID, target)
+			full := catalog.seedStoredFull(
+				t,
+				storedFullSpec{StorageIDs: []uuid.UUID{catalog.StorageID}, Content: []byte("primary")},
+			)
+			pause := catalog.App.HoldLocalWrites(t, apptest.BeforeRegistration, "")
+			catalog.App.RunJobPass(t, copyDeliveryJobName)
+			name := pause.Wait(t)
+			peer.deleteFull(t, full.Copies.ArtifactID)
+			catalog.assertFullGone(t, full.Copies.ArtifactID)
+			require.Empty(t, catalog.pendingFiles(t, target))
+			after := catalog.App.HoldLocalWrites(t, apptest.AfterRegistration, name)
+			pause.Release()
+			after.Wait(t)
+			var deadline time.Time
+			catalog.App.QuerySQL(
+				t,
+				&deadline,
+				"SELECT not_before FROM storages_pending_file_deletions WHERE storage_id=? AND file_name=? AND cleanup_workspace_id IS NULL AND cleanup_database_id IS NULL",
+				target,
+				name,
+			)
+			require.True(t, deadline.After(catalog.App.Clock.Now()))
+			if scenario.shouldStop {
+				catalog.App.ExecuteSQL(
+					t,
+					`CREATE FUNCTION refuse_schedule() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'scheduling unavailable'; END $$ LANGUAGE plpgsql`,
+				)
+				catalog.App.ExecuteSQL(
+					t,
+					"CREATE TRIGGER refuse_schedule BEFORE UPDATE ON storages_pending_file_deletions FOR EACH ROW EXECUTE FUNCTION refuse_schedule()",
+				)
+				catalog.App.StopModules()
+			}
+			after.Release()
+			catalog.App.WaitForBackupRuns(t)
+			if scenario.shouldStop {
+				catalog.App.ExecuteSQL(t, "DROP TRIGGER refuse_schedule ON storages_pending_file_deletions")
+			}
+			catalog.assertFullGone(t, full.Copies.ArtifactID)
+			require.True(t, catalog.App.IsLocalStorageFilePresent(t, name))
+			catalog.App.Clock.Set(deadline)
+			peer.App.RunJobPass(t, storageFileDeletionJobName)
+			assert.False(t, catalog.App.IsLocalStorageFilePresent(t, name))
+			assert.Empty(t, catalog.pendingFiles(t, target))
+		})
+	}
 	t.Run("deletes all chain rows and stored objects while another timeline survives", func(t *testing.T) {
 		t.Parallel()
 

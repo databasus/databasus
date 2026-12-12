@@ -20,6 +20,112 @@ func TestLogicalBackupInLocalSubPath(t *testing.T) {
 
 	server := startRestoreServer(t, restoreServerImage)
 
+	t.Run("preserves an earlier deletion when the primary dump cannot register", func(t *testing.T) {
+		tm := newTeam(t, apptest.WithStorageWriteBarriers())
+		primary := tm.createLocalStorage(t)
+		databaseID := createSubPathSourceDatabase(t, tm, server, primary)
+		barrier := tm.app.HoldLocalWrites(t, apptest.BeforeRegistration, "")
+		backup := startRestorableBackup(t, tm.owner, databaseID)
+		name := barrier.Wait(t)
+		checkUnchanged := tm.app.SeedConflictingDeletion(t, primary, name)
+
+		barrier.Release()
+		waitForRestorableBackupStatus(t, tm.owner, backup.Id, apiclient.LogicalBackupStatusFAILED)
+		tm.app.WaitForBackupRuns(t)
+		checkUnchanged()
+		assert.False(t, tm.app.IsLocalStorageFilePresent(t, name))
+	})
+
+	t.Run("delivers a visible file only after publication", func(t *testing.T) {
+		tm := newTeam(t)
+		primary := createLocalStorageWithSubPath(t, tm, "primary")
+		target := createLocalStorageWithSubPath(t, tm, "secondary")
+		databaseID := createSubPathSourceDatabase(t, tm, server, primary)
+		saveStorageList(t, tm, databaseID, apiclient.BackupEncryptionNONE, apptest.ToStorageInputs(primary, target))
+		backup := completeRestorableBackup(t, tm.owner, databaseID)
+		name := getStoredCopyFileName(t, tm, backup.Id, primary)
+		content, err := os.ReadFile(filepath.Join(tm.app.GetDataFolder(), "primary", name))
+		require.NoError(t, err)
+		require.NotEmpty(t, content)
+
+		tm.app.ExecuteSQL(t, "UPDATE backups_logical SET status='IN_PROGRESS' WHERE id=?", backup.Id)
+		tm.app.ExecuteSQL(
+			t,
+			"UPDATE backups_logical_copies SET status='PENDING',stored_at=NULL WHERE backup_id=? AND storage_id=?",
+			backup.Id,
+			primary,
+		)
+		publication := tm.app.BeginSQLTransaction(t)
+		publication.ExecuteSQL(
+			t,
+			"UPDATE backups_logical_copies SET status='STORED',stored_at=now() WHERE backup_id=? AND storage_id=?",
+			backup.Id,
+			primary,
+		)
+		publication.ExecuteSQL(t, "UPDATE backups_logical SET status='COMPLETED' WHERE id=?", backup.Id)
+		tm.app.RunJobPass(t, logicalBackupCopyDeliveryJobName)
+		tm.app.WaitForBackupRuns(t)
+		assert.Equal(
+			t,
+			1,
+			countRows(
+				t,
+				tm,
+				"SELECT count(*) FROM backups_logical_copies c JOIN backups_config_storages s ON s.id=c.config_storage_id WHERE c.backup_id=? AND c.storage_id=? AND c.attempt_count=0 AND c.status='PENDING' AND c.next_attempt_at<=?",
+				backup.Id,
+				target,
+				tm.app.Clock.Now(),
+			),
+		)
+		entries, err := os.ReadDir(filepath.Join(tm.app.GetDataFolder(), "secondary"))
+		if !os.IsNotExist(err) {
+			require.NoError(t, err)
+		}
+		assert.Empty(t, entries)
+
+		publication.Commit(t)
+		deliverCopyUntil(t, tm, backup.Id, target, apiclient.LogicalBackupCopyStatusSTORED)
+		delivered, err := os.ReadFile(
+			filepath.Join(tm.app.GetDataFolder(), "secondary", getStoredCopyFileName(t, tm, backup.Id, target)),
+		)
+		require.NoError(t, err)
+		assert.Equal(t, content, delivered)
+	})
+
+	t.Run("rejects a visible uncommitted file and removes it after restart", func(t *testing.T) {
+		tm := newTeam(t)
+		storageID := createLocalStorageWithSubPath(t, tm, "nfs/team")
+		databaseID := createSubPathSourceDatabase(t, tm, server, storageID)
+		committed := completeRestorableBackup(t, tm.owner, databaseID)
+		stored := getBackupFileName(t, tm, committed.Id)
+		interrupted := uuid.New()
+		name := "partial-" + interrupted.String()
+		tm.app.InsertLogicalBackupRow(
+			t,
+			apptest.LogicalBackupRow{
+				ID:         interrupted,
+				DatabaseID: databaseID,
+				StorageID:  storageID,
+				Status:     "IN_PROGRESS",
+				FileName:   name,
+			},
+		)
+		tm.app.WriteUnpublishedFile(t, storageID, name)
+		path := filepath.Join(tm.app.GetDataFolder(), "nfs/team", name)
+		require.FileExists(t, path)
+		token := issueDownloadToken(t, tm.owner, interrupted)
+		download := requestBackupDownload(t, tm, interrupted, token.Token)
+		require.GreaterOrEqual(t, download.StatusCode(), 400, string(download.Body))
+		restore := startRestore(t, tm.owner, interrupted, server.newRestoreTarget(t, server.newTargetSpec(t)))
+		requireInvalidField(t, restore.StatusCode(), restore.Body, "backupId")
+		tm.app.RestartModules(t)
+		waitForRestorableBackupStatus(t, tm.owner, interrupted, apiclient.LogicalBackupStatusFAILED)
+		tm.app.RunJobPass(t, storageFileDeletionJobName)
+		assert.NoFileExists(t, path)
+		assert.FileExists(t, filepath.Join(tm.app.GetDataFolder(), "nfs/team", stored))
+		retry := completeRestorableBackup(t, tm.owner, databaseID)
+		assert.NotEqual(t, name, getBackupFileName(t, tm, retry.Id))
+	})
 	t.Run("stores, downloads and deletes the backup in the sub-path folder", func(t *testing.T) {
 		tm := newTeam(t)
 		storageID := createLocalStorageWithSubPath(t, tm, "nfs/team-a")

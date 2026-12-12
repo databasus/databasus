@@ -117,6 +117,10 @@ func TestHistoryReuseStorageGeneration(t *testing.T) {
 
 func TestLateHistoryStoragePublication(t *testing.T) {
 	t.Parallel()
+	t.Run(
+		"preserves the earlier deletion when local registration conflicts",
+		func(t *testing.T) { t.Parallel(); checkConflictingRegistration(t, "-HIST-") },
+	)
 
 	t.Run(
 		"attributes history artifacts to outstanding cleanup when registration follows a peer storage switch",

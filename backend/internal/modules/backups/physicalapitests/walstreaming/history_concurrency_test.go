@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -48,43 +47,14 @@ func TestPhysicalTimelineHistoryConcurrency(t *testing.T) {
 		settings.Password = &user.Password
 		team.Database = engineTeam.UpdateDatabaseSettings(t, team.Database, settings)
 
-		registration := team.App.BeginSQLTransaction(t)
-		lockKey := "concurrent-history-" + uuid.NewString()
-		registration.ExecuteSQL(t, "SELECT pg_advisory_xact_lock(hashtextextended(?,0))", lockKey)
-		var lockOwner int
-		registration.QuerySQL(t, &lockOwner, "SELECT pg_backend_pid()")
-		team.App.ExecuteSQL(t, "CREATE TABLE history_upload_attempts(file_name text NOT NULL)")
-		team.App.ExecuteSQL(t, fmt.Sprintf(`CREATE FUNCTION hold_concurrent_history() RETURNS trigger AS $$ BEGIN
-   IF NEW.file_name LIKE '%s-HIST-%%' AND NEW.not_before>NEW.created_at THEN
-    PERFORM pg_advisory_xact_lock(hashtextextended('%s',0));
-    INSERT INTO history_upload_attempts VALUES (NEW.file_name);
-   END IF; RETURN NEW; END $$ LANGUAGE plpgsql`, team.Database.Id, lockKey))
-		team.App.ExecuteSQL(
-			t,
-			"CREATE TRIGGER hold_concurrent_history BEFORE INSERT ON storages_pending_file_deletions FOR EACH ROW EXECUTE FUNCTION hold_concurrent_history()",
-		)
-
+		barrier := team.App.HoldLocalWrites(t, apptest.AfterRegistration, "-HIST-")
 		historyPath := team.App.GetWalQueueFilePath(team.Database.Id, "00000002.history")
 		require.NoError(t, os.MkdirAll(filepath.Dir(historyPath), 0o700))
 		require.NoError(t, os.WriteFile(historyPath, []byte("notification only\n"), 0o600))
 
 		engineTeam.EnableBackups(t, team.Database.Id, team.StorageID, apiclient.BackupEncryptionENCRYPTED)
-		testwait.Until(t, "both history publishers reach independent artifact writes", func(context.Context) error {
-			var waiting int
-			team.App.QuerySQL(
-				t,
-				&waiting,
-				`SELECT count(*) FROM pg_locks waiting JOIN pg_locks held USING (locktype,database,classid,objid,objsubid)
-    WHERE NOT waiting.granted AND held.granted AND held.pid=? AND waiting.locktype='advisory'`,
-				lockOwner,
-			)
-			if waiting < 2 {
-				return fmt.Errorf("%d history writers are waiting", waiting)
-			}
-
-			return nil
-		})
-		registration.Commit(t)
+		attempts := []string{barrier.Wait(t), barrier.Wait(t)}
+		barrier.Release()
 		team.App.WaitForPhysicalBackups(t)
 		testwait.Until(t, "the receiver acknowledges the concurrent history winner", func(context.Context) error {
 			if _, err := os.Stat(historyPath); !os.IsNotExist(err) {
@@ -99,9 +69,7 @@ func TestPhysicalTimelineHistoryConcurrency(t *testing.T) {
 		histories := team.getPublishedHistory(t)
 		require.Len(t, histories, 1)
 
-		var attempts []string
-		team.App.QuerySQL(t, &attempts, "SELECT DISTINCT file_name FROM history_upload_attempts")
-		require.Len(t, attempts, 2)
+		require.NotEqual(t, attempts[0], attempts[1])
 		assert.Contains(t, attempts, histories[0].FileName)
 
 		storedHistory, err := os.ReadFile(team.App.GetLocalStorageFilePath(histories[0].FileName))
@@ -158,8 +126,6 @@ func TestPhysicalTimelineHistoryConcurrency(t *testing.T) {
 			source.QueryRow(t.Context(), "SELECT pg_read_binary_file('pg_wal/00000002.history')").Scan(&sourceHistory),
 		)
 		require.Equal(t, sourceHistory, historyBody)
-
-		team.App.ExecuteSQL(t, "DROP TRIGGER hold_concurrent_history ON storages_pending_file_deletions")
 
 		for _, attempt := range attempts {
 			if attempt == histories[0].FileName {

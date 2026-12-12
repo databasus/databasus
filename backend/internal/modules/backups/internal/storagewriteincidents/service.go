@@ -5,6 +5,7 @@ package storagewriteincidents
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/database"
+	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/databases"
 	"databasus-backend/internal/modules/notifiers"
 	"databasus-backend/internal/modules/storages"
@@ -36,6 +38,8 @@ func ProductionTimings() Timings {
 }
 
 type Deps struct {
+	Transactor   *database.Transactor
+	Configs      *config.Service
 	Repositories Repositories
 	Databases    databases.Module
 	Workspaces   workspaces.Module
@@ -47,6 +51,8 @@ type Deps struct {
 }
 
 type Service struct {
+	transactor *database.Transactor
+	configs    *config.Service
 	incidents  *incidentRepository
 	databases  databases.Module
 	workspaces workspaces.Module
@@ -59,6 +65,8 @@ type Service struct {
 
 func New(deps Deps) *Service {
 	return &Service{
+		transactor: deps.Transactor,
+		configs:    deps.Configs,
 		incidents:  deps.Repositories.incidents,
 		databases:  deps.Databases,
 		workspaces: deps.Workspaces,
@@ -74,18 +82,62 @@ func (s *Service) GetJob() background.Job {
 	return background.Job{Name: JobName, Interval: jobInterval, Run: s.notifyDueIncidents, WakeSignal: nil}
 }
 
-// RecordWriteFailure counts a write the storage of the selection refused. The caller decides that
-// the target refused it: a cancelled, fenced or stale attempt and a source that did not read are no
-// failure of the target. A selection removed meanwhile records nothing. An error is only logged,
-// so the write path never fails because of its bookkeeping.
-func (s *Service) RecordWriteFailure(ctx context.Context, configStorageID uuid.UUID, kind WriteKind) {
-	ctx = database.WithoutTransaction(context.WithoutCancel(ctx))
+type WriteFailure struct {
+	Selection     storages.LocalFileRegistering
+	Kind          WriteKind
+	Cause         error
+	RecordAttempt func(context.Context) (bool, error)
+}
 
-	err := s.incidents.recordFailure(ctx, configStorageID, kind, s.clock.Now().UTC())
-	if err != nil && !database.IsForeignKeyViolation(err) {
-		s.logger.ErrorContext(ctx, "failed to record the storage write failure",
-			slog.String("config_storage_id", configStorageID.String()), slog.Any("error", err))
+// Source failures and incident transaction rollbacks still need a retry. A stale
+// selection returns to waiting without counting a failed attempt.
+func (s *Service) RecordCopyFailure(ctx context.Context, failure WriteFailure, isTargetFailure bool) (bool, error) {
+	var isConfirmed bool
+	if isTargetFailure {
+		var err error
+		isConfirmed, err = s.RecordWriteFailure(ctx, failure)
+		if err == nil || errors.Is(err, config.ErrStaleStoragePublication) {
+			return isConfirmed, err
+		}
 	}
+
+	isCurrent, err := failure.RecordAttempt(ctx)
+	return isConfirmed && isCurrent, err
+}
+
+// A superseded attempt cannot start an incident even if creation failed before registration.
+func (s *Service) RecordWriteFailure(ctx context.Context, failure WriteFailure) (bool, error) {
+	if _, ok := errors.AsType[*storages.SelectionCheckError](failure.Cause); ok {
+		return false, failure.Cause
+	}
+
+	ctx = database.WithoutTransaction(context.WithoutCancel(ctx))
+	var isConfirmed bool
+	err := s.transactor.Transaction(ctx, func(tx context.Context) error {
+		registered, ok := errors.AsType[*storages.RegisteredWriteError](failure.Cause)
+		if !ok || registered.RequiresSelectionCheck {
+			if err := s.configs.CheckWriteSelection(tx, failure.Selection); err != nil {
+				return err
+			}
+		}
+
+		if failure.RecordAttempt != nil {
+			isCurrent, err := failure.RecordAttempt(tx)
+			if err != nil || !isCurrent {
+				return err
+			}
+		}
+
+		isConfirmed = true
+		return s.incidents.recordFailure(tx, failure.Selection.ConfigStorageID, failure.Kind, s.clock.Now().UTC())
+	})
+	if err == nil {
+		return isConfirmed, nil
+	}
+	if !errors.Is(err, config.ErrStaleStoragePublication) && !database.IsForeignKeyViolation(err) {
+		s.logger.ErrorContext(ctx, "failed to record the storage write failure", slog.Any("error", err))
+	}
+	return isConfirmed, errors.Join(failure.Cause, err)
 }
 
 // RecordWriteSuccess closes the selection's incident after a write it accepted has committed. The

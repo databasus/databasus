@@ -141,12 +141,10 @@ func (s *Service) runCopy(copyCtx context.Context, claimed claimedCopy) {
 
 	ctx := context.WithoutCancel(copyCtx)
 
-	if copyCtx.Err() != nil {
+	if copyCtx.Err() != nil || errors.Is(err, config.ErrStaleStoragePublication) {
 		s.logger.InfoContext(ctx, "logical backup copy stopped")
 
-		if err := s.copies.returnToPending(ctx, attempt); err != nil {
-			s.logger.ErrorContext(ctx, "failed to release the stopped logical backup copy", slog.Any("error", err))
-		}
+		s.releaseStoppedCopy(ctx, attempt)
 
 		return
 	}
@@ -155,27 +153,44 @@ func (s *Service) runCopy(copyCtx context.Context, claimed claimedCopy) {
 	policy := backoff.Exponential{First: copyRetryBaseDelay, Max: copyRetryMaxDelay}
 	nextAttemptAt := failedAt.Add(getJitteredCopyDelay(policy.GetDelay(claimed.AttemptCount)))
 
+	record := func(tx context.Context) (bool, error) {
+		return s.copies.recordFailure(tx, copyFailure{
+			attempt:       attempt,
+			failedAt:      failedAt,
+			nextAttemptAt: nextAttemptAt,
+			lastError:     logging.RedactError(err, copyErrorMaxRunes),
+		})
+	}
+	failure := storagewriteincidents.WriteFailure{
+		Selection:     claimed.getWriteSelection(),
+		Kind:          storagewriteincidents.WriteKindBackupCopy,
+		Cause:         err,
+		RecordAttempt: record,
+	}
+	_, recordErr := s.writeIncidents.RecordCopyFailure(ctx, failure, errors.Is(err, errCopyTargetWrite))
+	if errors.Is(recordErr, config.ErrStaleStoragePublication) {
+		s.releaseStoppedCopy(ctx, attempt)
+		return
+	}
+	if recordErr != nil {
+		s.logger.ErrorContext(ctx, "failed to record the failed logical backup copy", slog.Any("error", recordErr))
+	}
+
 	s.logger.WarnContext(ctx, "logical backup copy failed",
 		slog.Bool("is_source_failure", errors.Is(err, errCopySourceRead)),
 		slog.Int("attempt_count", claimed.AttemptCount),
 		slog.Time("next_attempt_at", nextAttemptAt),
 		slog.Any("error", err))
+}
 
-	isCurrentAttempt, recordErr := s.copies.recordFailure(ctx, copyFailure{
-		attempt:       attempt,
-		failedAt:      failedAt,
-		nextAttemptAt: nextAttemptAt,
-		lastError:     logging.RedactError(err, copyErrorMaxRunes),
-	})
-	if recordErr != nil {
-		s.logger.ErrorContext(ctx, "failed to record the failed logical backup copy", slog.Any("error", recordErr))
-
-		return
+func (s *Service) releaseStoppedCopy(ctx context.Context, attempt copyAttempt) {
+	if err := s.copies.returnToPending(ctx, attempt); err != nil {
+		s.logger.ErrorContext(ctx, "failed to release the stopped logical backup copy", slog.Any("error", err))
 	}
+}
 
-	if isCurrentAttempt && errors.Is(err, errCopyTargetWrite) {
-		s.writeIncidents.RecordWriteFailure(ctx, claimed.ConfigStorageID, storagewriteincidents.WriteKindBackupCopy)
-	}
+func (c claimedCopy) getWriteSelection() storages.LocalFileRegistering {
+	return storages.LocalFileRegistering{DatabaseID: c.DatabaseID, ConfigStorageID: c.ConfigStorageID}
 }
 
 // copyFile reports whether the copy became stored. A source that does not open or breaks off
@@ -206,10 +221,14 @@ func (s *Service) copyFile(copyCtx context.Context, claimed claimedCopy, attempt
 	source := io_utils.NewFailureTrackingReader(sourceFile)
 	fileName := newFileName(backupDatabase.Name, uuid.New(), claimed.BackupCreatedAt)
 
-	receipt, err := s.storages.WriteFile(copyCtx, storages.StoredFileReference{
-		StorageID: claimed.StorageID,
-		FileName:  fileName,
-	}, source)
+	target := storages.SelectedFile{
+		Selection: claimed.getWriteSelection(),
+		Reference: storages.StoredFileReference{
+			StorageID: claimed.StorageID,
+			FileName:  fileName,
+		},
+	}
+	receipt, err := s.storages.WriteSelectedFile(copyCtx, target, source)
 	if err != nil && source.GetFirstReadError() != nil {
 		return false, fmt.Errorf("%w: %w", errCopySourceRead, source.GetFirstReadError())
 	}

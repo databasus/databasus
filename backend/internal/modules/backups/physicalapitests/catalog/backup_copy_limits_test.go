@@ -81,24 +81,43 @@ func TestPhysicalBackupCopyLimits(t *testing.T) {
 		catalog.deliverAll(t, seeded)
 	})
 
-	t.Run("runs one attempt at a time into a storage whose last attempt failed", func(t *testing.T) {
-		t.Parallel()
-		catalog := newCopyDeliveryCatalog(t)
-		catalog.Second.MakeUnavailable(t, catalog.Owner)
-		seeded := catalog.seedCopyBacklog(t, copyBacklogSpec{FullCount: 0, WalCount: 4})
-		catalog.App.RunJobPass(t, copyDeliveryJobName)
-		catalog.waitUntilNoCopyRuns(t, catalog.Second.StorageID)
-		catalog.Second.MakeAvailable(t, catalog.Owner)
-		heldUploads := catalog.Second.HoldUploads(t, catalog.Owner, "")
-		catalog.App.Clock.Advance(2 * time.Hour)
+	for _, shouldRefuseIncident := range []bool{false, true} {
+		name := "runs one attempt at a time into a storage whose last attempt failed"
+		if shouldRefuseIncident {
+			name += " when incident persistence fails"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			catalog := newCopyDeliveryCatalog(t)
+			catalog.Second.MakeUnavailable(t, catalog.Owner)
+			seeded := catalog.seedCopyBacklog(t, copyBacklogSpec{FullCount: 0, WalCount: 4})
+			if shouldRefuseIncident {
+				catalog.App.ExecuteSQL(
+					t,
+					"ALTER TABLE backups_storage_write_incidents RENAME TO inaccessible_incidents",
+				)
+			}
+			catalog.App.RunJobPass(t, copyDeliveryJobName)
+			catalog.waitUntilNoCopyRuns(t, catalog.Second.StorageID)
+			catalog.App.WaitForBackupRuns(t)
+			if shouldRefuseIncident {
+				catalog.App.ExecuteSQL(
+					t,
+					"ALTER TABLE inaccessible_incidents RENAME TO backups_storage_write_incidents",
+				)
+			}
+			catalog.Second.MakeAvailable(t, catalog.Owner)
+			heldUploads := catalog.Second.HoldUploads(t, catalog.Owner, "")
+			catalog.App.Clock.Advance(2 * time.Hour)
 
-		catalog.App.RunJobPass(t, copyDeliveryJobName)
-		catalog.App.RunJobPass(t, copyDeliveryJobName)
+			catalog.App.RunJobPass(t, copyDeliveryJobName)
+			catalog.App.RunJobPass(t, copyDeliveryJobName)
 
-		assert.Equal(t, 1, catalog.countCopying(t, walSegmentCopiesTable, catalog.Second.StorageID))
-		heldUploads.Release()
-		catalog.deliverAll(t, seeded)
-	})
+			assert.Equal(t, 1, catalog.countCopying(t, walSegmentCopiesTable, catalog.Second.StorageID))
+			heldUploads.Release()
+			catalog.deliverAll(t, seeded)
+		})
+	}
 
 	t.Run("makes the waiting copies into a storage due right after a copy into it succeeds", func(t *testing.T) {
 		t.Parallel()

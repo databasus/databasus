@@ -2,11 +2,13 @@ package backuping
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
 
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
+	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 )
 
@@ -72,6 +74,11 @@ func executeBackup(ctx context.Context, spec backupExecutionSpec) (executionResu
 			IncrementalManifestPath: preparation.ManifestPath,
 			Classify:                strategy.classify(preparation), MintAndSaveAttemptName: mintAndSaveAttemptName,
 		})
+		if errors.Is(err, config.ErrStaleStoragePublication) {
+			result = Result{IsSuperseded: true}
+			return nil
+		}
+
 		if err != nil {
 			result = errorResult(catalog.BackupErrorPgBasebackupFailed, strategy.streamOperation, err)
 			return nil

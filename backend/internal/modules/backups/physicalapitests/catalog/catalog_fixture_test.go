@@ -22,9 +22,9 @@ type catalogFixture struct {
 	StorageID    uuid.UUID
 }
 
-func newCatalog(t *testing.T) *catalogFixture {
+func newCatalog(t *testing.T, options ...apptest.Option) *catalogFixture {
 	t.Helper()
-	testApp := apptest.New(t)
+	testApp := apptest.New(t, options...)
 	admin := testApp.CreateAdmin(t)
 	owner := testApp.CreateNonAdminUser(t, admin)
 	workspace := apptest.CreateWorkspace(t, owner, "Physical catalog")

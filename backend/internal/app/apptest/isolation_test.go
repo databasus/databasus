@@ -42,9 +42,10 @@ func TestApplicationIsolation(t *testing.T) {
 		}()
 		_, err := streamWriter.Write([]byte("started "))
 		require.NoError(t, err)
-		testwait.Until(t, "the survivor stages its active write", func(context.Context) error {
-			if !survivor.IsLocalStorageStagingFilePresent(t, "inflight.backup") {
-				return fmt.Errorf("write has not staged its file")
+		testwait.Until(t, "the survivor writes the first chunk", func(context.Context) error {
+			content, err := os.ReadFile(survivor.GetLocalStorageFilePath("inflight.backup"))
+			if err != nil || string(content) != "started " {
+				return fmt.Errorf("first chunk is missing")
 			}
 			return nil
 		})
@@ -63,7 +64,7 @@ func TestApplicationIsolation(t *testing.T) {
 				),
 			)
 
-			assert.False(t, neighbour.IsLocalStorageStagingFilePresent(t, "inflight.backup"))
+			assert.False(t, neighbour.IsLocalStorageFilePresent(t, "inflight.backup"))
 			assert.NotEqual(t, survivor.databaseDsn, neighbour.databaseDsn)
 			assert.NotEqual(t, survivor.tempFolder, neighbour.tempFolder)
 			assert.NotEqual(t, survivor.dataFolder, neighbour.dataFolder)

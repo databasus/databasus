@@ -40,6 +40,7 @@ type settings struct {
 	clientToolsDir          string
 	agentBinariesDir        string
 	sqliteReaderBuildsDir   string
+	storageWrites           *storageWriteObserver
 	logSink                 slog.Handler
 	// notificationDeliveryTimeout is zero for the timeout the server uses.
 	notificationDeliveryTimeout time.Duration

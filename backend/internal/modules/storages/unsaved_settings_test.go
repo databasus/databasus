@@ -24,6 +24,22 @@ import (
 func TestTestStorageSettings(t *testing.T) {
 	t.Parallel()
 
+	t.Run("checks the selected folder when the temporary folder refuses writes", func(t *testing.T) {
+		t.Parallel()
+		tm := newTeam(t)
+		require.NoError(t, os.Chmod(tm.app.GetTempFolder(), 0o500))
+		t.Cleanup(func() { _ = os.Chmod(tm.app.GetTempFolder(), 0o700) })
+		check := testUnsavedSettings(
+			t,
+			tm.owner,
+			apiclient.StorageSettingsTest{
+				WorkspaceId: tm.workspace.Id,
+				Settings:    newLocalSettingsWithSubPath(t, "team"),
+			},
+		)
+		assert.True(t, check.IsConnected)
+		assert.Empty(t, listFolderEntries(t, filepath.Join(tm.app.GetDataFolder(), "team")))
+	})
 	t.Run("returns 400 invalid_request and touches no folder when the local sub-path climbs out", func(t *testing.T) {
 		t.Parallel()
 

@@ -33,6 +33,22 @@ var (
 
 func TestPhysicalStorageWriteIncidents(t *testing.T) {
 	t.Parallel()
+	for _, pattern := range []string{"-WAL-", "-HIST-"} {
+		t.Run("counts a current "+pattern+" refusal before registration", func(t *testing.T) {
+			t.Parallel()
+			checkCurrentRefusal(t, pattern)
+		})
+		t.Run("rejects a replaced "+pattern+" selection with unchanged generation", func(t *testing.T) {
+			t.Parallel()
+			checkReplacedSelection(t, pattern)
+		})
+		for _, stage := range []string{apptest.BeforeCreation, apptest.BeforeRegistration} {
+			t.Run("ignores an obsolete "+pattern+" upload after a reset before "+stage, func(t *testing.T) {
+				t.Parallel()
+				checkSupersededUpload(t, pattern, stage)
+			})
+		}
+	}
 
 	t.Run("notifies once that WAL is not written when A refuses the uploads past the threshold and notifies "+
 		"the recovery after A returns", func(t *testing.T) {

@@ -1,6 +1,10 @@
 package files
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/google/uuid"
+)
 
 var (
 	ErrWriteProtectionLost = errors.New("storage file write protection was lost")
@@ -22,3 +26,17 @@ var (
 	// result, such as after a panic.
 	ErrBackgroundWriteStopped = errors.New("the background write stopped before the upload finished")
 )
+
+type RegisteredWriteError struct {
+	RequiresSelectionCheck bool
+	Err                    error
+	PendingDeletionID      uuid.UUID
+}
+
+func (e *RegisteredWriteError) Error() string { return e.Err.Error() }
+func (e *RegisteredWriteError) Unwrap() error { return e.Err }
+
+type SelectionCheckError struct{ Err error }
+
+func (e *SelectionCheckError) Error() string { return e.Err.Error() }
+func (e *SelectionCheckError) Unwrap() error { return e.Err }

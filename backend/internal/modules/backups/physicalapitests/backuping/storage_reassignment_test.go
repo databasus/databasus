@@ -99,7 +99,7 @@ func TestRollbackRunningPhysicalStorageSwitch(t *testing.T) {
 		)
 		team.App.ExecuteSQL(
 			t,
-			`CREATE TRIGGER refuse_switch_files BEFORE INSERT ON storages_pending_file_deletions FOR EACH ROW EXECUTE FUNCTION refuse_switch_files()`,
+			`CREATE TRIGGER refuse_switch_files BEFORE UPDATE ON storages_pending_file_deletions FOR EACH ROW EXECUTE FUNCTION refuse_switch_files()`,
 		)
 
 		backup, releaseStorage := startHeldPhysicalStream(t, team, "full")

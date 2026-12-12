@@ -1,0 +1,334 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: A stored file is kept only when a transaction claims it
+
+The system SHALL record a pending deletion for a unique file name before sending bytes to storage, and SHALL remove that record only as part of the transaction that publishes the file as part of a backup. Every other outcome after registration SHALL leave the record for cleanup. Throughout these requirements, eventual deletion of local attempts applies to registered files. A crash or failed unlink before registration may leave only an empty entry.
+
+The explicit lost-server recovery procedure in `databasus-recovery` is an exception for copied source-instance obligations and interrupted-operation normalization. It SHALL not replay those stale obligations against surviving storages and SHALL explain the resulting manual-cleanup limitation. This exception SHALL NOT apply to an ordinary restart, upgrade or failed live operation; their cleanup obligations remain durable and retryable.
+
+#### Scenario: File and backup are published together
+
+- **WHEN** storage accepts a file and the owning backup catalog change commits
+- **THEN** the system stops tracking the file for deletion
+- **AND** the file remains in storage
+
+#### Scenario: Catalog publication fails after upload
+
+- **WHEN** storage accepts a file but the owning catalog transaction fails
+- **THEN** the system keeps the catalog change uncommitted
+- **AND** it eventually removes the uploaded file
+
+#### Scenario: Application stops during a write
+
+- **WHEN** the application stops after recording a pending deletion but before publishing the file
+- **THEN** the record survives the restart
+- **AND** the system eventually removes every storage artifact created by that write
+
+#### Scenario: Provider rejects the write
+
+- **WHEN** a provider returns an error partway through a write
+- **THEN** the system requests immediate eligibility even if the write was canceled
+- **AND** if that update fails, the pending deletion keeps its original deadline
+- **AND** the caller receives the provider error
+
+#### Scenario: Publication arrives too late
+
+- **WHEN** a caller tries to publish a file after cleanup has already taken it
+- **THEN** the publishing transaction fails instead of committing
+- **AND** the backup is not recorded as successful
+
+### Requirement: Catalog removal and deletion requests are atomic
+
+The system SHALL commit the removal or terminal failure of catalog records together with durable deletion requests for all files those records own. For local storage this includes every stored file and every registered unfinished file. A planned name without a stored file or registration SHALL NOT create a deletion request. The system SHALL NOT perform remote storage deletion while holding that catalog transaction open.
+
+The explicit lost-server recovery procedure in `databasus-recovery` is an exception for copied source-instance obligations and interrupted-operation normalization. It SHALL not replay those stale obligations against surviving storages and SHALL explain the resulting manual-cleanup limitation. This exception SHALL NOT apply to an ordinary restart, upgrade or failed live operation; their cleanup obligations remain durable and retryable.
+
+#### Scenario: Backup is removed while storage is unavailable
+
+- **WHEN** retention or a user removes a backup while its storage provider is unavailable
+- **THEN** the catalog removal and its deletion requests commit together
+- **AND** the system retries the remote deletion after storage becomes available
+
+#### Scenario: Deletion request cannot be persisted
+
+- **WHEN** the system cannot persist every required deletion request
+- **THEN** the related catalog removal or terminal state change rolls back
+- **AND** the catalog continues to identify the files that still exist
+
+#### Scenario: A cascade rolls back after part of it succeeded
+
+- **WHEN** a cascading removal fails partway and its transaction rolls back
+- **THEN** every catalog record it touched is restored
+- **AND** none of the files those records name have been removed from storage
+
+#### Scenario: A database with physical backups is deleted
+
+- **WHEN** database deletion cascades FULL, INCR, WAL, history or manifest catalog rows
+- **THEN** the cascade commits exact deletion requests for every stored artifact, every registered unfinished local file and every referenced remote artifact together with removal of the catalog rows
+- **AND** a planned local manifest that was never registered creates no obligation
+- **AND** a failure to persist them stops the database removal
+
+#### Scenario: Deletion is requested more than once
+
+- **WHEN** deletion of a file with the same storage identifier and file name is requested repeatedly
+- **THEN** the system retains one cleanup obligation
+- **AND** each request succeeds without creating competing deletions
+
+### Requirement: A deletion request is always accepted
+
+Requesting deletion of a file SHALL succeed even while its writer is running. Taking a registered file SHALL invalidate the writer's permission to publish it. A local registration that depends on a storage selection SHALL check it atomically with registration. If a removal invalidates an attempt before its file can be taken, the catalog SHALL prevent late publication.
+
+#### Scenario: Deletion is requested during an active write
+
+- **WHEN** a catalog transaction requests deletion while a registered writer is running
+- **THEN** the request succeeds and the transaction can commit
+- **AND** the file is eventually absent
+
+#### Scenario: A cascading removal meets an in-flight upload
+
+- **WHEN** a cascading catalog removal covers a WAL segment that is uploading at that moment
+- **THEN** the removal commits without waiting for the upload to finish
+- **AND** the uploaded object is eventually absent
+
+#### Scenario: A write completes after its file was requested for deletion
+
+- **WHEN** a registered write finishes saving after deletion has taken its file
+- **THEN** the write reports that the file was taken for deletion and returns no receipt
+- **AND** its caller cannot publish that file as part of a backup
+
+#### Scenario: A local registration reaches the selected storage before a switch
+
+- **WHEN** a local writer validates its selection and a concurrent switch wants to remove that storage
+- **THEN** the switch waits for the registration transaction to finish without waiting for the stream
+- **AND** a committed switch prevents publication to the removed storage and leaves the registered file subject to cleanup
+- **AND** a rollback lets the writer continue
+
+#### Scenario: A storage switch commits before local registration
+
+- **WHEN** the selected destination of a physical backup, manifest, WAL, history file or secondary copy has been removed before local registration
+- **THEN** the stale writer reads no payload, creates no queue entry and cannot publish
+- **AND** it tries to remove any empty file it created and reports the superseded attempt
+- **AND** the attempt does not count as a failed write and neither opens nor extends a storage write incident
+- **AND** removing and adding the same storage again does not revive the old selection, while a reorder that keeps it remains valid
+
+#### Scenario: Physical history resets without changing storage
+
+- **WHEN** a physical history reset commits before a local writer registers a file from the previous generation and the same storage selection remains
+- **THEN** the writer consumes no payload, creates no deletion request, attempts to remove its empty target and cannot publish
+- **AND** the superseded attempt does not count as a failed write and neither opens nor extends a storage write incident
+
+#### Scenario: A superseded writer cannot create its target
+
+- **WHEN** a history reset commits before a WAL or history upload tries to create its local file and creation fails
+- **THEN** the caller recognizes the obsolete generation even though registration never ran
+- **AND** the attempt does not count as a failed write and neither opens nor extends a storage write incident
+- **AND** the same destination failure for a current upload counts as a failed write under the normal incident rules
+
+#### Scenario: Removal without a storage switch commits before local registration
+
+- **WHEN** a cascade invalidates an attempt without switching storage, the writer later registers its file and no earlier cleanup scope is identifiable
+- **THEN** the catalog rejects late publication even if the save returns a receipt
+- **AND** cleanup takes the registered file without assigning a storage switch scope
+- **AND** if the caller stops first, the worker still removes the file when its deadline expires
+
+#### Scenario: A switch cannot attribute an unpublished copy
+
+- **WHEN** a registered copy is discarded after the earlier cleanup requests that identified the accepting workspace have drained
+- **THEN** cleanup still removes the unclaimed file even if it is absent from that workspace's cleanup count
+- **AND** a later transfer never reassigns an existing cleanup scope
+
+### Requirement: Deletion removes the complete logical file
+
+Every storage provider SHALL treat deletion as removal of all physical state derived from the requested logical file name. Old local staging files in the instance temporary folder are the sole exception. Startup SHALL clean those separately as specified by `local-storage-file-lifecycle`. Missing state SHALL count as success only when the provider confirms that it is absent. Connection, authorization and lookup failures SHALL remain errors, except where a protocol gives one reply for both absence and refusal.
+
+#### Scenario: Provider write leaves partial state
+
+- **WHEN** a write fails after creating a temporary file, partial remote file, staged block, chunk object, manifest or multipart upload
+- **THEN** deletion removes every piece derived from the logical file name, except old local staging files handled by the startup sweep
+
+#### Scenario: S3 manifest is missing
+
+- **WHEN** an interrupted chunked S3 write leaves completed chunk objects or incomplete multipart uploads without a manifest
+- **THEN** deletion finds and removes only the exact chunks and uploads derived from that logical file name
+- **AND** similarly prefixed files remain untouched
+
+#### Scenario: File is already absent
+
+- **WHEN** the provider confirms that every representation of the requested file is missing
+- **THEN** deletion succeeds
+
+#### Scenario: Provider lookup fails
+
+- **WHEN** a connection, permission or other lookup error prevents the provider from confirming absence
+- **THEN** deletion returns an error
+- **AND** the cleanup obligation remains pending
+
+#### Scenario: A protocol cannot separate absence from refusal
+
+- **WHEN** a provider's only reply for a missing file is also its reply for a refused one
+- **THEN** deletion treats that reply as absence
+- **AND** every other failure the protocol can distinguish is still an error
+
+#### Scenario: An old staging file survives a failed startup sweep
+
+- **WHEN** the worker confirms the local destination is absent but an old staging file remains in the temporary folder
+- **THEN** it completes the destination request and the next startup retries temporary cleanup
+
+### Requirement: Deleting a storage reports the files it leaves behind
+
+After the ordinary permission check, a deletion that would remove the last Databasus backup destination SHALL return 409 with code `databasus_backup_in_use` before the checks of database-backup references and cleanup, even if those also block it. A deletion removes the last destination when there were destinations before it and none would remain after it. If there are no destinations at all, this check does not stop the deletion. Otherwise a database backup config or a retained database backup SHALL give 409 with code `in_use`. None of these refusals SHALL change anything, even if the request explicitly abandons cleanup. Retained references also protect these configs and backup records from an accidental cascading deletion. Historical Databasus backup copies do not block deletion either: their reference to the storage is detached and marked unavailable, and the remote files are not erased automatically.
+
+For a storage without other references, the server SHALL check all unresolved file obligations on deletion, including deferred, failed and already claimed ones. Without explicit abandonment of cleanup, unresolved work gives 409 with code `cleanup_pending`. The storage, its keys and the obligations are kept, and the provider receives no deletion calls. A stale earlier read SHALL NOT override this check.
+
+After such a refusal, the interface SHALL explain that cleanup is still running, recommend waiting and warn that deleting now stops automatic cleanup and the remaining files will have to be removed by hand. It offers "Wait" and "Delete anyway". Only an explicit "Delete anyway" confirms the abandonment of cleanup. "Wait" keeps the storage and the cleanup work.
+
+A permitted deletion with `shouldAbandonCleanup=true` SHALL atomically delete the storage without other references and all its unresolved obligations, and answer 204. No final cleanup happens at the provider, and the external bucket or folder is not deleted. A readable audit log SHALL record the abandonment of cleanup, the number of unresolved files and their names up to a fixed limit, without claiming that these files certainly existed or were deleted. A failed transaction keeps the storage and all obligations. A deletion without queued files succeeds without abandonment of cleanup.
+
+An empty local destination awaiting registration SHALL NOT count as pending cleanup for storage or workspace deletion. If deletion commits before registration, the writer SHALL fail without consuming the stream and attempt to remove any empty entry it created. Queue registration and storage deletion SHALL be ordered so that a new obligation either reaches the server's check or cannot be registered for a deleted storage. An attempt already in progress may finish, but its late response SHALL NOT restore a cancelled obligation, cancel the storage deletion or start another attempt for this storage.
+
+#### Scenario: Storage is deleted while backups still reference it
+
+- **WHEN** a user deletes a storage that database-backup records still reference, and this deletion does not remove the last Databasus backup destination, with or without abandonment of cleanup
+- **THEN** the response is 409 with code `in_use`, all records and obligations remain, and the request deletes no file
+
+#### Scenario: Storage is deleted while a backup configuration uses it
+
+- **WHEN** a user explicitly abandons cleanup while deleting a storage that a database backup config uses, and this deletion does not remove the last Databasus backup destination
+- **THEN** the response is 409 with code `in_use`, and the config, the storage and the obligations remain
+
+#### Scenario: Storage row deleted directly in the database
+
+- **WHEN** a storage is deleted directly in the database while a database backup config or a retained database backup references it
+- **THEN** the retained references refuse the deletion rather than cascade-erasing the records through which its files are found
+
+#### Scenario: Storage with reachable pending cleanup is deleted
+
+- **WHEN** a storage without other references has unresolved files, and the deletion does not confirm abandonment of cleanup
+- **THEN** the response is 409 with code `cleanup_pending`, a warning is offered, nothing changes, and the provider is not called
+
+#### Scenario: User chooses to wait
+
+- **WHEN** the user chooses "Wait" in the cleanup warning
+- **THEN** the warning closes without a deletion request with abandonment, and background cleanup continues
+
+#### Scenario: User explicitly deletes during cleanup
+
+- **WHEN** a user with permissions chooses "Delete anyway" for a storage without other references that has queued files
+- **THEN** the storage and its obligations are deleted together, the response is 204, and the abandonment of cleanup is recorded in the audit log
+- **AND** the request does not finish cleaning up the files and does not delete the external bucket or folder
+
+#### Scenario: Storage with an unreachable provider is deleted
+
+- **WHEN** the provider is unavailable, and the user confirms abandonment of cleanup
+- **THEN** the deletion succeeds without waiting for the provider, and the audit records the unresolved work
+
+#### Scenario: A previously empty queue receives work
+
+- **WHEN** an obligation is registered after the client read an empty queue but before its ordinary deletion request is checked
+- **THEN** the deletion returns `cleanup_pending` and does not lose the new work
+
+#### Scenario: A worker returns after abandonment
+
+- **WHEN** an attempt claimed at the provider responds after the explicit deletion is committed
+- **THEN** it does not restore its queue record and does not schedule another attempt
+
+#### Scenario: Storage deletion fails after removing obligations
+
+- **WHEN** the storage deletion transaction fails after changing its obligations
+- **THEN** the storage, the keys, the obligations and the absence of an audit event about a successful abandonment are restored together
+
+#### Scenario: An unused storage has no obligations
+
+- **WHEN** a user deletes a storage without other references and with an empty queue, without confirming abandonment of cleanup
+- **THEN** the deletion returns 204 without contacting the provider
+
+#### Scenario: Storage is deleted while a write to it is still running
+
+- **WHEN** a storage without other references has a running write registered in the deletion queue, and the user asks to delete it
+- **THEN** a deletion without explicit abandonment of cleanup returns `cleanup_pending` and does not touch the file
+- **AND** a deletion with explicit confirmation can delete the storage and its obligations, warning that the files of this write may remain
+
+#### Scenario: Storage or workspace deletion wins before local registration
+
+- **WHEN** a local writer pauses after exclusive creation and an otherwise permitted deletion of the storage or its workspace commits before registration
+- **THEN** deletion succeeds without confirmation of cleanup abandonment
+- **AND** registration fails, the writer consumes no bytes and returns no receipt, and no new deletion is queued
+- **AND** the writer closes and removes its empty file if possible and reports any removal error alongside the registration failure
+
+#### Scenario: Local registration wins before storage or workspace deletion
+
+- **WHEN** registration commits first and the running local write is the only obstacle to ordinary storage or workspace deletion
+- **THEN** deletion returns 409 with `cleanup_pending` and leaves the storage, workspace and registered file intact
+
+#### Scenario: Workspace containing such a storage is deleted
+
+- **WHEN** a workspace without databases, without database-backup references and without the last Databasus backup destination is deleted, and one of its storages has unresolved cleanup
+- **THEN** the whole deletion returns `cleanup_pending`, without implicitly abandoning the files and without showing a raw constraint error
+
+#### Scenario: Databasus destination and database references both prevent deletion
+
+- **WHEN** an editor deletes the only Databasus backup destination, which has retained database backups and a cleanup queue
+- **THEN** the response is 409 with code `databasus_backup_in_use`, no record changes, and the provider is not called
+- **AND** after root admin turns off Databasus backups to this storage, it stops being a destination, and the database-backup references still give `in_use` before the cleanup check
+
+#### Scenario: A non-last destination with queued cleanup is deleted
+
+- **WHEN** a user deletes one of several Databasus backup destinations that nothing else references but that has files in the cleanup queue, without abandonment of cleanup
+- **THEN** the response is 409 with code `cleanup_pending`, and the storage remains a destination
+
+## ADDED Requirements
+
+### Requirement: Local writes register only files they create
+
+Databasus SHALL create the local destination exclusively and register it for deletion before consuming the stream. An unsuccessful lookup or creation SHALL NOT register a deletion. If registration fails, the writer SHALL close and attempt to remove only the empty file it just created. It SHALL return the failure and any cleanup error without issuing a receipt.
+
+#### Scenario: A worker already claimed the destination
+
+- **WHEN** an earlier pending deletion for the same name is still in progress when the local writer acquires write protection
+- **THEN** the writer rejects the name before creating the destination, consuming payload or issuing a receipt
+- **AND** the worker may finish the earlier deletion
+
+#### Scenario: Registration fails
+
+- **WHEN** the internal database refuses registration after exclusive creation
+- **THEN** the writer consumes no payload and removes the empty file if possible
+- **AND** any conflicting queue entry keeps its original schedule
+
+#### Scenario: A failed registration conflicts with an earlier attempt
+
+- **WHEN** a local registration conflicts with a pending deletion for the same storage and filename and the caller discards the failed attempt
+- **THEN** the earlier row keeps its ID, generation, deadline, retry state and attribution even after repeated caller cleanup
+- **AND** the failed attempt consumes no payload and obtains no receipt
+
+#### Scenario: Crash between exclusive creation and registration
+
+- **WHEN** Databasus stops after creating the destination but before the registration commits
+- **THEN** the destination holds no backup bytes and no copy is published
+- **AND** restart and repeated discard requests leave the unregistered entry alone
+
+#### Scenario: Crash immediately after registration
+
+- **WHEN** Databasus stops after registration commits but before the first payload byte
+- **THEN** ordinary restart cleanup removes the registered empty file and completes the request
+
+### Requirement: Discarding an unpublished local attempt takes only registered files
+
+Discarding an unpublished local attempt SHALL take existing pending deletions in the catalog transaction. It SHALL NOT create a deletion from a planned name alone. Deleting a stored copy SHALL still record deletion of each committed file, even when the same transaction also discards unfinished attempts.
+
+#### Scenario: The existing file is empty
+
+- **WHEN** exclusive creation fails because an empty file already exists
+- **THEN** repeated discard requests create no deletion and preserve the existing file
+
+#### Scenario: The archive exists but the manifest was never created
+
+- **WHEN** a physical attempt fails with a registered archive and only a planned manifest name
+- **THEN** cleanup takes the archive and leaves any unrelated entry at the manifest name alone
+
+#### Scenario: Removal includes both stored and unfinished copies
+
+- **WHEN** a transaction removes a stored local copy and discards an unfinished one
+- **THEN** it records deletion of the stored files and takes any registered unfinished files
+- **AND** failure to persist either operation rolls back the entire removal

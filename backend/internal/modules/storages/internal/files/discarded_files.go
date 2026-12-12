@@ -7,8 +7,9 @@ import (
 )
 
 type DiscardedFiles struct {
-	DatabaseID uuid.UUID
-	References []StoredFileReference
+	PendingDeletionID uuid.UUID
+	DatabaseID        uuid.UUID
+	References        []StoredFileReference
 }
 
 func (s *Store) RequestDiscardedFileDeletions(ctx context.Context, request DiscardedFiles) error {
@@ -22,15 +23,18 @@ func (s *Store) RequestDiscardedFileDeletions(ctx context.Context, request Disca
 	}
 
 	for _, reference := range request.References {
+		reference.IsUnpublished = true
 		var scope *CleanupScope
 		if originalScope, hasScope := scopes[reference.StorageID]; hasScope {
 			scope = &originalScope
 		}
 
-		if err := s.requestFileDeletions(
-			ctx,
-			FileDeletionRequest{References: []StoredFileReference{reference}, Scope: scope},
-		); err != nil {
+		deletion := FileDeletionRequest{References: []StoredFileReference{reference}, Scope: scope}
+		if request.PendingDeletionID != uuid.Nil {
+			deletion.registrations = map[StoredFileReference]uuid.UUID{reference: request.PendingDeletionID}
+		}
+
+		if err := s.requestFileDeletions(ctx, deletion); err != nil {
 			return err
 		}
 	}

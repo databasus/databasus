@@ -87,7 +87,7 @@ func newWalTeam(t *testing.T, spec walTeamSpec) *walTeam {
 		options = append(options, apptest.WithPhysicalBackupLoops())
 	}
 
-	testApp := apptest.New(t, options...)
+	testApp := apptest.New(t, append(options, apptest.WithStorageWriteBarriers())...)
 	owner := testApp.CreateAdmin(t)
 	workspace := apptest.CreateWorkspace(t, owner, "WAL streaming API")
 	storageID := testApp.CreateLocalStorage(t, owner, workspace.Id)

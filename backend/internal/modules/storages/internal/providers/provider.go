@@ -65,9 +65,17 @@ type SettingsRepository interface {
 	ListByStorageIDs(ctx context.Context, storageIDs []uuid.UUID) (map[uuid.UUID]Settings, error)
 }
 
-// LocalFolders are the folders a local storage writes through: a file is staged in TempFolder and
-// moved into DataFolder, or the storage's sub-path inside it, once it is complete. ReservedFolders
-// lie inside DataFolder and belong to other parts of the instance, so no sub-path may reach them.
+// ExclusiveWriter registers after creating the destination, so a planned name alone never authorizes deletion.
+type ExclusiveWriter interface {
+	SaveNewFile(context.Context, FileAccess, NewFile) error
+}
+
+type NewFile struct {
+	Content  io.Reader
+	Register func() error
+}
+
+// The startup probe checks TempFolder separately for operations such as restores.
 type LocalFolders struct {
 	TempFolder      string
 	DataFolder      string

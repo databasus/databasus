@@ -353,7 +353,7 @@ func buildLocalStorage(t *testing.T, _ containers.ContainerHandle) *testedStorag
 	}
 	require.NoError(t, os.MkdirAll(folders.TempFolder, 0o755))
 
-	provider := local.New(local.Deps{Repositories: local.Repositories{}, Folders: folders})
+	provider := local.New(local.Deps{WrapDestination: nil, Repositories: local.Repositories{}, Folders: folders})
 
 	return newTestedStorage(t, provider, local.Settings{})
 }

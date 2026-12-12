@@ -141,3 +141,15 @@ func (m *Module) GetPendingFileReferences(ctx context.Context, prefix string) ([
 func (m *Module) RequestDiscardedFileDeletions(ctx context.Context, request files.DiscardedFiles) error {
 	return m.files.RequestDiscardedFileDeletions(ctx, request)
 }
+
+func (m *Module) SubscribeToLocalFileRegistering(handler files.RegistrationHandler) {
+	m.files.SubscribeToLocalFileRegistering(handler)
+}
+
+func (m *Module) WriteSelectedFile(
+	ctx context.Context,
+	target files.SelectedFile,
+	file io.Reader,
+) (files.WriteReceipt, error) {
+	return m.files.WriteSelectedFile(ctx, target, file)
+}

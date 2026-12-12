@@ -45,11 +45,7 @@ func terminateFullBackupStream(t *testing.T, isHoldingConnectionTerminated bool)
 	)
 	require.NoError(t, seedErr)
 
-	team.App.InstallStorageWriteBarrier(t)
-	storageLock := team.App.BeginSQLTransaction(t)
-	var storageIDs []string
-	storageLock.QuerySQL(t, &storageIDs, "SELECT id FROM storages WHERE id=? FOR NO KEY UPDATE", team.StorageID)
-	require.Len(t, storageIDs, 1)
+	releaseStorage := holdStorageWrites(t, team)
 
 	team.trigger(t, "full")
 	team.App.RunJobPass(t, "backups_physical_scheduler")
@@ -106,7 +102,7 @@ func terminateFullBackupStream(t *testing.T, isHoldingConnectionTerminated bool)
 	}
 
 	require.NoError(t, err)
-	storageLock.Rollback(t)
+	releaseStorage()
 	team.App.WaitForPhysicalBackups(t)
 
 	backups := team.listBackups(t)

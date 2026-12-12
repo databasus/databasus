@@ -99,7 +99,7 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 					team.Database.Id, attemptFiles[0],
 				)
 
-				assert.ElementsMatch(t, []string{attemptFiles[0], attemptFiles[0] + ".manifest"}, capturedFiles)
+				assert.ElementsMatch(t, []string{attemptFiles[0]}, capturedFiles)
 			case "cancel":
 				cancelPhysicalBackup(t, team, backup)
 				assert.Equal(t, "CANCELED", findPhysicalBackup(t, team, backup).Status)
@@ -163,7 +163,7 @@ func TestPhysicalBackupRunOverlap(t *testing.T) {
 				sourceStorageID,
 				attemptFiles[0],
 			)
-			assert.ElementsMatch(t, []string{attemptFiles[0], attemptFiles[0] + ".manifest"}, pendingFiles)
+			assert.ElementsMatch(t, []string{attemptFiles[0]}, pendingFiles)
 		})
 	}
 }
