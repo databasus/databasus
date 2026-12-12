@@ -17,6 +17,7 @@ import (
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	"databasus-backend/internal/lib/clock"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/lib/toolstub"
 )
 
@@ -76,6 +77,48 @@ func TestWalReceiverAuthentication(t *testing.T) {
 
 func TestReceiveWal(t *testing.T) {
 	t.Parallel()
+	t.Run("waits for the previous worker before replacement", func(t *testing.T) {
+		t.Parallel()
+		spec := newWalReceiverTestSpec(t)
+		path := spec.ClientTools.GetExecutable(spec.Version, pgshared.ExecutablePgReceivewal)
+		processSpec := walReceiverProcessSpec{Receiver: spec, ToolPath: path, SocketDirectory: t.TempDir()}
+		leaderFile := filepath.Join(spec.WatchDir, "leader")
+		workerFile := filepath.Join(spec.WatchDir, "worker")
+		marker := filepath.Join(spec.WatchDir, "replacement")
+		toolstub.Write(t, path, toolstub.Spec{Script: fmt.Sprintf(`
+ trap 'exit 0' INT
+ echo $$ > %q
+ trap '' INT
+ sleep 300 >/dev/null 2>&1 &
+ worker=$!
+ trap 'exit 0' INT
+ echo "$worker" > %q
+ wait
+ `, leaderFile, workerFile)})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		source := NewSource(Settings{})
+		done := make(chan WalReceiverExit, 1)
+		go func() { done <- source.runWalReceiver(ctx, processSpec) }()
+		leader := toolstub.WaitForProcess(t, leaderFile).PID
+		worker := toolstub.WaitForProcess(t, workerFile).PID
+		require.NoError(t, syscall.Kill(worker, 0))
+		cancel()
+		select {
+		case exit := <-done:
+			require.Equal(t, WalReceiverStopped, exit.Disposition)
+		case <-time.After(testwait.DefaultLimit):
+			t.Fatal("receiver failed to stop")
+		}
+		require.ErrorIs(t, syscall.Kill(-leader, 0), syscall.ESRCH)
+		toolstub.Write(
+			t,
+			path,
+			toolstub.Spec{Script: fmt.Sprintf("kill -0 %d 2>/dev/null || echo ready > %q", worker, marker)},
+		)
+		source.runWalReceiver(t.Context(), processSpec)
+		require.FileExists(t, marker)
+	})
 	for _, scenario := range []struct {
 		name        string
 		stderr      string

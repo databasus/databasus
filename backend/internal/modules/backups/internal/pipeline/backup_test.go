@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -62,6 +65,107 @@ func getStubDumpEngines() []stubDumpEngine {
 
 func TestStreamDumpToStorage(t *testing.T) {
 	t.Parallel()
+	for _, isStalled := range []bool{false, true} {
+		name := "fails after ten seconds when a worker holds silent stdout"
+		if isStalled {
+			name = "cancels promptly after dump exit with storage blocked"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			leaderFile := filepath.Join(dir, "leader")
+			workerFile := filepath.Join(dir, "worker")
+			gate := filepath.Join(dir, "release")
+			script := ""
+			if !isStalled {
+				script = fmt.Sprintf("sleep 300 2>/dev/null & echo $! > %q\n", workerFile)
+			}
+			script += fmt.Sprintf(
+				"echo $$ > %q\nwhile [ ! -f %q ]; do sleep 0.01; done\nprintf final",
+				leaderFile,
+				gate,
+			)
+			dump := openStubPostgresqlDumpSource(t, script)
+			stalled := &stalledStorage{}
+			received := make(chan time.Time, 1)
+			var storage fileStorage = &backgroundWritingStorage{writeFile: func(_ context.Context, file io.Reader) error {
+				marker := make([]byte, 5)
+				if _, err := io.ReadFull(file, marker); err != nil {
+					return err
+				}
+				if string(marker) != "final" {
+					return errors.New("missing marker")
+				}
+				received <- time.Now()
+				_, err := io.Copy(io.Discard, file)
+				return err
+			}}
+			if isStalled {
+				storage = stalled
+			}
+			pipeline := newTestPipeline(t, storage)
+			ctx, cancel := context.WithTimeout(t.Context(), testwait.DefaultLimit)
+			defer cancel()
+			type completion struct {
+				at  time.Time
+				err error
+			}
+			done := make(chan completion, 1)
+			go func() {
+				_, err := pipeline.streamDumpToStorage(
+					ctx,
+					backupStream{spec: newTestBackupSpec(), dumpSource: dump, compression: getStoredCompressionNone()},
+				)
+				done <- completion{time.Now(), err}
+			}()
+			leader := toolstub.WaitForProcess(t, leaderFile)
+			var worker toolstub.Process
+			if !isStalled {
+				worker = toolstub.WaitForProcess(t, workerFile)
+				pipe, err := os.Readlink(fmt.Sprintf("/proc/%d/fd/1", leader.PID))
+				require.NoError(t, err)
+				inherited, err := os.Readlink(fmt.Sprintf("/proc/%d/fd/1", worker.PID))
+				require.NoError(t, err)
+				require.Equal(t, pipe, inherited)
+			}
+			require.NoError(t, os.WriteFile(gate, nil, 0o600))
+			leader.WaitForExit(t)
+			exitedAt := time.Now()
+			if isStalled {
+				testwait.Until(t, "storage blocks after one byte", func(context.Context) error {
+					if !stalled.hasReadData.Load() {
+						return errors.New("storage is waiting")
+					}
+					return nil
+				})
+				require.Empty(t, done)
+				cancelledAt := time.Now()
+				cancel()
+				select {
+				case completed := <-done:
+					require.ErrorIs(t, completed.err, runcontext.ErrBackupCancelled)
+					require.LessOrEqual(t, completed.at.Sub(cancelledAt), 10*time.Second)
+				case <-time.After(testwait.DefaultLimit):
+					t.Fatal("cancellation stuck")
+				}
+				return
+			}
+			select {
+			case completed := <-done:
+				require.ErrorContains(t, completed.err, "pg_dump failed")
+				require.NotErrorIs(t, completed.err, runcontext.ErrBackupCancelled)
+				require.NotContains(t, completed.err.Error(), "save to storage")
+				require.Len(t, received, 1)
+				for _, since := range []time.Time{exitedAt, <-received} {
+					require.GreaterOrEqual(t, completed.at.Sub(since), 9*time.Second)
+					require.Less(t, completed.at.Sub(since), 15*time.Second)
+				}
+			case <-ctx.Done():
+				t.Fatal("dump did not time out")
+			}
+			worker.WaitForExit(t)
+		})
+	}
 
 	for _, engine := range getStubDumpEngines() {
 		t.Run(engine.name, func(t *testing.T) {

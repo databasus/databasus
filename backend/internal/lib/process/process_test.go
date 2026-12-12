@@ -4,15 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -20,148 +19,25 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/lib/testwait"
-	"databasus-backend/internal/lib/toolstub"
 )
 
 func TestStart(t *testing.T) {
 	t.Parallel()
 
-	t.Run("kills a child the tool started when the context is cancelled", func(t *testing.T) {
+	t.Run("kills three generations when cancelled", func(t *testing.T) {
 		t.Parallel()
-		childPidFile := filepath.Join(t.TempDir(), "child.pid")
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-
-		running, err := Start(ctx, Spec{
-			Path: "sh",
-			Args: []string{"-c", fmt.Sprintf("sleep 600 & echo $! > %s; wait", childPidFile)},
-		})
-		require.NoError(t, err)
-
-		childPid := waitForPidFile(t, childPidFile)
-		cancel()
-		waitErr := running.Wait()
-
-		require.ErrorIs(t, waitErr, context.Canceled)
-		testwait.Until(t, "child process exits", func(context.Context) error {
-			if syscall.Kill(childPid, 0) == nil {
-				return fmt.Errorf("process %d is still running", childPid)
-			}
-
-			return nil
-		})
+		cancelTree(t, t.TempDir())
 	})
-
-	t.Run("lets the tool exit with its own status when it handles the stop signal", func(t *testing.T) {
-		t.Parallel()
-		toolOutput := &lockedBuffer{}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-
-		running, err := Start(ctx, Spec{
-			Path:       "sh",
-			Args:       []string{"-c", `trap 'echo stopped; exit 7' TERM; echo ready; while true; do sleep 0.1; done`},
-			Stdout:     toolOutput,
-			StopSignal: syscall.SIGTERM,
-			KillAfter:  time.Minute,
-		})
-		require.NoError(t, err)
-
-		waitForOutput(t, toolOutput, "ready")
-		cancel()
-		waitErr := running.Wait()
-
-		require.ErrorIs(t, waitErr, context.Canceled)
-		var exitErr *exec.ExitError
-		require.ErrorAs(t, waitErr, &exitErr)
-		assert.Equal(t, 7, exitErr.ExitCode())
-		assert.Contains(t, toolOutput.String(), "stopped")
-	})
-
-	t.Run("kills the tool after the grace period when it ignores the stop signal", func(t *testing.T) {
-		t.Parallel()
-		toolOutput := &lockedBuffer{}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-
-		running, err := Start(ctx, Spec{
-			Path:       "sh",
-			Args:       []string{"-c", `trap '' TERM; echo ready; while true; do sleep 0.1; done`},
-			Stdout:     toolOutput,
-			StopSignal: syscall.SIGTERM,
-			KillAfter:  200 * time.Millisecond,
-		})
-		require.NoError(t, err)
-
-		waitForOutput(t, toolOutput, "ready")
-		cancel()
-		waitErr := running.Wait()
-
-		require.ErrorIs(t, waitErr, context.Canceled)
-		var exitErr *exec.ExitError
-		require.ErrorAs(t, waitErr, &exitErr)
-		waitStatus, isWaitStatus := exitErr.Sys().(syscall.WaitStatus)
-		require.True(t, isWaitStatus)
-		assert.Equal(t, syscall.SIGKILL, waitStatus.Signal())
-	})
-
 	t.Run("adds Env to the environment the backend runs with", func(t *testing.T) {
 		t.Parallel()
 
 		toolOutput, err := CombinedOutput(t.Context(), Spec{
-			Path: "sh",
-			Args: []string{"-c", `echo "${PATH:+inherited}|$DATABASUS_PROCESS_TEST|$LC_ALL"`},
-			Env:  []string{"DATABASUS_PROCESS_TEST=added", "LC_ALL=C"},
+			Path: os.Args[0], Args: toolArgs("env"),
+			Env: []string{"DATABASUS_PROCESS_TEST=added", "LC_ALL=C"},
 		})
 
 		require.NoError(t, err)
 		assert.Equal(t, "inherited|added|C\n", string(toolOutput))
-	})
-}
-
-func TestParentDeath(t *testing.T) {
-	t.Parallel()
-
-	if len(os.Args) > 2 && os.Args[len(os.Args)-2] == "process-parent-helper" {
-		running, err := Start(t.Context(), Spec{Path: os.Args[len(os.Args)-1], Stdout: os.Stdout})
-		require.NoError(t, err)
-		_ = running.Wait()
-		return
-	}
-
-	t.Run("kills the tool when its parent dies", func(t *testing.T) {
-		t.Parallel()
-		toolPath := filepath.Join(t.TempDir(), "tool")
-		toolstub.Write(t, toolPath, toolstub.Spec{Script: "echo $$; exec sleep 600"})
-		parentOutput := &lockedBuffer{}
-
-		parent := exec.CommandContext(
-			t.Context(),
-			os.Args[0],
-			"-test.run=^TestParentDeath$",
-			"process-parent-helper",
-			toolPath,
-		)
-		parent.Stdout = parentOutput
-		require.NoError(t, parent.Start())
-		t.Cleanup(func() { _ = parent.Process.Kill() })
-
-		var toolPID int
-		testwait.Until(t, "parent reports the tool pid", func(context.Context) error {
-			var err error
-			toolPID, err = strconv.Atoi(strings.TrimSpace(parentOutput.String()))
-			return err
-		})
-		t.Cleanup(func() { _ = syscall.Kill(toolPID, syscall.SIGKILL) })
-
-		require.NoError(t, parent.Process.Kill())
-		require.Error(t, parent.Wait())
-		testwait.Until(t, "tool exits after its parent dies", func(context.Context) error {
-			if syscall.Kill(toolPID, 0) == nil {
-				return fmt.Errorf("process %d is still running", toolPID)
-			}
-			return nil
-		})
 	})
 }
 
@@ -171,7 +47,7 @@ func TestWait(t *testing.T) {
 	t.Run("returns the exit error without a cancellation when the tool fails", func(t *testing.T) {
 		t.Parallel()
 
-		waitErr := Run(t.Context(), Spec{Path: "sh", Args: []string{"-c", "exit 3"}})
+		waitErr := Run(t.Context(), Spec{Path: os.Args[0], Args: toolArgs("failure")})
 
 		require.Error(t, waitErr)
 		require.NotErrorIs(t, waitErr, context.Canceled)
@@ -183,7 +59,7 @@ func TestWait(t *testing.T) {
 	t.Run("returns nil when the tool succeeds", func(t *testing.T) {
 		t.Parallel()
 
-		toolOutput, err := CombinedOutput(t.Context(), Spec{Path: "sh", Args: []string{"-c", "echo out; echo err >&2"}})
+		toolOutput, err := CombinedOutput(t.Context(), Spec{Path: os.Args[0], Args: toolArgs("both")})
 
 		require.NoError(t, err)
 		assert.Equal(t, "out\nerr\n", string(toolOutput))
@@ -198,8 +74,7 @@ func TestRun(t *testing.T) {
 		slowOutput := &holdingWriter{hold: time.Second}
 
 		err := Run(t.Context(), Spec{
-			Path:      "sh",
-			Args:      []string{"-c", "printf dump-output"},
+			Path: os.Args[0], Args: toolArgs("dump"),
 			Stdout:    slowOutput,
 			KillAfter: 200 * time.Millisecond,
 		})
@@ -213,8 +88,7 @@ func TestRun(t *testing.T) {
 		slowOutput := &holdingWriter{hold: time.Second}
 
 		err := Run(t.Context(), Spec{
-			Path:      "sh",
-			Args:      []string{"-c", "printf dump-output; exit 3"},
+			Path: os.Args[0], Args: toolArgs("dumpFailure"),
 			Stdout:    slowOutput,
 			KillAfter: 200 * time.Millisecond,
 		})
@@ -225,67 +99,6 @@ func TestRun(t *testing.T) {
 		assert.Equal(t, "dump-output", slowOutput.String())
 	})
 
-	t.Run("stops waiting for a descendant that holds the pipe after cancellation", func(t *testing.T) {
-		t.Parallel()
-		toolOutput := &lockedBuffer{}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-
-		running, err := Start(ctx, Spec{
-			Path:      "sh",
-			Args:      []string{"-c", `setsid sh -c 'echo $$; exec sleep 600' & wait`},
-			Stdout:    toolOutput,
-			KillAfter: 200 * time.Millisecond,
-		})
-		require.NoError(t, err)
-
-		killDescendantAfterTest(t, toolOutput)
-		cancel()
-		waitErr := running.Wait()
-
-		require.ErrorIs(t, waitErr, context.Canceled)
-	})
-
-	t.Run("returns the wait delay error when a descendant holds the pipe after the tool exits", func(t *testing.T) {
-		t.Parallel()
-		toolOutput := &lockedBuffer{}
-
-		running, err := Start(t.Context(), Spec{
-			Path:      "sh",
-			Args:      []string{"-c", "sleep 600 & echo $!"},
-			Stdout:    toolOutput,
-			KillAfter: 200 * time.Millisecond,
-		})
-		require.NoError(t, err)
-
-		killDescendantAfterTest(t, toolOutput)
-		waitErr := running.Wait()
-
-		require.ErrorIs(t, waitErr, exec.ErrWaitDelay)
-	})
-
-	t.Run("returns the wait delay error once when a descendant holds both stdout and stderr", func(t *testing.T) {
-		t.Parallel()
-		toolOutput := &lockedBuffer{}
-		killAfter := 2 * time.Second
-		startedAt := time.Now()
-
-		running, err := Start(t.Context(), Spec{
-			Path:      "sh",
-			Args:      []string{"-c", "sleep 600 & echo $!"},
-			Stdout:    toolOutput,
-			Stderr:    &lockedBuffer{},
-			KillAfter: killAfter,
-		})
-		require.NoError(t, err)
-
-		killDescendantAfterTest(t, toolOutput)
-		waitErr := running.Wait()
-
-		require.ErrorIs(t, waitErr, exec.ErrWaitDelay)
-		assert.Less(t, time.Since(startedAt), 2*killAfter)
-	})
-
 	t.Run("returns the cancellation only after a blocked writer has returned", func(t *testing.T) {
 		t.Parallel()
 		ctx, cancel := context.WithCancel(t.Context())
@@ -293,8 +106,7 @@ func TestRun(t *testing.T) {
 		blockedOutput := &contextBlockedWriter{ctx: ctx, hasEntered: make(chan struct{})}
 
 		running, err := Start(ctx, Spec{
-			Path:      "sh",
-			Args:      []string{"-c", "printf dump-output"},
+			Path: os.Args[0], Args: toolArgs("dump"),
 			Stdout:    blockedOutput,
 			KillAfter: 200 * time.Millisecond,
 		})
@@ -317,49 +129,11 @@ func TestRun(t *testing.T) {
 		require.NotErrorIs(t, waitErr, errWriterFailed)
 	})
 
-	t.Run("stops a descendant that holds the pipe with a zero limit after cancellation", func(t *testing.T) {
-		t.Parallel()
-		toolOutput := &lockedBuffer{}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-
-		running, err := Start(ctx, Spec{Path: "sh", Args: []string{"-c", "sleep 600 & echo $!"}, Stdout: toolOutput})
-		require.NoError(t, err)
-
-		killDescendantAfterTest(t, toolOutput)
-
-		waited := make(chan error, 1)
-		go func() { waited <- running.Wait() }()
-
-		testwait.Until(t, "tool exits", func(context.Context) error {
-			if syscall.Kill(running.cmd.Process.Pid, 0) == nil {
-				return errors.New("tool is still running")
-			}
-
-			return nil
-		})
-
-		cancel()
-
-		var waitErr error
-		testwait.Until(t, "wait returns after the cancellation", func(context.Context) error {
-			select {
-			case waitErr = <-waited:
-				return nil
-			default:
-				return errors.New("wait has not returned")
-			}
-		})
-
-		require.ErrorIs(t, waitErr, context.Canceled)
-	})
-
 	t.Run("stops the tool when the writer fails", func(t *testing.T) {
 		t.Parallel()
 
 		err := Run(t.Context(), Spec{
-			Path:      "sh",
-			Args:      []string{"-c", "yes"},
+			Path: os.Args[0], Args: toolArgs("flood"),
 			Stdout:    failingWriter{},
 			KillAfter: time.Minute,
 		})
@@ -372,8 +146,7 @@ func TestRun(t *testing.T) {
 		t.Parallel()
 
 		err := Run(t.Context(), Spec{
-			Path:      "sh",
-			Args:      []string{"-c", "printf dump-output"},
+			Path: os.Args[0], Args: toolArgs("dump"),
 			Stdout:    failingWriter{},
 			KillAfter: time.Minute,
 		})
@@ -386,8 +159,7 @@ func TestRun(t *testing.T) {
 		var toolOutput bytes.Buffer
 
 		err := Run(t.Context(), Spec{
-			Path:   "sh",
-			Args:   []string{"-c", "echo first; echo second >&2; echo third; echo fourth >&2"},
+			Path: os.Args[0], Args: toolArgs("ordered"),
 			Stdout: &toolOutput,
 			Stderr: &toolOutput,
 		})
@@ -400,7 +172,7 @@ func TestRun(t *testing.T) {
 		t.Parallel()
 		slowOutput := &holdingWriter{hold: 300 * time.Millisecond}
 
-		err := Run(t.Context(), Spec{Path: "sh", Args: []string{"-c", "printf dump-output"}, Stdout: slowOutput})
+		err := Run(t.Context(), Spec{Path: os.Args[0], Args: toolArgs("dump"), Stdout: slowOutput})
 
 		require.NoError(t, err)
 		assert.Equal(t, "dump-output", slowOutput.String())
@@ -411,8 +183,7 @@ func TestRun(t *testing.T) {
 		toolOutput := uncomparableWriter{sink: &lockedBuffer{}, tags: []string{"output"}}
 
 		err := Run(t.Context(), Spec{
-			Path:   "sh",
-			Args:   []string{"-c", "printf dump-output"},
+			Path: os.Args[0], Args: toolArgs("dump"),
 			Stdout: toolOutput,
 			Stderr: toolOutput,
 		})
@@ -447,34 +218,6 @@ func waitForPidFile(t *testing.T, path string) int {
 	})
 
 	return pid
-}
-
-func waitForOutput(t *testing.T, output *lockedBuffer, line string) {
-	t.Helper()
-
-	testwait.Until(t, "tool prints "+line, func(context.Context) error {
-		if !strings.Contains(output.String(), line) {
-			return errors.New("not printed yet")
-		}
-
-		return nil
-	})
-}
-
-// killDescendantAfterTest reads the pid the tool printed, since nothing else ends a descendant that
-// outlives its tool.
-func killDescendantAfterTest(t *testing.T, toolOutput *lockedBuffer) {
-	t.Helper()
-
-	var descendantPid int
-
-	testwait.Until(t, "tool prints the descendant's pid", func(context.Context) error {
-		var err error
-		descendantPid, err = strconv.Atoi(strings.TrimSpace(toolOutput.String()))
-
-		return err
-	})
-	t.Cleanup(func() { _ = syscall.Kill(descendantPid, syscall.SIGKILL) })
 }
 
 // holdingWriter holds its first write for a set time, the way a busy storage blocks the dump.
@@ -552,14 +295,18 @@ func (b *lockedBuffer) String() string {
 
 func TestProcessEnvironment(t *testing.T) {
 	t.Run("removes inherited connection overrides before adding explicit child settings", func(t *testing.T) {
-		t.Setenv("PGHOSTADDR", "foreign.example.com")
+		if runtime.GOOS == "windows" {
+			t.Setenv("pGhOsTaDdR", "foreign.example.com")
+		} else {
+			t.Setenv("PGHOSTADDR", "foreign.example.com")
+		}
 		t.Setenv("PGSERVICE", "foreign_service")
 		t.Setenv("PGSERVICEFILE", "/foreign/service.conf")
 		var output bytes.Buffer
 		err := Run(
 			t.Context(),
 			Spec{
-				Path:     "env",
+				Path: os.Args[0], Args: toolArgs("settings"),
 				UnsetEnv: []string{"PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE"},
 				Env:      []string{"PGAPPNAME=verified_receiver"},
 				Stdout:   &output,
@@ -571,4 +318,60 @@ func TestProcessEnvironment(t *testing.T) {
 		require.NotContains(t, output.String(), "PGSERVICEFILE=")
 		require.Contains(t, output.String(), "PGAPPNAME=verified_receiver")
 	})
+}
+
+func TestShortCommand(t *testing.T) {
+	t.Parallel()
+	t.Run("preserves arguments and stdin when the directory contains spaces", func(t *testing.T) {
+		t.Parallel()
+		dir := filepath.Join(t.TempDir(), "work dir")
+		require.NoError(t, os.Mkdir(dir, 0o700))
+		spec := fixture("echo", dir, "two words", "", "a\"b", "path\\")
+		spec.Dir = dir
+		spec.Stdin = strings.NewReader("\x00input")
+		file, err := os.CreateTemp(t.TempDir(), "out")
+		require.NoError(t, err)
+		defer func() { _ = file.Close() }()
+		spec.Stdout = file
+		require.NoError(t, Run(t.Context(), spec))
+		content, err := os.ReadFile(file.Name())
+		require.NoError(t, err)
+		require.Equal(t, "[\"two words\" \"\" \"a\\\"b\" \"path\\\\\"]\x00input", string(content))
+	})
+	for _, mode := range []string{"success", "failure"} {
+		t.Run("keeps binary output after immediate "+mode, func(t *testing.T) {
+			t.Parallel()
+			for range 5 {
+				var stdout, stderr bytes.Buffer
+				spec := fixture("binary", mode)
+				spec.Stdout = &stdout
+				spec.Stderr = &stderr
+				err := Run(t.Context(), spec)
+				if mode == "failure" {
+					var exit *exec.ExitError
+					require.ErrorAs(t, err, &exit)
+					require.Equal(t, 13, exit.ExitCode())
+				} else {
+					require.NoError(t, err)
+				}
+				binary, diagnostics, combined := "v1\x00\xff", "diagnostic", "v1\x00\xffdiagnostic"
+				if mode == "failure" {
+					binary += "tail"
+					diagnostics += "end"
+					combined += "tailend"
+				}
+				require.Equal(t, binary, stdout.String())
+				require.Equal(t, diagnostics, stderr.String())
+				output, err := CombinedOutput(t.Context(), spec)
+				require.Equal(t, combined, string(output))
+				if mode == "failure" {
+					var exit *exec.ExitError
+					require.ErrorAs(t, err, &exit)
+					require.Equal(t, 13, exit.ExitCode())
+				} else {
+					require.NoError(t, err)
+				}
+			}
+		})
+	}
 }

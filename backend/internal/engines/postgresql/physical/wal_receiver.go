@@ -186,7 +186,9 @@ func (s *Source) runWalReceiver(ctx context.Context, processSpec walReceiverProc
 
 	spec.Logger.InfoContext(ctx, "pg_receivewal started", slog.String("watch_dir", spec.WatchDir))
 
-	waitErr := running.Wait()
+	waitErr := running.WaitForGroup(func(err error) {
+		spec.Logger.ErrorContext(ctx, "check previous wal receiver group", slog.Any("error", err))
+	})
 	ranFor := spec.Clock.Now().Sub(startedAt)
 	if ctx.Err() != nil {
 		return WalReceiverExit{Disposition: WalReceiverStopped, RanFor: ranFor}
