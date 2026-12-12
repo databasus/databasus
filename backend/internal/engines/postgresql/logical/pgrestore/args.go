@@ -3,17 +3,18 @@ package pgrestore
 import "strconv"
 
 type ArgsSpec struct {
-	Host                string
-	Port                int
-	User                string
-	Database            string
-	ParallelJobs        int
-	IsTimescaleDB       bool
-	IsRestoreOwnership  bool
-	IsRestorePrivileges bool
-	IsVerbose           bool
-	TocListPath         string
-	ArchivePath         string
+	Host                  string
+	Port                  int
+	User                  string
+	Database              string
+	ParallelJobs          int
+	IsTimescaleDB         bool
+	IsRestoreOwnership    bool
+	IsRestorePrivileges   bool
+	IsVerbose             bool
+	ShouldExcludeComments bool
+	TocListPath           string
+	ArchivePath           string
 }
 
 func BuildArgs(spec ArgsSpec) []string {
@@ -41,6 +42,10 @@ func BuildArgs(spec ArgsSpec) []string {
 
 	if !spec.IsRestorePrivileges {
 		args = append(args, "--no-acl")
+	}
+
+	if spec.ShouldExcludeComments {
+		args = append(args, "--no-comments")
 	}
 
 	if spec.TocListPath != "" {

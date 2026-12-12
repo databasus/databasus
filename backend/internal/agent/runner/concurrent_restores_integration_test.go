@@ -115,6 +115,8 @@ func (b *concurrentRestoreBackend) reportsSnapshot() map[uuid.UUID]agentclient.V
 }
 
 type recordingContainer struct {
+	verificationID  uuid.UUID
+	restoreSpec     restore.PgRestoreSpec
 	id              int
 	inContainerConn dbconn.Conn
 	terminated      atomic.Bool
@@ -148,8 +150,9 @@ type recordingSpawner struct {
 	containers []*recordingContainer
 }
 
-func (s *recordingSpawner) Spawn(_ context.Context, _ SpawnRequest) (JobContainer, error) {
+func (s *recordingSpawner) Spawn(_ context.Context, request SpawnRequest) (JobContainer, error) {
 	c := &recordingContainer{
+		verificationID:  request.VerificationID,
 		id:              int(s.nextID.Add(1)),
 		inContainerConn: testConn(),
 	}
@@ -172,7 +175,8 @@ func (s *recordingSpawner) snapshot() []*recordingContainer {
 }
 
 type barrierRestorer struct {
-	barrier *sync.WaitGroup
+	barrier    *sync.WaitGroup
+	filteredID uuid.UUID
 }
 
 func (r *barrierRestorer) StageBackupViaExec(
@@ -186,18 +190,25 @@ func (r *barrierRestorer) StageBackupViaExec(
 }
 
 func (r *barrierRestorer) RunPgRestore(
-	_ context.Context, _ containerexec.Runner, _ restore.PgRestoreSpec,
+	_ context.Context, exec containerexec.Runner, spec restore.PgRestoreSpec,
 ) (restore.Result, error) {
+	container, ok := exec.(*recordingContainer)
+	if !ok {
+		return restore.Result{}, fmt.Errorf("unexpected restore container %T", exec)
+	}
+	container.restoreSpec = spec
 	r.barrier.Done()
 	r.barrier.Wait()
 
 	return restore.Result{PgRestoreExitCode: 0, DurationMs: 1}, nil
 }
 
-func (r *barrierRestorer) EnsureArchiveOwnerRoles(
-	_ context.Context, _ containerexec.Runner, _ string, _ dbconn.Conn,
-) ([]string, error) {
-	return nil, nil
+func (r *barrierRestorer) PrepareArchive(
+	_ context.Context, _ containerexec.Runner, spec restore.PgRestoreSpec,
+) (restore.ArchivePreparation, error) {
+	return restore.ArchivePreparation{
+		HasFilteredList: spec.ArchivePath == inContainerArchiveDir+"/"+r.filteredID.String()+".dump",
+	}, nil
 }
 
 func (r *barrierRestorer) RunTimescalePreRestore(context.Context, containerexec.Runner, dbconn.Conn) error {
@@ -223,10 +234,10 @@ func makeConcurrentAssignment(id uuid.UUID) *agentclient.VerificationAssignment 
 
 func TestRunConcurrentRestores(t *testing.T) {
 	t.Run("each gets isolated container and both complete when two verifications are claimed", func(t *testing.T) {
-		id1, id2 := uuid.New(), uuid.New()
+		filteredID, unfilteredID := uuid.New(), uuid.New()
 		claims := []*agentclient.VerificationAssignment{
-			makeConcurrentAssignment(id1),
-			makeConcurrentAssignment(id2),
+			makeConcurrentAssignment(filteredID),
+			makeConcurrentAssignment(unfilteredID),
 		}
 
 		backend, server := newConcurrentRestoreBackend(claims)
@@ -249,7 +260,7 @@ func TestRunConcurrentRestores(t *testing.T) {
 				Capacity:               testCapacity(),
 				Pool:                   NewPool(2),
 				Spawner:                spawner,
-				Restorer:               &barrierRestorer{barrier: barrier},
+				Restorer:               &barrierRestorer{barrier: barrier, filteredID: filteredID},
 				StatsCollector: &fakeStats{
 					stats: verifier.Stats{DBSizeBytes: 1, SchemaCount: 1, TableCount: 1},
 				},
@@ -268,8 +279,8 @@ func TestRunConcurrentRestores(t *testing.T) {
 
 		testwait.Until(t, "both verifications complete", func(context.Context) error {
 			snapshot := backend.reportsSnapshot()
-			if snapshot[id1] != agentclient.VerificationReportStatusCOMPLETED ||
-				snapshot[id2] != agentclient.VerificationReportStatusCOMPLETED {
+			if snapshot[filteredID] != agentclient.VerificationReportStatusCOMPLETED ||
+				snapshot[unfilteredID] != agentclient.VerificationReportStatusCOMPLETED {
 				return fmt.Errorf("verification reports: %v", snapshot)
 			}
 			return nil
@@ -288,13 +299,19 @@ func TestRunConcurrentRestores(t *testing.T) {
 			"each claimed verification must spawn its own container — proves isolation, not reuse")
 		assert.NotEqual(t, spawned[0].id, spawned[1].id,
 			"the two spawned containers must be distinct instances")
-		for _, c := range spawned {
-			assert.True(t, c.terminated.Load(),
+		for _, container := range spawned {
+			assert.Equal(
+				t,
+				inContainerArchiveDir+"/"+container.verificationID.String()+".dump",
+				container.restoreSpec.ArchivePath,
+			)
+			assert.Equal(t, container.verificationID == filteredID, container.restoreSpec.HasFilteredList)
+			assert.True(t, container.terminated.Load(),
 				"every spawned container must be torn down (deferred Terminate in executeJob)")
 		}
 
 		reports := backend.reportsSnapshot()
-		assert.Equal(t, agentclient.VerificationReportStatusCOMPLETED, reports[id1])
-		assert.Equal(t, agentclient.VerificationReportStatusCOMPLETED, reports[id2])
+		assert.Equal(t, agentclient.VerificationReportStatusCOMPLETED, reports[filteredID])
+		assert.Equal(t, agentclient.VerificationReportStatusCOMPLETED, reports[unfilteredID])
 	})
 }

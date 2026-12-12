@@ -189,9 +189,9 @@ func (r *fakeRestorer) RunPgRestore(
 	return r.runResult, r.runErr
 }
 
-func (r *fakeRestorer) EnsureArchiveOwnerRoles(
-	ctx context.Context, _ containerexec.Runner, _ string, _ dbconn.Conn,
-) ([]string, error) {
+func (r *fakeRestorer) PrepareArchive(
+	ctx context.Context, _ containerexec.Runner, _ restore.PgRestoreSpec,
+) (restore.ArchivePreparation, error) {
 	r.calls = append(r.calls, "roles")
 
 	if r.onEnsureRolesEntered != nil {
@@ -201,14 +201,14 @@ func (r *fakeRestorer) EnsureArchiveOwnerRoles(
 	if r.ensureRolesBlocks {
 		<-ctx.Done()
 
-		return nil, ctx.Err()
+		return restore.ArchivePreparation{}, ctx.Err()
 	}
 
 	if r.ensureRolesErr != nil {
-		return nil, r.ensureRolesErr
+		return restore.ArchivePreparation{}, r.ensureRolesErr
 	}
 
-	return []string{"ts_app"}, nil
+	return restore.ArchivePreparation{OwnerRoleNames: []string{"ts_app"}}, nil
 }
 
 func (r *fakeRestorer) RunTimescalePreRestore(context.Context, containerexec.Runner, dbconn.Conn) error {
@@ -231,16 +231,16 @@ type panickingRestorer struct {
 	isBlockedRestoreCancelled atomic.Bool
 }
 
-func (r *panickingRestorer) EnsureArchiveOwnerRoles(
-	ctx context.Context, _ containerexec.Runner, _ string, _ dbconn.Conn,
-) ([]string, error) {
+func (r *panickingRestorer) PrepareArchive(
+	ctx context.Context, _ containerexec.Runner, _ restore.PgRestoreSpec,
+) (restore.ArchivePreparation, error) {
 	if r.rolesCalls.Add(1) == 1 {
 		close(r.blockedRestoreStarted)
 		<-ctx.Done()
 		r.isBlockedRestoreCancelled.Store(true)
 		close(r.blockedRestoreFinished)
 
-		return nil, ctx.Err()
+		return restore.ArchivePreparation{}, ctx.Err()
 	}
 
 	<-r.blockedRestoreStarted

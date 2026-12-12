@@ -9,15 +9,16 @@ import (
 func TestBuildArgs(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct {
-		name                string
-		parallelJobs        int
-		isTimescaleDB       bool
-		isRestoreOwnership  bool
-		isRestorePrivileges bool
-		isVerbose           bool
-		tocListPath         string
-		archivePath         string
-		args                []string
+		name                  string
+		parallelJobs          int
+		isTimescaleDB         bool
+		isRestoreOwnership    bool
+		isRestorePrivileges   bool
+		isVerbose             bool
+		shouldExcludeComments bool
+		tocListPath           string
+		archivePath           string
+		args                  []string
 	}{
 		{
 			name:         "builds a stream restore with ownership and privileges disabled",
@@ -33,6 +34,11 @@ func TestBuildArgs(t *testing.T) {
 			name:         "places the table of contents before the archive with one job",
 			parallelJobs: 1, isVerbose: true, tocListPath: "/restore/toc.list", archivePath: "/restore/backup.dump",
 			args: []string{"-Fc", "--no-password", "-h", "db.example.com", "-p", "5433", "-U", "backup_user", "-d", "orders", "--verbose", "--clean", "--if-exists", "--no-owner", "--no-acl", "-L", "/restore/toc.list", "/restore/backup.dump"},
+		},
+		{
+			name:                  "skips comments when explicitly requested with a list",
+			shouldExcludeComments: true, tocListPath: "toc", archivePath: "dump",
+			args: []string{"-Fc", "--no-password", "-h", "db.example.com", "-p", "5433", "-U", "backup_user", "-d", "orders", "--clean", "--if-exists", "--no-owner", "--no-acl", "--no-comments", "-L", "toc", "dump"},
 		},
 		{
 			name:         "omits cleaning and parallel jobs when restoring TimescaleDB",
@@ -58,10 +64,18 @@ func TestBuildArgs(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			args := BuildArgs(ArgsSpec{
-				Host: "db.example.com", Port: 5433, User: "backup_user", Database: "orders",
-				ParallelJobs: testCase.parallelJobs, IsTimescaleDB: testCase.isTimescaleDB,
-				IsRestoreOwnership: testCase.isRestoreOwnership, IsRestorePrivileges: testCase.isRestorePrivileges,
-				IsVerbose: testCase.isVerbose, TocListPath: testCase.tocListPath, ArchivePath: testCase.archivePath,
+				Host:                  "db.example.com",
+				Port:                  5433,
+				User:                  "backup_user",
+				Database:              "orders",
+				ParallelJobs:          testCase.parallelJobs,
+				IsTimescaleDB:         testCase.isTimescaleDB,
+				IsRestoreOwnership:    testCase.isRestoreOwnership,
+				IsRestorePrivileges:   testCase.isRestorePrivileges,
+				ShouldExcludeComments: testCase.shouldExcludeComments,
+				IsVerbose:             testCase.isVerbose,
+				TocListPath:           testCase.tocListPath,
+				ArchivePath:           testCase.archivePath,
 			})
 			assert.Equal(t, testCase.args, args)
 		})
