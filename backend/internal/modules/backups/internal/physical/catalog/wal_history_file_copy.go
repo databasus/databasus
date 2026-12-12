@@ -34,7 +34,7 @@ func (WalHistoryFileCopy) TableName() string {
 }
 
 func (c WalHistoryFileCopy) GetStoredFiles() []storages.StoredFileReference {
-	return getStoredFiles(c.StorageID, c.FileName)
+	return getStoredFiles(c.StorageID, c.Status, c.FileName)
 }
 
 func (c WalHistoryFileCopy) GetID() uuid.UUID {

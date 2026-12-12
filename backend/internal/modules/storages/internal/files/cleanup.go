@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -14,8 +15,9 @@ type CleanupScope struct {
 }
 
 type FileDeletionRequest struct {
-	References []StoredFileReference
-	Scope      *CleanupScope
+	registrations map[StoredFileReference]uuid.UUID
+	References    []StoredFileReference
+	Scope         *CleanupScope
 }
 
 type CleanupSummary struct {
@@ -34,6 +36,10 @@ func (s *Store) RequestScopedFileDeletions(ctx context.Context, request FileDele
 func (s *Store) requestFileDeletions(ctx context.Context, request FileDeletionRequest) error {
 	if len(request.References) == 0 {
 		return nil
+	}
+
+	if err := s.selectRegistrations(ctx, &request); err != nil {
+		return err
 	}
 
 	if err := s.repository.InsertOrTake(ctx, request, s.clock.Now()); err != nil {
@@ -61,4 +67,41 @@ func (s *Store) GetCleanupSummaries(
 
 func (s *Store) GetStoragePendingDeletions(ctx context.Context, storageID uuid.UUID) ([]PendingDeletion, error) {
 	return s.repository.ListByStorage(ctx, storageID)
+}
+
+func (s *Store) selectRegistrations(ctx context.Context, request *FileDeletionRequest) error {
+	if request.registrations != nil {
+		return nil
+	}
+
+	var unfinished []uuid.UUID
+	for _, ref := range request.References {
+		if ref.IsUnpublished {
+			unfinished = append(unfinished, ref.StorageID)
+		}
+	}
+	if len(unfinished) == 0 {
+		return nil
+	}
+
+	exclusive, err := s.repository.GetStorageIDsByType(ctx, unfinished, s.locator.GetExclusiveWriteTypes())
+	if err != nil || len(exclusive) == 0 {
+		return err
+	}
+
+	writes, _ := ctx.Value(primaryWritesKey{}).(*primaryWrites)
+	request.registrations = make(map[StoredFileReference]uuid.UUID)
+	selected := make([]StoredFileReference, 0, len(request.References))
+	for _, ref := range request.References {
+		if ref.IsUnpublished && slices.Contains(exclusive, ref.StorageID) {
+			id, owned := writes.registrationFor(ref)
+			if !owned {
+				continue
+			}
+			request.registrations[ref] = id
+		}
+		selected = append(selected, ref)
+	}
+	request.References = selected
+	return nil
 }

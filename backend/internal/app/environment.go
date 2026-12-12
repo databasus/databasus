@@ -20,6 +20,7 @@ import (
 	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/lib/mailer"
 	"databasus-backend/internal/modules/backups"
+	"databasus-backend/internal/modules/instancebackups"
 	"databasus-backend/internal/modules/storages"
 )
 
@@ -54,7 +55,8 @@ type Environment struct {
 	StorageWriteIncidentTimings backups.StorageWriteIncidentTimings
 	// RebuildRequest is how an accepted recovery asks Serve to stop the application, so the
 	// process publishes the recovery and builds the application again.
-	RebuildRequest *lifecycle.RebuildRequest
+	RebuildRequest  *lifecycle.RebuildRequest
+	recoveryJournal *instancebackups.RecoveryJournal
 	// A test application shortens it.
 	FileScanTimeLimit time.Duration
 	// InspectDisk reads the free space of a path before a Databasus backup is staged. A test
@@ -161,6 +163,7 @@ func NewEnvironment(ctx context.Context, loadedConfig config.Config, clockSource
 		WalStreamTimings:            backups.ProductionWalStreamTimings(),
 		StorageWriteIncidentTimings: backups.ProductionStorageWriteIncidentTimings(),
 		RebuildRequest:              lifecycle.NewRebuildRequest(),
+		recoveryJournal:             instancebackups.NewRecoveryJournal(loadedConfig.RecoveryStateDirectory),
 		InspectDisk:                 diskusage.Get,
 	}, nil
 }

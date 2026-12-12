@@ -92,9 +92,12 @@ func saveManifestSidecar(ctx context.Context, spec manifestSidecarSpec) (manifes
 	saveCtx, cancel := context.WithTimeout(ctx, saveTimeout)
 	defer cancel()
 
-	receipt, err := p.FileStore.WriteFile(
+	receipt, err := p.FileStore.WriteSelectedFile(
 		saveCtx,
-		storages.StoredFileReference{StorageID: p.StorageID, FileName: spec.FileName},
+		storages.SelectedFile{
+			Selection: p.Selection,
+			Reference: storages.StoredFileReference{StorageID: p.StorageID, FileName: spec.FileName},
+		},
 		payload,
 	)
 	if err != nil {

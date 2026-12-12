@@ -119,7 +119,7 @@ type RunSpec struct {
 
 // CreateContainer creates the container without starting it, so files can be copied into its
 // mount first.
-func (d *DockerHost) CreateContainer(ctx context.Context, spec RunSpec) error {
+func (d *DockerHost) CreateContainer(ctx context.Context, spec RunSpec, extraMounts ...string) error {
 	err := d.EnsureImage(ctx, spec.Image)
 	if err != nil {
 		return err
@@ -149,6 +149,8 @@ func (d *DockerHost) CreateContainer(ctx context.Context, spec RunSpec) error {
 		hostConfig.Binds = []string{spec.Mount}
 	}
 
+	hostConfig.Binds = append(hostConfig.Binds, extraMounts...)
+
 	_, err = d.client.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Name:       spec.Name,
 		Config:     config,
@@ -175,8 +177,8 @@ func (d *DockerHost) StartCreatedContainer(ctx context.Context, containerName st
 	return nil
 }
 
-func (d *DockerHost) StartContainer(ctx context.Context, spec RunSpec) error {
-	err := d.CreateContainer(ctx, spec)
+func (d *DockerHost) StartContainer(ctx context.Context, spec RunSpec, extraMounts ...string) error {
+	err := d.CreateContainer(ctx, spec, extraMounts...)
 	if err != nil {
 		return err
 	}

@@ -22,7 +22,7 @@ func TestStartupRecovery(t *testing.T) {
 		source := newSourceArchive(t)
 		freshTarget := newFreshTarget(t)
 
-		err := freshTarget.openForServer(t, freshTarget.newStartup(t, source))
+		err := freshTarget.newStartup(t, source).OpenForServer(t.Context())
 
 		require.NoError(t, err)
 		journal := freshTarget.readJournal(t)
@@ -45,7 +45,7 @@ func TestStartupRecovery(t *testing.T) {
 		source := newSourceArchive(t)
 		freshTarget := newFreshTarget(t)
 
-		err := freshTarget.openForServer(t, freshTarget.newStartup(t, source))
+		err := freshTarget.newStartup(t, source).OpenForServer(t.Context())
 
 		require.NoError(t, err)
 		sessionCount := freshTarget.countSessions(t)
@@ -65,7 +65,7 @@ func TestStartupRecovery(t *testing.T) {
 		initializedTarget := newInitializedTarget(t)
 		generatedKey := initializedTarget.readKey(t)
 
-		err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, source))
+		err := initializedTarget.newStartup(t, source).OpenForServer(t.Context())
 
 		require.NoError(t, err)
 		assert.NotEqual(t, generatedKey, source.keyContent)
@@ -83,7 +83,7 @@ func TestStartupRecovery(t *testing.T) {
 		initializedTarget := newInitializedTarget(t)
 		initializedTarget.execute(t, `UPDATE users_settings SET is_allow_external_registrations = true`)
 
-		err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, source))
+		err := initializedTarget.newStartup(t, source).OpenForServer(t.Context())
 
 		require.NoError(t, err)
 		assert.Equal(t, []string{sourceWorkspaceName}, initializedTarget.listWorkspaceNames(t))
@@ -93,7 +93,7 @@ func TestStartupRecovery(t *testing.T) {
 		t.Parallel()
 		initializedTarget := newInitializedTarget(t)
 
-		err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, sourceArchive{}))
+		err := initializedTarget.newStartup(t, sourceArchive{}).OpenForServer(t.Context())
 
 		require.NoError(t, err)
 		assert.NotContains(t, initializedTarget.getLogs(), "startup recovery")
@@ -185,7 +185,7 @@ func TestStartupRecoveryRefusesUserState(t *testing.T) {
 			refusalCase.createState(t, initializedTarget)
 			generatedKey := initializedTarget.readKey(t)
 
-			err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, source))
+			err := initializedTarget.newStartup(t, source).OpenForServer(t.Context())
 
 			refusal := requireRefusal(t, err, refusalCase.expectedReason)
 			assertTargetUnchanged(t, initializedTarget, generatedKey)
@@ -297,8 +297,7 @@ func TestStartupRecoveryRefusesUnusableInputs(t *testing.T) {
 			initializedTarget := newInitializedTarget(t)
 			generatedKey := initializedTarget.readKey(t)
 
-			err := initializedTarget.openForServer(t,
-				initializedTarget.newStartupWith(t, refusalCase.changeInputs(t, source)))
+			err := initializedTarget.newStartupWith(t, refusalCase.changeInputs(t, source)).OpenForServer(t.Context())
 
 			_ = requireRefusal(t, err, refusalCase.expectedReason)
 			if refusalCase.expectedError != nil {
@@ -316,7 +315,7 @@ func TestStartupRecoveryRefusesUnusableInputs(t *testing.T) {
 		source := newSourceArchiveWith(t, archiveSpec{release: "v9.9.8", bundleDigest: "", workspaceName: "w"})
 		initializedTarget := newInitializedTarget(t)
 
-		err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, source))
+		err := initializedTarget.newStartup(t, source).OpenForServer(t.Context())
 
 		refusal := requireRefusal(t, err, RefusalIncompatibleRelease)
 		assert.Contains(t, refusal.Explanation, "v9.9.8")
@@ -329,7 +328,7 @@ func TestStartupRecoveryRefusesUnusableInputs(t *testing.T) {
 		source := newSourceArchiveWith(t, archiveSpec{release: testRelease, bundleDigest: "other", workspaceName: "w"})
 		freshTarget := newFreshTarget(t)
 
-		err := freshTarget.openForServer(t, freshTarget.newStartup(t, source))
+		err := freshTarget.newStartup(t, source).OpenForServer(t.Context())
 
 		_ = requireRefusal(t, err, RefusalIncompatibleSchema)
 		assertTargetUnchanged(t, freshTarget, nil)
@@ -341,10 +340,10 @@ func TestStartupRecoveryRefusesUnusableInputs(t *testing.T) {
 		initializedTarget := newInitializedTarget(t)
 		wrongKeySource := source
 		wrongKeySource.keyPath = writeInput(t, "other.key", []byte(uuid.NewString()+uuid.NewString()))
-		err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, wrongKeySource))
+		err := initializedTarget.newStartup(t, wrongKeySource).OpenForServer(t.Context())
 		_ = requireRefusal(t, err, RefusalInvalidMasterKey)
 
-		err = initializedTarget.openForServer(t, initializedTarget.newStartup(t, source))
+		err = initializedTarget.newStartup(t, source).OpenForServer(t.Context())
 
 		require.NoError(t, err)
 		assert.Equal(t, []string{sourceWorkspaceName}, initializedTarget.listWorkspaceNames(t))
@@ -359,7 +358,7 @@ func TestStartupRecoveryConsumption(t *testing.T) {
 		t.Parallel()
 		source := newSourceArchive(t)
 		recoveredTarget := newFreshTarget(t)
-		require.NoError(t, recoveredTarget.openForServer(t, recoveredTarget.newStartup(t, source)))
+		require.NoError(t, recoveredTarget.newStartup(t, source).OpenForServer(t.Context()))
 		recoveredTarget.execute(
 			t,
 			`INSERT INTO workspaces (id, name, created_at) VALUES (?, 'Created after recovery', now())`,
@@ -375,7 +374,7 @@ func TestStartupRecoveryConsumption(t *testing.T) {
 			{archive: renamedSource, release: testRelease},
 			{archive: source, release: "v9.9.10"},
 		} {
-			err := recoveredTarget.openForServer(t, recoveredTarget.newStartupWith(t, spec))
+			err := recoveredTarget.newStartupWith(t, spec).OpenForServer(t.Context())
 
 			require.NoError(t, err)
 		}
@@ -395,46 +394,21 @@ func TestStartupRecoveryConsumption(t *testing.T) {
 			archiveSpec{release: testRelease, bundleDigest: "", workspaceName: "Other"},
 		)
 		recoveredTarget := newFreshTarget(t)
-		require.NoError(t, recoveredTarget.openForServer(t, recoveredTarget.newStartup(t, source)))
+		require.NoError(t, recoveredTarget.newStartup(t, source).OpenForServer(t.Context()))
 		otherContent, err := os.ReadFile(otherSource.path)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(source.path, otherContent, 0o600))
 		source.keyPath = otherSource.keyPath
 
-		err = recoveredTarget.openForServer(t, recoveredTarget.newStartup(t, source))
+		err = recoveredTarget.newStartup(t, source).OpenForServer(t.Context())
 
 		_ = requireRefusal(t, err, RefusalExistingAccounts)
 		assert.Equal(t, []string{sourceWorkspaceName}, recoveredTarget.listWorkspaceNames(t))
 	})
 }
 
-func TestStartupRecoveryExclusiveAccess(t *testing.T) {
+func TestStartupRecoveryEligibility(t *testing.T) {
 	t.Parallel()
-
-	t.Run("refuses an unconsumed archive while another process holds the lifecycle lock", func(t *testing.T) {
-		t.Parallel()
-		source := newSourceArchive(t)
-		initializedTarget := newInitializedTarget(t)
-		generatedKey := initializedTarget.readKey(t)
-		otherProcess := holdSharedLock(t, initializedTarget)
-		defer func() { _ = otherProcess.Close() }()
-
-		err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, source))
-
-		_ = requireRefusal(t, err, RefusalNoExclusiveAccess)
-		assertTargetUnchanged(t, initializedTarget, generatedKey)
-	})
-
-	t.Run("starts beside another process when no recovery is configured", func(t *testing.T) {
-		t.Parallel()
-		initializedTarget := newInitializedTarget(t)
-		otherProcess := holdSharedLock(t, initializedTarget)
-		defer func() { _ = otherProcess.Close() }()
-
-		err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, sourceArchive{}))
-
-		require.NoError(t, err)
-	})
 
 	t.Run("refuses user state created while the archive was imported", func(t *testing.T) {
 		t.Parallel()
@@ -442,7 +416,7 @@ func TestStartupRecoveryExclusiveAccess(t *testing.T) {
 		initializedTarget := newInitializedTarget(t)
 		generatedKey := initializedTarget.readKey(t)
 		startup := initializedTarget.newStartup(t, source)
-		journal := prepareStartupOperation(t, startup, source)
+		journal := prepareStartupImportBeforePublication(t, startup, source)
 
 		initializedTarget.execute(
 			t,
@@ -495,22 +469,7 @@ func assertNoOperationFiles(t *testing.T, tg target) {
 	assert.Empty(t, entries)
 }
 
-func holdSharedLock(t *testing.T, tg target) *LifecycleLock {
-	t.Helper()
-
-	require.NoError(t, tg.getDirectory().Ensure())
-	lock, err := OpenLifecycleLock(tg.getDirectory())
-	require.NoError(t, err)
-	isShared, err := lock.TryShared()
-	require.NoError(t, err)
-	require.True(t, isShared)
-
-	return lock
-}
-
-// prepareStartupOperation runs a startup recovery up to IMPORTED, as a server does before its
-// final check under the exclusive lock.
-func prepareStartupOperation(t *testing.T, startup *Startup, source sourceArchive) Journal {
+func prepareStartupImportBeforePublication(t *testing.T, startup *Startup, source sourceArchive) Journal {
 	t.Helper()
 
 	require.NoError(t, startup.directory.Ensure())

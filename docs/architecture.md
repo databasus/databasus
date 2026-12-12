@@ -37,7 +37,7 @@ This document explains the system's boundaries, data flow and the reasons behind
 - **One image, one container.** Installing is one `docker run`, and upgrading is pulling a newer image.
   - A separate database service was rejected. Users managed two images and two volumes and never upgraded the database.
   - A single static binary was rejected, because users would have to install a dozen client tool versions.
-- **The internal database is PostgreSQL.** It always runs inside the container, and the image pins its version.
+- **The internal database is PostgreSQL.** In the supplied Docker deployment it runs inside the container, and the image pins its version.
 - **Client tools are vendored** under `assets/`: the repository keeps a copy per engine, major version and architecture. The build is therefore reproducible and works offline. The `client-tool-bundles` skill covers adding and refreshing them.
 - **One process per installation** (spec `single-instance-runtime`). It owns the cache, the rate-limit counters, task cancellation and the WAL streamers, which receive PostgreSQL's write-ahead log (WAL). So there is no worker process and no shared cache service.
 - **Backups run remotely**, over the network or through an SSH tunnel to a jump host. Managed databases forbid host installs. An agent on the host would also double the release and test surface.
@@ -282,9 +282,12 @@ Backups, restores and periodic jobs outlive any single request. They follow one 
 - **Instance health** is the public `/api/v1/system/health` operation (spec `instance-health`). Raw errors stay in logs. `/system/version` and agent downloads do not depend on it. Helm probes target `/system/version`.
 - **Permitted pass duration** is a monitoring budget that cancels nothing and changes no schedule, as the [glossary](glossary.md#code) defines.
 - **Supervision** ties the HTTP server and module work to one shutdown lifecycle. It drains them before their dependencies close.
-- **External tools** (`pg_dump`, `pg_basebackup`, `pg_receivewal`, `mysqldump` and others) run through `lib/process`. It kills the whole process group when the operation's context ends.
+- **External tools** (`pg_dump`, `pg_basebackup`, `pg_receivewal`, `mysqldump` and others) run through `lib/process`. Each invocation owns its workers from startup through output delivery.
   - The one exception is the verification agent's detached daemon start, because the daemon must outlive the command that starts it.
-  - After a tool exits, the limit on its standard output covers only waiting for more output. The writer's time to accept it does not count, so a slow storage cannot fail a finished dump.
+  - Linux gives each tool a process group. Cancellation stops the group immediately for logical operations. Physical backups and WAL receivers get an interrupt and up to ten seconds to exit. Before returning, the launcher sends a final forced stop to the group and reaps the main tool. Workers can still be exiting. If the backend dies abruptly, Linux kills the directly launched tool.
+  - A WAL receiver also waits for its group to disappear before a replacement can start. If Linux cannot confirm this, restart and shutdown can wait indefinitely. The receiver logs probe errors and keeps checking.
+  - On Windows the launcher assigns the suspended tool to a private Job Object before it can create workers. Cancellation terminates the job. The launcher waits for the job to empty before returning. If the backend dies, closing its last job handle stops the entire tree.
+  - After a tool exits, the idle limits for captured stdout and stderr start together. Only waiting for more bytes counts against a stream's limit. A slow destination can finish accepting all output. A silent worker holding a pipe open past the limit causes the launcher to stop the remaining workers.
 - **Remote commands** run in an SSH session through `lib/sshexec`, and SFTP reads in an SFTP session through `lib/sftpsession`. Either session closes when the operation's context ends, and keepalive closes it when the network goes silent. The SQLite reader on the other side exits as soon as its stdin ends, so a cancelled or cut backup releases the user's database at once.
 - **File scans** run in a goroutine group of the `databases` module and live only in memory. A scan ends when it is cancelled, after 30 minutes, when its user starts another or at shutdown, and a finished scan is dropped 10 minutes later on the next access, so no periodic job cleans them up.
 - **Goroutines** start only through `lib` helpers. The helpers tie them to a context and recover a panic into an error. A bare `go` statement exists only inside `lib` and in tests.
@@ -307,7 +310,9 @@ Backups, restores and periodic jobs outlive any single request. They follow one 
 
 Backup and restore data streams in bounded chunks with backpressure. The producer cannot run ahead of the consumer by more than a small window. A producer is, for example, a dump tool, `pg_basebackup` or a storage download. Memory per operation therefore does not depend on the database size, and a slow storage only slows the backup.
 
-Backup data does not touch the host's disk, with three exceptions:
+Local storage streams directly into the final file in the selected folder. A mounted backup volume needs space for one copy, and a destination on the host still uses host space. A growing or closed file can be visible before publication. Databasus uses only committed copies for downloads, restores and secondary copies.
+
+Three operations also need local working space:
 
 - A PostgreSQL restore reads the archive more than once when it runs `pg_restore -j`, excludes extensions or skips user mappings. Such a restore downloads the archive into a file after checking that the disk has room.
 - `pg_receivewal` writes WAL segments into a local queue before they are uploaded.
@@ -317,15 +322,18 @@ Backups are encrypted per file. The key for each file is derived from the master
 
 ## Stored files
 
-A file in a storage must never lose its owner, even when a backup crashes halfway. Backup code therefore never calls a storage provider directly. Every write and delete goes through the file store of `storages`, and every read goes through its storage reader.
+Every byte written to storage belongs to a pending deletion or a published copy. Backup code therefore never calls a storage provider directly. Every write and delete goes through the file store of `storages`, and every read goes through its storage reader.
 
 - A write records a pending deletion before the first byte leaves, and returns a write receipt. A pending deletion is a record that the file must be deleted unless something keeps it. The transaction that publishes the backup spends the receipt and so keeps the file.
-- Any other outcome leaves the pending deletion in place, and the deletion worker removes the file. That covers a provider error, a crash, a rolled-back publication and a cancellation.
+- Local storage creates the final file exclusively, then registers it before reading the stream. A collision never authorizes deletion. If registration fails, the writer closes and tries to remove its empty file. A crash or failed removal in that interval can leave an empty file. Cleanup cannot distinguish it from a pre-existing file, so it leaves it alone.
+- Physical primary writes and secondary copies validate their selection during local registration. Physical primary writes also check the history generation. The locks end before streaming. Publication repeats the checks.
+- Any other outcome after registration leaves the pending deletion in place, and the deletion worker removes the file. That covers a provider error, a crash, a rolled-back publication and a cancellation.
 - A terminal failure asks for the deletion in the same transaction that records the failure.
 - A committed deletion request wakes the deletion worker immediately.
   - Full batches schedule another pass.
   - A finished write wakes cleanup again, so files protected during the write can be removed.
   - The periodic pass remains available for retries and recovery after a restart.
+- Startup clears the instance temporary folder, including staged archives from older installations. It logs failures, continues with other entries and retries leftovers on the next startup. During normal operation restores may use that folder. The worker only removes local targets in the selected destination.
 - Every write attempt gets its own object name. A retry that reused a name would address an object a pending deletion already owns.
 - A provider's delete removes every object it derives from the name, such as chunk objects, part manifests and incomplete multipart uploads. Only a confirmed absence counts as success.
 
@@ -377,7 +385,7 @@ A storage switch changes the list of a backup config. The new list takes effect 
   - A valid lease protects each attempt.
   - Counts measure started deletions, not row reservations. Consumers read current counts in batches instead of copying cleanup state.
 - **Delete storage explicitly.**
-  - Ordinary removal refuses outstanding queue entries, including protected uploads. Live references take priority.
+  - Ordinary removal refuses outstanding queue entries, including registered uploads. Live references take priority. If storage or workspace removal wins before registration, the local writer cannot start streaming.
   - Explicit abandonment deletes the storage and its queue entries atomically and records a bounded audit snapshot.
   - Neither path contacts the provider.
   - Workspace removal applies the ordinary guard to every storage. On a refusal, it rolls back the whole deletion.
@@ -494,10 +502,12 @@ The specs `databasus-backups`, `databasus-recovery`, `databasus-backup-alerts` a
   - the same code as the master-key export, while a second factor is required.
 
   The server drains the application, publishes the recovered state and builds a new application in the same process. It does not rely on a container restart policy.
-- **State outside the snapshot.** A lifecycle lock and a recovery journal live on the data volume, outside the internal database, so they survive the replacement. The journal makes publication resumable after a crash. It also remembers consumed startup archives, so an archive left configured is not imported again.
+- **Console commands.** Run commands that open the internal database outside Databasus recovery. PostgreSQL switches the internal database names in one transaction. If it refuses the switch, the original internal database and master key stay in place.
+- **Recovery files.** Keep recovery state (`instance-recovery`) and the live master key (`secret.key`) on one local volume that enforces private access and supports atomic rename between those paths. A separate mount can block key installation after the internal database switches. If installation fails, the server refuses requests and keeps the staged key for the next start. Save the original master key separately if you need it after recovery.
+- **State outside the snapshot.** The recovery journal survives internal database replacement on the data volume. The server uses one mutex for journal reads and updates so each reader closes the file before replacement. After a crash, the server can resume publication from the journal. It also remembers consumed startup archives, so an archive left configured is not imported again.
 - **Recovered instance.** A recovered instance runs its schedules, notifications and storage writes from its first start, with no confirmation step.
   - The old installation must therefore be stopped before the recovery. Two installations running at once write to the same storages and databases.
-  - Publication marks the database with the recovery that produced it, so a resumed publication recognizes its own staged database.
+  - Publication marks the internal database with the recovery that produced it, so a resumed publication recognizes its own staged database.
   - The lost server's unfinished work ends as interrupted. Its sessions and tokens are revoked, and its pending file deletions are dropped. The Databasus backups section names the dropped deletions.
   - Recovered storages are used as they were, local ones included. The Databasus backup does not restore a local storage's folder, so the owner restores or remounts it on the new host. Until then, a local storage without a sub-path fails its writes with the data folder's own error. A local storage with a sub-path recreates its folder on the next write, so its backups land on the Databasus disk until the owner mounts or restores the volume at that folder.
 
@@ -509,6 +519,7 @@ The verification agent is a CLI worker on a machine the user provides. It proves
 - **New work** goes only to an agent with [assignment eligibility](glossary.md#product) (spec `backup-verification`).
   - The verification service checks it after authentication and request validation, before locking any pending row.
   - An ineligible agent gets the empty `204` of `claimVerification`, and the verification stays pending for another agent.
+- **Logical verification** skips ownership and grants. When the archive listing shows a row-level security (RLS) policy or an instruction to enable RLS, the agent skips both and all object comments in the disposable database. A successful check then says nothing about those policies, their roles or the comments. The backup retains them for ordinary restores. Missing roles required by data can still cause verification to fail.
 - **Physical verification** restores a physical database the way a user restores it: with the same restore set and the same recovery script. The set is the latest restorable moment, a chosen backup with its chain, or the end of a chosen WAL range. The server fixes the set when the agent starts reading it and records the WAL position the restore must reach. The agent starts the cluster under its own rules and reports the position it reached, and the server compares the two. Only an agent that reports it can verify physical backups claims such work.
 - **Restore containers have no network.** A restore runs code from the backup as the database superuser, so the container gets only its loopback and publishes no port. It cannot reach the agent host, its local network or a cloud metadata endpoint. The agent reaches the restored database only through commands it runs inside the container, such as `pg_restore` and `psql`, over the Docker Engine API.
 - **Heartbeats and claims run independently.** A first claim may therefore find no accepted heartbeat yet, and it retries on its next poll.

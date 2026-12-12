@@ -50,7 +50,7 @@ class CodexReviewerTest(unittest.TestCase):
         for restriction in (
             'approval_policy="never"',
             'sandbox_mode="read-only"',
-            'model_reasoning_effort="medium"',
+            'model_reasoning_effort="low"',
             'mcp_servers={"browser"={enabled=false}}',
             'plugins={"external@market"={enabled=false}}',
         ):
@@ -69,7 +69,7 @@ class CodexReviewerTest(unittest.TestCase):
                 [arguments[index : index + 2] for index in range(len(arguments) - 1)],
             )
         self.assertIn("--ephemeral", arguments)
-        self.assertNotIn("--model", arguments)
+        self.assertEqual(arguments[arguments.index("--model") + 1], "gpt-6.3-astra")
         self.assertEqual(arguments[-1], "-")
         self.assertEqual(call["hook_active"], "1")
         self.assertIsNone(call["session_env"])

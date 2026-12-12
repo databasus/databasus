@@ -35,13 +35,8 @@ type ConsolePasswordChange struct {
 	Password string
 }
 
-// CreateUserFromConsole creates a user from inside the running instance, so it skips the
-// registration setting and may create an instance admin without the bootstrap administrator:
-// whoever runs it can already reset that user's password. It never changes an existing user, and
-// an exact match is reported rather than refused, so a deployment can run it on every rollout.
-//
-// Nothing here logs. The outcome and the errors are all the command prints, which keeps the
-// password out of its output.
+// Console access already allows password resets, so registration restrictions do not apply.
+// Keep passwords out of logs and command output.
 func (s *Service) CreateUserFromConsole(ctx context.Context, request ConsoleUserRequest) (ConsoleUserOutcome, error) {
 	role, err := validateConsoleUserRequest(request)
 	if err != nil {

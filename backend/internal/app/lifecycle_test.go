@@ -1,6 +1,8 @@
 package app
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -24,7 +26,7 @@ func TestServerLifecycle(t *testing.T) {
 		appliedBefore := readAppliedMigrations(t, databaseDsn)
 		configureRecoveryFiles(t, environment, []byte("PGDMP not a Databasus backup"))
 
-		_, err = OpenServerLifecycle(t.Context(), environment)
+		err = OpenServerLifecycle(t.Context(), environment)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "not a complete, unmodified Databasus backup")
@@ -34,17 +36,39 @@ func TestServerLifecycle(t *testing.T) {
 		assert.Equal(t, appliedBefore, readAppliedMigrations(t, databaseDsn))
 	})
 
-	t.Run("runs a console command beside a running server", func(t *testing.T) {
+	t.Run("checks recovery before parsing the database connection for a console command", func(t *testing.T) {
 		environment := newTestEnvironment(t, testdb.Open(t))
-		require.NoError(t, os.MkdirAll(environment.Config.RecoveryStateDirectory, 0o700))
-		serverLock, err := OpenServerLifecycle(t.Context(), environment)
-		require.NoError(t, err)
-		defer func() { _ = serverLock.Close() }()
+		environment.Config.DatabaseDsn = "invalid"
+		directory := environment.Config.RecoveryStateDirectory
+		require.NoError(t, os.MkdirAll(directory, 0o700))
+		key := []byte("the key installed by the last recovery")
+		require.NoError(t, os.WriteFile(environment.Config.SecretKeyPath, key, 0o600))
+		path := filepath.Join(directory, "journal.json")
+		journal := fmt.Sprintf(`{"publishedKeySha256":"%x"}`, sha256.Sum256(key))
+		require.NoError(t, os.WriteFile(path, []byte(journal), 0o600))
 
-		consoleLock, err := OpenConsoleLifecycle(environment)
+		require.NoError(t, CheckConsoleStartup(environment))
 
+		require.NoError(t, os.WriteFile(path, []byte(`{"operation":{"phase":"PUBLISHING"}}`), 0o600))
+		require.ErrorContains(t, CheckConsoleStartup(environment), "start the server")
+	})
+
+	t.Run("ignores obsolete lock files when starting with an existing journal", func(t *testing.T) {
+		environment := newTestEnvironment(t, testdb.OpenEmpty(t))
+		directory := environment.Config.RecoveryStateDirectory
+		require.NoError(t, os.MkdirAll(directory, 0o755))
+		for _, name := range []string{"journal.lock", "lifecycle.lock"} {
+			require.NoError(t, os.WriteFile(filepath.Join(directory, name), nil, 0o400))
+		}
+		path := filepath.Join(directory, "journal.json")
+		journal := []byte(`{"publicationGeneration":1,"consumedStartupArchives":["previous"]}`)
+		require.NoError(t, os.WriteFile(path, journal, 0o600))
+
+		startOrdinaryServerOnce(t, environment)
+
+		preserved, err := os.ReadFile(path)
 		require.NoError(t, err)
-		require.NoError(t, consoleLock.Close())
+		assert.Equal(t, journal, preserved)
 	})
 }
 
@@ -53,9 +77,10 @@ func TestServerLifecycle(t *testing.T) {
 func startOrdinaryServerOnce(t *testing.T, environment *Environment) {
 	t.Helper()
 
-	lifecycleLock, err := OpenServerLifecycle(t.Context(), environment)
+	require.NoError(t, OpenServerLifecycle(t.Context(), environment))
+	info, err := os.Stat(environment.Config.RecoveryStateDirectory)
 	require.NoError(t, err)
-	defer func() { require.NoError(t, lifecycleLock.Close()) }()
+	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
 
 	application, err := New(t.Context(), environment)
 	require.NoError(t, err)

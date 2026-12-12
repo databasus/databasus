@@ -386,6 +386,57 @@ func TestLogicalBackupCopyAfterRestart(t *testing.T) {
 	t.Parallel()
 	server := startRestoreServer(t, "postgres:17")
 
+	for _, registered := range []bool{false, true} {
+		name := "keeps an unregistered empty target after restart"
+		if registered {
+			name = "reclaims a registered partial target after restart"
+		}
+		t.Run(name, func(t *testing.T) {
+			tm := newTeam(t, apptest.WithStorageWriteBarriers())
+			primary, secondary := tm.createLocalStorage(t), tm.createLocalStorage(t)
+			databaseID := createSubPathSourceDatabase(t, tm, server, primary)
+			saveStorageList(
+				t,
+				tm,
+				databaseID,
+				apiclient.BackupEncryptionNONE,
+				apptest.ToStorageInputs(primary, secondary),
+			)
+			backup := completeRestorableBackup(t, tm.owner, databaseID)
+			primaryName := getStoredCopyFileName(t, tm, backup.Id, primary)
+
+			old := tm.app.SeedInterruptedCopy(t, apptest.InterruptedCopy{
+				Job: logicalBackupCopyDeliveryJobName, StorageID: secondary, IsRegistered: registered,
+			})
+			tm.app.ExecuteSQL(
+				t,
+				"UPDATE backups_logical_copies SET status='COPYING',next_attempt_at=now()-interval '1 day',last_failed_at=NULL,last_error=NULL WHERE backup_id=? AND storage_id=?",
+				backup.Id,
+				secondary,
+			)
+			tm.app.RestartModules(t)
+			assert.Equal(
+				t,
+				1,
+				countRows(
+					t,
+					tm,
+					"SELECT count(*) FROM backups_logical_copies WHERE backup_id=? AND storage_id=? AND status='PENDING'",
+					backup.Id,
+					secondary,
+				),
+			)
+			deliverCopyUntil(t, tm, backup.Id, secondary, apiclient.LogicalBackupCopyStatusSTORED)
+			require.FileExists(t, tm.app.GetLocalStorageFilePath(old))
+			fresh := getStoredCopyFileName(t, tm, backup.Id, secondary)
+			require.NotEqual(t, old, fresh)
+			tm.app.Clock.Advance(time.Minute)
+			tm.app.RunJobPass(t, storageFileDeletionJobName)
+			assert.Equal(t, !registered, tm.app.IsLocalStorageFilePresent(t, old))
+			assert.True(t, tm.app.IsLocalStorageFilePresent(t, primaryName))
+			assert.True(t, tm.app.IsLocalStorageFilePresent(t, fresh))
+		})
+	}
 	t.Run("returns a running copy to pending and copies it again after a restart", func(t *testing.T) {
 		tm := newTeam(t)
 		database := newCopiedDatabase(t, tm, server, apiclient.BackupEncryptionNONE)

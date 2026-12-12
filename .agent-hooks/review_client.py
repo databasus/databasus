@@ -18,7 +18,7 @@ class ReviewProfile:
 
 REVIEW_PROFILES = {
     "claude": ReviewProfile("claude", "opus", "low", "medium"),
-    "codex": ReviewProfile("codex", "configured-default", "medium", "high"),
+    "codex": ReviewProfile("codex", "gpt-6.3-astra", "low", "medium"),
 }
 
 

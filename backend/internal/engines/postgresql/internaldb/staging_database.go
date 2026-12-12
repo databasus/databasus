@@ -94,7 +94,7 @@ func SwapDatabases(ctx context.Context, maintenance Connection, spec SwapSpec) e
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("swap the staging database in: %w", err)
+		return fmt.Errorf("could not switch the active internal database to the recovered database: %w", err)
 	}
 
 	return nil

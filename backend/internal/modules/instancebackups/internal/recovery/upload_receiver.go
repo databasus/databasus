@@ -16,6 +16,7 @@ import (
 	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/lib/diskusage"
+	"databasus-backend/internal/lib/privatefiles"
 )
 
 const (
@@ -164,7 +165,7 @@ func (r *uploadReceiver) checkComplete() error {
 // writeArchive copies the archive part into a new private file while hashing it, and stops at the
 // first byte beyond the limit, whatever length the client declared.
 func (r *uploadReceiver) writeArchive(part io.Reader) (string, error) {
-	file, err := os.OpenFile(r.spec.archivePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
+	file, err := privatefiles.Create(r.spec.archivePath)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", errStagingWrite, err)
 	}

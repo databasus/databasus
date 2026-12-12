@@ -7,7 +7,7 @@ import (
 )
 
 // getStoredFiles skips the empty names of a copy no attempt has written yet.
-func getStoredFiles(storageID uuid.UUID, fileNames ...string) []storages.StoredFileReference {
+func getStoredFiles(storageID uuid.UUID, status CopyStatus, fileNames ...string) []storages.StoredFileReference {
 	references := make([]storages.StoredFileReference, 0, len(fileNames))
 
 	for _, fileName := range fileNames {
@@ -15,7 +15,14 @@ func getStoredFiles(storageID uuid.UUID, fileNames ...string) []storages.StoredF
 			continue
 		}
 
-		references = append(references, storages.StoredFileReference{StorageID: storageID, FileName: fileName})
+		references = append(
+			references,
+			storages.StoredFileReference{
+				StorageID:     storageID,
+				FileName:      fileName,
+				IsUnpublished: status != CopyStatusStored,
+			},
+		)
 	}
 
 	return references

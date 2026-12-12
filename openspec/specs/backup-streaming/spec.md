@@ -60,7 +60,7 @@ After the tool that produces a backup exits, the backup SHALL keep delivering th
 
 The other limits on a backup stay as they are. A storage error and the 23-hour limit of a logical backup SHALL still fail it. A full or incremental physical backup SHALL keep the limits of "A physical backup tells a stalled source from a slow storage" whether or not its tool has exited. The 10-minute limit on one write covers the delivery of all the backup's data, including what an encrypted backup still buffers when its tool exits. Once all the data is delivered, waiting for the storage to finish the upload has no such limit and ends with the storage's own result or a cancellation.
 
-A process the tool left behind can keep the output open with no data arriving. The backup SHALL fail 10 seconds after the output goes quiet in that case, rather than wait until it is cancelled.
+A process the tool left behind can keep the output open with no data arriving. The backup SHALL fail 10 seconds after the output goes quiet in that case, and Databasus SHALL apply the host's termination guarantees from `external-tool-lifecycle` to the remaining processes.
 
 #### Scenario: Storage finishes long after a successful dump
 
@@ -87,6 +87,8 @@ A process the tool left behind can keep the output open with no data arriving. T
 
 - **WHEN** the dump tool exits successfully and a process it started keeps the output open without writing to it
 - **THEN** the backup fails about 10 seconds after the output goes quiet
+- **AND** on Linux Databasus signals the group before reporting failure and the worker exits without further user action
+- **AND** on Windows the worker has exited when Databasus reports failure
 
 #### Scenario: Backup cancelled while waiting for the storage
 

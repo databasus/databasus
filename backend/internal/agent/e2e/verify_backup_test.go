@@ -31,6 +31,14 @@ func TestVerifyBackup(t *testing.T) {
 			verifyBackup(t, backupScenario{endpoint: endpoint, major: version.major})
 		})
 	}
+	t.Run("completes with a timescaledb ha backup containing GPS points", func(t *testing.T) {
+		t.Parallel()
+		verifyAutomaticTimescale(t, apiclient.VerificationScheduleTypeAFTERBACKUP)
+	})
+	t.Run("completes with a scheduled ordinary timescaledb backup", func(t *testing.T) {
+		t.Parallel()
+		verifyAutomaticTimescale(t, apiclient.VerificationScheduleTypeINTERVAL)
+	})
 	t.Run("completes with a timescaledb hypertable and its chunks", func(t *testing.T) {
 		t.Parallel()
 		endpoint := containers.StartTimescaleDB(t, timescaleImage)

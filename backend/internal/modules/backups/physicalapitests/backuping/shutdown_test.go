@@ -253,7 +253,7 @@ func startHeldPhysicalStream(t *testing.T, team *backupTeam, kind string) (backu
 	)
 	require.NoError(t, err)
 
-	releaseStorage := holdStorageWrites(t, team)
+	barrier := team.App.HoldLocalWrites(t, apptest.AfterRegistration, "")
 	team.trigger(t, kind)
 	team.App.RunJobPass(t, "backups_physical_scheduler")
 
@@ -276,7 +276,8 @@ func startHeldPhysicalStream(t *testing.T, team *backupTeam, kind string) (backu
 		return fmt.Errorf("no in-progress physical backup")
 	})
 
-	return backup, releaseStorage
+	barrier.Wait(t)
+	return backup, barrier.Release
 }
 
 func getAttemptFileName(t *testing.T, team *backupTeam, backupID uuid.UUID) string {

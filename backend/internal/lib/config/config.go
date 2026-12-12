@@ -65,8 +65,7 @@ type Config struct {
 	SecretKeyPath         string `env:"-"`
 	TelemetryInstancePath string `env:"-"`
 	LogFilePath           string `env:"-"`
-	// RecoveryStateDirectory holds the lifecycle lock, the recovery journal and the staged inputs
-	// of a recovery, apart from TempFolder, whose cleanup must never reach them.
+	// The journal and staged inputs must survive TempFolder cleanup.
 	RecoveryStateDirectory string `env:"-"`
 	// InstanceBackupSpoolFolder holds each encrypted Databasus backup file until every copy is
 	// delivered, apart from TempFolder, so retries survive a restart.

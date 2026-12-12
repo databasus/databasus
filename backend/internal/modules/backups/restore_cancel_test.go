@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	apiclient "databasus-backend/internal/lib/apiclient"
 	"databasus-backend/internal/lib/testwait"
+	"databasus-backend/internal/lib/toolstub"
 )
 
 //nolint:tparallel // The subtests share one source server.
@@ -23,6 +25,37 @@ func TestCancelRestore(t *testing.T) {
 	t.Parallel()
 
 	server := startRestoreServer(t, restoreServerImage)
+	t.Run("stops every worker when a parallel restore is cancelled", func(t *testing.T) {
+		tm := newTeam(t)
+		source := newBackupSourceDatabase(t, tm, server)
+		server.exec(t, source.sourceName, `
+ CREATE FUNCTION hold_copy() RETURNS boolean LANGUAGE plpgsql AS $$
+ BEGIN
+   PERFORM pg_advisory_xact_lock(42);
+   RETURN true;
+ END $$;
+ ALTER TABLE items ADD CHECK (hold_copy())`)
+		backup := completeRestorableBackup(t, tm.owner, source.databaseID)
+		target := server.newTargetSpec(t)
+		target.cpuCount = 2
+		server.exec(t, target.databaseName, "SELECT pg_advisory_lock(42)")
+		restore := requireStartedRestore(t, tm.owner, backup.Id, server.newRestoreTarget(t, target))
+		server.waitUntilSessionWaitsOnLock(t, target.databaseName)
+		pids := listRestoreToolProcesses(t, target.databaseName)
+		require.GreaterOrEqual(t, len(pids), 3)
+		var processes []toolstub.Process
+		for _, value := range pids {
+			pid, err := strconv.Atoi(value)
+			require.NoError(t, err)
+			processes = append(processes, toolstub.TrackProcess(t, pid))
+		}
+		response := cancelRestore(t, tm.owner, restore.Id)
+		require.Equal(t, http.StatusAccepted, response.StatusCode(), string(response.Body))
+		waitForRestoreStatus(t, tm.owner, restore.Id, apiclient.RestoreStatusCANCELED)
+		for _, process := range processes {
+			process.WaitForExit(t)
+		}
+	})
 
 	t.Run("returns 202 and leaves no restore tool process when the restore runs", func(t *testing.T) {
 		tm := newTeam(t)

@@ -222,10 +222,11 @@ class CommandTest(unittest.TestCase):
         self.assertEqual((completed.returncode, completed.stdout), (0, "none\n"))
 
     def test_list_refuses_an_invalid_plan(self) -> None:
-        completed = self.run_script("list", make_plan("backend ./..."))
+        completed = self.run_script("list", make_plan("backend ./...", "suite wrong"))
 
-        self.assertEqual((completed.returncode, completed.stdout), (1, ""))
+        self.assertEqual((completed.returncode, completed.stdout), (1, "2\n"))
         self.assertIn("selects the whole test set", completed.stderr)
+        self.assertIn("names an unknown suite", completed.stderr)
 
 
 if __name__ == "__main__":

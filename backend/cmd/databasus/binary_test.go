@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -16,12 +16,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"databasus-backend/internal/app"
 	"databasus-backend/internal/engines/clienttools"
 	mysqlengine "databasus-backend/internal/engines/mysql"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	apiclient "databasus-backend/internal/lib/apiclient"
-	"databasus-backend/internal/lib/config"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/testdb"
 	"databasus-backend/internal/lib/testwait"
@@ -60,7 +58,120 @@ func TestMain(m *testing.M) {
 	os.Exit(exitCode)
 }
 
+//nolint:tparallel // The live server sets process variables. Only isolated binary runs can run in parallel.
 func TestBinary(t *testing.T) {
+	const (
+		liveKey     = "the master key installed by the latest publication"
+		keyError    = "the master key file is not the one published"
+		unfinished  = "start the server alone to finish it"
+		operationID = "7c7a5025-2cfe-462f-8aa9-5c9672861563"
+	)
+
+	withKey := fmt.Sprintf(`{"publishedKeySha256":"%x"}`, sha256.Sum256([]byte(liveKey)))
+	withOperation := func(phase string, isAccepted bool) string {
+		return fmt.Sprintf(
+			`{"publishedKeySha256":"%x","operation":{"id":"%s","origin":"UPLOAD","phase":"%s","isApplyAccepted":%t}}`,
+			sha256.Sum256([]byte(liveKey)),
+			operationID,
+			phase,
+			isAccepted,
+		)
+	}
+
+	for _, scenario := range []struct {
+		name           string
+		journal        string
+		key            string
+		unreadableFile string
+		diagnostic     string
+	}{
+		{
+			name:    "refuses initialization when the journal cannot be read",
+			journal: withKey, unreadableFile: "journal.json", diagnostic: "read the recovery journal",
+		},
+		{
+			name:    "refuses initialization when the journal cannot be decoded",
+			journal: "{", diagnostic: "the recovery journal is not readable",
+		},
+		{
+			name:    "requires server startup after apply is accepted",
+			journal: withOperation("IMPORTED", true), diagnostic: unfinished,
+		},
+		{
+			name:    "reports unfinished publication before a key mismatch",
+			journal: withOperation("PUBLISHING", false), key: "changed", diagnostic: unfinished,
+		},
+		{
+			name:    "requires server startup when completed recovery awaits cleanup",
+			journal: withOperation("COMPLETED", false), diagnostic: unfinished,
+		},
+		{
+			name:    "preserves staged files when a preparation has no accepted apply",
+			journal: withOperation("PREPARING", false), key: liveKey,
+		},
+		{
+			name:    "refuses initialization without the published key",
+			journal: withKey, diagnostic: keyError,
+		},
+		{
+			name:    "refuses initialization when the published key is unreadable",
+			journal: withKey, key: liveKey, unreadableFile: "secret.key", diagnostic: keyError,
+		},
+		{
+			name:    "refuses initialization with a changed published key",
+			journal: withKey, key: "changed", diagnostic: keyError,
+		},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+			host := newOperatorHost(t)
+			databaseDsn := testdb.OpenEmpty(t)
+			directory := filepath.Join(host.dataDirectory, "instance-recovery")
+			operation := filepath.Join(directory, "operations", operationID)
+			require.NoError(t, os.MkdirAll(operation, 0o700))
+			keyPath := filepath.Join(host.dataDirectory, "secret.key")
+			files := map[string]string{
+				filepath.Join(directory, "journal.json"):     scenario.journal,
+				filepath.Join(operation, "archive.dbbackup"): "staged archive",
+				filepath.Join(operation, "master.key"):       "staged key",
+			}
+			if scenario.key != "" {
+				files[keyPath] = scenario.key
+			}
+
+			for path, content := range files {
+				require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+				if filepath.Base(path) == scenario.unreadableFile {
+					require.NoError(t, os.Chmod(path, 0))
+				}
+			}
+
+			command := runBinary(t, host, newDatabaseEnvironment(databaseDsn), "--list-admins")
+
+			if scenario.diagnostic == "" {
+				require.Zero(t, command.exitCode, command.output)
+				assert.Contains(t, command.output, "database migrations completed successfully")
+			} else {
+				require.NotZero(t, command.exitCode, command.output)
+				assert.Contains(t, command.output, scenario.diagnostic)
+				if scenario.diagnostic == unfinished {
+					assert.NotContains(t, command.output, keyError)
+				}
+				requireNoMigrationRan(t, databaseDsn, command)
+				if scenario.key == "" {
+					assert.NoFileExists(t, keyPath)
+				}
+			}
+
+			for path, content := range files {
+				if filepath.Base(path) == scenario.unreadableFile {
+					require.NoError(t, os.Chmod(path, 0o600))
+				}
+				assert.Equal(t, []byte(content), readHostFile(t, path))
+			}
+		})
+	}
+
 	t.Run("reports the healthcheck outcome without any setting", func(t *testing.T) {
 		binaryRun := runBinary(t, newOperatorHost(t), nil, healthcheckSubcommand)
 
@@ -131,6 +242,7 @@ func TestBinary(t *testing.T) {
 			require.Equal(t, 0, binaryRun.exitCode, "%v: %s", consoleRun.arguments, binaryRun.output)
 			assert.Contains(t, binaryRun.output, consoleRun.expectedOutput, consoleRun.arguments)
 			assert.NotContains(t, binaryRun.output, "http server listening", consoleRun.arguments)
+			assert.NoFileExists(t, filepath.Join(host.dataDirectory, "instance-recovery", "journal.json"))
 		}
 	})
 
@@ -180,12 +292,12 @@ func TestBinary(t *testing.T) {
 		assert.NotContains(t, binaryRun.output, "DATABASE_DSN")
 	})
 
-	t.Run("resets a password while the server runs on the same database", func(t *testing.T) {
+	t.Run("resets a password with the server running on the same installation", func(t *testing.T) {
 		host := newOperatorHost(t)
 		databaseDsn := testdb.Open(t)
 		environment := newDatabaseEnvironment(databaseDsn)
 		email := "running@databasus.local"
-		serverAddress := startInProcessServer(t, databaseDsn)
+		serverAddress := startRebuildingServer(t, host, databaseDsn).address
 
 		createRun := runBinary(t, host, environment,
 			"--create-user", "--email="+email, "--password="+operatorPassword, "--role=admin")
@@ -470,52 +582,6 @@ func newDatabaseEnvironment(databaseDsn string) map[string]string {
 		"DATABASE_DSN":                   databaseDsn,
 		"IS_DISABLE_ANONYMOUS_TELEMETRY": "true",
 	}
-}
-
-// startInProcessServer runs the server in the test process on a free port: the binary always listens
-// on :4005, which another agent's `mise run run` may hold on a shared machine.
-func startInProcessServer(t *testing.T, databaseDsn string) string {
-	t.Helper()
-
-	t.Setenv("ENV_MODE", "production")
-	t.Setenv("DATABASE_DSN", databaseDsn)
-	t.Setenv("IS_DISABLE_ANONYMOUS_TELEMETRY", "true")
-
-	rootDirectory := t.TempDir()
-
-	environment, err := app.LoadEnvironment(t.Context(), config.LoadSpec{
-		IsDatabaseRequired:       true,
-		RootDirectory:            rootDirectory,
-		PublishedDatabaseDsnPath: filepath.Join(rootDirectory, "never-published"),
-	})
-	require.NoError(t, err)
-
-	application, err := app.New(t.Context(), environment)
-	require.NoError(t, err)
-
-	var listenConfig net.ListenConfig
-	listener, err := listenConfig.Listen(t.Context(), "tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-
-	address := listener.Addr().String()
-	require.NoError(t, listener.Close())
-
-	serveCtx, stopServing := context.WithCancel(t.Context())
-	isServeFinished := make(chan struct{})
-
-	go func() {
-		defer close(isServeFinished)
-
-		_, err := application.Serve(serveCtx, address)
-		assert.NoError(t, err)
-	}()
-
-	t.Cleanup(func() {
-		stopServing()
-		<-isServeFinished
-	})
-
-	return address
 }
 
 // requireVersionAnswers waits until the server answers, since Serve opens its port in its own

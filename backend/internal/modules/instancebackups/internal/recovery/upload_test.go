@@ -2,6 +2,8 @@ package recovery
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -9,12 +11,84 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
+	"databasus-backend/internal/engines/postgresql/internaldb"
+	"databasus-backend/internal/lib/audit"
+	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/diskusage"
+	"databasus-backend/internal/lib/testwait"
+	"databasus-backend/internal/modules/users"
 )
+
+type applyCheckClock struct {
+	check func() time.Time
+}
+
+func (c applyCheckClock) Now() time.Time { return c.check() }
 
 func TestUploadPreparation(t *testing.T) {
 	t.Parallel()
+
+	t.Run("keeps the accepted recovery staged when expiry starts during the final apply check", func(t *testing.T) {
+		t.Parallel()
+		source := newSourceArchive(t)
+		target := newUploadTarget(t)
+		prepared := target.uploadAndPrepare(t, newUploadParts(t, source.path, source.keyContent))
+		operation := target.readJournal(t).Operation
+		require.NotNil(t, operation)
+		t.Cleanup(func() {
+			maintenance := target.server.WithDatabase(maintenanceDatabase)
+			require.NoError(t, internaldb.DropStagingDatabase(
+				context.WithoutCancel(t.Context()), maintenance, operation.StagingDatabase,
+			))
+		})
+
+		require.NotNil(t, operation.ExpiresAt)
+		db := openTestDatabase(t, target.dsn)
+		expiry := make(chan error, 1)
+
+		// Expiry selected the prepared operation before Apply acquired the journal.
+		applyClock := applyCheckClock{check: func() time.Time {
+			if target.journal.mutex.TryLock() {
+				target.journal.mutex.Unlock()
+				t.Fatal("apply released the journal before the final eligibility check")
+			}
+
+			go func() { expiry <- target.service.expire(t.Context(), operation.ID) }()
+			testwait.Until(t, "expiry to select the prepared recovery", func(context.Context) error {
+				if !strings.Contains(target.getLogs(), "prepared recovery expired without apply") {
+					return fmt.Errorf("expiry has not selected the recovery")
+				}
+
+				return nil
+			})
+
+			return target.clock.Now()
+		}}
+		service := NewService(ServiceDeps{
+			Journal:        target.journal,
+			Clock:          applyClock,
+			Transactor:     database.NewTransactor(db),
+			AuditLog:       audit.New(audit.Deps{DB: db, Clock: target.clock, AuditLogger: target.service.logger}),
+			Users:          nil,
+			RunningRelease: testRelease,
+			RebuildRequest: nil,
+		})
+
+		_, err := service.acceptApply(t.Context(), users.User{}, *operation)
+		require.NoError(t, err)
+		require.NoError(t, <-expiry)
+
+		journal := target.readJournal(t)
+		require.NotNil(t, journal.Operation)
+		assert.Equal(t, prepared.ID, journal.Operation.ID)
+		assert.True(t, journal.Operation.IsApplyAccepted)
+		assert.Nil(t, journal.LastEnded)
+		assert.Contains(t, target.listRecoveryDatabases(t), operation.StagingDatabase)
+		assert.FileExists(t, target.getDirectory().getStagedArchivePath(prepared.ID))
+		assert.FileExists(t, target.getDirectory().getStagedKeyPath(prepared.ID))
+	})
 
 	t.Run(
 		"prepares an upload with the exact entered key bytes and keeps the installation unchanged",
@@ -143,7 +217,7 @@ func TestUploadPreparation(t *testing.T) {
 		activeKey := uploadTarget.readKey(t)
 		preparedRecovery := uploadTarget.uploadAndPrepare(t, newUploadParts(t, source.path, source.keyContent))
 
-		err := uploadTarget.openForServer(t, uploadTarget.newStartup(t, sourceArchive{}))
+		err := uploadTarget.newStartup(t, sourceArchive{}).OpenForServer(t.Context())
 
 		require.NoError(t, err)
 		interruptedRecovery := uploadTarget.getRecovery(t, preparedRecovery)
@@ -199,12 +273,39 @@ func TestUploadCancellation(t *testing.T) {
 		activeKey := uploadTarget.readKey(t)
 		uploadedRecovery, err := uploadTarget.upload(t, newUploadParts(t, source.path, source.keyContent))
 		require.NoError(t, err)
-		passErrors := make(chan error, 1)
+		normalizing := make(chan struct{})
+		preparer := uploadTarget.service.preparer
+		preparer.normalizers = append(
+			preparer.normalizers,
+			func(ctx context.Context, _ *gorm.DB, _ time.Time) (int, error) {
+				close(normalizing)
+				<-ctx.Done()
 
-		go func() { passErrors <- uploadTarget.service.RunPass(t.Context(), uploadTarget.clock.Now()) }()
+				return 0, ctx.Err()
+			},
+		)
+
+		passCtx, stopPass := context.WithTimeout(t.Context(), 2*time.Minute)
+		defer stopPass()
+		passErrors := make(chan error, 1)
+		go func() { passErrors <- uploadTarget.service.RunPass(passCtx, uploadTarget.clock.Now()) }()
+
+		select {
+		case <-normalizing:
+		case passErr := <-passErrors:
+			t.Fatalf("preparation ended before normalization: %v", passErr)
+		case <-passCtx.Done():
+			t.Fatal("preparation did not reach normalization")
+		}
+
+		require.NotEmpty(t, uploadTarget.listRecoveryDatabases(t))
+		require.FileExists(t, uploadTarget.getDirectory().getStagedArchivePath(uploadedRecovery.ID))
+		require.FileExists(t, uploadTarget.getDirectory().getStagedKeyPath(uploadedRecovery.ID))
+
 		cancelledRecovery, err := uploadTarget.service.cancel(t.Context(), uploadedRecovery.ID)
 		require.NoError(t, err)
 		require.NoError(t, <-passErrors)
+		require.NoError(t, passCtx.Err())
 
 		assert.Equal(t, StatusCancelled, cancelledRecovery.Status)
 		assert.Equal(t, StatusCancelled, uploadTarget.getRecovery(t, uploadedRecovery).Status)
@@ -218,7 +319,7 @@ func TestUploadCancellation(t *testing.T) {
 		preparedRecovery := uploadTarget.uploadAndPrepare(t, newUploadParts(t, source.path, source.keyContent))
 		journal := uploadTarget.readJournal(t)
 		journal.Operation.IsApplyAccepted = true
-		require.NoError(t, NewJournalStore(uploadTarget.getDirectory()).Write(journal))
+		require.NoError(t, uploadTarget.journal.Write(journal))
 
 		_, err := uploadTarget.service.cancel(t.Context(), preparedRecovery.ID)
 

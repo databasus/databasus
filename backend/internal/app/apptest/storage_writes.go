@@ -23,3 +23,17 @@ func (a *App) PublishStorageFile(tb testing.TB, reference storages.StoredFileRef
 		tb.Fatalf("publish %s in storage %s: %v", reference.FileName, reference.StorageID, err)
 	}
 }
+
+type StorageWriteResult struct {
+	Receipt storages.WriteReceipt
+	Err     error
+}
+
+func (a *App) WriteStorageFileWithReceipt(
+	ctx context.Context,
+	reference storages.StoredFileReference,
+	content io.Reader,
+) StorageWriteResult {
+	receipt, err := a.app.WriteStorageFile(ctx, reference, content)
+	return StorageWriteResult{Receipt: receipt, Err: err}
+}

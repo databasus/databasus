@@ -69,7 +69,7 @@ func newBackupTeam(t *testing.T, spec backupTeamSpec, options ...apptest.Option)
 	}
 
 	options = append(options, apptest.WithClientToolsDir(spec.ClientToolsDir))
-	testApp := apptest.New(t, options...)
+	testApp := apptest.New(t, append(options, apptest.WithStorageWriteBarriers())...)
 	owner := testApp.CreateAdmin(t)
 	workspace := apptest.CreateWorkspace(t, owner, "Physical backup API")
 	storageID := testApp.CreateLocalStorage(t, owner, workspace.Id)

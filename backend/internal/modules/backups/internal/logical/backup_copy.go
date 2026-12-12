@@ -58,7 +58,11 @@ func (c BackupCopy) GetReportedStatus() ReportedCopyStatus {
 }
 
 func (c BackupCopy) getStoredFile() storages.StoredFileReference {
-	return storages.StoredFileReference{StorageID: c.StorageID, FileName: c.FileName}
+	return storages.StoredFileReference{
+		StorageID:     c.StorageID,
+		FileName:      c.FileName,
+		IsUnpublished: c.Status != CopyStatusStored,
+	}
 }
 
 func getStoredFilesOfCopies(copies []BackupCopy) []storages.StoredFileReference {

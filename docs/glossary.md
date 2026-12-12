@@ -9,7 +9,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Term | Meaning |
 | --- | --- |
 | Database | A user's database that Databasus connects to and backs up. A Files database, which is a set of files and directories on a server, is also a database. The term never means Databasus's own database. |
-| Internal database | The embedded PostgreSQL inside the Databasus container that holds Databasus's own state. |
+| Internal database | The PostgreSQL database that holds Databasus's own accounts, settings, encrypted credentials and backup catalog. |
 | Engine | A kind of database Databasus supports: PostgreSQL, MySQL, MariaDB, MongoDB, SQLite or Files. The term also names the code in `internal/engines` that drives it. |
 | Storage | A place where backups are kept: local disk, S3, NAS, Azure Blob, FTP or SFTP. |
 | Primary storage | The first storage of a backup config's list, the one new data is written to: the dump of a logical backup, and every physical backup artifact of a physical one. The other storages of the list receive copies. It is not the PostgreSQL Primary node below. |
@@ -122,9 +122,11 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Verification config | The settings of a database that decide when its backups are verified automatically and which outcomes notify. |
 | Verification trigger | What started a verification: a user, the interval schedule or a completed backup. |
 | Verification agent | The program on the user's machine that runs verifications. |
-| Verification image | The container image a verification restores a PostgreSQL backup into. It is a PostgreSQL server with the extensions backups commonly use. The agent pulls it from its verification image repository: the Databasus one or another one its owner configures. The agent cleans up only that repository. |
-| Verification image refresh | The agent's single download of a verification image tag from its verification image repository on the first use of that tag after the agent starts, even when the host already holds a copy. A release republishes a tag when the image recipe changes without a new pinned PostgreSQL version, and the refresh brings that image to hosts that pulled the tag earlier. |
-| Pinned PostgreSQL version | The exact PostgreSQL server version, such as 18.7, that one release of the verification agent restores into for a given major version. A verification image of any other version is superseded. |
+| Verification image | A disposable PostgreSQL server image for restoring a backup. The agent uses its configurable verification image repository for ordinary PostgreSQL and selects TimescaleDB images separately. Startup removes superseded tags only from the configured repository and always preserves official PostgreSQL and both upstream TimescaleDB repositories. |
+| TimescaleDB HA image | The upstream `timescale/timescaledb-ha` distribution bundles TimescaleDB Toolkit and PostGIS. The agent runs one disposable server and selects the release's index digest for the backup's PostgreSQL major and exact TimescaleDB version. |
+| Standard TimescaleDB image | The upstream `timescale/timescaledb` image for an exact TimescaleDB version and supported PostgreSQL major without an HA inventory entry. |
+| Verification image refresh | On first use after startup the agent pulls a tag from the configured verification repository to pick up republished builds. Logical TimescaleDB and official PostgreSQL images reuse local copies. |
+| Pinned PostgreSQL version | The exact server version a release selects for an ordinary PostgreSQL major, such as 18.7. An HA image has its own PostgreSQL minor for each supported pair. |
 | Assignment eligibility | Whether a verification agent has contacted the server recently enough to receive new work. Registration keeps the agent listed regardless of contact. Capacity determines whether a particular verification fits its resource budget. |
 | Restore peak | The most disk a logical verification's restore is expected to occupy at once. It counts the backup file, the restored database and a reserve for WAL and the empty cluster. It also counts the largest indexes built at the same time, one per parallel restore job. |
 | Disk budget | The disk a verification may use on its agent. A logical verification sets it from its restore peak. A physical one counts the copies of its restore set on disk, without parallel jobs. It is reserved from the assignment until the verification stops running. The agent stops a restore that reaches it. |
@@ -195,7 +197,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Pending backup request | A request timestamp in a physical database's backup config. A manual start, a WAL slot rebuild or a physical history reset writes it. |
 | Full scheduler pass | A pass of the physical backup scheduler that evaluates every enabled backup config. |
 | Backup request job | The background job that evaluates only the backup configs with a pending backup request, between full scheduler passes. |
-| File store | The storages module's only way to write, read and delete files in a storage. It records every write so that no file is left without an owner. |
+| File store | The storages module's only way to write, read and delete files in a storage. It registers cleanup before the first backup byte. A crash or failed removal before registration can leave an empty local file. |
 | Write receipt | What the file store returns for a written file. The transaction that publishes the backup spends it to keep the file. |
 | Stored file reference | The storage and the name of one stored file, which backup code keeps to read or delete the file later. |
 | Storage reader | Opens the files of one storage for reading. A restore or a download can then read many files without looking the storage up for each one. |

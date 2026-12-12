@@ -24,3 +24,13 @@ func (r *Registry) GetProvider(storageType Type) (Provider, error) {
 
 	return provider, nil
 }
+
+func (r *Registry) GetExclusiveWriteTypes() []Type {
+	var types []Type
+	for storageType, provider := range r.providers {
+		if _, ok := provider.(ExclusiveWriter); ok {
+			types = append(types, storageType)
+		}
+	}
+	return types
+}

@@ -16,6 +16,7 @@ type BackgroundWrite struct {
 }
 
 type BackgroundWriteSpec struct {
+	Selection LocalFileRegistering
 	Reference StoredFileReference
 	Source    *io.PipeReader
 	// OnFailure is called with the error of a failed upload, so the producer stops feeding the pipe.
@@ -45,7 +46,11 @@ func (s *Store) StartBackgroundWrite(ctx context.Context, spec BackgroundWriteSp
 			write.Errors <- err
 		}()
 
-		receipt, err = s.WriteFile(ctx, spec.Reference, spec.Source)
+		receipt, err = s.WriteSelectedFile(
+			ctx,
+			SelectedFile{Reference: spec.Reference, Selection: spec.Selection},
+			spec.Source,
+		)
 
 		return nil
 	})

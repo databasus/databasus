@@ -2,11 +2,7 @@ package local
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/google/uuid"
@@ -16,38 +12,31 @@ import (
 
 const probeContent = "databasus storage test"
 
-type ProbeSpec struct {
-	Folders providers.LocalFolders
-	Logger  *slog.Logger
+func Probe(ctx context.Context, folders providers.LocalFolders) error {
+	provider := New(Deps{Folders: folders, Repositories: Repositories{}, WrapDestination: nil})
+	return provider.probeStorage(ctx)
 }
 
-// Probe saves and deletes a file through local storage, so a container whose folders the process
-// cannot write stops at startup instead of at the first backup.
-func Probe(ctx context.Context, spec ProbeSpec) error {
-	provider := New(Deps{Repositories: Repositories{settings: nil}, Folders: spec.Folders})
-	probeFile := providers.FileAccess{
-		StorageID: uuid.Nil, Settings: Settings{},
-		FileName: ".databasus-storage-test-" + uuid.NewString(),
-		Logger:   spec.Logger,
+func (p *Provider) probeStorage(ctx context.Context) error {
+	for _, path := range []string{p.folders.TempFolder, p.folders.DataFolder} {
+		if err := p.probeFolder(
+			ctx,
+			storageFolder{folders: providers.LocalFolders{DataFolder: path}},
+		); err != nil {
+			return err
+		}
 	}
-
-	if err := provider.SaveFile(ctx, probeFile, strings.NewReader(probeContent)); err != nil {
-		removeTemporaryProbe(ctx, spec.Logger, filepath.Join(spec.Folders.TempFolder, probeFile.FileName))
-
-		return fmt.Errorf("%w: %w", ErrProbeSaveFailed, err)
-	}
-
-	if err := provider.DeleteFile(ctx, probeFile); err != nil {
-		return fmt.Errorf("%w: %w", ErrProbeDeleteFailed, err)
-	}
-
 	return nil
 }
 
-func removeTemporaryProbe(ctx context.Context, logger *slog.Logger, temporaryProbePath string) {
-	err := os.Remove(temporaryProbePath)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		logger.WarnContext(ctx, "failed to remove storage test temporary file",
-			slog.String("path", temporaryProbePath), slog.Any("error", err))
+func (p *Provider) probeFolder(ctx context.Context, folder storageFolder) error {
+	err := p.write(ctx, folder, writeRequest{
+		name:    ".databasus-storage-test-" + uuid.NewString(),
+		source:  providers.NewFile{Content: strings.NewReader(probeContent)},
+		isProbe: true,
+	})
+	if err != nil {
+		return fmt.Errorf("%w: storage folder %s: %w", ErrProbeSaveFailed, folder.getPath(), err)
 	}
+	return nil
 }

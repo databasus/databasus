@@ -40,6 +40,10 @@ func (r *Restorer) StageBackupViaExec(
 	return nil
 }
 
+func (spec PgRestoreSpec) getListPath() string {
+	return spec.ArchivePath + ".list"
+}
+
 func (r *Restorer) RunPgRestore(
 	ctx context.Context,
 	exec containerexec.Runner,
@@ -48,19 +52,24 @@ func (r *Restorer) RunPgRestore(
 	started := time.Now().UTC()
 
 	conn := spec.Conn
+	var listPath string
+	if spec.HasFilteredList {
+		listPath = spec.getListPath()
+	}
 
 	args := pgrestore.BuildArgs(pgrestore.ArgsSpec{
-		Host:                conn.Host,
-		Port:                conn.Port,
-		User:                conn.User,
-		Database:            conn.Database,
-		ParallelJobs:        spec.ParallelJobs,
-		IsTimescaleDB:       spec.IsTimescaledb,
-		IsRestoreOwnership:  false,
-		IsRestorePrivileges: false,
-		IsVerbose:           false,
-		TocListPath:         "",
-		ArchivePath:         spec.ArchivePath,
+		Host:                  conn.Host,
+		Port:                  conn.Port,
+		User:                  conn.User,
+		Database:              conn.Database,
+		ParallelJobs:          spec.ParallelJobs,
+		IsTimescaleDB:         spec.IsTimescaledb,
+		IsRestoreOwnership:    false,
+		IsRestorePrivileges:   false,
+		IsVerbose:             false,
+		TocListPath:           listPath,
+		ShouldExcludeComments: spec.HasFilteredList,
+		ArchivePath:           spec.ArchivePath,
 	})
 	cmd := append([]string{"pg_restore"}, args...)
 

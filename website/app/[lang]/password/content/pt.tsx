@@ -228,14 +228,7 @@ export default function PasswordResetPage() {
               </p>
 
               <p>
-                Rodar o comando de novo para uma conta que já existe com o mesmo
-                papel termina com sucesso e não altera nada, então um deploy
-                pode executá-lo a cada rollout. Nesse caso a senha também não
-                muda: para trocá-la, use o comando de redefinição com{" "}
-                <code>--new-password</code> descrito acima. Se o endereço
-                pertencer a uma conta com outro papel, a uma conta desativada
-                ou a uma conta que entra pelo Google ou pelo GitHub,
-                o comando falha sem alterar nada.
+                Para trocar a senha, use <code>--new-password</code>.
               </p>
 
               <h2 id="disable-two-factor">Parar de exigir 2FA</h2>

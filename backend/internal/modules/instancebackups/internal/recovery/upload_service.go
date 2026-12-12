@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"mime/multipart"
-	"os"
 	"sync"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/lib/diskusage"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/modules/instancebackups/internal/archive"
 	"databasus-backend/internal/modules/users"
 )
@@ -150,7 +150,7 @@ func (s *UploadService) receive(ctx context.Context, body *multipart.Reader) (Re
 		diskPath:        s.directory.root,
 	}).receive()
 	if err == nil {
-		err = writeFileDurably(s.directory.getStagedKeyPath(operationID), received.keyContent)
+		err = privatefiles.Write(s.directory.getStagedKeyPath(operationID), received.keyContent)
 	}
 
 	if err != nil {
@@ -183,13 +183,10 @@ func (s *UploadService) cancel(ctx context.Context, recoveryID uuid.UUID) (Recov
 	s.preparationMutex.Lock()
 	defer s.preparationMutex.Unlock()
 
-	unlock, err := s.journal.Lock()
-	if err != nil {
-		return Recovery{}, err
-	}
-	defer unlock()
+	s.journal.mutex.Lock()
+	defer s.journal.mutex.Unlock()
 
-	journal, err := s.journal.Read()
+	journal, err := s.journal.readLocked()
 	if err != nil {
 		return Recovery{}, err
 	}
@@ -216,13 +213,10 @@ func (s *UploadService) cancel(ctx context.Context, recoveryID uuid.UUID) (Recov
 // reserve records the upload's operation before any byte is staged, so a second upload is refused
 // and a restart removes a partial file.
 func (s *UploadService) reserve() (uuid.UUID, error) {
-	unlock, err := s.journal.Lock()
-	if err != nil {
-		return uuid.Nil, err
-	}
-	defer unlock()
+	s.journal.mutex.Lock()
+	defer s.journal.mutex.Unlock()
 
-	journal, err := s.journal.Read()
+	journal, err := s.journal.readLocked()
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -260,13 +254,10 @@ func (s *UploadService) reserve() (uuid.UUID, error) {
 }
 
 func (s *UploadService) recordReceived(operationID uuid.UUID, archiveSha256 string) (Recovery, error) {
-	unlock, err := s.journal.Lock()
-	if err != nil {
-		return Recovery{}, err
-	}
-	defer unlock()
+	s.journal.mutex.Lock()
+	defer s.journal.mutex.Unlock()
 
-	journal, err := s.journal.Read()
+	journal, err := s.journal.readLocked()
 	if err != nil {
 		return Recovery{}, err
 	}
@@ -348,7 +339,7 @@ func (s *UploadService) prepare(ctx context.Context, operationID uuid.UUID) erro
 }
 
 func (s *UploadService) prepareStaged(ctx context.Context, operation *Operation) error {
-	keyContent, err := os.ReadFile(s.directory.getStagedKeyPath(operation.ID))
+	keyContent, err := privatefiles.Read(s.directory.getStagedKeyPath(operation.ID))
 	if err != nil {
 		return fmt.Errorf("read the staged master key: %w", err)
 	}
@@ -394,13 +385,10 @@ func (s *UploadService) expire(ctx context.Context, operationID uuid.UUID) error
 // withOperation runs change under the journal lock while the operation is still the journal's,
 // and does nothing once it ended.
 func (s *UploadService) withOperation(operationID uuid.UUID, change func(journal Journal) error) error {
-	unlock, err := s.journal.Lock()
-	if err != nil {
-		return err
-	}
-	defer unlock()
+	s.journal.mutex.Lock()
+	defer s.journal.mutex.Unlock()
 
-	journal, err := s.journal.Read()
+	journal, err := s.journal.readLocked()
 	if err != nil {
 		return err
 	}
@@ -460,7 +448,7 @@ func getFailure(err error) Failure {
 	case RefusalInsufficientDisk:
 		return FailureInsufficientDiskSpace
 	case RefusalExistingAccounts, RefusalChangedSettings, RefusalUserData, RefusalUnknownState,
-		RefusalNewerSchema, RefusalInputUnreadable, RefusalNoExclusiveAccess, RefusalImportFailed:
+		RefusalNewerSchema, RefusalInputUnreadable, RefusalImportFailed:
 		return FailureImportFailed
 	default:
 		return FailureImportFailed

@@ -5,7 +5,13 @@ import (
 	"databasus-backend/internal/engines/postgresql/logical/pgrestore"
 )
 
+type ArchivePreparation struct {
+	OwnerRoleNames  []string
+	HasFilteredList bool
+}
+
 type PgRestoreSpec struct {
+	HasFilteredList   bool
 	DiagnosticSecrets []string
 	ArchivePath       string
 	Conn              dbconn.Conn

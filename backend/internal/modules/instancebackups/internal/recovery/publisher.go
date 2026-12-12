@@ -1,15 +1,16 @@
 package recovery
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"slices"
 
 	"databasus-backend/internal/engines/postgresql/internaldb"
 	"databasus-backend/internal/lib/clock"
+	"databasus-backend/internal/lib/privatefiles"
 )
 
 // maintenanceDatabase is the database publication connects to, because the active database cannot
@@ -49,35 +50,46 @@ func NewPublisher(deps PublisherDeps) *Publisher {
 	}
 }
 
-// Publish finishes the journal's operation, which must be IMPORTED or later. The caller holds the
-// lifecycle lock exclusive and has closed every connection to the active database.
+// The caller must close active database connections before publication.
 func (p *Publisher) Publish(ctx context.Context, journal Journal) (Journal, error) {
 	operation := journal.Operation
 	if operation.Phase == PhaseCompleted {
-		return p.FinishCompleted(ctx, journal)
+		return p.cleanUpCompletedOperation(ctx, journal)
 	}
 
-	if operation.Phase != PhasePublishing {
+	isResuming := operation.Phase == PhasePublishing
+	if !isResuming {
 		operation.Phase = PhasePublishing
 		if err := p.journal.Write(journal); err != nil {
 			return journal, err
 		}
 	}
 
-	if err := p.retainPreviousKey(journal); err != nil {
-		return journal, err
-	}
-
 	if err := p.swapDatabasesOnce(ctx, journal); err != nil {
+		// A failed lookup during restart cannot rule out a previous successful switch.
+		if isResuming {
+			return journal, err
+		}
+
 		return p.returnToImported(journal, err)
 	}
 
-	keyContent, err := os.ReadFile(p.directory.getStagedKeyPath(operation.ID))
+	if err := p.directory.createOperationDirectory(operation.ID); err != nil {
+		return journal, err
+	}
+
+	keyContent, err := privatefiles.Read(p.directory.getStagedKeyPath(operation.ID))
 	if err != nil {
 		return journal, fmt.Errorf("read the staged master key: %w", err)
 	}
 
-	if err := writeFileDurably(p.secretKeyPath, keyContent); err != nil {
+	if err := privatefiles.Replace(
+		privatefiles.Replacement{
+			Directory:   p.directory.getOperationPath(operation.ID),
+			Destination: p.secretKeyPath,
+			Source:      bytes.NewReader(keyContent),
+		},
+	); err != nil {
 		return journal, fmt.Errorf("install the recovered master key: %w", err)
 	}
 
@@ -96,25 +108,7 @@ func (p *Publisher) Publish(ctx context.Context, journal Journal) (Journal, erro
 		slog.String("archive_sha256", operation.ArchiveSha256),
 		slog.String("source_release", operation.SourceRelease))
 
-	return p.FinishCompleted(ctx, journal)
-}
-
-// FinishCompleted releases what a completed operation no longer needs: the replaced database and
-// the operation's staged and retained files.
-func (p *Publisher) FinishCompleted(ctx context.Context, journal Journal) (Journal, error) {
-	operation := journal.Operation
-
-	if err := internaldb.DropPreviousDatabase(ctx, p.getMaintenance(), operation.PreviousDatabase); err != nil {
-		return journal, err
-	}
-
-	if err := p.directory.removeOperationDirectory(operation.ID); err != nil {
-		return journal, err
-	}
-
-	journal.Operation = nil
-
-	return journal, p.journal.Write(journal)
+	return p.cleanUpCompletedOperation(ctx, journal)
 }
 
 // Discard drops an operation that was not published, leaving the active database and key as they
@@ -159,6 +153,22 @@ func (p *Publisher) End(ctx context.Context, journal Journal, failure *Failure) 
 	return journal, p.journal.Write(journal)
 }
 
+func (p *Publisher) cleanUpCompletedOperation(ctx context.Context, journal Journal) (Journal, error) {
+	operation := journal.Operation
+
+	if err := internaldb.DropPreviousDatabase(ctx, p.getMaintenance(), operation.PreviousDatabase); err != nil {
+		return journal, err
+	}
+
+	if err := p.directory.removeOperationDirectory(operation.ID); err != nil {
+		return journal, err
+	}
+
+	journal.Operation = nil
+
+	return journal, p.journal.Write(journal)
+}
+
 // returnToImported records that a failed swap changed nothing: the swap is one transaction, and the
 // key is installed only after it.
 func (p *Publisher) returnToImported(journal Journal, swapErr error) (Journal, error) {
@@ -168,26 +178,6 @@ func (p *Publisher) returnToImported(journal Journal, swapErr error) (Journal, e
 	}
 
 	return journal, fmt.Errorf("%w: %w", ErrPublicationNotStarted, swapErr)
-}
-
-// retainPreviousKey keeps a copy of the replaced key until completion. A resumed publication finds
-// the copy and leaves it, because the active key may already be the recovered one.
-func (p *Publisher) retainPreviousKey(journal Journal) error {
-	previousKeyPath := p.directory.getPreviousKeyPath(journal.Operation.ID)
-	if _, err := os.Stat(previousKeyPath); err == nil {
-		return nil
-	}
-
-	content, err := os.ReadFile(p.secretKeyPath)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-
-	if err != nil {
-		return fmt.Errorf("read the replaced master key: %w", err)
-	}
-
-	return writeFileDurably(previousKeyPath, content)
 }
 
 // swapDatabasesOnce swaps while the staging database still exists. The swap is one transaction,

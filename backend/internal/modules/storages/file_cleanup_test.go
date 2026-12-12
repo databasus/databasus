@@ -1,9 +1,13 @@
 package storages_test
 
 import (
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +22,105 @@ import (
 func TestStorageFileCleanup(t *testing.T) {
 	t.Parallel()
 
+	t.Run("preserves existing names after collisions and repeated cleanup", func(t *testing.T) {
+		t.Parallel()
+		tm := newTeam(t)
+		storage := tm.createLocalStorage(t, "Local")
+		names := []string{"regular", "empty", "link"}
+		require.NoError(t, os.WriteFile(tm.app.GetLocalStorageFilePath("regular"), []byte("original"), 0o600))
+		require.NoError(t, os.WriteFile(tm.app.GetLocalStorageFilePath("empty"), nil, 0o600))
+		require.NoError(t, os.Symlink("regular", tm.app.GetLocalStorageFilePath("link")))
+		for _, name := range names {
+			ref := storages.StoredFileReference{StorageID: storage.Id, FileName: name, IsUnpublished: true}
+			payload := strings.NewReader("replacement")
+			require.ErrorIs(t, tm.app.WriteStorageFile(t.Context(), ref, payload), os.ErrExist)
+			assert.Equal(t, int(payload.Size()), payload.Len())
+			for range 2 {
+				tm.app.RequestStorageFileDeletions(
+					t,
+					storages.FileDeletionRequest{References: []storages.StoredFileReference{ref}},
+				)
+			}
+		}
+		assert.Zero(t, countPendingDeletions(t, tm.app, storage.Id))
+		tm.app.WriteUnpublishedFile(t, storage.Id, "registered")
+		require.NoError(t, os.Truncate(tm.app.GetLocalStorageFilePath("registered"), 0))
+		tm.app.RestartModules(t)
+		tm.app.Clock.Advance(time.Minute)
+		tm.app.RunJobPass(t, "storage_file_deletion")
+		assert.False(t, tm.app.IsLocalStorageFilePresent(t, "registered"))
+		for _, name := range names[:2] {
+			content, err := os.ReadFile(tm.app.GetLocalStorageFilePath(name))
+			require.NoError(t, err)
+			if name == "regular" {
+				assert.Equal(t, "original", string(content))
+			} else {
+				assert.Empty(t, content)
+			}
+		}
+		link, err := os.Readlink(tm.app.GetLocalStorageFilePath("link"))
+		require.NoError(t, err)
+		assert.Equal(t, "regular", link)
+	})
+	t.Run("retries the partial target after deletion is refused", func(t *testing.T) {
+		t.Parallel()
+		tm := newTeam(t)
+		storage := tm.createLocalStorage(t, "Local")
+		ref := storages.StoredFileReference{StorageID: storage.Id, FileName: "partial"}
+		tm.app.PublishStorageFile(
+			t,
+			storages.StoredFileReference{StorageID: storage.Id, FileName: "stored"},
+			strings.NewReader("committed"),
+		)
+		tm.app.WriteUnpublishedFile(t, storage.Id, "closed")
+		require.NoError(t, os.WriteFile(tm.app.GetLocalStorageFilePath("neighbor"), nil, 0o600))
+		temporary := filepath.Join(tm.app.GetTempFolder(), "partial")
+		require.NoError(t, os.WriteFile(temporary, []byte("old"), 0o600))
+		source := io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF))
+		require.ErrorIs(t, tm.app.WriteStorageFile(t.Context(), ref, source), io.ErrUnexpectedEOF)
+		tm.app.RequestStorageFileDeletions(
+			t,
+			storages.FileDeletionRequest{
+				References: []storages.StoredFileReference{{StorageID: storage.Id, FileName: "old"}},
+			},
+		)
+		require.NoError(t, os.WriteFile(filepath.Join(tm.app.GetTempFolder(), "old"), nil, 0o600))
+		require.NoError(t, os.Chmod(tm.app.GetDataFolder(), 0o500))
+		t.Cleanup(func() { _ = os.Chmod(tm.app.GetDataFolder(), 0o700) })
+		tm.app.RunJobPass(t, "storage_file_deletion")
+		assert.True(t, tm.app.IsLocalStorageFilePresent(t, "partial"))
+		assert.Equal(t, 2, countPendingDeletions(t, tm.app, storage.Id))
+		require.NoError(t, os.Chmod(tm.app.GetDataFolder(), 0o700))
+		tm.app.RestartModules(t)
+		tm.app.Clock.Advance(time.Minute)
+		tm.app.RunJobPass(t, "storage_file_deletion")
+		assert.Zero(t, countPendingDeletions(t, tm.app, storage.Id))
+		assert.False(t, tm.app.IsLocalStorageFilePresent(t, "partial"))
+		assert.False(t, tm.app.IsLocalStorageFilePresent(t, "closed"))
+		assert.True(t, tm.app.IsLocalStorageFilePresent(t, "stored"))
+		assert.True(t, tm.app.IsLocalStorageFilePresent(t, "neighbor"))
+		assert.FileExists(t, temporary)
+		assert.FileExists(t, filepath.Join(tm.app.GetTempFolder(), "old"))
+	})
+	t.Run("skips a live local writer until it exits", func(t *testing.T) {
+		t.Parallel()
+		tm := newTeam(t, apptest.WithStorageWriteBarriers())
+		storage := tm.createLocalStorage(t, "Local")
+		barrier := tm.app.HoldLocalWrites(t, apptest.AfterRegistration, "active")
+		finished := make(chan error, 1)
+		go func() {
+			finished <- tm.app.WriteStorageFile(t.Context(), storages.StoredFileReference{StorageID: storage.Id, FileName: "active"}, strings.NewReader("payload"))
+		}()
+		barrier.Wait(t)
+		tm.app.Clock.Advance(time.Minute)
+		tm.app.RunJobPass(t, "storage_file_deletion")
+		require.True(t, tm.app.IsLocalStorageFilePresent(t, "active"))
+		barrier.Release()
+		require.NoError(t, <-finished)
+		tm.app.Clock.Advance(time.Minute)
+		tm.app.RunJobPass(t, "storage_file_deletion")
+		assert.False(t, tm.app.IsLocalStorageFilePresent(t, "active"))
+	})
 	t.Run("keeps retrying beyond five failures and a day after a restart", func(t *testing.T) {
 		t.Parallel()
 

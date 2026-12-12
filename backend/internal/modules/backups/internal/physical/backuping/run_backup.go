@@ -10,6 +10,7 @@ import (
 	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 	"databasus-backend/internal/modules/backups/internal/runcontext"
+	"databasus-backend/internal/modules/storages"
 )
 
 type backupRunOptions struct {
@@ -19,6 +20,7 @@ type backupRunOptions struct {
 }
 
 func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
+	ctx = storages.WithPrimaryWrites(ctx)
 	backup := options.Backup
 	logger := b.logger.With(slog.Any("backup_kind", backup.Kind))
 	backupCtx, isOpened := b.openBackupContext(ctx, logger, options.AttemptCopy, backup)
@@ -102,6 +104,10 @@ func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 	}
 
 	backupResult := executeBackup(ctx, execution)
+	if backupResult.IsSuperseded {
+		logger.InfoContext(ctx, "physical backup superseded before file registration")
+		return
+	}
 
 	if backup.Kind == catalog.BackupKindIncremental &&
 		!errors.Is(context.Cause(ctx), runcontext.ErrBackupShutdown) &&

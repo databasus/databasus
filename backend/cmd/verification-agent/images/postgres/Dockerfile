@@ -2,8 +2,7 @@
 
 # Databasus verification image: the official Postgres image plus a curated set of
 # common extensions, so a dump's CREATE EXTENSION statements succeed when the
-# agent restores a backup for verification. This mirrors how the agent uses
-# timescale/timescaledb for TimescaleDB. Built per PG major and published as
+# agent restores a backup for verification. Built per PG major and published as
 # databasus/verification-postgres:<major>.<minor>, the tag the agent restores
 # into, and as :<major> and :<major>-v<Databasus version> for manual use.
 #

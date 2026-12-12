@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -8,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -25,6 +28,53 @@ import (
 )
 
 func TestServe(t *testing.T) {
+	for _, scenario := range []struct {
+		name         string
+		isUnreadable bool
+	}{
+		{"logs the unreadable folder and starts when listing temporary files fails", true},
+		{"continues the startup sweep when an earlier removal fails", false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			folder := t.TempDir()
+			blocked := filepath.Join(folder, "a")
+			require.NoError(t, os.Mkdir(blocked, 0o700))
+			old := filepath.Join(blocked, "archive")
+			other := filepath.Join(folder, "z")
+			require.NoError(t, os.WriteFile(old, nil, 0o600))
+			require.NoError(t, os.WriteFile(other, nil, 0o600))
+			if scenario.isUnreadable {
+				require.NoError(t, os.Chmod(folder, 0o300))
+			} else {
+				require.NoError(t, os.Chmod(blocked, 0o500))
+			}
+			restore := func() { _ = os.Chmod(folder, 0o700); _ = os.Chmod(blocked, 0o700) }
+			t.Cleanup(restore)
+			first := newTestApp(t)
+			first.environment.Config.TempFolder = folder
+			var logs bytes.Buffer
+			address, stop, finished := serveWithLogs(t, first, &logs)
+			restore()
+			if scenario.isUnreadable {
+				assert.FileExists(t, other)
+			} else {
+				assert.NoFileExists(t, other)
+			}
+			requireStatus(t, "http://"+address+"/api/v1/system/version", http.StatusOK)
+			assert.FileExists(t, old)
+			stop()
+			require.NoError(t, <-finished)
+			assert.Contains(t, logs.String(), "failed to clean temp folder")
+			assert.Contains(t, logs.String(), folder)
+			next := newTestApp(t)
+			next.environment.Config.TempFolder = folder
+			_, stop, finished = serveTestApp(t, next)
+			assert.NoFileExists(t, old)
+			assert.NoFileExists(t, other)
+			stop()
+			require.NoError(t, <-finished)
+		})
+	}
 	t.Run("answers requests until its context ends and then stops every loop in time", func(t *testing.T) {
 		testApp := newTestApp(t)
 		address, stopServing, serveErrors := serveTestApp(t, testApp)

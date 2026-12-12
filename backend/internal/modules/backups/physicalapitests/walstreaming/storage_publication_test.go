@@ -17,6 +17,10 @@ import (
 
 func TestLateWalStoragePublication(t *testing.T) {
 	t.Parallel()
+	t.Run(
+		"preserves the earlier deletion when local registration conflicts",
+		func(t *testing.T) { t.Parallel(); checkConflictingRegistration(t, "-WAL-") },
+	)
 	t.Run("queues late files without publishing into the replaced storage", func(t *testing.T) {
 		t.Parallel()
 

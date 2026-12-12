@@ -10,12 +10,14 @@ This review answers with a `findings` list instead of the `ok` and `reason` from
 - `spec_mismatch`: the code differs from a requirement, a scenario or a decision in `design.md`;
 - `missing_test`: a scenario has no test, or the test passes without the described behavior;
 - `architecture`: the code breaks `docs/architecture.md` or the architecture rules of the module docs, or an edit of `backend/api/agent.yaml` breaks the `api-design` skill;
-- `comment`: a comment the change added breaks the comment rules of `AGENTS.md` or a module doc;
+- `comment`: advisory feedback on a comment the change added;
 - `docs`: a task is not fully done, documentation disagrees with the code or with other documents, or an edit to agent instructions breaks the section "Documentation consistency" in `AGENTS.md`;
 - `interface`: a screen, a dialog or visible copy the change added or changed breaks a rule of the product design skill, `.agents/skills/product-design/SKILL.md`;
-- `minor`: a detail that does not stop the change from being accepted.
+- `baseline`: a pre-existing problem outside the change's impact;
+- `scope`: a proposal to change the agreed behavior or add a new guarantee;
+- `minor`: advisory feedback, including names, blank lines and file or function splits within a package.
 
-In `file` write the path and, if you can, the line: `path:line`. In `summary` describe the problem and the fix in English. Return only problems, without retelling what is fine. If there are no problems, return an empty list.
+In `file` write the path and line when known. In `summary` describe the problem and the fix in English. For a blocker, include the requirement, scenario and material impact required by the shared instructions. Return an empty list when there are no findings.
 
 ### Role: delta spec
 
@@ -55,16 +57,16 @@ Read `.agents/skills/testing/SKILL.md` and the testing rules of the module doc f
 
 The change edits files that render the interface, frontend style sheets or interface dictionaries. Read `.agents/skills/product-design/SKILL.md` completely: its rules are the standard for this role. From the list of changed paths, read every changed component and style sheet under `frontend/src` in full, the components they render inside, and the changed entries of the interface dictionaries under `frontend/src/shared/i18n/locales`. Compare the screens with the screen sketches in the `## Screens` section of the change's `design.md`. When the list holds images under `frontend/browser/references/` and your client can show images, open each of them and look at the screen as the user sees it.
 
-- Return an `interface` finding for each broken rule of the skill: name the file, the screen or the text, the rule, and the simpler form, such as what to remove, merge, move into a dialog or reword, with the suggested text.
+- Return an `interface` finding for each broken rule of the skill that can be fixed within the agreed behavior. Name the file, the screen or the text, the rule, and the simpler form, such as what to remove, merge, move into a dialog or reword, with the suggested text.
 - A preference that no rule of the skill backs is a `minor` finding.
-- Cutting a setting, screen or scenario that the delta specs require is a `minor` finding: that decision belongs to the proposal stage.
+- Use `scope` for any proposal to change the agreed behavior, including decisions in the approved design. The user decides whether to make that change.
 - Do not judge how components are split into files and functions, names, architecture, tests or correctness. Other reviewers do that.
 
 ### Role: repeat review
 
 The previous review of this change blocked the turn, and the agent fixed the findings. The previous findings and the paths changed after the previous review are passed below.
 
-- For every previous finding, check that it is fixed or that the agent rejected it with a sound reason in the response. Return an unfixed finding without such a reason again.
+- For each previous blocker, verify its fix or the agent's reason for rejecting it. Return unresolved blockers and any advisory findings that still apply for the summary.
 - Check that the edits after the previous review broke nothing.
 - Do not review the whole change again.
 

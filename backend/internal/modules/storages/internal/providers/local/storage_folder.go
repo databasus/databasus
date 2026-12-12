@@ -31,10 +31,6 @@ func (f storageFolder) getPath() string {
 	return filepath.Join(f.folders.DataFolder, f.subPath)
 }
 
-func (f storageFolder) getFilePath(fileName string) string {
-	return filepath.Join(f.getPath(), fileName)
-}
-
 func (f storageFolder) openOrCreate() (*os.Root, error) {
 	return f.open(true)
 }

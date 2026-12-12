@@ -36,7 +36,7 @@ func (BackupCopy) TableName() string {
 }
 
 func (c BackupCopy) GetStoredFiles() []storages.StoredFileReference {
-	return getStoredFiles(c.StorageID, c.FileName, c.ManifestFileName)
+	return getStoredFiles(c.StorageID, c.Status, c.FileName, c.ManifestFileName)
 }
 
 // GetArchiveFiles lists the archive of each copy, in the order of the copies, for a reader that falls
@@ -45,7 +45,7 @@ func GetArchiveFiles(copies []BackupCopy) []storages.StoredFileReference {
 	references := make([]storages.StoredFileReference, 0, len(copies))
 
 	for _, backupCopy := range copies {
-		references = append(references, getStoredFiles(backupCopy.StorageID, backupCopy.FileName)...)
+		references = append(references, getStoredFiles(backupCopy.StorageID, backupCopy.Status, backupCopy.FileName)...)
 	}
 
 	return references
@@ -57,7 +57,10 @@ func GetManifestFiles(copies []BackupCopy) []storages.StoredFileReference {
 	references := make([]storages.StoredFileReference, 0, len(copies))
 
 	for _, backupCopy := range copies {
-		references = append(references, getStoredFiles(backupCopy.StorageID, backupCopy.ManifestFileName)...)
+		references = append(
+			references,
+			getStoredFiles(backupCopy.StorageID, backupCopy.Status, backupCopy.ManifestFileName)...,
+		)
 	}
 
 	return references

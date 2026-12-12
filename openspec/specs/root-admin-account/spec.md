@@ -298,7 +298,7 @@ The listing SHALL be available only to a caller who can already execute commands
 
 ### Requirement: Setting up and recovering an instance are documented
 
-The product documentation SHALL describe how an instance gets its administrator - the first account created on it - and SHALL describe how to create an account from the host console, how to reset an administrator password and how to recover a forgotten administrator address, in the same place and in every language the documentation ships. The description of account creation SHALL say that the first account created from the console on an empty instance becomes its administrator, that a repeated run with the same address and role changes nothing, and that the password is then rotated with the console reset. The public documentation SHALL also answer the question of what to do when the administrator address or password is lost, and link to those steps.
+The product documentation SHALL describe how an instance gets its administrator - the first account created on it - and SHALL describe how to create an account from the host console, how to reset an administrator password and how to recover a forgotten administrator address, in the same place and in every language the documentation ships. The description of account creation SHALL say that the first account created from the console on an empty instance becomes its administrator. It SHALL identify the console command for changing passwords. The public documentation SHALL also answer the question of what to do when the administrator address or password is lost, and link to those steps.
 
 Documented command examples SHALL NOT present `admin` as the address an owner is expected to use, and the documentation SHALL NOT describe the instance as holding a user named `admin`. Where the placeholder address is mentioned at all, it SHALL be as the account an instance created before this change still carries until its owner replaces it.
 
@@ -310,13 +310,13 @@ Documented command examples SHALL NOT present `admin` as the address an owner is
 
 #### Scenario: An operator automates the first administrator
 
-- **WHEN** an operator who deploys instances from scripts reads the published password documentation in any of the six published languages
+- **WHEN** an operator who deploys instances from scripts reads the published password documentation in any published language
 - **THEN** it shows the command that creates an account from the console with its parameters
-- **AND** it says the command changes nothing when run again for the same account, and that the password is rotated with the reset command
+- **AND** it points to `--new-password` for password changes
 
 #### Scenario: Reading about roles
 
-- **WHEN** a reader consults the access-management documentation in any of the six published languages
+- **WHEN** a reader consults the access-management documentation in any published language
 - **THEN** it describes the first account created on the instance as its administrator, without claiming that account's address is `admin`
 
 ### Requirement: An operator can create an account from the host
@@ -386,13 +386,13 @@ When the command and a registration create the first account at the same moment,
 
 ### Requirement: Creating the same account from the host again changes nothing
 
-Running the command for an address that already belongs to an active account holding the requested role and a password SHALL succeed. It SHALL report that the account already exists, that nothing changed and that its password was not changed, and SHALL leave that account's password, name and sessions untouched. A deployment can therefore run the command on every rollout.
+Outside recovery, running the command for an address that already belongs to an active account holding the requested role and a password SHALL succeed. It SHALL report that the account already exists, that nothing changed and that its password was not changed, and SHALL leave that account's password, name and sessions untouched. Deployment scripts may repeat this command on ordinary rollouts outside recovery. On mounted-file recovery targets they SHALL defer provisioning until recovery succeeds.
 
 Running the command for an address that belongs to any other account SHALL fail and change nothing. This covers an account holding the other role, a deactivated account and an account without a password, such as one created through Google or GitHub.
 
 #### Scenario: Re-running provisioning on every deployment
 
-- **WHEN** an operator runs the same create command twice, with a different password the second time
+- **WHEN** an operator runs the same create command twice, with a different password the second time and both runs outside recovery
 - **THEN** the second run succeeds and reports that nothing changed and that the password was not changed
 - **AND** the account still signs in with the first password
 

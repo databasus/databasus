@@ -27,13 +27,11 @@ class DocumentationGateTest(unittest.TestCase):
                     self.assertEqual(response, {})
                     [call] = repository.reviewer_calls()
                     self.assertEqual(call["name"], client)
-                    self.assertEqual(
-                        fixtures.get_effort(call), "medium" if client == "codex" else "low"
-                    )
+                    self.assertEqual(fixtures.get_effort(call), "low")
                     arguments = call["arguments"]
                     self.assertEqual(
                         arguments[arguments.index("--model") + 1],
-                        "gpt-6.1-sol" if client == "codex" else "opus",
+                        "gpt-6.3-astra" if client == "codex" else "opus",
                     )
                     self.assertIn("## Documentation review", call["prompt"])
 

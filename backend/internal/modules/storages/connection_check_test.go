@@ -24,10 +24,11 @@ func TestTestStorage(t *testing.T) {
 			t.Parallel()
 
 			tm := newTeam(t)
+			require.NoError(t, os.Chmod(tm.app.GetTempFolder(), 0o500))
+			t.Cleanup(func() { _ = os.Chmod(tm.app.GetTempFolder(), 0o700) })
 			localStorage := createStorage(t, tm.owner, apiclient.StorageCreate{
-				WorkspaceId: tm.workspace.Id,
-				Name:        "Team A",
-				Settings:    newLocalSettingsWithSubPath(t, "nfs/team-a"),
+				WorkspaceId: tm.workspace.Id, Name: "Team A",
+				Settings: newLocalSettingsWithSubPath(t, "nfs/team-a"),
 			})
 
 			testResult := testSavedStorage(t, tm.owner, localStorage.Id)

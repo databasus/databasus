@@ -8,9 +8,9 @@ import (
 )
 
 type FileStore interface {
-	WriteFile(
+	WriteSelectedFile(
 		ctx context.Context,
-		reference storages.StoredFileReference,
+		target storages.SelectedFile,
 		file io.Reader,
 	) (storages.WriteReceipt, error)
 	StartBackgroundWrite(ctx context.Context, spec storages.BackgroundWriteSpec) storages.BackgroundWrite

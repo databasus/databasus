@@ -130,6 +130,7 @@ type target struct {
 	dsn           string
 	server        internaldb.Connection
 	dataDirectory string
+	journal       *JournalStore
 	secretKeyPath string
 	logs          *lockedBuffer
 }
@@ -177,6 +178,7 @@ func newTargetOn(t *testing.T, dsn string) target {
 		dsn:           dsn,
 		server:        server,
 		dataDirectory: dataDirectory,
+		journal:       NewJournalStore(NewDirectory(filepath.Join(dataDirectory, "instance-recovery"))),
 		secretKeyPath: filepath.Join(dataDirectory, "secret.key"),
 		logs:          &lockedBuffer{mutex: sync.Mutex{}, buffer: bytes.Buffer{}},
 	}
@@ -198,7 +200,7 @@ func (tg target) newStartupWith(t *testing.T, spec startupSpec) *Startup {
 	t.Helper()
 
 	return NewStartup(StartupDeps{
-		Directory:           tg.getDirectory(),
+		Journal:             tg.journal,
 		Server:              tg.server,
 		SecretKeyPath:       tg.secretKeyPath,
 		DataFolder:          filepath.Join(tg.dataDirectory, "backups"),
@@ -215,27 +217,14 @@ func (tg target) newStartupWith(t *testing.T, spec startupSpec) *Startup {
 	})
 }
 
-// openForServer runs a server start and then releases its lock, as a process that stops does, so
-// the next start of the test is a restart.
-func (tg target) openForServer(t *testing.T, startup *Startup) error {
-	t.Helper()
-
-	lock, err := startup.OpenForServer(t.Context())
-	if err == nil {
-		require.NoError(t, lock.Close())
-	}
-
-	return err
-}
-
 func (tg target) getDirectory() Directory {
-	return NewDirectory(filepath.Join(tg.dataDirectory, "instance-recovery"))
+	return tg.journal.directory
 }
 
 func (tg target) readJournal(t *testing.T) Journal {
 	t.Helper()
 
-	journal, err := NewJournalStore(tg.getDirectory()).Read()
+	journal, err := tg.journal.Read()
 	require.NoError(t, err)
 
 	return journal

@@ -96,17 +96,39 @@ func UploadHistoryFile(
 	}
 
 	artifactReference := storages.StoredFileReference{StorageID: storageID, FileName: storageObjectName}
+	artifactReceipt, err := spec.FileStore.WriteSelectedFile(
+		ctx,
+		storages.SelectedFile{
+			Reference: artifactReference,
+			Selection: spec.Publication.Publication.GetWriteSelection(),
+		},
+		artifactReader,
+	)
+	pendingID := artifactReceipt.PendingDeletionID
+	if registered, ok := errors.AsType[*storages.RegisteredWriteError](err); ok {
+		pendingID = registered.PendingDeletionID
+	}
+	if err != nil {
+		defer logger.DebugContext(
+			ctx,
+			"upload attempt failed",
+			slog.String("file_name", storageObjectName),
+			slog.Any("error", err),
+		)
+	}
+
 	hasPublishedHistory := false
 	defer func() {
-		if hasPublishedHistory {
+		if hasPublishedHistory || pendingID == uuid.Nil {
 			return
 		}
 
 		discardCtx := context.WithoutCancel(ctx)
 		if discardErr := spec.Transactor.Transaction(discardCtx, func(ctx context.Context) error {
 			return spec.FileStore.RequestDiscardedFileDeletions(ctx, storages.DiscardedFiles{
-				DatabaseID: databaseID,
-				References: []storages.StoredFileReference{artifactReference},
+				PendingDeletionID: pendingID,
+				DatabaseID:        databaseID,
+				References:        []storages.StoredFileReference{artifactReference},
 			})
 		}); discardErr != nil {
 			logger.WarnContext(discardCtx, "failed to discard a history upload",
@@ -114,11 +136,16 @@ func UploadHistoryFile(
 		}
 	}()
 
-	artifactReceipt, err := spec.FileStore.WriteFile(ctx, artifactReference, artifactReader)
 	if err != nil {
 		if ctx.Err() == nil {
-			spec.WriteIncidents.RecordWriteFailure(ctx, spec.ConfigStorageID,
-				storagewriteincidents.WriteKindTimelineHistory)
+			failure := storagewriteincidents.WriteFailure{
+				Selection: spec.Publication.Publication.GetWriteSelection(),
+				Kind:      storagewriteincidents.WriteKindTimelineHistory,
+				Cause:     err,
+			}
+			if _, failureErr := spec.WriteIncidents.RecordWriteFailure(ctx, failure); failureErr != nil {
+				return nil, fmt.Errorf("upload history artifact: %w", failureErr)
+			}
 		}
 
 		return nil, fmt.Errorf("upload history artifact: %w", err)

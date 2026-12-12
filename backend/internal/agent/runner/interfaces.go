@@ -40,12 +40,11 @@ type Restorer interface {
 		exec containerexec.Runner,
 		spec restore.PgRestoreSpec,
 	) (restore.Result, error)
-	EnsureArchiveOwnerRoles(
+	PrepareArchive(
 		ctx context.Context,
 		exec containerexec.Runner,
-		archivePath string,
-		conn dbconn.Conn,
-	) ([]string, error)
+		spec restore.PgRestoreSpec,
+	) (restore.ArchivePreparation, error)
 	RunTimescalePreRestore(ctx context.Context, exec containerexec.Runner, conn dbconn.Conn) error
 	RunTimescalePostRestore(ctx context.Context, exec containerexec.Runner, conn dbconn.Conn) error
 }

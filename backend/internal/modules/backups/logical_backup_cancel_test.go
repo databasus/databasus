@@ -3,9 +3,12 @@ package backups_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 
@@ -14,8 +17,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/app/apptest"
+	"databasus-backend/internal/engines/clienttools"
+	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	"databasus-backend/internal/lib/testwait"
+	"databasus-backend/internal/lib/toolstub"
 )
 
 var errBastionNotReached = errors.New("the backup has not reached the SSH bastion")
@@ -25,6 +31,52 @@ func TestCancelLogicalBackup(t *testing.T) {
 	t.Parallel()
 
 	server := startRestoreServer(t, restoreServerImage)
+	t.Run("allows another backup after cancellation at dump startup", func(t *testing.T) {
+		dir := t.TempDir()
+		cwd, err := os.Getwd()
+		require.NoError(t, err)
+		root, err := clienttools.FindBundleRoot(cwd)
+		require.NoError(t, err)
+		clients := pgshared.ClientTools{Root: root}
+		private := pgshared.ClientTools{Root: dir}
+		dump := clients.GetExecutable(pgshared.Version17, pgshared.ExecutablePgDump)
+		leaderFile := filepath.Join(dir, "leader")
+		workerFile := filepath.Join(dir, "worker")
+		toolstub.Write(
+			t,
+			private.GetExecutable(pgshared.Version17, pgshared.ExecutablePgDump),
+			toolstub.Spec{Script: fmt.Sprintf(`
+ if [ "$1" != "--version" ] && [ ! -f %q ]; then
+   sleep 300 &
+   echo $! > %q
+   echo $$ > %q
+   wait
+   exit 1
+ fi
+ exec %q "$@"
+ `, leaderFile, workerFile, leaderFile, dump)},
+		)
+		for _, tool := range []pgshared.Executable{pgshared.ExecutablePsql, pgshared.ExecutablePgRestore} {
+			require.NoError(
+				t,
+				os.Symlink(
+					clients.GetExecutable(pgshared.Version17, tool),
+					private.GetExecutable(pgshared.Version17, tool),
+				),
+			)
+		}
+		tm := newTeam(t, apptest.WithClientToolsDir(dir))
+		source := newBackupSourceDatabase(t, tm, server)
+		backup := startRestorableBackup(t, tm.owner, source.databaseID)
+		leader := toolstub.WaitForProcess(t, leaderFile)
+		worker := toolstub.WaitForProcess(t, workerFile)
+		response := requestLogicalBackupCancel(t, tm.owner, backup.Id)
+		require.Equal(t, http.StatusAccepted, response.StatusCode(), string(response.Body))
+		waitForRestorableBackupStatus(t, tm.owner, backup.Id, apiclient.LogicalBackupStatusCANCELED)
+		leader.WaitForExit(t)
+		worker.WaitForExit(t)
+		completeRestorableBackup(t, tm.owner, source.databaseID)
+	})
 
 	t.Run("returns 202, records the running backup as canceled and deletes its file", func(t *testing.T) {
 		tm := newTeam(t)

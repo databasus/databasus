@@ -469,6 +469,35 @@ hk install --mise
 
 The hook comes from [`hk.pkl`](../hk.pkl). It checks formatting, lint and staged secrets on every commit without changing files. Worktrees of the clone share it.
 
+### Read-only sandbox for Codex reviews
+
+On Ubuntu 24.04, first check the Codex review sandbox from the repository root as your ordinary user. If it prints the first line of `AGENTS.md`, the sandbox is ready.
+
+```sh
+codex -s read-only sandbox -- head -n 1 AGENTS.md
+```
+
+If the check fails with a user namespace error such as `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`, check for an existing AppArmor profile attached to `/usr/bin/bwrap`. Look at both the loaded profiles and the local policy files.
+
+```sh
+sudo aa-status | grep -i bwrap
+sudo grep -R -nF -- /usr/bin/bwrap /etc/apparmor.d
+```
+
+If another profile already covers the executable, follow its package's setup instructions. Loading a second profile for the same executable can break Bubblewrap for other applications. [Reported AppArmor profile conflict](https://github.com/openai/codex/issues/38715)
+
+Install and load Ubuntu's profile only if you saw the namespace error and confirmed there is no conflicting profile.
+
+```sh
+sudo apt update
+sudo apt install bubblewrap apparmor-profiles
+sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
+  /etc/apparmor.d/bwrap-userns-restrict
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+```
+
+Run the sandbox check again as your ordinary user after loading the profile.
+
 ### Browser for coding agents
 
 Coding agents check pages through the `chrome-devtools` MCP server, which drives a Chromium inside the guest. `BROWSER_HEADLESS` in `.env` chooses whether it runs headless or as a visible window. Install the Chromium build of the Playwright version the frontend pins:
@@ -512,11 +541,13 @@ Set a context limit for every coding agent on the machine where it runs, the gue
   }
   ```
 
-- **Codex: 350,000 tokens.** Add the key to `~/.codex/config.toml`:
+- **Codex: 300,000 tokens.** Set the system-wide default at the top level of `/etc/codex/config.toml` on the Ubuntu guest:
 
   ```toml
-  model_auto_compact_token_limit = 350000
+  model_auto_compact_token_limit = 300000
   ```
+
+  If you previously set `model_auto_compact_token_limit = 350000` in `~/.codex/config.toml`, remove that key from your user configuration. User settings take precedence over the system-wide default.
 
 Both settings apply to sessions started after the change.
 

@@ -42,19 +42,21 @@ import (
 // on the lost instance, and returns how many unfinished file writes and deletions it discarded.
 type RecoveredStateNormalizer = recovery.StateNormalizer
 
-// LifecycleLock is held shared by every server and console process for its lifetime and exclusive
-// by recovery publication. Close releases it.
-type LifecycleLock = recovery.LifecycleLock
+type RecoveryJournal = recovery.JournalStore
+
+func NewRecoveryJournal(root string) *RecoveryJournal {
+	return recovery.NewJournalStore(recovery.NewDirectory(root))
+}
 
 // StartupDeps is what a process needs before it opens the internal database.
 type StartupDeps struct {
-	DatabaseDsn            string
-	RecoveryStateDirectory string
-	SecretKeyPath          string
-	DataFolder             string
-	ClientToolsDir         string
-	Release                string
-	Bundle                 database.MigrationBundle
+	DatabaseDsn    string
+	Journal        *RecoveryJournal
+	SecretKeyPath  string
+	DataFolder     string
+	ClientToolsDir string
+	Release        string
+	Bundle         database.MigrationBundle
 	// DumpPath and MasterKeyPath name the files of a configured startup recovery; both are empty
 	// without one.
 	DumpPath      string
@@ -68,40 +70,26 @@ type StartupDeps struct {
 	InspectDisk func(string) (diskusage.Usage, error)
 }
 
-// OpenServerLifecycle runs before the server opens the internal database: it finishes a recovery
-// publication a previous process left unfinished and runs a configured startup recovery. A refused
-// recovery is logged with its reason and next step and returned, and the server does not start.
-func OpenServerLifecycle(ctx context.Context, deps StartupDeps) (*LifecycleLock, error) {
-	startup, err := newStartup(deps)
-	if err != nil {
-		return nil, err
-	}
-
-	return startup.OpenForServer(ctx)
-}
-
-// PublishAcceptedRecovery runs in a server process after its application stopped and closed its
-// connections because root admin accepted a recovery. It publishes the recovery, or ends it as
-// QUIESCENCE_FAILED when isDrained is false or another process uses the data directory, and leaves
-// lock shared for the application built next.
-func PublishAcceptedRecovery(ctx context.Context, deps StartupDeps, lock *LifecycleLock, isDrained bool) error {
+func OpenServerLifecycle(ctx context.Context, deps StartupDeps) error {
 	startup, err := newStartup(deps)
 	if err != nil {
 		return err
 	}
 
-	return startup.PublishAccepted(ctx, lock, isDrained)
+	return startup.OpenForServer(ctx)
 }
 
-// OpenConsoleLifecycle runs before a console command opens the internal database. It never runs a
-// recovery and refuses while a publication is unfinished.
-func OpenConsoleLifecycle(deps StartupDeps) (*LifecycleLock, error) {
+func PublishAcceptedRecovery(ctx context.Context, deps StartupDeps, isDrained bool) error {
 	startup, err := newStartup(deps)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	return startup.OpenForConsole()
+	return startup.PublishAccepted(ctx, isDrained)
+}
+
+func CheckConsoleStartup(journal *RecoveryJournal, secretKeyPath string) error {
+	return recovery.CheckConsoleStartup(journal, secretKeyPath)
 }
 
 func newStartup(deps StartupDeps) (*recovery.Startup, error) {
@@ -111,7 +99,7 @@ func newStartup(deps StartupDeps) (*recovery.Startup, error) {
 	}
 
 	return recovery.NewStartup(recovery.StartupDeps{
-		Directory:           recovery.NewDirectory(deps.RecoveryStateDirectory),
+		Journal:             deps.Journal,
 		Server:              server,
 		SecretKeyPath:       deps.SecretKeyPath,
 		DataFolder:          deps.DataFolder,
@@ -195,11 +183,8 @@ func New(deps Deps) (Module, error) {
 		Tokens:     tokenService,
 	})
 
-	recoveryDirectory := recovery.NewDirectory(deps.Lifecycle.RecoveryStateDirectory)
-	recoveryJournal := recovery.NewJournalStore(recoveryDirectory)
-
 	recoveryService := recovery.NewService(recovery.ServiceDeps{
-		Journal:        recoveryJournal,
+		Journal:        deps.Lifecycle.Journal,
 		Clock:          deps.Clock,
 		Transactor:     deps.Transactor,
 		AuditLog:       deps.AuditLog,
@@ -208,7 +193,7 @@ func New(deps Deps) (Module, error) {
 		RebuildRequest: deps.RebuildRequest,
 	})
 
-	uploadService, err := newUploadService(deps, recoveryDirectory, recoveryJournal)
+	uploadService, err := newUploadService(deps)
 	if err != nil {
 		return nil, err
 	}
@@ -323,11 +308,10 @@ func newCatalogService(
 	}), nil
 }
 
-func newUploadService(
-	deps Deps,
-	directory recovery.Directory,
-	journal *recovery.JournalStore,
-) (*recovery.UploadService, error) {
+func newUploadService(deps Deps) (*recovery.UploadService, error) {
+	journal := deps.Lifecycle.Journal
+	directory := journal.GetDirectory()
+
 	server, err := internaldb.ParseConnection(deps.Lifecycle.DatabaseDsn)
 	if err != nil {
 		return nil, err

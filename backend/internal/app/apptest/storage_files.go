@@ -43,14 +43,6 @@ func (a *App) WriteUnpublishedFile(tb testing.TB, storageID uuid.UUID, fileName 
 	}
 }
 
-// IsLocalStorageStagingFilePresent tells whether a local storage still holds the file of a write
-// that is running, which it stages in the temp folder until the write ends.
-func (a *App) IsLocalStorageStagingFilePresent(tb testing.TB, fileName string) bool {
-	tb.Helper()
-
-	return isFilePresent(tb, filepath.Join(a.tempFolder, fileName))
-}
-
 // IsLocalStorageFilePresent tells whether a local storage without a sub-path still holds the file,
 // which it keeps directly in the data folder of the application.
 func (a *App) IsLocalStorageFilePresent(tb testing.TB, fileName string) bool {
@@ -110,3 +102,61 @@ func (a *App) GetLocalStorageFilePath(fileName string) string {
 	return filepath.Join(a.dataFolder, fileName)
 }
 func (a *App) GetTempFolder() string { return a.tempFolder }
+
+func (a *App) SeedConflictingDeletion(t *testing.T, storageID uuid.UUID, name string) func() {
+	t.Helper()
+
+	a.ExecuteSQL(t, `INSERT INTO storages_pending_file_deletions
+ (storage_id,file_name,not_before,attempt_count,generation,last_error,cleanup_database_id,cleanup_workspace_id)
+ VALUES(?,?,now()+interval '1 day',3,5,'previous failure',?,?)`, storageID, name, uuid.New(), uuid.New())
+	readRow := func() string {
+		var row string
+		a.QuerySQL(
+			t,
+			&row,
+			"SELECT to_jsonb(q)::text FROM storages_pending_file_deletions q WHERE storage_id=? AND file_name=?",
+			storageID,
+			name,
+		)
+		return row
+	}
+	before := readRow()
+	if before == "" {
+		t.Fatal("missing conflicting deletion")
+	}
+
+	return func() {
+		t.Helper()
+		if after := readRow(); after != before {
+			t.Fatalf("conflicting deletion changed from %s to %s", before, after)
+		}
+	}
+}
+
+type InterruptedCopy struct {
+	Job          string
+	StorageID    uuid.UUID
+	IsRegistered bool
+}
+
+// Graceful shutdown would let the writer finish cleanup.
+func (a *App) SeedInterruptedCopy(t *testing.T, copySpec InterruptedCopy) string {
+	t.Helper()
+	barrier := a.HoldLocalWrites(t, BeforeCreation, "")
+	a.RunJobPass(t, copySpec.Job)
+	name := barrier.Wait(t)
+	path := a.GetLocalStorageFilePath(name)
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	barrier.Release()
+	a.WaitForBackupRuns(t)
+
+	if copySpec.IsRegistered {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		a.WriteUnpublishedFile(t, copySpec.StorageID, name)
+	}
+	return name
+}

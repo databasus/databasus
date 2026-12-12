@@ -255,17 +255,25 @@ func (r *Runner) downloadVerificationBackup(ctx context.Context, spec verificati
 	return true
 }
 
-func (r *Runner) prepareVerificationRestore(ctx context.Context, spec verificationRestoreSpec) bool {
-	archiveOwnerRoleNames, err := r.restorer.EnsureArchiveOwnerRoles(
-		spec.JobContext, spec.Container, spec.ArchivePath, spec.Container.GetInContainerConn(),
-	)
+func (r *Runner) prepareVerificationRestore(
+	ctx context.Context,
+	spec verificationRestoreSpec,
+) (restore.PgRestoreSpec, bool) {
+	command := restore.PgRestoreSpec{
+		DiagnosticSecrets: spec.DiagnosticSecrets,
+		ArchivePath:       spec.ArchivePath,
+		Conn:              spec.Container.GetInContainerConn(),
+		ParallelJobs:      getAssignedParallelJobs(spec.Assignment),
+		IsTimescaledb:     spec.Assignment.TimescaledbVersion != "",
+	}
+	preparation, err := r.restorer.PrepareArchive(spec.JobContext, spec.Container, command)
 	if err != nil {
 		if spec.ReportIfDiskLimitHit() {
-			return false
+			return restore.PgRestoreSpec{}, false
 		}
 
 		if spec.JobContext.Err() != nil {
-			return false
+			return restore.PgRestoreSpec{}, false
 		}
 
 		r.reportFailure(
@@ -275,35 +283,35 @@ func (r *Runner) prepareVerificationRestore(ctx context.Context, spec verificati
 				Secrets:        spec.DiagnosticSecrets,
 				VerificationID: spec.Assignment.VerificationID,
 				RestoreResult:  nil,
-				Message:        fmt.Sprintf("ensure archive owner roles: %v", err),
+				Message:        fmt.Sprintf("prepare archive: %v", err),
 				Logger:         spec.Logger,
 			},
 		)
 
-		return false
+		return restore.PgRestoreSpec{}, false
 	}
 
-	if len(archiveOwnerRoleNames) > 0 {
+	if len(preparation.OwnerRoleNames) > 0 {
 		spec.Logger.InfoContext(
 			ctx,
 			"archive owner roles present in restore target",
-			slog.Any("roles", strings.Join(archiveOwnerRoleNames, ",")),
+			slog.Any("roles", strings.Join(preparation.OwnerRoleNames, ",")),
 		)
 	}
 
-	isTimescaleDB := spec.Assignment.TimescaledbVersion != ""
+	command.HasFilteredList = preparation.HasFilteredList
 
 	// On failure the container is discarded. The post step is needed only before collecting stats.
-	if isTimescaleDB {
+	if command.IsTimescaledb {
 		if err := r.restorer.RunTimescalePreRestore(
-			spec.JobContext, spec.Container, spec.Container.GetInContainerConn(),
+			spec.JobContext, spec.Container, command.Conn,
 		); err != nil {
 			if spec.ReportIfDiskLimitHit() {
-				return false
+				return restore.PgRestoreSpec{}, false
 			}
 
 			if spec.JobContext.Err() != nil {
-				return false
+				return restore.PgRestoreSpec{}, false
 			}
 
 			r.reportFailure(
@@ -318,30 +326,22 @@ func (r *Runner) prepareVerificationRestore(ctx context.Context, spec verificati
 				},
 			)
 
-			return false
+			return restore.PgRestoreSpec{}, false
 		}
 	}
 
-	return true
+	return command, true
 }
 
 func (r *Runner) restoreVerificationBackup(ctx context.Context, spec verificationRestoreSpec) (restore.Result, bool) {
-	if !r.prepareVerificationRestore(ctx, spec) {
+	command, isPrepared := r.prepareVerificationRestore(ctx, spec)
+	if !isPrepared {
 		return restore.Result{}, false
 	}
 
-	isTimescaleDB := spec.Assignment.TimescaledbVersion != ""
-	parallelJobs := getAssignedParallelJobs(spec.Assignment)
-
 	// RunPgRestore returns Result by value and fills it when it fails with ErrRestoreFailed.
 	// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
-	restoreResult, err := r.restorer.RunPgRestore(spec.JobContext, spec.Container, restore.PgRestoreSpec{
-		DiagnosticSecrets: spec.DiagnosticSecrets,
-		ArchivePath:       spec.ArchivePath,
-		Conn:              spec.Container.GetInContainerConn(),
-		ParallelJobs:      parallelJobs,
-		IsTimescaledb:     isTimescaleDB,
-	})
+	restoreResult, err := r.restorer.RunPgRestore(spec.JobContext, spec.Container, command)
 	if err != nil {
 		if spec.ReportIfDiskLimitHit() {
 			return restoreResult, false
@@ -429,7 +429,7 @@ func (r *Runner) restoreVerificationBackup(ctx context.Context, spec verificatio
 
 	if spec.Assignment.TimescaledbVersion != "" {
 		if err := r.restorer.RunTimescalePostRestore(
-			spec.JobContext, spec.Container, spec.Container.GetInContainerConn(),
+			spec.JobContext, spec.Container, command.Conn,
 		); err != nil {
 			if spec.ReportIfDiskLimitHit() {
 				return restoreResult, false

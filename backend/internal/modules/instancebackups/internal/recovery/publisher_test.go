@@ -2,19 +2,23 @@ package recovery
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"databasus-backend/internal/lib/privatefiles"
 )
 
 func TestInterruptedPublication(t *testing.T) {
 	t.Parallel()
 
 	for _, interruption := range []struct {
-		name      string
-		interrupt func(t *testing.T, startup *Startup, journal Journal)
+		name              string
+		shouldFailRestart bool
+		interrupt         func(t *testing.T, startup *Startup, journal Journal)
 	}{
 		{
 			name: "finishes a publication stopped right after it was recorded",
@@ -24,11 +28,11 @@ func TestInterruptedPublication(t *testing.T) {
 			},
 		},
 		{
-			name: "finishes a publication stopped after the database swap",
+			shouldFailRestart: true,
+			name:              "finishes publication after a failed restart following the internal database switch",
 			interrupt: func(t *testing.T, startup *Startup, journal Journal) {
 				t.Helper()
 				recordPublishing(t, startup, journal)
-				require.NoError(t, startup.publisher.retainPreviousKey(journal))
 				require.NoError(t, startup.publisher.swapDatabasesOnce(t.Context(), journal))
 			},
 		},
@@ -37,7 +41,7 @@ func TestInterruptedPublication(t *testing.T) {
 			interrupt: func(t *testing.T, startup *Startup, journal Journal) {
 				t.Helper()
 				recordPublishing(t, startup, journal)
-				require.NoError(t, startup.publisher.retainPreviousKey(journal))
+
 				require.NoError(t, startup.publisher.swapDatabasesOnce(t.Context(), journal))
 				installStagedKey(t, startup, journal)
 			},
@@ -47,7 +51,7 @@ func TestInterruptedPublication(t *testing.T) {
 			interrupt: func(t *testing.T, startup *Startup, journal Journal) {
 				t.Helper()
 				recordPublishing(t, startup, journal)
-				require.NoError(t, startup.publisher.retainPreviousKey(journal))
+
 				require.NoError(t, startup.publisher.swapDatabasesOnce(t.Context(), journal))
 				keyContent := installStagedKey(t, startup, journal)
 				require.NoError(t, startup.journal.Write(startup.publisher.recordCompletion(journal, hashBytes(keyContent))))
@@ -59,15 +63,20 @@ func TestInterruptedPublication(t *testing.T) {
 			source := newSourceArchive(t)
 			initializedTarget := newInitializedTarget(t)
 			startup := initializedTarget.newStartup(t, source)
-			journal := prepareStartupOperation(t, startup, source)
+			journal := prepareStartupImportBeforePublication(t, startup, source)
 			operationID := journal.Operation.ID
+			originalKey := initializedTarget.readKey(t)
 			interruption.interrupt(t, startup, journal)
+			if interruption.shouldFailRestart {
+				require.Equal(t, originalKey, initializedTarget.readKey(t))
+				initializedTarget.checkFailedRestart(t, operationID)
+			}
 
-			_, consoleErr := initializedTarget.newStartup(t, sourceArchive{}).OpenForConsole()
+			consoleErr := CheckConsoleStartup(initializedTarget.journal, initializedTarget.secretKeyPath)
 			if initializedTarget.readJournal(t).IsPublicationUnfinished() {
 				require.ErrorIs(t, consoleErr, ErrPublicationUnfinished)
 			}
-			err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, sourceArchive{}))
+			err := initializedTarget.newStartup(t, sourceArchive{}).OpenForServer(t.Context())
 
 			require.NoError(t, err)
 			archiveSha256, err := hashFile(source.path)
@@ -81,6 +90,10 @@ func TestInterruptedPublication(t *testing.T) {
 			assert.Nil(t, finishedJournal.Operation)
 			assert.Empty(t, initializedTarget.listRecoveryDatabases(t))
 			assertNoOperationFiles(t, initializedTarget)
+			input, err := os.ReadFile(source.keyPath)
+			require.NoError(t, err)
+			assert.Equal(t, source.keyContent, input)
+			assert.Equal(t, journal.Operation.ArchiveSha256, archiveSha256)
 		})
 	}
 
@@ -89,9 +102,9 @@ func TestInterruptedPublication(t *testing.T) {
 		source := newSourceArchive(t)
 		initializedTarget := newInitializedTarget(t)
 		generatedKey := initializedTarget.readKey(t)
-		prepareStartupOperation(t, initializedTarget.newStartup(t, source), source)
+		prepareStartupImportBeforePublication(t, initializedTarget.newStartup(t, source), source)
 
-		err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, sourceArchive{}))
+		err := initializedTarget.newStartup(t, sourceArchive{}).OpenForServer(t.Context())
 
 		require.NoError(t, err)
 		assertTargetUnchanged(t, initializedTarget, generatedKey)
@@ -103,31 +116,17 @@ func TestInterruptedPublication(t *testing.T) {
 		source := newSourceArchive(t)
 		initializedTarget := newInitializedTarget(t)
 		startup := initializedTarget.newStartup(t, source)
-		journal := prepareStartupOperation(t, startup, source)
+		journal := prepareStartupImportBeforePublication(t, startup, source)
 		journal.Operation.Origin = OriginUpload
 		journal.Operation.IsApplyAccepted = true
 		require.NoError(t, startup.journal.Write(journal))
 
-		err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, sourceArchive{}))
+		err := initializedTarget.newStartup(t, sourceArchive{}).OpenForServer(t.Context())
 
 		require.NoError(t, err)
 		assert.Equal(t, []string{sourceWorkspaceName}, initializedTarget.listWorkspaceNames(t))
 		assert.Equal(t, source.keyContent, initializedTarget.readKey(t))
 		assert.Empty(t, initializedTarget.readJournal(t).ConsumedStartupArchives)
-	})
-
-	t.Run("refuses a second process while a publication is unfinished", func(t *testing.T) {
-		t.Parallel()
-		source := newSourceArchive(t)
-		initializedTarget := newInitializedTarget(t)
-		startup := initializedTarget.newStartup(t, source)
-		recordPublishing(t, startup, prepareStartupOperation(t, startup, source))
-		otherProcess := holdSharedLock(t, initializedTarget)
-		defer func() { _ = otherProcess.Close() }()
-
-		err := initializedTarget.openForServer(t, initializedTarget.newStartup(t, sourceArchive{}))
-
-		require.ErrorIs(t, err, ErrPublicationUnfinished)
 	})
 }
 
@@ -142,10 +141,10 @@ func TestPublishedState(t *testing.T) {
 			archiveSpec{release: testRelease, bundleDigest: "", workspaceName: "Uploaded"},
 		)
 		recoveredTarget := newFreshTarget(t)
-		require.NoError(t, recoveredTarget.openForServer(t, recoveredTarget.newStartup(t, source)))
+		require.NoError(t, recoveredTarget.newStartup(t, source).OpenForServer(t.Context()))
 		publishAsUpload(t, recoveredTarget, uploadedSource)
 
-		err := recoveredTarget.openForServer(t, recoveredTarget.newStartup(t, source))
+		err := recoveredTarget.newStartup(t, source).OpenForServer(t.Context())
 
 		require.NoError(t, err)
 		archiveSha256, err := hashFile(source.path)
@@ -162,14 +161,14 @@ func TestPublishedState(t *testing.T) {
 		t.Parallel()
 		source := newSourceArchive(t)
 		recoveredTarget := newFreshTarget(t)
-		require.NoError(t, recoveredTarget.openForServer(t, recoveredTarget.newStartup(t, source)))
+		require.NoError(t, recoveredTarget.newStartup(t, source).OpenForServer(t.Context()))
 		require.NoError(
 			t,
 			os.WriteFile(recoveredTarget.secretKeyPath, []byte(uuid.NewString()+uuid.NewString()), 0o600),
 		)
 
-		serverErr := recoveredTarget.openForServer(t, recoveredTarget.newStartup(t, sourceArchive{}))
-		_, consoleErr := recoveredTarget.newStartup(t, sourceArchive{}).OpenForConsole()
+		serverErr := recoveredTarget.newStartup(t, sourceArchive{}).OpenForServer(t.Context())
+		consoleErr := CheckConsoleStartup(recoveredTarget.journal, recoveredTarget.secretKeyPath)
 
 		require.ErrorIs(t, serverErr, ErrPublishedKeyMismatch)
 		require.ErrorIs(t, consoleErr, ErrPublishedKeyMismatch)
@@ -188,7 +187,7 @@ func installStagedKey(t *testing.T, startup *Startup, journal Journal) []byte {
 
 	keyContent, err := os.ReadFile(startup.directory.getStagedKeyPath(journal.Operation.ID))
 	require.NoError(t, err)
-	require.NoError(t, writeFileDurably(startup.secretKeyPath, keyContent))
+	require.NoError(t, privatefiles.Write(startup.secretKeyPath, keyContent))
 
 	return keyContent
 }
@@ -199,11 +198,50 @@ func publishAsUpload(t *testing.T, tg target, source sourceArchive) {
 	t.Helper()
 
 	startup := tg.newStartup(t, source)
-	journal := prepareStartupOperation(t, startup, source)
+	journal := prepareStartupImportBeforePublication(t, startup, source)
 	journal.Operation.Origin = OriginUpload
 	journal.Operation.IsApplyAccepted = true
 	require.NoError(t, startup.journal.Write(journal))
 
 	_, err := startup.publisher.Publish(t.Context(), journal)
 	require.NoError(t, err)
+}
+
+func (tg target) checkFailedRestart(t *testing.T, operationID uuid.UUID) {
+	t.Helper()
+	directory := tg.getDirectory()
+	require.Equal(t, &operationID, tg.getRecoveredByOperationID(t))
+	originalKey := tg.readKey(t)
+	stagedPath := directory.getStagedKeyPath(operationID)
+	staged, err := os.ReadFile(stagedPath)
+	require.NoError(t, err)
+
+	abandoned := filepath.Join(directory.getOperationPath(operationID), ".pending-abandoned")
+	require.NoError(t, os.WriteFile(abandoned, []byte("partial"), 0o600))
+	sibling := tg.secretKeyPath + ".tmp"
+	require.NoError(t, os.WriteFile(sibling, []byte("operator"), 0o600))
+	originalSibling, err := os.Stat(sibling)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		siblingInfo, err := os.Stat(sibling)
+		require.NoError(t, err)
+		require.True(t, os.SameFile(originalSibling, siblingInfo))
+		content, err := os.ReadFile(sibling)
+		require.NoError(t, err)
+		assert.Equal(t, "operator", string(content))
+	})
+
+	failedStart := tg.newStartup(t, sourceArchive{})
+	failedStart.publisher.server.User = "missing_" + uuid.NewString()
+	require.ErrorContains(t, failedStart.OpenForServer(t.Context()), "connect to the internal database server")
+
+	pending := tg.readJournal(t)
+	require.NotNil(t, pending.Operation)
+	require.Equal(t, PhasePublishing, pending.Operation.Phase)
+	require.Equal(t, operationID, pending.Operation.ID)
+	require.Zero(t, pending.PublicationGeneration)
+	require.Equal(t, originalKey, tg.readKey(t))
+	retained, err := os.ReadFile(stagedPath)
+	require.NoError(t, err)
+	require.Equal(t, staged, retained)
 }

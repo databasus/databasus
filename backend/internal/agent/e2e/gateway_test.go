@@ -16,9 +16,12 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"databasus-backend/internal/lib/agentclient"
 )
 
 type gatewayOptions struct {
+	holdReportUntil         <-chan struct{}
 	isClaimHeld             bool
 	isStreamHeld            bool
 	diskCapMb               int
@@ -26,6 +29,7 @@ type gatewayOptions struct {
 }
 
 type gateway struct {
+	report          atomic.Pointer[agentclient.VerificationReport]
 	url             string
 	releaseClaims   func()
 	releaseStream   func()
@@ -93,6 +97,21 @@ func newGateway(t *testing.T, backendURL string, options gatewayOptions) *gatewa
 
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		var release <-chan struct{}
+		if options.holdReportUntil != nil && strings.HasSuffix(request.URL.Path, "/report") {
+			var report agentclient.VerificationReport
+			body, err := io.ReadAll(request.Body)
+			if err != nil {
+				http.Error(writer, err.Error(), http.StatusBadRequest)
+				return
+			}
+			if err := json.Unmarshal(body, &report); err != nil {
+				http.Error(writer, err.Error(), http.StatusBadRequest)
+				return
+			}
+			request.Body = io.NopCloser(bytes.NewReader(body))
+			gate.report.Store(&report)
+			release = options.holdReportUntil
+		}
 		if strings.HasSuffix(request.URL.Path, "/claim") && request.Method == http.MethodPost {
 			release = claims
 			gate.claimCount.Add(1)

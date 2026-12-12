@@ -207,10 +207,7 @@ export default function PasswordResetPage() {
               </p>
 
               <p>
-                对同一角色的已有账户再次运行命令会成功结束，但不做任何改动，所以部署流程可以在每次上线时都运行它。这时密码也不会改变：要更换密码，请使用上面的{" "}
-                <code>--new-password</code>{" "}
-                重置命令。如果该邮箱属于另一角色的账户、已停用的账户，或者通过
-                Google 或 GitHub 登录的账户，命令会失败，也不做任何改动。
+                要更换密码，请使用 <code>--new-password</code>。
               </p>
 
               <h2 id="disable-two-factor">停止要求 2FA</h2>

@@ -759,9 +759,104 @@ This requirement does not apply to TimescaleDB backups, which keep using the ima
 - **WHEN** the agent's release names 17.12 for PostgreSQL 17, the agent's owner configured a repository whose `17.12` image does not contain `zstd`, and the agent runs a verification of a PostgreSQL 17 physical backup
 - **THEN** the attempt fails as a setup failure that names the image and the missing `zstd`
 
+### Requirement: A release covers every eligible TimescaleDB HA version pair
+
+Each agent release SHALL document its inventory cutoff and include every supported PostgreSQL major and exact TimescaleDB version pair with an eligible official HA image at that cutoff. For each pair it SHALL pin the highest eligible PostgreSQL minor by digest. Eligible images are stable, exact, single-major full releases with Toolkit, PostGIS and both Linux amd64 and arm64 manifests that meet the project's image publication age policy at the cutoff.
+
+#### Scenario: Several majors and patches have eligible images
+
+- **WHEN** eligible images exist for PostgreSQL 16 and 17 and several TimescaleDB patches, with two eligible PostgreSQL minors for one pair
+- **THEN** the release includes every eligible pair, selecting the higher eligible minor for the pair with two choices
+
+#### Scenario: Ineligible tags do not establish coverage
+
+- **WHEN** a pair has only floating aliases, OSS-only, builder, multi-major, staging or prerelease images, or no release with both architectures, both extensions and the required publication age
+- **THEN** that pair has no HA entry and the release documents the exclusion
+
+### Requirement: TimescaleDB verification prefers an exact HA image
+
+For a logical TimescaleDB backup on a supported PostgreSQL major, the agent SHALL use the official TimescaleDB HA image its release lists for the backup's PostgreSQL major and exact TimescaleDB version. If the release lists no match, it SHALL use the standard TimescaleDB image for that exact pair. The choice SHALL apply to manual, scheduled and after-backup runs, regardless of the source image, other installed extensions or configured PostgreSQL image repository.
+
+#### Scenario: An existing backup after a database upgrade
+
+- **WHEN** a member verifies a PostgreSQL 16 backup made before the agent update, the database now runs PostgreSQL 17 and the agent release lists an HA image for the backup's PostgreSQL 16 and TimescaleDB version
+- **THEN** the agent uses that PostgreSQL 16 HA image even if a standard image for the same pair is already cached
+
+#### Scenario: A scheduled verification of an ordinary TimescaleDB database
+
+- **WHEN** the database uses neither Toolkit nor PostGIS, the agent has a custom PostgreSQL image repository and its release lists a matching HA image
+- **THEN** the scheduled verification uses that HA image and restores the hypertable and its rows
+
+#### Scenario: An unsupported PostgreSQL major
+
+- **WHEN** the backup's PostgreSQL major is outside the agent release's supported majors
+- **THEN** the attempt fails during setup before requesting any image or creating a container, with the existing unsupported-major reporting and retry policy
+
+#### Scenario: No exact HA match on a supported major
+
+- **WHEN** the release has HA images only for a different TimescaleDB patch or a different PostgreSQL major
+- **THEN** the agent requests only the standard TimescaleDB image for the backup's exact pair
+
+#### Scenario: The selected image cannot be obtained
+
+- **WHEN** the selected HA or standard TimescaleDB image is absent locally and the agent cannot download it
+- **THEN** the attempt fails during agent setup before the restore and remains subject to the existing retry policy
+- **AND** the agent neither tries another image nor rejects the backup
+
+#### Scenario: The selected HA image is cached
+
+- **WHEN** an agent restarts with a local copy of the exact selected HA image and the registry is unreachable
+- **THEN** the agent keeps and uses that image without refreshing it
+
+### Requirement: An incompatible HA environment fails during setup
+
+Before restoring into an HA image the agent SHALL check the running PostgreSQL major, installed TimescaleDB version, availability of PostGIS and Toolkit, and whether it can measure the cluster's disk usage. If a check fails, the agent SHALL report an agent setup failure and remove the temporary container without attempting a restore.
+
+#### Scenario: An unexpected TimescaleDB patch
+
+- **WHEN** the server starts with a different TimescaleDB patch than the backup requires
+- **THEN** the agent reports a setup failure without rejecting the backup and removes the container
+
+#### Scenario: The HA environment lacks a required extension or a measurable data directory
+
+- **WHEN** the image lacks PostGIS or Toolkit, or the cluster lies outside the measured directories
+- **THEN** setup fails before restoration and the agent removes the container
+
+### Requirement: TimescaleDB HA verification restores objects that need PostGIS and Toolkit
+
+A matching HA image SHALL allow a compatible backup to restore PostGIS geography columns, spatial indexes and objects that require TimescaleDB Toolkit. Verification SHALL still fail if a dependency prevents an object or its data from restoring.
+
+#### Scenario: GPS data on PostgreSQL 16
+
+- **WHEN** an after-backup verification restores a PostgreSQL 16 TimescaleDB backup with a populated hypertable containing PostGIS geography points, a spatial index and a view using Toolkit into a matching HA image
+- **THEN** the table, its rows, index and view restore successfully and the verification reports the restored rows
+
+#### Scenario: An unresolved dependency
+
+- **WHEN** a restore reports an unavailable extension and also fails to create a table because a type is missing
+- **THEN** verification fails with the restore exit code
+
+### Requirement: TimescaleDB HA verification enforces the restore disk budget
+
+The agent SHALL count the HA database cluster and the staged backup against the assigned disk budget. It SHALL stop the restore at the same limit and report the same disk budget failure as for other logical backups.
+
+#### Scenario: The restored cluster crosses the limit
+
+- **WHEN** the initial cluster and staged backup together fit the budget and the cluster grows during the restore until their combined size reaches the limit
+- **THEN** the agent stops the restore and reports the disk budget and one restore job
+
+### Requirement: TimescaleDB HA verification preserves container isolation
+
+The agent SHALL apply the isolation requirements of `verification-container-resources` to the HA image throughout startup, restore and inspection.
+
+#### Scenario: A backup executes database code
+
+- **WHEN** the agent restores into an HA image
+- **THEN** the container and its commands run as the unprivileged database user with no capabilities, no host directory mounts, no published ports and only loopback networking
+
 ### Requirement: The agent removes only its own superseded verification images
 
-At startup, the verification agent SHALL remove every local image tag of its verification image repository that is not a version its release names: the Databasus verification repository, or the repository its owner configured. It SHALL NOT remove any image when the configured repository is the official PostgreSQL repository, and SHALL NOT remove images of any other repository, including official PostgreSQL images it fell back to and TimescaleDB images. It SHALL NOT force a removal: an image that a container uses SHALL stay, and an image that carries another tag SHALL keep that tag. A removal that fails, or a cleanup that cannot run, SHALL be logged as a warning and SHALL NOT stop the agent or fail a verification.
+At startup, the verification agent SHALL remove every local image tag of its verification image repository that is not a version its release names: the Databasus verification repository, or the repository its owner configured. It SHALL NOT remove any image when the configured repository is the official PostgreSQL repository, the standard TimescaleDB repository or the TimescaleDB HA repository, including equivalent names for each, and SHALL NOT remove images of any other repository, including official PostgreSQL images it fell back to and TimescaleDB images. It SHALL NOT force a removal: an image that a container uses SHALL stay, and an image that carries another tag SHALL keep that tag. A removal that fails, or a cleanup that cannot run, SHALL be logged as a warning and SHALL NOT stop the agent or fail a verification.
 
 #### Scenario: Superseded images are removed after an upgrade
 
@@ -777,6 +872,11 @@ At startup, the verification agent SHALL remove every local image tag of its ver
 
 - **WHEN** the agent's owner configured the official PostgreSQL repository and the host holds `postgres:18.6`
 - **THEN** the agent removes no image
+
+#### Scenario: A TimescaleDB repository is configured
+
+- **WHEN** the configured repository is `timescale/timescaledb`, `timescale/timescaledb-ha` or an equivalent name such as `docker.io/timescale/timescaledb` or `docker.io/timescale/timescaledb-ha`
+- **THEN** startup removes no images, including cached extension tags that differ from the agent's pinned PostgreSQL versions
 
 #### Scenario: An image in use stays
 
@@ -1026,3 +1126,69 @@ A verification of a logical PostgreSQL backup SHALL restore it on the PostgreSQL
 
 - **WHEN** a TimescaleDB backup was taken while the database ran PostgreSQL 16 with a TimescaleDB version that has no build for PostgreSQL 17, the database now runs PostgreSQL 17, and the backup is verified
 - **THEN** the agent requests the image of the backup's TimescaleDB version for PostgreSQL 16
+
+### Requirement: Logical verification excludes PostgreSQL row-level security
+
+When a successful listing of a PostgreSQL logical backup includes a row-level security (RLS) policy or a separate instruction to enable row security, manual and automatic verification SHALL omit both kinds of entries and all object comments from the disposable restore. Verification SHALL check the remaining schema and data under the existing failure rules, regardless of the backup's age.
+
+#### Scenario: An existing backup names a missing role in a policy
+
+- **WHEN** a member verifies an otherwise restorable backup whose commented policy names a role absent from the verification database
+- **THEN** verification completes without creating that role for the policy
+- **AND** the disposable database contains all backed-up rows, including rows the policy would hide from that role
+
+#### Scenario: Statistics are available for a small table
+
+- **WHEN** verification restores a single two-row table with an RLS policy and collects its table statistics successfully
+- **THEN** the report shows an estimated row count of two for that table
+
+#### Scenario: The policy applies to everyone
+
+- **WHEN** automatic verification restores an otherwise valid backup containing a policy for all users and a second table with row security enabled but no policy
+- **THEN** both tables and their data restore without their policies or row security activation
+- **AND** the verification completes
+
+#### Scenario: An unrelated object has a name containing POLICY
+
+- **WHEN** a backup contains an RLS policy and a table named "audit POLICY history" with data and a table comment
+- **THEN** the verification restore retains that table and its rows but skips its comment and all other object comments
+
+#### Scenario: Only row security activation is present
+
+- **WHEN** a logical backup contains a commented table with row security enabled and no policies anywhere in the archive
+- **THEN** verification restores the table and its data without enabling row security or restoring the comment
+
+#### Scenario: An archive has no RLS entries
+
+- **WHEN** a logical backup contains a commented table named "audit POLICY history" and no RLS policies or row security activation
+- **THEN** verification restores the table, its rows and its comment
+
+#### Scenario: A missing role also prevents data from loading
+
+- **WHEN** a backup contains an RLS policy and a stored role reference that cannot load because its role is absent
+- **THEN** verification fails with the restore tool's exit code and the available sanitized diagnostic
+
+### Requirement: Archive preparation preserves the normal restore verdict
+
+If the archive listing returns an error exit code, the agent SHALL discard any partial listing and use the normal unfiltered restore verdict. If the agent cannot run the listing or write the selection, it SHALL report a setup failure without a restore exit code.
+
+#### Scenario: The initial listing exits unsuccessfully
+
+- **WHEN** the archive listing exits with an error after returning partial output
+- **THEN** the agent runs the ordinary unfiltered restore and judges the backup by that restore's result
+- **AND** a failure to create a policy for a missing role still fails that restore
+
+#### Scenario: The agent cannot prepare the selection
+
+- **WHEN** the listing succeeds but the agent cannot write the selected entries
+- **THEN** the agent reports a setup failure without starting the restore or supplying a restore exit code
+
+### Requirement: RLS and comment exclusions stay inside the disposable verification database
+
+Logical verification SHALL leave the stored backup intact. The exclusions SHALL NOT apply to a restore into a user's database or change the source database's row security or comments.
+
+#### Scenario: A member restores the same backup after verification
+
+- **WHEN** a member restores the verified backup into a compatible database where the required roles exist
+- **THEN** the backup still restores the original policies, row security activation and comments on policies and tables
+- **AND** the source retains its original policies, comments and row security settings

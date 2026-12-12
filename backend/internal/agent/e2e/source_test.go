@@ -47,28 +47,11 @@ func seedSourceWithStatements(
 	statements string,
 ) apiclient.PostgresqlLogicalSettings {
 	t.Helper()
-	connect := func(database string) *pgx.Conn {
-		connection, err := pgx.Connect(
-			t.Context(),
-			fmt.Sprintf(
-				"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
-				endpoint.Host,
-				endpoint.Port,
-				containers.PostgresUsername,
-				containers.PostgresPassword,
-				database,
-			),
-		)
-		require.NoError(t, err)
-		t.Cleanup(func() { _ = connection.Close(t.Context()) })
-		return connection
-	}
-
-	admin := connect(containers.PostgresDatabase)
+	admin := connectPostgres(t, endpoint, containers.PostgresDatabase)
 	databaseName := "agent_" + enginetest.NewUniqueSuffix()
 	_, err := admin.Exec(t.Context(), "CREATE DATABASE "+databaseName)
 	require.NoError(t, err)
-	source := connect(databaseName)
+	source := connectPostgres(t, endpoint, databaseName)
 
 	_, err = source.Exec(t.Context(), statements)
 	require.NoError(t, err)
@@ -91,4 +74,22 @@ func seedSourceWithStatements(
 		IsSkipUserMappings: false,
 		Version:            nil,
 	}
+}
+
+func connectPostgres(t *testing.T, endpoint containers.Endpoint, database string) *pgx.Conn {
+	t.Helper()
+	connection, err := pgx.Connect(
+		t.Context(),
+		fmt.Sprintf(
+			"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
+			endpoint.Host,
+			endpoint.Port,
+			containers.PostgresUsername,
+			containers.PostgresPassword,
+			database,
+		),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = connection.Close(t.Context()) })
+	return connection
 }

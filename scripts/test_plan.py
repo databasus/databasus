@@ -4,9 +4,11 @@
 Usage: test_plan.py check <change directory>
        test_plan.py list <change directory>
 
-`check` validates the selection and prints the reason on failure. `list` validates it the same
-way and prints one selector per line, its fields separated by tabs, for scripts/test.sh and the
-review hooks. Neither runs a selected test. docs/testing.md, "Test plans", describes the format.
+`check` validates the selection and prints diagnostics to stderr on failure. `list` also prints
+the number of selector errors to stdout on failure, or zero for a structural error. On success
+it prints one selector per line, its fields separated by tabs, for scripts/test.sh and the review
+hooks. Neither runs a selected test.
+docs/testing.md, "Test plans", describes the format.
 """
 
 import re
@@ -55,7 +57,9 @@ ALLOWED_FORMS = (
 
 
 class TestPlanError(Exception):
-    pass
+    def __init__(self, message: str, *, selector_errors: int = 0) -> None:
+        super().__init__(message)
+        self.selector_errors = selector_errors
 
 
 @dataclass(frozen=True)
@@ -120,12 +124,23 @@ def parse_selection(plan_text: str) -> list[Selector]:
     lines = read_selection_lines(plan_text)
     if not lines:
         raise TestPlanError("the selection holds no selector")
-    if NOTHING_SELECTED in lines:
-        if len(lines) > 1:
-            raise TestPlanError(f"`{NOTHING_SELECTED}` must be the only line of the selection")
-        return []
 
-    return [parse_selector(line) for line in lines]
+    selectors: list[Selector] = []
+    none_conflicts = min(lines.count(NOTHING_SELECTED), len(lines) - 1)
+    errors = [f"`{NOTHING_SELECTED}` must be the only line of the selection"] * none_conflicts
+
+    for line in lines:
+        if line == NOTHING_SELECTED:
+            continue
+        try:
+            selectors.append(parse_selector(line))
+        except TestPlanError as error:
+            errors.append(str(error))
+
+    if errors:
+        raise TestPlanError("\n".join(errors), selector_errors=len(errors))
+
+    return selectors
 
 
 def parse_selector(line: str) -> Selector:
@@ -227,9 +242,11 @@ def main(arguments: list[str]) -> int:
         selectors = read_plan(change_directory)
     except TestPlanError as error:
         print(
-            f"The test plan of `{change_directory.name}` is not valid: {error}.\n\n{ALLOWED_FORMS}",
+            f"The test plan of `{change_directory.name}` is not valid:\n{error}\n\n{ALLOWED_FORMS}",
             file=sys.stderr,
         )
+        if action == "list":
+            print(error.selector_errors)
         return 1
 
     if action == "list":

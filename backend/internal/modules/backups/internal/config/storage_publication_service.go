@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"databasus-backend/internal/lib/database"
+	"databasus-backend/internal/modules/storages"
 )
 
 func (s *Service) CheckStoragePublication(ctx context.Context, publication StoragePublication) error {
@@ -35,5 +36,37 @@ func (s *Service) CheckStoragePublication(ctx context.Context, publication Stora
 		return ErrStaleStoragePublication
 	}
 
+	return nil
+}
+
+func (p StoragePublication) GetWriteSelection() storages.LocalFileRegistering {
+	return storages.LocalFileRegistering{
+		DatabaseID:        p.DatabaseID,
+		ConfigStorageID:   p.ConfigStorageID,
+		HistoryGeneration: &p.Generation,
+	}
+}
+
+func (s *Service) CheckWriteSelection(ctx context.Context, event storages.LocalFileRegistering) error {
+	if event.HistoryGeneration != nil {
+		return s.CheckStoragePublication(
+			ctx,
+			StoragePublication{
+				DatabaseID:      event.DatabaseID,
+				ConfigStorageID: event.ConfigStorageID,
+				Generation:      *event.HistoryGeneration,
+			},
+		)
+	}
+	if err := s.LockBackupConfigForPublication(ctx, event.DatabaseID); err != nil {
+		return err
+	}
+	isSelected, err := s.IsConfigStorageSelected(ctx, event.ConfigStorageID)
+	if err != nil {
+		return err
+	}
+	if !isSelected {
+		return ErrStaleStoragePublication
+	}
 	return nil
 }

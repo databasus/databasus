@@ -67,7 +67,7 @@ The full proposal review SHALL run several read-only reviewers in parallel, on t
 
 The delta spec reviewer SHALL check that requirements are complete and testable, do not contradict the main specs, the proposal or the design, and that claims about existing code are true.
 
-The necessity reviewer SHALL look for a noticeably simpler way to reach the same result, following the repository rule that the best code is unwritten: something that already exists in the repository or its dependencies, a small refactoring instead of new code, or a narrower option. It SHALL return a `simplify` finding when the user loses nothing and a `scope` finding when the user loses a feature, screen, scenario or setting.
+The necessity reviewer SHALL look for a noticeably simpler way to reach the same result, following the repository rule that the best code is unwritten: something that already exists in the repository or its dependencies, a small refactoring instead of new code, or a narrower option. It SHALL return a `simplify` finding only when the option preserves the same user-visible behavior and a `scope` finding for an option that adds or removes a guarantee, feature, screen, scenario or setting.
 
 The architecture reviewer SHALL check the decisions in the design and the structure the proposal implies against `docs/architecture.md` and the architecture rules of the module docs, and SHALL return a `mismatch` finding for each contradiction that the change does not resolve by editing `docs/architecture.md` itself. When the change adds or changes an HTTP operation, the architecture reviewer SHALL also check it against the repository's API design skill and return a `mismatch` finding for each rule it breaks.
 
@@ -150,7 +150,7 @@ The task reviewer SHALL check that a task with a test covers every scenario, tha
 - **THEN** the task reviewer returns no finding for naming it
 
 ### Requirement: The agent resolves findings itself, except cutting the feature
-A reviewer SHALL return findings, each with a category, a path and a description. The categories are `gap` (a requirement is incomplete, a case is missing, or a new domain term is missing from the glossary), `mismatch` (artifacts contradict each other, the main specs, the code, the architecture rules or the naming rules), `tasks` (a scenario without a task with a test, a task without verification, an infeasible order), `simplify` (the same result for the user, noticeably simpler), `scope` (an option that cuts the feature) and `minor`. The hook SHALL block the turn when there is a `gap`, `mismatch`, `tasks` or `simplify` finding, and require the agent to resolve each one without asking the user. `scope` and `minor` findings MUST NOT block the turn. The agent MUST NOT apply a `scope` finding itself: cutting the task is the user's decision.
+A reviewer SHALL return findings, each with a category, a path and a description. The categories are `gap` (a requirement is incomplete, a case is missing, or a new domain term is missing from the glossary), `mismatch` (artifacts contradict each other, the main specs, the code, the architecture rules or the naming rules), `tasks` (a scenario without a task with a test, a task without verification, an infeasible order), `simplify` (the same result for the user, noticeably simpler), `scope` (an option that changes the agreed scope) and `minor`. The hook SHALL block the turn when there is a `gap`, `mismatch`, `tasks` or `simplify` finding, and require the agent to resolve each one without asking the user. `scope` and `minor` findings MUST NOT block the turn. The agent MUST NOT apply a `scope` finding itself: changing the task's scope is the user's decision.
 
 #### Scenario: A simplification without loss
 - **WHEN** a reviewer finds that a field in an existing table replaces a new table, and the user loses nothing
@@ -165,7 +165,12 @@ A reviewer SHALL return findings, each with a category, a path and a description
 - **THEN** the turn is blocked, and the agent renames the operation in the change's artifacts without asking the user
 
 ### Requirement: Repeat and summary of the full proposal review
-After a blocked review the next run SHALL check the previous findings and the change's files that changed after that review, not the whole proposal again. The block text SHALL require the agent to finish the turn again with one short line about its fixes that names every rejected finding with the reason, and to leave the summary for the user until the review accepts the proposal. There SHALL be at most 15 repeats per user request, after which the hook SHALL stop the agent and show the remaining findings. When the review accepts the proposal after at least one block in this request, or returns `scope` findings, the hook SHALL block the turn once and ask the agent to write the user a summary of the proposal as if there had been no review: what is proposed and which decisions were made, without review rounds, findings or the fixes made for them, and separately each option to cut the feature with what the user loses and saves. The next turn without edits to the change's files MUST NOT be blocked.
+After a blocked review the next run SHALL check the previous findings and the change's files that changed after that review, not the whole proposal again. The block text SHALL require the agent to finish the turn again with one short line about its fixes that names every rejected finding with the reason, and to leave the summary for the user until the review accepts the proposal. The hook SHALL stop after two repeats without progress or 15 repeats per user request. Fixing test-plan errors, passing strict validation and reducing the total of blockers and affected changes with unavailable reviewers count as progress. It SHALL show the remaining blockers or reviewer failures. When the review accepts the proposal after at least one block in this request, or returns `scope` findings, the hook SHALL block the turn once and ask the agent to write the user a summary of the proposal as if there had been no review: what is proposed and which decisions were made, without review rounds, findings or the fixes made for them, and separately each scope option with what the user gains or gives up and how the work changes. The next turn without edits to the change's files MUST NOT be blocked.
+
+#### Scenario: An unavailable reviewer recovers while another becomes unavailable
+
+- **WHEN** one previously unavailable reviewer returns a result and a different reviewer cannot run
+- **THEN** the hook retains each unavailable reviewer's last confirmed blockers and counts the recovery as progress if the combined total of blockers and affected changes with unavailable reviewers has not increased
 
 #### Scenario: A gap blocks the turn
 - **WHEN** the proposal review blocks the turn with a `gap` finding
@@ -212,7 +217,7 @@ Initial and repeat proposal reviews SHALL use the client selected by the review-
 #### Scenario: Codex writes a complete proposal
 
 - **WHEN** Codex finishes a turn that makes an unstarted proposal eligible for full review
-- **THEN** the test plan format check and strict OpenSpec validation precede the existing parallel reviewer roles, all running in Codex with `high` reasoning effort and without starting Claude Code
+- **THEN** the test plan format check and strict OpenSpec validation precede the existing parallel reviewer roles, all running in Codex on `gpt-6.3-astra` with `medium` reasoning effort and without starting Claude Code
 
 #### Scenario: Claude Code writes a complete proposal
 
@@ -227,7 +232,7 @@ Initial and repeat proposal reviews SHALL use the client selected by the review-
 #### Scenario: Codex fixes proposal findings
 
 - **WHEN** a full proposal review in Codex returns a blocking finding and Codex fixes the artifacts
-- **THEN** the repeat runs in Codex with `high` reasoning effort over the previous findings and subsequent edits, and acceptance follows the existing summary behavior
+- **THEN** the repeat runs in Codex on `gpt-6.3-astra` with `medium` reasoning effort over the previous findings and subsequent edits, and acceptance follows the existing summary behavior
 
 #### Scenario: A proposal was reviewed by the other client
 
