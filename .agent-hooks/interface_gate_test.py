@@ -45,9 +45,7 @@ class InterfaceGateTest(unittest.TestCase):
                     self.assertEqual(response, {})
                     [call] = repository.reviewer_calls()
                     self.assertEqual(call["name"], client)
-                    self.assertEqual(
-                        fixtures.get_effort(call), "medium" if client == "codex" else "low"
-                    )
+                    self.assertEqual(fixtures.get_effort(call), "low")
                     self.assertIn("## Interface review", call["prompt"])
                     self.assertIn(PRODUCT_DESIGN_SKILL, call["prompt"])
 

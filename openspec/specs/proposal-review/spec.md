@@ -217,7 +217,7 @@ Initial and repeat proposal reviews SHALL use the client selected by the review-
 #### Scenario: Codex writes a complete proposal
 
 - **WHEN** Codex finishes a turn that makes an unstarted proposal eligible for full review
-- **THEN** the test plan format check and strict OpenSpec validation precede the existing parallel reviewer roles, all running in Codex with `high` reasoning effort and without starting Claude Code
+- **THEN** the test plan format check and strict OpenSpec validation precede the existing parallel reviewer roles, all running in Codex on `gpt-6.3-astra` with `medium` reasoning effort and without starting Claude Code
 
 #### Scenario: Claude Code writes a complete proposal
 
@@ -232,7 +232,7 @@ Initial and repeat proposal reviews SHALL use the client selected by the review-
 #### Scenario: Codex fixes proposal findings
 
 - **WHEN** a full proposal review in Codex returns a blocking finding and Codex fixes the artifacts
-- **THEN** the repeat runs in Codex with `high` reasoning effort over the previous findings and subsequent edits, and acceptance follows the existing summary behavior
+- **THEN** the repeat runs in Codex on `gpt-6.3-astra` with `medium` reasoning effort over the previous findings and subsequent edits, and acceptance follows the existing summary behavior
 
 #### Scenario: A proposal was reviewed by the other client
 

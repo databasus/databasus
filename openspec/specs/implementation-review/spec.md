@@ -187,7 +187,7 @@ The comments reviewer SHALL receive, instead of the whole diff, every whole-line
 
 ### Requirement: Full review models
 
-The review client SHALL be selected by the review-hook-launch capability. In Claude Code, full implementation and proposal reviewers SHALL run on Opus with `medium` effort, and quick checks SHALL run on Opus with `low` effort. In Codex, full implementation and proposal reviewers SHALL use the developer's configured Codex model with `high` reasoning effort, and quick checks SHALL use that model with `medium` reasoning effort. Full-review repeats SHALL use the same client and review profile for full reviews as their initial review. Quick checks include the plan, necessity, diff, architecture, code-shape and interface gates wherever the client supports that gate. Review tooling MUST NOT require the other client to be installed or authenticated.
+The review-hook-launch capability SHALL select the client. Claude Code SHALL use Opus and Codex SHALL use `gpt-6.3-astra`. Both SHALL use `medium` effort for full implementation and proposal reviews and `low` for supported quick checks (plan, necessity, diff, architecture, code-shape, documentation and interface). Repeats SHALL keep the initial client and profile. Reviews MUST NOT require installation or authentication of the other client.
 
 #### Scenario: Full review in Claude Code
 
@@ -207,17 +207,17 @@ The review client SHALL be selected by the review-hook-launch capability. In Cla
 #### Scenario: Full review in Codex
 
 - **WHEN** the full implementation review starts from Codex
-- **THEN** its reviewers run in Codex on the configured model with `high` reasoning effort
+- **THEN** its reviewers run in Codex on `gpt-6.3-astra` with `medium` reasoning effort
 
 #### Scenario: Quick check in Codex
 
 - **WHEN** a supported quick check starts from Codex
-- **THEN** its reviewer runs in Codex on the configured model with `medium` reasoning effort
+- **THEN** its reviewer runs in Codex on `gpt-6.3-astra` with `low` reasoning effort
 
 #### Scenario: A Codex implementation needs fixes
 
 - **WHEN** a full implementation review in Codex returns a blocking finding and the agent fixes it
-- **THEN** the repeat review runs in Codex with `high` reasoning effort and the existing repeat limit and summary behavior apply
+- **THEN** the repeat review runs in Codex on `gpt-6.3-astra` with `medium` reasoning effort and the existing repeat limit and summary behavior apply
 
 ### Requirement: Which findings block the turn
 

@@ -88,11 +88,9 @@ MAX_PARALLEL_REVIEWERS (10) reviewers at a time. Proposal validation
 has a total limit; a reviewer starts only when the budget still holds its whole limit.
 
 Review profiles and state:
-  Claude uses opus with low effort for quick checks and medium for full and repeat reviews.
-  Codex uses its configured default model with medium effort for quick checks and high for full
-  and repeat reviews. It inherits local Codex configuration, not the main session's one-off model
-  override. The documentation check uses gpt-6.2-sol with medium effort in Codex and Opus with low
-  effort in Claude. Unsupported effort or unavailable models fail the review without lowering effort.
+  Claude uses Opus and Codex uses gpt-6.3-astra. Both use low effort for quick checks,
+  including documentation, and medium effort for full and repeat reviews.
+  Unsupported effort or unavailable models fail the review without lowering effort.
   Request snapshots and per-request counters retain their session-ID paths in the worktree's
   Git directory. Full acceptance and findings use client/profile/gate/change namespaces and are
   reusable across sessions of that profile. Identity includes model, both effort levels, prompt
@@ -139,7 +137,7 @@ Native read-only consultations during apply:
       --disable hooks --disable apps --disable enable_mcp_apps --disable multi_agent \
       --disable multi_agent_v2 --disable multi_agent_v2_dynamic_tools --disable plugins \
       "${external_tool_overrides[@]}" exec --sandbox read-only --ephemeral \
-      -c 'model_reasoning_effort="high"' -
+      --model gpt-6.3-astra -c 'model_reasoning_effort="medium"' -
   Bound metadata and the native consultation within the full-review timeout of 1800 seconds.
   If metadata or any restriction cannot be applied, stop the consultation and report that no
   advice was received. Decide from available evidence; ask only for something the user alone can
@@ -225,7 +223,6 @@ class Reviewer:
     is_full: bool
     schema_path: Path
     timeout_seconds: int
-    model: str | None = None
 
 
 REVIEW_PROFILE: ReviewProfile
@@ -681,7 +678,7 @@ def run_reviewer(root: Path, prompt: str, reviewer: Reviewer) -> dict[str, objec
         root=root,
         prompt=prompt,
         client=REVIEW_PROFILE.client,
-        model=reviewer.model or REVIEW_PROFILE.model,
+        model=REVIEW_PROFILE.model,
         effort=REVIEW_PROFILE.full_effort if reviewer.is_full else REVIEW_PROFILE.quick_effort,
         schema_path=reviewer.schema_path,
         timeout_seconds=reviewer.timeout_seconds,
@@ -721,12 +718,8 @@ def describe_reviewer_error(error: object) -> str:
 
 
 def review(root: Path, prompt: str, gate: str) -> tuple[bool, str]:
-    reviewer = QUICK_REVIEWER
-    if gate == "documentation" and REVIEW_PROFILE.client == "codex":
-        reviewer = replace(reviewer, model="gpt-6.2-sol")
-
     try:
-        result = parse_review_result(run_reviewer(root, prompt, reviewer))
+        result = parse_review_result(run_reviewer(root, prompt, QUICK_REVIEWER))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         return False, describe_reviewer_error(error)
 

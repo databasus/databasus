@@ -269,8 +269,8 @@ class HookRepository:
         base = Path(temporary_dir.name)
 
         self.review_client = getattr(test_case, "review_client", "claude")
-        self.full_effort = "high" if self.review_client == "codex" else "medium"
-        self.quick_effort = "medium" if self.review_client == "codex" else "low"
+        self.full_effort = "medium"
+        self.quick_effort = "low"
         if hasattr(test_case, "review_client"):
             missing_tools = (*missing_tools, "claude" if self.review_client == "codex" else "codex")
 
@@ -1105,8 +1105,8 @@ class HookConfigurationTest(unittest.TestCase):
                 (repository.root / ".git/agent-review-hooks/codex-session.json").is_file()
             )
 
-    def test_runs_codex_reviewers_with_required_effort_when_codex_finishes_changes(self) -> None:
-        for gate, effort, reviewer_count in (("diff", "medium", 1), ("implementation", "high", 4)):
+    def test_runs_codex_reviewers_with_required_profile_when_codex_finishes_changes(self) -> None:
+        for gate, effort, reviewer_count in (("diff", "low", 1), ("implementation", "medium", 4)):
             with self.subTest(gate=gate):
                 repository = self.create_repository()
                 self.run_client_hook(
@@ -1131,7 +1131,9 @@ class HookConfigurationTest(unittest.TestCase):
                 self.assertEqual(len(reviewer_calls), reviewer_count)
                 for reviewer_call in reviewer_calls:
                     self.assertEqual(reviewer_call["name"], "codex")
-                    self.assertIn(f'model_reasoning_effort="{effort}"', reviewer_call["arguments"])
+                    arguments = reviewer_call["arguments"]
+                    self.assertEqual(arguments[arguments.index("--model") + 1], "gpt-6.3-astra")
+                    self.assertIn(f'model_reasoning_effort="{effort}"', arguments)
 
     def test_preserves_user_request_baseline_when_codex_submits_automatic_review_continuation(
         self,
@@ -2406,11 +2408,7 @@ class ManualReviewTest(unittest.TestCase):
         repository.complete_tasks()
         repository.set_stub(
             repository.review_client,
-            {
-                "wait_for_efforts": ["medium", "high"]
-                if repository.review_client == "codex"
-                else ["low", "medium"]
-            },
+            {"wait_for_efforts": [repository.quick_effort, repository.full_effort]},
         )
 
         process = self.run_review(repository)

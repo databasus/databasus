@@ -269,7 +269,7 @@ During apply the agent SHALL resolve routine questions itself. When a decision i
 #### Scenario: Codex needs a consequential consultation
 
 - **WHEN** Codex encounters a difficult and consequential decision within an agreed apply scope
-- **THEN** it seeks advice directly through a separate read-only Codex instance with `high` reasoning effort, considers the advice and makes the decision without requiring Claude Code
+- **THEN** it seeks advice directly through a separate read-only Codex instance on `gpt-6.3-astra` with `medium` reasoning effort, considers the advice and makes the decision without requiring Claude Code
 
 #### Scenario: Claude Code needs a consequential consultation
 
