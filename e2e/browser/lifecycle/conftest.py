@@ -19,7 +19,7 @@ from supervisor_file import (
 
 IMAGE_VARIABLE = "DATABASUS_IMAGE"
 UNRELATED_IMAGE = (
-    "postgres:18@sha256:b9f6b8ff03b62f3cfd9d9ba3fe56226a9991c79d3fb46fd46536263bf02be553"
+    "postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 )
 # A killed lifecycle command cannot remove this container, so it ends by itself.
 UNRELATED_LIFETIME_SECONDS = "7200"

@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "2026.11.15",
+  "version": "2026.12.4",
   "platforms": {
-    "linux-x64": "e73c31d180fce11e0852f354f112b1b0d7412f666d725fe3fbb39d1dfb147676",
-    "linux-arm64": "db26d03190c2b49d6f625f95dce2ce637f534fb50b4aff2ad8432cce6ae3d411"
+    "linux-x64": "afd33f0ecd6682a1760541af388d3b3edb005b7b225193af87221cba0bc45128",
+    "linux-arm64": "ddf0f92897d024ee839a6c06358df6a7a2563cf04f33f7fd4d27618dfa525a46"
   }
 }

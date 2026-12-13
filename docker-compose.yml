@@ -31,7 +31,7 @@ services:
   # For development only, because this DB
   # exposes its port to the public
   backend-db:
-    image: docker.io/library/postgres:17@sha256:846a7ddaa67a4b354ae1d21087b683901aa6113a4ed626d3787cfbf6c85e3e07
+    image: docker.io/library/postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     ports:
       - "${BACKEND_DB_PORT:-5437}:5432"
     environment:
@@ -45,7 +45,7 @@ services:
 
   # Each test owns a database and a connection pool on this shared test server.
   backend-db-test:
-    image: docker.io/library/postgres:17@sha256:846a7ddaa67a4b354ae1d21087b683901aa6113a4ed626d3787cfbf6c85e3e07
+    image: docker.io/library/postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     command: postgres -c max_connections=1000 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
     ports:
       - "${BACKEND_DB_TEST_PORT:-5438}:5432"
@@ -64,7 +64,7 @@ services:
 
   # Development logical source used by the seed command. Automated tests own their containers.
   test-logical-postgres-16:
-    image: docker.io/library/postgres:16@sha256:63e83b5a3dc36a917dccb76fe1bd2ac51f1ec9c1deb47ff20d4f04233bf6eae9
+    image: docker.io/library/postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     ports:
       - "${TEST_LOGICAL_POSTGRES_16_PORT:-5004}:5432"
     environment:
@@ -128,7 +128,7 @@ services:
   # Generates continuous WAL on wal-backup-postgres-18: random inserts every 10s,
   # CHECKPOINT + WAL switch every 30s.
   wal-backup-loader:
-    image: docker.io/library/postgres:18@sha256:b9f6b8ff03b62f3cfd9d9ba3fe56226a9991c79d3fb46fd46536263bf02be553
+    image: docker.io/library/postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     depends_on:
       wal-backup-postgres-18:
         condition: service_healthy

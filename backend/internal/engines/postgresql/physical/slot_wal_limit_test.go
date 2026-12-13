@@ -415,7 +415,7 @@ func (s testServer) setAllowAlterSystem(t *testing.T, value string) {
 	require.NoError(t, conn.QueryRow(context.WithoutCancel(t.Context()), "SHOW config_file").Scan(&configFile))
 
 	_, err = conn.Exec(context.WithoutCancel(t.Context()), fmt.Sprintf(
-		`COPY (SELECT 1) TO PROGRAM 'echo "allow_alter_system = %s" >> %s'`, value, configFile,
+		`COPY (SELECT 'allow_alter_system = %s') TO PROGRAM 'cat >> %s'`, value, configFile,
 	))
 	require.NoError(t, err)
 	s.reloadAndWaitFor(t, conn, "allow_alter_system", value)

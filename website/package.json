@@ -10,21 +10,21 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "next": "16.4.6",
-    "react": "19.2.9",
-    "react-dom": "19.2.9"
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "24.19.2",
-    "@types/react": "~19.2.18",
-    "@types/react-dom": "~19.2.7",
+    "@types/node": "24.19.4",
+    "@types/react": "~19.3.3",
+    "@types/react-dom": "~19.3.0",
     "eslint": "10.16.0",
-    "eslint-config-next": "16.4.6",
+    "eslint-config-next": "16.5.0",
     "node-html-markdown": "2.0.0",
     "node-html-parser": "6.1.13",
     "tailwindcss": "^4.3.5",
     "typescript": "6.0.3"
   },
-  "packageManager": "pnpm@12.25.1"
+  "packageManager": "pnpm@12.27.0"
 }

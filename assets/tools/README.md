@@ -63,13 +63,17 @@ where `<dir>` is `8.0`, `8.4`, `9.7` or `26.10`. MySQL 5.7 uses the archived
 `mysql-5.7.44-linux-glibc2.12-x86_64.tar.gz` from
 `https://cdn.mysql.com/archives/mysql-5.7/`):
 
-| bundle     | patch  | notes                                     |
-|------------|--------|-------------------------------------------|
-| `mysql-5.7`  | 5.7.44 | final patch of the line; amd64 only      |
-| `mysql-8.0`  | 8.0.46 |                                           |
-| `mysql-8.4`  | 8.4.13 | long-term support line                    |
-| `mysql-9`    | 9.7.4  | serves every 9.x server                   |
-| `mysql-26`   | 26.10.0 | calendar scheme; serves every 26.x server; ships its own OpenSSL |
+| bundle       | patch     | notes |
+|--------------|-----------|-------|
+| `mysql-5.7`  | 5.7.44    | final patch of the line, amd64 only |
+| `mysql-8.0`  | 8.0.46    | final patch of the line |
+| `mysql-8.4`  | 8.4.13.1  | long-term support line |
+| `mysql-9`    | 9.7.4.1   | serves every 9.x server |
+| `mysql-26`   | 26.10.0.1 | uses calendar versions, serves every 26.x server and ships its own OpenSSL |
+
+The clients omit the fourth version component in `--version` output.
+Use the archive and file hashes in `tools/dependencies/clients.json` to
+identify the exact security patch.
 
 Bundled MariaDB patches, unpacked from the vendor's own package repositories
 by `tools/refresh-mariadb-bundle.sh`:

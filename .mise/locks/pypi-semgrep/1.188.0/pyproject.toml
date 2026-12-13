@@ -2,4 +2,4 @@
 name = "mise-pypi-tool-environment"
 version = "0.0.0"
 requires-python = ">=3.10"
-dependencies = ["semgrep==1.187.0"]
+dependencies = ["semgrep==1.188.0"]
