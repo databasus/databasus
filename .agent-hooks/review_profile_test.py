@@ -6,7 +6,14 @@ import unittest
 from pathlib import Path
 
 from hook_response import HookResponse, get_hook_response
-from review_gate_test import CHANGE_NAME, HOOK_PATH, PROPOSAL_NAME, HookRepository, finding
+from review_gate_test import (
+    CHANGE_NAME,
+    HOOK_PATH,
+    PROPOSAL_NAME,
+    HookRepository,
+    finding,
+    reviewer_count,
+)
 
 
 class ReviewProfileStateTest(unittest.TestCase):
@@ -61,7 +68,7 @@ class ReviewProfileStateTest(unittest.TestCase):
 
                     self.assertNotIn("could not run", response.get("reason", ""))
                     calls = repository.reviewer_calls()
-                    self.assertEqual(len(calls), 4 if gate == "implementation" else 6)
+                    self.assertEqual(len(calls), reviewer_count(gate))
                     self.assertTrue(all(call["name"] == "codex" for call in calls))
                     self.assertFalse(
                         any("\nRole: repeat review\n" in call["prompt"] for call in calls)
@@ -100,9 +107,7 @@ class ReviewProfileStateTest(unittest.TestCase):
                     repository.clear_calls()
                     repository.stop(gate, session_id="second")
 
-                    self.assertEqual(
-                        len(repository.reviewer_calls()), 4 if gate == "implementation" else 6
-                    )
+                    self.assertEqual(len(repository.reviewer_calls()), reviewer_count(gate))
                     state_dir = repository.root / ".git/agent-review-hooks/codex"
                     self.assertEqual(len(list(state_dir.glob(f"*/{gate}/*.json"))), 2)
                     for path in state_dir.glob(f"*/{gate}/*.json"):
@@ -140,7 +145,7 @@ class ReviewProfileStateTest(unittest.TestCase):
                 repository.clear_calls()
                 self.stop_script(repository, script_path)
 
-                self.assertEqual(len(repository.reviewer_calls()), 4)
+                self.assertEqual(len(repository.reviewer_calls()), reviewer_count("implementation"))
                 self.assertFalse(
                     any(
                         "\nRole: repeat review\n" in call["prompt"]
@@ -171,7 +176,7 @@ class ReviewProfileStateTest(unittest.TestCase):
             old_path.write_text(old_text)
 
             repository.stop(gate, session_id="first")
-            self.assertEqual(len(repository.reviewer_calls()), 4 if gate == "implementation" else 6)
+            self.assertEqual(len(repository.reviewer_calls()), reviewer_count(gate))
             self.assertFalse(
                 any(
                     "\nRole: repeat review\n" in call["prompt"]
@@ -193,7 +198,7 @@ class ReviewProfileStateTest(unittest.TestCase):
 
         response = repository.stop("proposal", session_id="second")
         self.assertNotIn("Claude proposal finding", response.get("reason", ""))
-        self.assertEqual(len(repository.reviewer_calls()), 6)
+        self.assertEqual(len(repository.reviewer_calls()), reviewer_count("proposal"))
 
         repository.clear_calls()
         self.assertEqual(repository.stop("proposal", session_id="second"), {})

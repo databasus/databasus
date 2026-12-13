@@ -56,7 +56,7 @@ Actions:
                  other than a test or a test fixture, or a .css file under frontend/src/, or an interface dictionary,
                  changed; like documentation, it lists only the matching files this request changed.
   implementation Full review of an OpenSpec change whose tasks are all checked: parallel reviewers,
-                 one per delta spec, and one each for architecture, documentation and tasks, and tests,
+                 one per delta spec, and one each for architecture, documentation and tasks, tests and simplification,
                  plus one for the interface when the change edits a file the interface gate matches,
                  and one for comments when the change added any: it receives every whole-line comment
                  the change added in code, with the line below it, instead of the whole diff;
@@ -65,7 +65,7 @@ Actions:
   proposal       Full review of a finished OpenSpec proposal with no checked task: first the format
                  check of the test plan without running anything it selects, then
                  openspec validate --strict, then parallel reviewers: one per delta spec, and one each
-                 for necessity, architecture, names, proposal and design, and tasks, plus one for the
+                 for necessity, architecture, names, proposal and design, tasks and tests, plus one for the
                  interface when the test plan selects frontend tests or the browser UI suite. While it runs,
                  necessity, diff, architecture and code-shape skip a turn that only wrote the artifacts.
   doctor         Reports whether Python, git, openspec and the selected reviewer CLI are found.
@@ -75,7 +75,7 @@ Actions:
                  manual review does not establish hook trust or prove automatic event dispatch.
   review [change]
                  Manual fallback or repeat, `mise run review [change]`: quick reviewers for diff,
-                 architecture, code-shape, documentation and interface over the whole working tree share a pool with the full
+                 architecture, code-shape, documentation and interface over the whole working tree run alongside the full
                  implementation reviewers of the named change, or of every active change whose tasks are
                  all checked. It runs no linting, tests or builds. The full review repeats stored findings,
                  otherwise it starts fresh even for a state the hook accepted. Reads no hook payload, prints
@@ -83,9 +83,9 @@ Actions:
                  something did not and 2 when there is nothing to review. Its outcome is stored like the hook's, so the next Stop hook
                  repeats over its findings or skips an accepted state.
 
-Both full reviews run within FULL_REVIEW_BUDGET_SECONDS from the hook's start, at most
-MAX_PARALLEL_REVIEWERS (10) reviewers at a time. Proposal validation
-has a total limit; a reviewer starts only when the budget still holds its whole limit.
+Both full reviews run within FULL_REVIEW_BUDGET_SECONDS from the hook's start.
+All eligible reviewers run concurrently. Proposal validation has a total limit.
+Each reviewer needs enough time left for its full timeout.
 
 Review profiles and state:
   Claude uses Opus and Codex uses gpt-6.3-astra. Both use low effort for quick checks,
@@ -160,7 +160,6 @@ import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence, Set
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -178,13 +177,11 @@ MAX_REVISIONS = 15
 MAX_FULL_REVIEW_REVISIONS = 15
 MAX_STALLED_REPEATS = 2
 REVIEWER_ERROR_PREFIX = "The automatic reviewer ("
-MAX_PARALLEL_REVIEWERS = 10
 CHECK_TIMEOUT_SECONDS = 900
 CHECKS_TOTAL_TIMEOUT_SECONDS = 1800
 KILLED_CHECK_OUTPUT_TIMEOUT_SECONDS = 10
 # Both full review hooks have a 7200-second client timeout. The budget leaves 600 seconds for Git,
-# openspec status, prompts and result handling, and still fits the checks' total limit plus two
-# waves of reviewers, so the client never kills a review without a message.
+# openspec status, prompts and result handling, so the hook can report a timeout before the client kills it.
 FULL_REVIEW_BUDGET_SECONDS = 6600
 BUDGET_EXHAUSTED_ERROR = "the review time budget ran out before this reviewer started"
 CHECK_OUTPUT_LINES = 80
@@ -1347,7 +1344,6 @@ def run_full_review(
     full_review: FullReview,
     targets: Sequence[ReviewTarget],
     deadline: float,
-    executor: ThreadPoolExecutor | None = None,
 ) -> FullReviewOutcome:
     root = session.root
     selectors_by_change: dict[Path, list[TestPlanSelector]] = {}
@@ -1395,11 +1391,7 @@ def run_full_review(
             session, full_review, target, selectors_by_change[target.change_dir]
         )
     ]
-    with (
-        ThreadPoolExecutor(max_workers=MAX_PARALLEL_REVIEWERS)
-        if executor is None
-        else nullcontext(executor)
-    ) as review_executor:
+    with ThreadPoolExecutor(max_workers=len(jobs)) as review_executor:
         results = list(
             review_executor.map(lambda job: run_review_job(root, full_review, job, deadline), jobs)
         )
@@ -1631,6 +1623,8 @@ IMPLEMENTATION_REVIEW = FullReview(
         "bug",
         "spec_mismatch",
         "missing_test",
+        "test_design",
+        "simplify",
         "architecture",
         "comment",
         "docs",
@@ -1647,7 +1641,7 @@ IMPLEMENTATION_REVIEW = FullReview(
         "scope": " (the user decides)",
         "minor": " (optional)",
     },
-    first_roles=("architecture", "documentation and tasks", "tests"),
+    first_roles=("architecture", "documentation and tasks", "tests", "simplification"),
     should_review_interface=has_interface_files,
     should_review_added_comments=True,
     files_title="Paths changed relative to HEAD",
@@ -1659,6 +1653,7 @@ IMPLEMENTATION_REVIEW = FullReview(
     "or change docs/architecture.md in the same change when the rule itself is wrong. "
     "On an interface finding, simplify the interface as the finding says, and update the delta spec "
     "and the screen sketch that describe the old interface. "
+    "For test_design and simplify, fix the problem while preserving agreed behavior and regression coverage. "
     "Reject a false finding. Leave scope decisions to the user and report pre-existing issues separately. "
     "Retry an unavailable review without treating its error as a finding. "
     + FULL_REVIEW_REPLY_INSTRUCTION,
@@ -1677,18 +1672,18 @@ PROPOSAL_REVIEW = FullReview(
     title="Full proposal review",
     subject="proposal",
     reviewer=PROPOSAL_REVIEWER,
-    categories=("gap", "mismatch", "tasks", "simplify", "scope", "minor"),
+    categories=("gap", "mismatch", "tasks", "test_design", "simplify", "scope", "minor"),
     non_blocking_categories=("scope", "minor"),
     summary_categories=("scope",),
     category_notes={"scope": " (the user decides)", "minor": " (optional)"},
-    first_roles=("necessity", "architecture", "names", "proposal and design", "tasks"),
+    first_roles=("necessity", "architecture", "names", "proposal and design", "tasks", "tests"),
     should_review_interface=has_interface_test_plan,
     should_review_added_comments=False,
     files_title="Change files",
     select_targets=select_proposal_targets,
     get_checks=get_proposal_checks,
-    block_instruction="Resolve every gap, mismatch, tasks and simplify finding yourself, without asking the user: "
-    "fix the change's artifacts, and reject a false finding. "
+    block_instruction="Resolve every gap, mismatch, tasks, test_design and simplify finding yourself, without asking the user: "
+    "fix the change's artifacts, and reject a false finding. Revise flawed tests while preserving the scenario. "
     "Do not apply scope findings. Changes to agreed scope need the user's consent and belong in the summary. "
     "Minor findings are optional. If a reviewer could not run, find the cause of the failure. "
     + FULL_REVIEW_REPLY_INSTRUCTION,
@@ -1795,12 +1790,12 @@ def run_manual_review(change_name: str | None, deadline: float) -> int:
     report_progress(
         f"Reviewing {change_names}: quick and full AI reviewers run in parallel; linting and tests must already be complete."
     )
-    with ThreadPoolExecutor(max_workers=MAX_PARALLEL_REVIEWERS) as executor:
+    with ThreadPoolExecutor(max_workers=len(MANUAL_REVIEW_QUICK_GATES)) as executor:
         quick_futures = [
             executor.submit(run_manual_quick_gate, session, gate, changed_paths)
             for gate in MANUAL_REVIEW_QUICK_GATES
         ]
-        outcome = run_full_review(session, IMPLEMENTATION_REVIEW, targets, deadline, executor)
+        outcome = run_full_review(session, IMPLEMENTATION_REVIEW, targets, deadline)
         quick_results = [future.result() for future in quick_futures]
 
     sections = []
