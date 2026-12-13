@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/lib/background"
+	"databasus-backend/internal/lib/clock"
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/modules/storages/internal/providers"
@@ -365,7 +366,14 @@ func buildS3Storage(t *testing.T, container containers.ContainerHandle) *testedS
 	createTestBucket(t, address)
 
 	fieldEncryptor := providertest.NewFieldEncryptor(t)
-	provider := s3.New(s3.Deps{Repositories: s3.Repositories{}, FieldEncryptor: fieldEncryptor})
+	provider := s3.New(
+		s3.Deps{
+			MaxPartsPerObject: 0,
+			Clock:             clock.NewSystem(),
+			Repositories:      s3.Repositories{},
+			FieldEncryptor:    fieldEncryptor,
+		},
+	)
 	settingsWithSecret := func(secret string) providers.Settings {
 		return s3.Settings{
 			Bucket:               testBucketName,

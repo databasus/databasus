@@ -52,6 +52,7 @@ type Location struct {
 }
 
 type FileAccess struct {
+	Checkpoint CleanupCheckpoint
 	Location
 	FileName string
 	Logger   *slog.Logger
@@ -90,4 +91,9 @@ func CastSettings[S Settings](settings Settings) (S, error) {
 	}
 
 	return typedSettings, nil
+}
+
+type CleanupCheckpoint interface {
+	Load(context.Context) ([]byte, bool, error)
+	Save(context.Context, []byte) error
 }

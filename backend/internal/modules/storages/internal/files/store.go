@@ -168,6 +168,7 @@ func (s *Store) WriteSelectedFile(
 			return WriteReceipt{}, err
 		}
 
+		access.Checkpoint = deletionCheckpoint{store: s, pending: *pending, isLiveWrite: true}
 		err = located.Provider.SaveFile(ctx, access, file)
 	}
 	if err != nil {
