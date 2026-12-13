@@ -203,14 +203,15 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	})
 
 	storagesModule := storages.New(storages.Deps{
-		DB:             db,
-		Transactor:     transactor,
-		Logger:         appLogger,
-		AuditLog:       auditLog,
-		FieldEncryptor: fieldEncryptor,
-		Users:          usersModule,
-		Workspaces:     workspacesModule,
-		Clock:          environment.Clock,
+		S3MaxPartsPerObject: environment.S3MaxPartsPerObject,
+		DB:                  db,
+		Transactor:          transactor,
+		Logger:              appLogger,
+		AuditLog:            auditLog,
+		FieldEncryptor:      fieldEncryptor,
+		Users:               usersModule,
+		Workspaces:          workspacesModule,
+		Clock:               environment.Clock,
 		LocalFolders: storages.LocalFolders{
 			TempFolder:      environment.Config.TempFolder,
 			DataFolder:      environment.Config.DataFolder,

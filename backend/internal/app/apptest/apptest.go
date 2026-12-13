@@ -63,6 +63,7 @@ func New(tb testing.TB, options ...Option) *App {
 	tb.Helper()
 
 	applied := settings{
+		s3MaxPartsPerObject:               0,
 		isTelemetryEnabled:                false,
 		isPhysicalBackupLoopsEnabled:      false,
 		physicalBackupStopTimeout:         2 * time.Minute,
@@ -212,6 +213,7 @@ func New(tb testing.TB, options ...Option) *App {
 	}
 
 	environment.StorageFileTimings = getTestFileTimings()
+	environment.S3MaxPartsPerObject = applied.s3MaxPartsPerObject
 	if applied.storageFileTimings != nil {
 		environment.StorageFileTimings = *applied.storageFileTimings
 	}

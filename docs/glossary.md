@@ -14,6 +14,11 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Internal database | The PostgreSQL database that holds Databasus's own accounts, settings, encrypted credentials and backup catalog. |
 | Engine | A kind of database Databasus supports: PostgreSQL, MySQL, MariaDB, MongoDB, SQLite or Files. The term also names the code in `internal/engines` that drives it. |
 | Storage | A place where backups are kept: local disk, S3, NAS, Azure Blob, FTP or SFTP. |
+| S3 object version | One stored revision of a key. Permanent deletion by version ID removes that revision. |
+| Null version | The S3 version with the literal ID `null`. It can survive enabling versioning or be replaced while versioning is suspended. |
+| Delete marker | An S3 entry that hides earlier versions from ordinary reads. Removing it can expose those versions again. |
+| Never-versioned bucket | A bucket where versioning has never been enabled. Only here can a key-only delete remove the entire object without leaving history. |
+| Suspended bucket | A bucket where versioning was enabled and then suspended. Old version IDs can still exist alongside a null version, so cleanup must address each version. |
 | Primary storage | The first storage of a backup config's list, the one new data is written to: the dump of a logical backup, and every physical backup artifact of a physical one. The other storages of the list receive copies. It is not the PostgreSQL Primary node below. |
 | Backup copy | The file of one logical backup, or the files of one physical backup artifact, in one storage of its config's list, with its own status: stored, waiting or copying, or failing. Every copy holds the same bytes. It is not a Databasus backup below. |
 | Storage write incident | The state of one storage of a database's backup config list in which 15 minutes have passed since the first failed write of that database into that storage, without a successful write since, even if no attempt followed. A write is a backup copy or, for a physical config, a WAL segment or timeline history upload. The incident opens with a notification, repeated daily, and closes with the first successful write. A failed backup is not an incident, because its failed-backup notification reports it. It is not a Databasus backup incident below. |

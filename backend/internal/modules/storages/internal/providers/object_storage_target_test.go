@@ -10,6 +10,7 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/lib/clock"
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/modules/storages/internal/providers"
 	"databasus-backend/internal/modules/storages/internal/providers/providertest"
@@ -113,7 +114,14 @@ func newObjectStorageTarget(t *testing.T, spec objectStorageSpec) objectStorageT
 	fieldEncryptor := providertest.NewFieldEncryptor(t)
 
 	return objectStorageTarget{
-		provider: s3.New(s3.Deps{Repositories: s3.Repositories{}, FieldEncryptor: fieldEncryptor}),
+		provider: s3.New(
+			s3.Deps{
+				MaxPartsPerObject: 0,
+				Clock:             clock.NewSystem(),
+				Repositories:      s3.Repositories{},
+				FieldEncryptor:    fieldEncryptor,
+			},
+		),
 		settings: s3.Settings{
 			Bucket:               spec.bucket,
 			Region:               spec.region,

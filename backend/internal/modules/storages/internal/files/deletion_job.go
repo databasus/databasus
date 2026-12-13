@@ -215,7 +215,9 @@ func (j *DeletionJob) deleteFromProvider(ctx context.Context, pending PendingDel
 		return fmt.Errorf("locate storage for deletion: %w", err)
 	}
 
-	return located.Provider.DeleteFile(ctx, located.getFileAccess(pending.FileName, j.logger))
+	access := located.getFileAccess(pending.FileName, j.logger)
+	access.Checkpoint = deletionCheckpoint{store: j.store, pending: pending}
+	return located.Provider.DeleteFile(ctx, access)
 }
 
 func (j *DeletionJob) reportSummary(ctx context.Context) {

@@ -368,3 +368,38 @@ func (r *PendingDeletionRepository) ListReferencesByPrefix(
 	}
 	return references, nil
 }
+
+func (r *PendingDeletionRepository) LoadCheckpoint(ctx context.Context, id uuid.UUID) ([]byte, bool, error) {
+	var rows []struct{ Progress []byte }
+	err := database.Conn(ctx, r.db).
+		Raw("SELECT to_jsonb(checkpoint) AS progress FROM storages_file_cleanup_checkpoints AS checkpoint WHERE deletion_id = ?", id).
+		Scan(&rows).
+		Error
+	if err != nil || len(rows) == 0 {
+		return nil, false, err
+	}
+
+	return rows[0].Progress, true, nil
+}
+
+func (r *PendingDeletionRepository) SaveCheckpoint(ctx context.Context, id uuid.UUID, progress []byte) error {
+	return database.Conn(ctx, r.db).Exec(`
+ INSERT INTO storages_file_cleanup_checkpoints
+ SELECT ?::uuid, destination, is_unversioned, is_multipart, is_complete, is_deleting,
+        COALESCE(data,'{}'), COALESCE(markers,'{}'), COALESCE(uploads,'{}'), scan_cursor,
+        requires_versions, is_rechecking, verified_data, verified_markers, verified_uploads, has_deleted_keys, is_final_recheck,
+        COALESCE(pending_pages,'{}')
+ FROM jsonb_populate_record(NULL::storages_file_cleanup_checkpoints, ?::jsonb)
+ ON CONFLICT (deletion_id) DO UPDATE SET
+ destination=EXCLUDED.destination, is_unversioned=EXCLUDED.is_unversioned, is_multipart=EXCLUDED.is_multipart,
+ is_complete=EXCLUDED.is_complete, is_deleting=EXCLUDED.is_deleting,
+ data=EXCLUDED.data, markers=EXCLUDED.markers, uploads=EXCLUDED.uploads, scan_cursor=EXCLUDED.scan_cursor,
+ requires_versions=EXCLUDED.requires_versions,
+ is_rechecking=EXCLUDED.is_rechecking,
+ verified_data=EXCLUDED.verified_data,
+ verified_markers=EXCLUDED.verified_markers,
+ verified_uploads=EXCLUDED.verified_uploads,
+ has_deleted_keys=EXCLUDED.has_deleted_keys,
+ is_final_recheck=EXCLUDED.is_final_recheck,
+ pending_pages=EXCLUDED.pending_pages`, id, string(progress)).Error
+}

@@ -51,8 +51,9 @@ type Environment struct {
 	NotificationDeliveryTimeout time.Duration
 	// StorageFileTimings are the deadlines of stored files and their cleanup. A test application
 	// shortens them.
-	StorageFileTimings storages.FileTimings
-	WalStreamTimings   backups.WalStreamTimings
+	StorageFileTimings  storages.FileTimings
+	S3MaxPartsPerObject int
+	WalStreamTimings    backups.WalStreamTimings
 	// StorageWriteIncidentTimings decide when a storage that refuses writes notifies. A test
 	// application with live physical loops shortens them.
 	StorageWriteIncidentTimings backups.StorageWriteIncidentTimings
@@ -184,6 +185,7 @@ func NewEnvironment(ctx context.Context, loadedConfig config.Config, clockSource
 		NotificationDeliveryTimeout: notificationDeliveryTimeout,
 		FileScanTimeLimit:           fileScanTimeLimit,
 		StorageFileTimings:          storages.ProductionFileTimings(),
+		S3MaxPartsPerObject:         0,
 		WalStreamTimings:            backups.ProductionWalStreamTimings(),
 		StorageWriteIncidentTimings: backups.ProductionStorageWriteIncidentTimings(),
 		RebuildRequest:              lifecycle.NewRebuildRequest(),

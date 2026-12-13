@@ -149,16 +149,17 @@ type Module interface {
 }
 
 type Deps struct {
-	DB             *gorm.DB
-	Transactor     *database.Transactor
-	Logger         *slog.Logger
-	AuditLog       *audit.Log
-	FieldEncryptor *crypto.FieldEncryptor
-	Users          users.Module
-	Workspaces     workspaces.Module
-	Clock          clock.Source
-	LocalFolders   LocalFolders
-	FileTimings    FileTimings
+	S3MaxPartsPerObject int
+	DB                  *gorm.DB
+	Transactor          *database.Transactor
+	Logger              *slog.Logger
+	AuditLog            *audit.Log
+	FieldEncryptor      *crypto.FieldEncryptor
+	Users               users.Module
+	Workspaces          workspaces.Module
+	Clock               clock.Source
+	LocalFolders        LocalFolders
+	FileTimings         FileTimings
 }
 
 // NormalizeRecoveredState prepares the storages tables of a database a recovery staged: the lost
@@ -177,8 +178,10 @@ func New(deps Deps) Module {
 			local.Deps{WrapDestination: nil, Repositories: local.NewRepositories(deps.DB), Folders: deps.LocalFolders},
 		),
 		s3.New(s3.Deps{
-			Repositories:   s3.NewRepositories(deps.DB, deps.FieldEncryptor),
-			FieldEncryptor: deps.FieldEncryptor,
+			MaxPartsPerObject: deps.S3MaxPartsPerObject,
+			Clock:             deps.Clock,
+			Repositories:      s3.NewRepositories(deps.DB, deps.FieldEncryptor),
+			FieldEncryptor:    deps.FieldEncryptor,
 		}),
 		nas.New(nas.Deps{
 			Repositories:   nas.NewRepositories(deps.DB, deps.FieldEncryptor),

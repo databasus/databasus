@@ -79,7 +79,7 @@ func (c *bucketRegionCache) getRegion(ctx context.Context, params clientParams, 
 		return cachedRegion
 	}
 
-	lookupClient, err := newMinioClient(params, "")
+	lookupClient, err := newMinioClient(params, "", 0)
 	if err != nil {
 		return ""
 	}
