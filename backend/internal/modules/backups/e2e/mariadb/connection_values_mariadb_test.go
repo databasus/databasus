@@ -24,7 +24,7 @@ func TestMariadbConnectionValues(t *testing.T) {
 
 	t.Run("fails the backup naming the user name when a stored one holds a line break", func(t *testing.T) {
 		tm := enginetest.NewTeam(t)
-		database := tm.CreateDatabase(t, newMariadbSettings(server, apiclient.MariadbVersionN118))
+		database := tm.CreateDatabase(t, server.NewMariadbSettings(apiclient.MariadbVersionN118))
 		tm.EnableBackups(t, database.Id, tm.StorageID, apiclient.BackupEncryptionNONE)
 		resultPath := filepath.Join(t.TempDir(), "out.sql")
 		tm.App.ExecuteSQL(t, "UPDATE databases_mariadb SET username = ? WHERE database_id = ?",
@@ -40,10 +40,10 @@ func TestMariadbConnectionValues(t *testing.T) {
 
 	t.Run("returns 400 naming the target's password before connecting when it holds a line break", func(t *testing.T) {
 		tm := enginetest.NewTeam(t)
-		backup := tm.BackUp(t, tm.CreateDatabase(t, newMariadbSettings(server, apiclient.MariadbVersionN118)).Id,
+		backup := tm.BackUp(t, tm.CreateDatabase(t, server.NewMariadbSettings(apiclient.MariadbVersionN118)).Id,
 			apiclient.BackupEncryptionNONE)
 		restoredDatabaseName, _ := server.CreateRestoreDatabase(t, "restored_mariadb_password")
-		target := newMariadbTarget(server, restoredDatabaseName)
+		target := server.NewMariadbTarget(restoredDatabaseName)
 		target.Password = new(server.RootPassword + "\nresult-file=/tmp/out.sql")
 
 		response, err := tm.Owner.Client.StartRestoreWithResponse(t.Context(), apiclient.RestoreStart{

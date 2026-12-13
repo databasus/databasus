@@ -30,6 +30,7 @@ import (
 )
 
 type Backuper struct {
+	privateTempDir           string
 	liveRunsMutex            sync.Mutex
 	liveDatabaseIDs          map[uuid.UUID]struct{}
 	lifecycle                *catalog.BackupLifecycle

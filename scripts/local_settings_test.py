@@ -77,6 +77,25 @@ class LocalSettingsTest(unittest.TestCase):
     def write_local_settings(self, content: str) -> None:
         (self.project / ".env").write_text(content)
 
+    def test_installation_mode_in_the_shell_and_task(self) -> None:
+        previous = (
+            (ROOT / ".env.example").read_text().replace("DATABASUS_INSTALLATION=docker\n", "")
+        )
+        for content, mode, level in (
+            (None, "docker", "info"),
+            ("LOG_LEVEL=debug\n", "docker", "debug"),
+            (previous.replace("LOG_LEVEL=info", "LOG_LEVEL=warn"), "docker", "warn"),
+            ("DATABASUS_INSTALLATION=\n", "", "info"),
+        ):
+            with self.subTest(mode=mode, level=level):
+                if content is not None:
+                    self.write_local_settings(content)
+                for settings in (self.get_shell_settings(), self.get_task_settings()):
+                    self.assertEqual(settings["DATABASUS_INSTALLATION"], mode)
+                    self.assertEqual(settings["LOG_LEVEL"], level)
+                if content is not None:
+                    self.assertEqual((self.project / ".env").read_text(), content)
+
     def test_task_sees_the_example_values_without_a_local_file(self) -> None:
         task_settings = self.get_task_settings()
 

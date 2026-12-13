@@ -50,6 +50,7 @@ func NewRecoveryJournal(root string) *RecoveryJournal {
 
 // StartupDeps is what a process needs before it opens the internal database.
 type StartupDeps struct {
+	IsDesktop      bool
 	DatabaseDsn    string
 	Journal        *RecoveryJournal
 	SecretKeyPath  string
@@ -93,7 +94,7 @@ func CheckConsoleStartup(journal *RecoveryJournal, secretKeyPath string) error {
 }
 
 func newStartup(deps StartupDeps) (*recovery.Startup, error) {
-	server, err := internaldb.ParseConnection(deps.DatabaseDsn)
+	server, err := deps.getConnection()
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +278,7 @@ func newCatalogService(
 	configService *configs.Service,
 	tokenService *tokens.Service,
 ) (*catalog.Service, error) {
-	connection, err := internaldb.ParseConnection(deps.Lifecycle.DatabaseDsn)
+	connection, err := deps.Lifecycle.getConnection()
 	if err != nil {
 		return nil, err
 	}
@@ -312,7 +313,7 @@ func newUploadService(deps Deps) (*recovery.UploadService, error) {
 	journal := deps.Lifecycle.Journal
 	directory := journal.GetDirectory()
 
-	server, err := internaldb.ParseConnection(deps.Lifecycle.DatabaseDsn)
+	server, err := deps.Lifecycle.getConnection()
 	if err != nil {
 		return nil, err
 	}
@@ -345,4 +346,10 @@ func newUploadService(deps Deps) (*recovery.UploadService, error) {
 		Logger:          deps.Lifecycle.Logger,
 		InspectDisk:     deps.Lifecycle.InspectDisk,
 	}), nil
+}
+
+func (d StartupDeps) getConnection() (internaldb.Connection, error) {
+	connection, err := internaldb.ParseConnection(d.DatabaseDsn)
+	connection.IsDesktop = d.IsDesktop
+	return connection, err
 }

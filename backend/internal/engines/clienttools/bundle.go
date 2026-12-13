@@ -14,7 +14,4 @@ type Bundle struct {
 	// version, whose clients only have to start.
 	ReleaseLine  string
 	ParseVersion func(output string) (string, error)
-	// IsFatal marks a bundle the instance cannot run without. An instance that backs up no MySQL
-	// database has no reason to refuse to start over a missing mysqldump, so only PostgreSQL is.
-	IsFatal bool
 }

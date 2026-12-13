@@ -163,6 +163,7 @@ func newProvider(t *testing.T) *Provider {
 	t.Helper()
 
 	return New(Deps{
+		PrivateTempDir: "",
 		Repositories:   Repositories{settings: nil},
 		FieldEncryptor: providertest.NewFieldEncryptor(t),
 		Logger:         nil,

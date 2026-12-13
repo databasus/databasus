@@ -65,12 +65,13 @@ func (s *Source) ValidateNotEmbeddedTarget() error {
 	}
 
 	return pgshared.ValidateNotEmbeddedTarget(pgshared.EmbeddedTargetSpec{
-		Host:               s.settings.Host,
-		Port:               s.settings.Port,
-		DatabaseName:       "",
-		IsPhysical:         true,
-		IsSSHTunnelEnabled: s.settings.SSHTunnel != nil,
-		SSHBastionHost:     bastionHost,
+		EmbeddedPostgresPort: s.settings.EmbeddedPostgresPort,
+		Host:                 s.settings.Host,
+		Port:                 s.settings.Port,
+		DatabaseName:         "",
+		IsPhysical:           true,
+		IsSSHTunnelEnabled:   s.settings.SSHTunnel != nil,
+		SSHBastionHost:       bastionHost,
 	})
 }
 

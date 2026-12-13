@@ -142,6 +142,7 @@ type Module interface {
 }
 
 type Deps struct {
+	PrivateTempDir         string
 	ShutdownBudget         *shutdown.Budget
 	DB                     *gorm.DB
 	Transactor             *database.Transactor
@@ -206,6 +207,7 @@ func New(deps Deps) Module {
 	runs := background.New(background.Deps{Logger: deps.Logger})
 
 	backupPipeline := pipeline.New(pipeline.Deps{
+		PrivateTempDir:     deps.PrivateTempDir,
 		ShutdownBudget:     deps.ShutdownBudget,
 		Databases:          deps.Databases,
 		Storages:           deps.Storages,
@@ -280,6 +282,7 @@ func New(deps Deps) Module {
 	}
 
 	physicalService := physical.New(physical.Deps{
+		PrivateTempDir: deps.PrivateTempDir,
 		Usage:          usageService,
 		ExecutionClock: deps.PhysicalExecutionClock,
 		Repository:     catalog.NewRepository(deps.DB),

@@ -43,7 +43,7 @@ func Restore(ctx context.Context, spec RestoreSpec, input io.Reader) error {
 	err := process.Run(ctx, process.Spec{
 		Path:       pgRestore,
 		Args:       args,
-		UnsetEnv:   nil,
+		UnsetEnv:   spec.Connection.getConflictingVariables(),
 		Env:        spec.Connection.toEnv(),
 		Dir:        "",
 		Stdin:      input,

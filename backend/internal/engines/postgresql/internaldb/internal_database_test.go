@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -18,10 +19,74 @@ import (
 	"databasus-backend/internal/engines/postgresql/internaldb"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	"databasus-backend/internal/lib/testdb"
+	"databasus-backend/internal/lib/toolstub"
 )
 
+//nolint:tparallel // The libpq variables belong to the test process.
 func TestInternalDatabase(t *testing.T) {
-	t.Parallel()
+	for _, conflict := range []string{"PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE", "all", "docker"} {
+		t.Run("preserves the selected cluster with "+conflict, func(t *testing.T) {
+			dsn := testdb.Open(t)
+			source := openPgx(t, dsn)
+			connection, err := internaldb.ParseConnection(dsn)
+			require.NoError(t, err)
+			connection.IsDesktop = conflict != "docker"
+			staging := createStagingDatabase(t, connection)
+			tx, err := source.Begin(t.Context())
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback(t.Context()) }()
+			var snapshot string
+			require.NoError(t, tx.QueryRow(t.Context(), "SELECT pg_export_snapshot()").Scan(&snapshot))
+			file := filepath.Join(t.TempDir(), "service")
+			require.NoError(t, os.WriteFile(file, []byte("[other]\nhost=127.0.0.2\nport=1\n"), 0o600))
+			variables := map[string]string{"PGHOSTADDR": "127.0.0.2", "PGSERVICE": "other", "PGSERVICEFILE": file}
+			for name, value := range variables {
+				if name == conflict || conflict == "all" || conflict == "docker" {
+					t.Setenv(name, value)
+				} else {
+					delete(variables, name)
+				}
+			}
+			tools := pgshared.ClientTools{Root: t.TempDir()}
+			for _, command := range []pgshared.Executable{pgshared.ExecutablePgDump, pgshared.ExecutablePgRestore} {
+				script := "test -z \"${PGHOSTADDR+x}${PGSERVICE+x}${PGSERVICEFILE+x}\" || exit 3\n"
+				if !connection.IsDesktop {
+					script = "test \"${PGHOSTADDR+x}${PGSERVICE+x}${PGSERVICEFILE+x}\" = xxx || exit 4\nunset PGHOSTADDR PGSERVICE PGSERVICEFILE\n"
+				}
+				script += "exec '" + getClientTools(t).GetExecutable(pgshared.Version17, command) + "' \"$@\""
+				toolstub.Write(t, tools.GetExecutable(pgshared.Version17, command), toolstub.Spec{Script: script})
+			}
+			var archive bytes.Buffer
+			logger := slog.New(slog.DiscardHandler)
+			require.NoError(
+				t,
+				internaldb.Dump(
+					t.Context(),
+					internaldb.DumpSpec{
+						ClientTools: tools,
+						Connection:  connection,
+						SnapshotID:  snapshot,
+						Logger:      logger,
+					},
+					&archive,
+				),
+			)
+			require.NoError(
+				t,
+				internaldb.Restore(
+					t.Context(),
+					internaldb.RestoreSpec{ClientTools: tools, Connection: staging, Logger: logger},
+					&archive,
+				),
+			)
+			for name, value := range variables {
+				//nolint:forbidigo // Check that the parent still has the conflicting libpq settings.
+				require.Equal(t, value, os.Getenv(name))
+				t.Setenv(name, "")
+			}
+			require.Positive(t, countMigrationHistory(t, openPgx(t, connectionDsn(staging))))
+		})
+	}
 
 	t.Run("restores the snapshot with its migration history into a staging database", func(t *testing.T) {
 		t.Parallel()

@@ -15,7 +15,7 @@ const (
 
 // runHealthcheck only asks the running server for its version, so it needs no setting.
 func runHealthcheck(ctx context.Context, standardOutput, errorOutput io.Writer) int {
-	return runHealthcheckAgainst(ctx, "http://localhost"+serverAddress, standardOutput, errorOutput)
+	return runHealthcheckAgainst(ctx, "http://localhost:4005", standardOutput, errorOutput)
 }
 
 // runHealthcheckAgainst reports whether the server at baseURL is alive. It ignores the instance

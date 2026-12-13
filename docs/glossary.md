@@ -8,6 +8,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 
 | Term | Meaning |
 | --- | --- |
+| Installation mode | Desktop or Docker. It determines where settings and data live and which clients must be installed. The application mode (development or production) controls development behavior separately. |
+| Desktop profile | The private directory that holds one Desktop installation’s settings and mutable state. Application resources live beside the executable and can be replaced during an update. |
 | Database | A user's database that Databasus connects to and backs up. A Files database, which is a set of files and directories on a server, is also a database. The term never means Databasus's own database. |
 | Internal database | The PostgreSQL database that holds Databasus's own accounts, settings, encrypted credentials and backup catalog. |
 | Engine | A kind of database Databasus supports: PostgreSQL, MySQL, MariaDB, MongoDB, SQLite or Files. The term also names the code in `internal/engines` that drives it. |

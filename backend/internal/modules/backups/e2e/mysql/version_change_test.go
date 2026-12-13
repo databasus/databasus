@@ -27,7 +27,7 @@ func TestMysqlVersionChange(t *testing.T) {
 
 		assert.Equal(t, "8.4", switched.getRecordedVersion(t))
 		restoredDatabaseName, restoredDB := mysql84Server.CreateRestoreDatabase(t, "restored_mysql_upgrade")
-		switched.tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, newMysqlTarget(mysql84Server, restoredDatabaseName)))
+		switched.tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, mysql84Server.NewMysqlTarget(restoredDatabaseName)))
 		enginetest.VerifyMysqlFamilyRows(t, mysql84Server.Admin, restoredDB)
 	})
 
@@ -43,7 +43,7 @@ func TestMysqlVersionChange(t *testing.T) {
 		restoredDatabaseName, _ := mysql80Server.CreateRestoreDatabase(t, "restored_mysql_downgrade")
 		response, err := switched.tm.Owner.Client.StartRestoreWithResponse(t.Context(), apiclient.RestoreStart{
 			BackupId: newerBackup.Id,
-			Target:   toMysqlRestoreTarget(t, newMysqlTarget(mysql80Server, restoredDatabaseName)),
+			Target:   toMysqlRestoreTarget(t, mysql80Server.NewMysqlTarget(restoredDatabaseName)),
 		})
 		require.NoError(t, err)
 		require.Equal(t, http.StatusBadRequest, response.StatusCode(), string(response.Body))
@@ -95,7 +95,7 @@ func newSwitchedMysqlDatabase(
 	t.Helper()
 
 	proxy := containers.StartSwitchableProxy(t, firstServer.Endpoint)
-	settings := newMysqlSettings(firstServer, version)
+	settings := firstServer.NewMysqlSettings(version)
 	settings.Host = proxy.Endpoint.Host
 	settings.Port = proxy.Endpoint.Port
 

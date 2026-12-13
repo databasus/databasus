@@ -13,6 +13,20 @@ import (
 func TestWriteClientConfigFile(t *testing.T) {
 	t.Parallel()
 
+	t.Run("removes credentials after using a profile", func(t *testing.T) {
+		t.Parallel()
+		connection := newClosedPortClientConnection(t, "user", "pass")
+		connection.PrivateTempDir = t.TempDir()
+		file, err := writeClientConfigFile(connection)
+		require.NoError(t, err)
+		require.Equal(t, connection.PrivateTempDir, filepath.Dir(file.dir))
+		require.FileExists(t, file.path)
+		file.remove()
+		require.NoDirExists(t, file.dir)
+		connection.PrivateTempDir = filepath.Join(connection.PrivateTempDir, "missing")
+		_, err = writeClientConfigFile(connection)
+		require.Error(t, err)
+	})
 	t.Run("refuses a line break that would add a client option", func(t *testing.T) {
 		t.Parallel()
 

@@ -212,6 +212,7 @@ func checkThroughCurrentCode(
 		return err
 	}
 
+	requireImageAdmins(t, docker, resources.currentContainerName)
 	err = checkPreviousSessionRefused(ctx, currentAPI, writtenData.previousSessionToken)
 	if err != nil {
 		return docker.WithLogTail(ctx, resources.currentContainerName, err)

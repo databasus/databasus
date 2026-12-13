@@ -23,9 +23,22 @@ import (
 	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/lib/config"
 	"databasus-backend/internal/lib/httpserver"
+	"databasus-backend/internal/lib/testdb"
 	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/modules/notifiers"
 )
+
+func loadTestDesktop(t *testing.T, profile string) *Environment {
+	t.Helper()
+	settings := []byte(`{"postgresPort":5438,"backendPort":4105,"postgresPassword":"test"}`)
+	require.NoError(t, os.WriteFile(filepath.Join(profile, "desktop.json"), settings, 0o600))
+	spec := config.LoadSpec{DesktopProfile: profile, IsDatabaseRequired: true}
+	environment, err := LoadEnvironment(t.Context(), spec)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = environment.Logging.Shutdown(context.WithoutCancel(t.Context())) })
+	environment.Config.DatabaseDsn = testdb.Open(t)
+	return environment
+}
 
 func TestServe(t *testing.T) {
 	for _, scenario := range []struct {
@@ -75,6 +88,26 @@ func TestServe(t *testing.T) {
 			require.NoError(t, <-finished)
 		})
 	}
+	t.Run("reports a failed cleanup and still starts serving", func(t *testing.T) {
+		profile := t.TempDir()
+		data := filepath.Join(profile, "databasus-data")
+		require.NoError(t, os.Mkdir(data, 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(data, "temp"), nil, 0o600))
+		t.Setenv("IS_DISABLE_ANONYMOUS_TELEMETRY", "true")
+		environment := loadTestDesktop(t, profile)
+		application, err := New(t.Context(), environment)
+		require.NoError(t, err)
+		t.Cleanup(application.Close)
+
+		var output bytes.Buffer
+		address, stop, errors := serveWithLogs(t, application, &output)
+		requireStatus(t, "http://"+address+"/api/v1/system/version", http.StatusOK)
+		stop()
+		require.NoError(t, <-errors)
+
+		require.Contains(t, output.String(), "failed to clean temp folder")
+	})
+
 	t.Run("answers requests until its context ends and then stops every loop in time", func(t *testing.T) {
 		testApp := newTestApp(t)
 		address, stopServing, serveErrors := serveTestApp(t, testApp)

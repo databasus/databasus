@@ -11,3 +11,4 @@ class TestFirstAdmin:
         page.goto("/databasus-settings")
 
         expect(page.get_by_role("heading", name="Databasus settings")).to_be_visible()
+        expect(page.get_by_text("The mail server is not configured.", exact=True)).to_be_visible()

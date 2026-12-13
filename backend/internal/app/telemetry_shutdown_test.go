@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 
 	"databasus-backend/internal/engines/clienttools"
 	"databasus-backend/internal/lib/background"
@@ -104,4 +106,73 @@ func TestTelemetryShutdown(t *testing.T) {
 		assert.Zero(t, application.backgroundGroup.GetRunningCount())
 		assert.Equal(t, int64(1), attempts.Load())
 	})
+}
+
+func TestDesktopTelemetry(t *testing.T) {
+	for _, scenario := range []struct {
+		name, file, process string
+		isDisabled          bool
+	}{
+		{"sends to the receiver without an opt-out", "", "", false},
+		{"keeps other jobs running with the process opt-out", "", "true", true},
+		{"leaves the identifier untouched with the profile opt-out", "true", "false", true},
+		{"keeps reports off when the profile setting is invalid", "invalid", "", true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			profile := t.TempDir()
+			t.Setenv("IS_DISABLE_ANONYMOUS_TELEMETRY", scenario.process)
+			if scenario.file != "" {
+				optOut := []byte("IS_DISABLE_ANONYMOUS_TELEMETRY=" + scenario.file)
+				require.NoError(t, os.WriteFile(filepath.Join(profile, ".env"), optOut, 0o600))
+			}
+			environment := loadTestDesktop(t, profile)
+
+			var requests atomic.Int64
+			receiver := httptest.NewServer(
+				http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { requests.Add(1) }),
+			)
+			t.Cleanup(receiver.Close)
+			environment.ExternalEndpoints.TelemetryReceiverURL = receiver.URL
+			manual := clock.NewManual(time.Now().UTC())
+			environment.Clock = manual
+			application, err := New(t.Context(), environment)
+			require.NoError(t, err)
+			t.Cleanup(application.Close)
+			application.clientToolsChecker = clienttools.NewChecker(nil)
+			require.NoError(t, application.RunJobPass(t.Context(), "telemetry_ping"))
+			manual.Advance(time.Minute)
+			require.NoError(t, application.RunJobPass(t.Context(), "telemetry_ping"))
+			require.NoError(t, application.RunJobPass(t.Context(), "audit_events_cleanup"))
+			response, err := newHealthClient(t, application).GetInstanceHealthWithResponse(t.Context())
+			require.NoError(t, err)
+			require.NotNil(t, response.JSON200, string(response.Body))
+			if !scenario.isDisabled {
+				require.Positive(t, requests.Load())
+				return
+			}
+			require.Zero(t, requests.Load())
+			require.NoFileExists(t, environment.Config.TelemetryInstancePath)
+			identity := environment.Config.TelemetryInstancePath
+			require.NoError(
+				t,
+				os.WriteFile(identity, []byte(`{"instanceID":"existing","installedAt":"2025-01-01"}`), 0o600),
+			)
+			watch, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
+			require.NoError(t, err)
+			defer func() { _ = unix.Close(watch) }()
+			_, err = unix.InotifyAddWatch(watch, identity, unix.IN_OPEN|unix.IN_ACCESS|unix.IN_MODIFY)
+			require.NoError(t, err)
+			manual.Advance(48 * time.Hour)
+			require.NoError(t, application.RunJobPass(t.Context(), "telemetry_ping"))
+			events := make([]byte, 4096)
+			_, err = unix.Read(watch, events)
+			require.ErrorIs(t, err, unix.EAGAIN)
+			_, err = os.ReadFile(identity)
+			require.NoError(t, err)
+			count, err := unix.Read(watch, events)
+			require.NoError(t, err)
+			require.Positive(t, count)
+			require.Zero(t, requests.Load())
+		})
+	}
 }

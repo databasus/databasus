@@ -42,7 +42,7 @@ func TestMariadbVersionChange(t *testing.T) {
 		t.Run(versionSwitch.name, func(t *testing.T) {
 			t.Parallel()
 			proxy := containers.StartSwitchableProxy(t, versionSwitch.firstServer.Endpoint)
-			settings := newMariadbSettings(versionSwitch.firstServer, versionSwitch.firstVersion)
+			settings := versionSwitch.firstServer.NewMariadbSettings(versionSwitch.firstVersion)
 			settings.Host = proxy.Endpoint.Host
 			settings.Port = proxy.Endpoint.Port
 			tm := enginetest.NewTeam(t)
@@ -61,7 +61,7 @@ func TestMariadbVersionChange(t *testing.T) {
 			restoredDatabaseName, restoredDB := versionSwitch.firstServer.CreateRestoreDatabase(t,
 				"restored_mariadb_version_change")
 			tm.Restore(t, earlierBackup.Id,
-				toMariadbRestoreTarget(t, newMariadbTarget(versionSwitch.firstServer, restoredDatabaseName)))
+				toMariadbRestoreTarget(t, versionSwitch.firstServer.NewMariadbTarget(restoredDatabaseName)))
 			enginetest.VerifyMysqlFamilyRows(t, versionSwitch.firstServer.Admin, restoredDB)
 		})
 	}

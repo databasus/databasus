@@ -2,7 +2,10 @@ package logical
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,6 +19,54 @@ const stubSourcePassword = "stub-secret-password"
 
 func TestDump(t *testing.T) {
 	t.Parallel()
+
+	for _, cancelDump := range []bool{false, true} {
+		name := "removes TLS files after a failed dump"
+		if cancelDump {
+			name = "removes TLS files after canceling a running dump"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			clientTools := pgshared.ClientTools{Root: t.TempDir()}
+			source := newStubSource("orders")
+			root := t.TempDir()
+			source.settings.PrivateTempDir = root
+			source.settings.TLS = pgshared.TLS{
+				Mode:       pgshared.SslModeVerifyFull,
+				ClientCert: "cert",
+				ClientKey:  "key",
+				RootCert:   "root",
+			}
+			marker := filepath.Join(t.TempDir(), "started")
+			script := `for path in "$PGPASSFILE" "$PGSSLCERT" "$PGSSLKEY" "$PGSSLROOTCERT"; do
+ test -s "$path" || exit 4
+ test "$(stat -c %a "$path")" = 600 || exit 4
+ test "$(dirname "$(dirname "$path")")" = '` + root + `' || exit 4
+done
+echo $$ > '` + marker + `'
+`
+			if cancelDump {
+				script += "exec sleep 120"
+			} else {
+				script += "exit 1"
+			}
+			writeStubTool(t, clientTools, pgshared.Version17, pgshared.ExecutablePgDump, toolstub.Spec{Script: script})
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- source.Dump(ctx, newStubDumpSpec(clientTools, pgshared.Version17), &bytes.Buffer{}) }()
+			if cancelDump {
+				process := toolstub.WaitForProcess(t, marker)
+				cancel()
+				process.WaitForExit(t)
+			}
+			require.Error(t, <-done)
+			require.FileExists(t, marker)
+			entries, err := os.ReadDir(root)
+			require.NoError(t, err)
+			require.Empty(t, entries)
+		})
+	}
 
 	t.Run("writes the pg_dump archive into the output with the dump scope in the arguments", func(t *testing.T) {
 		t.Parallel()

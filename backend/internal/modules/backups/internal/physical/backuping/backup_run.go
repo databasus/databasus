@@ -54,6 +54,7 @@ type CommonBackupSpec struct {
 }
 
 type backupExecutionSpec struct {
+	PrivateTempDir string
 	CommonBackupSpec
 	Backup             *catalog.Backup
 	AttemptCopy        *catalog.BackupCopy

@@ -2,7 +2,12 @@
 
 package privatefiles
 
-import "os"
+import (
+	"os"
+	"syscall"
+)
+
+func createTempDirectory(root, pattern string) (string, error) { return os.MkdirTemp(root, pattern) }
 
 func EnsureDirectory(path string) error {
 	if err := os.MkdirAll(path, 0o700); err != nil {
@@ -29,7 +34,35 @@ func verifyFile(path string) error {
 	if err != nil {
 		return err
 	}
+
 	if info.Mode().Perm()&0o077 != 0 {
+		return os.ErrPermission
+	}
+
+	return nil
+}
+
+func verifyDirectory(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+
+	return verifyOwnerMode(info, os.ModeDir|0o700)
+}
+
+func verifyCredential(file *os.File) error {
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+
+	return verifyOwnerMode(info, 0o600)
+}
+
+func verifyOwnerMode(info os.FileInfo, mode os.FileMode) error {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(stat.Uid) != os.Geteuid() || info.Mode() != mode {
 		return os.ErrPermission
 	}
 

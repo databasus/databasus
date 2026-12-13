@@ -16,6 +16,7 @@ import (
 )
 
 type Deps struct {
+	PrivateTempDir string
 	ShutdownBudget *shutdown.Budget
 	Databases      sourceDatabases
 	Storages       fileStorage

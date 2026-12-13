@@ -16,6 +16,7 @@ import (
 const maxPort = 65535
 
 type Deps struct {
+	PrivateTempDir string
 	Repositories   Repositories
 	FieldEncryptor *crypto.FieldEncryptor
 	// Logger receives the records of the SSH tunnels the provider opens.
@@ -23,6 +24,7 @@ type Deps struct {
 }
 
 type Provider struct {
+	privateTempDir string
 	repository     *settingsRepository
 	fieldEncryptor *crypto.FieldEncryptor
 	logger         *slog.Logger
@@ -30,6 +32,7 @@ type Provider struct {
 
 func New(deps Deps) *Provider {
 	return &Provider{
+		privateTempDir: deps.PrivateTempDir,
 		repository:     deps.Repositories.settings,
 		fieldEncryptor: deps.FieldEncryptor,
 		logger:         deps.Logger,
@@ -213,13 +216,14 @@ func (p *Provider) decryptEngineSettings(settings Settings) (pglogical.Settings,
 	}
 
 	return pglogical.Settings{
-		Host:      settings.Host,
-		HostAddr:  "",
-		Port:      settings.Port,
-		Username:  settings.Username,
-		Password:  password,
-		Database:  settings.Database,
-		TLS:       tls,
-		SSHTunnel: tunnelSettings,
+		PrivateTempDir: p.privateTempDir,
+		Host:           settings.Host,
+		HostAddr:       "",
+		Port:           settings.Port,
+		Username:       settings.Username,
+		Password:       password,
+		Database:       settings.Database,
+		TLS:            tls,
+		SSHTunnel:      tunnelSettings,
 	}, nil
 }

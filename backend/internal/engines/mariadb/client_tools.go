@@ -35,7 +35,7 @@ func (c ClientTools) GetExecutable(serverVersion Version, executable Executable)
 		return "", err
 	}
 
-	return filepath.Join(c.getBinDir(GetClientVersionForServer(serverVersion)), string(executable)), nil
+	return clienttools.GetExecutablePath(c.getBinDir(GetClientVersionForServer(serverVersion)), string(executable)), nil
 }
 
 // RequireBundle reports whether this architecture ships the client designated for the server
@@ -56,8 +56,6 @@ func (c ClientTools) getBinDir(clientVersion ClientVersion) string {
 	return filepath.Join(c.Root, "mariadb", fmt.Sprintf("mariadb-%s", clientVersion), "bin")
 }
 
-// GetClientToolBundles declares one bundle per shipped client. A missing bundle disables the
-// servers that client serves, so none of them is fatal.
 func GetClientToolBundles(root string) []clienttools.Bundle {
 	clientTools := ClientTools{Root: root}
 	shippedClientVersions := getShippedClientVersions()
@@ -71,7 +69,6 @@ func GetClientToolBundles(root string) []clienttools.Bundle {
 			RequiredCommands: getRequiredCommands(),
 			ReleaseLine:      string(clientVersion),
 			ParseVersion:     parseClientVersion,
-			IsFatal:          false,
 		})
 	}
 

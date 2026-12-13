@@ -19,6 +19,7 @@ const (
 
 func TestUpgrade(t *testing.T) {
 	t.Parallel()
+	t.Run("uses server defaults without optional settings", checkImageDefaults)
 
 	t.Run("keeps every item and restores the backup after an upgrade from the newest release", func(t *testing.T) {
 		t.Parallel()

@@ -15,6 +15,17 @@ import (
 func TestValidate(t *testing.T) {
 	t.Parallel()
 
+	t.Run("refuses a local source with the profile port", func(t *testing.T) {
+		t.Parallel()
+		provider := newProvider(t)
+		provider.embeddedPostgresPort = 5438
+		settings := newSettings()
+		settings.Host = "localhost"
+		settings.Port = 5438
+		require.Equal(t, "settings.host", providertest.GetRefusedField(t, provider.Validate(settings)))
+		settings.Port = 5437
+		require.NoError(t, provider.Validate(settings))
+	})
 	testCases := []struct {
 		name         string
 		change       func(settings *Settings)
@@ -123,6 +134,7 @@ func newProvider(t *testing.T) *Provider {
 
 	return New(Deps{
 		Repositories:   Repositories{settings: nil},
+		PrivateTempDir: "", EmbeddedPostgresPort: 5437,
 		FieldEncryptor: providertest.NewFieldEncryptor(t),
 		Logger:         nil,
 	})

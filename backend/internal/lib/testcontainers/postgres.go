@@ -1,11 +1,14 @@
 package containers
 
 import (
+	"net/netip"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
@@ -150,4 +153,22 @@ func startPostgresBuild(t *testing.T, contextDir, repo string) Endpoint {
 	}
 
 	return start(t, req, postgresPort)
+}
+
+func StartDesktopPostgres(t *testing.T, password string) Endpoint {
+	t.Helper()
+	request := physicalPostgresRequest("postgres:17", resolvePhysicalPostgresOptions(nil))
+	request.Env = map[string]string{
+		"POSTGRES_USER":     "postgres",
+		"POSTGRES_PASSWORD": password,
+		"POSTGRES_DB":       "databasus",
+	}
+	port, err := network.ParsePort(postgresPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.HostConfigModifier = func(host *container.HostConfig) {
+		host.PortBindings = network.PortMap{port: {{HostIP: netip.MustParseAddr(loopbackIP)}}}
+	}
+	return start(t, request, postgresPort)
 }

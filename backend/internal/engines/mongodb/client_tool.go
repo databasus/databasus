@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
+	"databasus-backend/internal/engines/clienttools"
 	"databasus-backend/internal/lib/process"
 )
 
@@ -71,10 +71,10 @@ func buildToolFailure(toolPath string, runErr error, stderr string) error {
 	}
 
 	if stderr != "" {
-		return fmt.Errorf("%s failed: %w\nstderr: %s", filepath.Base(toolPath), runErr, stderr)
+		return fmt.Errorf("%s failed: %w\nstderr: %s", clienttools.GetCommandName(toolPath), runErr, stderr)
 	}
 
-	return fmt.Errorf("%s failed: %w", filepath.Base(toolPath), runErr)
+	return fmt.Errorf("%s failed: %w", clienttools.GetCommandName(toolPath), runErr)
 }
 
 func containsIgnoreCase(text, substring string) bool {

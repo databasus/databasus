@@ -32,6 +32,7 @@ import (
 )
 
 type Deps struct {
+	PrivateTempDir   string
 	Usage            *usage.Service
 	ExecutionClock   clock.Source
 	Repository       *catalog.Repository
@@ -95,6 +96,7 @@ func New(deps Deps) *Service {
 	)
 	backupsService := backuping.New(
 		backuping.Deps{
+			PrivateTempDir: deps.PrivateTempDir,
 			Lifecycle:      lifecycle,
 			SourceClusters: sourceClusters,
 			ExecutionClock: deps.ExecutionClock,

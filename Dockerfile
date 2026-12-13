@@ -107,6 +107,7 @@ ARG TARGETARCH
 ENV CONTAINER_ARCH=$TARGETARCH
 
 # Set production mode for Docker containers
+ENV DATABASUS_INSTALLATION=docker
 ENV ENV_MODE=production
 
 # ========= Install all apt packages in a single layer =========

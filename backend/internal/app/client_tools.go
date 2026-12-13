@@ -3,38 +3,21 @@ package app
 import (
 	"context"
 	"log/slog"
-	"slices"
 
+	"databasus-backend/internal/engines/bundles"
 	"databasus-backend/internal/engines/clienttools"
-	"databasus-backend/internal/engines/mariadb"
-	"databasus-backend/internal/engines/mongodb"
-	"databasus-backend/internal/engines/mysql"
-	pgshared "databasus-backend/internal/engines/postgresql/shared"
 )
-
-func newClientToolsChecker(clientToolsDir string) *clienttools.Checker {
-	return clienttools.NewChecker(slices.Concat(
-		pgshared.GetClientToolBundles(clientToolsDir),
-		mysql.GetClientToolBundles(clientToolsDir),
-		mariadb.GetClientToolBundles(clientToolsDir),
-		mongodb.GetClientToolBundles(clientToolsDir),
-	))
-}
 
 // getClientToolsChecker builds the checker on first use, from the bundle root a test application may
 // have overridden. The same checker serves the health check, which reuses its verdicts.
 func (e *Environment) getClientToolsChecker() *clienttools.Checker {
 	if e.clientToolsChecker == nil {
-		e.clientToolsChecker = newClientToolsChecker(e.ClientToolsDir)
+		e.clientToolsChecker = clienttools.NewChecker(bundles.GetRequirements(e.ClientToolsDir, e.Config.IsDesktop()))
 	}
 
 	return e.clientToolsChecker
 }
 
-// CheckClientTools logs the verdict of every bundle and returns ErrFatalClientTools when a fatal one
-// fails, or the reason the bundle root was not found. A broken bundle that is not fatal only disables
-// the versions it serves. The server runs it before it opens the database, so an image with a broken
-// fatal bundle leaves the schema at the version the previous image can run.
 func (e *Environment) CheckClientTools(ctx context.Context) error {
 	logger := e.Logging.GetLogger()
 
@@ -48,7 +31,7 @@ func (e *Environment) CheckClientTools(ctx context.Context) error {
 		return e.clientToolsDirErr
 	}
 
-	isFatalBundleBroken := false
+	hasFailure := false
 
 	for _, result := range e.getClientToolsChecker().Check(ctx) {
 		bundleLogger := logger.With(
@@ -66,19 +49,13 @@ func (e *Environment) CheckClientTools(ctx context.Context) error {
 		}
 
 		for _, err := range result.Errors {
-			if result.Bundle.IsFatal {
-				bundleLogger.ErrorContext(ctx, "client tools check failed", slog.Any("error", err))
-			} else {
-				bundleLogger.WarnContext(ctx, "client tools check failed - support disabled", slog.Any("error", err))
-			}
+			bundleLogger.ErrorContext(ctx, "client tools check failed", slog.Any("error", err))
 		}
 
-		if result.Bundle.IsFatal {
-			isFatalBundleBroken = true
-		}
+		hasFailure = true
 	}
 
-	if isFatalBundleBroken {
+	if hasFailure {
 		return ErrFatalClientTools
 	}
 

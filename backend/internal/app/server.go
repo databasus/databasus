@@ -10,6 +10,7 @@ import (
 
 	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/lib/httpserver"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/lib/shutdown"
 )
 
@@ -19,8 +20,6 @@ const (
 	ShutdownDrainTimeout    = 6 * time.Second
 	shutdownLogFlushTimeout = 2 * time.Second
 )
-
-const frontendDirectory = "./ui/build"
 
 // ServeOutcome tells the caller why Serve returned.
 type ServeOutcome struct {
@@ -37,6 +36,10 @@ type ServeOutcome struct {
 // returns an error before any loop starts. A rebuild leaves the logs open, because the process goes
 // on.
 func (a *App) Serve(ctx context.Context, address string) (ServeOutcome, error) {
+	if err := privatefiles.ValidateTempDirectory(a.environment.Config.GetPrivateTempDir()); err != nil {
+		return ServeOutcome{}, err
+	}
+
 	err := cleanFolder(a.environment.Config.TempFolder)
 	if err != nil {
 		a.logger.ErrorContext(ctx, "failed to clean temp folder", slog.Any("error", err))
@@ -123,7 +126,7 @@ func (a *App) NewHandler() (http.Handler, error) {
 		return nil, err
 	}
 
-	router.NoRoute(httpserver.HandleUnknownPath(frontendDirectory))
+	router.NoRoute(httpserver.HandleUnknownPath(a.environment.FrontendDirectory))
 
 	return router, nil
 }

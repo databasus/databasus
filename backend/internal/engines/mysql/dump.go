@@ -124,11 +124,12 @@ func (s *Source) getClientConnection() mysqlfamily.ClientConnection {
 	}
 
 	return mysqlfamily.ClientConnection{
-		Host:      s.settings.Host,
-		Port:      s.settings.Port,
-		Username:  s.settings.Username,
-		Password:  s.settings.Password,
-		SSLOption: sslOption,
+		PrivateTempDir: s.settings.PrivateTempDir,
+		Host:           s.settings.Host,
+		Port:           s.settings.Port,
+		Username:       s.settings.Username,
+		Password:       s.settings.Password,
+		SSLOption:      sslOption,
 	}
 }
 

@@ -220,18 +220,20 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	})
 
 	databasesModule := databases.New(databases.Deps{
-		DB:                 db,
-		Transactor:         transactor,
-		Logger:             appLogger,
-		AuditLog:           auditLog,
-		FieldEncryptor:     fieldEncryptor,
-		ClientToolsDir:     environment.ClientToolsDir,
-		SqliteReaderBuilds: sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
-		Clock:              environment.Clock,
-		FileScanTimeLimit:  environment.FileScanTimeLimit,
-		Users:              usersModule,
-		Workspaces:         workspacesModule,
-		Notifiers:          notifiersModule,
+		EmbeddedPostgresPort: environment.Config.EmbeddedPostgresPort,
+		PrivateTempDir:       environment.Config.GetPrivateTempDir(),
+		DB:                   db,
+		Transactor:           transactor,
+		Logger:               appLogger,
+		AuditLog:             auditLog,
+		FieldEncryptor:       fieldEncryptor,
+		ClientToolsDir:       environment.ClientToolsDir,
+		SqliteReaderBuilds:   sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
+		Clock:                environment.Clock,
+		FileScanTimeLimit:    environment.FileScanTimeLimit,
+		Users:                usersModule,
+		Workspaces:           workspacesModule,
+		Notifiers:            notifiersModule,
 	})
 
 	shutdownBudget := shutdown.New(shutdown.Deps{Clock: clock.NewSystem()})
@@ -246,6 +248,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		MasterKey:                   masterKey,
 		ClientToolsDir:              environment.ClientToolsDir,
 		TempDir:                     environment.Config.TempFolder,
+		PrivateTempDir:              environment.Config.GetPrivateTempDir(),
 		SqliteReaderBuilds:          sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
 		WalQueueDir:                 environment.Config.WalQueueFolder,
 		WalStreamTimings:            environment.WalStreamTimings,

@@ -30,16 +30,14 @@ type ClientTools struct {
 }
 
 func (c ClientTools) GetExecutable(version Version, executable Executable) string {
-	return filepath.Join(c.getBinDir(version), string(executable))
+	return clienttools.GetExecutablePath(c.getBinDir(version), string(executable))
 }
 
 func (c ClientTools) getBinDir(version Version) string {
 	return filepath.Join(c.Root, "postgresql", fmt.Sprintf("postgresql-%s", version), "bin")
 }
 
-// GetClientToolBundles declares one fatal bundle per supported version: the backend reads the
-// version of every managed database and must be able to start the matching client.
-func GetClientToolBundles(root string) []clienttools.Bundle {
+func GetClientToolBundles(root string, includePhysical bool) []clienttools.Bundle {
 	clientTools := ClientTools{Root: root}
 	supportedVersions := getSupportedVersions()
 	bundles := make([]clienttools.Bundle, 0, len(supportedVersions))
@@ -49,20 +47,19 @@ func GetClientToolBundles(root string) []clienttools.Bundle {
 			Engine:           "postgresql",
 			Version:          string(version),
 			BinDir:           clientTools.getBinDir(version),
-			RequiredCommands: getRequiredCommands(version),
+			RequiredCommands: getRequiredCommands(version, includePhysical),
 			ReleaseLine:      string(version),
 			ParseVersion:     parseClientVersion,
-			IsFatal:          true,
 		})
 	}
 
 	return bundles
 }
 
-func getRequiredCommands(version Version) []string {
-	requiredCommands := []string{string(ExecutablePgDump), string(ExecutablePsql)}
+func getRequiredCommands(version Version, includePhysical bool) []string {
+	requiredCommands := []string{string(ExecutablePgDump), string(ExecutablePsql), string(ExecutablePgRestore)}
 
-	if version.CanBackUpPhysically() {
+	if includePhysical && version.CanBackUpPhysically() {
 		requiredCommands = append(
 			requiredCommands,
 			string(ExecutablePgBasebackup),

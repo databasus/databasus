@@ -1,3 +1,4 @@
+databasus-backend/cmd/databasus
 # Backend packages that scripts/test.sh runs in a process of their own, so that the others do not
 # wait for them: those measured at over 60 seconds and those whose tests start containers or networks.
 # The order is longest first by one local run. A package missing here runs with the others; an entry

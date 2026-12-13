@@ -84,14 +84,14 @@ func TestBackupAndRestoreMysqlOverTls(t *testing.T) {
 		)
 		server.CreateTestDataTable(t)
 
-		settings := newMysqlSettings(server, apiclient.MysqlVersionN84)
+		settings := server.NewMysqlSettings(apiclient.MysqlVersionN84)
 		settings.IsHttps = true
 
 		tm := enginetest.NewTeam(t)
 		backup := tm.BackUp(t, tm.CreateDatabase(t, settings).Id, apiclient.BackupEncryptionNONE)
 
 		restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mysql_ssl")
-		target := newMysqlTarget(server, restoredDatabaseName)
+		target := server.NewMysqlTarget(restoredDatabaseName)
 		target.IsHttps = true
 		tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, target))
 
@@ -118,14 +118,14 @@ func TestBackupAndRestoreMysqlOverSshTunnel(t *testing.T) {
 			Endpoint: topology.Database, RootPassword: containers.MysqlRootPassword,
 			DSNOptions: "", Admin: nil,
 		}
-		settings := newMysqlSettings(bastionServer, apiclient.MysqlVersionN84)
+		settings := bastionServer.NewMysqlSettings(apiclient.MysqlVersionN84)
 		settings.SshTunnel = enginetest.NewBastionSSHTunnelSettings(topology)
 
 		tm := enginetest.NewTeam(t)
 		backup := tm.BackUp(t, tm.CreateDatabase(t, settings).Id, apiclient.BackupEncryptionNONE)
 
 		restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mysql_ssh_tunnel")
-		target := newMysqlTarget(bastionServer, restoredDatabaseName)
+		target := bastionServer.NewMysqlTarget(restoredDatabaseName)
 		target.SshTunnel = enginetest.NewBastionSSHTunnelSettings(topology)
 		tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, target))
 
@@ -148,7 +148,7 @@ func TestBackupMysqlToFailingStorage(t *testing.T) {
 		server.CreateTestDataTable(t)
 
 		tm := enginetest.NewTeam(t)
-		database := tm.CreateDatabase(t, newMysqlSettings(server, apiclient.MysqlVersionN80))
+		database := tm.CreateDatabase(t, server.NewMysqlSettings(apiclient.MysqlVersionN80))
 
 		tm.RequireBackupFailsWithoutHanging(t, database.Id)
 	})
@@ -166,13 +166,13 @@ func TestStartMysqlRestoreVersionCheck(t *testing.T) {
 	server.CreateTestDataTable(t)
 
 	tm := enginetest.NewTeam(t)
-	database := tm.CreateDatabase(t, newMysqlSettings(server, apiclient.MysqlVersionN80))
+	database := tm.CreateDatabase(t, server.NewMysqlSettings(apiclient.MysqlVersionN80))
 	backup := tm.BackUp(t, database.Id, apiclient.BackupEncryptionNONE)
 	restoredDatabaseName, _ := server.CreateRestoreDatabase(t, "restored_mysql_version")
 
 	tm.RequireRestoreVersionCheck(t, enginetest.RestoreVersionCheck{
 		BackupID:      backup.Id,
-		Target:        toMysqlRestoreTarget(t, newMysqlTarget(server, restoredDatabaseName)),
+		Target:        toMysqlRestoreTarget(t, server.NewMysqlTarget(restoredDatabaseName)),
 		TargetVersion: "8.0",
 		NewerVersion:  "99.0",
 	})
@@ -190,13 +190,13 @@ func testMysqlRowsRestored(
 	server.CreateTestDataTable(t)
 
 	tm := enginetest.NewTeam(t)
-	backup := tm.BackUp(t, tm.CreateDatabase(t, newMysqlSettings(server, version)).Id, encryption)
+	backup := tm.BackUp(t, tm.CreateDatabase(t, server.NewMysqlSettings(version)).Id, encryption)
 
 	assert.Equal(t, encryption, backup.Encryption)
 	tm.RequireBackupSizeMatchesDownload(t, backup)
 
 	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mysql")
-	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, newMysqlTarget(server, restoredDatabaseName)))
+	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, server.NewMysqlTarget(restoredDatabaseName)))
 
 	assert.Equal(t, 1, enginetest.CountMysqlFamilyTables(t, restoredDB, restoredDatabaseName, "test_data"),
 		"test_data is restored")
@@ -210,14 +210,14 @@ func testMysqlExcludedTableLeftOut(t *testing.T, endpoint containers.Endpoint, v
 	server.CreateTestDataTable(t)
 	server.CreateExtraTable(t)
 
-	settings := newMysqlSettings(server, version)
+	settings := server.NewMysqlSettings(version)
 	settings.ExcludeTables = []string{"\nextra_table"}
 
 	tm := enginetest.NewTeam(t)
 	backup := tm.BackUp(t, tm.CreateDatabase(t, settings).Id, apiclient.BackupEncryptionNONE)
 
 	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mysql_excl_tables")
-	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, newMysqlTarget(server, restoredDatabaseName)))
+	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, server.NewMysqlTarget(restoredDatabaseName)))
 
 	assert.Equal(t, 1, enginetest.CountMysqlFamilyTables(t, restoredDB, restoredDatabaseName, "test_data"),
 		"test_data is restored")
@@ -232,10 +232,10 @@ func testMysqlNotesWithRoutinesRestored(t *testing.T, endpoint containers.Endpoi
 	server.CreateNotesWithRoutines(t)
 
 	tm := enginetest.NewTeam(t)
-	backup := tm.BackUp(t, tm.CreateDatabase(t, newMysqlSettings(server, version)).Id, apiclient.BackupEncryptionNONE)
+	backup := tm.BackUp(t, tm.CreateDatabase(t, server.NewMysqlSettings(version)).Id, apiclient.BackupEncryptionNONE)
 
 	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mysql_notes")
-	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, newMysqlTarget(server, restoredDatabaseName)))
+	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, server.NewMysqlTarget(restoredDatabaseName)))
 
 	enginetest.VerifyNotesWithRoutinesRestored(t, restoredDB)
 }
@@ -247,7 +247,7 @@ func testMysqlLimitedUserBackupRestored(t *testing.T, endpoint containers.Endpoi
 	server.CreateTestDataTable(t)
 
 	tm := enginetest.NewTeam(t)
-	database := tm.CreateDatabase(t, newMysqlSettings(server, version))
+	database := tm.CreateDatabase(t, server.NewMysqlSettings(version))
 
 	limitedUser := tm.CreateLimitedUser(t, database)
 	assert.NotEmpty(t, limitedUser.Username)
@@ -263,46 +263,11 @@ func testMysqlLimitedUserBackupRestored(t *testing.T, endpoint containers.Endpoi
 	backup := tm.BackUp(t, limitedDatabase.Id, apiclient.BackupEncryptionNONE)
 
 	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mysql_readonly")
-	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, newMysqlTarget(server, restoredDatabaseName)))
+	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, server.NewMysqlTarget(restoredDatabaseName)))
 
 	assert.Equal(t, 1, enginetest.CountMysqlFamilyTables(t, restoredDB, restoredDatabaseName, "test_data"),
 		"test_data is restored")
 	enginetest.VerifyMysqlFamilyRows(t, server.Admin, restoredDB)
-}
-
-func newMysqlSettings(server enginetest.MysqlFamilyServer, version apiclient.MysqlVersion) apiclient.MysqlSettings {
-	password := server.RootPassword
-	database := containers.MysqlDatabase
-
-	return apiclient.MysqlSettings{
-		Type:          apiclient.MysqlSettingsTypeMYSQL,
-		Host:          server.Endpoint.Host,
-		Port:          server.Endpoint.Port,
-		Username:      "root",
-		Password:      &password,
-		Database:      &database,
-		Version:       &version,
-		IsHttps:       false,
-		ExcludeTables: []string{},
-		IncludeTables: nil,
-		Privileges:    nil,
-		SshTunnel:     enginetest.NewDisabledSSHTunnelSettings(),
-	}
-}
-
-func newMysqlTarget(server enginetest.MysqlFamilyServer, databaseName string) apiclient.MysqlRestoreTarget {
-	password := server.RootPassword
-
-	return apiclient.MysqlRestoreTarget{
-		Type:      apiclient.MysqlRestoreTargetTypeMYSQL,
-		Host:      server.Endpoint.Host,
-		Port:      server.Endpoint.Port,
-		Username:  "root",
-		Password:  &password,
-		Database:  databaseName,
-		IsHttps:   false,
-		SshTunnel: enginetest.NewDisabledSSHTunnelSettings(),
-	}
 }
 
 func toMysqlRestoreTarget(t *testing.T, target apiclient.MysqlRestoreTarget) apiclient.RestoreTarget {
@@ -320,7 +285,7 @@ func testMysqlTableSelectionRestored(t *testing.T, endpoint containers.Endpoint,
 	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MysqlRootPassword, "")
 	server.CreateTableSelectionObjects(t)
 
-	settings := newMysqlSettings(server, version)
+	settings := server.NewMysqlSettings(version)
 	settings.IncludeTables = &[]string{
 		enginetest.SelectionOrdersTable, enginetest.SelectionItemsTable, enginetest.SelectionPaymentsTable,
 	}
@@ -330,7 +295,7 @@ func testMysqlTableSelectionRestored(t *testing.T, endpoint containers.Endpoint,
 	backup := tm.BackUp(t, tm.CreateDatabase(t, settings).Id, apiclient.BackupEncryptionNONE)
 
 	restoredDatabaseName, restoredDB := server.CreateTableSelectionTarget(t, "restored_mysql_selection")
-	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, newMysqlTarget(server, restoredDatabaseName)))
+	tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, server.NewMysqlTarget(restoredDatabaseName)))
 
 	enginetest.VerifyTableSelectionRestored(t, restoredDB, restoredDatabaseName)
 }
@@ -345,7 +310,7 @@ func testMysqlDroppedIncludedTableFailsBackup(
 	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MysqlRootPassword, "")
 	server.CreateTableSelectionObjects(t)
 
-	settings := newMysqlSettings(server, version)
+	settings := server.NewMysqlSettings(version)
 	settings.IncludeTables = &[]string{enginetest.SelectionOrdersTable}
 
 	tm := enginetest.NewTeam(t)

@@ -2,25 +2,55 @@ package app
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/engines/bundles"
 	"databasus-backend/internal/engines/clienttools"
 	"databasus-backend/internal/lib/toolstub"
 )
 
 func TestCheckClientTools(t *testing.T) {
-	t.Run("passes the check when only a mysql client is broken", func(t *testing.T) {
-		environment := newClientToolsEnvironment(t, newBrokenBundle(t, "mysql", false))
+	t.Run("reports each missing command after successful startup", func(t *testing.T) {
+		t.Setenv("ENV_MODE", "development")
+		environment, err := LoadEnvironment(t.Context(), newIsolatedLoadSpec(t, false))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = environment.Logging.Shutdown(context.WithoutCancel(t.Context())) })
+		root := filepath.Join(t.TempDir(), filepath.Base(environment.ClientToolsDir))
+		require.NoError(t, os.CopyFS(root, os.DirFS(environment.ClientToolsDir)))
+		environment.ClientToolsDir = root
+		environment.Config.ShowDbInstallationVerificationLogs = false
+		require.NoError(t, environment.CheckClientTools(t.Context()))
+		for _, bundle := range bundles.GetRequirements(root, false) {
+			for _, command := range bundle.RequiredCommands {
+				path := clienttools.GetExecutablePath(bundle.BinDir, command)
+				require.NoError(t, os.Rename(path, path+".absent"))
+				require.ErrorIs(t, environment.CheckClientTools(t.Context()), ErrFatalClientTools)
+				require.NoError(t, os.Rename(path+".absent", path))
+			}
+		}
+		arm := filepath.Join(filepath.Dir(root), "arm")
+		if arm != root {
+			require.NoError(t, os.Rename(root, arm))
+		}
+		require.NoError(t, os.RemoveAll(filepath.Join(arm, "mysql", "mysql-5.7")))
+		checker := clienttools.NewChecker(bundles.GetRequirements(arm, false))
+		require.NoError(t, checker.GetHealthError(t.Context()))
+		require.NoError(t, os.Remove(filepath.Join(arm, "mysql", "mysql-8.0", "bin", "mysql")))
+		require.ErrorContains(t, checker.GetHealthError(t.Context()), "mysql")
+	})
+	t.Run("refuses startup when a mysql client is broken", func(t *testing.T) {
+		environment := newClientToolsEnvironment(t, newBrokenBundle(t, "mysql"))
 
-		assert.NoError(t, environment.CheckClientTools(t.Context()))
+		assert.ErrorIs(t, environment.CheckClientTools(t.Context()), ErrFatalClientTools)
 	})
 
 	t.Run("refuses when a postgresql client is broken", func(t *testing.T) {
-		environment := newClientToolsEnvironment(t, newBrokenBundle(t, "postgresql", true))
+		environment := newClientToolsEnvironment(t, newBrokenBundle(t, "postgresql"))
 
 		assert.ErrorIs(t, environment.CheckClientTools(t.Context()), ErrFatalClientTools)
 	})
@@ -41,7 +71,7 @@ func newClientToolsEnvironment(t *testing.T, bundle clienttools.Bundle) *Environ
 	return environment
 }
 
-func newBrokenBundle(t *testing.T, engine string, isFatal bool) clienttools.Bundle {
+func newBrokenBundle(t *testing.T, engine string) clienttools.Bundle {
 	t.Helper()
 
 	binDir := t.TempDir()
@@ -54,6 +84,5 @@ func newBrokenBundle(t *testing.T, engine string, isFatal bool) clienttools.Bund
 		RequiredCommands: []string{"tool"},
 		ReleaseLine:      "1",
 		ParseVersion:     nil,
-		IsFatal:          isFatal,
 	}
 }

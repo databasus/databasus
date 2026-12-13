@@ -97,7 +97,7 @@ func TestGetHealthError(t *testing.T) {
 		assert.Equal(t, "x", string(startCount))
 	})
 
-	t.Run("reports a fatal bundle whose client was removed after startup", func(t *testing.T) {
+	t.Run("reports a bundle whose client was removed after startup", func(t *testing.T) {
 		t.Parallel()
 		binDir := t.TempDir()
 		writeFakeClient(t, binDir, "pg_dump", "pg_dump (PostgreSQL) 17.10")
@@ -111,15 +111,15 @@ func TestGetHealthError(t *testing.T) {
 		assert.Contains(t, healthErr.Error(), "client command not found")
 	})
 
-	t.Run("ignores a broken bundle that is not fatal", func(t *testing.T) {
+	t.Run("fails when the mysql bundle is missing", func(t *testing.T) {
 		t.Parallel()
 		bundle := fakeBundle(filepath.Join(t.TempDir(), "missing"), "8.0", "mysqldump")
-		bundle.IsFatal = false
+
 		checker := NewChecker([]Bundle{bundle})
 
 		healthErr := checker.GetHealthError(t.Context())
 
-		require.NoError(t, healthErr)
+		require.ErrorIs(t, healthErr, ErrClientToolsBroken)
 	})
 }
 
@@ -144,7 +144,6 @@ func fakeBundle(binDir, releaseLine, command string) Bundle {
 		RequiredCommands: []string{command},
 		ReleaseLine:      releaseLine,
 		ParseVersion:     parseLastDottedNumber,
-		IsFatal:          true,
 	}
 }
 

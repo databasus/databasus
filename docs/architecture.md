@@ -1,8 +1,8 @@
 # Architecture
 
-Databasus backs up and restores the user's PostgreSQL, MySQL, MariaDB and MongoDB databases. It also backs up SQLite databases and files and directories of the user's servers, which it does not restore itself. It keeps the backups in storages the user picks, such as S3 or a local disk. It reports results through notifiers, such as Slack or email. Users run it themselves, as one Docker container.
+Databasus backs up and restores the user's PostgreSQL, MySQL, MariaDB and MongoDB databases. It also backs up SQLite databases and files and directories of the user's servers, which it does not restore itself. It keeps the backups in storages the user picks, such as S3 or a local disk. It reports results through notifiers, such as Slack or email. Docker delivers the server in one container. In Desktop mode a launcher starts the backend and a local PostgreSQL 17 cluster on the same computer. The backend serves the installed interface and runs logical backup tools from the application directory. The private profile holds settings and mutable data.
 
-A backup travels through the system like this:
+A backup in Docker follows these steps.
 
 1. A schedule makes a background job start the backup.
 2. The backend connects to the user's database over the network or through an SSH tunnel. It runs the dump or replication tool from its own container. A SQLite database and the files of a Files database live on the user's server, so the backend reaches that server over SSH instead, as [Engines](#engines) describes.
@@ -10,15 +10,17 @@ A backup travels through the system like this:
 4. The backend records the outcome and sends a notification.
 5. Later, a separate verification agent can restore the backup into a disposable container to prove that it works.
 
-Three decisions shape the rest of this document:
+The architecture follows three rules.
 
-- everything ships in one container;
-- one backend process owns all in-memory state;
-- nothing of ours runs on the database host, with one exception for SQLite.
+- The Docker image includes the backend, UI, database and client tools.
+- One backend process owns all in-memory state.
+- SQLite is the only engine that runs a Databasus program on the database host.
 
 This document explains the system's boundaries, data flow and the reasons behind them. Review checks plans and changes against these rules. Terms follow the [glossary](glossary.md). [testing.md](testing.md) describes the tests. `openspec/specs` specifies product behavior, including its exact limits.
 
 ## System
+
+The diagram shows the Docker installation.
 
 ```
             browser (SPA)                         verification agent (user's VM)
@@ -34,7 +36,7 @@ This document explains the system's boundaries, data flow and the reasons behind
   (dump, replication)   (S3, local, SFTP, ...)  (email, Slack, webhook, ...)
 ```
 
-- **One image, one container.** Installing is one `docker run`, and upgrading is pulling a newer image.
+- **One Docker image, one container.** Installing is one `docker run`, and upgrading is pulling a newer image.
   - A separate database service was rejected. Users managed two images and two volumes and never upgraded the database.
   - A single static binary was rejected, because users would have to install a dozen client tool versions.
 - **The internal database is PostgreSQL.** In the supplied Docker deployment it runs inside the container, and the image pins its version.
@@ -534,10 +536,14 @@ The verification agent is a CLI worker on a machine the user provides. It proves
 
 ## Configuration
 
-Settings come from environment variables, with `.env` as an optional local source.
+The backend chooses the installation mode from the process environment before reading any file. Docker sets `DATABASUS_INSTALLATION=docker`. In Docker, only nonempty process values take priority over the optional `.env` file. If `DATABASE_DSN` is empty or absent in both sources, the backend uses the connection string published by the startup script.
 
-- `app` parses them once at startup into a typed structure through `lib/config`.
-- When a variable is missing or invalid, `app` refuses to start with a message that names it.
+An empty or absent selector opens Desktop in production mode. The launcher owns the local PostgreSQL cluster and writes two ports and a password to `desktop.json`. The backend and console commands share the same private profile. It defaults to `%LOCALAPPDATA%\Databasus` on Windows and `$XDG_DATA_HOME/databasus` on Linux (falling back to `$HOME/.local/share/databasus`). Use `--desktop-profile <directory>` to select another installation. Application resources live beside the resolved executable, so an update preserves the profile.
+
+Desktop accepts only `APP_VERSION` and the anonymous telemetry opt-out from the application environment. It also honors `IS_DISABLE_ANONYMOUS_TELEMETRY=true` in the profile’s optional `.env`. An unreadable or malformed file or an invalid opt-out value in either source disables reporting and produces a warning without the input values. This exception lets the backend start without sending unwanted reports. Docker still rejects invalid settings.
+
+- `app` loads the selected settings once at startup through `lib/config`.
+- When a required setting is missing or fails validation, `app` refuses to start with a message that names it.
 - Each module receives only the values it needs through `Deps`.
 - Paths inside the data volume, such as backups, temp files and the master key, are derived from one data directory.
 

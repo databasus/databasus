@@ -6,7 +6,9 @@ resolves them at runtime via `runtime.GOOS`+`runtime.GOARCH` →
 The checklist for adding a version and for refreshing a patch level is the
 `client-tool-bundles` skill in `.agents/skills/client-tool-bundles/SKILL.md`.
 
-Layout (one subtree per arch, identical shape):
+Databasus checks every listed client at startup, even for engines with no configured databases. Docker requires the full list below. Desktop requires all logical clients and omits the four physical PostgreSQL tools. Linux arm64 omits MySQL 5.7 in both modes. Linux uses the `x64` and `arm` directories. Future Windows Desktop packages must place clients in `windows-x64` with the `.exe` suffix. The backend exposes its inventory through `bundles.GetRequirements` for a future package builder.
+
+Layout by platform
 
 ```
 assets/tools/<arch>/

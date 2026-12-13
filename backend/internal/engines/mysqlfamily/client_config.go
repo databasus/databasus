@@ -5,16 +5,19 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"databasus-backend/internal/lib/privatefiles"
 )
 
 // ClientConnection is what a MySQL family client tool connects with. SSLOption is the .my.cnf line
 // that sets TLS, which MySQL and MariaDB spell differently.
 type ClientConnection struct {
-	Host      string
-	Port      int
-	Username  string
-	Password  string
-	SSLOption string
+	PrivateTempDir string
+	Host           string
+	Port           int
+	Username       string
+	Password       string
+	SSLOption      string
 }
 
 // clientConfigFile is a .my.cnf with the connection's credentials, read by the tool through
@@ -24,26 +27,16 @@ type clientConfigFile struct {
 	path string
 }
 
-// writeClientConfigFile refuses a control character in a value, because a line break would add an
-// option of the caller's choosing to the file. It writes into the OS temp directory, because some
-// filesystems, such as ZFS on TrueNAS, ignore chmod and the tools then refuse a file with group or
-// world access.
+// A line break in a value would let the caller add another client option.
 func writeClientConfigFile(connection ClientConnection) (*clientConfigFile, error) {
 	if hasControlCharacter(connection.Host) || hasControlCharacter(connection.Username) ||
 		hasControlCharacter(connection.Password) {
 		return nil, ErrControlCharacterInClientConfig
 	}
 
-	dir, err := os.MkdirTemp(os.TempDir(), "mycnf_*")
+	dir, err := privatefiles.NewTempDirectory(connection.PrivateTempDir, "mycnf_*")
 	if err != nil {
 		return nil, fmt.Errorf("failed to create temp directory: %w", err)
-	}
-
-	err = os.Chmod(dir, 0o700)
-	if err != nil {
-		_ = os.RemoveAll(dir)
-
-		return nil, fmt.Errorf("failed to set temp directory permissions: %w", err)
 	}
 
 	configFile := &clientConfigFile{dir: dir, path: filepath.Join(dir, ".my.cnf")}
@@ -56,7 +49,7 @@ func writeClientConfigFile(connection ClientConnection) (*clientConfigFile, erro
 		connection.SSLOption,
 	)
 
-	err = os.WriteFile(configFile.path, []byte(content), 0o600)
+	err = privatefiles.WriteCredential(configFile.path, []byte(content))
 	if err != nil {
 		_ = os.RemoveAll(dir)
 

@@ -19,6 +19,12 @@ const unreachableBastionTimeout = 2 * time.Second
 func TestOpenTunnel(t *testing.T) {
 	t.Parallel()
 
+	t.Run("rejects a persisted source when the profile moves to its port", func(t *testing.T) {
+		t.Parallel()
+		source := NewSource(Settings{Host: "127.0.0.1", Port: 5438, EmbeddedPostgresPort: 5438})
+		_, err := source.OpenTunnel(t.Context(), newTestLogger(t))
+		require.ErrorContains(t, err, "internal PostgreSQL cluster")
+	})
 	t.Run("returns the source itself without a tunnel", func(t *testing.T) {
 		t.Parallel()
 		source := NewSource(newUnreachableSettings())

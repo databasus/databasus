@@ -9,15 +9,14 @@ import (
 	"strings"
 )
 
-const embeddedPostgresPort = 5437
-
 type EmbeddedTargetSpec struct {
-	Host               string
-	Port               int
-	DatabaseName       string
-	IsPhysical         bool
-	IsSSHTunnelEnabled bool
-	SSHBastionHost     string
+	EmbeddedPostgresPort int
+	Host                 string
+	Port                 int
+	DatabaseName         string
+	IsPhysical           bool
+	IsSSHTunnelEnabled   bool
+	SSHBastionHost       string
 }
 
 func ValidateNotEmbeddedTarget(spec EmbeddedTargetSpec) error {
@@ -30,7 +29,10 @@ func ValidateNotEmbeddedTarget(spec EmbeddedTargetSpec) error {
 	}
 
 	if spec.IsPhysical {
-		if spec.Port == embeddedPostgresPort {
+		if spec.EmbeddedPostgresPort == 0 {
+			spec.EmbeddedPostgresPort = 5437
+		}
+		if spec.Port == spec.EmbeddedPostgresPort {
 			return errors.New("backing up Databasus internal PostgreSQL cluster is not allowed")
 		}
 

@@ -13,6 +13,7 @@ import (
 )
 
 type mysqlEngine struct {
+	privateTempDir string
 	databases      sourceDatabases
 	clientToolsDir string
 }
@@ -83,6 +84,7 @@ func (e *mysqlEngine) OpenRestoreTarget(ctx context.Context, spec restoreTargetS
 
 	clientTools := mysql_engine.ClientTools{Root: e.clientToolsDir}
 
+	target.Settings.PrivateTempDir = e.privateTempDir
 	tunnel, err := mysql_engine.NewSource(target.Settings, clientTools).OpenTunnel(ctx, spec.logger)
 	if err != nil {
 		return nil, &TargetConnectionError{Err: err}

@@ -65,7 +65,12 @@ func (b *Backuper) runBackup(ctx context.Context, options backupRunOptions) {
 	}
 
 	var rawSizeMb *float64
-	execution := backupExecutionSpec{CommonBackupSpec: common, Backup: backup, AttemptCopy: options.AttemptCopy}
+	execution := backupExecutionSpec{
+		PrivateTempDir:   b.privateTempDir,
+		CommonBackupSpec: common,
+		Backup:           backup,
+		AttemptCopy:      options.AttemptCopy,
+	}
 	switch backup.Kind {
 	case catalog.BackupKindFull:
 		rawSizeMb = b.getSourceClusterSizeMb(ctx, logger, backupCtx.Source)

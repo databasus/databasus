@@ -10,6 +10,7 @@ import (
 const storageProbeFlagName = "test-storage"
 
 type options struct {
+	desktopProfile         *string
 	shouldTestStorage      bool
 	shouldListAdmins       bool
 	shouldDisableTwoFactor bool
@@ -40,6 +41,10 @@ func parseOptions(arguments []string, errorOutput io.Writer) (options, error) {
 	flags.SetOutput(errorOutput)
 
 	var parsedOptions options
+	flags.Func("desktop-profile", "Select the Desktop profile directory", func(directory string) error {
+		parsedOptions.desktopProfile = &directory
+		return nil
+	})
 
 	flags.BoolVar(
 		&parsedOptions.shouldTestStorage,

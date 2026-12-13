@@ -54,6 +54,7 @@ func newStartupDeps(environment *Environment) (instancebackups.StartupDeps, erro
 		Journal:             environment.recoveryJournal,
 		SecretKeyPath:       environment.Config.SecretKeyPath,
 		DataFolder:          environment.Config.DataFolder,
+		IsDesktop:           environment.Config.IsDesktop(),
 		ClientToolsDir:      environment.ClientToolsDir,
 		Release:             environment.Config.AppVersion,
 		Bundle:              bundle,

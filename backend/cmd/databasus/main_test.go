@@ -103,10 +103,19 @@ type recoverySource struct {
 func newRecoverySource(t *testing.T) recoverySource {
 	t.Helper()
 
+	return makeRecoverySource(t, nil)
+}
+
+func makeRecoverySource(t *testing.T, setup func(apptest.Session, uuid.UUID, uuid.UUID)) recoverySource {
+	t.Helper()
 	sourceApp := apptest.New(t)
 	rootAdmin := sourceApp.CreateAdmin(t)
 	workspace := apptest.CreateWorkspace(t, rootAdmin, "Recovered workspace")
 	storageID := sourceApp.CreateLocalStorage(t, rootAdmin, workspace.Id)
+
+	if setup != nil {
+		setup(rootAdmin, workspace.Id, storageID)
+	}
 
 	settings, err := rootAdmin.Client.GetInstanceBackupSettingsWithResponse(t.Context())
 	require.NoError(t, err)
@@ -139,10 +148,14 @@ func newRecoverySource(t *testing.T) recoverySource {
 	return recoverySource{archive: download.Body, masterKey: sourceApp.ReadMasterKeyFile(t), rootEmail: rootAdmin.Email}
 }
 
+type serverAPI struct {
+	address string
+}
+
 // rebuildingServer runs serveUntilStopped in the test process on a free port, as main does.
 type rebuildingServer struct {
+	serverAPI
 	environment *app.Environment
-	address     string
 	exitCodes   chan int
 	stop        func()
 }
@@ -150,6 +163,13 @@ type rebuildingServer struct {
 func startRebuildingServer(t *testing.T, host operatorHost, databaseDsn string) *rebuildingServer {
 	t.Helper()
 
+	server := newRebuildingServer(t, host, databaseDsn)
+	server.start(t)
+	return server
+}
+
+func newRebuildingServer(t *testing.T, host operatorHost, databaseDsn string) *rebuildingServer {
+	t.Helper()
 	t.Setenv("ENV_MODE", "production")
 	t.Setenv("DATABASE_DSN", databaseDsn)
 	t.Setenv("IS_DISABLE_ANONYMOUS_TELEMETRY", "true")
@@ -163,10 +183,7 @@ func startRebuildingServer(t *testing.T, host operatorHost, databaseDsn string) 
 	})
 	require.NoError(t, err)
 
-	server := &rebuildingServer{environment: environment, address: getFreeAddress(t), exitCodes: nil, stop: nil}
-	server.start(t)
-
-	return server
+	return &rebuildingServer{environment: environment, serverAPI: serverAPI{getFreeAddress(t)}}
 }
 
 func (s *rebuildingServer) start(t *testing.T) {
@@ -208,13 +225,13 @@ func (s *rebuildingServer) requireServing(t *testing.T) {
 	requireVersionAnswers(t, s.address)
 }
 
-func (s *rebuildingServer) newClient(t *testing.T, options ...apiclient.ClientOption) *apiclient.ClientWithResponses {
+func (s serverAPI) newClient(t *testing.T, options ...apiclient.ClientOption) *apiclient.ClientWithResponses {
 	t.Helper()
 
 	return apiclient.New(t, "http://"+s.address, options...)
 }
 
-func (s *rebuildingServer) signUp(t *testing.T) (*apiclient.ClientWithResponses, string) {
+func (s serverAPI) signUp(t *testing.T) (*apiclient.ClientWithResponses, string) {
 	t.Helper()
 
 	email := apptest.NewTestEmail("target-root")
@@ -257,7 +274,7 @@ type signInCredentials struct {
 	password string
 }
 
-func (s *rebuildingServer) waitForSignIn(t *testing.T, credentials signInCredentials) *apiclient.ClientWithResponses {
+func (s serverAPI) waitForSignIn(t *testing.T, credentials signInCredentials) *apiclient.ClientWithResponses {
 	t.Helper()
 
 	var sessionToken string
@@ -289,7 +306,7 @@ func (s *rebuildingServer) waitForSignIn(t *testing.T, credentials signInCredent
 	return s.newClient(t, apiclient.WithSessionCookie(sessionToken))
 }
 
-func (s *rebuildingServer) prepareRecovery(
+func (s serverAPI) prepareRecovery(
 	t *testing.T,
 	root *apiclient.ClientWithResponses,
 	source recoverySource,
@@ -368,6 +385,10 @@ func waitForRecoveryStatus(
 			return fmt.Errorf("the recovery answered %d", response.StatusCode())
 		}
 
+		if response.JSON200.Status == apiclient.InstanceRecoveryStatusFAILED &&
+			expectedStatus != response.JSON200.Status {
+			t.Fatalf("recovery failed: %s", response.Body)
+		}
 		if response.JSON200.Status != expectedStatus {
 			return fmt.Errorf("the recovery is %s", response.JSON200.Status)
 		}
