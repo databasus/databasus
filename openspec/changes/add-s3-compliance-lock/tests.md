@@ -4,19 +4,21 @@
 
 | Changed | Tests it can break | Why |
 |---|---|---|
-| S3 settings and evidence migration | Migrations and upgrade | Existing settings and published files must load without invented protection. |
+| S3 settings, destinations and deadlines | Migrations and upgrade | Existing settings and published files must load without invented protection. |
 | Storage API and settings repository | Storage HTTP tests | Creation, replacement, access, secret retention and probes share the schema. |
-| Object writes and evidence | S3, shared provider and file store tests | Checksums, retries, multipart completion, receipt rollback and concurrency depend on the write path. |
+| Ordinary uploads and uploads with explicit Object Lock | S3, shared provider and file store tests | Ordinary uploads skip lock calls. Explicit Object Lock requires a fresh configuration check before each attempt and an immutable version ID. Lost responses, partial failure and restart must preserve cleanup without replaying commits. |
+| Azure Blob retry behavior | Azure Blob TestSaveFile | The shared retry requirement keeps retries after throttling for Azure Blob. |
 | Backup callers | Logical copy, physical publication, instance delivery and recovery | The same receipt publishes primary data, secondary copies and archives. |
 | Saved test revision | StorageComponent, request lifecycle and SFTP connection tests | A stale page must refresh before writing, and other providers still test without a revision. |
 | Storage forms and generated types | Edit, lifecycle, detail and dictionary tests | Existing drafts and localized descriptions must reflect the optional duration. |
-| Operator guidance | Provider permission tests | The documented minimum rights and verification behavior must match the service. |
+| Operator guidance | Provider permission tests | Both probes must reject even a longer default when a minimum is set and follow the documented bucket rules, permissions, ownership checks and verification behavior. |
 | Real backup pipelines | Files, SQLite, PostgreSQL, MySQL, MariaDB and MongoDB end-to-end backups | Each publishes a receipt or cleans up an unpublished write. |
 | Physical and instance recovery | PostgreSQL 17 and 19 chain and secondary restore, TestRecoveryCycle | Archives in MinIO, WAL and physical copies must still publish and restore. |
 
 ## Not selected
 
 - The logical and physical backup suites cover the oldest and newest server versions. Intermediate versions, including PostgreSQL 18, use the same publication path, as do Patroni and CloudNativePG. Files and SQLite use their host fixtures.
+- Removal-time discovery of inherited protection belongs to `respect-backup-object-lock`. This plan checks that ordinary publication succeeds without inspecting protection and keeps its destination for that check.
 - The managed Neon test runs only when credentials are available. MinIO covers COMPLIANCE locally.
 - The browser harness and website runtime are unchanged. The README translations and website text have no executable behavior.
 
@@ -27,6 +29,7 @@ backend ./migrations
 suite upgrade
 backend ./internal/modules/storages -run Test(S3|LocalStorageAfterRecovery|SftpSelectedConnection|SftpConnectionIdentity|CreateStorage|CreateInvalidStorage|UpdateStorage|TestStorage|ListStorages|StorageAccess|StorageSecrets|StorageFileCleanup|ChangeResourceAddress)
 backend ./internal/modules/storages/internal/providers/s3
+backend ./internal/modules/storages/internal/providers/azureblob -run TestSaveFile
 backend ./internal/modules/storages/internal/providers -run Test(FileOperations|SaveFile|NeonObjectStorage)
 backend ./internal/modules/storages/internal/files
 backend ./internal/modules/backups -run TestLogicalBackupCopy

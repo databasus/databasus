@@ -4,9 +4,9 @@
 
 ### Requirement: Deleting an artifact deletes all its copies
 
-Retention, manual backup deletion, database deletion and cascade deletion of a chain SHALL delete the artifact from the catalog together with all its copies. In the same transaction they SHALL queue the files of every copy for deletion. Copying of a deleted artifact SHALL stop, and its partially written file SHALL be deleted.
+Retention, manual backup deletion, database deletion and cascade deletion of a chain SHALL delete the artifact from the catalog together with all its copies. In the same transaction they SHALL queue the files of every copy for deletion. Copying of a deleted artifact SHALL stop, and its partially written file SHALL stay queued until confirmed absent or cleanup is explicitly abandoned.
 
-Manual deletion and retention SHALL check `backup-deletion-protection` before the first affected file leaves the catalog, including when removal spans several passes. Before the first batch commits, the removal set SHALL exclude concurrent publication into a partially removed chain. Adding a storage during removal SHALL still create missing pending rows for every remaining committed artifact in the same save. Delivery and publication of marked artifacts SHALL wait while the cascade remains active. Before each later batch Databasus SHALL recheck protection on the entire remaining removal set. Recovery dependencies of retained backups SHALL survive. Database deletion and storage reassignment SHALL preserve deferred cleanup for dropped copies.
+Manual deletion and retention SHALL check `backup-deletion-protection` before the first affected file leaves the catalog. Manual removal SHALL commit atomically. The following batch rules apply only to retention. Before the first batch commits, the removal set SHALL exclude concurrent publication into a partially removed chain. Adding a storage during removal SHALL still create missing pending rows for every remaining committed artifact in the same save. Delivery and publication of marked artifacts SHALL wait while the cascade remains active. Before each later batch, on restart and after a storage or retention policy change, Databasus SHALL recompute remaining membership and release surviving artifacts outside the removal set. Loss of the cascade root or completion SHALL retire the exclusion for every survivor. Eligible copies SHALL resume automatically. Databasus SHALL recheck protection on the entire remaining removal set before each batch. Recovery dependencies of retained backups SHALL survive. Database deletion and storage reassignment SHALL preserve deferred cleanup for dropped copies.
 
 #### Scenario: Retention deletes an old chain
 
@@ -16,7 +16,8 @@ Manual deletion and retention SHALL check `backup-deletion-protection` before th
 #### Scenario: An artifact is deleted during copying
 
 - **WHEN** an eligible FULL is being copied to B, and the user deletes this FULL
-- **THEN** the copy in B does not become `STORED`, and after cleanup no files of this FULL remain in B
+- **THEN** the copy in B does not become `STORED`, and its file remains queued until confirmed absent or explicit abandonment
+- **AND** successful cleanup of removable files leaves no files of this FULL in B
 
 #### Scenario: Protection outlasts the parent
 
@@ -27,7 +28,7 @@ Manual deletion and retention SHALL check `backup-deletion-protection` before th
 #### Scenario: A protected copy finishes between WAL batches
 
 - **WHEN** the first batch has committed and a secondary upload for an artifact selected for removal finishes with active protection
-- **THEN** the copy cannot become stored and its cleanup waits for expiry
+- **THEN** the copy cannot become stored and its cleanup waits for expiry unless explicitly abandoned
 - **AND** a copy published before the first batch would instead be included in the decision and prevent that batch
 
 #### Scenario: A storage is added between WAL batches
@@ -37,14 +38,27 @@ Manual deletion and retention SHALL check `backup-deletion-protection` before th
 - **AND** marked artifacts without an existing copy there stay pending without delivery, publication or failure while removal continues
 - **AND** deleting an artifact removes its pending rows and any surviving artifact can resume delivery after the exclusion ends
 
+#### Scenario: Retention starts keeping a partially removed chain
+
+- **WHEN** a remaining artifact gains a hold after the first WAL batch and a policy change now retains the chain
+- **THEN** the remaining artifacts stay in the catalog and automatic hold checks stop for that chain
+- **AND** the policy cascade releases the surviving copies and eligible delivery resumes without waiting for hold release
+- **AND** previously removed files are not recreated
+
+#### Scenario: A storage change removes the cascade root
+
+- **WHEN** a storage change between batches removes the last stored copy of the selected full but leaves WAL in another storage with pending delivery
+- **THEN** the exclusion ends for surviving WAL and eligible deliveries resume automatically even after restart
+- **AND** the old cascade cannot remove those survivors
+
 #### Scenario: A remaining version gains protection between passes
 
-- **WHEN** a provider extends a remaining artifact's deadline after one batch commits
+- **WHEN** a provider adds a hold or extends a remaining artifact's deadline after the first retention WAL batch commits
 - **THEN** no further catalog removal occurs until the remaining set is clear
 
 ### Requirement: Copying resumes after a restart and after the installation is recovered
 
-After Databasus restarts, every copy that was being copied SHALL return to waiting and be copied again into a new file when eligible, and the partially written file of the interrupted attempt SHALL be deleted. After Databasus is recovered from a snapshot taken during copying, the copies that were being copied SHALL return to waiting. A backup that the recovery marks as failed SHALL NOT keep any copies.
+After Databasus restarts, every copy that was being copied SHALL return to waiting and be copied again into a new file when eligible, and the partially written file of the interrupted attempt SHALL stay queued until confirmed absent or cleanup is explicitly abandoned. After Databasus is recovered from a snapshot taken during copying, the copies that were being copied SHALL return to waiting. A backup that the recovery marks as failed SHALL NOT keep any copies.
 
 A persisted cascade exclusion SHALL survive restart. An excluded copy SHALL retain its prior waiting status (`FAILING` after a failed attempt, otherwise `PENDING`) and remain ineligible for delivery and publication until its artifact is deleted or the exclusion ends.
 
@@ -52,7 +66,7 @@ A persisted cascade exclusion SHALL survive restart. An excluded copy SHALL reta
 
 - **WHEN** a FULL outside an active cascade is being copied to B, and Databasus restarts
 - **THEN** after the restart the copy in B is shown as `PENDING`, and later becomes `STORED`
-- **AND** the partially written file in B is deleted, and the next attempt writes a new file
+- **AND** the next attempt writes a new file and successful cleanup removes the interrupted file once removable
 
 #### Scenario: Databasus is recovered from a snapshot taken during copying
 
@@ -62,12 +76,12 @@ A persisted cascade exclusion SHALL survive restart. An excluded copy SHALL reta
 #### Scenario: Restart between WAL batches
 
 - **WHEN** the service restarts after the first WAL batch while a marked artifact is being copied
-- **THEN** the interrupted attempt cannot publish, its file stays queued until removable and its copy keeps its previous waiting status without delivery
+- **THEN** the interrupted attempt cannot publish, its file stays queued until confirmed absent or explicit abandonment and its copy keeps its previous waiting status without delivery
 - **AND** removal drops the pending row or release of the exclusion lets the surviving copy resume
 
 ### Requirement: A physical config catches up with a storage after it returns
 
-When an unavailable storage becomes available again, Databasus SHALL, without any user action, commit in it the segments that waited in the local queue and store all eligible pending copies. If the source fails in the middle of copying, the attempt SHALL NOT succeed, and the partially written file SHALL be deleted. The next attempt SHALL open the sources in list order and, while the first one does not open, read the artifact from the next stored copy.
+When an unavailable storage becomes available again, Databasus SHALL, without any user action, commit in it the segments that waited in the local queue and store all eligible pending copies. If the source fails in the middle of copying, the attempt SHALL NOT succeed, and the partially written file SHALL stay queued until confirmed absent or cleanup is explicitly abandoned. The next attempt SHALL open the sources in list order and, while the first one does not open, read the artifact from the next stored copy.
 
 An artifact marked for removal by an active cascade SHALL remain excluded from catch-up until the cascade removes it or releases the exclusion. Exclusions SHALL NOT block ordinary copies to the same storage.
 
@@ -85,7 +99,8 @@ An artifact marked for removal by an active cascade SHALL remain excluded from c
 #### Scenario: The source fails in the middle of copying a FULL
 
 - **WHEN** a FULL is stored in A and B, its copy in C is read from A, and A fails in the middle of the transfer and stays unavailable
-- **THEN** the attempt fails, and the partially written file in C is deleted
+- **THEN** the attempt fails and the partially written file in C is queued for cleanup
+- **AND** successful cleanup removes it once removable
 - **AND** the next attempt reads the FULL from B, because A does not open, and stores the copy in C
 
 #### Scenario: A destination returns between WAL batches

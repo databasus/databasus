@@ -10,8 +10,9 @@ Before deleting a database with potentially protected backups, the interface SHA
 
 #### Scenario: Deleting a database with backups
 
-- **WHEN** a member deletes a database that has unprotected logical backups in an available storage
-- **THEN** the response is `204`, the database and its backups are no longer listed, and the backup files are removed from the storage
+- **WHEN** a member deletes a database that has unprotected logical backups in an available storage permitting inspection and deletion
+- **THEN** the response is `204`, the database and its backups immediately leave the catalog and their files are queued
+- **AND** the cleanup worker eventually removes the files and confirms absence
 
 #### Scenario: Deleting a database with physical backups
 

@@ -68,7 +68,43 @@ The manual and automatic backup decisions in `backup-deletion-protection` SHALL 
 - **THEN** the worker issues no committed-object deletion calls for any chunk of the file
 - **AND** before the new deadline the file is pending but not overdue even if its ordinary retry time has passed
 
+#### Scenario: An ordinary upload fails before publication
+
+- **WHEN** an upload without a minimum fails after writing chunks and one chunk inherits a retention deadline
+- **THEN** cleanup discovers the deadline at the original destination before deleting any committed version
+- **AND** after restart the file stays pending until the deadline passes and fresh inspection clears every owned version
+
 #### Scenario: Inventory outlives a claim
 
 - **WHEN** an inspection spans several claims and a restart
-- **THEN** new owners resume complete pages, stale owners cannot update progress and only a fully verified inventory permits removal
+- **THEN** new owners resume discovery and inventory comparison from complete pages, stale owners cannot update progress and each deleting attempt checks protection again from the first version
+
+#### Scenario: An earlier page gains a hold
+
+- **WHEN** a claim ends after checking an early page and that page gains a hold before the next attempt
+- **THEN** the next attempt checks the first version again and removes no committed version or marker
+
+### Requirement: A connection check owns only its probe version
+
+After verification, cleanup SHALL attempt to remove only the written probe in the configured prefix. It SHALL use the returned immutable ID when available. For replaceable probes it SHALL require matching independent ownership metadata and a provider-enforced condition identifying that write. Otherwise it SHALL skip deletion. A missing ID on potentially versioned storage SHALL fail before any object read or delete. A refusal SHALL leave successful verification unchanged.
+
+#### Scenario: Removal of an unprotected probe is allowed
+
+- **WHEN** a verified unprotected probe is on unversioned storage or its write returned a version ID, including literal `null` on suspended storage, and safe removal is allowed
+- **THEN** the probe disappears without creating a marker or removing any other version
+
+#### Scenario: The probe has a replaceable identity
+
+- **WHEN** an ordinary test verifies a literal `null` version on suspended storage or an ID-less key on confirmed unversioned storage
+- **THEN** safe removal targets the literal `null` ID or the unique unversioned key respectively, and never falls back to unconditional deletion
+- **AND** a replacement before removal fails the condition and survives
+
+#### Scenario: Concurrent probes remain isolated
+
+- **WHEN** concurrent tests write to an unversioned bucket or a suspended bucket returning the null ID
+- **THEN** each check uses a different key and never removes the other probe or creates a marker
+
+#### Scenario: Probe removal is unsafe
+
+- **WHEN** a potentially versioned bucket returns no version ID for a probe
+- **THEN** verification fails, cleanup issues no delete request and earlier probes remain untouched

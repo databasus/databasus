@@ -42,4 +42,5 @@ Each destination SHALL also preserve the entries and download actions of expired
 #### Scenario: Three archives in one destination
 
 - **WHEN** one expired archive is held, another expired archive is unprotected and a newer successful copy exists
-- **THEN** only the unprotected expired archive is removed and both remaining archives can be downloaded while the destination is readable
+- **THEN** only the unprotected expired archive is removed and both remaining archives retain their download actions
+- **AND** both downloads succeed when their current archive objects are readable

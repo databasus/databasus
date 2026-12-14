@@ -19,7 +19,7 @@ S3 settings SHALL accept an optional positive integer `objectLockDays` on create
 
 ### Requirement: Protection applies when data first reaches storage
 
-With an explicit minimum, Databasus SHALL ensure COMPLIANCE for at least that many days from each object's upload initiation. It SHALL inherit a sufficient COMPLIANCE default or request protection at creation. Every single object, independently stored chunk and manifest SHALL be covered, including copies, WAL, history and Databasus archives. Databasus SHALL confirm effective protection before reporting a successful protected write.
+With an explicit minimum, Databasus SHALL request COMPLIANCE at creation and verify the mode and minimum days from initiation using each object's returned immutable version ID before publication. This covers single objects, independently stored chunks and manifests, including copies, WAL, history and Databasus archives. A missing or literal `null` ID SHALL prevent publication and preserve durable cleanup.
 
 #### Scenario: A large file streams across a day boundary
 
@@ -27,53 +27,75 @@ With an explicit minimum, Databasus SHALL ensure COMPLIANCE for at least that ma
 - **THEN** Databasus requests protection when it creates each object and verifies protection on each committed version
 - **AND** the file's effective deadline is the latest verified retention deadline across those versions
 
+#### Scenario: The object cannot be identified
+
+- **WHEN** a single object, a completed chunk or the manifest returns no version ID or the replaceable `null` ID during an upload with explicit Object Lock
+- **THEN** the copy is not published, the current object cannot substitute for the written version and cleanup remains queued
+
+#### Scenario: A commit response is lost
+
+- **WHEN** an object with explicit Object Lock might have been committed but the writer lost the response
+- **THEN** the writer does not repeat the ambiguous commit or publish the copy and the original cleanup request covers any committed versions
+
 #### Scenario: A service ignores the request
 
 - **WHEN** a provider accepts bytes without confirming the requested lock
 - **THEN** the copy is not published as successful and any uploaded data stays subject to durable cleanup
 
-### Requirement: S3 protection never weakens storage policy
+### Requirement: Explicit protection requires a compatible bucket
 
-Databasus SHALL NOT change bucket configuration, grant permissions, request a bypass or override a stronger default with a shorter deadline. If explicit protection cannot safely coexist with the bucket policy, the test or write SHALL fail with an actionable diagnostic. A provider denying configuration changes SHALL still work when it allows the necessary inspection and per-object protection.
+With a minimum set, Databasus SHALL check immediately before each creation attempt, including retries, for Object Lock enabled with no default retention. Any observed default or unreadable configuration SHALL prevent that attempt. Databasus SHALL NOT change the bucket, grant permissions or request a bypass. The editor SHALL explain that leaving the minimum empty uses bucket rules without verifying a minimum at upload.
 
-#### Scenario: A longer default applies
+#### Scenario: A default appears during a write
 
-- **WHEN** the bucket applies 90 days of COMPLIANCE and allows the requested seven-day minimum
-- **THEN** the upload succeeds by inheriting the default and verifies at least 90 days of COMPLIANCE
+- **WHEN** an administrator adds a default after a verified chunk or before a safe retry
+- **THEN** the next check prevents the next creation request, including multipart initiation or manifest creation
+- **AND** the copy stays unpublished and cleanup still covers previously written versions
 
-#### Scenario: A longer default allows privileged overrides
+#### Scenario: Even a longer bucket default prevents explicit protection
 
-- **WHEN** a bucket defaults to GOVERNANCE for 90 days and allows a seven-day minimum to be strengthened
-- **THEN** the upload succeeds with an explicit COMPLIANCE request preserving at least the 90-day period and verifies it
+- **WHEN** the bucket applies 30 or 90 days of COMPLIANCE and the requested minimum is 30 days
+- **THEN** uploads and both connection tests fail before object creation
+- **AND** clearing the minimum allows an ordinary upload under the bucket's rules without a duration check
 
 #### Scenario: Only individual retention is writable
 
 - **WHEN** the bucket allows Object Lock without a default and denies changes to its settings
-- **THEN** a verified COMPLIANCE upload succeeds without a bucket mutation
+- **THEN** Databasus requests and verifies the configured COMPLIANCE minimum without changing the bucket
 
-#### Scenario: The bucket default cannot be established
+#### Scenario: Shorter COMPLIANCE or GOVERNANCE defaults
 
-- **WHEN** a protected connection test or backup upload encounters denied, incomplete or ambiguous default inspection
-- **THEN** it fails before any object creation request, including multipart initiation and probe creation
+- **WHEN** the minimum is 30 days and the bucket defaults to seven days of COMPLIANCE or 90 days of GOVERNANCE
+- **THEN** uploads and both connection tests report incompatible protection without initiating multipart uploads or writing any object, including a probe
 
-### Requirement: Retention evidence belongs to the stored copy
+#### Scenario: Protection cannot be established
 
-Publication and restart SHALL preserve each copy's latest verified deadline, any legal hold and any unresolved inspection together. Confirmed absence SHALL differ from unknown. Provider protection SHALL count even with explicit protection disabled. A settings edit SHALL NOT recompute past protection or shorten a known deadline. Existing uploads SHALL NOT acquire a fictitious date on upgrade.
+- **WHEN** Object Lock is disabled or its configuration is inaccessible, incomplete or ambiguous
+- **THEN** an upload or test with explicit Object Lock fails before any object creation request
 
-#### Scenario: Existing bucket policy
+### Requirement: A verified deadline belongs to the stored file
 
-- **WHEN** the bucket places a hold or a retention deadline on an upload without an explicit request
-- **THEN** the effective protection follows that version even after the storage settings change
+Databasus SHALL keep the latest verified retention deadline across each file's objects, including after publication, restart or a failed upload awaiting cleanup. A settings change SHALL NOT shorten it. A missing or elapsed deadline SHALL NOT establish that removal is safe. Upgrades SHALL NOT infer deadlines from current settings.
 
-#### Scenario: Inspection is unavailable
+#### Scenario: A later chunk fails
 
-- **WHEN** ordinary uploads work but the provider withholds protection details
-- **THEN** a write without requested protection can succeed with unknown protection and no invented deadline
+- **WHEN** two chunks have different verified deadlines and a third fails verification
+- **THEN** the copy remains unpublished and cleanup still honors the later verified deadline after restart
 
-#### Scenario: Overlapping evidence
+#### Scenario: The minimum is cleared
 
-- **WHEN** an ordinary upload has two known deadlines, a held chunk and an unreadable protection state on another chunk
-- **THEN** after publication and restart the later date, hold and uncertainty all remain recorded
+- **WHEN** an editor clears the minimum after publishing a protected copy
+- **THEN** that copy keeps its verified deadline even after restart
+
+### Requirement: Ordinary writes defer protection checks
+
+Without an explicit minimum, Databasus SHALL leave bucket rules in effect and send no Object Lock configuration, retention or legal hold requests during upload. It SHALL bind the original destination without inferring a deadline. Protection checks SHALL run when removal is considered, even if the storage settings have changed.
+
+#### Scenario: The bucket protects ordinary uploads
+
+- **WHEN** an ordinary upload inherits retention or a legal hold and the writer cannot inspect protection
+- **THEN** the upload can succeed with no protection lookup or invented deadline
+- **AND** removal must still wait for verified clearance
 
 ### Requirement: Evidence identifies the original destination
 
@@ -97,7 +119,7 @@ New files SHALL bind evidence and cleanup to the write destination without crede
 
 ### Requirement: An S3 connection test verifies the requested protection
 
-Saved and unsaved tests SHALL verify their unique probe by returned version ID when available. Without an ID they SHALL read by unique key only on confirmed unversioned storage without requested protection. Unverifiable requested protection SHALL fail the test. A refused removal alone SHALL NOT fail a test. Checks SHALL never delete another version or create a marker.
+Saved and unsaved tests SHALL verify their unique probe by returned version ID when available. Without an ID they SHALL read by unique key only on confirmed unversioned storage without requested protection. Unverifiable requested protection SHALL fail the test. A refused removal alone SHALL NOT fail a test. Tests SHALL NOT create markers or remove probes without verified ownership.
 
 #### Scenario: An unversioned service returns no version ID
 
@@ -110,6 +132,12 @@ Saved and unsaved tests SHALL verify their unique probe by returned version ID w
 - **WHEN** the service omits the version ID and the bucket is not confirmed unversioned
 - **THEN** verification fails without a key-only read or delete and the connection outcome is unsuccessful
 
+#### Scenario: A probe without an explicit minimum
+
+- **WHEN** a saved or unsaved S3 test has no minimum and the bucket applies its own retention
+- **THEN** the test verifies the written content without inspecting lock settings or sending retention headers
+- **AND** refused removal alone does not fail the test
+
 #### Scenario: A protected test object
 
 - **WHEN** a test verifies a protected probe but cannot remove it
@@ -117,7 +145,7 @@ Saved and unsaved tests SHALL verify their unique probe by returned version ID w
 
 #### Scenario: The service lacks Object Lock
 
-- **WHEN** a user tests a requested lock on a service without that capability
+- **WHEN** a saved or unsaved test requests protection on a service without Object Lock, with any retention default or with unreadable configuration
 - **THEN** the result is HTTP 200 with `isConnected=false` and `failureCode=OBJECT_LOCK_VERIFICATION_FAILED` and saved settings stay unchanged
 
 #### Scenario: A newer version with identical content exists
@@ -125,9 +153,33 @@ Saved and unsaved tests SHALL verify their unique probe by returned version ID w
 - **WHEN** an independent writer deliberately uploads identical bytes to the unique probe key before the read and only that newer version has the requested protection
 - **THEN** verification of the original returned version fails and the newer version remains untouched
 
+### Requirement: Protected probe failures have a stable outcome
+
+For both saved and unsaved tests, failure to establish the requested protection before or after a probe write SHALL return HTTP 200 with `isConnected=false` and `failureCode=OBJECT_LOCK_VERIFICATION_FAILED`. A protected probe requires an immutable version ID. An ambiguous commit SHALL fail without replay.
+
+#### Scenario: The probe write succeeds without verifiable protection
+
+- **WHEN** the provider ignores the lock, returns no immutable ID, reports too short a period or denies retention inspection
+- **THEN** both operations return the same lock failure outcome without changing saved settings
+- **AND** a missing or replaceable ID causes no object read or deletion
+
+### Requirement: Replaceable probes require independent ownership checks
+
+A literal `null` version ID and an unversioned key SHALL be treated as replaceable. Ordinary tests SHALL check a unique per-write ownership value independent of the content. They SHALL skip deletion if ownership cannot be established or the provider cannot condition removal on the verified object. Identical bytes alone SHALL NOT establish ownership.
+
+#### Scenario: A suspended bucket replaces the probe
+
+- **WHEN** another writer replaces the null version with identical bytes but different ownership metadata before verification
+- **THEN** verification fails and the replacement remains untouched
+
+#### Scenario: Safe removal is unavailable
+
+- **WHEN** an ordinary replaceable probe verifies successfully but the service cannot enforce the removal condition
+- **THEN** the test succeeds and leaves the probe in place without an unconditional delete
+
 ### Requirement: The test action discloses persistent files
 
-Both saved and unsaved S3 test actions SHALL warn that the bucket may retain the test file even without an explicit duration. For an explicit duration the interface SHALL require confirmation naming the bucket and minimum days before sending the test. Both views SHALL translate lock failures by stable code.
+Both saved and unsaved S3 test actions SHALL warn that the bucket may retain the test file even without an explicit duration. For an explicit duration the interface SHALL require confirmation naming the bucket and minimum days before sending the test. Both views SHALL translate lock failures by stable code. An unsaved test SHALL send only the confirmed draft. Editing it SHALL invalidate confirmation and any previous test approval.
 
 #### Scenario: A viewer cancels the saved test
 
@@ -139,7 +191,57 @@ Both saved and unsaved S3 test actions SHALL warn that the bucket may retain the
 - **WHEN** an editor opens the confirmation for an unsaved test with a 30-day minimum
 - **THEN** before the editor confirms, the dialog explains that the test file can remain protected for at least 30 days even if the editor later cancels editing
 
+#### Scenario: The draft changes before submission
+
+- **WHEN** an editor confirms 30 days for bucket A and changes the bucket to B or changes the duration before dispatch
+- **THEN** the stale confirmation sends nothing and the editor must test the new draft with fresh confirmation before saving
+
 ## MODIFIED Requirements
+
+### Requirement: S3 and Azure Blob uploads outlast temporary provider refusals
+
+Saving a file to S3 or Azure Blob SHALL retry temporary refusals of repeatable requests. A temporary refusal is a request timeout (`408`), too many requests (`429`), any server error (`5xx`) or a network failure before the provider answers. The upload SHALL send the refused request again with the same content, after a delay that starts at one second, doubles with each further refusal of the same request and never exceeds 30 seconds. It SHALL give up on that request after ten such repeats, and the save SHALL then fail. These repeats SHALL come in addition to any short retries the storage client library makes. Each request gets a fresh budget once the provider accepts it, so refusals spread across a long upload never add up to a failure.
+
+For S3 storage this SHALL cover every request of an upload that is safe to send twice: each piece of a file split into pieces, the start of each multipart object, a file stored as one object and the manifest of a file split into pieces. The request that completes a multipart object is not repeated by the upload. For Azure Blob storage it SHALL cover every request of an upload.
+
+With an explicit S3 protection minimum, a single-object or manifest write SHALL be repeated after a temporary refusal only if the provider conclusively did not commit it. An uncertain commit, including a lost response, SHALL fail the upload with explicit Object Lock without replay at any layer. Multipart completion SHALL be sent only once for an object with explicit Object Lock. Ordinary S3 writes and multipart starts and pieces retain the retry rules above.
+
+A save that fails after the repeats SHALL report which request failed and how many attempts it took. It SHALL leave the storage as any other failed save does, with no file published under the requested name.
+
+#### Scenario: A piece is refused for longer than the storage client library retries
+
+- **WHEN** an S3 storage answers the first several uploads of one piece of a large backup with `503 Service Unavailable` and accepts it within the repeat budget
+- **THEN** the backup is saved, and reading it back returns exactly the bytes that were written
+
+#### Scenario: A small file is refused for a while
+
+- **WHEN** an S3 storage without an explicit minimum answers a WAL segment that fits in one piece with `503` several times and then accepts it
+- **THEN** the WAL segment is saved and reads back intact
+
+#### Scenario: An Azure Blob piece is throttled
+
+- **WHEN** an Azure Blob storage answers uploads of one piece of a large backup with `503 Server Busy` more times than the storage client library retries, and then accepts it within the repeat budget
+- **THEN** the backup is saved and reads back intact
+
+#### Scenario: Refusals spread over a long upload
+
+- **WHEN** different pieces of one upload are each refused a few times, and the total exceeds ten
+- **THEN** the upload succeeds, because each piece has its own budget
+
+#### Scenario: The provider stays unavailable
+
+- **WHEN** the storage keeps answering one piece with `503` after ten repeats
+- **THEN** the save fails with an error that names the piece and the number of attempts, and no file is published under the requested name
+
+#### Scenario: An upload with explicit Object Lock is conclusively refused
+
+- **WHEN** a provider temporarily rejects a single-object or manifest write with explicit Object Lock before committing it and accepts a retry within budget
+- **THEN** the upload retries, verifies the committed version and succeeds
+
+#### Scenario: An object with explicit Object Lock may have been committed
+
+- **WHEN** the response is lost after a single-object write, manifest write or multipart completion with explicit Object Lock
+- **THEN** the provider receives exactly one such request, the file remains unpublished and cleanup covers the uncertain result
 
 ### Requirement: A connection test only reports its outcome
 

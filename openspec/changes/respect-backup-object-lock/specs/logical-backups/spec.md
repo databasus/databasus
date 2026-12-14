@@ -35,7 +35,7 @@ The protection rules of `backup-deletion-protection` SHALL apply after ordinary 
 #### Scenario: An expired backup is being copied
 
 - **WHEN** retention removes a backup while its copy is being written to storage B
-- **THEN** the backup disappears from the list, the copying stops without publication and any protected unfinished file stays queued until protection ends and removal succeeds
+- **THEN** the backup disappears from the list, the copying stops without publication and any protected unfinished file stays queued until protection ends and removal succeeds or cleanup is explicitly abandoned
 
 #### Scenario: A secondary finishes during inspection
 
@@ -56,7 +56,7 @@ The protection rules of `backup-deletion-protection` SHALL apply after ordinary 
 
 ### Requirement: Deleting a backup removes it and its file
 
-Deleting a logical backup SHALL remove it from the backup list and SHALL request the deletion of the file of each of its copies in its storage, in one step. An unprotected completed, failed or cancelled backup SHALL be deletable, and the interface SHALL offer the delete action for each of them. Deleting an eligible backup that is being copied to another storage SHALL be allowed and SHALL interrupt the copying. A failed or cancelled backup whose files are already gone SHALL leave no pending file deletion behind. A backup that is running SHALL get `409` with `code` `already_running`, and a backup that a running restore reads SHALL get `409` with `code` `in_use`. Neither refusal SHALL change anything.
+Deleting a logical backup SHALL remove it from the backup list and SHALL request the deletion of the file of each of its copies in its storage, in one step. An unprotected completed, failed or cancelled backup SHALL be deletable, and the interface SHALL offer the delete action for each of them. Deleting an eligible backup that is being copied to another storage SHALL be allowed and SHALL interrupt the copying. For a failed or cancelled backup, cleanup SHALL retire the original obligation only after confirmed absence or explicit abandonment. Inconclusive verification SHALL preserve it without duplication. A backup that is running SHALL get `409` with `code` `already_running`, and a backup that a running restore reads SHALL get `409` with `code` `in_use`. Neither refusal SHALL change anything.
 
 The manual refusals of `backup-deletion-protection` SHALL apply before any interruption or removal.
 
@@ -68,8 +68,13 @@ The manual refusals of `backup-deletion-protection` SHALL apply before any inter
 #### Scenario: A failed backup is deleted
 
 - **WHEN** a member deletes a failed backup whose unfinished files are unprotected and accessible
-- **THEN** the response is `204`, the backup is no longer listed, and no deletion of its files stays pending after the next file deletion pass
-- **AND** deleting the backup queues no file: the file of a failed backup was queued for deletion when the backup failed
+- **THEN** the response is `204`, the backup immediately leaves the list and deletion adds no duplicate request for the already queued files
+- **AND** the original obligation survives backoff and partial passes until successful cleanup confirms absence
+
+#### Scenario: The storage cannot confirm absence
+
+- **WHEN** a failed or cancelled backup is deleted after an interrupted upload and the provider denies the check for remaining versions
+- **THEN** the catalog deletion succeeds and the original cleanup request remains pending without duplication until confirmed absence or explicit abandonment
 
 #### Scenario: A backup stored in three storages is deleted
 
@@ -85,4 +90,4 @@ The manual refusals of `backup-deletion-protection` SHALL apply before any inter
 #### Scenario: Failed backup with protected unpublished data
 
 - **WHEN** a member deletes the failed record while its unfinished upload remains protected
-- **THEN** the response is 204 and the original cleanup obligation survives without duplication until protection ends and removal succeeds
+- **THEN** the response is 204 and the original cleanup obligation survives without duplication until protection ends and removal succeeds or cleanup is explicitly abandoned

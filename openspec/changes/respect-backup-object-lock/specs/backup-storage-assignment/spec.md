@@ -10,7 +10,7 @@ After the change, the selected database's Storage section SHALL show only its cu
 
 A reload SHALL recover current cleanup. A failed status read SHALL preserve the last known notice, provide a read retry and SHALL NOT resubmit the configuration change or transfer. Further switches SHALL NOT make earlier queued files address a newer storage, and an old writer's later file SHALL still be queued even if it increases the outstanding count. No fixed total or per-switch percentage SHALL be promised.
 
-When a switch, list change or workspace transfer drops potentially protected copies, the confirmation SHALL explain that removed copies immediately leave Databasus, retained copies remain available, and protected files can continue to incur charges until cleanup succeeds. Object Lock alone SHALL NOT block the change. The confirmation SHALL name affected destinations the member may see. The removal estimate SHALL include `hasCopiesToRemove` for actual stored copies dropped by the proposed assignment even when it loses no whole backup or WAL segment. For a physical database the interface SHALL determine dropped destinations and request the removal estimate for potential removals even when the completed backup count is zero. Stored WAL and timeline history copies SHALL count. Deferred work SHALL count as outstanding under existing access rules.
+When a switch, list change or workspace transfer drops potentially protected copies, the confirmation SHALL explain that removed copies immediately leave Databasus, retained completed backups remain available, and protected files can continue to incur charges until cleanup succeeds. Object Lock alone SHALL NOT block the change. The confirmation SHALL name affected destinations the member may see. The removal estimate SHALL derive `affectedStorageIds` and `hasCopiesToRemove` from the complete removal plan. IDs SHALL include every authorized destination losing stored copies, including retained destinations losing descendants of a removed physical backup. Confirmation SHALL distinguish these losses from completed backups that survive. The estimate SHALL set `hasCopiesToRemove` when the assignment drops stored copies even if it loses no whole backup or WAL segment. For a physical database the interface SHALL determine dropped destinations and request the removal estimate for potential removals even when the completed backup count is zero. Stored WAL and timeline history copies SHALL count. The estimate SHALL identify authorized destinations retaining completed backup copies after all cascades in `retainedBackupStorageIds`. Deferred work SHALL count as outstanding under existing access rules.
 
 #### Scenario: User confirms a switch
 
@@ -86,6 +86,19 @@ When a switch, list change or workspace transfer drops potentially protected cop
 - **THEN** the estimate reports `hasCopiesToRemove=true` despite zero lost backups and segments
 - **AND** the interface warns of lost access to A and continuing charges before saving
 
+#### Scenario: A retained destination loses a dependent incremental
+
+- **WHEN** A contains a full and incrementals 1, 2 and 3, B contains all except 2, both are visible and the member removes A
+- **THEN** the estimate reports `hasCopiesToRemove=true` and both A and B in `affectedStorageIds`
+- **AND** only B is in `retainedBackupStorageIds`. The warning distinguishes lost dependent copies in B from the backups kept there
+- **AND** after saving, B loses incremental 3 and keeps the full and incremental 1
+
+#### Scenario: Only one candidate loses copies
+
+- **WHEN** A and B have copies after clearing the list, C is unused, all three are visible and the member assigns B alone
+- **THEN** the estimate reports `hasCopiesToRemove=true` and `affectedStorageIds` contains only A
+- **AND** the warning names A as losing copies and omits C
+
 #### Scenario: Reassign both destinations
 
 - **WHEN** A and B are the only workspace storages and both are reassigned
@@ -106,4 +119,5 @@ When a switch, list change or workspace transfer drops potentially protected cop
 
 - **WHEN** a physical database has zero completed backups, clearing A and B kept protected WAL or timeline history copies at both destinations, and the member assigns B alone
 - **THEN** the interface obtains the estimate despite the zero count and warns before losing A's copies even with no lost segments
+- **AND** the warning explains possible continuing charges without claiming that a completed backup remains available
 - **AND** cancellation preserves both destinations' copies and creates no cleanup request

@@ -4,7 +4,7 @@
 
 ### Requirement: Deleting a backup deletes all its copies
 
-Retention, manual backup deletion and database deletion SHALL delete a backup together with all its copies and queue the file of each copy for deletion in its storage in one transaction. Deleting an eligible backup that is being copied SHALL be allowed: the copying SHALL stop, and its partly written file SHALL remain queued until deletion succeeds.
+Retention, manual backup deletion and database deletion SHALL delete a backup together with all its copies and queue the file of each copy for deletion in its storage in one transaction. Deleting an eligible backup that is being copied SHALL be allowed: the copying SHALL stop, and its partly written file SHALL remain queued until confirmed absent or until explicit cleanup abandonment under `storage-file-cleanup`.
 
 Manual and policy removals SHALL first satisfy `backup-deletion-protection` across all stored copies. Database deletion SHALL instead preserve deferred cleanup for the removed files.
 
@@ -31,7 +31,7 @@ Manual and policy removals SHALL first satisfy `backup-deletion-protection` acro
 #### Scenario: Only the unpublished copy is locked
 
 - **WHEN** the stored copies permit manual deletion and deletion commits before a protected secondary upload publishes
-- **THEN** deletion returns 204, publication is refused and cleanup of the unfinished upload waits until protection ends
+- **THEN** deletion returns 204, publication is refused and cleanup of the unfinished upload waits until protection ends unless explicitly abandoned
 
 #### Scenario: Protected publication wins the race
 
