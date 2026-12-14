@@ -38,19 +38,13 @@ func TestDump(t *testing.T) {
 				RootCert:   "root",
 			}
 			marker := filepath.Join(t.TempDir(), "started")
-			script := `for path in "$PGPASSFILE" "$PGSSLCERT" "$PGSSLKEY" "$PGSSLROOTCERT"; do
- test -s "$path" || exit 4
- test "$(stat -c %a "$path")" = 600 || exit 4
- test "$(dirname "$(dirname "$path")")" = '` + root + `' || exit 4
-done
-echo $$ > '` + marker + `'
-`
-			if cancelDump {
-				script += "exec sleep 120"
-			} else {
-				script += "exit 1"
-			}
-			writeStubTool(t, clientTools, pgshared.Version17, pgshared.ExecutablePgDump, toolstub.Spec{Script: script})
+			writeStubTool(
+				t,
+				clientTools,
+				pgshared.Version17,
+				pgshared.ExecutablePgDump,
+				toolstub.Spec{CredentialsRoot: root, LeaderFile: marker, IsWaiting: cancelDump, ExitCode: 1},
+			)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			done := make(chan error, 1)
@@ -73,7 +67,7 @@ echo $$ > '` + marker + `'
 		clientTools := pgshared.ClientTools{Root: t.TempDir()}
 		pgDump := writeStubTool(t, clientTools, pgshared.Version16, pgshared.ExecutablePgDump, toolstub.Spec{
 			IsReadingStdin: false,
-			Script:         "printf 'PGDMP-archive'",
+			Output:         "PGDMP-archive",
 		})
 		var dumpedArchive bytes.Buffer
 
@@ -132,7 +126,7 @@ echo $$ > '` + marker + `'
 		clientTools := pgshared.ClientTools{Root: t.TempDir()}
 		writeStubTool(t, clientTools, pgshared.Version16, pgshared.ExecutablePgDump, toolstub.Spec{
 			IsReadingStdin: false,
-			Script:         `echo 'pg_dump: error: fe_sendauth: no password supplied' >&2; exit 1`,
+			Diagnostic:     "pg_dump: error: fe_sendauth: no password supplied", ExitCode: 1,
 		})
 
 		err := newStubSource(
@@ -156,37 +150,34 @@ echo $$ > '` + marker + `'
 
 	for _, testCase := range []struct {
 		name            string
-		script          string
+		response        toolstub.Spec
 		expectedMessage string
 	}{
 		{
 			name:            "reports a rejected connection when pg_dump names pg_hba.conf",
-			script:          `echo 'FATAL:  no pg_hba.conf entry for host "10.0.0.5"' >&2; exit 1`,
+			response:        toolstub.Spec{Diagnostic: "FATAL:  no pg_hba.conf entry for host \"10.0.0.5\"", ExitCode: 1},
 			expectedMessage: "PostgreSQL connection rejected by server configuration (pg_hba.conf).",
 		},
 		{
 			name:            "reports a failed authentication when pg_dump names the password",
-			script:          `echo 'FATAL:  password authentication failed for user "backup_user"' >&2; exit 1`,
+			response:        toolstub.Spec{Diagnostic: "FATAL:  password authentication failed for user \"backup_user\"", ExitCode: 1},
 			expectedMessage: "PostgreSQL authentication failed. Check username and password.",
 		},
 		{
 			name:            "reports missing details when pg_dump exits with 1 and no error output",
-			script:          "exit 1",
+			response:        toolstub.Spec{ExitCode: 1},
 			expectedMessage: "pg_dump failed with exit status 1 but provided no error details.",
 		},
 		{
 			name:            "quotes the exit status and error output for any other exit code",
-			script:          "echo 'pg_dump: error: out of memory' >&2; exit 3",
+			response:        toolstub.Spec{Diagnostic: "pg_dump: error: out of memory", ExitCode: 3},
 			expectedMessage: "pg_dump failed: exit status 3 – stderr: pg_dump: error: out of memory",
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			clientTools := pgshared.ClientTools{Root: t.TempDir()}
-			writeStubTool(t, clientTools, pgshared.Version16, pgshared.ExecutablePgDump, toolstub.Spec{
-				IsReadingStdin: false,
-				Script:         testCase.script,
-			})
+			writeStubTool(t, clientTools, pgshared.Version16, pgshared.ExecutablePgDump, testCase.response)
 
 			err := newStubSource(
 				"orders",

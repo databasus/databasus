@@ -256,6 +256,9 @@ func TestStoppedWorker(t *testing.T) {
 		require.NoError(t, err)
 		pid := waitForPidFile(t, filepath.Join(dir, "leaf"))
 		exited := track(t, pid)
+		// Stopping the worker before its parent exits can deliver SIGHUP and SIGCONT
+		// when the process group becomes orphaned.
+		requireExit(t, observeExit(t, run.cmd.Process.Pid))
 		require.NoError(t, unix.Kill(pid, unix.SIGSTOP))
 		testwait.Until(t, "worker stops", func(context.Context) error {
 			status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))

@@ -46,6 +46,7 @@ class ComposeProject:
             "E2E_PLAYWRIGHT_DRIVER": str(PLAYWRIGHT_DRIVER_DIRECTORY),
             "E2E_POSTGRES_ARCHIVE": str(self.get_recovery_archive()),
             "E2E_POSTGRES_IMAGE": self.recovery_image,
+            "E2E_RECOVERY_START_PERIOD": "12m" if os.name == "nt" else "8m",
             "E2E_NETWORK_SUBNET": self.network_subnet,
         }
 

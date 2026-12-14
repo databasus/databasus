@@ -1,0 +1,100 @@
+[
+  {
+    "name": "Common logic, API, migrations and schedules",
+    "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
+    "targets": ["."]
+  },
+  {
+    "name": "Logical PostgreSQL, MySQL, MariaDB and MongoDB backups and restores",
+    "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
+    "targets": ["internal/engines", "internal/modules/backups/e2e", "internal/modules/backups/internal/logical"]
+  },
+  {
+    "name": "SQLite over SSH, files and SFTP",
+    "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
+    "targets": ["cmd/sqlite-reader", "internal/engines/sqlite", "internal/engines/files", "internal/modules/backups/e2e/sqlite", "internal/modules/backups/e2e/files", "internal/lib/sftpsession"]
+  },
+  {
+    "name": "SQLite reader self-removal on the Linux SSH server",
+    "platforms": ["linux/amd64", "linux/arm64"],
+    "targets": ["cmd/sqlite-reader:TestSqliteReader/deletes_its_own_file_as_soon_as_it_starts"]
+  },
+  {
+    "name": "Storage and notifications",
+    "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
+    "targets": ["internal/modules/storages", "internal/modules/notifiers"]
+  },
+  {
+    "name": "File privacy, processes and cancellation through the API",
+    "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
+    "targets": ["internal/lib/process", "internal/lib/privatefiles", "internal/modules/backups:TestCancelLogicalBackup", "internal/modules/backups:TestCancelRestore"]
+  },
+  {
+    "name": "Desktop startup and client checks",
+    "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
+    "targets": ["cmd/databasus:TestDesktopProfile", "internal/engines/clienttools", "internal/app:TestCheckClientTools", "internal/lib/config:TestDesktopSettings"]
+  },
+  {
+    "name": "Server image and upgrades",
+    "platforms": ["linux/amd64", "linux/arm64"],
+    "targets": ["cmd/databasus:TestBinary", "cmd/databasus:TestDockerDumpEnvironment", "e2e/upgrade", "internal/modules/instancebackups/e2e"],
+    "suites": ["upgrade", "filesystem-network", "filesystem-permissions", "filesystem-lifecycle", "filesystem-upgrades"]
+  },
+  {
+    "name": "Physical PostgreSQL backups, WAL, Patroni and CloudNativePG",
+    "platforms": ["linux/amd64", "linux/arm64"],
+    "targets": [
+      "internal/engines/postgresql/physical", "internal/modules/backups/internal/physical",
+      "internal/modules/backups/physicalapitests", "internal/modules/backups/e2e/postgresqlphysical",
+      "internal/modules/databases/internal/providers/postgresqlphysical",
+      "internal/modules/backups:TestBackupConfigStorageSync/counts_the_completed_full_and_incremental_backups_of_a_physical_config_by_their_copy_in_each_storage",
+      "internal/modules/backups:TestBackupConfigStorageSync/returns_404_without_copy_counts_when_the_physical_database_belongs_to_another_workspace",
+      "internal/modules/backups:TestDeleteDatabaseWithPhysicalBackups",
+      "internal/modules/backups:TestMovePhysicalBackupConfigToAnotherStorage",
+      "internal/modules/backups:TestPhysicalStorageRemovalImpact",
+      "internal/modules/backups:TestSavePhysicalBackupConfig",
+      "internal/modules/backups:TestSavePhysicalBackupConfigStorages",
+      "internal/modules/backups:TestTransferDatabase/deletes_every_physical_artifact_and_requests_a_full_in_the_target_storage_when_switching",
+      "internal/modules/databases:TestChangeResourceAddress/refuses_a_moved_host_and_port_of_PostgreSQL_physical_without_the_password",
+      "internal/modules/databases:TestCopyDatabase/creates_a_physical_copy_with_its_own_replication_slot_and_no_backup_config",
+      "internal/modules/databases:TestCreatePhysicalDatabaseVersions",
+      "internal/modules/databases:TestDatabaseSSHTunnel/creates_a_physical_database_behind_a_bastion_with_its_version_and_cluster_identity",
+      "internal/modules/databases:TestDatabaseSecrets/keeps_the_stored_PostgreSQL_physical_secrets_encrypted_and_hidden_when_a_change_leaves_them_out",
+      "internal/modules/databases:TestGetPostgresqlPhysicalVerificationSettings",
+      "internal/modules/databases:TestPhysicalDatabaseOnNeon",
+      "internal/modules/databases:TestPhysicalDatabaseSlotWalLimit",
+      "internal/modules/databases:TestPhysicalDatabaseWalSummarization",
+      "internal/modules/databases:TestPhysicalLimitedUser",
+      "internal/modules/databases:TestSlotWalLimitOperations",
+      "internal/modules/databases:TestTestPhysicalDatabase",
+      "internal/modules/databases:Test_GetPhysicalBackupTypes",
+      "internal/modules/healthcheck:TestHealthcheckPhysicalProbe",
+      "cmd/databasus:TestDesktopProfile/protects_the_profile_port_after_recovery",
+      "cmd/databasus:TestDesktopProfile/cleans_up_the_parent_manifest_after_client_failure",
+      "internal/app/apptest:TestPhysicalJobPass", "internal/app/apptest:TestPhysicalBackupLoops", "internal/app/apptest:TestPhysicalStartupWork",
+      "internal/app/apptest:TestPhysicalCatalogSeeds", "internal/app/apptest:TestWalStreamTimings",
+      "internal/app:TestWalStreamTimings", "internal/lib/testcontainers:TestPostgresqlUpgradeFixture"
+    ]
+  },
+  {
+    "name": "Docker restore verification and verification agent",
+    "platforms": ["linux/amd64", "linux/arm64"],
+    "targets": ["internal/agent", "cmd/verification-agent", "internal/modules/verification", "internal/app/apptest:TestVerificationHelpers"],
+    "suites": ["agent-test", "agent-e2e-podman"]
+  },
+  {
+    "name": "Frontend",
+    "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
+    "suites": ["frontend"]
+  },
+  {
+    "name": "Browser UI, end-to-end and lifecycle checks",
+    "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
+    "suites": ["browser-ui", "e2e-unit", "e2e-browser", "lifecycle", "lifecycle-interruption-checks", "lifecycle-failures", "lifecycle-interruption", "lifecycle-isolation"]
+  },
+  {
+    "name": "Scripts and review hooks",
+    "platforms": ["linux/amd64", "linux/arm64"],
+    "suites": ["scripts", "review-hooks"]
+  }
+]

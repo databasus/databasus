@@ -19,7 +19,6 @@ func TestRestore(t *testing.T) {
 		clientTools := ClientTools{Root: t.TempDir()}
 		mongorestore := toolstub.Write(t, clientTools.GetExecutable(ExecutableMongorestore), toolstub.Spec{
 			IsReadingStdin: true,
-			Script:         "",
 		})
 		source := newStubSource("orders_restored")
 
@@ -45,7 +44,6 @@ func TestRestore(t *testing.T) {
 		clientTools := ClientTools{Root: t.TempDir()}
 		toolstub.Write(t, clientTools.GetExecutable(ExecutableMongorestore), toolstub.Spec{
 			IsReadingStdin: true,
-			Script:         "",
 		})
 		var restoreLog bytes.Buffer
 
@@ -66,7 +64,6 @@ func TestRestore(t *testing.T) {
 		clientTools := ClientTools{Root: t.TempDir()}
 		mongorestore := toolstub.Write(t, clientTools.GetExecutable(ExecutableMongorestore), toolstub.Spec{
 			IsReadingStdin: true,
-			Script:         "",
 		})
 
 		err := newStubSource("orders").Restore(t.Context(), RestoreSpec{
@@ -82,28 +79,24 @@ func TestRestore(t *testing.T) {
 
 	for _, testCase := range []struct {
 		name            string
-		script          string
+		response        toolstub.Spec
 		expectedMessage string
 	}{
 		{
 			name:            "reports a failed authentication when mongorestore says so",
-			script:          "echo 'error connecting to host: authentication failed' >&2; exit 1",
+			response:        toolstub.Spec{IsReadingStdin: true, Diagnostic: "error connecting to host: authentication failed", ExitCode: 1},
 			expectedMessage: "MongoDB authentication failed. Check username and password.",
 		},
 		{
-			name: "reports the mongorestore error written after mongorestore exited",
-			script: "(sleep 0.2; echo 'Failed: restore error: orders: error restoring from archive: unexpected EOF' >&2) &\n" +
-				"exit 1",
+			name:            "reports the mongorestore error written after mongorestore exited",
+			response:        toolstub.Spec{IsDelayed: true, IsReadingStdin: true, Diagnostic: "Failed: restore error: orders: error restoring from archive: unexpected EOF", ExitCode: 1},
 			expectedMessage: "error restoring from archive",
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			clientTools := ClientTools{Root: t.TempDir()}
-			toolstub.Write(t, clientTools.GetExecutable(ExecutableMongorestore), toolstub.Spec{
-				IsReadingStdin: true,
-				Script:         testCase.script,
-			})
+			toolstub.Write(t, clientTools.GetExecutable(ExecutableMongorestore), testCase.response)
 
 			err := newStubSource("orders").Restore(t.Context(), RestoreSpec{
 				ClientTools:        clientTools,

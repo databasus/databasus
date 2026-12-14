@@ -1,26 +1,23 @@
 """Drives the suite's public commands as subprocesses, for the tests of its lifecycle guarantees."""
 
-import ctypes
 import os
 import re
 import signal
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from owned_process import ProcessTree, get_process_start_time
+
 REPOSITORY_ROOT = Path(__file__).parent.parent.parent
-RUN_LIMIT_SECONDS = 900
-PR_SET_PDEATHSIG = 1
+RUN_LIMIT_SECONDS = 1800 if os.name == "nt" else 900
 _POLL_SECONDS = 0.2
 
 
 _live_runs: set[PublicRun] = set()
-
-
-def _terminate_with_parent() -> None:
-    ctypes.CDLL(None).prctl(PR_SET_PDEATHSIG, signal.SIGTERM)
 
 
 @dataclass(frozen=True)
@@ -44,19 +41,10 @@ class PublicRun:
         if not (environment or {}).get("CI"):
             run_environment.pop("CI", None)
 
-        # The suite requires Python 3.14 or newer, which supports the errors argument.
-        # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen1
-        self._process = subprocess.Popen(
-            command,
-            cwd=working_directory,
-            env=run_environment,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-            start_new_session=True,
-            preexec_fn=_terminate_with_parent,
+        self._tree = ProcessTree(
+            list(command), working_directory, run_environment, merge_output=True
         )
+        self._process = self._tree.process
         self._output_lines: list[str] = []
         _live_runs.add(self)
         self._reader = threading.Thread(target=self._read_output, daemon=True)
@@ -102,28 +90,41 @@ class PublicRun:
         return int(matched_output.group(1))
 
     def send_signal_to_the_whole_command(self, signal_number: signal.Signals) -> None:
-        try:
-            os.killpg(self._process.pid, signal_number)
-        except ProcessLookupError:
-            return
+        if self in _live_runs:
+            self._tree.request_stop(signal_number)
+
+    def kill_tree(self) -> None:
+        self._tree.kill_tree()
 
     def terminate_supervisor(self) -> None:
+        if sys.platform == "win32":
+            self.send_signal_to_the_whole_command(signal.SIGTERM)
+            return
         try:
-            os.kill(self.get_supervisor_pid(), signal.SIGTERM)
+            pid = self.get_supervisor_pid()
+            if self.owns_process(pid):
+                os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             return
 
     def owns_process(self, pid: int) -> bool:
-        return os.getsid(pid) == self._process.pid
+        return self in _live_runs and self._tree.owns_process(pid)
 
     def is_running(self) -> bool:
         return self._process.poll() is None
 
     def finish(self, limit_seconds: int = RUN_LIMIT_SECONDS) -> FinishedRun:
-        exit_code = self._process.wait(timeout=limit_seconds)
+        deadline = time.monotonic() + limit_seconds
+        while self._process.poll() is None:
+            if time.monotonic() >= deadline:
+                raise subprocess.TimeoutExpired(self._process.args, limit_seconds)
+            time.sleep(_POLL_SECONDS)
+        exit_code = self._process.returncode
         self._wait_for_supervisor_to_finish(limit_seconds)
         self._reader.join(timeout=limit_seconds)
-        _live_runs.discard(self)
+        if self in _live_runs:
+            self._tree.close()
+            _live_runs.remove(self)
 
         return FinishedRun(exit_code, self.get_output())
 
@@ -149,16 +150,9 @@ def get_running_image(project_name: str, service: str) -> str:
 def wait_for_process_to_end(pid: int, limit_seconds: int = RUN_LIMIT_SECONDS) -> None:
     deadline = time.monotonic() + limit_seconds
 
-    while _is_process_running(pid):
+    while get_process_start_time(pid) is not None:
         assert time.monotonic() < deadline, f"process {pid} did not end"
         time.sleep(_POLL_SECONDS)
-
-
-def _is_process_running(pid: int) -> bool:
-    try:
-        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] != "Z"
-    except OSError:
-        return False
 
 
 def stop_live_runs() -> None:

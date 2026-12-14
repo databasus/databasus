@@ -12,6 +12,7 @@ import (
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 const storageFileDeletionJobName = "storage_file_deletion"
@@ -170,6 +171,7 @@ func TestMoveLogicalBackupConfigToAnotherStorage(t *testing.T) {
 
 //nolint:tparallel // The subtests share one physical PostgreSQL server.
 func TestMovePhysicalBackupConfigToAnotherStorage(t *testing.T) {
+	testplatform.Require(t, "internal/modules/backups")
 	t.Parallel()
 
 	physicalServer := containers.StartPhysicalPostgres(t, "postgres:17")

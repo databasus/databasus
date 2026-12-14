@@ -166,6 +166,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Term | Meaning |
 | --- | --- |
 | Release gate | The set of CI checks a commit on `main` must pass before a version is selected. |
+| Required CI check | A suite, group, shard or individual test that a job declares independently of platform filtering and must verify successfully on that platform. |
 | Severity gate | The release gate job that reads CodeQL alerts by severity and stops the release on an open critical one. |
 | Browser end-to-end suite | The Python suite that tests the application image as a black box through its screens. It imports nothing from the backend or the frontend. |
 | Critical path | The essential user journey whose failure prevents the main product outcome: configuring backups and recovering usable data. |
@@ -216,6 +217,11 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Test application | A real backend instance isolated for one test, with its own database, clock, lifecycle and permitted external substitutes. |
 | Test plan | The `tests.md` artifact of an OpenSpec change. Its impact map says what the change touches and which tests that can break, its exclusions say what is left out and why, and its selection lists the selectors that `mise run test-change` runs. [Testing](testing.md#test-plans) defines the format. |
 | Selector | One line of a test plan's selection. It names tests to run, such as a backend package with an optional `-run` filter, a frontend path or a named suite, and never a command or its flags. |
+| Platform test group | Tests that share a set of supported operating systems and architectures. |
+| CI test group | Backend packages assigned to one CI job or divided across its shards after platform selection. |
+| Mixed package | A Go package containing shared tests and explicitly assigned server tests. In a server-only package all tests inherit the server restriction. |
+| Managed run | A mise or CI test run that validates selectors and reports platform exclusions. Direct Go runs use Go's own matching rules. |
+| Platform exclusion | A confirmed restriction that prevents a known test from running on this platform. A runtime skip occurs during execution, `none` deliberately selects nothing and an invalid selector is an error. |
 
 ## Dependency maintenance
 

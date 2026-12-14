@@ -1,8 +1,8 @@
-databasus-backend/cmd/databasus
-# Backend packages that scripts/test.sh runs in a process of their own, so that the others do not
+# Backend packages that scripts/run_tests.py runs in a process of their own, so that the others do not
 # wait for them: those measured at over 60 seconds and those whose tests start containers or networks.
-# The order is longest first by one local run. A package missing here runs with the others; an entry
-# the run does not select fails scripts/test_sh_test.py.
+# The order is longest first by local measurements. A package missing here runs with the others; TestSlowPackages in
+# internal/lib/testplatform rejects stale entries and accepts platform exclusions.
+databasus-backend/cmd/databasus
 databasus-backend/internal/modules/backups/e2e/postgresqlphysical/cnpg
 databasus-backend/internal/modules/instancebackups/e2e
 databasus-backend/internal/agent/e2e
@@ -15,6 +15,13 @@ databasus-backend/internal/modules/storages/internal/providers
 databasus-backend/internal/modules/backups/e2e/postgresqlphysical/pg17
 databasus-backend/internal/modules/backups/e2e/postgresql
 databasus-backend/internal/modules/backups/e2e/mariadb
+databasus-backend/migrations
+databasus-backend/internal/modules/instancebackups
+databasus-backend/internal/modules/users
+databasus-backend/internal/modules/workspaces
+databasus-backend/internal/app
+databasus-backend/internal/engines/postgresql/internaldb
+databasus-backend/internal/modules/instancebackups/internal/recovery
 databasus-backend/internal/modules/backups/e2e/postgresql/neon
 databasus-backend/internal/app/apptest
 databasus-backend/internal/engines/mysql

@@ -3,7 +3,7 @@ package clienttools_test
 import (
 	"os"
 	"path/filepath"
-	"slices"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,40 +13,36 @@ import (
 
 	"databasus-backend/internal/engines/bundles"
 	"databasus-backend/internal/engines/clienttools"
-	"databasus-backend/internal/engines/mariadb"
-	"databasus-backend/internal/engines/mongodb"
-	"databasus-backend/internal/engines/mysql"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
 )
 
 func TestShippedBundles(t *testing.T) {
 	t.Parallel()
 
-	// Only gaps of the host's architecture can appear here, because the test runs on that host.
-	t.Run("pass the check for every engine", func(t *testing.T) {
-		t.Parallel()
-		workingDir, err := os.Getwd()
-		require.NoError(t, err)
-		bundleRoot, err := clienttools.FindBundleRoot(workingDir)
-		require.NoError(t, err)
-		checker := clienttools.NewChecker(slices.Concat(
-			pgshared.GetClientToolBundles(bundleRoot, true),
-			mysql.GetClientToolBundles(bundleRoot),
-			mariadb.GetClientToolBundles(bundleRoot),
-			mongodb.GetClientToolBundles(bundleRoot),
-		))
-
-		for _, result := range checker.Check(t.Context()) {
-			assert.Emptyf(
-				t,
-				result.Errors,
-				"%s %s (%s)",
-				result.Bundle.Engine,
-				result.Bundle.Version,
-				result.Bundle.BinDir,
-			)
+	for _, isDesktop := range []bool{true, false} {
+		if !isDesktop && runtime.GOOS == "windows" {
+			continue
 		}
-	})
+		t.Run("checks shipped clients for desktop="+strconv.FormatBool(isDesktop), func(t *testing.T) {
+			t.Parallel()
+			workingDir, err := os.Getwd()
+			require.NoError(t, err)
+			bundleRoot, err := clienttools.FindBundleRoot(workingDir)
+			require.NoError(t, err)
+			checker := clienttools.NewChecker(bundles.GetRequirements(bundleRoot, isDesktop))
+
+			for _, result := range checker.Check(t.Context()) {
+				assert.Emptyf(
+					t,
+					result.Errors,
+					"%s %s (%s)",
+					result.Bundle.Engine,
+					result.Bundle.Version,
+					result.Bundle.BinDir,
+				)
+			}
+		})
+	}
 }
 
 func TestClientRequirements(t *testing.T) {
@@ -115,8 +111,19 @@ func TestClientRequirements(t *testing.T) {
 		require.NoError(t, err)
 		copyRoot := t.TempDir()
 		require.NoError(t, os.CopyFS(copyRoot, os.DirFS(root)))
-		require.NoError(t, os.Remove(filepath.Join(copyRoot, "postgresql", "postgresql-17", "bin", "pg_restore")))
-		checker := clienttools.NewChecker(pgshared.GetClientToolBundles(copyRoot, true))
+		require.NoError(
+			t,
+			os.Remove(
+				filepath.Join(
+					copyRoot,
+					"postgresql",
+					"postgresql-17",
+					"bin",
+					clienttools.GetFileName(runtime.GOOS, "pg_restore"),
+				),
+			),
+		)
+		checker := clienttools.NewChecker(pgshared.GetClientToolBundles(copyRoot, runtime.GOOS != "windows"))
 		require.ErrorContains(t, checker.GetHealthError(t.Context()), "pg_restore")
 	})
 }

@@ -21,6 +21,7 @@ import (
 	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/diskusage"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/lib/testdb"
 	"databasus-backend/internal/modules/backups"
 	"databasus-backend/internal/modules/instancebackups/internal/snapshot"
@@ -172,7 +173,7 @@ func newTargetOn(t *testing.T, dsn string) target {
 	require.NoError(t, err)
 
 	dataDirectory := filepath.Join(t.TempDir(), "databasus-data")
-	require.NoError(t, os.MkdirAll(dataDirectory, 0o700))
+	require.NoError(t, privatefiles.EnsureDirectory(dataDirectory))
 
 	return target{
 		dsn:           dsn,

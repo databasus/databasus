@@ -1,10 +1,9 @@
 import os
 import re
-import signal
 from pathlib import Path
 
 import pytest
-from docker_wrapper import install_docker_wrapper_and_get_path
+from docker_wrapper import install_wrapper
 from leftover_check import assert_nothing_of_the_project_remains, is_image_present
 from lifecycle.run_cleanup import RunCleanup
 from probe_run import assert_sweep_came_before
@@ -55,8 +54,8 @@ class TestRunBuildingItsOwnImage:
     def test_fails_and_names_the_image_and_keeps_its_directory_when_the_image_cannot_be_removed(
         self, tmp_path: Path, register_run_cleanup: RunCleanup
     ) -> None:
-        path_with_refusal = install_docker_wrapper_and_get_path(
-            tmp_path, '*" image rm "*) echo "removal refused"; exit 1;;'
+        path_with_refusal = install_wrapper(
+            tmp_path, match=("image rm",), failure="removal refused"
         )
 
         run = PublicRun(environment={"E2E_PROBE": "passing", "PATH": path_with_refusal})
@@ -80,7 +79,7 @@ class TestRunBuildingItsOwnImage:
         register_run_cleanup(killed_run)
         killed_run.wait_for_output(INTERRUPT_READY)
         built_image = _read_built_image(killed_run.get_output())
-        killed_run.send_signal_to_the_whole_command(signal.SIGKILL)
+        killed_run.kill_tree()
         killed_run.finish()
 
         later_run = PublicRun(environment={"E2E_PROBE": "scenario"}).finish()

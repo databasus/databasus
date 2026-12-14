@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -31,11 +32,11 @@ const (
 	encryptionMarker = "encryption-marker-7f3a"
 )
 
-// stubDumpEngine opens a dump source of one engine whose dump tool is a stub running dumpScript.
+// stubDumpEngine opens a dump source of one engine whose dump tool is a stub running dumpSpec.
 type stubDumpEngine struct {
 	name           string
 	compression    storedCompression
-	openDumpSource func(t *testing.T, dumpScript string) logicalDumpSource
+	openDumpSource func(t *testing.T, dumpSpec toolstub.Spec) logicalDumpSource
 }
 
 func getStubDumpEngines() []stubDumpEngine {
@@ -76,16 +77,11 @@ func TestStreamDumpToStorage(t *testing.T) {
 			leaderFile := filepath.Join(dir, "leader")
 			workerFile := filepath.Join(dir, "worker")
 			gate := filepath.Join(dir, "release")
-			script := ""
+			spec := toolstub.Spec{LeaderFile: leaderFile, Gate: gate, Output: "final"}
 			if !isStalled {
-				script = fmt.Sprintf("sleep 300 2>/dev/null & echo $! > %q\n", workerFile)
+				spec.WorkerFile = workerFile
 			}
-			script += fmt.Sprintf(
-				"echo $$ > %q\nwhile [ ! -f %q ]; do sleep 0.01; done\nprintf final",
-				leaderFile,
-				gate,
-			)
-			dump := openStubPostgresqlDumpSource(t, script)
+			dump := openStubPostgresqlDumpSource(t, spec)
 			stalled := &stalledStorage{}
 			received := make(chan time.Time, 1)
 			var storage fileStorage = &backgroundWritingStorage{writeFile: func(_ context.Context, file io.Reader) error {
@@ -122,11 +118,13 @@ func TestStreamDumpToStorage(t *testing.T) {
 			var worker toolstub.Process
 			if !isStalled {
 				worker = toolstub.WaitForProcess(t, workerFile)
-				pipe, err := os.Readlink(fmt.Sprintf("/proc/%d/fd/1", leader.PID))
-				require.NoError(t, err)
-				inherited, err := os.Readlink(fmt.Sprintf("/proc/%d/fd/1", worker.PID))
-				require.NoError(t, err)
-				require.Equal(t, pipe, inherited)
+				if runtime.GOOS == "linux" {
+					pipe, err := os.Readlink(fmt.Sprintf("/proc/%d/fd/1", leader.PID))
+					require.NoError(t, err)
+					inherited, err := os.Readlink(fmt.Sprintf("/proc/%d/fd/1", worker.PID))
+					require.NoError(t, err)
+					require.Equal(t, pipe, inherited)
+				}
 			}
 			require.NoError(t, os.WriteFile(gate, nil, 0o600))
 			leader.WaitForExit(t)
@@ -175,7 +173,10 @@ func TestStreamDumpToStorage(t *testing.T) {
 				t.Parallel()
 				// The error reaches the error output only after the tool exited, which is how a
 				// fast-exiting tool looks when the reader of its output is scheduled late.
-				dumpSource := engine.openDumpSource(t, "(sleep 0.2; echo '"+dumpToolError+"' >&2) >/dev/null &\nexit 1")
+				dumpSource := engine.openDumpSource(
+					t,
+					toolstub.Spec{IsDelayed: true, Diagnostic: dumpToolError, ExitCode: 1},
+				)
 				backupPipeline := newTestPipeline(t, newDiscardingStorage())
 
 				_, err := backupPipeline.streamDumpToStorage(t.Context(), backupStream{
@@ -199,7 +200,7 @@ func TestStreamDumpToStorage(t *testing.T) {
 
 				_, err := backupPipeline.streamDumpToStorage(t.Context(), backupStream{
 					spec:        newTestBackupSpec(),
-					dumpSource:  engine.openDumpSource(t, "head -c 4194304 /dev/zero"),
+					dumpSource:  engine.openDumpSource(t, toolstub.Spec{Padding: 4194304}),
 					compression: engine.compression,
 				})
 
@@ -214,7 +215,7 @@ func TestStreamDumpToStorage(t *testing.T) {
 					t.Cleanup(cancel)
 					storage := &stalledStorage{}
 					backupPipeline := newTestPipeline(t, storage)
-					dumpSource := engine.openDumpSource(t, "head -c 4194304 /dev/zero")
+					dumpSource := engine.openDumpSource(t, toolstub.Spec{Padding: 4194304})
 					backupErrors := make(chan error, 1)
 
 					go func() {
@@ -250,7 +251,7 @@ func TestStreamDumpToStorage(t *testing.T) {
 
 		backupResult, err := backupPipeline.streamDumpToStorage(t.Context(), backupStream{
 			spec:        spec,
-			dumpSource:  openStubPostgresqlDumpSource(t, "printf '"+encryptionMarker+"'"),
+			dumpSource:  openStubPostgresqlDumpSource(t, toolstub.Spec{Output: encryptionMarker}),
 			compression: getStoredCompressionNone(),
 		})
 
@@ -271,13 +272,13 @@ func TestStreamDumpToStorage(t *testing.T) {
 
 		firstResult, err := newTestPipeline(t, firstStorage).streamDumpToStorage(t.Context(), backupStream{
 			spec:        firstSpec,
-			dumpSource:  openStubPostgresqlDumpSource(t, "printf 'unchanged dump'"),
+			dumpSource:  openStubPostgresqlDumpSource(t, toolstub.Spec{Output: "unchanged dump"}),
 			compression: getStoredCompressionNone(),
 		})
 		require.NoError(t, err)
 		secondResult, err := newTestPipeline(t, secondStorage).streamDumpToStorage(t.Context(), backupStream{
 			spec:        secondSpec,
-			dumpSource:  openStubPostgresqlDumpSource(t, "printf 'unchanged dump'"),
+			dumpSource:  openStubPostgresqlDumpSource(t, toolstub.Spec{Output: "unchanged dump"}),
 			compression: getStoredCompressionNone(),
 		})
 		require.NoError(t, err)
@@ -295,7 +296,7 @@ func TestStreamDumpToStorage(t *testing.T) {
 
 		backupResult, err := newTestPipeline(t, newDiscardingStorage()).streamDumpToStorage(t.Context(), backupStream{
 			spec:        spec,
-			dumpSource:  openStubMysqlDumpSource(t, "head -c 3145728 /dev/zero"),
+			dumpSource:  openStubMysqlDumpSource(t, toolstub.Spec{Padding: 3145728}),
 			compression: (&mysqlEngine{}).GetStoredCompression(),
 		})
 
@@ -323,15 +324,17 @@ func decodeBase64(t *testing.T, value string) []byte {
 	return decoded
 }
 
-func openStubPostgresqlDumpSource(t *testing.T, dumpScript string) logicalDumpSource {
+func openStubPostgresqlDumpSource(t *testing.T, dumpSpec toolstub.Spec) logicalDumpSource {
 	t.Helper()
 
 	clientTools := pgshared.ClientTools{Root: t.TempDir()}
-	toolstub.Write(t, clientTools.GetExecutable(pgshared.Version16, pgshared.ExecutablePgDump), toolstub.Spec{
-		IsReadingStdin: false,
-		Script:         dumpScript,
-	})
+	toolstub.Write(t, clientTools.GetExecutable(pgshared.Version16, pgshared.ExecutablePgDump), dumpSpec)
 
+	return openPreparedDumpSource(t, clientTools)
+}
+
+func openPreparedDumpSource(t *testing.T, clientTools pgshared.ClientTools) logicalDumpSource {
+	t.Helper()
 	tunnel, err := pglogical.NewSource(pglogical.Settings{
 		Host: "127.0.0.1", Port: 5432, Username: "backup_user", Password: "password", Database: "orders",
 	}).OpenTunnel(t.Context(), slog.New(slog.DiscardHandler))
@@ -352,7 +355,7 @@ func openStubPostgresqlDumpSource(t *testing.T, dumpScript string) logicalDumpSo
 	}
 }
 
-func openStubMysqlDumpSource(t *testing.T, dumpScript string) logicalDumpSource {
+func openStubMysqlDumpSource(t *testing.T, dumpSpec toolstub.Spec) logicalDumpSource {
 	t.Helper()
 
 	clientToolsRoot := t.TempDir()
@@ -362,7 +365,7 @@ func openStubMysqlDumpSource(t *testing.T, dumpScript string) logicalDumpSource 
 		binDir,
 		string(mysql_engine.ExecutableMysqldump),
 		string(mysql_engine.ExecutableMysql),
-		dumpScript,
+		dumpSpec,
 	)
 
 	tunnel, err := mysql_engine.NewSource(mysql_engine.Settings{
@@ -382,7 +385,7 @@ func openStubMysqlDumpSource(t *testing.T, dumpScript string) logicalDumpSource 
 	}
 }
 
-func openStubMariadbDumpSource(t *testing.T, dumpScript string) logicalDumpSource {
+func openStubMariadbDumpSource(t *testing.T, dumpSpec toolstub.Spec) logicalDumpSource {
 	t.Helper()
 
 	clientToolsRoot := t.TempDir()
@@ -393,7 +396,7 @@ func openStubMariadbDumpSource(t *testing.T, dumpScript string) logicalDumpSourc
 		binDir,
 		string(mariadb_engine.ExecutableMariadbDump),
 		string(mariadb_engine.ExecutableMariadb),
-		dumpScript,
+		dumpSpec,
 	)
 
 	tunnel, err := mariadb_engine.NewSource(mariadb_engine.Settings{
@@ -414,14 +417,11 @@ func openStubMariadbDumpSource(t *testing.T, dumpScript string) logicalDumpSourc
 	}
 }
 
-func openStubMongodbDumpSource(t *testing.T, dumpScript string) logicalDumpSource {
+func openStubMongodbDumpSource(t *testing.T, dumpSpec toolstub.Spec) logicalDumpSource {
 	t.Helper()
 
 	clientTools := mongodb_engine.ClientTools{Root: t.TempDir()}
-	toolstub.Write(t, clientTools.GetExecutable(mongodb_engine.ExecutableMongodump), toolstub.Spec{
-		IsReadingStdin: false,
-		Script:         dumpScript,
-	})
+	toolstub.Write(t, clientTools.GetExecutable(mongodb_engine.ExecutableMongodump), dumpSpec)
 
 	tunnel, err := mongodb_engine.NewSource(mongodb_engine.Settings{
 		Host: "127.0.0.1", Port: 27017, Username: "backup_user", Password: "password", Database: "orders",
@@ -443,14 +443,12 @@ func openStubMongodbDumpSource(t *testing.T, dumpScript string) logicalDumpSourc
 // writeStubDumpAndClientTools writes the dump tool and the client of a MySQL family bundle, which
 // counts only when it holds both. The network compression probe of the dump passes, because it
 // names a table that cannot exist and the stub exits successfully on it.
-func writeStubDumpAndClientTools(t *testing.T, binDir, dumpTool, clientTool, dumpScript string) {
+func writeStubDumpAndClientTools(t *testing.T, binDir, dumpTool, clientTool string, dumpSpec toolstub.Spec) {
 	t.Helper()
 
-	toolstub.Write(t, filepath.Join(binDir, dumpTool), toolstub.Spec{
-		IsReadingStdin: false,
-		Script:         `case "$*" in *--no-data*) exit 0;; esac` + "\n" + dumpScript,
-	})
-	toolstub.Write(t, filepath.Join(binDir, clientTool), toolstub.Spec{IsReadingStdin: true, Script: ""})
+	dumpSpec.IsSchemaProbeIgnored = true
+	toolstub.Write(t, filepath.Join(binDir, dumpTool), dumpSpec)
+	toolstub.Write(t, filepath.Join(binDir, clientTool), toolstub.Spec{IsReadingStdin: true})
 }
 
 func TestRunBackupDuringSetup(t *testing.T) {

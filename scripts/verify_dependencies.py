@@ -1,13 +1,13 @@
 import subprocess
 from pathlib import Path
 
-from action_pins import verify_action_pins
-from client_bundles import verify_client_bundles
-from image_pins import verify_image_pins
-from runtime_pins import verify_runtime_pins
-from tool_pins import verify_tool_pins
-from verification_extension_pins import verify_verification_extension_pins
-from workflow_tool_pins import verify_workflow_tool_pins
+from dependencies.action_pins import verify_action_pins
+from dependencies.client_bundles import verify_client_bundles
+from dependencies.image_pins import verify_image_pins
+from dependencies.runtime_pins import verify_runtime_pins
+from dependencies.tool_pins import verify_tool_pins
+from dependencies.verification_extension_pins import verify_verification_extension_pins
+from dependencies.workflow_tool_pins import verify_workflow_tool_pins
 
 
 def main() -> int:

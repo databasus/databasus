@@ -14,10 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/engines/bundles"
+	"databasus-backend/internal/engines/clienttools"
 	"databasus-backend/internal/lib/toolstub"
 )
 
 type clientInstallation struct {
+	checks    clientChecks
 	root      string
 	isDesktop bool
 	beforeRun string
@@ -27,13 +29,26 @@ type clientInstallation struct {
 func installClients(t *testing.T, installation clientInstallation) {
 	t.Helper()
 	realRoot := getRealClientToolsRoot(t)
+	var wrappers toolstub.Installation
 	for _, bundle := range bundles.GetRequirements(installation.root, installation.isDesktop) {
 		require.NoError(t, os.MkdirAll(bundle.BinDir, 0o700))
 		relative, err := filepath.Rel(installation.root, bundle.BinDir)
 		require.NoError(t, err)
 		for _, command := range bundle.RequiredCommands {
-			path := filepath.Join(bundle.BinDir, command)
-			client := filepath.Join(realRoot, relative, command)
+			path := clienttools.GetExecutablePath(bundle.BinDir, command)
+			client := clienttools.GetExecutablePath(filepath.Join(realRoot, relative), command)
+			if runtime.GOOS == "windows" {
+				wrappers.Write(
+					t,
+					path,
+					toolstub.Spec{
+						Forward:        client,
+						DesktopMarkers: installation.checks.markers,
+						DesktopTemp:    installation.checks.tempDir,
+					},
+				)
+				continue
+			}
 			script := fmt.Sprintf(
 				"#!/bin/sh\nset -eu\n%s\nexec '%s' \"$@\"\n",
 				installation.beforeRun,

@@ -127,7 +127,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 180s
+      start_period: ${E2E_RECOVERY_START_PERIOD:-8m}
       start_interval: 1s
 
   # The server is the driver of the locked Python Playwright package, so nothing is downloaded at run time.
@@ -137,7 +137,7 @@ services:
     init: true
     shm_size: 1g
     user: pwuser
-    command: ["/playwright-driver/node", "/playwright-driver/package/cli.js", "run-server", "--port=3000", "--host=0.0.0.0"]
+    command: ["node", "/playwright-driver/package/cli.js", "run-server", "--port=3000", "--host=0.0.0.0"]
     volumes:
       - ${E2E_PLAYWRIGHT_DRIVER:?}:/playwright-driver:ro,z
     ports:

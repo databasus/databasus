@@ -43,26 +43,26 @@ func TestBackupAndRestoreMariadb(t *testing.T) {
 
 	for _, mariadbVersion := range getMariadbVersions() {
 		t.Run(mariadbVersion.name, func(t *testing.T) {
-			endpoint := containers.StartMariadb(t, mariadbVersion.image)
+			getEndpoint := containers.NewVersionServer(t, mariadbVersion.image, containers.StartMariadb)
 
 			t.Run("restores the rows", func(t *testing.T) {
-				testMariadbRowsRestored(t, endpoint, mariadbVersion.version, apiclient.BackupEncryptionNONE)
+				testMariadbRowsRestored(t, getEndpoint(t), mariadbVersion.version, apiclient.BackupEncryptionNONE)
 			})
 			t.Run("restores the rows of an encrypted backup", func(t *testing.T) {
-				testMariadbRowsRestored(t, endpoint, mariadbVersion.version, apiclient.BackupEncryptionENCRYPTED)
+				testMariadbRowsRestored(t, getEndpoint(t), mariadbVersion.version, apiclient.BackupEncryptionENCRYPTED)
 			})
 			t.Run("restores the rows of a backup taken by a limited user", func(t *testing.T) {
-				testMariadbLimitedUserBackupRestored(t, endpoint, mariadbVersion.version)
+				testMariadbLimitedUserBackupRestored(t, getEndpoint(t), mariadbVersion.version)
 			})
 			t.Run("restores escaped text, a procedure and a trigger", func(t *testing.T) {
-				testMariadbNotesWithRoutinesRestored(t, endpoint, mariadbVersion.version)
+				testMariadbNotesWithRoutinesRestored(t, getEndpoint(t), mariadbVersion.version)
 			})
 			t.Run("restores only the selected tables with the routines and events and keeps other target tables",
 				func(t *testing.T) {
-					testMariadbTableSelectionRestored(t, endpoint, mariadbVersion.version)
+					testMariadbTableSelectionRestored(t, getEndpoint(t), mariadbVersion.version)
 				})
 			t.Run("fails the backup and names the table after an included table is dropped", func(t *testing.T) {
-				testMariadbDroppedIncludedTableFailsBackup(t, endpoint, mariadbVersion.version)
+				testMariadbDroppedIncludedTableFailsBackup(t, getEndpoint(t), mariadbVersion.version)
 			})
 
 			if !mariadbVersion.isRunningExclusions {
@@ -70,10 +70,10 @@ func TestBackupAndRestoreMariadb(t *testing.T) {
 			}
 
 			t.Run("leaves out an excluded table", func(t *testing.T) {
-				testMariadbExcludedTableLeftOut(t, endpoint, mariadbVersion.version)
+				testMariadbExcludedTableLeftOut(t, getEndpoint(t), mariadbVersion.version)
 			})
 			t.Run("leaves out the events when the dump excludes them", func(t *testing.T) {
-				testMariadbExcludedEventsLeftOut(t, endpoint, mariadbVersion.version)
+				testMariadbExcludedEventsLeftOut(t, getEndpoint(t), mariadbVersion.version)
 			})
 		})
 	}

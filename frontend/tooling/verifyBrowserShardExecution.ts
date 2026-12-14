@@ -14,10 +14,7 @@ try {
     filter: (path) => !['scenarios', 'references'].includes(basename(path)),
   });
   await mkdir(join(directory, 'browser/scenarios'));
-  await cp(join(frontendRoot, 'node_modules'), join(directory, 'node_modules'), {
-    recursive: true,
-    verbatimSymlinks: true,
-  });
+  await execute('cp', ['-R', join(frontendRoot, 'node_modules'), join(directory, 'node_modules')]);
   await symlink(join(frontendRoot, 'src'), join(directory, 'src'), 'dir');
   for (const name of [
     'playwright.config.ts',

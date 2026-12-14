@@ -21,7 +21,7 @@ func TestWriteClientConfigFile(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, connection.PrivateTempDir, filepath.Dir(file.dir))
 		require.FileExists(t, file.path)
-		file.remove()
+		require.NoError(t, file.remove())
 		require.NoDirExists(t, file.dir)
 		connection.PrivateTempDir = filepath.Join(connection.PrivateTempDir, "missing")
 		_, err = writeClientConfigFile(connection)
@@ -54,7 +54,7 @@ func TestWriteClientConfigFile(t *testing.T) {
 
 				configFile, err := writeClientConfigFile(testCase.connection(resultPath))
 				if err == nil {
-					t.Cleanup(configFile.remove)
+					t.Cleanup(func() { require.NoError(t, configFile.remove()) })
 					mysqlfamilytest.RunClientTool(t, mysqldump.path, []string{
 						configFile.getDefaultsFileArg(), "--no-data", "--", "orders",
 					})

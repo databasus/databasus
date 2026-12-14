@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -14,6 +15,7 @@ import (
 
 	"databasus-backend/internal/lib/config"
 	"databasus-backend/internal/lib/database"
+	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/migrations"
 )
 
@@ -145,13 +147,15 @@ func withSystemDatabase(tb testing.TB, testDsn string, work func(systemDb *gorm.
 func readTestDsn(tb testing.TB) string {
 	tb.Helper()
 
-	testDsn, err := readTestDsnVariable()
+	testDsn, err := readTestDsnVariable(tb)
 	require.NoError(tb, err)
 
 	return testDsn
 }
 
-func readTestDsnVariable() (string, error) {
+func readTestDsnVariable(tb testing.TB) (string, error) {
+	tb.Helper()
+
 	variables, _, err := config.ReadVariables(config.LoadSpec{
 		IsDatabaseRequired:       false,
 		RootDirectory:            "",
@@ -161,6 +165,20 @@ func readTestDsnVariable() (string, error) {
 		return "", fmt.Errorf("read the test settings: %w", err)
 	}
 
+	if request := variables["DATABASUS_TEST_DATABASE_REQUEST"]; request != "" {
+		if _, err := os.Stat(request + ".ready"); err != nil {
+			if err := os.Mkdir(request, 0o700); err != nil && !os.IsExist(err) {
+				return "", fmt.Errorf("request test PostgreSQL: %w", err)
+			}
+			testwait.Until(tb, "managed PostgreSQL startup", func(context.Context) error {
+				if _, err := os.Stat(request + ".failed"); err == nil {
+					tb.Fatal("managed PostgreSQL startup failed")
+				}
+				_, err := os.Stat(request + ".ready")
+				return err
+			})
+		}
+	}
 	testDsn := variables[testDatabaseDsnVariable]
 	if testDsn == "" {
 		return "", fmt.Errorf(

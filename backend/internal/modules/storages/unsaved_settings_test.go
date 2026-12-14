@@ -19,6 +19,7 @@ import (
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testfiles"
 )
 
 func TestTestStorageSettings(t *testing.T) {
@@ -27,8 +28,7 @@ func TestTestStorageSettings(t *testing.T) {
 	t.Run("checks the selected folder when the temporary folder refuses writes", func(t *testing.T) {
 		t.Parallel()
 		tm := newTeam(t)
-		require.NoError(t, os.Chmod(tm.app.GetTempFolder(), 0o500))
-		t.Cleanup(func() { _ = os.Chmod(tm.app.GetTempFolder(), 0o700) })
+		testfiles.RefuseNewFiles(t, tm.app.GetTempFolder())
 		check := testUnsavedSettings(
 			t,
 			tm.owner,

@@ -14,6 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"databasus-backend/internal/engines/sqlite/readerprotocol"
+	"databasus-backend/internal/lib/testplatform"
 	"databasus-backend/internal/lib/testwait"
 )
 
@@ -22,6 +23,7 @@ func TestSqliteReader(t *testing.T) {
 
 	t.Run("deletes its own file as soon as it starts", func(t *testing.T) {
 		t.Parallel()
+		testplatform.Require(t, "cmd/sqlite-reader")
 		readerPath := buildReader(t)
 		databasePath := createDatabase(t, 10)
 
@@ -102,7 +104,7 @@ func (s *readerSession) sendRequest(t *testing.T, request readerprotocol.Request
 func buildReader(t *testing.T) string {
 	t.Helper()
 
-	readerPath := filepath.Join(t.TempDir(), "sqlite-reader")
+	readerPath := filepath.Join(t.TempDir(), "sqlite-reader.exe")
 	build := exec.CommandContext(t.Context(), "go", "build", "-o", readerPath, ".")
 	output, err := build.CombinedOutput()
 	require.NoError(t, err, "%s", output)

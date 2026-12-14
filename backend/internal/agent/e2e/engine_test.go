@@ -1,3 +1,5 @@
+//go:build linux
+
 package e2e_test
 
 import (
@@ -46,6 +48,25 @@ func newEngine(t *testing.T, agentID uuid.UUID) *client.Client {
 				instance.ID,
 				client.ContainerRemoveOptions{Force: true, RemoveVolumes: true},
 			)
+			if cerrdefs.IsConflict(err) {
+				removal := engine.ContainerWait(ctx, instance.ID, client.ContainerWaitOptions{
+					Condition: container.WaitConditionRemoved,
+				})
+				select {
+				case <-removal.Result:
+				case waitErr := <-removal.Error:
+					requireRemovedOrGone(t, waitErr)
+				}
+				_, err = engine.ContainerInspect(ctx, instance.ID, client.ContainerInspectOptions{})
+				require.True(
+					t,
+					cerrdefs.IsNotFound(err),
+					"container %s still present after removal: %v",
+					instance.ID,
+					err,
+				)
+				continue
+			}
 			requireRemovedOrGone(t, err)
 		}
 

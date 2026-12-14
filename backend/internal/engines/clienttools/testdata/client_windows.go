@@ -31,6 +31,10 @@ func runNativeClient(path string) bool {
 	if strings.HasPrefix(os.Args[1], "--defaults-file=") {
 		credential = strings.TrimPrefix(os.Args[1], "--defaults-file=")
 	}
+	credential, err := filepath.Abs(credential)
+	if err != nil {
+		return false
+	}
 	dir := filepath.Dir(credential)
 	if filepath.Base(filepath.Dir(dir)) != "profile" {
 		return false

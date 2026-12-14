@@ -21,13 +21,14 @@ func TestHealthcheckProbeSqlite(t *testing.T) {
 		t.Parallel()
 
 		const databasePath = "/srv/app.db"
-		builds := sqlitetest.BuildReaderBuilds(t)
+
 		host := containers.StartSqliteHost(t, containers.SqliteHostSpec{
 			Distribution:       containers.SqliteHostDebian,
 			IsSqlite3Installed: false,
 			ReportedPlatform:   "",
 			IsOwnerHomeNoexec:  false,
 		})
+		builds := sqlitetest.BuildReaderBuilds(t, host)
 		host.PutFile(t, sqlitetest.CreateDatabaseContent(t, 10), databasePath, containers.SqliteHostOwner, 0o640)
 		team := enginetest.NewTeam(t, apptest.WithSqliteReaderBuildsDir(builds.Dir))
 		checkedTeam := healthcheckTeam{Team: team, Database: team.CreateDatabase(t, apiclient.SqliteSettings{

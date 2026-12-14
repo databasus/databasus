@@ -1,11 +1,11 @@
 import os
 import secrets
-import signal
 import subprocess
 import time
 from collections.abc import Iterator
 
 import pytest
+from lifecycle.run_cleanup import interruptible_session as interruptible_session
 from lifecycle.run_cleanup import register_run_cleanup as register_run_cleanup
 from lifecycle_suite import CRASHED_RUN_MARKER
 from public_command import REPOSITORY_ROOT, stop_live_runs
@@ -43,19 +43,6 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if "register_run_cleanup" in getattr(item, "fixturenames", ()):
             item.add_marker(CRASHED_RUN_MARKER)
-
-
-def _raise_interrupt(_signal_number: int, _frame: object) -> None:
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
-
-    raise KeyboardInterrupt
-
-
-@pytest.fixture(scope="session", autouse=True)
-def interruptible_session() -> None:
-    signal.signal(signal.SIGINT, _raise_interrupt)
-    signal.signal(signal.SIGTERM, _raise_interrupt)
 
 
 @pytest.fixture(scope="session")
@@ -143,9 +130,11 @@ def unrelated_container(lifecycle_run_id: str) -> Iterator[str]:
         yield container_name
 
     finally:
-        subprocess.run(
-            ["docker", "rm", "--force", "--volumes", container_name], capture_output=True
+        removal = subprocess.run(
+            ["docker", "rm", "--force", "--volumes", container_name], capture_output=True, text=True
         )
+        if removal.returncode and "No such container" not in removal.stderr:
+            pytest.fail(f"Could not remove {container_name}: {removal.stderr}", pytrace=False)
 
 
 def _query_container(container_name: str) -> subprocess.CompletedProcess[str]:

@@ -26,13 +26,13 @@ type sqliteSource struct {
 func startSqliteSource(t *testing.T) sqliteSource {
 	t.Helper()
 
-	builds := sqlitetest.BuildReaderBuilds(t)
 	host := containers.StartSqliteHost(t, containers.SqliteHostSpec{
 		Distribution:       containers.SqliteHostDebian,
 		IsSqlite3Installed: false,
 		ReportedPlatform:   "",
 		IsOwnerHomeNoexec:  false,
 	})
+	builds := sqlitetest.BuildReaderBuilds(t, host)
 	databaseContent := sqlitetest.CreateDatabaseContent(t, 1000)
 	host.PutFile(t, databaseContent, sqliteSourcePath, containers.SqliteHostOwner, 0o640)
 

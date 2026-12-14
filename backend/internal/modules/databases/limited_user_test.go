@@ -13,6 +13,7 @@ import (
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 const mysqlRootUsername = "root"
@@ -191,6 +192,7 @@ func TestPostgresqlLimitedUser(t *testing.T) {
 
 //nolint:tparallel // The subtests share one physical PostgreSQL server.
 func TestPhysicalLimitedUser(t *testing.T) {
+	testplatform.Require(t, "internal/modules/databases")
 	t.Parallel()
 
 	physicalServer := containers.StartPhysicalPostgres(t, "postgres:17")

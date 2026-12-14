@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"golang.org/x/sys/unix"
 
+	"databasus-backend/internal/app/apptest"
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/lib/testdb"
 )
@@ -65,14 +65,16 @@ func checkDesktopConnection(t *testing.T) {
 		diagnostic string
 	}{
 		{strings.Replace(settings, "desktop-test-secret", "wrong-profile-password", 1), "password authentication failed"},
-		{strings.Replace(settings, fmt.Sprint(host.postgresPort), fmt.Sprint(refused.port), 1), "connection refused"},
+		{strings.Replace(settings, fmt.Sprint(host.postgresPort), fmt.Sprint(refused.port), 1), apptest.GetConnectionRefusedMessage()},
 		{"{", "desktop.json"},
 	} {
 		require.NoError(t, os.WriteFile(settingsPath, []byte(failure.settings), 0o600))
-		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 		command := host.commandContext(ctx)
 		output, err := command.CombinedOutput()
+		waitErr := ctx.Err()
 		cancel()
+		require.NoError(t, waitErr)
 		require.Error(t, err)
 		require.Contains(t, string(output), failure.diagnostic)
 		requireNoMigrationRan(t, fallback, binaryRun{output: string(output)})
@@ -81,25 +83,5 @@ func checkDesktopConnection(t *testing.T) {
 			require.NotContains(t, log, "desktop-test-secret")
 			require.NotContains(t, log, fallback)
 		}
-	}
-}
-
-// A snapshot taken after a command misses reads and short-lived credential directories.
-func watchDirectory(t *testing.T, path string) func() string {
-	t.Helper()
-	fd, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = unix.Close(fd) })
-	_, err = unix.InotifyAddWatch(fd, path, unix.IN_OPEN|unix.IN_CREATE|unix.IN_MODIFY|unix.IN_DELETE)
-	require.NoError(t, err)
-	return func() string {
-		t.Helper()
-		var events [16384]byte
-		n, err := unix.Read(fd, events[:])
-		if err == unix.EAGAIN {
-			return ""
-		}
-		require.NoError(t, err)
-		return string(events[:n])
 	}
 }

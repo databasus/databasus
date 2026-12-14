@@ -105,7 +105,17 @@ def main() -> None:
         metavar="INDEX/COUNT",
         help="run every COUNT-th probe of the selection starting from INDEX, so COUNT processes share it",
     )
-    arguments = parser.parse_args()
+    options = sys.argv[1:]
+    if options == ["--mise"]:
+        options = []
+        if group := os.environ.get("usage_group"):
+            options.append(group)
+        for flag in ("only_crashed_run_probes", "without_crashed_run_probes"):
+            if os.environ.get("usage_" + flag) == "true":
+                options.append("--" + flag.replace("_", "-"))
+        if shard := os.environ.get("usage_shard"):
+            options.extend(["--shard", shard])
+    arguments = parser.parse_args(options)
     try:
         paths = get_lifecycle_paths(Path(__file__).resolve().parent / "lifecycle", arguments.group)
     except ValueError as error:
@@ -113,16 +123,14 @@ def main() -> None:
     marker_arguments = get_marker_arguments(
         arguments.only_crashed_run_probes, arguments.without_crashed_run_probes
     )
-    os.execv(
-        sys.executable,
-        [
-            sys.executable,
-            "-m",
-            "pytest",
-            *marker_arguments,
-            *get_shard_arguments(arguments.shard),
-            *(str(path) for path in paths),
-        ],
+    raise SystemExit(
+        pytest.main(
+            [
+                *marker_arguments,
+                *get_shard_arguments(arguments.shard),
+                *(str(path) for path in paths),
+            ]
+        )
     )
 
 

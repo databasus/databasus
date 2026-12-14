@@ -16,6 +16,7 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/testfiles"
 	"databasus-backend/internal/modules/storages"
 )
 
@@ -85,12 +86,13 @@ func TestStorageFileCleanup(t *testing.T) {
 			},
 		)
 		require.NoError(t, os.WriteFile(filepath.Join(tm.app.GetTempFolder(), "old"), nil, 0o600))
-		require.NoError(t, os.Chmod(tm.app.GetDataFolder(), 0o500))
-		t.Cleanup(func() { _ = os.Chmod(tm.app.GetDataFolder(), 0o700) })
+		restorePartial := testfiles.RefuseRemoval(t, tm.app.GetLocalStorageFilePath("partial"))
+		restoreClosed := testfiles.RefuseRemoval(t, tm.app.GetLocalStorageFilePath("closed"))
 		tm.app.RunJobPass(t, "storage_file_deletion")
 		assert.True(t, tm.app.IsLocalStorageFilePresent(t, "partial"))
 		assert.Equal(t, 2, countPendingDeletions(t, tm.app, storage.Id))
-		require.NoError(t, os.Chmod(tm.app.GetDataFolder(), 0o700))
+		restoreClosed()
+		restorePartial()
 		tm.app.RestartModules(t)
 		tm.app.Clock.Advance(time.Minute)
 		tm.app.RunJobPass(t, "storage_file_deletion")

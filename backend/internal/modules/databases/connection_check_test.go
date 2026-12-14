@@ -13,6 +13,7 @@ import (
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 //nolint:tparallel // The subtests share one source server.
@@ -116,6 +117,7 @@ func TestTestDatabase(t *testing.T) {
 
 //nolint:tparallel // The subtests share one physical PostgreSQL server.
 func TestTestPhysicalDatabase(t *testing.T) {
+	testplatform.Require(t, "internal/modules/databases")
 	t.Parallel()
 
 	physicalServer := containers.StartPhysicalPostgres(t, "postgres:17")
@@ -162,6 +164,7 @@ func TestCreateLogicalDatabaseVersions(t *testing.T) {
 }
 
 func TestCreatePhysicalDatabaseVersions(t *testing.T) {
+	testplatform.Require(t, "internal/modules/databases")
 	t.Parallel()
 
 	t.Run("creates the database and returns version 19 with a PostgreSQL 19 source", func(t *testing.T) {

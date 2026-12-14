@@ -17,11 +17,13 @@ import (
 	"databasus-backend/internal/app/apptest/enginetest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testplatform"
 	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/lib/toolstub"
 )
 
 func checkDesktopPort(t *testing.T) {
+	testplatform.Require(t, "cmd/databasus")
 	t.Helper()
 	t.Parallel()
 
@@ -205,6 +207,7 @@ func runPhysicalBackup(
 }
 
 func checkDesktopManifest(t *testing.T) {
+	testplatform.Require(t, "cmd/databasus")
 	t.Helper()
 	t.Parallel()
 	host := newDesktopHost(t, true)

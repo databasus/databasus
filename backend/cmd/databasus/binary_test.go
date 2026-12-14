@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 	apiclient "databasus-backend/internal/lib/apiclient"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/testdb"
+	"databasus-backend/internal/lib/testplatform"
 	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/lib/toolstub"
 	"databasus-backend/migrations"
@@ -42,7 +44,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 
-	binaryPath = filepath.Join(buildDirectory, "databasus")
+	binaryPath = clienttools.GetExecutablePath(buildDirectory, "databasus")
 
 	buildCommand := exec.CommandContext(context.Background(), "go", "build", "-o", binaryPath, ".")
 	//nolint:forbidigo // go build needs the toolchain environment of the test process
@@ -61,6 +63,7 @@ func TestMain(m *testing.M) {
 
 //nolint:tparallel // The live server sets process variables. Only isolated binary runs can run in parallel.
 func TestBinary(t *testing.T) {
+	testplatform.Require(t, "cmd/databasus")
 	t.Run("checks every engine before opening the database", checkStartupClients)
 	t.Run("rejects an unsupported architecture before probing clients or connecting", checkUnsupportedTarget)
 	const (
@@ -577,7 +580,7 @@ func getRealClientToolsRoot(t *testing.T) string {
 
 func writeWorkingClients(t *testing.T, host operatorHost) {
 	t.Helper()
-	installClients(t, clientInstallation{root: host.getClientToolsRoot(t)})
+	installClients(t, clientInstallation{root: host.getClientToolsRoot(t), isDesktop: runtime.GOOS == "windows"})
 }
 
 func writeBrokenClients(t *testing.T, bundles []clienttools.Bundle) {
@@ -587,7 +590,7 @@ func writeBrokenClients(t *testing.T, bundles []clienttools.Bundle) {
 		for _, command := range bundle.RequiredCommands {
 			toolstub.Write(t, filepath.Join(bundle.BinDir, command), toolstub.Spec{
 				IsReadingStdin: false,
-				Script:         "exit 1",
+				ExitCode:       1,
 			})
 		}
 	}

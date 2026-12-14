@@ -1,0 +1,19 @@
+# Vendor archives of the Windows client tools, as "<sha256> <url>". The checksums were taken from
+# the archives downloaded for the desktop spike; the vendors publish no signed checksum for most.
+a4e5cd01587d1662728f0cf0d8bb3d1aaedc6861b272cec18f504ab4ba8b2f72 https://archive.mariadb.org/mariadb-10.6.28/winx64-packages/mariadb-10.6.28-winx64.zip
+4b5706b47148b47c8f36963c8352d1ddee37a1287b4690428f631a74b09b85a0 https://archive.mariadb.org/mariadb-12.3.3/winx64-packages/mariadb-12.3.3-winx64.zip
+ba9cefd6674b3f2f7bc67334c05305dc7c919643d76836e10767e70db0b5fb74 https://archive.mariadb.org/mariadb-13.0.2/winx64-packages/mariadb-13.0.2-winx64.zip
+aed661fe8120254a1dc30f5a4d5de346681922f4847cf025e2d4084eca78e70e https://cdn.mysql.com/archives/mysql-5.7/mysql-5.7.44-winx64.zip
+4ef425963d11675d865528f5970e2b3766a48363694d0a588969fcce6ce54dd9 https://cdn.mysql.com/Downloads/MySQL-26.10/mysql-26.10.0-winx64.zip
+28e9eda019d88eff4478d811ea2110b83f02a3966be157fe91cc55def3ab0d4d https://cdn.mysql.com/Downloads/MySQL-8.0/mysql-8.0.46-winx64.zip
+e9cd98b1d23f122987b1afca26ad942efec5891481103d48ae3cde237fa3ea54 https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-winx64.zip
+641bdaf01004927194c561b956f14f915a3166c9b0f9b1b5464ae63152bf4b96 https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.4-winx64.zip
+5a1a8aa2c87ca0685ffdcad403601b110d495d44afe579473b8f75ec46621c80 https://fastdl.mongodb.org/tools/db/mongodb-database-tools-windows-x86_64-100.20.1.zip
+591baffd8b93e0b1db34bf5a037fab2056d7dd497653b35f24a78f5bc435a5c7 https://get.enterprisedb.com/postgresql/postgresql-12.22-1-windows-x64-binaries.zip
+b669f3e67ae20ea25d79b708e63e9237140775daceff092fc58a73206f63c3a7 https://get.enterprisedb.com/postgresql/postgresql-13.23-1-windows-x64-binaries.zip
+f48930bc4de670c8b75be546a1dafd9062ef54807bb81731c75d41acdbdb936d https://get.enterprisedb.com/postgresql/postgresql-14.25-1-windows-x64-binaries.zip
+6fbe06a1c3d63494baa7a76ad6426968fa5b6cfdd37fbfd5c2febd3be748eb09 https://get.enterprisedb.com/postgresql/postgresql-15.20-1-windows-x64-binaries.zip
+5c0d06f3d26a929ecb36dd931409f1e51a4181355794a259b90aae8bffc57a9f https://get.enterprisedb.com/postgresql/postgresql-16.16-1-windows-x64-binaries.zip
+520c8c6f19abb3b31fa83ec5e486e2f769eedd7593d94e60a7cda8a5bfb4df91 https://get.enterprisedb.com/postgresql/postgresql-17.12-2-windows-x64-binaries.zip
+ead0bbc27fb678fa24dcf86b738981323042abd073c744103bf7f3aed23f9a33 https://get.enterprisedb.com/postgresql/postgresql-18.7-1-windows-x64-binaries.zip
+bc397f1e58f018e364262074c2e9d960f6169e7436892dbe6e73313d1bb201ff https://get.enterprisedb.com/postgresql/postgresql-19.0-1-windows-x64-binaries.zip

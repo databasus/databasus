@@ -29,7 +29,7 @@ Start with the files below. Check every area affected by the requested update, i
 | Browser environment | `frontend/browser/environment.json`, browser Dockerfile and Compose configuration | Node distributions and Microsoft Playwright images |
 | CI installer and actions | `tools/dependencies/mise-bootstrap.json`, workflow action commit pins | Official project releases and repositories |
 | Build/test images | Dockerfiles, Compose files, `backend/internal/lib/testimages/images.json` | The publisher's container registry |
-| Database clients | `assets/tools/README.md`, files under `assets/tools/`, `tools/dependencies/clients.json` | PGDG, Oracle MySQL, MariaDB archives and MongoDB Database Tools |
+| Database clients | `assets/tools/README.md`, files under `assets/tools/`, `tools/dependencies/clients.json`, `tools/dependencies/windows-clients.txt` | PGDG, Oracle MySQL, MariaDB archives and MongoDB Database Tools |
 | Verification extensions | Verification Dockerfile and its `vectorchord.sha256` | PGDG apt; VectorChord GitHub releases: the Pigsty fork `pgsty/vchord` for PostgreSQL 15 and newer, the original `tensorchord/VectorChord` for 14 |
 
 This procedure covers dependencies from other projects. Treat these separately:
@@ -85,10 +85,11 @@ If no suitable release has completed the waiting period, report that the update 
 
 Use the tool versions pinned in the repository. Tasks do not install missing tools automatically. Prepare them with the locked installation below.
 
-Refresh a lock file only when the update changes its inputs. For mise, retain the records for both platforms and all referenced files under `.mise/locks/`. These extra lock files are called sidecars.
+Refresh a lock file only when the update changes its inputs. For mise, retain the Linux records for both architectures, the [Windows test tool records](testing.md#native-windows-tools) and all referenced files under `.mise/locks/`. These extra lock files are called sidecars.
 
 ```sh
 mise lock --platform linux-x64,linux-arm64
+mise lock --platform windows-x64 go python uv node pnpm golangci-lint
 mise install --locked --include-task-tools
 go -C backend mod tidy -diff
 pnpm --dir frontend install --frozen-lockfile --ignore-scripts
@@ -132,6 +133,8 @@ Dependency overrides and build-script permissions belong in each project's `pnpm
 ## Check clients, images and direct downloads
 
 ### Database clients
+
+For Windows x64, update the vendor archive URLs and SHA-256 digests in [windows-clients.txt](../tools/dependencies/windows-clients.txt) alongside the Linux bundle refresh. Check each release against the publisher. If `assets/tools/windows-x64` already exists, move it aside first. The installer verifies existing files in place. From a Windows checkout run `python scripts/windows_clients.py` and then `python scripts/windows_clients.py --check` to verify the installed Desktop commands and their DLLs. Run `go -C backend test -count=1 ./internal/engines/clienttools` on Windows. The extracted Windows files stay local.
 
 Read the [client bundle procedure](../.agents/skills/client-tool-bundles/SKILL.md) and [client inventory](../assets/tools/README.md) before refreshing a bundle. In `tools/dependencies/clients.json`, record:
 

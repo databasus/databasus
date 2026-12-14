@@ -10,6 +10,7 @@ import (
 
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 const movedSSHTunnelHost = "bastion-moved.example.com"
@@ -189,6 +190,7 @@ func TestDatabaseSecrets(t *testing.T) {
 	for _, lifecycleCase := range secretLifecycleCases {
 		t.Run("keeps the stored "+lifecycleCase.name+" secrets encrypted and hidden when a change leaves them out",
 			func(t *testing.T) {
+				testplatform.Require(t, "internal/modules/databases")
 				t.Parallel()
 
 				server := lifecycleCase.startServer(t)

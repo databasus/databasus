@@ -3,14 +3,18 @@ package logical
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 
+	"databasus-backend/internal/engines/clienttools"
 	"databasus-backend/internal/engines/postgresql/logical/pgrestore"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
+	"databasus-backend/internal/lib/privatefiles"
 )
 
 type RestoreSpec struct {
@@ -30,10 +34,12 @@ type RestoreSpec struct {
 	Logger  *slog.Logger
 }
 
-// NeedsArchiveFile reports whether pg_restore must read the archive more than once: -j seeks in it,
-// and a filtered restore lists it with -l before restoring the filtered list with -L.
+// Windows pg_restore 12 and 13 corrupt custom-format archives read from stdin.
+// The disk preflight and the restore must use the same target client and requested core count.
 func (spec RestoreSpec) NeedsArchiveFile() bool {
-	return spec.IsExcludeExtensions || spec.IsSkipUserMappings || spec.ParallelJobs > 1
+	needsBinaryFile := runtime.GOOS == "windows" &&
+		(spec.Version == pgshared.Version12 || spec.Version == pgshared.Version13)
+	return needsBinaryFile || spec.IsExcludeExtensions || spec.IsSkipUserMappings || spec.ParallelJobs > 1
 }
 
 // Restore restores the pg_dump custom-format archive read from input into the source's database.
@@ -52,7 +58,7 @@ func (s *Source) Restore(ctx context.Context, spec RestoreSpec, input io.Reader)
 	return s.restoreArchive(ctx, spec, input)
 }
 
-func (s *Source) restoreArchive(ctx context.Context, spec RestoreSpec, input io.Reader) error {
+func (s *Source) restoreArchive(ctx context.Context, spec RestoreSpec, input io.Reader) (result error) {
 	credentials, err := s.writeCredentialFiles()
 	if err != nil {
 		return fmt.Errorf("failed to create credential files: %w", err)
@@ -74,13 +80,13 @@ func (s *Source) restoreArchive(ctx context.Context, spec RestoreSpec, input io.
 		})
 	}
 
-	spec.Logger.InfoContext(ctx, "restoring via file with parallel jobs",
+	spec.Logger.InfoContext(ctx, "restoring from a temporary archive",
 		slog.Int("parallel_jobs", pgrestore.GetParallelJobs(spec.ParallelJobs, spec.IsTimescaleDB)),
 		slog.Bool("is_exclude_extensions", spec.IsExcludeExtensions),
 		slog.Bool("is_skip_user_mappings", spec.IsSkipUserMappings),
 	)
 
-	tempDir, err := os.MkdirTemp(spec.TempDir, "restore_*")
+	tempDir, err := privatefiles.NewTempDirectory(spec.TempDir, "restore_*")
 	if err != nil {
 		return fmt.Errorf("failed to create temporary directory: %w", err)
 	}
@@ -95,12 +101,21 @@ func (s *Source) restoreArchive(ctx context.Context, spec RestoreSpec, input io.
 
 	spec.Logger.InfoContext(ctx, "backup file written to temporary location", slog.String("temp_file", archivePath))
 
-	paths := restoreArchivePaths{archive: archivePath}
+	clientDir, closeDir, err := clienttools.OpenClientDirectory(tempDir)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := closeDir(); err != nil {
+			result = errors.Join(result, err)
+		}
+	}()
+	paths := restoreArchivePaths{archive: filepath.Join(clientDir, filepath.Base(archivePath))}
 
 	if spec.IsExcludeExtensions || spec.IsSkipUserMappings {
 		tocListPath, err := s.writeFilteredTocList(ctx, spec, tocListRun{
 			pgRestore:   pgRestore,
-			archivePath: archivePath,
+			archivePath: paths.archive,
 			tempDir:     tempDir,
 			credentials: credentials,
 		})
@@ -108,7 +123,7 @@ func (s *Source) restoreArchive(ctx context.Context, spec RestoreSpec, input io.
 			return fmt.Errorf("failed to generate filtered TOC list: %w", err)
 		}
 
-		paths.tocList = tocListPath
+		paths.tocList = filepath.Join(clientDir, filepath.Base(tocListPath))
 	}
 
 	return s.runPgRestore(ctx, spec, clientToolRun{
@@ -177,7 +192,7 @@ func (s *Source) buildRestoreArgs(spec RestoreSpec, paths restoreArchivePaths) [
 }
 
 func writeArchiveFile(ctx context.Context, archivePath string, input io.Reader) error {
-	archiveFile, err := os.Create(archivePath)
+	archiveFile, err := privatefiles.Create(archivePath)
 	if err != nil {
 		return fmt.Errorf("failed to create temporary backup file: %w", err)
 	}

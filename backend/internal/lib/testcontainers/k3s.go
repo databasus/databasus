@@ -174,7 +174,7 @@ func (fixture *K3s) Terminate(ctx context.Context) error {
 
 	var errs []error
 	if fixture.container != nil {
-		errs = append(errs, fixture.container.Terminate(ctx, testcontainers.StopTimeout(0)))
+		errs = append(errs, fixture.container.Terminate(ctx, testcontainers.StopTimeout(30*time.Second)))
 	}
 
 	if fixture.VolumeName != "" && fixture.docker != nil {

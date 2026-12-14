@@ -18,6 +18,7 @@ import (
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/lib/testdb"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 func checkDesktopBackups(t *testing.T) {
@@ -116,7 +117,7 @@ func newPostgresRoundTrip(
 		require.NoError(t, err)
 		endpoint = containers.StartPostgresMtls(t, directory)
 		mode = apiclient.PostgresqlSslModeVerifyCa
-		paths := t.TempDir()
+		paths := filepath.ToSlash(t.TempDir())
 		read := func(name string) *string {
 			content := readHostFile(t, filepath.Join(directory, name))
 			require.NoError(t, os.WriteFile(filepath.Join(paths, name), content, 0o600))
@@ -290,6 +291,7 @@ func checkMongoBackup(t *testing.T, team enginetest.Team) {
 
 //nolint:paralleltest // The dump inherits the operator's process environment.
 func TestDockerDumpEnvironment(t *testing.T) {
+	testplatform.Require(t, "cmd/databasus")
 	t.Setenv("EMPTY_OPERATOR", "")
 	t.Setenv("APP_VERSION", "")
 	host := newOperatorHost(t)

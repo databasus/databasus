@@ -3,9 +3,11 @@ package privatefiles
 import (
 	"bytes"
 	"crypto/rand"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"unsafe"
 
@@ -17,6 +19,10 @@ func TestPrivateFileAccess(t *testing.T) {
 	t.Parallel()
 	t.Run("keeps key files private under a readable parent", func(t *testing.T) {
 		t.Parallel()
+		token := startReaderCheck(t)
+		if token == 0 {
+			return
+		}
 		parent := t.TempDir()
 		var system [32]uint16
 		require.NoError(
@@ -47,7 +53,6 @@ func TestPrivateFileAccess(t *testing.T) {
 			),
 		)
 		require.Equal(t, "S-1-5-32-544", (*(**windows.SID)(unsafe.Pointer(&owner[0]))).String())
-		token := createReader(t)
 		user, err := token.GetTokenUser()
 		require.NoError(t, err)
 		grantRead(t, parent)
@@ -75,6 +80,11 @@ func TestPrivateFileAccess(t *testing.T) {
 		staged := filepath.Join(directory, "master.key")
 		installed := filepath.Join(parent, "secret.key")
 		require.NoError(t, Write(staged, []byte(newContents)))
+		if slices.Contains(os.Args, "pause") {
+			require.NoError(t, os.WriteFile(filepath.Join(os.TempDir(), "ready"), nil, 0o600))
+			<-t.Context().Done()
+			return
+		}
 		require.ErrorIs(t, readAs(token, staged), os.ErrPermission)
 		grantRead(t, directory)
 		grantRead(t, staged)
@@ -184,17 +194,29 @@ type userInfo struct {
 	script         *uint16
 }
 
-func createReader(t *testing.T) windows.Token {
+func createReader(t *testing.T, cleanup *readerCleanup) windows.Token {
 	t.Helper()
-	name := windows.StringToUTF16Ptr("db" + rand.Text()[:12])
+	cleanup.account = "db" + rand.Text()[:12]
+	name := windows.StringToUTF16Ptr(cleanup.account)
 	password := windows.StringToUTF16Ptr("X1!a" + rand.Text())
 	info := userInfo{name: name, password: password, privilege: 1, flags: 1}
 	net := windows.NewLazySystemDLL("netapi32.dll")
 	code, _, _ := net.NewProc("NetUserAdd").Call(0, 1, uintptr(unsafe.Pointer(&info)), 0)
 	require.Zero(t, code)
 	t.Cleanup(func() {
-		code, _, _ := net.NewProc("NetUserDel").Call(0, uintptr(unsafe.Pointer(name)))
-		require.Zero(t, code)
+		deletion, _, _ := net.NewProc("NetUserDel").Call(0, uintptr(unsafe.Pointer(name)))
+
+		var info *byte
+		status, _, _ := net.NewProc("NetUserGetInfo").
+			Call(0, uintptr(unsafe.Pointer(name)), 0, uintptr(unsafe.Pointer(&info)))
+		if info != nil {
+			net.NewProc("NetApiBufferFree").Call(uintptr(unsafe.Pointer(info)))
+		}
+		err := checkReaderDeletion(deletion, status)
+		if err != nil {
+			cleanup.hasFailure = true
+		}
+		require.NoError(t, err)
 	})
 	var token windows.Token
 	ok, _, err := windows.NewLazySystemDLL("advapi32.dll").
@@ -213,4 +235,15 @@ func blockRename(t *testing.T, destination string) {
 	reader, err := os.Open(destination)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, reader.Close()) })
+}
+
+func checkReaderDeletion(deletion, status uintptr) error {
+	if deletion != 0 {
+		return fmt.Errorf("cleanup failed: delete temporary reader: status %d", deletion)
+	}
+	const userNotFound = 2221
+	if status != userNotFound {
+		return fmt.Errorf("cleanup failed: reader still present or lookup failed: status %d", status)
+	}
+	return nil
 }

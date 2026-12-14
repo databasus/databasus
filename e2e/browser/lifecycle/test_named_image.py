@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from docker_wrapper import install_docker_wrapper_and_get_path
+from docker_wrapper import install_wrapper
 from leftover_check import is_image_present
 from probe_run import INTERRUPT_READY, assert_failed_and_released, start_probe_run
 from public_command import get_running_image
@@ -11,9 +11,7 @@ class TestNamedImage:
         self, probes_image: str, tmp_path: Path
     ) -> None:
         build_marker = tmp_path / "docker-build-was-called"
-        path_recording_builds = install_docker_wrapper_and_get_path(
-            tmp_path, f'*" build "*) touch "{build_marker}";;'
-        )
+        path_recording_builds = install_wrapper(tmp_path, match=("build",), marker=build_marker)
         run = start_probe_run(probes_image, "interrupt", PATH=path_recording_builds)
         run.wait_for_output(INTERRUPT_READY)
 

@@ -8,6 +8,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"databasus-backend/internal/lib/privatefiles"
 )
 
 func TestBuildConnConfig(t *testing.T) {
@@ -68,8 +70,8 @@ func TestWriteCredentialFilesToTempDir(t *testing.T) {
 
 	t.Run("removes the password and certificate when the private key cannot be created", func(t *testing.T) {
 		t.Parallel()
-		dir := t.TempDir()
-		require.NoError(t, os.Chmod(dir, 0o700))
+		dir, err := privatefiles.NewTempDirectory(t.TempDir(), "credentials")
+		require.NoError(t, err)
 		require.NoError(t, os.Mkdir(filepath.Join(dir, "client.key"), 0o700))
 		spec := CredentialSpec{TLS: TLS{Mode: SslModeVerifyFull, ClientCert: "certificate", ClientKey: "private-key"}}
 

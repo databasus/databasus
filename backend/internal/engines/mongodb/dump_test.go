@@ -19,7 +19,7 @@ func TestDump(t *testing.T) {
 		clientTools := ClientTools{Root: t.TempDir()}
 		mongodump := toolstub.Write(t, clientTools.GetExecutable(ExecutableMongodump), toolstub.Spec{
 			IsReadingStdin: false,
-			Script:         "printf 'mongodump-archive'",
+			Output:         "mongodump-archive",
 		})
 		source := newStubSource("orders")
 		var dumpedArchive bytes.Buffer
@@ -46,7 +46,6 @@ func TestDump(t *testing.T) {
 		clientTools := ClientTools{Root: t.TempDir()}
 		toolstub.Write(t, clientTools.GetExecutable(ExecutableMongodump), toolstub.Spec{
 			IsReadingStdin: false,
-			Script:         "",
 		})
 		var dumpLog bytes.Buffer
 
@@ -67,7 +66,7 @@ func TestDump(t *testing.T) {
 		clientTools := ClientTools{Root: t.TempDir()}
 		toolstub.Write(t, clientTools.GetExecutable(ExecutableMongodump), toolstub.Spec{
 			IsReadingStdin: false,
-			Script:         "echo 'Failed: error connecting to db server' >&2; exit 1",
+			Diagnostic:     "Failed: error connecting to db server\n", ExitCode: 1,
 		})
 
 		err := newStubSource("orders").Dump(t.Context(), DumpSpec{

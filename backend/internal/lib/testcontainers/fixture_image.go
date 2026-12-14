@@ -1,3 +1,5 @@
+//go:build linux
+
 package containers
 
 import (
@@ -26,24 +28,9 @@ type fixtureImage struct {
 func buildFixtureImage(t *testing.T, spec fixtureImage) string {
 	t.Helper()
 
-	cacheDirectory, err := os.UserCacheDir()
-	require.NoError(t, err)
-	lockDirectory := filepath.Join(cacheDirectory, "databasus-tests")
-	require.NoError(t, os.MkdirAll(lockDirectory, 0o700))
+	lock := lockFixtureImage(t, spec)
+	defer func() { require.NoError(t, lock.Close()) }()
 	tag := restoreTargetTag(spec.PostgresImage)
-	lockFile, err := os.OpenFile(
-		filepath.Join(lockDirectory, spec.Repository+"-"+tag+".lock"),
-		os.O_CREATE|os.O_RDWR,
-		0o600,
-	)
-	require.NoError(t, err)
-	defer func() { _ = lockFile.Close() }()
-
-	waitStartedAt := time.Now()
-	require.NoError(t, syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX))
-	defer func() { _ = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN) }()
-	t.Logf("%s image %s lock acquired after %s", spec.Fixture, tag, time.Since(waitStartedAt))
-
 	baseImage := GetPinnedImage(t, spec.PostgresImage)
 	provider, err := testcontainers.NewDockerProvider()
 	require.NoError(t, err)
@@ -61,4 +48,28 @@ func buildFixtureImage(t *testing.T, spec fixtureImage) string {
 	t.Logf("%s image %s built after %s", spec.Fixture, image, time.Since(buildStartedAt))
 
 	return image
+}
+
+func lockFixtureImage(t *testing.T, spec fixtureImage) *os.File {
+	t.Helper()
+	cacheDirectory, err := os.UserCacheDir()
+	require.NoError(t, err)
+	lockDirectory := filepath.Join(cacheDirectory, "databasus-tests")
+	require.NoError(t, os.MkdirAll(lockDirectory, 0o700))
+	tag := restoreTargetTag(spec.PostgresImage)
+	lockFile, err := os.OpenFile(
+		filepath.Join(lockDirectory, spec.Repository+"-"+tag+".lock"),
+		os.O_CREATE|os.O_RDWR,
+		0o600,
+	)
+	require.NoError(t, err)
+
+	waitStartedAt := time.Now()
+	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX); err != nil {
+		_ = lockFile.Close()
+		t.Fatal(err)
+	}
+	t.Logf("%s image %s lock acquired after %s", spec.Fixture, tag, time.Since(waitStartedAt))
+
+	return lockFile
 }

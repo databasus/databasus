@@ -1,28 +1,21 @@
-// Package toolstub lets a test replace an external client tool, such as pg_dump or mysql, with a
-// shell script that records how it was started. A test of code that runs the tool then checks the
-// arguments and the input the tool received without a database server.
+// Package toolstub records invocations of replacement database clients.
 package toolstub
 
 import (
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-const invocationSeparator = "--- toolstub invocation ---"
-
-type Spec struct {
-	// IsReadingStdin makes the stub read its whole standard input before Script runs.
-	IsReadingStdin bool
-	// Script is POSIX shell that runs after the stub recorded its start; it decides what the stub
-	// writes and how it exits. An empty Script exits with status 0.
-	Script string
-}
+const InvocationSeparator = "--- toolstub invocation ---"
 
 // Stub is a written stub tool and the files it records into.
 type Stub struct {
@@ -34,19 +27,44 @@ type Stub struct {
 // where the code looks for the real tool.
 func Write(t *testing.T, path string, spec Spec) *Stub {
 	t.Helper()
+	return new(Installation).Write(t, path, spec)
+}
 
-	if runtime.GOOS == "windows" {
-		t.Skip("a stub tool needs a POSIX shell")
+// Installation shares one immutable executable between client names. Each path
+// keeps its own invocation settings and recording files.
+type Installation struct {
+	executable string
+}
+
+func (installation *Installation) Write(t *testing.T, path string, spec Spec) *Stub {
+	t.Helper()
+
+	if runtime.GOOS == "windows" && !strings.HasSuffix(path, ".exe") {
+		path += ".exe"
 	}
-
 	recordDir := t.TempDir()
 	stub := &Stub{
 		argsPath:  filepath.Join(recordDir, "args"),
 		stdinPath: filepath.Join(recordDir, "stdin"),
 	}
 
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	if spec.Script == "" {
+		payload, err := json.Marshal(Invocation{Spec: spec, ArgsPath: stub.argsPath, StdinPath: stub.stdinPath})
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(path+".json", payload, 0o600))
+		if installation.executable == "" {
+			binary, err := getClient(t)
+			require.NoError(t, err)
+			require.NoError(t, WriteExecutable(path, string(binary)))
+			installation.executable = path
+		} else {
+			require.NoError(t, os.Link(installation.executable, path))
+		}
+		return stub
+	}
 	script := "#!/bin/sh\n" +
-		"echo '" + invocationSeparator + "' >> '" + stub.argsPath + "'\n" +
+		"echo '" + InvocationSeparator + "' >> '" + stub.argsPath + "'\n" +
 		"for arg in \"$@\"; do printf '%s\\n' \"$arg\" >> '" + stub.argsPath + "'; done\n"
 
 	if spec.IsReadingStdin {
@@ -84,7 +102,7 @@ func (s *Stub) GetInvocations(t *testing.T) [][]string {
 	var invocations [][]string
 
 	for line := range strings.SplitSeq(strings.TrimSuffix(string(recordedArgs), "\n"), "\n") {
-		if line == invocationSeparator {
+		if line == InvocationSeparator {
 			invocations = append(invocations, []string{})
 
 			continue
@@ -117,4 +135,32 @@ func (s *Stub) GetStdin(t *testing.T) []byte {
 	require.NoError(t, err)
 
 	return stdin
+}
+
+//nolint:gochecknoglobals // All stubs in one test binary use identical immutable executable bytes.
+var clientBuild struct {
+	sync.Once
+	binary []byte
+	err    error
+}
+
+func getClient(t *testing.T) ([]byte, error) {
+	t.Helper()
+	clientBuild.Do(func() {
+		path := filepath.Join(t.TempDir(), "tool.exe")
+		//nolint:forbidigo // The process package itself uses these fixtures. Importing it creates a test cycle.
+		command := exec.CommandContext(
+			t.Context(),
+			"go",
+			"build",
+			"-o",
+			path,
+			"databasus-backend/internal/lib/toolstub/testdata",
+		)
+		command.Stderr = os.Stderr
+		if clientBuild.err = command.Run(); clientBuild.err == nil {
+			clientBuild.binary, clientBuild.err = os.ReadFile(path)
+		}
+	})
+	return clientBuild.binary, clientBuild.err
 }

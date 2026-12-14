@@ -15,6 +15,7 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/privatefiles"
 )
 
 type telemetryReceiver struct {
@@ -137,9 +138,7 @@ func TestTelemetry(t *testing.T) {
 				assert.NotContains(t, string(encoded), admin.Token)
 				assert.NotContains(t, string(encoded), "private-")
 
-				identity, err := os.Stat(identityPath)
-				require.NoError(t, err)
-				assert.Equal(t, os.FileMode(0o600), identity.Mode().Perm())
+				require.NoError(t, privatefiles.ValidateFile(identityPath))
 				persistedIdentity, err := json.Marshal(map[string]any{
 					"instanceID": instanceID, "installedAt": installedAt,
 				})

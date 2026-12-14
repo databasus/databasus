@@ -21,7 +21,7 @@ func TestRestore(t *testing.T) {
 
 	t.Run("feeds the SQL into the mariadb client with Galera replication off", func(t *testing.T) {
 		t.Parallel()
-		clientTools, stubs := writeStubClientTools(t, Version1011, toolstub.Spec{IsReadingStdin: true, Script: ""})
+		clientTools, stubs := writeStubClientTools(t, Version1011, toolstub.Spec{IsReadingStdin: true})
 
 		err := newStubSource(clientTools, false).Restore(
 			t.Context(), newStubRestoreSpec(), bytes.NewReader([]byte("INSERT INTO orders VALUES (1);")),
@@ -40,7 +40,7 @@ func TestRestore(t *testing.T) {
 
 	t.Run("keeps Galera replication on when its disabling is skipped", func(t *testing.T) {
 		t.Parallel()
-		clientTools, stubs := writeStubClientTools(t, Version1011, toolstub.Spec{IsReadingStdin: true, Script: ""})
+		clientTools, stubs := writeStubClientTools(t, Version1011, toolstub.Spec{IsReadingStdin: true})
 		spec := newStubRestoreSpec()
 		spec.IsSkipGaleraDisable = true
 
@@ -54,7 +54,7 @@ func TestRestore(t *testing.T) {
 		t.Parallel()
 		clientTools, _ := writeStubClientTools(t, Version1011, toolstub.Spec{
 			IsReadingStdin: true,
-			Script:         "echo 'ERROR 1180 (HY000): Maximum writeset size exceeded' >&2; exit 1",
+			Diagnostic:     "ERROR 1180 (HY000): Maximum writeset size exceeded", ExitCode: 1,
 		})
 
 		err := newStubSource(clientTools, false).Restore(t.Context(), newStubRestoreSpec(), bytes.NewReader(nil))
@@ -88,13 +88,14 @@ func TestRestore(t *testing.T) {
 	})
 }
 
-func testRestoreRunsOnlySQL(t *testing.T, server testServer, version Version) {
+func testRestoreRunsOnlySQL(t *testing.T, getServer func(*testing.T) testServer, version Version) {
 	t.Helper()
 
 	t.Run("restore fails without running a shell command from a backslash command line", func(t *testing.T) {
+		server := getServer(t)
 		markerPath := filepath.Join(t.TempDir(), "marker")
 
-		err := restoreAsRoot(t, server, version, "\\! touch "+markerPath+"\nSELECT 1;\n")
+		err := restoreAsRoot(t, server, version, "\\! echo marker >\""+filepath.ToSlash(markerPath)+"\"\nSELECT 1;\n")
 
 		assert.NoFileExists(t, markerPath)
 		require.Error(t, err)
@@ -102,9 +103,15 @@ func testRestoreRunsOnlySQL(t *testing.T, server testServer, version Version) {
 	})
 
 	t.Run("restore fails without running a shell command from a system command line", func(t *testing.T) {
+		server := getServer(t)
 		markerPath := filepath.Join(t.TempDir(), "marker")
 
-		err := restoreAsRoot(t, server, version, "system touch "+markerPath+"\nSELECT 1;\n")
+		err := restoreAsRoot(
+			t,
+			server,
+			version,
+			"system echo marker >\""+filepath.ToSlash(markerPath)+"\"\nSELECT 1;\n",
+		)
 
 		assert.NoFileExists(t, markerPath)
 		require.Error(t, err)
@@ -112,6 +119,7 @@ func testRestoreRunsOnlySQL(t *testing.T, server testServer, version Version) {
 	})
 
 	t.Run("restore fails without sending a host file to the server", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "loaded")
 		server.exec(t, "SET GLOBAL local_infile = 1")
@@ -121,7 +129,7 @@ func testRestoreRunsOnlySQL(t *testing.T, server testServer, version Version) {
 		spec.Version = version
 
 		err := server.newRootSource(t, databaseName).Restore(t.Context(), spec, strings.NewReader(
-			"LOAD DATA LOCAL INFILE '"+hostFilePath+"' INTO TABLE loaded (data);\n",
+			"LOAD DATA LOCAL INFILE '"+filepath.ToSlash(hostFilePath)+"' INTO TABLE loaded (data);\n",
 		))
 
 		var loadedRowCount int

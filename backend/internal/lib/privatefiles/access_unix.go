@@ -17,7 +17,9 @@ func EnsureDirectory(path string) error {
 	return os.Chmod(path, 0o700)
 }
 
-func Create(path string) (*os.File, error) {
+func Create(path string) (*os.File, error) { return CreateInSharedDirectory(path) }
+
+func CreateInSharedDirectory(path string) (*os.File, error) {
 	return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 }
 
@@ -42,7 +44,7 @@ func verifyFile(path string) error {
 	return nil
 }
 
-func verifyDirectory(path string) error {
+func ValidateDirectory(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return err

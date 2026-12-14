@@ -9,12 +9,7 @@ run = "scripts/dev.sh"
 
 [tasks.test]
 description = "Run all Docker-based tests, browser checks and test-runner checks; excludes Podman and filesystem suites"
-run = "scripts/test.sh"
-
-[tasks.test-change]
-description = "Run the tests an OpenSpec change's test plan selects"
-usage = 'arg "<change>" help="The OpenSpec change whose tests.md selects the tests"'
-run = 'scripts/test.sh --change "$usage_change"'
+run = "python scripts/run_tests.py"
 
 [tasks.lint]
 description = "Check every module without changing files"
@@ -44,6 +39,18 @@ run = ["go -C backend generate ./...", "pnpm --dir frontend generate:api"]
 
 # Internal commands for CI/CD and other tasks (also used by hooks)
 # Use the user commands above for everyday development.
+
+[tasks.test-change]
+description = "Run the tests an OpenSpec change's test plan selects"
+usage = 'arg "<change>" help="The OpenSpec change whose tests.md selects the tests"'
+run = 'python scripts/run_tests.py --mise-change'
+hide = true
+
+[tasks.test-group]
+description = "Repeat one CI test group or shard on this platform"
+usage = 'arg "<group>" help="A named test group or shard"'
+run = "python scripts/run_tests.py --mise-group"
+hide = true
 
 [tasks."dev:prepare"]
 description = "Install the pinned tools a worktree's commit names and the host lacks"
@@ -84,12 +91,7 @@ flag "--only-crashed-run-probes" help="run only the probes that leave a crashed 
 flag "--without-crashed-run-probes" help="run every probe except those that leave a crashed run behind"
 flag "--shard <shard>" help="INDEX/COUNT: run every COUNT-th probe of the selection starting from INDEX"
 '''
-run = '''
-uv run --locked --project e2e/browser python e2e/browser/lifecycle_suite.py ${usage_group:+"$usage_group"} \
-  ${usage_only_crashed_run_probes:+--only-crashed-run-probes} \
-  ${usage_without_crashed_run_probes:+--without-crashed-run-probes} \
-  ${usage_shard:+--shard "$usage_shard"}
-'''
+run = "uv run --locked --project e2e/browser python e2e/browser/lifecycle_suite.py --mise"
 env = { PYTHONDONTWRITEBYTECODE = "1", UV_PYTHON_PREFERENCE = "only-system" }
 hide = true
 

@@ -95,6 +95,7 @@ linters:
           files:
             - "!$test"
             - "!**/internal/lib/testdb/**"
+            - "!**/internal/lib/testfiles/**"
             - "!**/internal/lib/testwait/**"
             - "!**/internal/lib/toolstub/**"
             - "!**/internal/lib/cache/cachetest/**"

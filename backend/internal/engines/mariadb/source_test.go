@@ -61,7 +61,7 @@ func startTestServer(t *testing.T, image string) testServer {
 	))
 	require.NoError(t, err)
 
-	t.Cleanup(func() { _ = rootDB.Close() })
+	containers.CleanupOwner(t).Cleanup(func() { _ = rootDB.Close() })
 
 	return testServer{endpoint: endpoint, rootDB: rootDB}
 }
@@ -193,7 +193,7 @@ func TestSource(t *testing.T) {
 		// every FLUSH PRIVILEGES and role grant, and a scenario that logs in during another one's
 		// rebuild intermittently sees its host or its inherited role grants missing.
 		t.Run(serverVersion.name, func(t *testing.T) {
-			server := startTestServer(t, serverVersion.image)
+			server := containers.NewVersionServer(t, serverVersion.image, startTestServer)
 
 			testTestConnection(t, server)
 			testInspect(t, server, serverVersion.version)
@@ -214,10 +214,11 @@ func TestSource(t *testing.T) {
 	}
 }
 
-func testTestConnection(t *testing.T, server testServer) {
+func testTestConnection(t *testing.T, getServer func(*testing.T) testServer) {
 	t.Helper()
 
 	t.Run("test connection returns insufficient permissions when the account can only insert", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "permission_test")
 		// INSERT makes the schema and its tables visible without making them readable, which is
@@ -233,6 +234,7 @@ func testTestConnection(t *testing.T, server testServer) {
 	})
 
 	t.Run("test connection succeeds with the backup grants on the schema", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "backup_test")
 		username, password := server.createUser(t, databaseName,
@@ -246,6 +248,7 @@ func testTestConnection(t *testing.T, server testServer) {
 	})
 
 	t.Run("test connection succeeds with schema grants and a global process grant", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "privilege_test")
 		username, password := server.createUser(t, databaseName,
@@ -264,7 +267,7 @@ func testTestConnection(t *testing.T, server testServer) {
 	t.Run(
 		"test connection records SELECT and SHOW VIEW with all privileges on an underscored schema",
 		func(t *testing.T) {
-			t.Parallel()
+			server := getServer(t)
 			databaseName := server.createDatabase(t, "test_all_db_")
 			server.createTable(t, databaseName, "all_priv_test")
 			username, password := server.createUser(t, databaseName, "GRANT ALL PRIVILEGES ON `%s`.* TO %s")
@@ -279,6 +282,7 @@ func testTestConnection(t *testing.T, server testServer) {
 	)
 
 	t.Run("test connection succeeds when table grants cover every visible table", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "readable")
 		username, password := server.createUser(t, databaseName,
@@ -292,6 +296,7 @@ func testTestConnection(t *testing.T, server testServer) {
 	})
 
 	t.Run("test connection names the table when a visible table lacks SELECT", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "readable")
 		server.createTable(t, databaseName, "blocked")
@@ -310,6 +315,7 @@ func testTestConnection(t *testing.T, server testServer) {
 	})
 
 	t.Run("test connection succeeds when the table lacking SELECT is excluded", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "readable")
 		server.createTable(t, databaseName, "blocked")
@@ -327,6 +333,7 @@ func testTestConnection(t *testing.T, server testServer) {
 	// Nothing else here creates a view, so this is what pins the TABLE_TYPE mapping: misclassify a
 	// view as a base table and SHOW VIEW silently stops being required.
 	t.Run("test connection asks for SHOW VIEW until it is granted with a view in the schema", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "viewbase")
 		server.exec(t, fmt.Sprintf("CREATE VIEW `%[1]s`.`viewonly` AS SELECT id FROM `%[1]s`.`viewbase`", databaseName))
@@ -350,16 +357,18 @@ func testTestConnection(t *testing.T, server testServer) {
 	})
 
 	t.Run("test connection returns an error without a database name", func(t *testing.T) {
+		server := getServer(t)
 		_, err := server.newRootSource(t, "").TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
 
 		require.ErrorIs(t, err, ErrDatabaseNameRequired)
 	})
 }
 
-func testInspect(t *testing.T, server testServer, version Version) {
+func testInspect(t *testing.T, getServer func(*testing.T) testServer, version Version) {
 	t.Helper()
 
 	t.Run("inspect returns the release line of the server and the effective privileges", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		username, password := server.createUser(t, databaseName, "GRANT SELECT ON `%s`.* TO %s")
 
@@ -372,10 +381,11 @@ func testInspect(t *testing.T, server testServer, version Version) {
 	})
 }
 
-func testShouldSuggestReadOnlyUser(t *testing.T, server testServer) {
+func testShouldSuggestReadOnlyUser(t *testing.T, getServer func(*testing.T) testServer) {
 	t.Helper()
 
 	t.Run("should suggest read-only user returns true with the root account", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 
 		shouldSuggestReadOnlyUser, privileges, err := server.newRootSource(t, databaseName).
@@ -387,6 +397,7 @@ func testShouldSuggestReadOnlyUser(t *testing.T, server testServer) {
 	})
 
 	t.Run("create read-only user returns an account that can read but not write", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "readonly_test")
 		server.exec(t, fmt.Sprintf("INSERT INTO `%s`.`readonly_test` (data) VALUES ('test1'), ('test2')", databaseName))
@@ -429,10 +440,11 @@ func testShouldSuggestReadOnlyUser(t *testing.T, server testServer) {
 
 // issue #568: an account with only SELECT, SHOW VIEW and SHOW CREATE ROUTINE is read-only. A
 // substring match once read "CREATE" and "CREATE ROUTINE" inside "SHOW CREATE ROUTINE".
-func testShouldSuggestReadOnlyUserWithShowCreateRoutine(t *testing.T, server testServer) {
+func testShouldSuggestReadOnlyUserWithShowCreateRoutine(t *testing.T, getServer func(*testing.T) testServer) {
 	t.Helper()
 
 	t.Run("should suggest read-only user returns false with a SHOW CREATE ROUTINE grant", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		username, password := server.createUser(t, databaseName,
 			"GRANT SELECT ON *.* TO %[2]s",
@@ -449,10 +461,11 @@ func testShouldSuggestReadOnlyUserWithShowCreateRoutine(t *testing.T, server tes
 	})
 }
 
-func testGetRawSizeMb(t *testing.T, server testServer) {
+func testGetRawSizeMb(t *testing.T, getServer func(*testing.T) testServer) {
 	t.Helper()
 
 	t.Run("get raw size returns a positive size after rows are inserted", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.exec(t, fmt.Sprintf(
 			"CREATE TABLE `%s`.`size_test` (id INT AUTO_INCREMENT PRIMARY KEY, payload TEXT NOT NULL)",
@@ -477,10 +490,11 @@ func testGetRawSizeMb(t *testing.T, server testServer) {
 	})
 }
 
-func testTestConnectionWithRoles(t *testing.T, server testServer) {
+func testTestConnectionWithRoles(t *testing.T, getServer func(*testing.T) testServer) {
 	t.Helper()
 
 	t.Run("test connection succeeds when the backup grants come from the active role", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		roleName := createRole(t, server)
 		server.exec(t, fmt.Sprintf(
@@ -505,6 +519,7 @@ func testTestConnectionWithRoles(t *testing.T, server testServer) {
 	// one SHOW GRANTS FOR the active role carries the inherited grants: read only the account's own
 	// grants and the check falsely reports missing privileges.
 	t.Run("test connection succeeds when the backup grants come from a nested role", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		roleName := createRole(t, server)
 		nestedRoleName := createRole(t, server)
@@ -529,6 +544,7 @@ func testTestConnectionWithRoles(t *testing.T, server testServer) {
 	// grant puts the table in the dump set; everything needed to read it sits in the role that is
 	// never activated.
 	t.Run("test connection reports missing SELECT when the role is granted but not activated", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "blocked")
 		roleName := createRole(t, server)
@@ -572,13 +588,13 @@ func TestQuoteRoleName(t *testing.T) {
 	})
 }
 
-func testConnectionValues(t *testing.T, server testServer) {
+func testConnectionValues(t *testing.T, getServer func(*testing.T) testServer) {
 	t.Helper()
 
 	t.Run(
 		"test connection names the whole database name as unknown when it holds driver parameters",
 		func(t *testing.T) {
-			t.Parallel()
+			server := getServer(t)
 
 			_, err := server.newRootSource(t, "app?allowAllFiles=true&x").
 				TestConnection(t.Context(), newTestLogger(), mysqlfamily.TableSelection{})
@@ -589,7 +605,7 @@ func testConnectionValues(t *testing.T, server testServer) {
 	)
 
 	t.Run("test connection succeeds with URL separators in the password", func(t *testing.T) {
-		t.Parallel()
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		username := "user_" + uuid.New().String()[:8]
 		password := "p@ss/w?rd:1"
@@ -626,10 +642,11 @@ func TestSourceOverTLS(t *testing.T) {
 	})
 }
 
-func testTableSelection(t *testing.T, server testServer) {
+func testTableSelection(t *testing.T, getServer func(*testing.T) testServer) {
 	t.Helper()
 
 	t.Run("test connection names every missing included table", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "orders")
 
@@ -643,6 +660,7 @@ func testTableSelection(t *testing.T, server testServer) {
 	})
 
 	t.Run("test connection and inspect succeed when a missing included table is also excluded", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "orders")
 		tableSelection := mysqlfamily.TableSelection{
@@ -659,6 +677,7 @@ func testTableSelection(t *testing.T, server testServer) {
 	})
 
 	t.Run("test connection reports an option-shaped included name as a missing table", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "orders")
 
@@ -670,6 +689,7 @@ func testTableSelection(t *testing.T, server testServer) {
 	})
 
 	t.Run("test connection succeeds when the unreadable table is not included", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "orders")
 		server.createTable(t, databaseName, "salaries")
@@ -685,6 +705,7 @@ func testTableSelection(t *testing.T, server testServer) {
 	})
 
 	t.Run("test connection reports missing SELECT when an included table lacks it", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "orders")
 		username, password := server.createUser(t, databaseName, "GRANT INSERT ON `%s`.`orders` TO %s")
@@ -698,6 +719,7 @@ func testTableSelection(t *testing.T, server testServer) {
 	})
 
 	t.Run("get raw size leaves out a large table outside the included tables or excluded", func(t *testing.T) {
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "orders")
 		createLargeTable(t, server, databaseName, "logs")
