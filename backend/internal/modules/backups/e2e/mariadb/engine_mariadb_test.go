@@ -3,6 +3,7 @@ package mariadb
 import (
 	"testing"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -27,6 +28,7 @@ func getMariadbVersions() []struct {
 		{"MariaDB 10.1", apiclient.MariadbVersionN101, "mariadb:10.1", false},
 		{"MariaDB 10.6", apiclient.MariadbVersionN106, "mariadb:10.6", false},
 		{"MariaDB 10.11", apiclient.MariadbVersionN1011, "mariadb:10.11", true},
+		{"MariaDB 11.1.2", apiclient.MariadbVersionN114, "mariadb:11.1.2", false},
 		{"MariaDB 11.4", apiclient.MariadbVersionN114, "mariadb:11.4", true},
 		{"MariaDB 11.8", apiclient.MariadbVersionN118, "mariadb:11.8", false},
 		{"MariaDB 12.0", apiclient.MariadbVersionN120, "mariadb:12.0", false},
@@ -44,6 +46,16 @@ func TestBackupAndRestoreMariadb(t *testing.T) {
 	for _, mariadbVersion := range getMariadbVersions() {
 		t.Run(mariadbVersion.name, func(t *testing.T) {
 			endpoint := containers.StartMariadb(t, mariadbVersion.image)
+			if mariadbVersion.image == "mariadb:11.1.2" {
+				t.Run(
+					"preserves encrypted SQL when note directives contain spaces",
+					func(t *testing.T) { testEncryptedMariadbRestore(t, endpoint) },
+				)
+				t.Run(
+					"reports an unknown variable when the dump body contains invalid SQL",
+					func(t *testing.T) { testInvalidDump(t, endpoint) },
+				)
+			}
 
 			t.Run("restores the rows", func(t *testing.T) {
 				testMariadbRowsRestored(t, endpoint, mariadbVersion.version, apiclient.BackupEncryptionNONE)
@@ -197,11 +209,25 @@ func testMariadbRowsRestored(
 	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MariadbRootPassword, "")
 	server.CreateTestDataTable(t)
 
+	var payload []byte
+
+	if version == apiclient.MariadbVersionN114 {
+		payload = insertBinaryPayload(t, server)
+	}
+
 	tm := enginetest.NewTeam(t)
 	backup := tm.BackUp(t, tm.CreateDatabase(t, server.NewMariadbSettings(version)).Id, encryption)
 
 	assert.Equal(t, encryption, backup.Encryption)
-	tm.RequireBackupSizeMatchesDownload(t, backup)
+	downloaded := tm.RequireBackupSizeMatchesDownload(t, backup)
+
+	if payload != nil {
+		dump := decodeDump(t, downloaded)
+
+		for _, directive := range []string{saveNotes, resetNotes} {
+			require.Contains(t, string(dump), "\n"+directive+"\n")
+		}
+	}
 
 	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mariadb")
 	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, server.NewMariadbTarget(restoredDatabaseName)))
@@ -209,6 +235,13 @@ func testMariadbRowsRestored(
 	assert.Equal(t, 1, enginetest.CountMysqlFamilyTables(t, restoredDB, restoredDatabaseName, "test_data"),
 		"test_data is restored")
 	enginetest.VerifyMysqlFamilyRows(t, server.Admin, restoredDB)
+
+	if payload != nil {
+		var restored []byte
+		require.NoError(t, restoredDB.GetContext(t.Context(), &restored, "SELECT payload FROM binary_data"))
+		assert.Equal(t, payload, restored)
+		assert.Equal(t, downloaded, tm.DownloadBackup(t, backup.Id))
+	}
 }
 
 func testMariadbNotesWithRoutinesRestored(
@@ -372,4 +405,73 @@ func testMariadbDroppedIncludedTableFailsBackup(
 	require.Equal(t, apiclient.LogicalBackupStatusFAILED, failedBackup.Status)
 	require.NotNil(t, failedBackup.FailMessage)
 	assert.Contains(t, *failedBackup.FailMessage, enginetest.SelectionOrdersTable)
+}
+
+const (
+	saveNotes  = "/*M!100616 SET @OLD_NOTE_VERBOSITY=@@NOTE_VERBOSITY, NOTE_VERBOSITY=0 */;"
+	resetNotes = "/*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;"
+)
+
+func insertBinaryPayload(t *testing.T, server enginetest.MysqlFamilyServer) []byte {
+	t.Helper()
+	server.Execute(t, "CREATE TABLE binary_data (payload BLOB)")
+	server.CleanUp(t, "DROP TABLE binary_data")
+
+	payload := make([]byte, 256)
+	for index := range payload {
+		payload[index] = byte(index)
+	}
+	payload = append(payload, saveNotes+"\r\n"+resetNotes...)
+
+	_, err := server.Admin.ExecContext(t.Context(), "INSERT INTO binary_data VALUES (?)", payload)
+	require.NoError(t, err)
+
+	var source []byte
+	require.NoError(t, server.Admin.GetContext(t.Context(), &source, "SELECT payload FROM binary_data"))
+	require.Equal(t, payload, source)
+
+	return payload
+}
+
+func testInvalidDump(t *testing.T, endpoint containers.Endpoint) {
+	t.Helper()
+	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MariadbRootPassword, "")
+	server.CreateTestDataTable(t)
+	tm := enginetest.NewTeam(t)
+	backup := tm.BackUp(
+		t,
+		tm.CreateDatabase(t, server.NewMariadbSettings(apiclient.MariadbVersionN114)).Id,
+		apiclient.BackupEncryptionNONE,
+	)
+
+	encoder, err := zstd.NewWriter(nil)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, encoder.Close()) }()
+	tm.App.DamageLocalBackup(
+		t,
+		backup.Id,
+		encoder.EncodeAll([]byte("SELECT 1;\nSET unknown_restore_setting=0;\n"), nil),
+	)
+
+	databaseName, _ := server.CreateRestoreDatabase(t, "invalid_body")
+
+	target := toMariadbRestoreTarget(t, server.NewMariadbTarget(databaseName))
+	restore := tm.RestoreAndWait(t, backup.Id, target)
+
+	require.Equal(t, apiclient.RestoreStatusFAILED, restore.Status)
+	require.NotNil(t, restore.FailMessage)
+	assert.Contains(t, *restore.FailMessage, "1193")
+	assert.Contains(t, *restore.FailMessage, "unknown_restore_setting")
+}
+
+func decodeDump(t *testing.T, compressed []byte) []byte {
+	t.Helper()
+	decoder, err := zstd.NewReader(nil)
+	require.NoError(t, err)
+	defer decoder.Close()
+
+	dump, err := decoder.DecodeAll(compressed, nil)
+	require.NoError(t, err)
+
+	return dump
 }

@@ -182,6 +182,13 @@
       },
       "reference": "docker.io/library/mariadb:10.6@sha256:75079c0fb96894284d00d035bc4bef94234814f6f6c28b79877bc69d3285d760"
     },
+    "mariadb:11.1.2": {
+      "platforms": {
+        "linux-arm64": "sha256:25284a245c96dcbdf7a21a2fdd2b43dc2969b7d6114a40d8eadfb0245bdbff61",
+        "linux-x64": "sha256:e51c275914b2da5e8e8e0ed9eaecf1e4d5142b5e570f231224320001cf5c86cf"
+      },
+      "reference": "docker.io/library/mariadb:11.1.2@sha256:2403cc521634162f743b5179ff5b35520daf72df5d9e7e397192af685d9148fd"
+    },
     "mariadb:11.4": {
       "platforms": {
         "linux-arm64": "sha256:9640785a96ddd0aa19b50f89f693eebb065e2c7b494d8ae16e5b776a3680e7fb",

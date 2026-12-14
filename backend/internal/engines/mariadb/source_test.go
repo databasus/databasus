@@ -34,6 +34,7 @@ func getServerVersions() []serverVersion {
 		{"MariaDB 10.1", Version101, "mariadb:10.1", true, false},
 		{"MariaDB 10.6", Version106, "mariadb:10.6", true, false},
 		{"MariaDB 10.11", Version1011, "mariadb:10.11", true, false},
+		{"MariaDB 11.1.2", Version114, "mariadb:11.1.2", true, false},
 		{"MariaDB 11.4", Version114, "mariadb:11.4", true, true},
 		{"MariaDB 11.8", Version118, "mariadb:11.8", true, true},
 		{"MariaDB 12.0", Version120, "mariadb:12.0", true, true},
@@ -200,6 +201,9 @@ func TestSource(t *testing.T) {
 			testShouldSuggestReadOnlyUser(t, server)
 			testConnectionValues(t, server)
 			testRestoreRunsOnlySQL(t, server, serverVersion.version)
+			if serverVersion.version == Version114 {
+				testNoteRestore(t, server, serverVersion.image)
+			}
 			testGetRawSizeMb(t, server)
 			testTableSelection(t, server)
 
