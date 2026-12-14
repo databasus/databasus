@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -64,7 +65,7 @@ func TestRestoreFromStorage(t *testing.T) {
 				t.Parallel()
 				sink, _ := engine.openSink(t, toolstub.Spec{
 					IsReadingStdin: true,
-					Script:         "(sleep 0.2; echo '" + restoreToolError + "' >&2) &\nexit 1",
+					Diagnostic:     restoreToolError, ExitCode: 1, IsDelayed: true,
 				})
 				storedFile := encodeStoredFile(t, engine.compression, []byte("INSERT INTO orders VALUES (1);\n"))
 				restorePipeline := newTestPipeline(t, newDiscardingStorage())
@@ -87,7 +88,7 @@ func TestRestoreFromStorage(t *testing.T) {
 					t.Parallel()
 					sink, _ := engine.openSink(t, toolstub.Spec{
 						IsReadingStdin: true,
-						Script:         "echo '" + restoreToolError + "' >&2; exit 1",
+						Diagnostic:     restoreToolError, ExitCode: 1,
 					})
 					storedFile := encodeStoredFile(
 						t,
@@ -116,7 +117,7 @@ func TestRestoreFromStorage(t *testing.T) {
 				t.Parallel()
 				runCtx, cancel := context.WithCancel(t.Context())
 				t.Cleanup(cancel)
-				sink, _ := engine.openSink(t, toolstub.Spec{IsReadingStdin: true, Script: ""})
+				sink, _ := engine.openSink(t, toolstub.Spec{IsReadingStdin: true})
 				storageReader := &stallingStorageReader{
 					file: encodeStoredFile(t, engine.compression, []byte("INSERT INTO orders VALUES (1);\n")),
 				}
@@ -150,7 +151,7 @@ func TestRestoreFromStorage(t *testing.T) {
 			compression := (&mysqlEngine{}).GetStoredCompression()
 			sink, _ := openStubMysqlRestoreSink(t, toolstub.Spec{
 				IsReadingStdin: true,
-				Script:         "echo '" + restoreToolError + "' >&2; exit 1",
+				Diagnostic:     restoreToolError, ExitCode: 1,
 			})
 			storedFile := encodeStoredFile(t, compression, bytes.Repeat(
 				[]byte("INSERT INTO orders VALUES ('2020-07-13 18:49:41');\n"), 200_000,
@@ -172,7 +173,7 @@ func TestRestoreFromStorage(t *testing.T) {
 	t.Run("reports the storage failure when the archive download fails", func(t *testing.T) {
 		t.Parallel()
 
-		sink, pgRestore := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: false, Script: ""})
+		sink, pgRestore := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: false})
 		postgresqlSink, isPostgresqlSink := sink.(*postgresqlRestoreSink)
 		require.True(t, isPostgresqlSink)
 		postgresqlSink.spec.ParallelJobs = 2
@@ -193,11 +194,14 @@ func TestRestoreFromStorage(t *testing.T) {
 		require.ErrorContains(t, err, "the restore tool did not start")
 		assert.NotContains(t, err.Error(), "partially restored")
 		assert.Empty(t, pgRestore.GetInvocations(t))
+		contents, err := os.ReadDir(postgresqlSink.spec.TempDir)
+		require.NoError(t, err)
+		assert.Empty(t, contents)
 	})
 
 	t.Run("feeds the restore tool the whole dump of an encrypted backup", func(t *testing.T) {
 		t.Parallel()
-		sink, pgRestore := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: true, Script: ""})
+		sink, pgRestore := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: true})
 		restorePipeline := newTestPipeline(t, newDiscardingStorage())
 		dump := []byte("PGDMP " + encryptionMarker)
 		backup, encryptedFile := encryptTestBackup(t, restorePipeline, dump)
@@ -213,7 +217,7 @@ func TestRestoreFromStorage(t *testing.T) {
 
 	t.Run("reports the backup stream failure when a byte of the encrypted file is changed", func(t *testing.T) {
 		t.Parallel()
-		sink, _ := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: true, Script: ""})
+		sink, _ := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: true})
 		restorePipeline := newTestPipeline(t, newDiscardingStorage())
 		backup, encryptedFile := encryptTestBackup(t, restorePipeline, bytes.Repeat([]byte("PGDMP"), 1000))
 		encryptedFile[len(encryptedFile)/2] ^= 0xFF
@@ -228,7 +232,7 @@ func TestRestoreFromStorage(t *testing.T) {
 
 	t.Run("reports the backup stream failure when the encrypted file is cut inside a chunk", func(t *testing.T) {
 		t.Parallel()
-		sink, _ := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: true, Script: ""})
+		sink, _ := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: true})
 		restorePipeline := newTestPipeline(t, newDiscardingStorage())
 		backup, encryptedFile := encryptTestBackup(t, restorePipeline, bytes.Repeat([]byte("PGDMP"), 1000))
 
@@ -245,7 +249,7 @@ func TestRestoreFromStorage(t *testing.T) {
 
 	t.Run("fails before the restore tool reads a byte when the file is another backup's", func(t *testing.T) {
 		t.Parallel()
-		sink, pgRestore := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: true, Script: ""})
+		sink, pgRestore := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: true})
 		restorePipeline := newTestPipeline(t, newDiscardingStorage())
 		backup, _ := encryptTestBackup(t, restorePipeline, []byte("PGDMP first backup"))
 		_, otherBackupFile := encryptTestBackup(t, restorePipeline, []byte("PGDMP second backup"))
@@ -272,11 +276,11 @@ func TestBackupRoundTrip(t *testing.T) {
 
 		backupResult, err := roundTripPipeline.streamDumpToStorage(t.Context(), backupStream{
 			spec:        spec,
-			dumpSource:  openStubPostgresqlDumpSource(t, "printf 'PGDMP "+encryptionMarker+"'"),
+			dumpSource:  openStubPostgresqlDumpSource(t, toolstub.Spec{Output: "PGDMP " + encryptionMarker}),
 			compression: getStoredCompressionNone(),
 		})
 		require.NoError(t, err)
-		sink, pgRestore := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: true, Script: ""})
+		sink, pgRestore := openStubPostgresqlRestoreSink(t, toolstub.Spec{IsReadingStdin: true})
 		storageReader, err := storage.GetStorageReader(t.Context(), spec.StorageID)
 		require.NoError(t, err)
 

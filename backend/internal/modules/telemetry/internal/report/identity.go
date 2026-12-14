@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"databasus-backend/internal/lib/clock"
+	"databasus-backend/internal/lib/privatefiles"
 )
 
 type Instance struct {
@@ -71,7 +72,7 @@ func (l *IdentityLoader) LoadOrCreate(ctx context.Context) (*Instance, bool) {
 		return nil, false
 	}
 
-	file, err := os.OpenFile(l.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := privatefiles.CreateInSharedDirectory(l.path)
 	if err != nil {
 		l.logger.WarnContext(ctx, "failed to create telemetry identity", slog.Any("error", err))
 		return nil, false

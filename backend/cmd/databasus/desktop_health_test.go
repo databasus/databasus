@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"databasus-backend/internal/engines/clienttools"
 )
 
 func checkDesktopHealth(t *testing.T) {
@@ -39,8 +41,8 @@ func checkDesktopHealth(t *testing.T) {
 	}
 	client := host.newClient(t)
 	for _, relative := range []string{"postgresql/postgresql-17/bin/pg_restore", "mysql/mysql-8.0/bin/mysql", "mariadb/mariadb-10.6/bin/mariadb-dump", "mongodb/bin/mongorestore"} {
-		path := filepath.Join(host.clientRoot, relative)
-		marker := filepath.Join(host.markers, filepath.Base(path)+".version")
+		path := clienttools.GetExecutablePath(host.clientRoot, relative)
+		marker := filepath.Join(host.markers, filepath.Base(relative)+".version")
 		probes := readHostFile(t, marker)
 		require.NoError(t, os.Chmod(filepath.Dir(path), 0o700))
 		require.NoError(t, os.Rename(path, path+".away"))

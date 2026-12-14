@@ -36,13 +36,14 @@ const (
 // the database only in a directory with the setgid bit.
 func TestReaderPermissions(t *testing.T) {
 	t.Parallel()
-	builds := sqlitetest.BuildReaderBuilds(t)
+
 	host := containers.StartSqliteHost(t, containers.SqliteHostSpec{
 		Distribution:       containers.SqliteHostDebian,
 		IsSqlite3Installed: true,
 		ReportedPlatform:   "",
 		IsOwnerHomeNoexec:  false,
 	})
+	builds := sqlitetest.BuildReaderBuilds(t, host)
 	createDataDir(t, host, groupInheritingDataDir, "2755")
 	createDataDir(t, host, privateDataDir, "755")
 

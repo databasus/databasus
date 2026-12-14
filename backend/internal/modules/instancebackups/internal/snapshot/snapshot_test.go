@@ -21,6 +21,7 @@ import (
 	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/diskusage"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/lib/testdb"
 	"databasus-backend/internal/modules/instancebackups/internal/archive"
 	"databasus-backend/migrations"
@@ -58,7 +59,7 @@ func TestProduceAndImport(t *testing.T) {
 		stagingVersions, err := database.ReadAppliedMigrationVersions(t.Context(), stagingDb)
 		require.NoError(t, err)
 
-		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+		require.NoError(t, privatefiles.ValidateFile(spooled.Path))
 		assert.Equal(t, info.Size(), spooled.SizeBytes)
 		assert.Equal(t, "v9.9.9", manifest.SourceRelease)
 		assert.Equal(t, source.bundle.Digest, manifest.SchemaIdentity.MigrationBundleDigest)

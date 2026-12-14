@@ -113,6 +113,10 @@ url = "https://dl.google.com/go/go1.27.5.linux-arm64.tar.gz"
 checksum = "sha256:174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
 url = "https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz"
 
+[tools.go."platforms.windows-x64"]
+checksum = "sha256:d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847"
+url = "https://dl.google.com/go/go1.27.5.windows-amd64.zip"
+
 [[tools.golangci-lint]]
 version = "2.15.0"
 backend = "aqua:golangci/golangci-lint"
@@ -128,6 +132,12 @@ provenance = "github-attestations"
 checksum = "sha256:9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea"
 url = "https://github.com/golangci/golangci-lint/releases/download/v2.15.0/golangci-lint-2.15.0-linux-amd64.tar.gz"
 url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/647132535"
+provenance = "github-attestations"
+
+[tools.golangci-lint."platforms.windows-x64"]
+checksum = "sha256:cd7ea6063c95de245e17e5246e42bdc14bb221792c429dbd239ab3a6ade6ca6a"
+url = "https://github.com/golangci/golangci-lint/releases/download/v2.15.0/golangci-lint-2.15.0-windows-amd64.zip"
+url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/647132900"
 provenance = "github-attestations"
 
 [[tools.helm]]
@@ -207,6 +217,10 @@ url = "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-arm64.tar.gz"
 checksum = "sha256:061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2"
 url = "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.gz"
 
+[tools.node."platforms.windows-x64"]
+checksum = "sha256:e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f"
+url = "https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip"
+
 [[tools."npm:@fission-ai/openspec"]]
 version = "1.17.0"
 aube = { path = ".mise/locks/npm-fission-ai-openspec/1.17.0", digest = "sha256:1f358950ad292c7e0299396e675adf4f17908f58c3341300e6e1d4879d8c2685" }
@@ -248,6 +262,12 @@ url = "https://github.com/pnpm/pnpm/releases/download/v12.27.0/pnpm-linux-x64.ta
 url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/832225685"
 provenance = "github-attestations"
 
+[tools.pnpm."platforms.windows-x64"]
+checksum = "sha256:0c8318242fc0e9b023d369385af8287ad48daddc3c51f5c862dbcba19bbcf674"
+url = "https://github.com/pnpm/pnpm/releases/download/v12.27.0/pnpm-win32-x64.zip"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/832225676"
+provenance = "github-attestations"
+
 [[tools.process-compose]]
 version = "1.124.0"
 backend = "aqua:F1bonacc1/process-compose"
@@ -284,6 +304,11 @@ provenance = "github-attestations"
 [tools.python."platforms.linux-x64"]
 checksum = "sha256:92102b15f5149d124b5b4b2f00f1ff2f827cf1a99dc1a22447ad52861bd80ace"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261123/cpython-3.14.10+20261123-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+provenance = "github-attestations"
+
+[tools.python."platforms.windows-x64"]
+checksum = "sha256:9da2532eff1a9e6615487c342e62dfc023ade01e7c1d55e87ad68b2a034599d3"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.14.10+20261201-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
 provenance = "github-attestations"
 
 [[tools.ripgrep]]
@@ -365,6 +390,12 @@ provenance = "github-attestations"
 checksum = "sha256:f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9"
 url = "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz"
 url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/832744071"
+provenance = "github-attestations"
+
+[tools.uv."platforms.windows-x64"]
+checksum = "sha256:b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a"
+url = "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/astral-sh/uv/releases/assets/832744048"
 provenance = "github-attestations"
 
 [[tools.vacuum]]

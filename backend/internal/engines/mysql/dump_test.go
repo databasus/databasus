@@ -19,13 +19,6 @@ import (
 
 const stubSourcePassword = `stub"secret\password`
 
-// rejectZstdScript makes a stub fail every start that asks for zstd the way a client fails a
-// compression the endpoint cannot negotiate.
-const rejectZstdScript = `case "$*" in *--compression-algorithms=zstd*)
-  echo 'mysqldump: Got error: 2066: Connection failed due to wrongly configured compression algorithm' >&2
-  exit 2;;
-esac`
-
 func TestDump(t *testing.T) {
 	t.Parallel()
 
@@ -34,8 +27,8 @@ func TestDump(t *testing.T) {
 		func(t *testing.T) {
 			t.Parallel()
 			clientTools, stubs := writeStubClientTools(t, Version80, toolstub.Spec{
-				IsReadingStdin: false,
-				Script:         `case "$*" in *--no-data*) exit 0;; esac; printf 'CREATE TABLE orders (id INT);'`,
+				IsReadingStdin:       false,
+				IsSchemaProbeIgnored: true, Output: "CREATE TABLE orders (id INT);",
 			})
 			var dumpedSQL bytes.Buffer
 
@@ -98,7 +91,7 @@ func TestDump(t *testing.T) {
 		copiedConfigPath := filepath.Join(t.TempDir(), "my.cnf")
 		clientTools, _ := writeStubClientTools(t, Version80, toolstub.Spec{
 			IsReadingStdin: false,
-			Script:         `cp "${1#--defaults-file=}" '` + copiedConfigPath + `'`,
+			DefaultsCopy:   copiedConfigPath,
 		})
 
 		err := newStubSource(clientTools, true).Dump(t.Context(), newStubDumpSpec(Version80), &bytes.Buffer{})
@@ -127,8 +120,10 @@ func TestDump(t *testing.T) {
 	t.Run("falls back to zlib when the server rejects zstd", func(t *testing.T) {
 		t.Parallel()
 		clientTools, stubs := writeStubClientTools(t, Version80, toolstub.Spec{
-			IsReadingStdin: false,
-			Script:         rejectZstdScript,
+			IsReadingStdin:  false,
+			IsRejectingZstd: true,
+			Diagnostic:      "mysqldump: Got error: 2066: Connection failed due to wrongly configured compression algorithm",
+			ExitCode:        2,
 		})
 
 		err := newStubSource(clientTools, false).Dump(t.Context(), newStubDumpSpec(Version80), &bytes.Buffer{})
@@ -162,32 +157,28 @@ func TestDump(t *testing.T) {
 
 	for _, testCase := range []struct {
 		name            string
-		script          string
+		response        toolstub.Spec
 		expectedMessage string
 	}{
 		{
 			name:            "reports denied access when mysqldump says so",
-			script:          `case "$*" in *--no-data*) exit 0;; esac; echo "mysqldump: Got error: 1045: Access denied for user" >&2; exit 2`,
+			response:        toolstub.Spec{IsSchemaProbeIgnored: true, Diagnostic: "mysqldump: Got error: 1045: Access denied for user", ExitCode: 2},
 			expectedMessage: "MySQL access denied. Check username and password.",
 		},
 		{
-			name: "reports a rejected compression when the dump fails on it after the probe passed",
-			script: `case "$*" in *--no-data*) exit 0;; esac
-echo 'mysqldump: Got error: 2066: wrongly configured compression algorithm' >&2; exit 2`,
+			name:            "reports a rejected compression when the dump fails on it after the probe passed",
+			response:        toolstub.Spec{IsSchemaProbeIgnored: true, Diagnostic: "mysqldump: Got error: 2066: wrongly configured compression algorithm", ExitCode: 2},
 			expectedMessage: "MySQL rejected the network compression algorithm that had just passed the pre-flight handshake probe.",
 		},
 		{
 			name:            "quotes the exit status and error output for any other exit code",
-			script:          `case "$*" in *--no-data*) exit 0;; esac; echo 'mysqldump: out of memory' >&2; exit 5`,
+			response:        toolstub.Spec{IsSchemaProbeIgnored: true, Diagnostic: "mysqldump: out of memory", ExitCode: 5},
 			expectedMessage: "mysqldump failed: exit status 5 – stderr: mysqldump: out of memory",
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			clientTools, _ := writeStubClientTools(t, Version80, toolstub.Spec{
-				IsReadingStdin: false,
-				Script:         testCase.script,
-			})
+			clientTools, _ := writeStubClientTools(t, Version80, testCase.response)
 
 			err := newStubSource(clientTools, false).Dump(t.Context(), newStubDumpSpec(Version80), &bytes.Buffer{})
 

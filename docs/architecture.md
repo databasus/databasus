@@ -316,7 +316,7 @@ Local storage streams directly into the final file in the selected folder. A mou
 
 Three operations also need local working space:
 
-- A PostgreSQL restore reads the archive more than once when it runs `pg_restore -j`, excludes extensions or skips user mappings. Such a restore downloads the archive into a file after checking that the disk has room.
+- A PostgreSQL restore needs a temporary archive when the request specifies more than one CPU core, excludes extensions or skips user mappings. On Windows, target clients 12 and 13 also require a file because they misread binary archives on stdin. Databasus checks free space before starting the restore. A four-core TimescaleDB request still needs the file even though `pg_restore` runs a single job.
 - `pg_receivewal` writes WAL segments into a local queue before they are uploaded.
 - A Databasus backup is staged once as an encrypted file and then delivered to each destination, as [Databasus backups and recovery](#databasus-backups-and-recovery) explains.
 

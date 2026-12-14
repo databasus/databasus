@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"databasus-backend/internal/lib/testfiles"
 )
 
 func TestProbeStorage(t *testing.T) {
@@ -39,7 +41,8 @@ func TestProbeStorage(t *testing.T) {
 		environment, err := LoadEnvironment(t.Context(), newIsolatedLoadSpec(t, false))
 		require.NoError(t, err)
 		require.NoError(t, os.MkdirAll(environment.Config.TempFolder, 0o755))
-		require.NoError(t, os.MkdirAll(environment.Config.DataFolder, 0o500))
+		require.NoError(t, os.MkdirAll(environment.Config.DataFolder, 0o700))
+		testfiles.RefuseNewFiles(t, environment.Config.DataFolder)
 
 		err = ProbeStorage(t.Context(), environment)
 

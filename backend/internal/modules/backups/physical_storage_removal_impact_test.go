@@ -12,9 +12,11 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 func TestPhysicalStorageRemovalImpact(t *testing.T) {
+	testplatform.Require(t, "internal/modules/backups")
 	t.Parallel()
 
 	t.Run("counts the unsynced incrementals and the last hour of wal when the sync is not finished",

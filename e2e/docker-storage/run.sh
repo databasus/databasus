@@ -2,7 +2,8 @@
 set -Eeuo pipefail
 
 readonly harness_label_key="com.databasus.storage-test"
-run_id="${RANDOM}-$$-$(date +%s)"
+run_id="${DATABASUS_STORAGE_RUN_ID:-${RANDOM}-$$-$(date +%s)}"
+[[ "$run_id" =~ ^[a-zA-Z0-9-]+$ ]] || exit 2
 readonly run_id
 readonly harness_label="${harness_label_key}=${run_id}"
 readonly selected_case="${CASE:-all}"
@@ -12,65 +13,75 @@ readonly nfs_fixture_image="databasus-nfs-fixture:${run_id}"
 suite_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly suite_directory
 
-case_root=""
+case_root="${DATABASUS_STORAGE_ROOT:-/tmp/databasus-storage-test.${run_id}}"
+[[ "$case_root" == "/tmp/databasus-storage-test.${run_id}" ]] || exit 2
 
 cleanup() {
-    local container_id
-    local container_name
-    local volume_name
-    local volume_type
-    local -a client_container_ids=()
-    local -a server_container_ids=()
-    local -a volume_names=()
-    local -a network_ids=()
+    local failed=0 listing container_id container_name volume_name volume_type image_id
+    local -a servers=() clients=() volumes=() networks=()
+    local -a selector=(--filter "label=${harness_label}")
 
+    listing=$(docker ps -a "${selector[@]}" --format '{{.ID}} {{.Names}}') || failed=1
     while read -r container_id container_name; do
-        [[ -n "${container_id}" ]] || continue
-        if [[ "${container_name}" == *-server-* ]]; then
-            server_container_ids+=("${container_id}")
+        [[ -n "$container_id" ]] || continue
+        if [[ "$container_name" == *-server-* ]]; then
+            servers+=("$container_id")
         else
-            client_container_ids+=("${container_id}")
+            clients+=("$container_id")
         fi
-    done < <(docker ps -a --filter "label=${harness_label}" --format '{{.ID}} {{.Names}}' 2>/dev/null)
-
-    if (("${#client_container_ids[@]}")); then
-        docker rm -fv "${client_container_ids[@]}" >/dev/null 2>&1 || true
+    done <<< "$listing"
+    if ((${#clients[@]})); then
+        docker rm -fv "${clients[@]}" >/dev/null || failed=1
     fi
 
-    mapfile -t volume_names < <(docker volume ls -q --filter "label=${harness_label}" 2>/dev/null)
-    for volume_name in "${volume_names[@]}"; do
-        volume_type="$(docker volume inspect --format '{{index .Options "type"}}' "${volume_name}" 2>/dev/null || true)"
-        if [[ "${volume_type}" == "cifs" || "${volume_type}" == "nfs" ]]; then
-            docker volume rm -f "${volume_name}" >/dev/null 2>&1 || true
+    listing=$(docker volume ls -q "${selector[@]}") || failed=1
+    while read -r volume_name; do
+        [[ -n "$volume_name" ]] || continue
+        volume_type=$(docker volume inspect --format '{{index .Options "type"}}' "$volume_name") || failed=1
+        if [[ "$volume_type" == cifs || "$volume_type" == nfs ]]; then
+            docker volume rm -f "$volume_name" >/dev/null || failed=1
+        else
+            volumes+=("$volume_name")
         fi
-    done
+    done <<< "$listing"
 
-    if (("${#server_container_ids[@]}")); then
-        docker rm -fv "${server_container_ids[@]}" >/dev/null 2>&1 || true
+    if ((${#servers[@]})); then
+        docker rm -fv "${servers[@]}" >/dev/null || failed=1
+    fi
+    listing=$(docker network ls -q "${selector[@]}") || failed=1
+    if [[ -n "$listing" ]]; then
+        mapfile -t networks <<< "$listing"
+        docker network rm "${networks[@]}" >/dev/null || failed=1
+    fi
+    if ((${#volumes[@]})); then
+        docker volume rm -f "${volumes[@]}" >/dev/null || failed=1
     fi
 
-    mapfile -t network_ids < <(docker network ls -q --filter "label=${harness_label}" 2>/dev/null)
-    if (("${#network_ids[@]}")); then
-        docker network rm "${network_ids[@]}" >/dev/null 2>&1 || true
+    image_id=$(docker image ls -q "$nfs_fixture_image") || failed=1
+    if [[ -n "$image_id" ]]; then
+        docker image rm "$nfs_fixture_image" >/dev/null || failed=1
     fi
-
-    mapfile -t volume_names < <(docker volume ls -q --filter "label=${harness_label}" 2>/dev/null)
-    if (("${#volume_names[@]}")); then
-        docker volume rm -f "${volume_names[@]}" >/dev/null 2>&1 || true
+    if [[ -d "$case_root" && ! -L "$case_root" ]]; then
+        docker run --rm --label "$harness_label" --entrypoint /bin/chmod \
+            --volume "${case_root}:/case-root" "$databasus_image" \
+            -R 0777 /case-root >/dev/null || failed=1
+        rm -rf -- "$case_root" || failed=1
     fi
-
-    if [[ "${case_root}" == /tmp/databasus-storage-test.* ]]; then
-        docker run --rm --label "${harness_label}" --entrypoint /bin/chmod \
-            --volume "${case_root}:/case-root" "${databasus_image}" \
-            -R 0777 /case-root >/dev/null 2>&1 || true
-        rm -rf -- "${case_root}" || true
+    listing=$(docker ps -aq "${selector[@]}" && docker network ls -q "${selector[@]}" &&
+        docker volume ls -q "${selector[@]}" && docker image ls -q "$nfs_fixture_image") || failed=1
+    if [[ -n "$listing" || -e "$case_root" || "$failed" == 1 ]]; then
+        echo "filesystem cleanup failed for $run_id" >&2
+        return 1
     fi
-
-    docker image rm "${nfs_fixture_image}" >/dev/null 2>&1 || true
 }
 
-trap cleanup EXIT
-case_root="$(mktemp -d /tmp/databasus-storage-test.XXXXXXXX)"
+if [[ "${1:-}" == --cleanup ]]; then
+    : "${DATABASUS_STORAGE_RUN_ID:?missing cleanup ID}"
+    cleanup
+    exit
+fi
+mkdir -m 700 "$case_root"
+trap 'cleanup || exit 1' EXIT
 
 wait_for_health() {
     local container_name="$1"
@@ -1322,7 +1333,7 @@ run_cases() {
     for case_name in "$@"; do
         run_case "${case_name}"
         cleanup
-        case_root="$(mktemp -d /tmp/databasus-storage-test.XXXXXXXX)"
+        mkdir -m 700 "$case_root"
     done
 }
 

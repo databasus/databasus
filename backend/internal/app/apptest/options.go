@@ -14,6 +14,7 @@ import (
 type Option func(*settings)
 
 type settings struct {
+	readDelay                    *ReadDelay
 	s3MaxPartsPerObject          int
 	isTelemetryEnabled           bool
 	telemetryReceiverURL         string

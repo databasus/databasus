@@ -49,12 +49,15 @@ func TestInternalDatabase(t *testing.T) {
 			}
 			tools := pgshared.ClientTools{Root: t.TempDir()}
 			for _, command := range []pgshared.Executable{pgshared.ExecutablePgDump, pgshared.ExecutablePgRestore} {
-				script := "test -z \"${PGHOSTADDR+x}${PGSERVICE+x}${PGSERVICEFILE+x}\" || exit 3\n"
-				if !connection.IsDesktop {
-					script = "test \"${PGHOSTADDR+x}${PGSERVICE+x}${PGSERVICEFILE+x}\" = xxx || exit 4\nunset PGHOSTADDR PGSERVICE PGSERVICEFILE\n"
-				}
-				script += "exec '" + getClientTools(t).GetExecutable(pgshared.Version17, command) + "' \"$@\""
-				toolstub.Write(t, tools.GetExecutable(pgshared.Version17, command), toolstub.Spec{Script: script})
+				toolstub.Write(
+					t,
+					tools.GetExecutable(pgshared.Version17, command),
+					toolstub.Spec{
+						Forward:               getClientTools(t).GetExecutable(pgshared.Version17, command),
+						IsCheckingEnvironment: true,
+						IsDesktop:             connection.IsDesktop,
+					},
+				)
 			}
 			var archive bytes.Buffer
 			logger := slog.New(slog.DiscardHandler)

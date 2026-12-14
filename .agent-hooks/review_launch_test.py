@@ -15,7 +15,8 @@ def write_doctor_with_passing_environment(repository: fixtures.HookRepository) -
     repository.write("scripts/doctor.sh", (REPOSITORY_ROOT / "scripts/doctor.sh").read_text())
     doctor_script.chmod(0o755)
     repository.write(
-        "scripts/development_environment_check.py", "print('Development environment:')\n"
+        "scripts/environment/development_environment_check.py",
+        "print('Development environment:')\n",
     )
 
 

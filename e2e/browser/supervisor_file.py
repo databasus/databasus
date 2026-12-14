@@ -1,8 +1,16 @@
 import json
 import os
 import shutil
+import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from owned_process import get_process_start_time, is_owner
+
+if sys.platform == "win32":
+    import msvcrt
 
 SUPERVISORS_DIRECTORY = Path.home() / ".cache" / "databasus-e2e"
 SUPERVISOR_FILE_NAME = "supervisor.json"
@@ -29,12 +37,24 @@ def get_run_directory(run_id: str) -> Path:
     return SUPERVISORS_DIRECTORY / run_id
 
 
+@contextmanager
+def _record_access() -> Generator[None]:
+    # An open Python reader on Windows blocks both replacement and deletion of the record.
+    if sys.platform == "win32":
+        with (SUPERVISORS_DIRECTORY / "records.lock").open("a+b") as lock:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            yield
+    else:
+        yield
+
+
 def write_supervisor_record(record: SupervisorRecord) -> None:
     run_directory = get_run_directory(record.run_id)
     run_directory.mkdir(parents=True, exist_ok=True)
     temporary_file = run_directory / f"{SUPERVISOR_FILE_NAME}.tmp"
     temporary_file.write_text(json.dumps(asdict(record)))
-    os.replace(temporary_file, run_directory / SUPERVISOR_FILE_NAME)
+    with _record_access():
+        os.replace(temporary_file, run_directory / SUPERVISOR_FILE_NAME)
 
 
 def read_supervisor_records() -> list[SupervisorRecord]:
@@ -45,7 +65,9 @@ def read_supervisor_records() -> list[SupervisorRecord]:
 
     for supervisor_file in SUPERVISORS_DIRECTORY.glob(f"*/{SUPERVISOR_FILE_NAME}"):
         try:
-            value: object = json.loads(supervisor_file.read_text())
+            with _record_access():
+                content = supervisor_file.read_text()
+            value: object = json.loads(content)
             if not isinstance(value, dict):
                 raise ValueError("Supervisor record must be an object")
             run_id, pid = value.get("run_id"), value.get("pid")
@@ -76,23 +98,10 @@ def _get_record_of_unreadable_file(supervisor_file: Path) -> SupervisorRecord:
 
 def remove_run_directory(run_id: str) -> None:
     try:
-        shutil.rmtree(get_run_directory(run_id))
+        with _record_access():
+            shutil.rmtree(get_run_directory(run_id))
     except FileNotFoundError:
         return
-
-
-def get_process_start_time(pid: int) -> str | None:
-    try:
-        process_stat = Path(f"/proc/{pid}/stat").read_text()
-    except OSError:
-        return None
-
-    fields_after_command = process_stat.rpartition(")")[2].split()
-
-    if fields_after_command[0] in {"Z", "X"}:
-        return None
-
-    return fields_after_command[19]
 
 
 def get_required_process_start_time(pid: int) -> str:
@@ -103,4 +112,4 @@ def get_required_process_start_time(pid: int) -> str:
 
 
 def is_supervisor_alive(record: SupervisorRecord) -> bool:
-    return get_process_start_time(record.pid) == record.process_start_time
+    return record.pid > 0 and is_owner(record.pid, record.process_start_time)

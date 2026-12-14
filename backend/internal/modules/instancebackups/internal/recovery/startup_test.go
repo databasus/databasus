@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"databasus-backend/internal/lib/crypto"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/modules/instancebackups/internal/archive"
 )
 
@@ -72,9 +73,7 @@ func TestStartupRecovery(t *testing.T) {
 		assert.Equal(t, source.keyContent, initializedTarget.readKey(t))
 		assert.Equal(t, []string{sourceWorkspaceName}, initializedTarget.listWorkspaceNames(t))
 		assert.Empty(t, initializedTarget.listRecoveryDatabases(t))
-		info, err := os.Stat(initializedTarget.getDirectory().root)
-		require.NoError(t, err)
-		assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+		require.NoError(t, privatefiles.ValidateDirectory(initializedTarget.getDirectory().root))
 	})
 
 	t.Run("recovers a target whose settings row holds the defaults of the previous release", func(t *testing.T) {

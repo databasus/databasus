@@ -237,6 +237,7 @@ func TestStorageWriteIncidents(t *testing.T) {
 			bucketB.MakeAvailable(t, tm.owner)
 			deliverCopyAfterBackoffUntil(t, tm, failedBackup.Id, database.storageBID,
 				apiclient.LogicalBackupCopyStatusSTORED)
+			tm.app.WaitForBackupRuns(t)
 			tm.app.WaitForNotificationDeliveries(t)
 
 			recoveries := database.recoveries.getNotifications()
@@ -274,6 +275,7 @@ func TestStorageWriteIncidents(t *testing.T) {
 			bucketB.MakeAvailable(t, tm.owner)
 			deliverCopyAfterBackoffUntil(t, tm, failedBackup.Id, database.storageBID,
 				apiclient.LogicalBackupCopyStatusSTORED)
+			tm.app.WaitForBackupRuns(t)
 			tm.app.WaitForNotificationDeliveries(t)
 
 			assert.Zero(t, database.countIncidents(t, tm))

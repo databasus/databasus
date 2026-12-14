@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/lib/mailer"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/lib/testdb"
 	"databasus-backend/internal/lib/testwait"
 )
@@ -63,6 +65,7 @@ func New(tb testing.TB, options ...Option) *App {
 	tb.Helper()
 
 	applied := settings{
+		readDelay:                         nil,
 		s3MaxPartsPerObject:               0,
 		isTelemetryEnabled:                false,
 		isPhysicalBackupLoopsEnabled:      false,
@@ -113,6 +116,12 @@ func New(tb testing.TB, options ...Option) *App {
 	}
 
 	appConfig := newConfig(tb, databaseDsn)
+	if err := os.MkdirAll(appConfig.DataDirectory, 0o700); err != nil {
+		tb.Fatalf("create instance data directory: %v", err)
+	}
+	if err := privatefiles.EnsureDirectory(appConfig.RecoveryStateDirectory); err != nil {
+		tb.Fatalf("prepare recovery journal directory: %v", err)
+	}
 
 	if applied.isRecoveryPublished {
 		markByCompletedRecovery(tb, databaseDsn, appConfig.RecoveryStateDirectory)
@@ -212,6 +221,9 @@ func New(tb testing.TB, options ...Option) *App {
 		environment.NotificationDeliveryTimeout = applied.notificationDeliveryTimeout
 	}
 
+	if applied.readDelay != nil {
+		environment.WrapBackupStorage = applied.readDelay.Wrap
+	}
 	environment.StorageFileTimings = getTestFileTimings()
 	environment.S3MaxPartsPerObject = applied.s3MaxPartsPerObject
 	if applied.storageFileTimings != nil {
@@ -546,6 +558,9 @@ func newConfig(tb testing.TB, databaseDsn string) config.Config {
 	}
 
 	loadedConfig.DatabaseDsn = databaseDsn
+	if runtime.GOOS == "windows" {
+		loadedConfig.DesktopProfile = tb.TempDir()
+	}
 
 	// Settings of the developer's environment must not reach a test: each fake is turned on by an
 	// option of New.

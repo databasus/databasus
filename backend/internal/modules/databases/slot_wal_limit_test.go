@@ -14,9 +14,11 @@ import (
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 func TestPhysicalDatabaseSlotWalLimit(t *testing.T) {
+	testplatform.Require(t, "internal/modules/databases")
 	t.Parallel()
 
 	physicalBackupTypes := []apiclient.PhysicalBackupType{
@@ -154,6 +156,7 @@ func TestPhysicalDatabaseSlotWalLimit(t *testing.T) {
 }
 
 func TestSlotWalLimitOperations(t *testing.T) {
+	testplatform.Require(t, "internal/modules/databases")
 	t.Parallel()
 
 	for _, image := range []string{"postgres:17", "postgres:19"} {

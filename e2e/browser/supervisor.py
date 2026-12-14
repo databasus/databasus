@@ -1,12 +1,12 @@
 """Owns one run of the browser end-to-end suite: the image, the containers, pytest and their removal."""
 
-import ctypes
 import os
 import secrets
 import signal
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -15,6 +15,7 @@ from container_logs import ContainerLogSource, get_container_log_output
 from leftover_sweep import sweep_dead_runs
 from network_subnet import start_with_free_subnet
 from output_masking import OutputMask
+from owned_process import ProcessTree
 from recovery_image import get_archived_image_id
 from supervisor_file import (
     SupervisorRecord,
@@ -31,7 +32,6 @@ IMAGE_VARIABLE = "DATABASUS_IMAGE"
 EXIT_FAILED = 1
 EXIT_INTERRUPTED = 130
 LOG_TAIL_LINES = "200"
-PR_SET_PDEATHSIG = 1
 KNOWN_PROBES = {
     "scenario",
     "interrupt",
@@ -289,32 +289,38 @@ class Supervisor:
         working_directory: Path | None = None,
         output_lines: list[str] | None = None,
     ) -> int:
-        # The suite requires Python 3.14 or newer, which supports the errors argument.
-        # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen1
-        child = subprocess.Popen(
+        tree = ProcessTree(
             command,
-            env=environment,
-            cwd=working_directory,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-            start_new_session=True,
-            preexec_fn=_terminate_with_parent,
+            working_directory or Path.cwd(),
+            environment if environment is not None else dict(os.environ),
+            merge_output=True,
         )
+        child = tree.process
 
-        assert child.stdout is not None
-        try:
+        def relay() -> None:
+            assert child.stdout is not None
             for line in child.stdout:
                 self._report(line.rstrip("\n"))
                 if output_lines is not None:
                     output_lines.append(line)
 
-            return child.wait()
-        except RunInterrupted:
-            os.killpg(child.pid, signal.SIGTERM)
-            child.wait()
-            raise
+        # A blocking pipe read on the main thread defers SIGBREAK until a silent child writes.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            try:
+                output = pool.submit(relay)
+                while not output.done():
+                    time.sleep(0.1)
+                output.result()
+                return child.wait()
+            except RunInterrupted:
+                tree.request_stop()
+                try:
+                    child.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    tree.kill_tree()
+                raise
+            finally:
+                tree.close()
 
     def _report(self, line: str) -> None:
         try:
@@ -328,13 +334,11 @@ class Supervisor:
         os.dup2(sys.stdout.fileno(), 1)
 
 
-def _terminate_with_parent() -> None:
-    ctypes.CDLL(None).prctl(PR_SET_PDEATHSIG, signal.SIGTERM)
-
-
 def _ignore_signals() -> None:
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    if sys.platform == "win32":
+        signal.signal(signal.SIGBREAK, signal.SIG_IGN)
 
 
 def _raise_interrupted(_signal_number: int, _frame: object) -> None:
@@ -358,6 +362,8 @@ def main() -> int:
 
     signal.signal(signal.SIGINT, _raise_interrupted)
     signal.signal(signal.SIGTERM, _raise_interrupted)
+    if sys.platform == "win32":
+        signal.signal(signal.SIGBREAK, _raise_interrupted)
 
     return Supervisor().run()
 

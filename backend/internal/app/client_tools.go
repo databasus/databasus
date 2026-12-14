@@ -12,7 +12,8 @@ import (
 // have overridden. The same checker serves the health check, which reuses its verdicts.
 func (e *Environment) getClientToolsChecker() *clienttools.Checker {
 	if e.clientToolsChecker == nil {
-		e.clientToolsChecker = clienttools.NewChecker(bundles.GetRequirements(e.ClientToolsDir, e.Config.IsDesktop()))
+		isDesktop := e.Config.IsDesktop()
+		e.clientToolsChecker = clienttools.NewChecker(bundles.GetRequirements(e.ClientToolsDir, isDesktop))
 	}
 
 	return e.clientToolsChecker

@@ -238,6 +238,11 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	})
 
 	shutdownBudget := shutdown.New(shutdown.Deps{Clock: clock.NewSystem()})
+	backupStorage := storagesModule
+	if environment.WrapBackupStorage != nil {
+		backupStorage = environment.WrapBackupStorage(backupStorage)
+	}
+
 	backupsModule := backups.New(backups.Deps{
 		ShutdownBudget:              shutdownBudget,
 		PhysicalExecutionClock:      clock.NewSystem(),
@@ -258,7 +263,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		Users:                       usersModule,
 		Workspaces:                  workspacesModule,
 		Notifiers:                   notifiersModule,
-		Storages:                    storagesModule,
+		Storages:                    backupStorage,
 		Databases:                   databasesModule,
 	})
 	verificationModule := verification.New(

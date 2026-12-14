@@ -18,6 +18,7 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/testfiles"
 	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/modules/storages"
 )
@@ -694,8 +695,7 @@ func TestDeleteStorageRegistrationRace(t *testing.T) {
 			barrier.Wait(t)
 			require.True(t, tm.app.IsLocalStorageFilePresent(t, "race"))
 			if scenario.shouldRefuse {
-				require.NoError(t, os.Chmod(tm.app.GetDataFolder(), 0o500))
-				t.Cleanup(func() { _ = os.Chmod(tm.app.GetDataFolder(), 0o700) })
+				testfiles.RefuseRemoval(t, tm.app.GetLocalStorageFilePath("race"))
 			}
 			response := deleteStorage(t, tm.owner, storage.Id)
 			require.Equal(t, http.StatusNoContent, response.StatusCode())
@@ -707,7 +707,7 @@ func TestDeleteStorageRegistrationRace(t *testing.T) {
 			assert.Equal(t, int(payload.Size()), payload.Len())
 			assert.Zero(t, countPendingDeletions(t, tm.app, storage.Id))
 			if scenario.shouldRefuse {
-				require.ErrorIs(t, err, os.ErrPermission)
+				require.ErrorIs(t, err, testfiles.GetRemovalError())
 				info, statErr := os.Stat(tm.app.GetLocalStorageFilePath("race"))
 				require.NoError(t, statErr)
 				assert.Zero(t, info.Size())

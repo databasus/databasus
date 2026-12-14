@@ -20,12 +20,13 @@ import (
 	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/diskusage"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/modules/instancebackups/internal/archive"
 )
 
 const (
-	privateDirMode  = 0o700
-	privateFileMode = 0o600
+	privateDirMode = 0o700
+
 	// diskHeadroom keeps free space for the rest of the instance after the spool file.
 	diskHeadroom = 512 << 20
 )
@@ -86,7 +87,7 @@ func (p *Producer) Produce(ctx context.Context, backupID uuid.UUID) (SpooledArch
 		return SpooledArchive{}, fmt.Errorf("create the Databasus backup spool: %w", err)
 	}
 
-	if err := os.Chmod(p.spoolDir, privateDirMode); err != nil {
+	if err := privatefiles.EnsureDirectory(p.spoolDir); err != nil {
 		return SpooledArchive{}, fmt.Errorf("restrict the Databasus backup spool: %w", err)
 	}
 
@@ -96,7 +97,7 @@ func (p *Producer) Produce(ctx context.Context, backupID uuid.UUID) (SpooledArch
 
 	path := p.GetSpoolPath(backupID)
 
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, privateFileMode)
+	file, err := privatefiles.Create(path)
 	if err != nil {
 		return SpooledArchive{}, fmt.Errorf("create the Databasus backup spool file: %w", err)
 	}

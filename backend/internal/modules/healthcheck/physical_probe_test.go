@@ -10,9 +10,11 @@ import (
 	"databasus-backend/internal/app/apptest/enginetest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 func TestHealthcheckPhysicalProbe(t *testing.T) {
+	testplatform.Require(t, "internal/modules/healthcheck")
 	t.Parallel()
 
 	t.Run("records success and failure for a physical PostgreSQL database", func(t *testing.T) {

@@ -1,14 +1,16 @@
 import os
-import shlex
 import signal
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterator
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
-from docker_wrapper import install_docker_wrapper_and_get_path
-from leftover_check import is_image_present
+from docker_wrapper import install_wrapper
+from leftover_check import assert_nothing_of_the_project_remains, is_image_present
+from lifecycle.run_cleanup import interruptible_session as interruptible_session
 from lifecycle.run_cleanup import remove_run_resources
 from public_command import PublicRun, wait_for_process_to_end
 from supervisor_file import SupervisorRecord, get_run_directory, read_supervisor_records
@@ -53,9 +55,23 @@ def _find_built_probes_record(lifecycle_run: PublicRun) -> SupervisorRecord | No
     return None
 
 
+class LifecycleRun(PublicRun):
+    owned_probes: tuple[SupervisorRecord, ...] = ()
+
+    def kill_tree(self) -> None:
+        # finish() drops the process tree that proves which projects belong to this command.
+        self.owned_probes = tuple(
+            record
+            for record in read_supervisor_records()
+            if is_running_in(self, record.pid)
+            and not (record.built_image or "").endswith(PROBES_IMAGE_SUFFIX)
+        )
+        super().kill_tree()
+
+
 @pytest.fixture
-def lifecycle_run() -> Iterator[PublicRun]:
-    run = PublicRun(
+def lifecycle_run() -> Iterator[LifecycleRun]:
+    run = LifecycleRun(
         command=LIFECYCLE_COMMAND,
         environment={
             "PYTEST_ADDOPTS": (
@@ -70,22 +86,23 @@ def lifecycle_run() -> Iterator[PublicRun]:
         built_probes_record = _wait_for_built_probes_record(run)
         yield run
     finally:
-        try:
+        with ExitStack() as cleanup:
+            if built_probes_record is not None:
+                cleanup.callback(
+                    remove_run_resources,
+                    run,
+                    built_probes_record,
+                    unrelated_container=f"unrelated-to-e2e-{built_probes_record.run_id}",
+                )
+            for probe in run.owned_probes:
+                cleanup.callback(remove_run_resources, run, probe)
             still_running_pids = [
                 record.pid for record in read_supervisor_records() if is_running_in(run, record.pid)
             ]
             run.send_signal_to_the_whole_command(signal.SIGTERM)
             run.finish()
-
             for pid in still_running_pids:
                 wait_for_process_to_end(pid)
-        finally:
-            if built_probes_record is not None:
-                remove_run_resources(
-                    run,
-                    built_probes_record,
-                    unrelated_container=f"unrelated-to-e2e-{built_probes_record.run_id}",
-                )
 
 
 def _wait_for_built_probes_record(lifecycle_run: PublicRun) -> SupervisorRecord:
@@ -139,9 +156,8 @@ class TestLifecycleInterruption:
         self, tmp_path: Path
     ) -> None:
         readiness_marker = tmp_path / "readiness-container"
-        path_with_blocked_readiness = install_docker_wrapper_and_get_path(
-            tmp_path,
-            f'*" pg_isready "*) printf \'%s %s\' "$2" "$PPID" > {shlex.quote(str(readiness_marker))}; exit 1;;',
+        path_with_blocked_readiness = install_wrapper(
+            tmp_path, match=("pg_isready",), marker=readiness_marker, failure="not ready"
         )
         run = PublicRun(
             command=(
@@ -193,7 +209,10 @@ class TestLifecycleInterruption:
     def test_removes_its_image_when_interrupted(self, lifecycle_run: PublicRun) -> None:
         record = _wait_for_built_probes_record(lifecycle_run)
 
-        os.kill(record.pid, signal.SIGTERM)
+        if sys.platform == "win32":
+            lifecycle_run.send_signal_to_the_whole_command(signal.SIGTERM)
+        else:
+            os.kill(record.pid, signal.SIGTERM)
         lifecycle_run.finish()
         wait_for_process_to_end(record.pid)
 
@@ -202,20 +221,26 @@ class TestLifecycleInterruption:
         assert not get_run_directory(record.run_id).exists()
 
     def test_the_next_run_removes_its_image_and_directory_when_killed(
-        self, lifecycle_run: PublicRun
+        self, lifecycle_run: LifecycleRun
     ) -> None:
         record = _wait_for_built_probes_record(lifecycle_run)
-        probe_sessions = _get_probe_sessions(record.pid)
-
-        lifecycle_run.send_signal_to_the_whole_command(signal.SIGKILL)
+        probe_sessions = _get_probe_sessions(record.pid) if sys.platform != "win32" else set()
+        lifecycle_run.kill_tree()
+        owned_probes = lifecycle_run.owned_probes
         lifecycle_run.finish()
-        _wait_until(
-            "the probe runs of the killed lifecycle command to release their resources",
-            lambda: _have_probe_runs_released_their_resources(probe_sessions),
-            RELEASE_LIMIT_SECONDS,
-        )
+        for probe in owned_probes:
+            wait_for_process_to_end(probe.pid, RELEASE_LIMIT_SECONDS)
+        if probe_sessions:
+            _wait_until(
+                "the probe runs of the killed lifecycle command to release their resources",
+                lambda: _have_probe_runs_released_their_resources(probe_sessions),
+                RELEASE_LIMIT_SECONDS,
+            )
 
         PublicRun(environment={"E2E_PROBE": "scenario"}).finish()
+        for probe in owned_probes:
+            assert_nothing_of_the_project_remains(probe.get_project_name())
+            assert not get_run_directory(probe.run_id).exists()
 
         assert record.built_image is not None
         assert not is_image_present(record.built_image)

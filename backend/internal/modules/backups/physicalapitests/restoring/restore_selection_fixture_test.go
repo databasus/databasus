@@ -1,3 +1,5 @@
+//go:build linux
+
 package restoring_test
 
 import (
@@ -40,10 +42,11 @@ func (catalog *catalogFixture) publish(t *testing.T, name string, body []byte) {
 }
 
 type restoreFullSpec struct {
-	TimelineID  int
-	StartLSN    fixtureLSN
-	StopLSN     fixtureLSN
-	CompletedAt time.Time
+	Archive, Manifest []byte
+	TimelineID        int
+	StartLSN          fixtureLSN
+	StopLSN           fixtureLSN
+	CompletedAt       time.Time
 }
 
 func (catalog *catalogFixture) seedRestoreFull(t *testing.T, spec restoreFullSpec) *apptest.PhysicalFullBackupSeed {
@@ -63,10 +66,16 @@ func (catalog *catalogFixture) seedRestoreFull(t *testing.T, spec restoreFullSpe
 	full.CompletedAt = &spec.CompletedAt
 	full.ManifestFileName = new(*full.FileName + ".manifest")
 
-	blob := zstdTar(t, map[string]string{"PG_VERSION": "17\n", "base/1/1259": "heap-bytes"})
+	blob := spec.Archive
+	if blob == nil {
+		blob = zstdTar(t, map[string]string{"PG_VERSION": "17\n", "base/1/1259": "heap-bytes"})
+	}
+	if spec.Manifest == nil {
+		spec.Manifest = []byte(full.ID.String())
+	}
 	full.BackupSizeMb = new(float64(len(blob)) / (1024 * 1024))
 	catalog.publish(t, *full.FileName, blob)
-	catalog.publish(t, *full.ManifestFileName, []byte(full.ID.String()))
+	catalog.publish(t, *full.ManifestFileName, spec.Manifest)
 	return catalog.insertFull(t, full)
 }
 
@@ -108,6 +117,7 @@ func (catalog *catalogFixture) seedRestoreIncremental(
 }
 
 type restoreWalSpec struct {
+	Compressed []byte
 	TimelineID int
 	Segment    int
 	ReceivedAt time.Time
@@ -136,14 +146,17 @@ func (catalog *catalogFixture) seedRestoreWal(t *testing.T, spec restoreWalSpec)
 	)
 	segment.ReceivedAt = spec.ReceivedAt
 	segment.SourceClusterID = spec.SourceClusterID
-	content := "stored WAL " + segment.WalFilename
-	if spec.SourceClusterID != uuid.Nil {
-		content += " of " + spec.SourceClusterID.String()
+	if spec.Compressed == nil {
+		content := "stored WAL " + segment.WalFilename
+		if spec.SourceClusterID != uuid.Nil {
+			content += " of " + spec.SourceClusterID.String()
+		}
+		spec.Compressed = []byte(content)
 	}
 	catalog.App.PublishStorageFile(
 		t,
 		storages.StoredFileReference{StorageID: storageID, FileName: *segment.FileName},
-		bytes.NewReader([]byte(content)),
+		bytes.NewReader(spec.Compressed),
 	)
 	return catalog.insertWal(t, segment)
 }

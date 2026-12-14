@@ -17,7 +17,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from workflow_jobs import get_jobs
+from ci.workflow_jobs import get_jobs
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_PATH = ROOT / ".github/workflows/ci-release.yml"
@@ -27,7 +27,7 @@ DURATIONS_FILE_NAME = "backend-durations.tsv"
 SHARD_PATTERN = re.compile(r"^(?P<group>.+)-(?P<index>[0-9]+)-of-(?P<count>[0-9]+)$")
 WEIGHTS_HEADER = """\
 # Seconds each top-level test of a sharded backend group took on arm64 in one CI run, read by the
-# backend:test-group-tests task in mise-tasks/. mise run backend:refresh-shard-weights <run id>
+# test-group runner. mise run backend:refresh-shard-weights <run id>
 # rewrites this file from that run's backend-durations-arm64-* artifacts. For a test whose scenarios
 # are subtests, the value is the sum of its direct subtests' durations, which leave out the wait for
 # a -parallel slot; a test that runs in several packages sums them. A sharded group deals its slowest

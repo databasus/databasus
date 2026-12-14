@@ -3,9 +3,6 @@ package toolstub
 import (
 	"context"
 	"fmt"
-	"os"
-	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -17,20 +14,6 @@ import (
 type Process struct {
 	PID int
 	fd  int
-}
-
-func WaitForProcess(t *testing.T, path string) Process {
-	t.Helper()
-	var pid int
-	testwait.Until(t, "tool records process", func(context.Context) error {
-		content, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		pid, err = strconv.Atoi(strings.TrimSpace(string(content)))
-		return err
-	})
-	return TrackProcess(t, pid)
 }
 
 func TrackProcess(t *testing.T, pid int) Process {

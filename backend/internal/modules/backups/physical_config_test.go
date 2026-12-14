@@ -11,12 +11,14 @@ import (
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 const cronWithoutRunDate = "0 0 31 2 *"
 
 //nolint:tparallel // The subtests share one physical PostgreSQL server.
 func TestSavePhysicalBackupConfig(t *testing.T) {
+	testplatform.Require(t, "internal/modules/backups")
 	t.Parallel()
 
 	physicalServer := containers.StartPhysicalPostgres(t, "postgres:17")

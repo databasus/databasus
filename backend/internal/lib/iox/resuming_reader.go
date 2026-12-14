@@ -54,7 +54,7 @@ type ResumingReader struct {
 	isRetryableError func(error) bool
 
 	isClosed         bool
-	isFinished       bool
+	finishErr        error
 	body             io.ReadCloser
 	attemptCancel    context.CancelFunc
 	stallTimer       *time.Timer
@@ -99,7 +99,11 @@ func (r *ResumingReader) Read(p []byte) (int, error) {
 			return 0, err
 		}
 
-		if r.isFinished || r.hasReadDeclaredSize() {
+		if r.finishErr != nil {
+			return 0, r.finishErr
+		}
+
+		if r.hasReadDeclaredSize() {
 			return 0, io.EOF
 		}
 
@@ -123,20 +127,37 @@ func (r *ResumingReader) Read(p []byte) (int, error) {
 		}
 
 		if r.totalBytes >= 0 && r.deliveredBytes > r.totalBytes {
-			r.abandonAttempt()
+			_ = r.abandonAttempt()
 
-			return n, fmt.Errorf(
+			r.finishErr = fmt.Errorf(
 				"%w: %s answered %d bytes, expected %d",
 				ErrRangeNotHonoured, r.fileName, r.deliveredBytes, r.totalBytes,
 			)
+			return n, r.finishErr
 		}
 
 		// A body that ends before the declared size is a severed transfer, not the end of the
 		// file: net/http reports that as ErrUnexpectedEOF, but a chunked-encoded response can
 		// deliver it as a plain EOF, so trust the byte count rather than the error.
+		if r.hasReadDeclaredSize() {
+			if err != nil && !errors.Is(err, io.EOF) {
+				r.finishErr = errors.Join(err, r.abandonAttempt())
+				return n, r.finishErr
+			}
+			err = io.EOF
+		}
+
 		if errors.Is(err, io.EOF) {
 			if r.totalBytes < 0 || r.hasReadDeclaredSize() {
-				r.finish()
+				r.finishErr = io.EOF
+				if closeErr := r.abandonAttempt(); closeErr != nil {
+					// ReadFull drops errors returned alongside a complete encrypted chunk.
+					if errors.Is(closeErr, io.EOF) {
+						closeErr = io.ErrUnexpectedEOF
+					}
+					r.finishErr = fmt.Errorf("finish %s: %w", r.fileName, closeErr)
+					return n, r.finishErr
+				}
 
 				if n > 0 {
 					return n, nil
@@ -170,19 +191,13 @@ func (r *ResumingReader) Read(p []byte) (int, error) {
 func (r *ResumingReader) Close() error {
 	r.isClosed = true
 
-	r.abandonAttempt()
+	_ = r.abandonAttempt()
 
 	return nil
 }
 
 func (r *ResumingReader) hasReadDeclaredSize() bool {
 	return r.totalBytes >= 0 && r.deliveredBytes >= r.totalBytes
-}
-
-func (r *ResumingReader) finish() {
-	r.isFinished = true
-
-	r.abandonAttempt()
 }
 
 func (r *ResumingReader) openAtCurrentOffset() error {
@@ -206,7 +221,7 @@ func (r *ResumingReader) openAtCurrentOffset() error {
 func (r *ResumingReader) resumeAfterFailure(cause error) error {
 	hasDeliveredBytes := r.attemptReadBytes > 0
 
-	r.abandonAttempt()
+	_ = r.abandonAttempt()
 
 	if err := r.streamCtx.Err(); err != nil {
 		return errors.Join(cause, err)
@@ -242,16 +257,17 @@ func (r *ResumingReader) resumeAfterFailure(cause error) error {
 	return r.retryPolicy.WaitBeforeRetry(r.streamCtx)
 }
 
-func (r *ResumingReader) abandonAttempt() {
+func (r *ResumingReader) abandonAttempt() error {
+	var err error
 	r.attemptReadBytes = 0
 
-	if r.stallTimer != nil {
+	if r.body != nil {
+		// FTP waits for the final control reply in Close. Cancelling the attempt
+		// closes both connections while the lease is still checked out.
+		r.stallTimer.Reset(r.stallTimeout)
+		err = r.body.Close()
 		r.stallTimer.Stop()
 		r.stallTimer = nil
-	}
-
-	if r.body != nil {
-		_ = r.body.Close()
 		r.body = nil
 	}
 
@@ -259,4 +275,6 @@ func (r *ResumingReader) abandonAttempt() {
 		r.attemptCancel()
 		r.attemptCancel = nil
 	}
+
+	return err
 }

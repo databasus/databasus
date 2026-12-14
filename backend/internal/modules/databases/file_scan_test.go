@@ -143,7 +143,7 @@ func TestFileScan(t *testing.T) {
 
 		assert.Equal(t, apiclient.FileScanStatusFAILED, endedScan.Status)
 		require.NotNil(t, endedScan.FailureReason)
-		assert.Contains(t, *endedScan.FailureReason, "connection refused")
+		assert.Contains(t, *endedScan.FailureReason, apptest.GetConnectionRefusedMessage())
 	})
 
 	t.Run("ends FAILED when the server closes the connection before the SSH handshake", func(t *testing.T) {

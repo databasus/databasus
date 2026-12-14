@@ -9,10 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -20,6 +20,7 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	"databasus-backend/internal/app/apptest/enginetest"
+	"databasus-backend/internal/engines/clienttools"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/lib/testwait"
@@ -63,6 +64,13 @@ func newDesktopHost(t *testing.T, explicit bool) *desktopHost {
 		"ENV_MODE=development",
 		"DATABASE_DSN=invalid",
 		"TMPDIR=" + host.systemTemp,
+	}
+	if runtime.GOOS == "windows" {
+		host.env = append(host.env, "LOCALAPPDATA="+home, "TEMP="+host.systemTemp, "TMP="+host.systemTemp, "PATH=")
+		if !explicit {
+			host.profile = filepath.Join(home, "Databasus")
+			host.dataDirectory = filepath.Join(host.profile, "databasus-data")
+		}
 	}
 	host.writeSettings(t)
 	require.NoError(
@@ -113,15 +121,18 @@ func (h *desktopHost) install(t *testing.T, label string) {
 	for _, name := range []string{"index.html", "release.txt"} {
 		require.NoError(t, os.WriteFile(filepath.Join(ui, name), []byte(label), 0o400))
 	}
-	path := filepath.Join(dir, "databasus")
+	path := clienttools.GetExecutablePath(dir, "databasus")
 	require.NoError(t, os.Link(binaryPath, path))
-	h.executable = filepath.Join(t.TempDir(), "launcher")
-	require.NoError(t, os.Symlink(path, h.executable))
+	h.executable = path
+	if runtime.GOOS != "windows" {
+		h.executable = filepath.Join(t.TempDir(), "launcher")
+		require.NoError(t, os.Symlink(path, h.executable))
+	}
 	h.clientRoot = filepath.Join(dir, "assets", "tools", filepath.Base(getRealClientToolsRoot(t)))
 	installClients(t, clientInstallation{
 		root:      h.clientRoot,
 		isDesktop: !h.shouldIncludePhysicalClients,
-		beforeRun: h.wrapper(desktopChecks),
+		beforeRun: h.wrapper(desktopChecks), checks: h.clientChecks,
 	})
 	require.NoError(t, filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
@@ -190,6 +201,11 @@ func (h *desktopHost) command(t *testing.T, args ...string) *exec.Cmd {
 func (h *desktopHost) commandContext(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, h.executable, append(h.args, args...)...)
 	cmd.Env = slices.Concat(h.env, []string{"APP_VERSION=" + h.version})
+	cmd.Env = slices.DeleteFunc(cmd.Env, func(variable string) bool {
+		name, _, _ := strings.Cut(variable, "=")
+		return strings.EqualFold(name, "DATABASUS_INSTALLATION")
+	})
+	prepareDesktopProcess(cmd)
 	cmd.Dir = h.workingDirectory
 	return cmd
 }
@@ -202,8 +218,9 @@ func (h *desktopHost) launch(t *testing.T) func() string {
 	require.NoError(t, err)
 	cmd.Stdout = file
 	cmd.Stderr = file
-	require.NoError(t, cmd.Start())
+	startErr := cmd.Start()
 	require.NoError(t, file.Close())
+	require.NoError(t, startErr)
 	done := make(chan struct{})
 	var waitErr error
 	go func() { waitErr = cmd.Wait(); close(done) }()
@@ -211,7 +228,9 @@ func (h *desktopHost) launch(t *testing.T) func() string {
 		select {
 		case <-done:
 		default:
-			_ = cmd.Process.Signal(syscall.SIGTERM)
+			if err := stopDesktopProcess(cmd); err != nil {
+				t.Errorf("stop desktop: %v", err)
+			}
 		}
 		select {
 		case <-done:

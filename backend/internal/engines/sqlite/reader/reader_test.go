@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -173,11 +174,16 @@ func TestServeCheck(t *testing.T) {
 			name: "reports a WAL file without its shared memory file",
 			prepare: func(t *testing.T, databasePath string) {
 				t.Helper()
-				application := openApplication(t, createDatabaseAt(t, databasePath, "WAL"))
+				source := filepath.Join(t.TempDir(), "source.db")
+				application := openApplication(t, createDatabaseAt(t, source, "WAL"))
 				_, err := application.db.ExecContext(t.Context(), "PRAGMA wal_autocheckpoint = 0")
 				require.NoError(t, err)
 				application.insertNumberedRows(t, 10)
-				require.NoError(t, os.Remove(databasePath+shmFileSuffix))
+				for _, suffix := range []string{"", walFileSuffix} {
+					data, err := os.ReadFile(source + suffix)
+					require.NoError(t, err)
+					require.NoError(t, os.WriteFile(databasePath+suffix, data, 0o600))
+				}
 			},
 			expectedClass: readerprotocol.FailureClassWalShmNotAccessible,
 			messagePart:   shmFileSuffix,
@@ -206,7 +212,11 @@ func TestServeCheck(t *testing.T) {
 
 	t.Run("passes for a database whose path has spaces quotes and shell characters", func(t *testing.T) {
 		t.Parallel()
-		databasePath := createDatabaseAt(t, filepath.Join(t.TempDir(), "my app", `'data' $HOME; #?%.db`), "WAL")
+		fileName := `'data' $HOME; #?%.db`
+		if runtime.GOOS == "windows" {
+			fileName = strings.ReplaceAll(fileName, "?", "&")
+		}
+		databasePath := createDatabaseAt(t, filepath.Join(t.TempDir(), "my app", fileName), "WAL")
 
 		err := serve(
 			t,

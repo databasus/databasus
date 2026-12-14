@@ -51,6 +51,7 @@ type Environment struct {
 	NotificationDeliveryTimeout time.Duration
 	// StorageFileTimings are the deadlines of stored files and their cleanup. A test application
 	// shortens them.
+	WrapBackupStorage   func(storages.Module) storages.Module
 	StorageFileTimings  storages.FileTimings
 	S3MaxPartsPerObject int
 	WalStreamTimings    backups.WalStreamTimings
@@ -184,6 +185,7 @@ func NewEnvironment(ctx context.Context, loadedConfig config.Config, clockSource
 		ExternalEndpoints:           GetPublicExternalEndpoints(),
 		NotificationDeliveryTimeout: notificationDeliveryTimeout,
 		FileScanTimeLimit:           fileScanTimeLimit,
+		WrapBackupStorage:           nil,
 		StorageFileTimings:          storages.ProductionFileTimings(),
 		S3MaxPartsPerObject:         0,
 		WalStreamTimings:            backups.ProductionWalStreamTimings(),

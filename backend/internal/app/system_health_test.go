@@ -180,9 +180,9 @@ func TestHealthClientTools(t *testing.T) {
 		t.Run("returns 503 after removing "+command, func(t *testing.T) {
 			application := newTestApp(t)
 			directory := t.TempDir()
-			path := filepath.Join(directory, command)
+			path := clienttools.GetExecutablePath(directory, command)
 			count := filepath.Join(directory, "calls")
-			toolstub.Write(t, path, toolstub.Spec{Script: "echo probe >> '" + count + "'"})
+			toolstub.Write(t, path, toolstub.Spec{CountFile: count, CountRecord: "probe\n"})
 			application.clientToolsChecker = clienttools.NewChecker(
 				[]clienttools.Bundle{{BinDir: directory, RequiredCommands: []string{command}}},
 			)
@@ -216,7 +216,7 @@ func TestHealthClientTools(t *testing.T) {
 			application := newTestApp(t)
 			directory := t.TempDir()
 			if scenario.isPresent {
-				toolstub.Write(t, filepath.Join(directory, "tool"), toolstub.Spec{Script: "exit 1"})
+				toolstub.Write(t, filepath.Join(directory, "tool"), toolstub.Spec{ExitCode: 1})
 			}
 			application.clientToolsChecker = clienttools.NewChecker(
 				[]clienttools.Bundle{

@@ -6,8 +6,7 @@ Usage: test_plan.py check <change directory>
 
 `check` validates the selection and prints diagnostics to stderr on failure. `list` also prints
 the number of selector errors to stdout on failure, or zero for a structural error. On success
-it prints one selector per line, its fields separated by tabs, for scripts/test.sh and the review
-hooks. Neither runs a selected test.
+it prints one selector per line, its fields separated by tabs, for the review hooks. Neither runs a selected test.
 docs/testing.md, "Test plans", describes the format.
 """
 
@@ -44,13 +43,13 @@ WHOLE_BACKEND_PATTERNS = frozenset(
 )
 UPGRADE_TEST_DIRECTORY = "./e2e/upgrade"
 WHOLE_FRONTEND_PATHS = frozenset(
-    {"src", "src/pages", "src/widgets", "src/features", "src/entities", "src/shared"}
+    {"tooling", "src", "src/pages", "src/widgets", "src/features", "src/entities", "src/shared"}
 )
 ALLOWED_FORMS = (
     f"Allowed selectors, one per line in one {SELECTION_FENCE} block under {SELECTION_HEADING}:\n"
     "- `backend <package pattern> [-run <regex>]`, a pattern relative to backend/ such as "
     "`./internal/modules/notifiers/...`\n"
-    "- `frontend <path> [-t <test name>]`, a path relative to frontend/ under `src/`\n"
+    "- `frontend <path> [-t <test name>]`, a path relative to frontend/ under `src/` or `tooling/`\n"
     f"- `suite <name>`, one of {', '.join(f'`{name}`' for name in SUITE_NAMES)}\n"
     f"- `{NOTHING_SELECTED}` as the only line, when the change can break no test"
 )
@@ -158,6 +157,8 @@ def parse_selector(line: str) -> Selector:
         return BackendSelector(pattern, run_filter)
     if kind == "frontend":
         path, test_name = read_optional_filter(line, arguments, "-t")
+        if "\\" in shlex.split(line, posix=False)[1]:
+            raise TestPlanError(f"`{line}` leaves the frontend")
         return FrontendSelector(get_checked_frontend_path(line, path), test_name)
     if kind == "suite":
         if len(arguments) != 1:
@@ -212,8 +213,10 @@ def is_upgrade_test_reached(base: str, is_recursive: bool) -> bool:
 def get_checked_frontend_path(line: str, path: str) -> str:
     normalized_path = path.removesuffix("/")
     elements = normalized_path.split("/")
-    if elements[0] != "src" or ".." in elements:
-        raise TestPlanError(f"`{line}` leaves the frontend source tree: a path starts with `src/`")
+    if elements[0] not in {"src", "tooling"} or ".." in elements or "\\" in path:
+        raise TestPlanError(
+            f"`{line}` leaves the frontend test roots. Use forward slashes under `src/` or `tooling/`"
+        )
     if has_unclean_element(elements):
         raise TestPlanError(
             f"`{line}` holds an empty or `.` element; write the path in its clean form"
@@ -226,7 +229,7 @@ def get_checked_frontend_path(line: str, path: str) -> str:
 def read_plan(change_directory: Path) -> list[Selector]:
     plan_path = change_directory / PLAN_FILE_NAME
     try:
-        plan_text = plan_path.read_text()
+        plan_text = plan_path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise TestPlanError(f"the change has no test plan: {plan_path} is missing") from None
     return parse_selection(plan_text)

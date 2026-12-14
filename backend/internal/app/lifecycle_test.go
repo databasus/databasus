@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/lib/database"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/lib/testdb"
 )
 
@@ -78,9 +79,7 @@ func startOrdinaryServerOnce(t *testing.T, environment *Environment) {
 	t.Helper()
 
 	require.NoError(t, OpenServerLifecycle(t.Context(), environment))
-	info, err := os.Stat(environment.Config.RecoveryStateDirectory)
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+	require.NoError(t, privatefiles.ValidateDirectory(environment.Config.RecoveryStateDirectory))
 
 	application, err := New(t.Context(), environment)
 	require.NoError(t, err)

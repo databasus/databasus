@@ -3,6 +3,7 @@ package clienttools_test
 import (
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,12 +18,10 @@ import (
 
 func installNativeClient(t *testing.T, path string) {
 	t.Helper()
-	self, err := os.Executable()
-	require.NoError(t, err)
-	body, err := os.ReadFile(filepath.Join(filepath.Dir(self), "client.exe"))
-	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
-	require.NoError(t, os.WriteFile(path, body, 0o700))
+	command := exec.CommandContext(t.Context(), "go", "build", "-o", path, "./testdata/client_windows.go")
+	output, err := command.CombinedOutput()
+	require.NoError(t, err, "%s", output)
 }
 
 func TestNativeClient(t *testing.T) {
@@ -48,6 +47,7 @@ func TestNativeClient(t *testing.T) {
 		require.NoError(t, os.Remove(path))
 		require.NoError(t, os.WriteFile(path, []byte("invalid"), 0o700))
 		require.ErrorContains(t, check(), "pg_restore (")
+		require.NoError(t, os.Remove(path))
 		installNativeClient(t, path)
 		bundle.ReleaseLine = "16"
 		require.ErrorContains(t, check(), "pg_restore (")
@@ -123,5 +123,26 @@ func TestNativeRestore(t *testing.T) {
 		entries, err := os.ReadDir(profile)
 		require.NoError(t, err)
 		require.Empty(t, entries)
+	})
+}
+
+func TestClientDirectory(t *testing.T) {
+	t.Parallel()
+	t.Run("exposes a Unicode path only for the lifetime of the client", func(t *testing.T) {
+		t.Parallel()
+		dir := filepath.Join(t.TempDir(), "工具 test")
+		require.NoError(t, os.Mkdir(dir, 0o700))
+		file := filepath.Join(dir, "client.cnf")
+		require.NoError(t, os.WriteFile(file, []byte("port=34567"), 0o600))
+		alias, closeDir, err := clienttools.OpenClientDirectory(dir)
+		require.NoError(t, err)
+		clientFile := filepath.Join(alias, filepath.Base(file))
+		content, readErr := os.ReadFile(clientFile)
+		require.NoError(t, closeDir())
+		require.NoError(t, readErr)
+		require.NotContains(t, alias, "工具")
+		require.Equal(t, []byte("port=34567"), content)
+		require.NoFileExists(t, clientFile)
+		require.FileExists(t, file)
 	})
 }

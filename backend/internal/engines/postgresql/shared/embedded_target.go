@@ -3,6 +3,7 @@ package shared
 import (
 	"errors"
 	"net"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -58,7 +59,7 @@ func isLocalEndpointHostEntry(host string) bool {
 		return true
 	}
 
-	if filepath.IsAbs(normalizedHost) || strings.HasPrefix(normalizedHost, "@") {
+	if path.IsAbs(normalizedHost) || filepath.IsAbs(normalizedHost) || strings.HasPrefix(normalizedHost, "@") {
 		return true
 	}
 

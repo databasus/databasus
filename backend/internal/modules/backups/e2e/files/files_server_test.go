@@ -111,6 +111,8 @@ func describeExtractedTree(t *testing.T, extractedDir, root string) []string {
 				return err
 			}
 
+			relativePath = filepath.ToSlash(relativePath)
+
 			if entry.IsDir() {
 				lines = append(lines, "d "+relativePath)
 

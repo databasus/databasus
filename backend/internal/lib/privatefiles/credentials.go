@@ -1,6 +1,7 @@
 package privatefiles
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 )
@@ -41,7 +42,7 @@ func NewTempDirectory(root, pattern string) (string, error) {
 	}
 
 	if err = EnsureDirectory(dir); err == nil {
-		err = verifyDirectory(dir)
+		err = ValidateDirectory(dir)
 	}
 
 	if err != nil {
@@ -52,8 +53,16 @@ func NewTempDirectory(root, pattern string) (string, error) {
 	return dir, nil
 }
 
+func ValidateFile(path string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	return errors.Join(verifyCredential(file), file.Close())
+}
+
 func WriteCredential(path string, content []byte) error {
-	if err := verifyDirectory(filepath.Dir(path)); err != nil {
+	if err := ValidateDirectory(filepath.Dir(path)); err != nil {
 		return err
 	}
 

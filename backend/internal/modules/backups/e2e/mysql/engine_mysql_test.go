@@ -39,29 +39,29 @@ func TestBackupAndRestoreMysql(t *testing.T) {
 
 	for _, mysqlVersion := range getMysqlVersions() {
 		t.Run(mysqlVersion.name, func(t *testing.T) {
-			endpoint := containers.StartMysql(t, mysqlVersion.image)
+			getEndpoint := containers.NewVersionServer(t, mysqlVersion.image, containers.StartMysql)
 
 			t.Run("restores the rows", func(t *testing.T) {
-				testMysqlRowsRestored(t, endpoint, mysqlVersion.version, apiclient.BackupEncryptionNONE)
+				testMysqlRowsRestored(t, getEndpoint(t), mysqlVersion.version, apiclient.BackupEncryptionNONE)
 			})
 			t.Run("restores the rows of an encrypted backup", func(t *testing.T) {
-				testMysqlRowsRestored(t, endpoint, mysqlVersion.version, apiclient.BackupEncryptionENCRYPTED)
+				testMysqlRowsRestored(t, getEndpoint(t), mysqlVersion.version, apiclient.BackupEncryptionENCRYPTED)
 			})
 			t.Run("leaves out an excluded table", func(t *testing.T) {
-				testMysqlExcludedTableLeftOut(t, endpoint, mysqlVersion.version)
+				testMysqlExcludedTableLeftOut(t, getEndpoint(t), mysqlVersion.version)
 			})
 			t.Run("restores the rows of a backup taken by a limited user", func(t *testing.T) {
-				testMysqlLimitedUserBackupRestored(t, endpoint, mysqlVersion.version)
+				testMysqlLimitedUserBackupRestored(t, getEndpoint(t), mysqlVersion.version)
 			})
 			t.Run("restores escaped text, a procedure and a trigger", func(t *testing.T) {
-				testMysqlNotesWithRoutinesRestored(t, endpoint, mysqlVersion.version)
+				testMysqlNotesWithRoutinesRestored(t, getEndpoint(t), mysqlVersion.version)
 			})
 			t.Run("restores only the selected tables with the routines and events and keeps other target tables",
 				func(t *testing.T) {
-					testMysqlTableSelectionRestored(t, endpoint, mysqlVersion.version)
+					testMysqlTableSelectionRestored(t, getEndpoint(t), mysqlVersion.version)
 				})
 			t.Run("fails the backup and names the table after an included table is dropped", func(t *testing.T) {
-				testMysqlDroppedIncludedTableFailsBackup(t, endpoint, mysqlVersion.version)
+				testMysqlDroppedIncludedTableFailsBackup(t, getEndpoint(t), mysqlVersion.version)
 			})
 		})
 	}

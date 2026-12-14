@@ -75,8 +75,7 @@ func TestLocalWriteFailures(t *testing.T) {
 		assert.Zero(t, receipt)
 		assert.Equal(t, int(payload.Size()), payload.Len())
 		require.NotNil(t, opened)
-		_, err = opened.Stat()
-		require.ErrorIs(t, err, os.ErrClosed)
+		require.Equal(t, ^uintptr(0), opened.Fd())
 		assert.NoFileExists(t, filepath.Join(folders.DataFolder, reference.FileName))
 	})
 

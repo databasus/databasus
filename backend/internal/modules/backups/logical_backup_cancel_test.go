@@ -3,7 +3,6 @@ package backups_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -45,24 +44,13 @@ func TestCancelLogicalBackup(t *testing.T) {
 		toolstub.Write(
 			t,
 			private.GetExecutable(pgshared.Version17, pgshared.ExecutablePgDump),
-			toolstub.Spec{Script: fmt.Sprintf(`
- if [ "$1" != "--version" ] && [ ! -f %q ]; then
-   sleep 300 &
-   echo $! > %q
-   echo $$ > %q
-   wait
-   exit 1
- fi
- exec %q "$@"
- `, leaderFile, workerFile, leaderFile, dump)},
+			toolstub.Spec{LeaderFile: leaderFile, WorkerFile: workerFile, Forward: dump, IsWaiting: true},
 		)
 		for _, tool := range []pgshared.Executable{pgshared.ExecutablePsql, pgshared.ExecutablePgRestore} {
-			require.NoError(
+			toolstub.Write(
 				t,
-				os.Symlink(
-					clients.GetExecutable(pgshared.Version17, tool),
-					private.GetExecutable(pgshared.Version17, tool),
-				),
+				private.GetExecutable(pgshared.Version17, tool),
+				toolstub.Spec{Forward: clients.GetExecutable(pgshared.Version17, tool)},
 			)
 		}
 		tm := newTeam(t, apptest.WithClientToolsDir(dir))
@@ -170,7 +158,7 @@ func TestCancelLogicalBackup(t *testing.T) {
 			apiclient.LogicalBackupStatusFAILED,
 		)
 		require.NotNil(t, failedBackup.FailMessage)
-		assert.Contains(t, *failedBackup.FailMessage, "connection refused")
+		assert.Contains(t, *failedBackup.FailMessage, apptest.GetConnectionRefusedMessage())
 		tm.app.WaitForBackupRuns(t)
 		tm.app.WaitForNotificationDeliveries(t)
 		assert.Equal(t, int64(1), failureWebhook.getRequestCount())

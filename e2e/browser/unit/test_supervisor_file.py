@@ -1,7 +1,9 @@
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 import supervisor_file
@@ -26,14 +28,19 @@ class TestIsSupervisorAlive:
         assert not is_supervisor_alive(record)
 
     def test_is_false_when_the_process_exited_but_its_parent_has_not_reaped_it(self) -> None:
-        child = subprocess.Popen([sys.executable, "-c", "import signal; signal.pause()"])
+        child = subprocess.Popen(
+            [sys.executable, "-c", "import threading; threading.Event().wait()"]
+        )
 
         try:
             record = SupervisorRecord(
                 "exited", child.pid, get_required_process_start_time(child.pid), None
             )
             child.terminate()
-            os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
+            if sys.platform == "win32":
+                child.wait(timeout=10)
+            else:
+                os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
 
             assert not is_supervisor_alive(record)
         finally:
@@ -100,3 +107,26 @@ class TestReadSupervisorRecords:
             supervisor_file.write_supervisor_record(SupervisorRecord("written", 2, "2", "image"))
 
         assert supervisor_file.read_supervisor_records() == [first_record]
+
+    def test_scans_during_another_runs_cleanup(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(supervisor_file, "SUPERVISORS_DIRECTORY", tmp_path)
+        live = SupervisorRecord("live", 1, "1", None)
+        finished = SupervisorRecord("finished", 2, "2", None)
+        supervisor_file.write_supervisor_record(live)
+        supervisor_file.write_supervisor_record(finished)
+        start = Barrier(2, timeout=10)
+
+        def scan() -> list[SupervisorRecord]:
+            start.wait()
+            return supervisor_file.read_supervisor_records()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result = pool.submit(scan)
+            start.wait()
+            supervisor_file.remove_run_directory(finished.run_id)
+
+        assert set(result.result()) in ({live}, {live, finished})
+        assert supervisor_file.read_supervisor_records() == [live]
+        assert not supervisor_file.get_run_directory(finished.run_id).exists()

@@ -13,11 +13,13 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/testplatform"
 	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/modules/storages"
 )
 
 func TestSavePhysicalBackupConfigStorages(t *testing.T) {
+	testplatform.Require(t, "internal/modules/backups")
 	t.Parallel()
 
 	t.Run("saves a list of two storages with the first one as the primary storage", func(t *testing.T) {

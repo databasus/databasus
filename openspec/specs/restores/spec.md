@@ -7,60 +7,72 @@ Defines how a logical backup is restored into a target database the user names: 
 
 ### Requirement: A restore is checked before it starts and answers with itself
 
-Starting a restore of a completed logical backup SHALL name a target database of the backup's engine with its connection settings and the restore options of that engine. Before it answers, Databasus SHALL connect to the target, through its SSH tunnel when one is given, and detect its server version. The request SHALL then answer `202` with the new restore in the status `IN_PROGRESS`.
+A request to restore a completed logical backup SHALL specify a target database of the same engine, connection parameters and engine-specific restore settings. Before responding, Databasus connects to the target through the configured SSH tunnel if present and detects the server version. Success returns `202` with the new operation in state `IN_PROGRESS`.
 
-The request SHALL be refused, and SHALL start nothing, when:
-- the backup is a backup of a SQLite database, whatever target the request names: `400` with `code` `invalid_request`, before any connection to the target, as the requirement "A SQLite backup is restored by downloading it, not through Databasus" states;
-- the backup is a backup of a Files database, whatever target the request names: `400` with `code` `invalid_request`, before any connection to the target, as the requirement "A file backup is restored by downloading it, not through Databasus" states;
-- the backup is not completed, the target is of another engine, or the target's version cannot take the backup: `400` with `code` `invalid_request`;
-- the target cannot be reached or refuses the credentials: `400` with `code` `database_connection_failed`;
-- a restore into the same database of the backup is already running: `409` with `code` `already_running`;
-- a PostgreSQL restore that needs the archive as a file, because it runs with parallel jobs, excludes extensions or skips user mappings, lacks disk space: `409` with `code` `insufficient_disk_space`, whose detail names the bytes needed and the bytes free, as the `backup-streaming` spec states.
+Databasus SHALL reject the following requests without starting an operation.
+
+- For a SQLite backup, return `400 invalid_request` before connecting regardless of the target. Restore these backups by downloading them.
+- For a file backup, return `400 invalid_request` before connecting regardless of the target. Restore these backups by downloading them as well.
+- For an incomplete backup, a different target engine or an incompatible version, return `400 invalid_request`.
+- For an unreachable target or failed authentication, return `400 database_connection_failed`.
+- If another restore from the same source database is running, return `409 already_running`.
+- When a required PostgreSQL archive exceeds available disk space, return `409` with `code` set to `insufficient_disk_space` and include required and free bytes in `detail`. Under `backup-streaming` this applies to requests for more than one core even if TimescaleDB limits execution to one job, excluded extensions, skipped user mappings and Windows clients 12 and 13.
 
 #### Scenario: Starting a restore
 
-- **WHEN** a member restores a completed PostgreSQL backup into a reachable PostgreSQL server of the same major version
-- **THEN** the response is `202` with a restore in `IN_PROGRESS`, and reading it later shows `COMPLETED`
+- **WHEN** a member restores a completed PostgreSQL backup to a reachable server of the same major version
+- **THEN** the response contains `202` and an operation in state `IN_PROGRESS`, and reading the operation after completion returns `COMPLETED`
 
 #### Scenario: The target is unreachable
 
-- **WHEN** a member restores a backup into a host that refuses the connection
-- **THEN** the response is `400` with `code` `database_connection_failed`, and the backup has no new restore
+- **WHEN** the target host refuses the connection
+- **THEN** the response contains `400 database_connection_failed` and no new operation exists
 
 #### Scenario: A second restore of the same database
 
-- **WHEN** a member starts a restore of a backup while another restore of a backup of the same database is running
-- **THEN** the response is `409` with `code` `already_running`
+- **WHEN** a member requests a restore while another restore from the same database is running
+- **THEN** the response contains `409 already_running`
 
 #### Scenario: The backup is not completed
 
-- **WHEN** a member restores a backup that failed
-- **THEN** the response is `400` with `code` `invalid_request`, and the backup has no new restore
+- **WHEN** a member requests a restore of a failed backup
+- **THEN** the response contains `400 invalid_request` and no new operation exists
 
 #### Scenario: A target of another engine
 
-- **WHEN** a member restores a PostgreSQL backup into a MySQL target
-- **THEN** the response is `400` with `code` `invalid_request`, and the backup has no new restore
+- **WHEN** a member tries to restore a PostgreSQL backup to MySQL
+- **THEN** the response contains `400 invalid_request` and no new operation exists
 
 #### Scenario: A target version that cannot take the backup
 
-- **WHEN** a member restores a backup of PostgreSQL 17 into a PostgreSQL 15 server
-- **THEN** the response is `400` with `code` `invalid_request`, and the backup has no new restore
+- **WHEN** a member tries to restore a PostgreSQL 17 backup to PostgreSQL 15
+- **THEN** the response contains `400 invalid_request` and no new operation exists
 
 #### Scenario: Not enough disk for a parallel restore
 
-- **WHEN** a member starts a parallel PostgreSQL restore of a backup larger than the free disk
-- **THEN** the response is `409` with `code` `insufficient_disk_space`, its detail names the bytes needed and the bytes free, and the backup has no new restore
+- **WHEN** a PostgreSQL restore requests more than one core and the backup exceeds free space
+- **THEN** the response contains `409 insufficient_disk_space` with required and free bytes in `detail` and no new operation exists
 
 #### Scenario: Restoring a SQLite backup through the API
 
-- **WHEN** a member starts a restore of a completed backup of a SQLite database and names a reachable PostgreSQL server as the target
-- **THEN** the response is `400` with `code` `invalid_request`, the backup has no new restore, and no connection to the PostgreSQL server is opened
+- **WHEN** a member selects a reachable PostgreSQL target for a completed SQLite backup
+- **THEN** the response contains `400 invalid_request`, no new operation exists and Databasus never connects to PostgreSQL
 
 #### Scenario: Restoring a file backup through the API
 
-- **WHEN** a member starts a restore of a completed backup of a Files database and names a reachable PostgreSQL server as the target
-- **THEN** the response is `400` with `code` `invalid_request`, the backup has no new restore, and no connection to the PostgreSQL server is opened
+- **WHEN** a member selects a reachable PostgreSQL target for a completed file backup
+- **THEN** the response contains `400 invalid_request`, no new operation exists and Databasus never connects to PostgreSQL
+
+#### Scenario: Insufficient space for an incompatible Windows client
+
+- **WHEN** an unfiltered restore requests one core with Windows client 12 or 13 and the archive exceeds available space
+- **THEN** the response contains `409 insufficient_disk_space` with required and free bytes in `detail`
+- **AND** no new operation exists, the tool never starts and target data stays intact
+
+#### Scenario: A compatible client needs no file
+
+- **WHEN** the same valid request uses a streaming client and the archive exceeds available space
+- **THEN** the response contains `202` and a new operation in state `IN_PROGRESS`
 
 ### Requirement: The target's credentials are never stored or returned
 

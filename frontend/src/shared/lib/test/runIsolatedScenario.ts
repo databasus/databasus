@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify, stripVTControlCharacters } from 'node:util';
+import { normalizePath } from 'vite';
 
 const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const runFile = promisify(execFile);
@@ -24,7 +25,7 @@ export const runIsolatedScenario = async ({
       fixture,
       `import { it, expect } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { setUpMockApi, mockApi } from ${JSON.stringify(join(frontendRoot, 'src/shared/lib/test/mockApi.ts'))};
+import { setUpMockApi, mockApi } from ${JSON.stringify(normalizePath(join(frontendRoot, 'src/shared/lib/test/mockApi.ts')))};
 const server = setUpMockApi();\n${scenario}`,
     );
 
@@ -32,7 +33,7 @@ const server = setUpMockApi();\n${scenario}`,
     const config = join(directory, 'vitest.config.mjs');
     await writeFile(
       config,
-      `export default { root: ${JSON.stringify(frontendRoot)}, resolve: { alias: { '@': ${JSON.stringify(join(frontendRoot, 'src'))} } }, test: { include: [${JSON.stringify(fixture)}], exclude: [], environment: ${JSON.stringify(environment)}, maxWorkers: 1, fileParallelism: false } };`,
+      `export default { root: ${JSON.stringify(normalizePath(frontendRoot))}, resolve: { alias: { '@': ${JSON.stringify(normalizePath(join(frontendRoot, 'src')))} } }, test: { include: [${JSON.stringify(normalizePath(fixture))}], exclude: [], environment: ${JSON.stringify(environment)}, maxWorkers: 1, fileParallelism: false } };`,
     );
 
     // The child inherits the parent's color settings; assertions read the plain summary text.

@@ -1,8 +1,10 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,11 +15,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/sys/unix"
 
 	"databasus-backend/internal/engines/clienttools"
 	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/lib/clock"
+	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/lib/testdb"
 )
 
@@ -126,6 +128,8 @@ func TestDesktopTelemetry(t *testing.T) {
 				require.NoError(t, os.WriteFile(filepath.Join(profile, ".env"), optOut, 0o600))
 			}
 			environment := loadTestDesktop(t, profile)
+			var records bytes.Buffer
+			environment.Logging = logging.NewWithSinks(slog.NewJSONHandler(&records, nil))
 
 			var requests atomic.Int64
 			receiver := httptest.NewServer(
@@ -157,21 +161,11 @@ func TestDesktopTelemetry(t *testing.T) {
 				t,
 				os.WriteFile(identity, []byte(`{"instanceID":"existing","installedAt":"2025-01-01"}`), 0o600),
 			)
-			watch, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
-			require.NoError(t, err)
-			defer func() { _ = unix.Close(watch) }()
-			_, err = unix.InotifyAddWatch(watch, identity, unix.IN_OPEN|unix.IN_ACCESS|unix.IN_MODIFY)
-			require.NoError(t, err)
+			requireUntouched := checkIdentityAccess(t, identity)
 			manual.Advance(48 * time.Hour)
 			require.NoError(t, application.RunJobPass(t.Context(), "telemetry_ping"))
-			events := make([]byte, 4096)
-			_, err = unix.Read(watch, events)
-			require.ErrorIs(t, err, unix.EAGAIN)
-			_, err = os.ReadFile(identity)
-			require.NoError(t, err)
-			count, err := unix.Read(watch, events)
-			require.NoError(t, err)
-			require.Positive(t, count)
+			requireUntouched()
+			require.NotContains(t, records.String(), "failed to read telemetry instance file")
 			require.Zero(t, requests.Load())
 		})
 	}

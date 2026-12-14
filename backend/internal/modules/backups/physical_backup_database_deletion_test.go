@@ -11,10 +11,12 @@ import (
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 //nolint:tparallel // The subtests share one physical PostgreSQL server.
 func TestDeleteDatabaseWithPhysicalBackups(t *testing.T) {
+	testplatform.Require(t, "internal/modules/backups")
 	t.Parallel()
 
 	physicalServer := containers.StartPhysicalPostgres(t, "postgres:17")

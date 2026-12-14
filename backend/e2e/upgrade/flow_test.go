@@ -1,3 +1,5 @@
+//go:build linux
+
 package upgrade
 
 import (
@@ -16,6 +18,9 @@ const (
 	instancePublishedPort = "4005/tcp"
 	instanceDataPath      = "/databasus-data"
 	cleanupTimeout        = 2 * time.Minute
+	// Removing the containers, network and volume in sequence can take more than two minutes
+	// while other suites share the Docker daemon.
+	installationCleanupTimeout = 5 * time.Minute
 	// startupLimit matches the limit of the testcontainers start-up waits. An upgraded instance also
 	// runs its migrations during this wait, which can take longer than an ordinary wait's limit.
 	startupLimit = 5 * time.Minute
@@ -51,7 +56,7 @@ func runUpgrade(t *testing.T, spec upgradeSpec) (resources upgradeResources, err
 	defer docker.Close()
 
 	defer func() {
-		cleanupCtx, cancelCleanup := context.WithTimeout(context.WithoutCancel(t.Context()), cleanupTimeout)
+		cleanupCtx, cancelCleanup := context.WithTimeout(context.WithoutCancel(t.Context()), installationCleanupTimeout)
 		defer cancelCleanup()
 
 		err = errors.Join(err, docker.removeResources(cleanupCtx, resources))

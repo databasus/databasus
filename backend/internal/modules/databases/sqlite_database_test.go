@@ -20,13 +20,14 @@ const sqliteTestDatabasePath = "/srv/app.db"
 
 func TestSqliteDatabase(t *testing.T) {
 	t.Parallel()
-	builds := sqlitetest.BuildReaderBuilds(t)
+
 	host := containers.StartSqliteHost(t, containers.SqliteHostSpec{
 		Distribution:       containers.SqliteHostDebian,
 		IsSqlite3Installed: false,
 		ReportedPlatform:   "",
 		IsOwnerHomeNoexec:  false,
 	})
+	builds := sqlitetest.BuildReaderBuilds(t, host)
 	host.PutFile(t, sqlitetest.CreateDatabaseContent(t, 10), sqliteTestDatabasePath, containers.SqliteHostOwner, 0o640)
 	newSqliteTeam := func(t *testing.T) team {
 		t.Helper()

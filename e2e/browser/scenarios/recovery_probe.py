@@ -17,7 +17,7 @@ def prepare_recovery_probe() -> None:
         image,
         "sh",
         "-c",
-        "cat '/restore-work/probe marker'; exec sleep 600",
+        "cat '/restore-work/probe marker'; exec sleep infinity",
     ).stdout.strip()
     wait_until(
         "nested bind mount marker",

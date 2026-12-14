@@ -5,7 +5,7 @@ import pytest
 from application_screens import Account, open_application, register_first_account
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
-SCREEN_MILLISECONDS = 15_000
+SCREEN_MILLISECONDS = 60_000 if os.name == "nt" else 15_000
 
 
 @pytest.fixture(scope="session")

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/testdb"
+	"databasus-backend/internal/lib/testfiles"
 	"databasus-backend/migrations"
 )
 
@@ -148,6 +150,9 @@ func newTestEnvironment(t *testing.T, databaseDsn string) *Environment {
 
 	environment, err := LoadEnvironment(t.Context(), newIsolatedLoadSpec(t, true))
 	require.NoError(t, err)
+	if runtime.GOOS == "windows" {
+		environment.Config.DesktopProfile = t.TempDir()
+	}
 	t.Cleanup(func() {
 		flushCtx, cancelFlush := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancelFlush()
@@ -235,8 +240,7 @@ func makeDataDirectoryReadOnly(t *testing.T, environment *Environment) {
 	}
 
 	dataDirectory := filepath.Dir(environment.Config.SecretKeyPath)
-	require.NoError(t, os.Chmod(dataDirectory, 0o500))
-	t.Cleanup(func() { _ = os.Chmod(dataDirectory, 0o755) })
+	testfiles.RefuseNewFiles(t, dataDirectory)
 }
 
 func skipUnderRoot(t *testing.T) {

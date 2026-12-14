@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/lib/testfiles"
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
@@ -45,8 +46,7 @@ func TestProbe(t *testing.T) {
 						return file
 					}
 					if refuseRemoval {
-						require.NoError(t, os.Chmod(folder, 0o500))
-						t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+						testfiles.RefuseRemoval(t, file.Name())
 					}
 					return refusedProbe{file}
 				}
@@ -60,7 +60,7 @@ func TestProbe(t *testing.T) {
 				assert.FileExists(t, neighbor)
 				if refuseRemoval {
 					require.ErrorIs(t, err, ErrProbeDeleteFailed)
-					require.ErrorIs(t, err, os.ErrPermission)
+					require.ErrorIs(t, err, testfiles.GetRemovalError())
 					assert.Len(t, readFolder(t, folder), 2)
 				} else {
 					assert.Len(t, readFolder(t, folder), 1)

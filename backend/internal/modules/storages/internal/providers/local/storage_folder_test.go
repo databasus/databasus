@@ -6,13 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/lib/testfiles"
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
@@ -81,8 +81,7 @@ func TestSubPathFiles(t *testing.T) {
 			t.Parallel()
 			_, folders := newTestProvider(t)
 			otherFilesystemFolder := getOtherFilesystemFolder(t, folders.TempFolder)
-			require.NoError(t, os.Chmod(folders.TempFolder, 0o500))
-			t.Cleanup(func() { _ = os.Chmod(folders.TempFolder, 0o700) })
+			testfiles.RefuseNewFiles(t, folders.TempFolder)
 			require.NoError(t, os.Symlink(otherFilesystemFolder, filepath.Join(folders.DataFolder, "mounted")))
 			folders.DataFolder = filepath.Join(folders.DataFolder, "mounted")
 			provider := New(Deps{WrapDestination: nil, Repositories: Repositories{settings: nil}, Folders: folders})
@@ -182,11 +181,8 @@ func TestSubPathConnection(t *testing.T) {
 
 		provider, folders := newTestProvider(t)
 		storageFolder := filepath.Join(folders.DataFolder, "read-only")
-		require.NoError(t, os.Mkdir(storageFolder, 0o500))
-
-		t.Cleanup(func() {
-			_ = os.Chmod(storageFolder, 0o755)
-		})
+		require.NoError(t, os.Mkdir(storageFolder, 0o755))
+		testfiles.RefuseNewFiles(t, storageFolder)
 
 		err := provider.TestConnection(t.Context(), providers.Location{
 			StorageID: uuid.New(), Settings: Settings{SubPath: "read-only"},
@@ -227,34 +223,4 @@ func readStoredFile(t *testing.T, provider *Provider, fileAccess providers.FileA
 	require.NoError(t, err)
 
 	return string(storedContent)
-}
-
-func getOtherFilesystemFolder(t *testing.T, tempFolder string) string {
-	t.Helper()
-
-	//nolint:usetesting // t.TempDir lives on the temp folder's own filesystem, which this folder must not share.
-	otherFolder, err := os.MkdirTemp("/dev/shm", "databasus-local-storage-")
-	if err != nil {
-		t.Skipf("no tmpfs at /dev/shm: %v", err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(otherFolder) })
-
-	if getDeviceID(t, otherFolder) == getDeviceID(t, tempFolder) {
-		t.Skip("/dev/shm and the temp folder share a filesystem")
-	}
-
-	return otherFolder
-}
-
-func getDeviceID(t *testing.T, path string) uint64 {
-	t.Helper()
-
-	fileInfo, err := os.Stat(path)
-	require.NoError(t, err)
-
-	fileStat, isStat := fileInfo.Sys().(*syscall.Stat_t)
-	require.True(t, isStat)
-
-	return fileStat.Dev
 }

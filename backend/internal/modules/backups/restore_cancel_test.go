@@ -9,12 +9,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/lib/toolstub"
@@ -42,7 +42,7 @@ func TestCancelRestore(t *testing.T) {
 		restore := requireStartedRestore(t, tm.owner, backup.Id, server.newRestoreTarget(t, target))
 		server.waitUntilSessionWaitsOnLock(t, target.databaseName)
 		pids := listRestoreToolProcesses(t, target.databaseName)
-		require.GreaterOrEqual(t, len(pids), 3)
+		requireRestoreWorkers(t, server, target.databaseName, pids)
 		var processes []toolstub.Process
 		for _, value := range pids {
 			pid, err := strconv.Atoi(value)
@@ -77,9 +77,16 @@ func TestCancelRestore(t *testing.T) {
 	})
 
 	t.Run("returns 202 and starts no restore tool when the archive still downloads", func(t *testing.T) {
-		tm := newTeam(t)
+		delay := apptest.NewReadDelay()
+		tm := newTeam(t, delay.Option())
+		defer delay.Release()
 		database := newBackedUpDatabase(t, tm, server)
-		slowBackupFile := replaceBackupFileWithSlowFile(t, tm, database)
+		backupPath := getBackupFilePath(t, tm, database.backup.Id)
+		backup, err := os.ReadFile(backupPath)
+		require.NoError(t, err)
+		require.Greater(t, len(backup), 1)
+		prefix := backup[:len(backup)/2]
+		delay.Hold(filepath.Base(backupPath), len(prefix))
 		archiveDirsBefore := listRestoreArchiveDirs(t, tm)
 		targetSpec := server.newTargetSpec(t)
 		targetSpec.cpuCount = 2
@@ -91,12 +98,12 @@ func TestCancelRestore(t *testing.T) {
 			server.newRestoreTarget(t, targetSpec),
 		)
 		archiveDir := waitForArchiveCopy(t, archiveCopySpec{
-			team: tm, archiveDirsBefore: archiveDirsBefore, servedBytes: slowBackupFile.servedBytes,
+			team: tm, archiveDirsBefore: archiveDirsBefore, servedBytes: prefix,
 		})
 
 		response := cancelRestore(t, tm.owner, downloadingRestore.Id)
 		require.Equal(t, http.StatusAccepted, response.StatusCode(), string(response.Body))
-		slowBackupFile.serveRest(t)
+		delay.Release()
 
 		waitForRestoreStatus(t, tm.owner, downloadingRestore.Id, apiclient.RestoreStatusCANCELED)
 		waitForRestoreLogRecord(t, tm, restoreLogRecord{
@@ -120,46 +127,6 @@ func TestCancelRestore(t *testing.T) {
 		requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeNotRunning)
 		assert.Equal(t, apiclient.RestoreStatusCOMPLETED, getRestore(t, tm.owner, completedRestore.Id).Status)
 	})
-}
-
-// slowBackupFile stands in the local storage for a backup's file. It is a named pipe that serves the
-// first half of the file at once and the rest only when the test calls serveRest, so a restore that
-// reads it stays in the middle of its download.
-type slowBackupFile struct {
-	pipe        *os.File
-	servedBytes []byte
-	restBytes   []byte
-}
-
-func replaceBackupFileWithSlowFile(t *testing.T, tm team, database backedUpDatabase) *slowBackupFile {
-	t.Helper()
-
-	backupFilePath := getBackupFilePath(t, tm, database.backup.Id)
-	backupContent, err := os.ReadFile(backupFilePath)
-	require.NoError(t, err)
-	require.Greater(t, len(backupContent), 1)
-
-	require.NoError(t, os.Remove(backupFilePath))
-	require.NoError(t, syscall.Mkfifo(backupFilePath, 0o600))
-
-	// Opened for reading and writing, the pipe opens at once and never reports the end of the file to
-	// its reader while the test holds it.
-	pipe, err := os.OpenFile(backupFilePath, os.O_RDWR, 0)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = pipe.Close() })
-
-	halfLength := len(backupContent) / 2
-	_, err = pipe.Write(backupContent[:halfLength])
-	require.NoError(t, err)
-
-	return &slowBackupFile{pipe: pipe, servedBytes: backupContent[:halfLength], restBytes: backupContent[halfLength:]}
-}
-
-func (f *slowBackupFile) serveRest(t *testing.T) {
-	t.Helper()
-
-	_, err := f.pipe.Write(f.restBytes)
-	require.NoError(t, err)
 }
 
 type archiveCopySpec struct {

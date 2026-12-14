@@ -3,6 +3,7 @@ package mysqlfamily
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -23,12 +24,16 @@ type DumpRun struct {
 
 // Dump writes the database as SQL into output until the tool exits. The SQL is uncompressed; the
 // engine packages tell the caller to compress what it stores.
-func Dump(ctx context.Context, run DumpRun, output io.Writer) error {
+func Dump(ctx context.Context, run DumpRun, output io.Writer) (result error) {
 	configFile, err := writeClientConfigFile(run.Connection)
 	if err != nil {
 		return fmt.Errorf("failed to create .my.cnf: %w", err)
 	}
-	defer configFile.remove()
+	defer func() {
+		if err := configFile.remove(); err != nil {
+			result = errors.Join(result, err)
+		}
+	}()
 
 	compressionArgs := negotiateNetworkCompression(ctx, compressionProbe{
 		product:      run.Product,

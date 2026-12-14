@@ -1,5 +1,7 @@
 import signal
 import subprocess
+import sys
+from collections.abc import Iterator
 from dataclasses import replace
 from typing import Protocol
 
@@ -7,6 +9,43 @@ import pytest
 from compose_project import list_remaining_resources, remove_dead_run_project
 from public_command import PublicRun
 from supervisor_file import SupervisorRecord, read_supervisor_records, remove_run_directory
+
+
+class LifecycleInterrupts:
+    def __init__(self) -> None:
+        self.is_cleaning_up = False
+        self.is_interrupted = False
+
+    def request_stop(self, _number: int, _frame: object) -> None:
+        if self.is_interrupted:
+            return
+        self.is_interrupted = True
+        if not self.is_cleaning_up:
+            raise KeyboardInterrupt
+
+    @pytest.hookimpl(wrapper=True, tryfirst=True)
+    def pytest_runtest_teardown(self) -> Iterator[None]:
+        # Some fixtures own resources that the dead-project sweep cannot reclaim.
+        self.is_cleaning_up = True
+        try:
+            # Linux signals each descendant separately, including Docker clients.
+            with pytest.MonkeyPatch.context() as environment:
+                environment.setenv("DATABASUS_LIFECYCLE_TEARDOWN", "1")
+                yield
+        finally:
+            self.is_cleaning_up = False
+        if self.is_interrupted:
+            raise KeyboardInterrupt
+
+
+@pytest.fixture(scope="session", autouse=True)
+def interruptible_session(pytestconfig: pytest.Config) -> None:
+    interrupts = LifecycleInterrupts()
+    pytestconfig.pluginmanager.register(interrupts)
+    signal.signal(signal.SIGINT, interrupts.request_stop)
+    signal.signal(signal.SIGTERM, interrupts.request_stop)
+    if sys.platform == "win32":
+        signal.signal(signal.SIGBREAK, interrupts.request_stop)
 
 
 class RunCleanup(Protocol):

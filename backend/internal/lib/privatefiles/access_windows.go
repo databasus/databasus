@@ -150,6 +150,10 @@ func Create(path string) (*os.File, error) {
 	if err := verifyFile(filepath.Dir(path)); err != nil {
 		return nil, err
 	}
+	return CreateInSharedDirectory(path)
+}
+
+func CreateInSharedDirectory(path string) (*os.File, error) {
 	attributes, err := privateAttributes(false)
 	if err != nil {
 		return nil, err
@@ -190,7 +194,7 @@ func Read(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-func verifyDirectory(path string) error { return verifyFile(path) }
+func ValidateDirectory(path string) error { return verifyFile(path) }
 func verifyCredential(file *os.File) error {
 	descriptor, err := windows.GetSecurityInfo(windows.Handle(file.Fd()), windows.SE_FILE_OBJECT, securityInfo)
 	if err != nil {

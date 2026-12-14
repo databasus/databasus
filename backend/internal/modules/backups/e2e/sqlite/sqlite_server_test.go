@@ -44,7 +44,8 @@ type sqliteServer struct {
 func startSqliteServer(t *testing.T, spec containers.SqliteHostSpec) sqliteServer {
 	t.Helper()
 
-	return sqliteServer{host: containers.StartSqliteHost(t, spec), builds: sqlitetest.BuildReaderBuilds(t)}
+	host := containers.StartSqliteHost(t, spec)
+	return sqliteServer{host: host, builds: sqlitetest.BuildReaderBuilds(t, host)}
 }
 
 // startDebianServerWithSqlite3 starts a server where the application's account writes its databases

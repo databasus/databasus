@@ -37,6 +37,6 @@ func skipUnavailableImage(t *testing.T, image string) {
 	if reason := getUnavailableImageReason(
 		imageAvailabilitySpec{Architecture: runtime.GOARCH, Image: image},
 	); reason != "" {
-		t.Skipf("%s on %s: %s", image, runtime.GOARCH, reason)
+		t.Skipf("platform exclusion: %s on %s: %s", image, runtime.GOARCH, reason)
 	}
 }

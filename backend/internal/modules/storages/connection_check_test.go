@@ -14,6 +14,7 @@ import (
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testfiles"
 )
 
 func TestTestStorage(t *testing.T) {
@@ -24,8 +25,7 @@ func TestTestStorage(t *testing.T) {
 			t.Parallel()
 
 			tm := newTeam(t)
-			require.NoError(t, os.Chmod(tm.app.GetTempFolder(), 0o500))
-			t.Cleanup(func() { _ = os.Chmod(tm.app.GetTempFolder(), 0o700) })
+			testfiles.RefuseNewFiles(t, tm.app.GetTempFolder())
 			localStorage := createStorage(t, tm.owner, apiclient.StorageCreate{
 				WorkspaceId: tm.workspace.Id, Name: "Team A",
 				Settings: newLocalSettingsWithSubPath(t, "nfs/team-a"),

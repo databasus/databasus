@@ -23,3 +23,5 @@ __pycache__/
 e2e/browser/.venv/
 .ruff_cache/
 .ty_cache/
+
+/assets/tools/windows-x64/
