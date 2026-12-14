@@ -116,6 +116,10 @@ func New(tb testing.TB, options ...Option) *App {
 	}
 
 	appConfig := newConfig(tb, databaseDsn)
+	if applied.installationType != "" {
+		appConfig.InstallationType = applied.installationType
+	}
+
 	if err := os.MkdirAll(appConfig.DataDirectory, 0o700); err != nil {
 		tb.Fatalf("create instance data directory: %v", err)
 	}

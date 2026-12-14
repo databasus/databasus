@@ -273,7 +273,7 @@ func (s *Service) GetStorageBlockingTransfer(ctx context.Context, storageID uuid
 	return s.repository.get(ctx, storageID, forShareRowLock)
 }
 
-func (s *Service) GetStorageTypes(ctx context.Context) ([]Type, error) {
+func (s *Service) GetStorageTypes(ctx context.Context) (map[uuid.UUID]Type, error) {
 	return s.repository.listTypes(ctx)
 }
 

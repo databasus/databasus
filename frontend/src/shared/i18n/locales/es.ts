@@ -88,6 +88,8 @@ export const es: typeof en = {
       community: 'Comunidad',
       discord: 'Discord',
       telegram: 'Telegram',
+      installationTypeHint:
+        'Modo de escritorio o servidor, arquitectura del procesador y método de instalación.',
       newVersionAvailable: 'Nueva versión disponible',
     },
     diskUsage: {

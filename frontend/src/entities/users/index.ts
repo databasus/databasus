@@ -1,3 +1,4 @@
+export { isDesktop } from '@/entities/users/model/isDesktop';
 // APIs
 export { userApi } from '@/entities/users/api/userApi';
 export { settingsApi } from '@/entities/users/api/settingsApi';

@@ -61,6 +61,8 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           env:
+            - name: DATABASUS_INSTALLATION_METHOD
+              value: "helm"
             - name: LOG_FILE_IS_ENABLED
               value: {{ .Values.logFileIsEnabled | quote }}
             {{- if .Values.customRootCA }}

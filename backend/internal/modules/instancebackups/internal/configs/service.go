@@ -81,6 +81,10 @@ type SettingsChange struct {
 	IsLastRemoval     bool
 }
 
+func (s *Service) IsInstanceBackupEnabled(ctx context.Context) (bool, error) {
+	return s.configs.isEnabled(ctx)
+}
+
 func (s *Service) GetSettings(ctx context.Context, actor users.Actor) (Settings, error) {
 	if _, err := s.users.RequireRootAdmin(ctx, actor); err != nil {
 		return Settings{}, err

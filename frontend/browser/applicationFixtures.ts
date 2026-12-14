@@ -27,7 +27,7 @@ export const applicationFixtures = (): HttpFixture[] => [
     method: 'get',
     path: '/sign-in-options',
     status: 200,
-    body: { hasAnyUser: true, isRegistrationOpen: true },
+    body: { installationType: 'server-x64-docker', hasAnyUser: true, isRegistrationOpen: true },
   }),
   apiResponse({
     method: 'get',
@@ -72,6 +72,7 @@ export const applicationFixtures = (): HttpFixture[] => [
       isAllowMemberInvitations: false,
       isMemberAllowedToCreateWorkspaces: false,
       isEmailConfigured: true,
+      installationType: 'server-x64-docker',
       isPublicUrlConfigured: false,
       twoFactorRequirement: 'OFF',
     },

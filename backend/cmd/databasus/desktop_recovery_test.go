@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"databasus-backend/internal/app/apptest"
 	"databasus-backend/internal/engines/postgresql/internaldb"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/testdb"
 	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/modules/instancebackups"
 )
@@ -42,34 +44,7 @@ func checkDesktopRecovery(t *testing.T) {
 	stop := host.launch(t)
 	team := host.createTeam(t)
 	root, email := team.Owner.Client, team.Owner.Email
-	settings, err := root.GetInstanceBackupSettingsWithResponse(t.Context())
-	require.NoError(t, err)
-	require.NotNil(t, settings.JSON200)
-	settings.JSON200.SelectedStorageIds = []uuid.UUID{team.StorageID}
-	updated, err := root.UpdateInstanceBackupSettingsWithResponse(t.Context(), *settings.JSON200)
-	require.NoError(t, err)
-	require.NotNil(t, updated.JSON200, string(updated.Body))
-
-	// Reconciling the first storage schedules an internal backup.
-	started, err := root.StartInstanceBackupWithResponse(t.Context())
-	require.NoError(t, err)
-	if started.StatusCode() != 202 {
-		require.Equal(t, 409, started.StatusCode(), string(started.Body))
-		require.Contains(t, string(started.Body), "already_running")
-	}
-	testwait.Until(t, "internal database backup", func(ctx context.Context) error {
-		backups, err := root.ListInstanceBackupsWithResponse(ctx, nil)
-		if err != nil {
-			return err
-		}
-		require.NotNil(t, backups.JSON200)
-		for _, backup := range backups.JSON200.Items {
-			if backup.Status == apiclient.InstanceBackupStatusValueCOMPLETED {
-				return nil
-			}
-		}
-		return fmt.Errorf("waiting for internal dump")
-	})
+	waitForDesktopBackup(t, root, team.StorageID)
 	require.FileExists(t, filepath.Join(host.markers, "pg_dump.internal"))
 	key := readHostFile(t, keyPath)
 	unconfirmed := host.prepareRecovery(t, root, source)
@@ -206,4 +181,99 @@ func checkDesktopRecovery(t *testing.T) {
 		require.Empty(t, previous)
 	}
 	decoy.requireNoConnections(t)
+}
+
+func waitForDesktopBackup(
+	t *testing.T,
+	root *apiclient.ClientWithResponses,
+	storageID uuid.UUID,
+) apiclient.InstanceBackup {
+	t.Helper()
+	settings, err := root.GetInstanceBackupSettingsWithResponse(t.Context())
+	require.NoError(t, err)
+	require.NotNil(t, settings.JSON200)
+	settings.JSON200.SelectedStorageIds = []uuid.UUID{storageID}
+	updated, err := root.UpdateInstanceBackupSettingsWithResponse(t.Context(), *settings.JSON200)
+	require.NoError(t, err)
+	require.NotNil(t, updated.JSON200, string(updated.Body))
+
+	// Reconciling the first storage schedules an internal backup.
+	started, err := root.StartInstanceBackupWithResponse(t.Context())
+	require.NoError(t, err)
+	if started.StatusCode() != 202 {
+		require.Equal(t, 409, started.StatusCode(), string(started.Body))
+		require.Contains(t, string(started.Body), "already_running")
+	}
+	var completed apiclient.InstanceBackup
+	testwait.Until(t, "internal database backup", func(ctx context.Context) error {
+		backups, err := root.ListInstanceBackupsWithResponse(ctx, nil)
+		if err != nil {
+			return err
+		}
+		require.NotNil(t, backups.JSON200)
+		for _, backup := range backups.JSON200.Items {
+			if backup.Status == apiclient.InstanceBackupStatusValueCOMPLETED {
+				completed = backup
+				return nil
+			}
+		}
+		return fmt.Errorf("waiting for internal dump")
+	})
+
+	return completed
+}
+
+func TestDesktopToServer(t *testing.T) {
+	t.Setenv("APP_VERSION", "dev")
+	t.Setenv("DATABASUS_INSTALLATION_METHOD", "")
+	host := newDesktopHost(t, true)
+	host.version = "dev"
+	host.install(t, "desktop-transfer")
+	stop := host.launch(t)
+	team := host.createTeamInWorkspace(t, "Transferred "+uuid.NewString())
+	root := team.Owner.Client
+	workspace := team.Workspace
+	original, err := root.GetInstanceSettingsWithResponse(t.Context())
+	require.NoError(t, err)
+	require.Contains(t, original.JSON200.InstallationType, "desktop-")
+	backup := waitForDesktopBackup(t, root, team.StorageID)
+	require.NotEmpty(t, backup.Copies)
+	token, err := root.CreateInstanceBackupDownloadTokenWithResponse(t.Context(), backup.Id,
+		apiclient.InstanceBackupDownloadTokenCreate{CopyId: backup.Copies[0].Id})
+	require.NoError(t, err)
+	require.NotNil(t, token.JSON201, string(token.Body))
+	download, err := root.DownloadInstanceBackupWithResponse(
+		t.Context(),
+		&apiclient.DownloadInstanceBackupParams{Token: token.JSON201.Token},
+	)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, download.StatusCode())
+	source := recoverySource{
+		archive:   download.Body,
+		masterKey: readHostFile(t, filepath.Join(host.dataDirectory, "secret.key")),
+		rootEmail: team.Owner.Email,
+	}
+	stop()
+
+	target := startRebuildingServer(t, newOperatorHost(t), testdb.Open(t))
+	targetRoot, _ := target.signUp(t)
+	recoveryID := target.prepareRecovery(t, targetRoot, source)
+	accepted := applyTargetRecovery(t, targetRoot, recoveryID)
+	require.Equal(t, http.StatusAccepted, accepted.StatusCode(), string(accepted.Body))
+	restored := target.waitForSignIn(t, signInCredentials{email: source.rootEmail, password: targetRootPassword})
+	workspaces, err := restored.ListWorkspacesWithResponse(t.Context(), nil)
+	require.NoError(t, err)
+	require.NotNil(t, workspaces.JSON200)
+	var names []string
+	for _, item := range workspaces.JSON200.Items {
+		names = append(names, item.Name)
+	}
+	require.Contains(t, names, workspace.Name)
+	options, err := target.newClient(t).GetSignInOptionsWithResponse(t.Context())
+	require.NoError(t, err)
+	settings, err := restored.GetInstanceSettingsWithResponse(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, target.environment.Config.InstallationType, options.JSON200.InstallationType)
+	require.Equal(t, options.JSON200.InstallationType, settings.JSON200.InstallationType)
+	require.Contains(t, settings.JSON200.InstallationType, "server-")
 }

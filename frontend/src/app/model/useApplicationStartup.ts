@@ -2,7 +2,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { diskApi } from '@/entities/disk';
-import { settingsApi, userApi, UserRole, type User, type InstanceSettings } from '@/entities/users';
+import {
+  isDesktop,
+  settingsApi,
+  userApi,
+  UserRole,
+  type User,
+  type InstanceSettings,
+} from '@/entities/users';
 import { workspaceApi, WorkspaceRole, type Workspace } from '@/entities/workspaces';
 import { useSessionQuery } from '@/shared/api';
 import { useSessionGuard } from '@/shared/auth';
@@ -228,6 +235,7 @@ export function useApplicationStartup(requestedWorkspaceId?: string) {
   return {
     user,
     settings,
+    isDesktop: settings && isDesktop(settings.installationType),
     workspaces,
     selectedWorkspace,
     diskUsage,

@@ -2,12 +2,10 @@ package apptest_test
 
 import (
 	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -23,20 +21,8 @@ func TestTelemetryCollectionCaps(t *testing.T) {
 	t.Run("limits every array to 200 when the instance contains more entries", func(t *testing.T) {
 		t.Parallel()
 
-		receiver := &telemetryReceiver{status: http.StatusOK}
-		server := httptest.NewServer(receiver)
-		t.Cleanup(server.Close)
-
-		team := enginetest.NewTeam(
-			t,
-			apptest.WithTelemetry(
-				apptest.TelemetrySettings{
-					ReceiverURL:  server.URL,
-					IdentityPath: filepath.Join(t.TempDir(), "identity.json"),
-				},
-			),
-		)
-
+		receiver, telemetry := newTelemetryReceiver(t)
+		team := enginetest.NewTeam(t, telemetry)
 		source := containers.StartPostgres(t, "postgres:18")
 		var notifierSettings apiclient.NotifierSettings
 		require.NoError(t, notifierSettings.FromWebhookNotifierSettings(apiclient.WebhookNotifierSettings{
@@ -47,19 +33,35 @@ func TestTelemetryCollectionCaps(t *testing.T) {
 			AcceptedCategories: []apiclient.NotificationCategory{apiclient.NotificationCategoryALL},
 		}))
 
+		s3ID := apptest.CreateStorage(t, team.Owner, team.Workspace.Id, newTelemetryS3(t)).Id
+		lastID := team.App.InsertSqliteDatabase(t, team.Workspace.Id)
+
+		apptest.SaveBackupConfigWithStorages(t, team.Owner, lastID, s3ID)
+
 		for index := range 201 {
-			database := team.CreateDatabase(t, apiclient.PostgresqlLogicalSettings{
-				Host:      source.Host,
-				Port:      source.Port,
-				Username:  containers.PostgresUsername,
-				Password:  new(containers.PostgresPassword),
-				Database:  new(containers.PostgresDatabase),
-				SslMode:   apiclient.PostgresqlSslModeDisable,
-				SshTunnel: enginetest.NewDisabledSSHTunnelSettings(),
-				CpuCount:  1,
-			})
-			team.App.ExecuteSQL(t, "UPDATE databases SET health_status = 'AVAILABLE' WHERE id = ?", database.Id)
-			team.App.CreateLocalStorage(t, team.Owner, team.Workspace.Id)
+			if index < 200 {
+				created, err := team.Owner.Client.CreateDatabaseWithResponse(t.Context(), apiclient.DatabaseCreate{
+					WorkspaceId: team.Workspace.Id,
+					Name:        fmt.Sprintf("A-%03d", index),
+					NotifierIds: []uuid.UUID{},
+					Settings: enginetest.NewDatabaseSettings(t, apiclient.PostgresqlLogicalSettings{
+						Host:      source.Host,
+						Port:      source.Port,
+						Username:  containers.PostgresUsername,
+						Password:  new(containers.PostgresPassword),
+						Database:  new(containers.PostgresDatabase),
+						SslMode:   apiclient.PostgresqlSslModeDisable,
+						SshTunnel: enginetest.NewDisabledSSHTunnelSettings(),
+						CpuCount:  1,
+					}),
+				})
+				require.NoError(t, err)
+				require.NotNil(t, created.JSON201, string(created.Body))
+				database := created.JSON201
+				team.App.ExecuteSQL(t, "UPDATE databases SET health_status = 'AVAILABLE' WHERE id = ?", database.Id)
+				apptest.SaveBackupConfigWithStorages(t, team.Owner, database.Id, s3ID)
+				team.App.CreateLocalStorage(t, team.Owner, team.Workspace.Id)
+			}
 			apptest.CreateNotifier(t, team.Owner, team.Workspace.Id, notifierSettings)
 			agent, err := team.Admin.Client.CreateVerificationAgentWithResponse(
 				t.Context(),
@@ -68,6 +70,11 @@ func TestTelemetryCollectionCaps(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, agent.JSON201, string(agent.Body))
 		}
+
+		var activeIDs []uuid.UUID
+		team.App.QuerySQL(t, &activeIDs, "SELECT id FROM databases WHERE health_status='AVAILABLE' ORDER BY name,id")
+		require.Len(t, activeIDs, 201)
+		require.Equal(t, lastID, activeIDs[200])
 
 		team.App.RunJobPass(t, "telemetry_ping")
 		team.App.Clock.Advance(time.Minute)
@@ -78,6 +85,15 @@ func TestTelemetryCollectionCaps(t *testing.T) {
 		for _, collection := range []string{"databases", "storages", "notifiers", "verificationAgents"} {
 			assert.Len(t, reports[0][collection], 200)
 		}
+		databases, ok := reports[0]["databases"].([]any)
+		require.True(t, ok)
+		for _, raw := range databases {
+			entry, isEntry := raw.(map[string]any)
+			require.True(t, isEntry)
+			require.Equal(t, "POSTGRES_LOGICAL", entry["type"])
+			require.Equal(t, []any{"S3"}, entry["storageTypes"])
+		}
+
 		storageTypes, isStorageArray := reports[0]["storages"].([]any)
 		require.True(t, isStorageArray)
 		for _, storageType := range storageTypes {

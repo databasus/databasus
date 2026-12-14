@@ -69,6 +69,7 @@ export const id: typeof en = {
       community: 'Komunitas',
       discord: 'Discord',
       telegram: 'Telegram',
+      installationTypeHint: 'Mode desktop atau server, arsitektur prosesor, dan metode instalasi.',
       newVersionAvailable: 'Versi baru tersedia',
     },
     diskUsage: {

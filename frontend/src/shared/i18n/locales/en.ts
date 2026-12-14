@@ -88,6 +88,7 @@ export const en = {
       community: 'Community',
       discord: 'Discord',
       telegram: 'Telegram',
+      installationTypeHint: 'Desktop or server, processor architecture and installation method.',
       newVersionAvailable: 'New version available',
     },
     diskUsage: {

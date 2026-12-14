@@ -160,12 +160,20 @@ func (r *storageRepository) list(ctx context.Context, filter storageListFilter) 
 	return storages, nil
 }
 
-func (r *storageRepository) listTypes(ctx context.Context) ([]Type, error) {
-	var storageTypes []Type
+func (r *storageRepository) listTypes(ctx context.Context) (map[uuid.UUID]Type, error) {
+	var rows []struct {
+		ID   uuid.UUID
+		Type Type
+	}
 
-	err := database.Conn(ctx, r.db).Raw("SELECT type FROM storages").Scan(&storageTypes).Error
+	err := database.Conn(ctx, r.db).Raw("SELECT id, type FROM storages").Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("list the storage types: %w", err)
+	}
+
+	storageTypes := make(map[uuid.UUID]Type, len(rows))
+	for _, row := range rows {
+		storageTypes[row.ID] = row.Type
 	}
 
 	return storageTypes, nil

@@ -55,6 +55,7 @@ const renderDiskUsage = async ({
       isAllowMemberInvitations: false,
       isMemberAllowedToCreateWorkspaces: false,
       isEmailConfigured: false,
+      installationType: 'server-x64-docker',
       isPublicUrlConfigured: false,
       twoFactorRequirement: 'OFF',
     }),
@@ -149,6 +150,7 @@ describe('Requiring the authenticator app from the instance settings', () => {
     isAllowMemberInvitations: false,
     isMemberAllowedToCreateWorkspaces: false,
     isEmailConfigured: false,
+    installationType: 'server-x64-docker',
     isPublicUrlConfigured: false,
     twoFactorRequirement: 'OFF',
   };

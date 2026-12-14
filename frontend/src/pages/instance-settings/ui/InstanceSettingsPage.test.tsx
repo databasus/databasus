@@ -20,6 +20,7 @@ const settings: InstanceSettings = {
   isMemberAllowedToCreateWorkspaces: false,
   twoFactorRequirement: 'OFF',
   isEmailConfigured: true,
+  installationType: 'server-x64-docker',
   isPublicUrlConfigured: false,
 };
 const openSettings = async (onSettingsChanged = vi.fn(), initialSettings = settings) => {
@@ -291,6 +292,7 @@ describe('InstanceSettingsPage second factor', () => {
     await openSettings(vi.fn(), {
       ...settings,
       isEmailConfigured: false,
+      installationType: 'server-x64-docker',
       isPublicUrlConfigured: false,
       twoFactorRequirement: 'EMAIL',
     });

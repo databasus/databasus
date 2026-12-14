@@ -8,6 +8,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 
 | Term | Meaning |
 | --- | --- |
+| Installation method | How Databasus was installed, such as a Docker container, a Helm release or a Desktop package. |
+| Installation type | The running mode, processor architecture and installation method reported by the API and telemetry. |
 | Installation mode | Desktop or Docker. It determines where settings and data live and which clients must be installed. The application mode (development or production) controls development behavior separately. |
 | Desktop profile | The private directory that holds one Desktop installation’s settings and mutable state. Application resources live beside the executable and can be replaced during an update. |
 | Database | A user's database that Databasus connects to and backs up. A Files database, which is a set of files and directories on a server, is also a database. The term never means Databasus's own database. |
@@ -146,6 +148,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Healthcheck config | The settings of a database that decide whether and how often it is checked and how many failed checks make it unavailable. They also decide whether status changes notify and how long attempts are kept. |
 | Healthcheck attempt | The recorded result of one availability check of a database. |
 | Master key | The secret in the data volume that encrypts stored secrets, backup files and Databasus backups. Root admin saves this same key outside the server, because a Databasus backup and the user-database backup files are useless without it. Exporting the key hands out the existing key and creates no second recovery secret. |
+| Databasus backup enablement | Automatic selection is on or the manual selection contains a storage. Backups can be enabled without an available destination, regardless of backup health. |
 | Databasus backup | An encrypted snapshot of the internal database: accounts, settings, encrypted credentials and the backup catalog. It differs from a backup of a user's database. Its file contains neither the master key nor the backup files of user databases. |
 | Databasus backup destination | One existing workspace storage the next Databasus backup goes to. Destinations are computed from the mode, the exclusions and the manual selection. A destination owns no provider settings or credentials. Only the last destination cannot be deleted. |
 | Every-storage mode | The Databasus backup mode, on by default, in which every storage of every workspace is a destination except the excluded ones. |

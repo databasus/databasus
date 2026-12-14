@@ -540,9 +540,11 @@ The verification agent is a CLI worker on a machine the user provides. It proves
 
 The backend chooses the installation mode from the process environment before reading any file. Docker sets `DATABASUS_INSTALLATION=docker`. In Docker, only nonempty process values take priority over the optional `.env` file. If `DATABASE_DSN` is empty or absent in both sources, the backend uses the connection string published by the startup script.
 
+The backend derives the installation type from the running mode, binary architecture and the process variable `DATABASUS_INSTALLATION_METHOD`. Files read by the backend cannot set this marker. The frontend displays the type returned by the API. Telemetry uses the same value independently of browser sessions.
+
 An empty or absent selector opens Desktop in production mode. The launcher owns the local PostgreSQL cluster and writes two ports and a password to `desktop.json`. The backend and console commands share the same private profile. It defaults to `%LOCALAPPDATA%\Databasus` on Windows and `$XDG_DATA_HOME/databasus` on Linux (falling back to `$HOME/.local/share/databasus`). Use `--desktop-profile <directory>` to select another installation. Application resources live beside the resolved executable, so an update preserves the profile.
 
-Desktop accepts only `APP_VERSION` and the anonymous telemetry opt-out from the application environment. It also honors `IS_DISABLE_ANONYMOUS_TELEMETRY=true` in the profile’s optional `.env`. An unreadable or malformed file or an invalid opt-out value in either source disables reporting and produces a warning without the input values. This exception lets the backend start without sending unwanted reports. Docker still rejects invalid settings.
+Besides the installation marker, Desktop accepts only `APP_VERSION` and the anonymous telemetry opt-out from the application environment. It also honors `IS_DISABLE_ANONYMOUS_TELEMETRY=true` in the profile’s optional `.env`. An unreadable or malformed file or an invalid opt-out value in either source disables reporting and produces a warning without the input values. This exception lets the backend start without sending unwanted reports. Docker still rejects invalid settings.
 
 - `app` loads the selected settings once at startup through `lib/config`.
 - When a required setting is missing or fails validation, `app` refuses to start with a message that names it.

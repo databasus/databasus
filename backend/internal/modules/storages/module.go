@@ -136,7 +136,7 @@ type Module interface {
 	// GetAllStorages returns every storage of every workspace, ordered by name and ID.
 	GetAllStorages(ctx context.Context) ([]Storage, error)
 	// GetStorageTypes returns the type of every storage of the instance, for telemetry.
-	GetStorageTypes(ctx context.Context) ([]Type, error)
+	GetStorageTypes(ctx context.Context) (map[uuid.UUID]Type, error)
 	TransferStorage(ctx context.Context, actor users.Actor, transfer StorageTransfer) error
 	OnWorkspaceDeleting(ctx context.Context, event workspaces.WorkspaceDeleting) error
 	// SubscribeToStorageTransferring is called by internal/app while it builds the application. The

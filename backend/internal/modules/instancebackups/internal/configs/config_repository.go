@@ -181,3 +181,18 @@ func (r *configRepository) updateRecoveryMarker(
 
 	return nil
 }
+
+func (r *configRepository) isEnabled(ctx context.Context) (bool, error) {
+	var enabled []bool
+	err := database.Conn(ctx, r.db).Raw(`SELECT should_back_up_every_storage OR EXISTS (
+ SELECT 1 FROM instancebackups_selected_storages
+ ) FROM instancebackups_configs WHERE id`).Scan(&enabled).Error
+	if err != nil {
+		return false, fmt.Errorf("read Databasus backup enablement: %w", err)
+	}
+	if len(enabled) == 0 {
+		return false, errConfigMissing
+	}
+
+	return enabled[0], nil
+}

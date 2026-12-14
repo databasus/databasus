@@ -81,6 +81,8 @@ const (
 )
 
 type Module interface {
+	GetConfiguredStorageIDs(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error)
+
 	RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks)
 	// Start fails the backups the previous run left in progress and keeps ctx, the application's
 	// context, from which every backup run derives its own. internal/app calls it before the jobs

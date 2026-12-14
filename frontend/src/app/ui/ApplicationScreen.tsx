@@ -25,7 +25,7 @@ import { StoragesComponent } from '@/pages/storages';
 import { UsersPage } from '@/pages/users';
 import { WorkspaceSettingsComponent } from '@/pages/workspace-settings';
 import { useSessionGuard } from '@/shared/auth';
-import { APP_VERSION, CONTAINER_ARCH } from '@/shared/config';
+import { APP_VERSION } from '@/shared/config';
 import { useLocale } from '@/shared/i18n';
 import { getApplicationPath, parseApplicationPath, useNavigationIntent } from '@/shared/navigation';
 import { LoadFailure } from '@/shared/ui';
@@ -222,6 +222,39 @@ export const ApplicationScreen = () => {
   return (
     <>
       <AppShell
+        footer={
+          <div className="hidden shrink-0 text-xs text-muted md:flex md:flex-col md:items-start">
+            <span>{`v${APP_VERSION}`}</span>
+            <div className="min-h-4">
+              {globalSettings && (
+                <Tooltip
+                  label={t('app.navigation.installationTypeHint')}
+                  events={{ hover: true, focus: true, touch: false }}
+                >
+                  <span tabIndex={0} className="block whitespace-nowrap">
+                    {globalSettings.installationType}
+                  </span>
+                </Tooltip>
+              )}
+            </div>
+            {isNewGitHubVersionAvailable && (
+              <Tooltip
+                label={t('app.navigation.newVersionAvailable')}
+                events={{ hover: true, focus: true, touch: false }}
+              >
+                <a
+                  className="inline-flex"
+                  aria-label={t('app.navigation.newVersionAvailable')}
+                  href="https://github.com/databasus/databasus/releases/latest"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span className="inline-flex h-2 w-2 rounded-full bg-success-fill" />
+                </a>
+              </Tooltip>
+            )}
+          </div>
+        }
         workspaceSelector={
           isNavigationReady && (
             <WorkspaceSelectionComponent
@@ -372,27 +405,6 @@ export const ApplicationScreen = () => {
             </>
           )
         )}
-        <div className="pointer-events-none absolute bottom-1 left-2 hidden text-xs text-muted md:block">
-          {`v${APP_VERSION}`}
-          <br />
-          {CONTAINER_ARCH}
-          {isNewGitHubVersionAvailable && (
-            <Tooltip
-              label={t('app.navigation.newVersionAvailable')}
-              events={{ hover: true, focus: true, touch: false }}
-            >
-              <a
-                className="pointer-events-auto ml-1 inline-flex"
-                aria-label={t('app.navigation.newVersionAvailable')}
-                href="https://github.com/databasus/databasus/releases/latest"
-                target="_blank"
-                rel="noreferrer"
-              >
-                <span className="inline-flex h-2 w-2 rounded-full bg-success-fill" />
-              </a>
-            </Tooltip>
-          )}
-        </div>
       </AppShell>
       {isCreateWorkspaceDialogOpen && user && globalSettings && (
         <CreateWorkspaceDialog

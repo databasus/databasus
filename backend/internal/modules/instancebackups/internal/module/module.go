@@ -81,3 +81,7 @@ func (m *Module) RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks) {
 }
 
 func (m *Module) GetJobs() []background.Job { return m.jobs }
+
+func (m *Module) IsInstanceBackupEnabled(ctx context.Context) (bool, error) {
+	return m.configs.IsInstanceBackupEnabled(ctx)
+}

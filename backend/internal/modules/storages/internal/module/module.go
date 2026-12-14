@@ -99,7 +99,7 @@ func (m *Module) GetAllStorages(ctx context.Context) ([]storage.Storage, error) 
 	return m.storages.GetAllStorages(ctx)
 }
 
-func (m *Module) GetStorageTypes(ctx context.Context) ([]storage.Type, error) {
+func (m *Module) GetStorageTypes(ctx context.Context) (map[uuid.UUID]storage.Type, error) {
 	return m.storages.GetStorageTypes(ctx)
 }
 

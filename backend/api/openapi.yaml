@@ -5419,11 +5419,18 @@ components:
         email:
           type: string
           description: The address the code went to
+    InstallationType:
+      type: string
+      description: Running installation mode, processor architecture and installation method.
+      pattern: '^(server-(x64|arm64)-(docker|helm)|desktop-(x64|arm64)-(windows|deb|rpm|pacman|dev))$'
+      example: server-x64-docker
     SignInOptions:
       type: object
       description: What the sign-in page offers
-      required: [hasAnyUser, isRegistrationOpen]
+      required: [hasAnyUser, isRegistrationOpen, installationType]
       properties:
+        installationType:
+          $ref: "#/components/schemas/InstallationType"
         hasAnyUser:
           type: boolean
           description: Whether the instance has a user; without one the page offers the first registration
@@ -5604,6 +5611,7 @@ components:
       type: object
       description: The settings of the instance
       required:
+        - installationType
         - isAllowExternalRegistrations
         - isAllowMemberInvitations
         - isMemberAllowedToCreateWorkspaces
@@ -5611,6 +5619,8 @@ components:
         - isEmailConfigured
         - isPublicUrlConfigured
       properties:
+        installationType:
+          $ref: "#/components/schemas/InstallationType"
         isAllowExternalRegistrations:
           type: boolean
           description: Anyone may sign up without an invitation

@@ -399,8 +399,18 @@ type FieldError struct {
 	Field string `json:"field"`
 }
 
+// InstallationType Running installation mode, processor architecture and installation method.
+//
+// Example: server-x64-docker
+type InstallationType = string
+
 // InstanceSettings The settings of the instance
 type InstanceSettings struct {
+	// InstallationType Running installation mode, processor architecture and installation method.
+	//
+	// Example: server-x64-docker
+	InstallationType InstallationType `json:"installationType"`
+
 	// IsAllowExternalRegistrations Anyone may sign up without an invitation
 	IsAllowExternalRegistrations bool `json:"isAllowExternalRegistrations"`
 
@@ -616,6 +626,11 @@ type SignInCompletedOutcome string
 type SignInOptions struct {
 	// HasAnyUser Whether the instance has a user; without one the page offers the first registration
 	HasAnyUser bool `json:"hasAnyUser"`
+
+	// InstallationType Running installation mode, processor architecture and installation method.
+	//
+	// Example: server-x64-docker
+	InstallationType InstallationType `json:"installationType"`
 
 	// IsRegistrationOpen Whether anyone may sign up without an invitation link
 	IsRegistrationOpen bool `json:"isRegistrationOpen"`

@@ -88,6 +88,7 @@ export const ru: typeof en = {
       community: 'Сообщество',
       discord: 'Discord',
       telegram: 'Telegram',
+      installationTypeHint: 'Режим работы, архитектура процессора и способ установки.',
       newVersionAvailable: 'Доступна новая версия',
     },
     diskUsage: {

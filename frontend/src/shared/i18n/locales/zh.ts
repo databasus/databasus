@@ -88,6 +88,7 @@ export const zh: typeof en = {
       community: '社区',
       discord: 'Discord',
       telegram: 'Telegram',
+      installationTypeHint: '桌面版或服务器版、处理器架构和安装方式。',
       newVersionAvailable: '有新版本可用',
     },
     diskUsage: {

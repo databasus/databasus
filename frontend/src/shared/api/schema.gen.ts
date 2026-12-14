@@ -2750,8 +2750,14 @@ export interface components {
             /** @description The address the code went to */
             email: string;
         };
+        /**
+         * @description Running installation mode, processor architecture and installation method.
+         * @example server-x64-docker
+         */
+        InstallationType: string;
         /** @description What the sign-in page offers */
         SignInOptions: {
+            installationType: components["schemas"]["InstallationType"];
             /** @description Whether the instance has a user; without one the page offers the first registration */
             hasAnyUser: boolean;
             /** @description Whether anyone may sign up without an invitation link */
@@ -2868,6 +2874,7 @@ export interface components {
         UserStatus: "ACTIVE" | "INACTIVE";
         /** @description The settings of the instance */
         InstanceSettings: {
+            installationType: components["schemas"]["InstallationType"];
             /** @description Anyone may sign up without an invitation */
             isAllowExternalRegistrations: boolean;
             /** @description A user who is not an instance admin may invite users */

@@ -99,6 +99,7 @@ type SignInOutcome struct {
 }
 
 type SignInOptions struct {
+	InstallationType   string
 	HasAnyUser         bool
 	IsRegistrationOpen bool
 }
@@ -109,12 +110,13 @@ func (s *Service) GetSignInOptions(ctx context.Context) (SignInOptions, error) {
 		return SignInOptions{}, err
 	}
 
-	instanceSettings, err := s.settings.GetSettings(ctx)
+	instanceSettings, err := s.settings.GetInstanceSettings(ctx)
 	if err != nil {
 		return SignInOptions{}, err
 	}
 
 	return SignInOptions{
+		InstallationType:   instanceSettings.InstallationType,
 		HasAnyUser:         hasAnyUser,
 		IsRegistrationOpen: instanceSettings.IsAllowExternalRegistrations,
 	}, nil

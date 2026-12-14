@@ -11,6 +11,7 @@ import (
 )
 
 type Config struct {
+	InstallationType     string  `env:"-"`
 	DesktopProfile       string  `env:"-"`
 	ServerAddress        string  `env:"-"`
 	EmbeddedPostgresPort int     `env:"-"`

@@ -70,6 +70,7 @@ func (h *Handler) SendTestEmail(
 
 func toInstanceSettingsBody(instanceSettings settings.InstanceSettings) InstanceSettings {
 	return InstanceSettings{
+		InstallationType:                  instanceSettings.InstallationType,
 		IsAllowExternalRegistrations:      instanceSettings.IsAllowExternalRegistrations,
 		IsAllowMemberInvitations:          instanceSettings.IsAllowMemberInvitations,
 		IsMemberAllowedToCreateWorkspaces: instanceSettings.IsMemberAllowedToCreateWorkspaces,

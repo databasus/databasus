@@ -51,7 +51,11 @@ func Load(spec LoadSpec) (Config, LoadReport, error) {
 	if spec.DesktopProfile != "" {
 		return loadDesktop(spec)
 	}
-	loadedConfig := Config{ServerAddress: ":4005", EmbeddedPostgresPort: 5437}
+	loadedConfig := Config{
+		InstallationType:     getInstallationType(false),
+		ServerAddress:        ":4005",
+		EmbeddedPostgresPort: 5437,
+	}
 
 	variables, report, err := ReadVariables(spec)
 	if err != nil {

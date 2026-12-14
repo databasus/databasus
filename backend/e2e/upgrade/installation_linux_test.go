@@ -2,6 +2,7 @@ package upgrade
 
 import (
 	"context"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -12,6 +13,16 @@ import (
 func checkImageDefaults(t *testing.T) {
 	t.Helper()
 	t.Parallel()
+	t.Run("without an architecture variable", func(t *testing.T) { t.Parallel(); checkInstallation(t, false) })
+	t.Run("ignores an architecture override", func(t *testing.T) { t.Parallel(); checkInstallation(t, true) })
+}
+
+func checkInstallation(t *testing.T, hasOverride bool) {
+	t.Helper()
+	variables := []string{"IS_DISABLE_ANONYMOUS_TELEMETRY=true"}
+	if hasOverride {
+		variables = append(variables, "CONTAINER_ARCH=invalid")
+	}
 	_, image := getUpgradeImages(t)
 	docker, err := newDockerHost()
 	require.NoError(t, err)
@@ -33,7 +44,7 @@ func checkImageDefaults(t *testing.T) {
 		containers.RunSpec{
 			Name:          name,
 			Image:         image,
-			Env:           []string{"IS_DISABLE_ANONYMOUS_TELEMETRY=true"},
+			Env:           variables,
 			NetworkName:   resources.networkName,
 			NetworkAlias:  name,
 			Mount:         resources.volumeName + ":" + instanceDataPath,
@@ -52,6 +63,11 @@ func checkImageDefaults(t *testing.T) {
 	require.Contains(t, string(file), "client tools verified")
 	runtimeFile, err := docker.ReadFileFromContainer(ctx, name, "/app/ui/build/runtime-config.js")
 	require.NoError(t, err)
+	require.NotContains(t, string(runtimeFile), "CONTAINER_ARCH")
+	if !hasOverride {
+		_, err := docker.Execute(ctx, name, []string{"sh", "-c", `test -z "${CONTAINER_ARCH+x}"`})
+		require.NoError(t, err)
+	}
 	for _, setting := range []string{"GITHUB_CLIENT_ID: ''", "GOOGLE_CLIENT_ID: ''", "IS_EMAIL_CONFIGURED: 'false'", "CLOUDFLARE_TURNSTILE_SITE_KEY: ''"} {
 		require.Contains(t, string(runtimeFile), setting)
 	}
@@ -65,11 +81,14 @@ func checkImageDefaults(t *testing.T) {
 		),
 	)
 	var settings struct {
-		IsEmailConfigured *bool `json:"isEmailConfigured"`
+		InstallationType  string `json:"installationType"`
+		IsEmailConfigured *bool  `json:"isEmailConfigured"`
 	}
 	require.NoError(t, api.get(ctx, "/instance-settings", &settings))
 	require.NotNil(t, settings.IsEmailConfigured)
 	require.False(t, *settings.IsEmailConfigured)
+	architecture := map[string]string{"amd64": "x64", "arm64": "arm64"}[runtime.GOARCH]
+	require.Equal(t, "server-"+architecture+"-docker", settings.InstallationType)
 	mode, err := docker.Execute(ctx, name, []string{"printenv", "DATABASUS_INSTALLATION"})
 	require.NoError(t, err)
 	require.Contains(t, mode, "docker")

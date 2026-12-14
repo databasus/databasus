@@ -393,6 +393,7 @@ const instanceSettings: InstanceSettings = {
   isMemberAllowedToCreateWorkspaces: true,
   twoFactorRequirement: 'OFF',
   isEmailConfigured: true,
+  installationType: 'server-x64-docker',
   isPublicUrlConfigured: true,
 };
 

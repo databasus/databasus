@@ -26,6 +26,15 @@ if (
 
 const built = await runChild('pnpm', ['build']);
 if (built) process.exit(built);
+const releaseBuild = await runChild(
+  'pnpm',
+  ['exec', 'vite', 'build', '--base', '/release/', '--outDir', 'dist/release'],
+  {
+    env: { ...process.env, VITE_APP_VERSION: '1.0.0' },
+  },
+);
+if (releaseBuild) process.exit(releaseBuild);
+
 // Each run owns its container network namespace; a stable origin keeps visible URLs reproducible.
 const server = await preview({ preview: { host: '127.0.0.1', port: 4173, strictPort: true } });
 try {

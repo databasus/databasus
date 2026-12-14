@@ -112,13 +112,14 @@ func TestTelemetryShutdown(t *testing.T) {
 
 func TestDesktopTelemetry(t *testing.T) {
 	for _, scenario := range []struct {
-		name, file, process string
-		isDisabled          bool
+		name, file, process  string
+		isDisabled, isServer bool
 	}{
-		{"sends to the receiver without an opt-out", "", "", false},
-		{"keeps other jobs running with the process opt-out", "", "true", true},
-		{"leaves the identifier untouched with the profile opt-out", "true", "false", true},
-		{"keeps reports off when the profile setting is invalid", "invalid", "", true},
+		{"sends to the receiver without an opt-out", "", "", false, false},
+		{"keeps other jobs running with the process opt-out", "", "true", true, false},
+		{"leaves the identifier untouched with the profile opt-out", "true", "false", true, false},
+		{"keeps reports off when the profile setting is invalid", "invalid", "", true, false},
+		{"leaves the server identifier untouched with the process opt-out", "", "true", true, true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			profile := t.TempDir()
@@ -127,7 +128,13 @@ func TestDesktopTelemetry(t *testing.T) {
 				optOut := []byte("IS_DISABLE_ANONYMOUS_TELEMETRY=" + scenario.file)
 				require.NoError(t, os.WriteFile(filepath.Join(profile, ".env"), optOut, 0o600))
 			}
-			environment := loadTestDesktop(t, profile)
+			var environment *Environment
+			if scenario.isServer {
+				environment = newTestEnvironment(t, testdb.Open(t))
+				environment.Config.TelemetryInstancePath = filepath.Join(profile, "instance.json")
+			} else {
+				environment = loadTestDesktop(t, profile)
+			}
 			var records bytes.Buffer
 			environment.Logging = logging.NewWithSinks(slog.NewJSONHandler(&records, nil))
 
@@ -142,6 +149,13 @@ func TestDesktopTelemetry(t *testing.T) {
 			application, err := New(t.Context(), environment)
 			require.NoError(t, err)
 			t.Cleanup(application.Close)
+			if scenario.isDisabled {
+				require.NoError(
+					t,
+					application.db.Exec("ALTER TABLE instancebackups_configs RENAME TO inaccessible_settings").Error,
+				)
+				require.NoError(t, application.db.Exec("ALTER TABLE storages RENAME TO inaccessible_storages").Error)
+			}
 			application.clientToolsChecker = clienttools.NewChecker(nil)
 			require.NoError(t, application.RunJobPass(t.Context(), "telemetry_ping"))
 			manual.Advance(time.Minute)

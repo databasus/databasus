@@ -271,9 +271,14 @@ func (h *desktopHost) launch(t *testing.T) func() string {
 
 func (server serverAPI) createTeam(t *testing.T) enginetest.Team {
 	t.Helper()
+	return server.createTeamInWorkspace(t, "Desktop workspace")
+}
+
+func (server serverAPI) createTeamInWorkspace(t *testing.T, name string) enginetest.Team {
+	t.Helper()
 	client, email := server.signUp(t)
 	owner := apptest.Session{Client: client, Email: email}
-	workspace := apptest.CreateWorkspace(t, owner, "Desktop workspace")
+	workspace := apptest.CreateWorkspace(t, owner, name)
 	var settings apiclient.StorageSettings
 	require.NoError(
 		t,

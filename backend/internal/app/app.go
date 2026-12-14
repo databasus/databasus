@@ -144,14 +144,15 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	})
 
 	usersModule := users.New(users.Deps{
-		DB:          db,
-		Transactor:  transactor,
-		Clock:       environment.Clock,
-		Logger:      appLogger,
-		MasterKey:   masterKey,
-		Mailer:      environment.Mailer,
-		AuditLog:    auditLog,
-		RateLimiter: rateLimiter,
+		InstallationType: environment.Config.InstallationType,
+		DB:               db,
+		Transactor:       transactor,
+		Clock:            environment.Clock,
+		Logger:           appLogger,
+		MasterKey:        masterKey,
+		Mailer:           environment.Mailer,
+		AuditLog:         auditLog,
+		RateLimiter:      rateLimiter,
 
 		IsPublicURLConfigured: environment.Config.DatabasusURL != "",
 		Turnstile: users.TurnstileSettings{
@@ -317,18 +318,21 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	}
 
 	telemetryModule := telemetry.New(telemetry.Deps{
-		Users:        usersModule,
-		Databases:    databasesModule,
-		Storages:     storagesModule,
-		Notifiers:    notifiersModule,
-		Backups:      backupsModule,
-		Verification: verificationModule,
-		Clock:        environment.Clock,
-		Logger:       appLogger,
-		Version:      environment.Config.AppVersion,
-		ReceiverURL:  environment.ExternalEndpoints.TelemetryReceiverURL,
-		IdentityPath: environment.Config.TelemetryInstancePath,
-		IsDisabled:   environment.Config.IsDisableAnonymousTelemetry,
+		InstallationType:        environment.Config.InstallationType,
+		IsEmailConfigured:       environment.Mailer.IsConfigured,
+		IsInstanceBackupEnabled: instanceBackupsModule.IsInstanceBackupEnabled,
+		Users:                   usersModule,
+		Databases:               databasesModule,
+		Storages:                storagesModule,
+		Notifiers:               notifiersModule,
+		Backups:                 backupsModule,
+		Verification:            verificationModule,
+		Clock:                   environment.Clock,
+		Logger:                  appLogger,
+		Version:                 environment.Config.AppVersion,
+		ReceiverURL:             environment.ExternalEndpoints.TelemetryReceiverURL,
+		IdentityPath:            environment.Config.TelemetryInstancePath,
+		IsDisabled:              environment.Config.IsDisableAnonymousTelemetry,
 	})
 
 	subscribeToWorkspaceDeleting(workspacesModule, databasesModule, notifiersModule, storagesModule)

@@ -118,6 +118,8 @@ func newStartup(deps StartupDeps) (*recovery.Startup, error) {
 }
 
 type Module interface {
+	IsInstanceBackupEnabled(ctx context.Context) (bool, error)
+
 	RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks)
 	// OnStorageDeleting refuses with databasus_backup_in_use a storage or workspace deletion that
 	// would remove the last Databasus backup destination, and otherwise drops the deleted storages

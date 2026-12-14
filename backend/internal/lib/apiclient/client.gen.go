@@ -3270,6 +3270,11 @@ type IdentityConfirmation struct {
 // IdentityConfirmationMethod `EMAIL` when a code was emailed, `AUTHENTICATOR_APP` when root admin confirms with a current app code or an unused recovery code and nothing was sent
 type IdentityConfirmationMethod string
 
+// InstallationType Running installation mode, processor architecture and installation method.
+//
+// Example: server-x64-docker
+type InstallationType = string
+
 // InstanceBackup One encrypted snapshot of the internal database and its copies
 type InstanceBackup struct {
 	// CompletedAt When the last copy reached its final state
@@ -3584,6 +3589,11 @@ type InstanceRecoveryUpload struct {
 
 // InstanceSettings The settings of the instance
 type InstanceSettings struct {
+	// InstallationType Running installation mode, processor architecture and installation method.
+	//
+	// Example: server-x64-docker
+	InstallationType InstallationType `json:"installationType"`
+
 	// IsAllowExternalRegistrations Anyone may sign up without an invitation
 	IsAllowExternalRegistrations bool `json:"isAllowExternalRegistrations"`
 
@@ -4948,6 +4958,11 @@ type SignInCompletedOutcome string
 type SignInOptions struct {
 	// HasAnyUser Whether the instance has a user; without one the page offers the first registration
 	HasAnyUser bool `json:"hasAnyUser"`
+
+	// InstallationType Running installation mode, processor architecture and installation method.
+	//
+	// Example: server-x64-docker
+	InstallationType InstallationType `json:"installationType"`
 
 	// IsRegistrationOpen Whether anyone may sign up without an invitation link
 	IsRegistrationOpen bool `json:"isRegistrationOpen"`

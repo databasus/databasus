@@ -14,6 +14,7 @@ import (
 type Option func(*settings)
 
 type settings struct {
+	installationType             string
 	readDelay                    *ReadDelay
 	s3MaxPartsPerObject          int
 	isTelemetryEnabled           bool
@@ -217,4 +218,8 @@ func WithSqliteReaderBuildsDir(directory string) Option {
 
 func WithS3MaxPartsPerObject(parts int) Option {
 	return func(applied *settings) { applied.s3MaxPartsPerObject = parts }
+}
+
+func WithInstallationType(installationType string) Option {
+	return func(options *settings) { options.installationType = installationType }
 }

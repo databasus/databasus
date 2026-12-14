@@ -86,7 +86,7 @@ func (c Config) GetPrivateTempDir() string {
 
 func loadDesktop(spec LoadSpec) (Config, LoadReport, error) {
 	report := LoadReport{DesktopProfile: spec.DesktopProfile}
-	settings := Config{DesktopProfile: spec.DesktopProfile}
+	settings := Config{InstallationType: getInstallationType(true), DesktopProfile: spec.DesktopProfile}
 	variables := map[string]string{"ENV_MODE": string(EnvModeProduction)}
 	if version := os.Getenv("APP_VERSION"); version != "" {
 		variables["APP_VERSION"] = version
