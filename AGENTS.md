@@ -183,6 +183,9 @@ What the agent does with findings:
 
 ## The best code is unwritten
 
+Verify the facts behind your reasoning with reliable online sources instead of relying on memory.
+When they fit the task, follow established practices and naming conventions used in similar projects and across the industry.
+
 Before doing a task, check whether it is needed in this form. If the feature can be skipped or done much more simply, offer that to the user before implementing. Say what they lose and what they save.
 
 - Product:
