@@ -535,6 +535,7 @@ func TestAbandonStorageCleanup(t *testing.T) {
 
 				tm := newTeam(t)
 				namespace := apptest.CreateStorageNamespace(t, tm.owner, tm.workspace.Id)
+				deletion := namespace.HoldNextDeletion(t, tm.owner, shouldFail)
 				tm.app.WriteUnpublishedFile(t, namespace.StorageID, "late.dump")
 				tm.app.RequestStorageFileDeletions(t, storages.FileDeletionRequest{
 					References: []storages.StoredFileReference{
@@ -542,7 +543,7 @@ func TestAbandonStorageCleanup(t *testing.T) {
 					},
 					Scope: nil,
 				})
-				deletion := namespace.HoldNextDeletion(t, tm.owner, shouldFail)
+
 				completed := make(chan struct{})
 				go func() {
 					defer close(completed)

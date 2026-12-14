@@ -998,9 +998,11 @@ func TestTestConnection(t *testing.T) {
 		name, version, status      string
 		canIdentify, refusesDelete bool
 	}{
-		{"succeeds when the delete of the probe is denied", "", "", true, true},
-		{"removes each unique probe when unversioned", "", "", true, false},
-		{"deletes only the null probe when suspended", "null", "Suspended", true, false},
+		{"succeeds when the delete of the probe is denied", "immutable", "Enabled", true, true},
+		{"rejects a replaced unversioned probe", "", "", false, false},
+		{"rejects a replaced null probe", "null", "Suspended", false, false},
+		{"leaves each replaceable probe when unversioned", "", "", true, false},
+		{"leaves the null probe when suspended", "null", "Suspended", true, false},
 		{"keeps probes when a version ID is missing", "", "Enabled", false, false},
 		{"targets the written probe when versioned", "probe-version", "Enabled", true, false},
 	} {
@@ -1008,9 +1010,20 @@ func TestTestConnection(t *testing.T) {
 			t.Parallel()
 			var mutex sync.Mutex
 			written := map[string]bool{}
+			owners := map[string]string{}
+			originalOwners := map[string]bool{}
+			bothWritten := make(chan struct{})
+			replacements := map[string]string{}
 			attempted := map[string]bool{}
 			remaining := map[string]bool{}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == "GET" && !r.URL.Query().Has("versioning") {
+					select {
+					case <-bothWritten:
+					case <-r.Context().Done():
+						return
+					}
+				}
 				mutex.Lock()
 				defer mutex.Unlock()
 				key := r.URL.Path
@@ -1032,19 +1045,40 @@ func TestTestConnection(t *testing.T) {
 				case http.MethodPut:
 					assert.False(t, written[key])
 					written[key] = true
+					owners[key] = r.Header.Get("X-Amz-Meta-Probe-Owner")
+					assert.NotEmpty(t, owners[key])
+					originalOwners[owners[key]] = true
+					if len(owners) == 2 {
+						close(bothWritten)
+					}
+					assert.Empty(t, r.Header.Get("X-Amz-Object-Lock-Mode"))
 					remaining[key] = true
 					w.Header().Set("ETag", `"probe"`)
 					if scenario.version != "" {
 						w.Header().Set("X-Amz-Version-Id", scenario.version)
 					}
 				case http.MethodGet:
+					assert.False(t, !scenario.canIdentify && scenario.status == "Enabled")
+					assert.Equal(t, scenario.version, r.URL.Query().Get("versionId"))
 					assert.True(t, remaining[key])
+					for otherOwner := range originalOwners {
+						if otherOwner != owners[key] {
+							replacements[key] = otherOwner
+						}
+					}
+					if scenario.canIdentify {
+						w.Header().Set("X-Amz-Meta-Probe-Owner", owners[key])
+					} else {
+						w.Header().Set("X-Amz-Meta-Probe-Owner", replacements[key])
+					}
 					w.Header().Set("Content-Length", strconv.Itoa(len(connectionTestObjectContent)))
 					w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
 					_, _ = io.WriteString(w, connectionTestObjectContent)
+					owners[key] = replacements[key]
 				case http.MethodDelete:
 					assert.True(t, scenario.canIdentify)
 					assert.True(t, remaining[key])
+					w.Header().Set("X-Amz-Meta-Probe-Owner", owners[key])
 					assert.Equal(t, scenario.version, r.URL.Query().Get("versionId"))
 					attempted[key] = true
 					if scenario.refusesDelete {
@@ -1063,7 +1097,7 @@ func TestTestConnection(t *testing.T) {
 				probes.Go(func() {
 					err := target.provider.TestConnection(t.Context(), target.location())
 					if !scenario.canIdentify {
-						assert.ErrorContains(t, err, "version ID")
+						assert.Error(t, err)
 						return
 					}
 					assert.NoError(t, err)
@@ -1074,6 +1108,15 @@ func TestTestConnection(t *testing.T) {
 			mutex.Lock()
 			defer mutex.Unlock()
 			assert.Len(t, written, 2)
+			assert.Len(t, originalOwners, 2)
+			if scenario.canIdentify {
+				assert.Equal(t, replacements, owners)
+			}
+			if scenario.version == "" || scenario.version == "null" {
+				assert.Empty(t, attempted)
+				assert.Len(t, remaining, 2)
+				return
+			}
 			if scenario.canIdentify {
 				assert.Equal(t, written, attempted)
 			}

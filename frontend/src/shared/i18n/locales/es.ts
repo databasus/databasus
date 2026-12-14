@@ -119,6 +119,7 @@ export const es: typeof en = {
     },
   },
   errors: {
+    storageChanged: 'La configuración cambió. Revísela antes de repetir la prueba.',
     cleanupPending:
       'La limpieza de archivos sigue en curso. Espera a que termine o elimina los almacenamientos afectados de forma individual, aceptando que tendrás que eliminar manualmente los archivos restantes.',
     alreadyMember: 'Este usuario ya es miembro del espacio de trabajo.',
@@ -2794,6 +2795,28 @@ export const es: typeof en = {
     stale: 'No se pudo actualizar el estado.',
   },
   storages: {
+    refreshingSettings: 'Actualizando la configuración del almacenamiento…',
+    lock: {
+      testWarning:
+        'Ni los administradores pueden borrar el archivo de prueba hasta que venza la protección. Cancelar los cambios no lo elimina.',
+      label: 'Proteger las nuevas copias contra el borrado (días)',
+      hint: 'Indique los días solo si el bucket no tiene un plazo predeterminado. Deje el campo vacío para usar sus reglas sin verificar un mínimo.',
+      invalid: 'Introduzca un número entero de días mayor que cero.',
+      tooLong: 'El plazo es demasiado largo. Reduzca el número de días.',
+      warning:
+        'Ni los administradores pueden borrar los archivos antes de tiempo. Vaciar el campo o cancelar los cambios conserva los bloqueos existentes.',
+      probe:
+        'El archivo de prueba puede quedar en el bucket. Quizá deba borrarlo cuando venza la protección.',
+      confirm: '¿Crear un archivo de prueba protegido en {{bucket}}?',
+      minimum: 'Protección mínima contra el borrado en días: {{days}}',
+      create: 'Crear archivo de prueba protegido',
+      rules: 'El bucket determina la protección contra el borrado',
+      failed:
+        'No se pudo verificar el plazo (días: {{days}}). Pida al administrador que revise el plazo predeterminado y los permisos.',
+      clearing:
+        'Vaciar el campo desactiva la verificación. Compruebe antes que las reglas sean suficientes.',
+      requirements: 'Requisitos de S3',
+    },
     usageUnavailable: 'No se pudo actualizar el espacio ocupado por las copias de seguridad.',
     cleanup: {
       title: 'La limpieza sigue en curso',

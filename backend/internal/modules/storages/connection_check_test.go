@@ -106,7 +106,7 @@ func TestTestStorage(t *testing.T) {
 		stranger := tm.stranger(t)
 		localStorage := tm.createLocalStorage(t, "Local")
 
-		response, err := stranger.Client.TestStorageWithResponse(t.Context(), localStorage.Id)
+		response, err := stranger.Client.TestStorageWithResponse(t.Context(), localStorage.Id, nil)
 
 		require.NoError(t, err)
 		requireProblem(t, response.StatusCode(), response.Body, http.StatusNotFound, apiclient.ProblemCodeNotFound)
@@ -118,7 +118,7 @@ func TestTestStorage(t *testing.T) {
 		tm := newTeam(t)
 		localStorage := tm.createLocalStorage(t, "Local")
 
-		response, err := tm.app.NewClient(t).TestStorageWithResponse(t.Context(), localStorage.Id)
+		response, err := tm.app.NewClient(t).TestStorageWithResponse(t.Context(), localStorage.Id, nil)
 
 		require.NoError(t, err)
 		requireProblem(t, response.StatusCode(), response.Body, http.StatusUnauthorized,
@@ -150,7 +150,14 @@ func TestTestStorage(t *testing.T) {
 func testSavedStorage(t *testing.T, session apptest.Session, storageID uuid.UUID) apiclient.StorageTestResult {
 	t.Helper()
 
-	response, err := session.Client.TestStorageWithResponse(t.Context(), storageID)
+	saved, err := session.Client.GetStorageWithResponse(t.Context(), storageID)
+	require.NoError(t, err)
+	require.NotNil(t, saved.JSON200)
+	response, err := session.Client.TestStorageWithResponse(
+		t.Context(),
+		storageID,
+		&apiclient.TestStorageParams{ProbeRevision: saved.JSON200.ProbeRevision},
+	)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 

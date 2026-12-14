@@ -295,7 +295,7 @@ type fakeLocator struct {
 	unavailableStorages map[uuid.UUID]error
 }
 
-func (l *fakeLocator) GetExclusiveWriteTypes() []providers.Type {
+func (l *fakeLocator) GetRegisteredCleanupTypes() []providers.Type {
 	return []providers.Type{providers.TypeLocal}
 }
 

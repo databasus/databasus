@@ -118,6 +118,7 @@ export const zh: typeof en = {
     },
   },
   errors: {
+    storageChanged: '存储设置已更改。请检查后重新测试。',
     cleanupPending:
       '文件清理仍在进行中。请等待清理完成，或逐个删除受影响的存储，并确认剩余文件需要手动删除。',
     alreadyMember: '该用户已经是工作区成员。',
@@ -2585,6 +2586,23 @@ export const zh: typeof en = {
     stale: '无法刷新状态。',
   },
   storages: {
+    refreshingSettings: '正在刷新存储设置…',
+    lock: {
+      testWarning: '保护期结束前，即使是管理员也无法删除此测试文件。取消编辑不会删除该文件。',
+      label: '新备份的删除保护期（天）',
+      hint: '仅当存储桶没有默认保护期时填写。留空则遵循存储桶规则，不检查最短期限。',
+      invalid: '请输入大于零的整数天数。',
+      tooLong: '保护期过长，请减少天数。',
+      warning: '即使是管理员也无法提前删除受保护的文件。清空此字段或取消编辑不会解除已有保护。',
+      probe: '测试文件可能保留在存储桶中，保护期结束后可能需要手动删除。',
+      confirm: '在 {{bucket}} 中创建受保护的测试文件？',
+      minimum: '最短删除保护期为 {{days}} 天',
+      create: '创建受保护的测试文件',
+      rules: '删除保护遵循存储桶规则',
+      failed: '无法验证 {{days}} 天的保护期。请联系管理员检查默认保护期和权限。',
+      clearing: '清空天数字段将停止检查。请先确保存储桶规则提供足够的保护。',
+      requirements: 'S3 要求',
+    },
     usageUnavailable: '无法更新备份占用空间。',
     cleanup: {
       title: '清理仍在进行中',

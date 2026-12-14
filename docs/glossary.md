@@ -14,6 +14,10 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Internal database | The PostgreSQL database that holds Databasus's own accounts, settings, encrypted credentials and backup catalog. |
 | Engine | A kind of database Databasus supports: PostgreSQL, MySQL, MariaDB, MongoDB, SQLite or Files. The term also names the code in `internal/engines` that drives it. |
 | Storage | A place where backups are kept: local disk, S3, NAS, Azure Blob, FTP or SFTP. |
+| S3 destination | The endpoint, region, addressing style, bucket and prefix of a stored file. The resource address for secret reuse covers only the endpoint. |
+| Probe revision | The identifier of the non-secret settings displayed for a saved S3 connection test. It identifies no object version. |
+| Object Lock | Provider protection of individual versions. Backup retention determines which backups Databasus selects for removal. Active-write protection excludes ongoing uploads from cleanup. |
+| Verified retention deadline | Latest confirmed expiry across a file’s objects. A missing or elapsed deadline still requires a removal check. |
 | S3 object version | One stored revision of a key. Permanent deletion by version ID removes that revision. |
 | Null version | The S3 version with the literal ID `null`. It can survive enabling versioning or be replaced while versioning is suspended. |
 | Delete marker | An S3 entry that hides earlier versions from ordinary reads. Removing it can expose those versions again. |

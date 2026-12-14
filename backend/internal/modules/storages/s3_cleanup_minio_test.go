@@ -61,6 +61,12 @@ func TestStorageFileCleanupMinio(t *testing.T) {
 			return ids
 		}
 
+		tm.app.PublishStorageFile(
+			t,
+			storages.StoredFileReference{StorageID: storage.Id, FileName: "backup"},
+			strings.NewReader("file"),
+		)
+		initial := versions()
 		first := put(firstChunk)
 		last := put(lastChunk)
 		neighbor := put("backup-other")
@@ -77,6 +83,7 @@ func TestStorageFileCleanupMinio(t *testing.T) {
 		}
 
 		setHold(minio.LegalHoldEnabled)
+
 		tm.app.RequestStorageFileDeletions(
 			t,
 			storages.FileDeletionRequest{
@@ -84,7 +91,7 @@ func TestStorageFileCleanupMinio(t *testing.T) {
 			},
 		)
 		tm.app.RunJobPass(t, "storage_file_deletion")
-		require.ElementsMatch(t, []string{first, last, neighbor}, versions())
+		require.ElementsMatch(t, append(initial, first, last, neighbor), versions())
 		require.Equal(t, 1, countPendingDeletions(t, tm.app, storage.Id))
 
 		setHold(minio.LegalHoldDisabled)

@@ -119,6 +119,7 @@ export const fr: typeof en = {
     },
   },
   errors: {
+    storageChanged: 'Les paramètres ont changé. Vérifiez-les avant de refaire le test.',
     cleanupPending:
       'Le nettoyage des fichiers est toujours en cours. Attendez sa fin ou supprimez les stockages concernés un par un, en confirmant que les fichiers restants devront être supprimés manuellement.',
     alreadyMember: "Cet utilisateur est déjà membre de l'espace de travail.",
@@ -2803,6 +2804,28 @@ export const fr: typeof en = {
     stale: "Impossible d'actualiser le statut.",
   },
   storages: {
+    refreshingSettings: 'Actualisation des paramètres du stockage…',
+    lock: {
+      testWarning:
+        'Même les administrateurs ne peuvent pas supprimer ce fichier de test avant la fin de la protection. Annuler les modifications ne le supprime pas.',
+      label: 'Protéger les nouvelles sauvegardes contre la suppression (jours)',
+      hint: 'Indiquez une durée uniquement si le bucket n’a pas de durée par défaut. Laissez vide pour appliquer ses règles sans vérifier de minimum.',
+      invalid: 'Saisissez un nombre entier de jours supérieur à zéro.',
+      tooLong: 'Durée trop longue. Réduisez le nombre de jours.',
+      warning:
+        'Même un administrateur ne peut pas supprimer les fichiers avant terme. Vider le champ ou annuler les modifications conserve les protections existantes.',
+      probe:
+        'Le fichier de test peut rester dans le bucket. Vous devrez peut-être le supprimer après expiration de la protection.',
+      confirm: 'Créer un fichier de test protégé dans {{bucket}} ?',
+      minimum: 'Protection minimale contre la suppression en jours : {{days}}',
+      create: 'Créer le fichier de test protégé',
+      rules: 'La protection suit les règles du bucket',
+      failed:
+        'Impossible de vérifier la durée (jours : {{days}}). Demandez à l’administrateur de vérifier la durée par défaut et les autorisations.',
+      clearing:
+        'Vider le champ désactive ce contrôle. Vérifiez d’abord que les règles du bucket suffisent.',
+      requirements: 'Prérequis S3',
+    },
     usageUnavailable: 'Impossible d’actualiser l’espace occupé par les sauvegardes.',
     cleanup: {
       title: 'Le nettoyage est toujours en cours',

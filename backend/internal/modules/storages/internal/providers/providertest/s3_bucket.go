@@ -3,11 +3,13 @@ package providertest
 import (
 	"encoding/xml"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +24,8 @@ type S3Object struct {
 // MinIO cannot schedule failures and inventory changes between individual requests.
 type S3Bucket struct {
 	activeRequests             sync.WaitGroup
+	Connections                atomic.Int32
+	RequestCount               atomic.Int32
 	Versions, Markers, Uploads []S3Object
 	HasObjectLock              bool
 	Held                       string
@@ -33,6 +37,9 @@ type S3Bucket struct {
 	PolicyOverride  map[string]string
 	Before          func(*http.Request) int
 	AfterDelete     func()
+	Commit          func(http.ResponseWriter, string)
+	DefaultRule     string
+	ReadContent     string
 	DenyDelete      func(S3Object) bool
 	KeepVersion     string
 	MarkerSignal    string
@@ -46,7 +53,8 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 	b.Requests = make(map[string]int)
 	b.Retention = make(map[string]time.Time)
 	var mu sync.Mutex
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b.RequestCount.Add(1)
 		b.activeRequests.Add(1)
 		defer b.activeRequests.Done()
 		mu.Lock()
@@ -114,16 +122,18 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 				_, _ = io.WriteString(w, "<Error><Code>ObjectLockConfigurationNotFoundError</Code></Error>")
 				return
 			}
-			_, _ = io.WriteString(
-				w,
-				"<ObjectLockConfiguration><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>",
-			)
+			writeResult(w, "ObjectLockConfiguration", struct {
+				ObjectLockEnabled string
+				Rule              string `xml:",innerxml"`
+			}{ObjectLockEnabled: "Enabled", Rule: b.DefaultRule})
 		case query.Has("retention"):
 			if until := b.Retention[query.Get("versionId")]; !until.IsZero() {
-				writeResult(
-					w,
-					"Retention",
-					struct{ Mode, RetainUntilDate string }{"GOVERNANCE", until.UTC().Format(time.RFC3339)},
+				mode := "GOVERNANCE"
+				if b.Commit != nil {
+					mode = "COMPLIANCE"
+				}
+				writeResult(w, "Retention",
+					struct{ Mode, RetainUntilDate string }{mode, until.UTC().Format(time.RFC3339)},
 				)
 				return
 			}
@@ -148,12 +158,24 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 				w.WriteHeader(404)
 				return
 			}
+			if b.ReadContent != "" {
+				w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = io.Copy(w, strings.NewReader(b.ReadContent))
+				return
+			}
 			_, _ = io.WriteString(w, "surviving version")
 		default:
 			t.Errorf("unexpected S3 request %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(400)
 		}
 	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			b.Connections.Add(1)
+		}
+	}
+	server.Start()
 	t.Cleanup(server.Close)
 	return server
 }
@@ -177,6 +199,9 @@ func (b *S3Bucket) writeChunk(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodPut:
 		_, _ = io.Copy(io.Discard, r.Body)
+		if b.Commit != nil && !r.URL.Query().Has("partNumber") {
+			b.Commit(w, key)
+		}
 		w.Header().Set("ETag", `"chunk"`)
 	case r.URL.Query().Has("uploads"):
 		b.Uploads = append(b.Uploads, S3Object{Key: key, ID: key})
@@ -191,7 +216,11 @@ func (b *S3Bucket) writeChunk(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		b.Uploads = withoutObject(b.Uploads, upload)
-		b.Versions = append(b.Versions, S3Object{Key: key, ID: "chunk"})
+		if b.Commit != nil {
+			b.Commit(w, key)
+		} else {
+			b.Versions = append(b.Versions, S3Object{Key: key, ID: "chunk"})
+		}
 		writeResult(w, "CompleteMultipartUploadResult", struct{ Bucket, Key, ETag string }{"backups", key, "chunk"})
 	}
 }

@@ -27,8 +27,9 @@ import (
 // bucket is one S3 storage while a call runs: the settings it was called with and the provider
 // that keeps the connections.
 type bucket struct {
-	provider *Provider
-	settings Settings
+	recordDeadline func(context.Context, time.Time) error
+	provider       *Provider
+	settings       Settings
 }
 
 const (
@@ -77,7 +78,7 @@ func (b *bucket) saveFile(ctx context.Context, access providers.FileAccess, file
 	default:
 	}
 
-	client, err := b.getClient(ctx)
+	client, err := b.getWriteClient(ctx)
 	if err != nil {
 		logger.ErrorContext(
 			ctx,
@@ -245,98 +246,78 @@ func (b *bucket) testConnection(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s3ConnectionTestTimeout)
 	defer cancel()
 
-	client, err := b.getClient(ctx)
+	client, err := b.getWriteClient(ctx)
 	if err != nil {
 		return err
 	}
 
-	probeKey := b.buildObjectKey(connectionTestObjectName + "-" + uuid.NewString())
-	probeContent := []byte(connectionTestObjectContent)
-
-	version, err := b.writeConnectionProbe(ctx, client, probeKey, probeContent)
-	if err != nil {
-		return err
-	}
-
-	if err := b.readAndVerifyConnectionProbe(ctx, client, probeKey, probeContent); err != nil {
-		return err
-	}
-
-	if version == "" && b.inspectVersioning(ctx, client) != neverVersioned {
-		return errors.New("S3 did not return a version ID for the connection probe")
-	}
-	_ = client.RemoveObject(ctx, b.settings.Bucket, probeKey, minio.RemoveObjectOptions{VersionID: version})
-
-	return nil
-}
-
-func (b *bucket) writeConnectionProbe(
-	ctx context.Context,
-	client *minio.Client,
-	objectKey string,
-	content []byte,
-) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, s3ConnectionTestTimeout)
-	defer cancel()
-
-	// The probe carries the configured storage class so a policy that constrains
-	// s3:x-amz-storage-class accepts or rejects it exactly as it would a real backup.
+	key := b.buildObjectKey(connectionTestObjectName + "-" + uuid.NewString())
+	content := []byte(connectionTestObjectContent)
+	ownership := uuid.NewString()
 	options := b.putObjectOptions()
 	options.SendContentMd5 = true
+	options.UserMetadata = map[string]string{"Probe-Owner": ownership}
+	if err = b.prepareCreation(ctx, client, &options); err != nil {
+		return err
+	}
 
 	uploaded, err := client.PutObject(
 		ctx,
 		b.settings.Bucket,
-		objectKey,
+		key,
 		bytes.NewReader(content),
 		int64(len(content)),
 		options,
 	)
-	if err == nil {
-		return uploaded.VersionID, nil
-	}
-
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "", errors.New("failed to connect to the bucket. Please check params")
-	}
-
-	switch minio.ToErrorResponse(err).Code {
-	case s3ErrCodeNoSuchBucket:
-		return "", fmt.Errorf("bucket '%s' does not exist", b.settings.Bucket)
-	case s3ErrCodeAccessDenied:
-		return "", fmt.Errorf("credentials cannot write to '%s' in bucket '%s'", objectKey, b.settings.Bucket)
-	}
-
-	return "", fmt.Errorf("failed to upload test file to S3: %w", err)
-}
-
-func (b *bucket) readAndVerifyConnectionProbe(
-	ctx context.Context,
-	client *minio.Client,
-	objectKey string,
-	writtenContent []byte,
-) error {
-	ctx, cancel := context.WithTimeout(ctx, s3ConnectionTestTimeout)
-	defer cancel()
-
-	object, err := client.GetObject(ctx, b.settings.Bucket, objectKey, minio.GetObjectOptions{})
 	if err != nil {
-		return b.describeConnectionProbeReadError(err, objectKey)
+		if b.settings.ObjectLockDays != nil && isLockProbeFailure(err) {
+			return providers.ErrObjectLock
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return errors.New("failed to connect to the bucket. Please check params")
+		}
+		switch minio.ToErrorResponse(err).Code {
+		case s3ErrCodeNoSuchBucket:
+			return fmt.Errorf("bucket '%s' does not exist", b.settings.Bucket)
+		case s3ErrCodeAccessDenied:
+			return fmt.Errorf("credentials cannot write to '%s' in bucket '%s'", key, b.settings.Bucket)
+		}
+		return fmt.Errorf("failed to upload test file to S3: %w", err)
 	}
 
-	defer func() {
-		_ = object.Close()
-	}()
+	version := uploaded.VersionID
+	if err = b.verifyCommit(
+		ctx,
+		client,
+		committedObject{key: key, version: version, minimum: options.RetainUntilDate},
+	); err != nil {
+		return err
+	}
+	if version == "" && b.inspectVersioning(ctx, client) != neverVersioned {
+		return errors.New("S3 did not return a version ID for the connection probe")
+	}
 
-	storedContent, err := io.ReadAll(object)
+	core := minio.Core{Client: client}
+	object, _, headers, err := core.GetObject(ctx, b.settings.Bucket, key, minio.GetObjectOptions{VersionID: version})
 	if err != nil {
-		return b.describeConnectionProbeReadError(err, objectKey)
+		return b.describeConnectionProbeReadError(err, key)
 	}
-
-	if !bytes.Equal(storedContent, writtenContent) {
-		return fmt.Errorf("storage returned different content than was written to '%s'", objectKey)
+	defer func() { _ = object.Close() }()
+	stored, err := io.ReadAll(io.LimitReader(object, int64(len(content)+1)))
+	if err != nil {
+		return b.describeConnectionProbeReadError(err, key)
 	}
-
+	if !bytes.Equal(stored, content) {
+		return fmt.Errorf("storage returned different content than was written to '%s'", key)
+	}
+	if version == "" || version == "null" {
+		if headers.Get("X-Amz-Meta-Probe-Owner") != ownership {
+			return errors.New("S3 probe ownership could not be verified")
+		}
+		// An ETag cannot distinguish a replacement with identical bytes.
+		return nil
+	}
+	_ = client.RemoveObject(ctx, b.settings.Bucket, key, minio.RemoveObjectOptions{VersionID: version})
 	return nil
 }
 
@@ -362,14 +343,12 @@ func (b *bucket) uploadSingleObject(
 	opts := b.putObjectOptions()
 	opts.SendContentMd5 = true
 
-	err := b.retryRequest(ctx, logger, s3Request{name: "put_object", objectKey: objectKey, partNumber: 0},
-		func(attemptCtx context.Context) error {
-			_, err := client.PutObject(
-				attemptCtx, b.settings.Bucket, objectKey, bytes.NewReader(data), int64(len(data)), opts,
-			)
-
-			return err
-		})
+	err := b.putObject(
+		ctx,
+		logger,
+		client,
+		objectUpload{request: s3Request{name: "put_object", objectKey: objectKey}, data: data, options: opts},
+	)
 	if err != nil {
 		return fmt.Errorf("failed to upload file to S3: %w", err)
 	}
@@ -405,7 +384,8 @@ func (b *bucket) uploadChunked(
 	for !sourceEnded {
 		objectKey := partObjectKey(baseKey, objectIndex)
 
-		uploadID, err := b.startMultipartUpload(ctx, logger, coreClient, objectKey)
+		var creation minio.PutObjectOptions
+		uploadID, err := b.startMultipartUpload(ctx, logger, coreClient, objectKey, &creation)
 		if err != nil {
 			return fmt.Errorf("failed to initiate multipart upload for %s: %w", objectKey, err)
 		}
@@ -462,16 +442,25 @@ func (b *bucket) uploadChunked(
 			break
 		}
 
-		if _, err := coreClient.CompleteMultipartUpload(
+		completed, err := coreClient.CompleteMultipartUpload(
 			ctx,
 			b.settings.Bucket,
 			objectKey,
 			uploadID,
 			parts,
 			b.putObjectOptions(),
-		); err != nil {
+		)
+		if err != nil {
 			abortUpload(objectKey, uploadID)
 			return fmt.Errorf("failed to complete multipart upload for %s: %w", objectKey, err)
+		}
+
+		if err = b.verifyCommit(
+			ctx,
+			client,
+			committedObject{key: objectKey, version: completed.VersionID, minimum: creation.RetainUntilDate},
+		); err != nil {
+			return err
 		}
 
 		objectSpans = append(objectSpans, objectSpan{
@@ -501,13 +490,18 @@ func (b *bucket) startMultipartUpload(
 	logger *slog.Logger,
 	coreClient *minio.Core,
 	objectKey string,
+	creation *minio.PutObjectOptions,
 ) (string, error) {
 	var uploadID string
 
 	err := b.retryRequest(ctx, logger, s3Request{name: "new_multipart_upload", objectKey: objectKey, partNumber: 0},
 		func(attemptCtx context.Context) error {
+			*creation = b.putObjectOptions()
+			if err := b.prepareCreation(attemptCtx, coreClient.Client, creation); err != nil {
+				return err
+			}
 			startedUploadID, err := coreClient.NewMultipartUpload(
-				attemptCtx, b.settings.Bucket, objectKey, b.putObjectOptions(),
+				attemptCtx, b.settings.Bucket, objectKey, *creation,
 			)
 			uploadID = startedUploadID
 
@@ -603,7 +597,7 @@ func (b *bucket) retryRequest(
 		RetryPolicySpec:    b.provider.uploadRetry,
 		RequestDescription: request.describe(),
 		LogAttributes:      request.getLogAttributes(),
-		IsRetryableError:   isRetryableS3Error,
+		IsRetryableError:   func(err error) bool { return b.canRetry(request, err) },
 		Send:               send,
 	})
 }
@@ -710,4 +704,30 @@ func (b *bucket) getClientParams() (clientParams, error) {
 		bucketLookup: bucketLookup,
 		transport:    b.provider.transports.get(b.settings.IsSkipTLSVerify),
 	}, nil
+}
+
+type objectUpload struct {
+	request s3Request
+	data    []byte
+	options minio.PutObjectOptions
+}
+
+func (b *bucket) putObject(ctx context.Context, logger *slog.Logger, client *minio.Client, upload objectUpload) error {
+	request, data, opts := upload.request, upload.data, upload.options
+	return b.retryRequest(ctx, logger, request, func(attemptCtx context.Context) error {
+		if err := b.prepareCreation(attemptCtx, client, &opts); err != nil {
+			return err
+		}
+		uploaded, err := client.PutObject(
+			attemptCtx, b.settings.Bucket, request.objectKey, bytes.NewReader(data), int64(len(data)), opts,
+		)
+		if err != nil {
+			return err
+		}
+		return b.verifyCommit(
+			attemptCtx,
+			client,
+			committedObject{key: request.objectKey, version: uploaded.VersionID, minimum: opts.RetainUntilDate},
+		)
+	})
 }

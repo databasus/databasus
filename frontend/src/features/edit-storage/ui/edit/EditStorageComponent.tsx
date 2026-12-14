@@ -23,6 +23,8 @@ import { EditLocalStorageComponent } from '@/features/edit-storage/ui/edit/stora
 import { EditNASStorageComponent } from '@/features/edit-storage/ui/edit/storages/EditNASStorageComponent';
 import { EditS3StorageComponent } from '@/features/edit-storage/ui/edit/storages/EditS3StorageComponent';
 import { EditSFTPStorageComponent } from '@/features/edit-storage/ui/edit/storages/EditSFTPStorageComponent';
+import { LockFailure } from '@/features/edit-storage/ui/LockFailure';
+import { TestStorageButton } from '@/features/edit-storage/ui/TestStorageButton';
 import { translateApiError } from '@/shared/i18n';
 import { useFeedback } from '@/shared/lib/feedback';
 import { WrappingSelect } from '@/shared/ui';
@@ -265,18 +267,21 @@ export function EditStorageComponent({
         )}
       </div>
 
+      {settings.type === StorageType.S3 &&
+        (settings.objectLockDays !== undefined ||
+          (savedSettings?.type === StorageType.S3 &&
+            savedSettings.objectLockDays !== undefined)) && (
+          <p className="mt-2 text-sm">{t('storages.lock.warning')}</p>
+        )}
+      {form.error?.kind === 'lock' && <LockFailure days={form.error.days} canEdit />}
       <div className="mt-3 flex flex-wrap gap-2">
         {!isTestConnectionSuccess && (
-          <Button
-            disabled={isTestingConnection || !isAllDataFilled}
-            loading={isTestingConnection}
-            variant="filled"
-            aria-label={t('storages.actions.testConnection')}
-            onClick={testConnection}
-            aria-busy={isTestingConnection}
-          >
-            {t('storages.actions.testConnection')}
-          </Button>
+          <TestStorageButton
+            settings={settings}
+            isDisabled={!isAllDataFilled}
+            isTesting={isTestingConnection}
+            onTest={testConnection}
+          />
         )}
 
         {isUnsaved && isTestConnectionSuccess && (

@@ -93,6 +93,23 @@ for (const context of visualContexts) {
         ).not.toHaveAttribute('aria-invalid', 'true');
       }
       if (provider.settings.type === 'S3') {
+        const days = page.getByLabel(dictionary.storages.lock.label, { exact: true });
+        await days.pressSequentially('1e');
+        await days.blur();
+        await expect(days).toHaveValue('1e');
+        await expect(
+          page.getByText(dictionary.storages.lock.invalid, { exact: true }),
+        ).toBeVisible();
+        await expect(testConnection).toBeDisabled();
+        await expect(
+          page.getByRole('button', { name: dictionary.common.actions.save, exact: true }),
+        ).toHaveCount(0);
+        await days.clear();
+        await expect(page.getByText(dictionary.storages.lock.invalid, { exact: true })).toHaveCount(
+          0,
+        );
+        await expect(testConnection).toBeEnabled();
+
         const storageClass = page.getByRole('combobox', {
           name: dictionary.storages.fields.storageClass,
           exact: true,

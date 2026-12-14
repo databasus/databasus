@@ -118,6 +118,7 @@ export const en = {
     },
   },
   errors: {
+    storageChanged: 'Storage settings changed. Review them before testing again.',
     cleanupPending:
       'File cleanup is still running. Wait for it to finish, or delete the affected storages individually and acknowledge that any remaining files must be removed manually.',
     alreadyMember: 'This user is already a member of the workspace.',
@@ -2717,6 +2718,27 @@ export const en = {
     stale: 'The status could not be refreshed.',
   },
   storages: {
+    refreshingSettings: 'Refreshing storage settings…',
+    lock: {
+      testWarning:
+        'Even administrators cannot delete this test file until protection ends. Cancelling your edits will not remove it.',
+      label: 'Protect new backups from deletion (days)',
+      hint: 'Set days only if the bucket has no default period. Leave empty to use bucket rules without checking a minimum.',
+      invalid: 'Enter a whole number of days greater than zero.',
+      tooLong: 'This period is too long. Enter fewer days.',
+      warning:
+        'Even administrators cannot delete protected files early. Clearing this setting or cancelling edits leaves existing locks in place.',
+      probe: 'The bucket may keep the test file. You may need to remove it after protection ends.',
+      confirm: 'Create a protected test file in {{bucket}}?',
+      minimum: 'Minimum deletion protection in days: {{days}}',
+      create: 'Create protected test file',
+      rules: 'Deletion protection follows bucket rules',
+      failed:
+        'Could not verify protection for the requested period (days: {{days}}). Ask your storage administrator to check bucket defaults and permissions.',
+      clearing:
+        'Clearing the days field stops this check. First verify that bucket rules provide enough protection.',
+      requirements: 'S3 requirements',
+    },
     usageUnavailable: 'Could not refresh backup usage.',
     cleanup: {
       title: 'Cleanup is still running',

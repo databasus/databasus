@@ -40,3 +40,5 @@ type SelectionCheckError struct{ Err error }
 
 func (e *SelectionCheckError) Error() string { return e.Err.Error() }
 func (e *SelectionCheckError) Unwrap() error { return e.Err }
+
+var errDestinationChanged = errors.New("restore the original S3 destination before cleanup")

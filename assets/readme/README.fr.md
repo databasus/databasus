@@ -331,6 +331,14 @@ En plus de ces contrôles, Databasus est régulièrement audité par des pentest
 
 Les vulnérabilités corrigées sont publiées sous forme d’avis, avec un CVE lorsqu’il est attribué, sur la [page Security du dépôt](https://github.com/databasus/databasus/security). Les avis publiés montrent un produit fiable, activement maintenu et éprouvé en conditions réelles. Chaque avis de cette page correspond à une faille trouvée et corrigée avant que des attaquants ne la découvrent. Les outils que personne n’audite n’ont rien à publier, ce qui ne veut pas dire qu’ils n’ont rien à corriger : personne n’a encore cherché.
 
+### Conditions requises pour S3 Object Lock
+
+Indiquez une durée uniquement si Object Lock est actif sans durée par défaut. Databasus vérifie la protection irréversible COMPLIANCE de chaque version dès le début de l’envoi. Un champ vide applique les règles du bucket avec vérification à la suppression. Suspendez les envois et les tests et attendez leur fin avant de modifier les règles. La durée explicite peut remplacer une règle ajoutée entre la vérification et l’écriture.
+
+Autorisez la lecture des paramètres et des versions, la lecture et la définition des durées, la liste et la suppression des versions et la vérification de Legal Hold. Si vous indiquez une durée minimale et que Databasus ne peut pas confirmer que S3 a enregistré l’objet, l’écriture échoue et le nettoyage reste en attente. Si vous laissez le champ vide et que la réponse se perd, Databasus peut réessayer et terminer le transfert. En cas de réponse perdue, de verrouillage ou de risque de supprimer un fichier remplacé, supprimez les fichiers de test après expiration.
+
+Avant la mise à jour, vérifiez la destination des fichiers et suppressions en attente. Les anciennes destinations sont inconnues et des versions du mauvais bucket pourraient être définitivement supprimées. Pour les fichiers et les suppressions en attente sans historique des adresses, la migration enregistre la destination actuelle.
+
 ---
 
 ## 📝 Licence

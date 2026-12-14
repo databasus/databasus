@@ -47,6 +47,7 @@ const (
 	CodeWorkspaceNotEmpty           Code = "workspace_not_empty"
 	CodeInUse                       Code = "in_use"
 	CodeCleanupPending              Code = "cleanup_pending"
+	CodeStorageTestChanged          Code = "storage_test_changed"
 	CodeDatabaseConnectionFailed    Code = "database_connection_failed"
 	CodeSlotWalLimitMissing         Code = "slot_wal_limit_missing"
 	CodeSlotWalLimitNotSettable     Code = "slot_wal_limit_not_settable"
@@ -146,6 +147,8 @@ func describeCode(code Code) (int, string) {
 		return http.StatusConflict, "Owner requires transfer"
 	case CodeWorkspaceNotEmpty:
 		return http.StatusConflict, "Workspace not empty"
+	case CodeStorageTestChanged:
+		return http.StatusConflict, "Storage settings changed"
 	case CodeCleanupPending:
 		return http.StatusConflict, "Cleanup pending"
 	case CodeInUse:

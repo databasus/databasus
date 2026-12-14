@@ -14,10 +14,11 @@ import (
 
 // Registration is the obligation a write records before its first byte leaves.
 type Registration struct {
-	ID        uuid.UUID
-	Reference StoredFileReference
-	NotBefore time.Time
-	Now       time.Time
+	RequiresDestination bool
+	ID                  uuid.UUID
+	Reference           StoredFileReference
+	NotBefore           time.Time
+	Now                 time.Time
 }
 
 // Rescheduling moves the deadline of a pending deletion, unless something raised its generation.
@@ -84,13 +85,14 @@ func (r *PendingDeletionRepository) InsertIfAbsent(
 	var inserted []PendingDeletion
 
 	result := database.Conn(ctx, r.db).Raw(`
-		INSERT INTO storages_pending_file_deletions (id, storage_id, file_name, not_before, created_at, updated_at)
-		SELECT ?, id, ?, ?, ?, ? FROM storages WHERE id = ? FOR KEY SHARE
+		INSERT INTO storages_pending_file_deletions (id, storage_id, file_name, not_before, created_at, updated_at, requires_destination)
+		SELECT ?, id, ?, ?, ?, ?, ? FROM storages WHERE id = ? FOR KEY SHARE
 		ON CONFLICT (storage_id, file_name) DO NOTHING
 		RETURNING *`,
 		registration.ID, registration.Reference.FileName,
-		registration.NotBefore, registration.Now, registration.Now, registration.Reference.StorageID,
-	).Scan(&inserted)
+		registration.NotBefore, registration.Now, registration.Now, registration.RequiresDestination, registration.Reference.StorageID,
+	).
+		Scan(&inserted)
 	if result.Error != nil {
 		return nil, fmt.Errorf("insert pending deletion: %w", result.Error)
 	}
@@ -236,7 +238,7 @@ func (r *PendingDeletionRepository) RescheduleIfGeneration(
 // SKIP LOCKED keeps an open deletion request from stalling the whole batch.
 func (r *PendingDeletionRepository) ClaimDue(ctx context.Context, request ClaimRequest) ([]PendingDeletion, error) {
 	exclusion := ""
-	args := []any{request.Now.Add(request.AttemptLease), request.Now, request.Now}
+	args := []any{request.Now.Add(request.AttemptLease), request.Now, request.Now, request.Now}
 
 	if len(request.ExcludedIDs) > 0 {
 		exclusion = "AND id NOT IN (?)"
@@ -254,7 +256,13 @@ func (r *PendingDeletionRepository) ClaimDue(ctx context.Context, request ClaimR
 		WHERE id IN (
 			SELECT id
 			FROM storages_pending_file_deletions
-			WHERE not_before <= ? %s
+			WHERE not_before <= ?
+ AND NOT EXISTS (
+   SELECT FROM storages_file_destinations f
+   WHERE f.storage_id = storages_pending_file_deletions.storage_id
+     AND f.file_name = storages_pending_file_deletions.file_name
+     AND f.protected_until > ?
+ ) %s
 			AND pg_try_advisory_xact_lock(hashtextextended('storages-file-write:' || storage_id::text || ':' || file_name,0))
 			ORDER BY not_before
 			LIMIT ?

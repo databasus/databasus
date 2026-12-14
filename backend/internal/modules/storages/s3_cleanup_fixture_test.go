@@ -3,6 +3,7 @@ package storages_test
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,6 +41,7 @@ func queuedBackup(t *testing.T, versions ...s3Object) *cleanupWorker {
 	t.Helper()
 	worker := newCleanupWorker(t)
 	worker.Versions = versions
+	worker.app.PublishStorageFile(t, worker.file, strings.NewReader("backup"))
 	worker.app.RequestStorageFileDeletions(
 		t,
 		storages.FileDeletionRequest{References: []storages.StoredFileReference{worker.file}},

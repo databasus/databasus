@@ -457,6 +457,10 @@ func (a *App) PublishStorageFile(ctx context.Context, reference storages.StoredF
 	if err != nil {
 		return err
 	}
+	return a.ConfirmStorageFile(ctx, receipt)
+}
+
+func (a *App) ConfirmStorageFile(ctx context.Context, receipt storages.WriteReceipt) error {
 	return a.transactor.Transaction(ctx, func(txCtx context.Context) error {
 		return a.storagesModule.ConfirmFileWrites(txCtx, []storages.WriteReceipt{receipt})
 	})

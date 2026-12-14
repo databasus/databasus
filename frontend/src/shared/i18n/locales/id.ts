@@ -99,6 +99,7 @@ export const id: typeof en = {
     },
   },
   errors: {
+    storageChanged: 'Pengaturan penyimpanan berubah. Periksa sebelum menguji lagi.',
     cleanupPending:
       'Pembersihan file masih berlangsung. Tunggu sampai selesai, atau hapus penyimpanan terkait satu per satu dan konfirmasikan bahwa file yang tersisa harus dihapus secara manual.',
     alreadyMember: 'Pengguna ini sudah menjadi anggota ruang kerja.',
@@ -2627,6 +2628,28 @@ export const id: typeof en = {
     stale: 'Status tidak dapat diperbarui.',
   },
   storages: {
+    refreshingSettings: 'Memuat ulang pengaturan penyimpanan…',
+    lock: {
+      testWarning:
+        'Administrator pun tidak dapat menghapus file uji ini sebelum masa perlindungan berakhir. Membatalkan perubahan tidak akan menghapusnya.',
+      label: 'Lindungi backup baru dari penghapusan (hari)',
+      hint: 'Isi hanya jika bucket tidak memiliki durasi bawaan. Kosongkan untuk mengikuti aturan bucket tanpa memeriksa durasi minimum.',
+      invalid: 'Masukkan jumlah hari berupa bilangan bulat positif.',
+      tooLong: 'Durasi terlalu lama. Kurangi jumlah hari.',
+      warning:
+        'Bahkan administrator tidak dapat menghapus file lebih awal. Mengosongkan kolom atau membatalkan perubahan tidak mencabut perlindungan yang ada.',
+      probe:
+        'File uji mungkin tetap berada di bucket. Anda mungkin perlu menghapusnya setelah perlindungan berakhir.',
+      confirm: 'Buat file uji terlindungi di {{bucket}}?',
+      minimum: 'Perlindungan minimum dari penghapusan dalam hari: {{days}}',
+      create: 'Buat file uji terlindungi',
+      rules: 'Perlindungan mengikuti aturan bucket',
+      failed:
+        'Tidak dapat memverifikasi durasi perlindungan (hari: {{days}}). Minta administrator memeriksa durasi bawaan dan izin.',
+      clearing:
+        'Mengosongkan kolom menghentikan pemeriksaan. Pastikan dahulu aturan bucket memberi perlindungan yang cukup.',
+      requirements: 'Persyaratan S3',
+    },
     usageUnavailable: 'Penggunaan ruang cadangan tidak dapat diperbarui.',
     cleanup: {
       title: 'Pembersihan masih berlangsung',

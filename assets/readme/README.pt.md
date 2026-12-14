@@ -331,6 +331,14 @@ Além dessas verificações, o Databasus é auditado periodicamente por penteste
 
 As vulnerabilidades corrigidas são publicadas como advisories, com CVE quando atribuído, na [página Security do repositório](https://github.com/databasus/databasus/security). Os advisories publicados mostram um produto confiável, com manutenção ativa e já testado no uso real. Cada advisory nessa página é uma brecha encontrada e fechada antes que atacantes chegassem a ela. Ferramentas que ninguém audita não têm nada a publicar, o que não significa que não tenham nada a corrigir: ninguém procurou ainda.
 
+### Requisitos do S3 Object Lock
+
+Informe os dias apenas em buckets com Object Lock ativo e sem prazo padrão. O Databasus verifica a proteção irreversível COMPLIANCE de cada versão desde o início do envio. Em branco, valem as regras do bucket e a proteção é verificada na exclusão. Pause os envios e testes e aguarde a conclusão antes de alterar as regras. O prazo explícito pode substituir uma regra criada entre a consulta e a gravação.
+
+Permita ler configurações e versões, consultar e definir prazos, listar e excluir versões e consultar Legal Hold. Se você definir um prazo mínimo e o Databasus não puder confirmar que o S3 armazenou o objeto, a gravação falhará e a limpeza ficará pendente. Se deixar o campo vazio e a resposta se perder, o Databasus poderá tentar novamente e concluir o envio. Se a resposta se perder, houver bloqueio ou a exclusão de um arquivo substituível for insegura, remova os arquivos de teste após o prazo.
+
+Antes de atualizar, confira os arquivos e exclusões pendentes no destino atual. Destinos anteriores não podem ser recuperados e versões de outro bucket podem ser excluídas definitivamente. A migração registra o destino atual dos arquivos e das exclusões pendentes sem histórico de endereços.
+
 ---
 
 ## 📝 Licença

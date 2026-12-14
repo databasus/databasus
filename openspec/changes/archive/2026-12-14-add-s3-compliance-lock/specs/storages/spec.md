@@ -77,6 +77,12 @@ With a minimum set, Databasus SHALL check immediately before each creation attem
 
 Databasus SHALL keep the latest verified retention deadline across each file's objects, including after publication, restart or a failed upload awaiting cleanup. A settings change SHALL NOT shorten it. A missing or elapsed deadline SHALL NOT establish that removal is safe. Upgrades SHALL NOT infer deadlines from current settings.
 
+#### Scenario: An archive fails before its manifest starts
+
+- **WHEN** a physical backup queues both planned names after the archive upload fails before manifest registration
+- **THEN** cleanup takes the existing archive registration and creates no obligation for the unstarted manifest
+- **AND** a missing destination for an existing obligation still prevents deletion
+
 #### Scenario: A later chunk fails
 
 - **WHEN** two chunks have different verified deadlines and a third fails verification
@@ -179,7 +185,21 @@ A literal `null` version ID and an unversioned key SHALL be treated as replaceab
 
 ### Requirement: The test action discloses persistent files
 
-Both saved and unsaved S3 test actions SHALL warn that the bucket may retain the test file even without an explicit duration. For an explicit duration the interface SHALL require confirmation naming the bucket and minimum days before sending the test. Both views SHALL translate lock failures by stable code. An unsaved test SHALL send only the confirmed draft. Editing it SHALL invalidate confirmation and any previous test approval.
+Both S3 test actions SHALL warn that the file may remain even without a minimum. Protected probes SHALL require confirmation naming the bucket and minimum days. Both views SHALL translate lock failures by code. The editor SHALL show them by the test action. Unsaved probes SHALL send only the confirmed draft. Edits SHALL revoke confirmation and prior approval.
+
+#### Scenario: Invalid protection period
+
+- **WHEN** an editor tries to collapse Advanced settings while the duration is invalid
+- **THEN** the disclosure is disabled and the field and validation error remain visible
+
+#### Scenario: Refresh a stale confirmation
+
+- **WHEN** a saved probe is rejected because the settings changed
+- **THEN** a neutral status explains that settings are refreshing, then the refreshed settings show a neutral notice and the user can confirm them again
+- **AND** a failed refresh offers Retry and prevents testing and editing until the settings load
+- **AND** during a retry the refresh status replaces the previous error and Retry button
+- **AND** the settings editor cannot open during a saved S3 test
+- **AND** an open rename cannot be saved while the S3 test is pending, keeps its draft name through a conflict and saves it with the refreshed settings
 
 #### Scenario: A viewer cancels the saved test
 
@@ -189,7 +209,7 @@ Both saved and unsaved S3 test actions SHALL warn that the bucket may retain the
 #### Scenario: An editor tests an unsaved duration
 
 - **WHEN** an editor opens the confirmation for an unsaved test with a 30-day minimum
-- **THEN** before the editor confirms, the dialog explains that the test file can remain protected for at least 30 days even if the editor later cancels editing
+- **THEN** the primary action names the protected test file and the dialog explains that the test file can remain protected for at least 30 days even if the editor later cancels editing
 
 #### Scenario: The draft changes before submission
 

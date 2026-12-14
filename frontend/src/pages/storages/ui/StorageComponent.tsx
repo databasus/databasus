@@ -4,8 +4,8 @@ import { ArrowRight, CircleAlert, Trash2, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { type Storage, storageApi } from '@/entities/storages';
-import { EditStorageComponent } from '@/features/edit-storage';
+import { type Storage, StorageType, storageApi } from '@/entities/storages';
+import { EditStorageComponent, TestStorageButton, LockFailure } from '@/features/edit-storage';
 import { ShowStorageComponent } from '@/pages/storages/ui/show/ShowStorageComponent';
 import { StorageBackupUsage } from '@/pages/storages/ui/StorageBackupUsage';
 import { StorageTransferDialogComponent } from '@/pages/storages/ui/StorageTransferDialogComponent';
@@ -56,8 +56,11 @@ export const StorageComponent = ({
   });
 
   const { t } = useTranslation();
+  const [hasStaleTest, setHasStaleTest] = useState(false);
   const [actionError, setError] = useState<unknown>();
-  const [connectionError, setConnectionError] = useState<string>();
+  const [connectionFailure, setConnectionFailure] = useState<
+    { kind: 'lock'; days: number } | { kind: 'connection'; diagnostic: string }
+  >();
   const [isDeleteBlocked, setIsDeleteBlocked] = useState(false);
   const client = useQueryClient();
   const query = useSessionQuery({
@@ -68,7 +71,9 @@ export const StorageComponent = ({
   const isAccessRefused =
     query.error instanceof ApiError && [403, 404].includes(query.error.status ?? 0);
   const storage = isAccessRefused || isUnavailable ? undefined : query.data;
-  const error = actionError ?? query.error ?? undefined;
+  const isFetchingChangedSettings = hasStaleTest && query.isFetching;
+  const error = actionError ?? (isFetchingChangedSettings ? undefined : (query.error ?? undefined));
+  const isRefreshingTestSettings = hasStaleTest && (query.isFetching || query.error !== null);
   const isDatabasusBackupDestination =
     error instanceof ApiError && error.code === DATABASUS_BACKUP_IN_USE_CODE;
   const setStorage = (resource: Storage) => {
@@ -83,6 +88,8 @@ export const StorageComponent = ({
   const isSaving = updateStorageMutation.isPending;
 
   const isTestingConnection = testStorageMutation.isPending;
+  const isSettingsWriteBlocked =
+    isRefreshingTestSettings || (isTestingConnection && storage?.settings.type === StorageType.S3);
 
   const [isShowRemoveConfirm, setIsShowRemoveConfirm] = useState(false);
   const isRemoving = deleteStorageMutation.isPending;
@@ -91,7 +98,8 @@ export const StorageComponent = ({
   const [isShowTransferDialog, setIsShowTransferDialog] = useState(false);
 
   const testConnection = async () => {
-    if (!storage || !isCurrent() || isTestingConnection) return;
+    if (!storage || !isCurrent() || isTestingConnection || isRefreshingTestSettings) return;
+    setHasStaleTest(false);
 
     const revision = contextRevision.GetCurrent();
     const testRevision = savedTestRevision.Invalidate();
@@ -101,11 +109,11 @@ export const StorageComponent = ({
       savedTestRevision.IsCurrent(testRevision);
 
     setError(undefined);
-    setConnectionError(undefined);
+    setConnectionFailure(undefined);
     setIsDeleteBlocked(false);
 
     try {
-      const testResult = await testStorageMutation.mutateAsync([storage.id]);
+      const testResult = await testStorageMutation.mutateAsync([storage.id, storage.probeRevision]);
       if (!isActive()) return;
 
       if (testResult.isConnected) {
@@ -117,12 +125,21 @@ export const StorageComponent = ({
           position: 'top-right',
         });
       } else {
-        setConnectionError(testResult.error ?? '');
+        if (
+          testResult.failureCode &&
+          'objectLockDays' in storage.settings &&
+          storage.settings.objectLockDays
+        )
+          setConnectionFailure({ kind: 'lock', days: storage.settings.objectLockDays });
+        else setConnectionFailure({ kind: 'connection', diagnostic: testResult.error ?? '' });
       }
     } catch (e) {
       if (!isActive()) return;
 
-      setError(e);
+      if (e instanceof ApiError && e.code === 'storage_test_changed') {
+        setHasStaleTest(true);
+        void query.refetch();
+      } else setError(e);
     }
 
     testStorageMutation.reset();
@@ -136,7 +153,7 @@ export const StorageComponent = ({
     const revision = contextRevision.GetCurrent();
     const isActive = () => isCurrent() && contextRevision.IsCurrent(revision);
     setError(undefined);
-    setConnectionError(undefined);
+    setConnectionFailure(undefined);
     setIsDeleteBlocked(false);
 
     if (!storage) return;
@@ -164,13 +181,14 @@ export const StorageComponent = ({
   };
 
   const startEdit = (type: 'name' | 'settings') => {
-    if (isEditName || isEditSettings || isSaving) return;
+    if (isEditName || isEditSettings || isSaving || isRefreshingTestSettings) return;
+    if (type === 'settings' && isSettingsWriteBlocked) return;
 
     if (type === 'settings') {
       savedTestRevision.Invalidate();
       testStorageMutation.reset();
       setError(undefined);
-      setConnectionError(undefined);
+      setConnectionFailure(undefined);
     }
 
     setEditStorage(structuredClone(storage));
@@ -183,18 +201,18 @@ export const StorageComponent = ({
     const revision = contextRevision.GetCurrent();
     const isActive = () => isCurrent() && contextRevision.IsCurrent(revision);
     setError(undefined);
-    setConnectionError(undefined);
+    setConnectionFailure(undefined);
     setIsDeleteBlocked(false);
 
-    if (!editStorage || isSaving || !isCurrent()) return;
+    if (!storage || !editStorage || isSaving || isSettingsWriteBlocked || !isCurrent()) return;
 
     const submittedName = editStorage.name;
 
     try {
       const renamedStorage = await updateStorageMutation.mutateAsync([
-        editStorage.id,
-        editStorage.name,
-        editStorage.settings,
+        storage.id,
+        submittedName,
+        storage.settings,
       ]);
       if (!isActive()) return;
 
@@ -230,8 +248,7 @@ export const StorageComponent = ({
     updateStorageMutation.reset();
     deleteStorageMutation.reset();
     setError(undefined);
-    setConnectionError(undefined);
-    setEditStorage(undefined);
+    setConnectionFailure(undefined);
 
     void query.refetch();
   };
@@ -256,6 +273,7 @@ export const StorageComponent = ({
   const latestName = useLatestRef(editStorage?.name);
 
   useEffect(() => {
+    setHasStaleTest(false);
     setIsEditName(false);
     setIsEditSettings(false);
     setIsShowTransferDialog(false);
@@ -275,7 +293,7 @@ export const StorageComponent = ({
     <div className="w-full min-w-0">
       <div className="min-w-0 grow rounded bg-surface p-5 shadow">
         {error !== undefined &&
-          (storage ? (
+          (storage && !(hasStaleTest && query.error && !actionError) ? (
             <Alert
               className="mb-4 max-w-2xl"
               color="danger"
@@ -293,11 +311,11 @@ export const StorageComponent = ({
           ) : (
             <LoadFailure error={error} onRetry={loadSettings} />
           ))}
-        {connectionError !== undefined && (
+        {connectionFailure?.kind === 'connection' && (
           <Alert
             className="mb-4 max-w-2xl"
             color="danger"
-            title={t('storages.connectionTestFailed', { error: connectionError })}
+            title={t('storages.connectionTestFailed', { error: connectionFailure.diagnostic })}
           />
         )}
         {!storage && error === undefined ? (
@@ -315,7 +333,7 @@ export const StorageComponent = ({
                     aria-label={t('common.actions.edit')}
                     className="ml-2"
                     onClick={() => startEdit('name')}
-                    disabled={isEditSettings || isSaving}
+                    disabled={isEditSettings || isSaving || isRefreshingTestSettings}
                   >
                     <img src="/icons/pen-gray.svg" alt="" className="h-4 w-4" />
                   </Button>
@@ -327,6 +345,7 @@ export const StorageComponent = ({
                   <TextInput
                     aria-label={t('common.fields.name')}
                     className="max-w-62.5"
+                    disabled={isRefreshingTestSettings}
                     value={editStorage?.name}
                     onChange={(e) => {
                       if (!editStorage) return;
@@ -358,7 +377,7 @@ export const StorageComponent = ({
                     onClick={() => saveName()}
                     aria-label={t('common.actions.save')}
                     loading={isSaving}
-                    disabled={!editStorage?.name}
+                    disabled={!editStorage?.name || isSettingsWriteBlocked}
                     aria-busy={isSaving}
                   >
                     {t('common.actions.save')}
@@ -380,7 +399,7 @@ export const StorageComponent = ({
                   aria-label={t('common.actions.edit')}
                   className="ml-2"
                   onClick={() => startEdit('settings')}
-                  disabled={isEditName || isSaving}
+                  disabled={isEditName || isSaving || isSettingsWriteBlocked}
                 >
                   <img src="/icons/pen-gray.svg" alt="" className="h-4 w-4" />
                 </Button>
@@ -411,15 +430,28 @@ export const StorageComponent = ({
 
             {!isEditSettings && (
               <div className="mt-5 flex flex-wrap items-center gap-1">
-                <Button
-                  variant="filled"
-                  onClick={testConnection}
-                  loading={isTestingConnection}
-                  disabled={isTestingConnection}
-                  aria-busy={isTestingConnection}
-                >
-                  {t('storages.actions.testConnection')}
-                </Button>
+                {isFetchingChangedSettings && (
+                  <p role="status" className="w-full text-sm text-muted">
+                    {t('storages.refreshingSettings')}
+                  </p>
+                )}
+                {hasStaleTest && !isRefreshingTestSettings && (
+                  <p role="status" className="w-full text-sm text-muted">
+                    {t('errors.storageChanged')}
+                  </p>
+                )}
+                {connectionFailure?.kind === 'lock' && (
+                  <div className="w-full">
+                    <LockFailure days={connectionFailure.days} canEdit={isCanManageStorages} />
+                  </div>
+                )}
+                <TestStorageButton
+                  key={storage.probeRevision ?? storage.id}
+                  settings={storage.settings}
+                  isDisabled={isRefreshingTestSettings}
+                  isTesting={isTestingConnection}
+                  onTest={testConnection}
+                />
 
                 {isCanManageStorages && (
                   <>

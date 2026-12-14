@@ -1,0 +1,55 @@
+package s3
+
+import (
+	"net"
+	"net/url"
+	"strings"
+
+	"databasus-backend/internal/modules/storages/internal/providers"
+)
+
+func (s Settings) GetDestination() (providers.FileDestination, bool) {
+	return providers.FileDestination{
+		Endpoint:             s.getAddress(),
+		Region:               s.Region,
+		Bucket:               s.Bucket,
+		Prefix:               s.Prefix,
+		IsVirtualHostedStyle: s.IsVirtualHostedStyle,
+	}, s.ObjectLockDays != nil
+}
+
+func (s Settings) MatchesDestination(original providers.FileDestination) bool {
+	if original.Endpoint == "" || original.Bucket == "" {
+		return false
+	}
+	current, _ := s.GetDestination()
+	original.Endpoint = Settings{Endpoint: original.Endpoint, Region: original.Region}.getAddress()
+	return current.Endpoint != "" && current == original
+}
+
+func (s Settings) getAddress() string {
+	endpoint := s.Endpoint
+	if endpoint == "" {
+		endpoint = "s3." + s.Region + ".amazonaws.com"
+	}
+	if !strings.Contains(endpoint, "://") {
+		endpoint = "https://" + endpoint
+	}
+	address, err := url.Parse(endpoint)
+	if err != nil || address.Hostname() == "" {
+		return ""
+	}
+	address.User = nil
+	address.RawQuery = ""
+	address.Fragment = ""
+	address.ForceQuery = false
+	port := address.Port()
+	if port == "" {
+		port = "443"
+		if address.Scheme == "http" {
+			port = "80"
+		}
+	}
+	address.Host = net.JoinHostPort(strings.ToLower(address.Hostname()), port)
+	return address.String()
+}

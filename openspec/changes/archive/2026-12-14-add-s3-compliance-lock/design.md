@@ -36,7 +36,7 @@ Record a credential-free destination identity with the initial pending write bef
 
 For uploads with explicit Object Lock, advance the file's deadline after each verified object, even if a later chunk fails. For ordinary writes leave it unset. In the publication transaction check the receipt against the storage ID, immutable file name and generation. Require the destination for every S3 file and a verified deadline for writes that requested protection. A later settings edit cannot change these facts. Keep them through deferred removal until confirmed cleanup or explicit abandonment.
 
-Discard version IDs after write verification. A stored list could miss retries, hidden versions or later holds. Reuse the inventory and protection checks in `file_deletion.go:169` and `version_protection.go:16` at removal. A missing or elapsed deadline always needs a check. Only `respect-backup-object-lock` tracks holds and unresolved checks for retry once discovered. Uploads keep no per-object protection history.
+When discarding unpublished files, take existing registrations only. The cleanup worker waits for the latest recorded deadline before inspecting the provider. Discard version IDs after write verification. A stored list could miss retries, hidden versions or later holds. Reuse the inventory and protection checks in `file_deletion.go:169` and `version_protection.go:16` at removal. A missing or elapsed deadline always needs a check. Only `respect-backup-object-lock` tracks holds and unresolved checks for retry once discovered. Uploads keep no per-object protection history.
 
 Compare the original destination against the settings snapshot used for every inspection and delete. The storage ID alone is mutable in meaning (`backend/internal/modules/storages/internal/providers/s3/provider.go:86`). On mismatch, send no request to the replacement, keep the original binding, deadline and obligation and report that the original location must be restored. Recheck the identity and generation before accepting results. Credentials can rotate at the same address. Never retain old credentials or treat a replacement's empty inventory as proof.
 
@@ -48,16 +48,16 @@ Use the same class, prefix, checksum and protection decision as for a backup. Wi
 
 The saved operation currently sends only an ID (`backend/api/openapi.yaml:1976`) and loads settings at `backend/internal/modules/storages/internal/storage/connection_test_service.go:43`. Return an opaque `probeRevision` with saved S3 storage representations, derived from the storage ID and canonical non-secret settings including endpoint, bucket, prefix, addressing, region, class and minimum days, including absence. Do not hash credentials into a public value. Require that revision in the saved S3 test request even when protection appeared disabled. After authorization compare it with the same immutable settings snapshot used for the provider call. Never reload between comparison and write. After authorization return 400 `invalid_request` with a `probeRevision` field error for omission and 409 `storage_test_changed` for a stale value. Neither refusal contacts storage. Keep HTTP 200 for actual test outcomes. No revision is required on other providers. A UI-only comparison could miss a concurrent change.
 
-Freeze the displayed revision on opening confirmation. On conflict discard the stale confirmation, reload and show “Storage settings changed. Review them before testing again.” Never automatically replay the request. Require a new click and confirmation for the refreshed minimum. For unsaved tests freeze the confirmed draft and invalidate confirmation on edit.
+Freeze the displayed revision on opening confirmation. While the saved S3 test runs, block opening the settings editor and submitting a rename. On conflict discard the stale confirmation, reload and show “Storage settings changed. Review them before testing again.” Show this as a quiet notice next to the refreshed settings. If refresh fails, show the error with Retry and keep testing and both edit actions disabled until fresh settings arrive. Never automatically replay the request. Require a new click and confirmation for the refreshed minimum. For unsaved tests freeze the confirmed draft and invalidate confirmation on edit.
 
 ## Screens
 
-Follow `frontend/AGENTS.md` and reuse the S3 form at `frontend/src/features/edit-storage/ui/edit/storages/EditS3StorageComponent.tsx:295`. Use the existing Advanced settings disclosure for the optional period. Start collapsed for new storage and expand for configured protection or field errors. Keep the irreversible warning outside the disclosure whenever a minimum is selected or being cleared. Keep existing fields and actions. Show the warning next to both test actions even with an empty duration. Confirm an explicit protected test in either view before issuing any request. Use the actual bucket and minimum in the dialog. Cancel sends nothing.
+Follow `frontend/AGENTS.md` and reuse the S3 form at `frontend/src/features/edit-storage/ui/edit/storages/EditS3StorageComponent.tsx:295`. Use the existing Advanced settings disclosure for the optional period. Start collapsed for new storage and expand for configured protection or field errors. Disable the disclosure and keep the section open while the duration is invalid. Keep the irreversible warning outside the disclosure whenever a minimum is selected or being cleared. Keep existing fields and actions. Put protection failures and the requirements link next to the test action. Show the warning next to both test actions even with an empty duration. Confirm an explicit protected test in either view before issuing any request. Use the actual bucket and minimum in the dialog. Cancel sends nothing.
 
 ```text
 Add storage / Edit storage
   [Existing address, credentials, prefix and class]
-  Advanced settings [expand]
+  Advanced settings [expanded and disabled for invalid days]
     Protect new backups from deletion (days) [        ]
     Set days only if the bucket has no default protection period.
     Leave empty to use the bucket's rules without checking a minimum.
@@ -86,12 +86,20 @@ Create a protected test file in prod-backups?
   Destination   s3.example.org / prod-backups / daily
   Even an administrator cannot delete this file for at least
   30 days. Cancelling an edit later will not remove it.
-  [Cancel]                       [Create protected test file]
+  [Cancel]                       [Create protected test file] (primary)
+
+While refreshing after a conflict or retrying (replaces the error and Retry button)
+  Refreshing storage settings…
+After a settings conflict
+  Storage settings changed. Review them before testing again.
+  [Test connection]
+If the refresh fails
+  Could not load settings. [Retry]   [Edit name, Edit settings and Test connection disabled]
 ```
 
 Show only one editor action at a time. Changing or clearing the duration revokes approval and restores Test connection. A stale response cannot enable Save.
 
-The saved view retains viewer access to Test connection and restricts Edit to editors. On either test failure with the lock code show “Could not verify 30 days of deletion protection. Clearing the days field stops this check. First make sure the bucket’s rules provide the protection you need or ask your storage administrator to check the settings and permissions.” Use the confirmed duration. For viewers replace the editing advice with “Ask your storage administrator to check the bucket’s default protection period and permissions for 30 days of protection.” Link “S3 requirements” to `https://github.com/databasus/databasus#s3-object-lock-requirements`. Show “Enter a whole number of days greater than zero.” for zero, negative or fractional input. For an out-of-range duration show “This protection period is too long. Enter fewer days.” Localize dates, plural forms and messages in all seven dictionaries.
+The saved view retains viewer access to Test connection and restricts Edit to editors. On either test failure with the lock code show the following message immediately above Test connection. Display “Could not verify 30 days of deletion protection. Clearing the days field stops this check. First make sure the bucket’s rules provide the protection you need or ask your storage administrator to check the settings and permissions.” Use the confirmed duration. For viewers replace the editing advice with “Ask your storage administrator to check the bucket’s default protection period and permissions for 30 days of protection.” Link “S3 requirements” to `https://github.com/databasus/databasus#s3-object-lock-requirements`. Show “Enter a whole number of days greater than zero.” for zero, negative or fractional input. For an out-of-range duration show “This protection period is too long. Enter fewer days.” Localize dates, plural forms and messages in all seven dictionaries.
 
 ## Risks / Trade-offs
 

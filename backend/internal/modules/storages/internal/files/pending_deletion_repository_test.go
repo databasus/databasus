@@ -311,10 +311,11 @@ func TestClaimDue(t *testing.T) {
 
 func (f *testFiles) newRegistration(reference StoredFileReference, dueIn time.Duration) Registration {
 	return Registration{
-		ID:        uuid.New(),
-		Reference: reference,
-		NotBefore: f.clock.Now().Add(dueIn),
-		Now:       f.clock.Now(),
+		RequiresDestination: false,
+		ID:                  uuid.New(),
+		Reference:           reference,
+		NotBefore:           f.clock.Now().Add(dueIn),
+		Now:                 f.clock.Now(),
 	}
 }
 

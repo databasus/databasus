@@ -1523,6 +1523,7 @@ const (
 	ProblemCodeSignInCodeResentTooSoon     ProblemCode = "sign_in_code_resent_too_soon"
 	ProblemCodeSlotWalLimitMissing         ProblemCode = "slot_wal_limit_missing"
 	ProblemCodeSlotWalLimitNotSettable     ProblemCode = "slot_wal_limit_not_settable"
+	ProblemCodeStorageTestChanged          ProblemCode = "storage_test_changed"
 	ProblemCodeStorageUnavailable          ProblemCode = "storage_unavailable"
 	ProblemCodeTargetTimeUnreachable       ProblemCode = "target_time_unreachable"
 	ProblemCodeTooManySignInCodes          ProblemCode = "too_many_sign_in_codes"
@@ -1637,6 +1638,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeSlotWalLimitMissing:
 		return true
 	case ProblemCodeSlotWalLimitNotSettable:
+		return true
+	case ProblemCodeStorageTestChanged:
 		return true
 	case ProblemCodeStorageUnavailable:
 		return true
@@ -1989,6 +1992,21 @@ const (
 func (e StorageSwitchedOnTransferType) Valid() bool {
 	switch e {
 	case StorageSwitchedOnTransferTypeSWITCHTOSTORAGE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StorageTestResultFailureCode.
+const (
+	StorageTestResultFailureCodeOBJECTLOCKVERIFICATIONFAILED StorageTestResultFailureCode = "OBJECT_LOCK_VERIFICATION_FAILED"
+)
+
+// Valid indicates whether the value is a known member of the StorageTestResultFailureCode enum.
+func (e StorageTestResultFailureCode) Valid() bool {
+	switch e {
+	case StorageTestResultFailureCodeOBJECTLOCKVERIFICATIONFAILED:
 		return true
 	default:
 		return false
@@ -4742,6 +4760,9 @@ type S3StorageSettings struct {
 	// IsVirtualHostedStyle Whether the bucket is addressed as a subdomain of the endpoint
 	IsVirtualHostedStyle bool `json:"isVirtualHostedStyle"`
 
+	// ObjectLockDays Irreversible COMPLIANCE days per new object on a lock-enabled bucket without a default. Omit to use bucket rules without checking a minimum.
+	ObjectLockDays *int `json:"objectLockDays,omitempty"`
+
 	// S3AccessKey The access key ID
 	S3AccessKey *string `json:"s3AccessKey,omitempty"`
 
@@ -5104,6 +5125,9 @@ type Storage struct {
 	// Name The name of the storage
 	Name string `json:"name"`
 
+	// ProbeRevision Opaque revision required to test the displayed S3 storage
+	ProbeRevision *string `json:"probeRevision,omitempty"`
+
 	// Settings The settings of the storage's provider; `type` tells the providers apart
 	Settings StorageSettings `json:"settings"`
 
@@ -5181,9 +5205,15 @@ type StorageTestResult struct {
 	// Error The error the storage gave, absent when it is connected
 	Error *string `json:"error,omitempty"`
 
+	// FailureCode Set when S3 cannot verify the requested protection
+	FailureCode *StorageTestResultFailureCode `json:"failureCode,omitempty"`
+
 	// IsConnected Whether the storage could be reached and written
 	IsConnected bool `json:"isConnected"`
 }
+
+// StorageTestResultFailureCode Set when S3 cannot verify the requested protection
+type StorageTestResultFailureCode string
 
 // StorageTransfer The workspace a storage moves to
 type StorageTransfer struct {
@@ -6308,6 +6338,12 @@ type ListStoragesParams struct {
 type DeleteStorageParams struct {
 	// ShouldAbandonCleanup Explicitly abandon all outstanding automatic file cleanup for this storage
 	ShouldAbandonCleanup *bool `form:"shouldAbandonCleanup,omitempty" json:"shouldAbandonCleanup,omitempty"`
+}
+
+// TestStorageParams defines parameters for TestStorage.
+type TestStorageParams struct {
+	// ProbeRevision Required for saved S3 tests. Missing values return 400 invalid_request and stale values return 409 storage_test_changed before any provider call.
+	ProbeRevision *string `form:"probeRevision,omitempty" json:"probeRevision,omitempty"`
 }
 
 // DownloadVerificationAgentParams defines parameters for DownloadVerificationAgent.
@@ -9120,7 +9156,7 @@ type ClientInterface interface {
 	// Any member of the workspace may test, a viewer included. A connection the storage refuses is still a 200 that reports the storage's error. The test changes nothing in the storage.
 	//
 	// Corresponds with POST /storages/{storageId}/test (the `TestStorage` operationId).
-	TestStorage(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*http.Response, error)
+	TestStorage(ctx context.Context, storageId StorageId, params *TestStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TransferStorageWithBody Move a storage to another workspace
 	//
@@ -11935,8 +11971,8 @@ func (c *Client) GetStorageBackupUsage(ctx context.Context, storageId StorageId,
 // Any member of the workspace may test, a viewer included. A connection the storage refuses is still a 200 that reports the storage's error. The test changes nothing in the storage.
 //
 // Corresponds with POST /storages/{storageId}/test (the `TestStorage` operationId).
-func (c *Client) TestStorage(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewTestStorageRequest(c.Server, storageId)
+func (c *Client) TestStorage(ctx context.Context, storageId StorageId, params *TestStorageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestStorageRequest(c.Server, storageId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -17095,7 +17131,7 @@ func NewGetStorageBackupUsageRequest(server string, storageId StorageId) (*http.
 }
 
 // NewTestStorageRequest constructs an http.Request for the TestStorage method
-func NewTestStorageRequest(server string, storageId StorageId) (*http.Request, error) {
+func NewTestStorageRequest(server string, storageId StorageId, params *TestStorageParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -17118,6 +17154,33 @@ func NewTestStorageRequest(server string, storageId StorageId) (*http.Request, e
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.ProbeRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "probeRevision", *params.ProbeRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
@@ -20308,7 +20371,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /storages/{storageId}/test (the `TestStorage` operationId).
-	TestStorageWithResponse(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*TestStorageResponse, error)
+	TestStorageWithResponse(ctx context.Context, storageId StorageId, params *TestStorageParams, reqEditors ...RequestEditorFn) (*TestStorageResponse, error)
 
 	// TransferStorageWithBodyWithResponse Move a storage to another workspace
 	//
@@ -32724,8 +32787,8 @@ func (c *ClientWithResponses) GetStorageBackupUsageWithResponse(ctx context.Cont
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /storages/{storageId}/test (the `TestStorage` operationId).
-func (c *ClientWithResponses) TestStorageWithResponse(ctx context.Context, storageId StorageId, reqEditors ...RequestEditorFn) (*TestStorageResponse, error) {
-	rsp, err := c.TestStorage(ctx, storageId, reqEditors...)
+func (c *ClientWithResponses) TestStorageWithResponse(ctx context.Context, storageId StorageId, params *TestStorageParams, reqEditors ...RequestEditorFn) (*TestStorageResponse, error) {
+	rsp, err := c.TestStorage(ctx, storageId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

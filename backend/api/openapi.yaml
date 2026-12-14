@@ -1978,6 +1978,12 @@ paths:
       - $ref: "#/components/parameters/StorageId"
     post:
       operationId: testStorage
+      parameters:
+        - name: probeRevision
+          in: query
+          description: Required for saved S3 tests. Missing values return 400 invalid_request and stale values return 409 storage_test_changed before any provider call.
+          schema:
+            type: string
       tags: [storages]
       summary: Test the connection of a saved storage
       description: >-
@@ -6307,6 +6313,9 @@ components:
       description: A place backups of a workspace are kept, without its secrets
       required: [id, workspaceId, name, settings]
       properties:
+        probeRevision:
+          type: string
+          description: Opaque revision required to test the displayed S3 storage
         id:
           type: string
           format: uuid
@@ -6399,6 +6408,10 @@ components:
       description: The outcome of a connection test
       required: [isConnected]
       properties:
+        failureCode:
+          type: string
+          enum: [OBJECT_LOCK_VERIFICATION_FAILED]
+          description: Set when S3 cannot verify the requested protection
         isConnected:
           type: boolean
           description: Whether the storage could be reached and written
@@ -6440,10 +6453,15 @@ components:
             folder itself. Segments are separated by `/` and hold Latin letters, digits, `.`, `_` and `-`.
             Fixed when the storage is created
     S3StorageSettings:
+      additionalProperties: false
       type: object
       description: A bucket of Amazon S3 or of a service compatible with it
       required: [type, s3Bucket, isVirtualHostedStyle, isSkipTlsVerify]
       properties:
+        objectLockDays:
+          type: integer
+          minimum: 1
+          description: Irreversible COMPLIANCE days per new object on a lock-enabled bucket without a default. Omit to use bucket rules without checking a minimum.
         type:
           type: string
           enum: [S3]
@@ -8160,6 +8178,7 @@ components:
         - workspace_not_empty
         - in_use
         - cleanup_pending
+        - storage_test_changed
         - database_connection_failed
         - slot_wal_limit_missing
         - slot_wal_limit_not_settable

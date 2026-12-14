@@ -3,6 +3,7 @@ package storages_test
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -172,6 +173,7 @@ func TestStorageFileCleanupListing(t *testing.T) {
 		worker.Versions = []s3Object{orphan}
 		worker.Markers = []s3Object{older, hidden}
 		worker.DenyDelete = func(obj s3Object) bool { return obj == hidden }
+		worker.app.PublishStorageFile(t, worker.file, strings.NewReader("backup"))
 		worker.app.ExecuteSQL(
 			t,
 			"INSERT INTO storages_pending_file_deletions (storage_id,file_name) VALUES (?,?)",

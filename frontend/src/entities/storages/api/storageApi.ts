@@ -71,10 +71,10 @@ export const storageApi = {
     );
   },
 
-  async testStorage(storageId: string): Promise<StorageTestResult> {
+  async testStorage(storageId: string, probeRevision?: string): Promise<StorageTestResult> {
     return requireData(
       await getApiClient().POST('/storages/{storageId}/test', {
-        params: { path: { storageId } },
+        params: { path: { storageId }, query: { probeRevision } },
       }),
     );
   },

@@ -119,6 +119,7 @@ export const pt: typeof en = {
     },
   },
   errors: {
+    storageChanged: 'As configurações mudaram. Confira antes de testar novamente.',
     cleanupPending:
       'A limpeza de arquivos ainda está em andamento. Aguarde a conclusão ou exclua os armazenamentos afetados individualmente, confirmando que os arquivos restantes terão que ser removidos manualmente.',
     alreadyMember: 'Este usuário já é membro do espaço de trabalho.',
@@ -2771,6 +2772,28 @@ export const pt: typeof en = {
     stale: 'Não foi possível atualizar o status.',
   },
   storages: {
+    refreshingSettings: 'Atualizando as configurações de armazenamento…',
+    lock: {
+      testWarning:
+        'Nem os administradores podem excluir este arquivo de teste antes do fim da proteção. Cancelar as alterações não remove o arquivo.',
+      label: 'Proteger novos backups contra exclusão (dias)',
+      hint: 'Informe os dias somente se o bucket não tiver prazo padrão. Deixe em branco para usar as regras do bucket sem verificar o mínimo.',
+      invalid: 'Digite um número inteiro de dias maior que zero.',
+      tooLong: 'Prazo muito longo. Reduza o número de dias.',
+      warning:
+        'Nem administradores podem excluir os arquivos antes do prazo. Limpar o campo ou cancelar alterações mantém as proteções existentes.',
+      probe:
+        'O arquivo de teste pode ficar no bucket. Talvez seja preciso excluí-lo após o fim da proteção.',
+      confirm: 'Criar arquivo de teste protegido em {{bucket}}?',
+      minimum: 'Proteção mínima contra exclusão em dias: {{days}}',
+      create: 'Criar arquivo de teste protegido',
+      rules: 'A proteção segue as regras do bucket',
+      failed:
+        'Não foi possível verificar a proteção (dias: {{days}}). Peça ao administrador para conferir o prazo padrão e as permissões.',
+      clearing:
+        'Limpar o campo desativa a verificação. Antes, confira se as regras oferecem proteção suficiente.',
+      requirements: 'Requisitos do S3',
+    },
     usageUnavailable: 'Não foi possível atualizar o espaço ocupado pelos backups.',
     cleanup: {
       title: 'A limpeza ainda está em andamento',

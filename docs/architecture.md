@@ -339,6 +339,8 @@ Every byte written to storage belongs to a pending deletion or a published copy.
 - Every write attempt gets its own object name. A retry that reused a name would address an object a pending deletion already owns.
 - A provider's delete removes every object it derives from the name, such as chunk objects, part manifests and incomplete multipart uploads. Only a confirmed absence counts as success.
 
+An S3 write records its original destination with the pending deletion before sending data. Explicit protection requires a verified deadline for each object. The store advances the file deadline after each verification, including during writes that later fail. Publication checks the receipt against that file and generation in the catalog transaction. For unpublished S3 files, cleanup takes existing write registrations only. A planned name can belong to a write that never started. Cleanup waits for the recorded deadline, checks provider protection again and keeps the binding until confirmed removal or explicit abandonment. Changing credentials at the same destination permits cleanup to continue. A different destination cannot establish absence.
+
 ### Backup copies
 
 A backup config of either method holds an ordered list of storages. New data is written into the first one, the primary storage. For a logical backup that is the dump. For a physical backup it is every [physical backup artifact](glossary.md#product): a FULL or INCR with its manifest, a WAL segment or a timeline history file. The transaction that publishes the data there also plans a copy in every other storage of the list, and adding a storage plans a copy of every stored backup and artifact in it. Specs `backup-copies` and `physical-backup-copies` hold the product rules.

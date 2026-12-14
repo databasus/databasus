@@ -7,6 +7,7 @@ import (
 )
 
 var (
+	ErrObjectLock            = errors.New("S3 object lock verification failed")
 	ErrUnknownStorageType    = errors.New("no provider is registered for the storage type")
 	ErrSettingsOfAnotherType = errors.New("the settings belong to a provider of another type")
 	// ErrFileNotFound is a stored file that its storage no longer holds, such as a backup file that

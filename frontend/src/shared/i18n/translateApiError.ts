@@ -44,6 +44,7 @@ const CONTRACT_ERROR_CODE_KEYS = {
   owner_requires_transfer: 'errors.ownerRequiresTransfer',
   workspace_not_empty: 'errors.workspaceNotEmpty',
   in_use: 'errors.inUse',
+  storage_test_changed: 'errors.storageChanged',
   cleanup_pending: 'errors.cleanupPending',
   database_connection_failed: 'errors.databaseConnectionFailed',
   slot_wal_limit_missing: 'errors.slotWalLimitMissing',

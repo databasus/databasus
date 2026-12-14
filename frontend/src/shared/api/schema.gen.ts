@@ -3355,6 +3355,8 @@ export interface components {
         NotificationCategory: "ALL" | "BACKUP_SUCCESS" | "BACKUP_FAILED" | "HEALTHCHECK_SUCCESS" | "HEALTHCHECK_FAILED" | "VERIFICATION_SUCCESS" | "VERIFICATION_FAILED";
         /** @description A place backups of a workspace are kept, without its secrets */
         Storage: {
+            /** @description Opaque revision required to test the displayed S3 storage */
+            probeRevision?: string;
             /**
              * Format: uuid
              * @description The ID of the storage
@@ -3425,6 +3427,11 @@ export interface components {
         };
         /** @description The outcome of a connection test */
         StorageTestResult: {
+            /**
+             * @description Set when S3 cannot verify the requested protection
+             * @enum {string}
+             */
+            failureCode?: "OBJECT_LOCK_VERIFICATION_FAILED";
             /** @description Whether the storage could be reached and written */
             isConnected: boolean;
             /** @description The error the storage gave, absent when it is connected */
@@ -3444,6 +3451,8 @@ export interface components {
         };
         /** @description A bucket of Amazon S3 or of a service compatible with it */
         S3StorageSettings: {
+            /** @description Irreversible COMPLIANCE days per new object on a lock-enabled bucket without a default. Omit to use bucket rules without checking a minimum. */
+            objectLockDays?: number;
             /**
              * @description Always `S3` (enum property replaced by openapi-typescript)
              * @enum {string}
@@ -4511,7 +4520,7 @@ export interface components {
          * @description The cause of the error for programs; a value never changes its meaning
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "user_not_found" | "invitation_not_found" | "public_url_not_configured" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "database_connection_failed" | "slot_wal_limit_missing" | "slot_wal_limit_not_settable" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
+        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "user_not_found" | "invitation_not_found" | "public_url_not_configured" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "storage_test_changed" | "database_connection_failed" | "slot_wal_limit_missing" | "slot_wal_limit_not_settable" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
         /** @description A field of the request that breaks the contract or a validation rule */
         FieldError: {
             /** @description The path of the field in the request, such as `name` or `settings.bucket` */
@@ -7407,7 +7416,10 @@ export interface operations {
     };
     testStorage: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Required for saved S3 tests. Missing values return 400 invalid_request and stale values return 409 storage_test_changed before any provider call. */
+                probeRevision?: string;
+            };
             header?: never;
             path: {
                 /** @description The ID of the storage */

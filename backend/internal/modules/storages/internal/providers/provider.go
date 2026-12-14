@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -52,7 +53,8 @@ type Location struct {
 }
 
 type FileAccess struct {
-	Checkpoint CleanupCheckpoint
+	RecordDeadline func(context.Context, time.Time) error
+	Checkpoint     CleanupCheckpoint
 	Location
 	FileName string
 	Logger   *slog.Logger

@@ -332,6 +332,14 @@ Selain pemeriksaan ini, Databasus diaudit secara berkala oleh pentester dan alat
 
 Kerentanan yang sudah diperbaiki dipublikasikan sebagai advisory, beserta CVE bila sudah ditetapkan, di [halaman Security repositori](https://github.com/databasus/databasus/security). Advisory yang dipublikasikan menunjukkan produk yang andal, dikelola secara aktif, dan sudah teruji dalam pemakaian nyata. Setiap advisory di halaman itu adalah celah yang ditemukan dan ditutup sebelum penyerang menemukannya. Alat yang tidak pernah diaudit memang tidak punya apa pun untuk dipublikasikan, tetapi bukan berarti tidak ada yang perlu diperbaiki: hanya saja belum ada yang mencari.
 
+### Persyaratan S3 Object Lock
+
+Isi jumlah hari hanya jika Object Lock aktif tanpa durasi bawaan. Databasus memverifikasi perlindungan COMPLIANCE yang tidak bisa dibatalkan untuk setiap versi sejak unggahan dimulai. Jika kosong, aturan bucket berlaku dan perlindungan diperiksa saat penghapusan. Jeda unggahan dan pengujian lalu tunggu hingga selesai sebelum mengubah aturan. Durasi eksplisit dapat menimpa aturan baru antara pemeriksaan dan penulisan.
+
+Izinkan pembacaan konfigurasi dan versi, pembacaan dan pengaturan durasi, pengambilan daftar dan penghapusan versi serta pemeriksaan Legal Hold. Jika Anda menetapkan jumlah hari minimum dan Databasus tidak dapat memastikan apakah S3 menyimpan objek, penulisan gagal dan pembersihan tetap tertunda. Jika kolom kosong dan respons hilang, Databasus dapat mencoba lagi dan berhasil menyelesaikan unggahan. Jika respons hilang, file terkunci atau file pengganti bisa ikut terhapus, hapus file uji setelah masa perlindungan berakhir.
+
+Sebelum memperbarui, cocokkan file dan antrean penghapusan dengan tujuan saat ini. Tujuan lama tidak dapat dipulihkan dan versi di bucket yang salah bisa terhapus permanen. Migrasi mencatat tujuan saat ini untuk file yang ada dan penghapusan tertunda tanpa riwayat alamat.
+
 ---
 
 ## 📝 Lisensi

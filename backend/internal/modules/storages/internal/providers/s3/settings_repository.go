@@ -30,6 +30,7 @@ func NewRepositories(db *gorm.DB, fieldEncryptor *crypto.FieldEncryptor) Reposit
 }
 
 type settingsRow struct {
+	ObjectLockDays       *int      `gorm:"column:object_lock_days"`
 	StorageID            uuid.UUID `gorm:"column:storage_id;primaryKey"`
 	Bucket               string    `gorm:"column:s3_bucket"`
 	Region               string    `gorm:"column:s3_region"`
@@ -64,6 +65,7 @@ func (r *settingsRepository) Upsert(ctx context.Context, storageID uuid.UUID, se
 
 	row := settingsRow{
 		StorageID:            storageID,
+		ObjectLockDays:       s3Settings.ObjectLockDays,
 		Bucket:               s3Settings.Bucket,
 		Region:               s3Settings.Region,
 		AccessKey:            encryptedAccessKey,
@@ -97,6 +99,7 @@ func (r *settingsRepository) ListByStorageIDs(
 	settingsByStorageID := make(map[uuid.UUID]providers.Settings, len(rows))
 	for _, row := range rows {
 		settingsByStorageID[row.StorageID] = Settings{
+			ObjectLockDays:       row.ObjectLockDays,
 			Bucket:               row.Bucket,
 			Region:               row.Region,
 			AccessKey:            row.AccessKey,
