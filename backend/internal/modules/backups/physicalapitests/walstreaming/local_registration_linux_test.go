@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -69,7 +70,8 @@ func pauseLocalUpload(t *testing.T, pattern, stage string) localUpload {
 	team.waitForWal(t, 1)
 	team.App.WaitForPhysicalBackups(t)
 	team.App.PausePhysicalJobs(t)
-	barrier := team.App.HoldLocalWrites(t, stage, pattern)
+	// A successful WAL write during promotion would close the incident under test.
+	barrier := team.App.HoldLocalWrites(t, stage, "")
 	if pattern == "-HIST-" {
 		var promoted bool
 		require.NoError(t, source.QueryRow(t.Context(), "SELECT pg_promote()").Scan(&promoted))
@@ -77,6 +79,9 @@ func pauseLocalUpload(t *testing.T, pattern, stage string) localUpload {
 	}
 	rotateWal(t, source)
 	name := barrier.Wait(t)
+	for !strings.Contains(name, pattern) {
+		name = barrier.Wait(t)
+	}
 	observer.name.Store(&name)
 	return localUpload{team: team, barrier: barrier, observer: observer, name: name}
 }
