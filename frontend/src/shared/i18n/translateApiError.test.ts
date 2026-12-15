@@ -41,6 +41,7 @@ describe('translateApiError', () => {
   });
 
   it.each([
+    ['backup_deletion_blocked', 'errors.backupDeletionBlocked'],
     ['email_not_found', 'errors.emailNotFound'],
     ['password_incorrect', 'errors.passwordIncorrect'],
     ['password_not_set', 'errors.passwordNotSet'],

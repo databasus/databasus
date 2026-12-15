@@ -138,6 +138,8 @@ export const pt: typeof en = {
       'O Databasus não conseguiu definir o limite. Execute estes comandos como superusuário e depois use Verificar novamente.',
     inUse:
       'Ainda está em uso por um banco de dados ou por um backup ou restauração em andamento. Tente novamente quando nada o estiver usando.',
+    backupDeletionBlocked:
+      'Não foi possível excluir o backup. Tente novamente. Se o problema persistir, verifique a proteção contra exclusão e as permissões de acesso ao armazenamento.',
     backupNotCompleted: 'Só é possível verificar um backup concluído.',
     alreadyRunning: 'Isso já está em andamento. Aguarde a conclusão e tente novamente.',
     noExtendableChain: 'Execute um backup completo antes de iniciar um incremental.',

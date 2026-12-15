@@ -146,7 +146,7 @@ func TestStreamBaseBackup(t *testing.T) {
 	t.Run("reports a stalled output when the output accepts nothing more after the tool exits", func(t *testing.T) {
 		t.Parallel()
 		spec := newBaseBackupTestSpec(t)
-		manualClock := &observedManualClock{source: clock.NewManual(time.Now())}
+		manualClock := &observedManualClock{Manual: clock.NewManual(time.Now())}
 		spec.Clock = manualClock
 		spec.Logger = slog.New(slog.NewTextHandler(stallLogWriter{isStalled: &manualClock.hasStalled}, nil))
 		spec.SourceStallTimeout = time.Minute
@@ -184,10 +184,10 @@ func TestStreamBaseBackup(t *testing.T) {
 				return errors.New("output is not stuck yet")
 			}
 		})
-		manualClock.source.Advance(time.Minute + time.Second)
+		manualClock.Advance(time.Minute + time.Second)
 		waitForClockSamples(t, manualClock)
 		require.False(t, manualClock.hasStalled.Load(), "a write held by the output must not use the source's limit")
-		manualClock.source.Advance(9 * time.Minute)
+		manualClock.Advance(9 * time.Minute)
 
 		var streamErr error
 		testwait.Until(t, "watcher ends the stalled stream", func(context.Context) error {
@@ -221,7 +221,7 @@ func TestStreamBaseBackup(t *testing.T) {
 
 		completed := startBaseBackup(t, spec, heldOutput)
 		heldOutput.waitUntilHeld(t)
-		manualClock.source.Advance(5 * time.Minute)
+		manualClock.Advance(5 * time.Minute)
 		waitForClockSamples(t, manualClock)
 		require.False(t, manualClock.hasStalled.Load(), "a write held by the output must not use the source's limit")
 		close(heldOutput.released)
@@ -255,10 +255,10 @@ func TestStreamBaseBackup(t *testing.T) {
 
 		completed := startBaseBackup(t, spec, heldOutput)
 		heldOutput.waitUntilHeld(t)
-		manualClock.source.Advance(50 * time.Second)
+		manualClock.Advance(50 * time.Second)
 		close(heldOutput.released)
 		heldOutput.waitUntilAccepted(t)
-		manualClock.source.Advance(30 * time.Second)
+		manualClock.Advance(30 * time.Second)
 		waitForClockSamples(t, manualClock)
 		require.False(t, manualClock.hasStalled.Load(), "the source's limit starts again when the held write returns")
 		require.NoError(t, os.WriteFile(resumeMarkerPath, nil, 0o600))
@@ -434,7 +434,7 @@ func TestBaseBackupTiming(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			spec := newBaseBackupTestSpec(t)
-			manualClock := &observedManualClock{source: clock.NewManual(time.Now())}
+			manualClock := &observedManualClock{Manual: clock.NewManual(time.Now())}
 			spec.Clock = manualClock
 			spec.Logger = slog.New(slog.NewTextHandler(stallLogWriter{isStalled: &manualClock.hasStalled}, nil))
 			spec.FirstByteTimeout = 10 * time.Minute
@@ -459,23 +459,23 @@ func TestBaseBackupTiming(t *testing.T) {
 			waitForToolPID(t, pidPath)
 			if hasBytes {
 				testwait.Until(t, "progress reports the streamed byte", func(context.Context) error {
-					manualClock.source.Advance(time.Millisecond)
+					manualClock.Advance(time.Millisecond)
 					if reports.Load() == 0 {
 						return errors.New("progress not reported")
 					}
 					return nil
 				})
 				waitForClockSamples(t, manualClock)
-				manualClock.source.Advance(time.Minute + time.Second)
+				manualClock.Advance(time.Minute + time.Second)
 			} else {
-				manualClock.source.Advance(time.Minute + time.Second)
+				manualClock.Advance(time.Minute + time.Second)
 				waitForClockSamples(t, manualClock)
 				require.False(
 					t,
 					manualClock.hasStalled.Load(),
 					"the watcher must not cancel before the first-byte deadline",
 				)
-				manualClock.source.Advance(10 * time.Minute)
+				manualClock.Advance(10 * time.Minute)
 			}
 
 			var streamErr error
@@ -549,7 +549,7 @@ func (o *stuckAfterFirstWriteOutput) Write(p []byte) (int, error) {
 func newManualClockBaseBackupTestSpec(t *testing.T) (BaseBackupSpec, *observedManualClock) {
 	t.Helper()
 	spec := newBaseBackupTestSpec(t)
-	manualClock := &observedManualClock{source: clock.NewManual(time.Now())}
+	manualClock := &observedManualClock{Manual: clock.NewManual(time.Now())}
 	spec.Clock = manualClock
 	spec.Logger = slog.New(slog.NewTextHandler(stallLogWriter{isStalled: &manualClock.hasStalled}, nil))
 	spec.FirstByteTimeout = 10 * time.Minute
@@ -652,13 +652,13 @@ func waitForSignal(t *testing.T, description string, signal <-chan struct{}) {
 }
 
 type observedManualClock struct {
-	source     *clock.Manual
+	*clock.Manual
 	samples    atomic.Int64
 	hasStalled atomic.Bool
 }
 
 func (c *observedManualClock) Now() time.Time {
-	now := c.source.Now()
+	now := c.Manual.Now()
 	c.samples.Add(1)
 	return now
 }

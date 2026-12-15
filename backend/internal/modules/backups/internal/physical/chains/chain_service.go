@@ -2,12 +2,14 @@ package chains
 
 import (
 	"databasus-backend/internal/lib/database"
+	"databasus-backend/internal/modules/backups/internal/config"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 	"databasus-backend/internal/modules/storages"
 )
 
 type (
 	Deps struct {
+		Configs     *config.Service
 		Repository  *catalog.Repository
 		Backups     *catalog.BackupRepository
 		WalSegments *catalog.WalSegmentRepository
@@ -20,6 +22,7 @@ type (
 		Transactor *database.Transactor
 	}
 	Service struct {
+		configs              *config.Service
 		repository           *catalog.Repository
 		backupRepository     *catalog.BackupRepository
 		walSegmentRepository *catalog.WalSegmentRepository
@@ -34,6 +37,7 @@ type (
 
 func New(deps Deps) *Service {
 	return &Service{
+		configs:              deps.Configs,
 		repository:           deps.Repository,
 		backupRepository:     deps.Backups,
 		walSegmentRepository: deps.WalSegments,

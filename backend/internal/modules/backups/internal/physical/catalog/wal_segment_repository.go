@@ -363,10 +363,18 @@ type ContainedWalQuery struct {
 	ShouldLock      bool
 }
 
+func containedWal(db *gorm.DB, clusterID uuid.UUID, span TimelineSpan) *gorm.DB {
+	return db.Model(&WalSegment{}).
+		Where("source_cluster_id = ? AND timeline_id = ? AND start_lsn >= ?::pg_lsn AND end_lsn <= ?::pg_lsn", clusterID, span.TimelineID, span.Span.Start.String(), span.Span.End.String())
+}
+
 func (r *WalSegmentRepository) FindContained(ctx context.Context, query ContainedWalQuery) ([]*WalSegment, error) {
 	var segments []*WalSegment
-	statement := database.Conn(ctx, r.db).
-		Where("source_cluster_id = ? AND timeline_id = ? AND start_lsn >= ?::pg_lsn AND end_lsn <= ?::pg_lsn", query.SourceClusterID, query.TimelineID, query.Span.Start.String(), query.Span.End.String()).
+	statement := containedWal(
+		database.Conn(ctx, r.db),
+		query.SourceClusterID,
+		TimelineSpan{TimelineID: query.TimelineID, Span: query.Span},
+	).
 		Order("start_lsn ASC").
 		Limit(query.Limit)
 	if query.ShouldLock {

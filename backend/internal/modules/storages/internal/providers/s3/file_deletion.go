@@ -46,10 +46,39 @@ func (b *bucket) deleteFile(ctx context.Context, access providers.FileAccess) er
 	ctx, cancel := context.WithTimeout(ctx, s3DeleteTimeout)
 	defer cancel()
 
+	deletion, err := b.prepareDeletion(ctx, access)
+	if err != nil {
+		return err
+	}
+	return deletion.run(ctx)
+}
+
+func (p *Provider) CheckDeletion(ctx context.Context, access providers.FileAccess) error {
+	ctx, cancel := context.WithTimeout(ctx, s3DeleteTimeout)
+	defer cancel()
+
+	target, err := p.newBucket(access.Settings)
+	if err != nil {
+		return err
+	}
+	scan, err := target.prepareDeletion(ctx, access)
+	if err != nil {
+		return err
+	}
+	if err = scan.discover(ctx); err != nil {
+		return err
+	}
+	if scan.state.IsUnversioned {
+		return scan.confirmOrdinaryMode(ctx)
+	}
+	return scan.checkProtection(ctx)
+}
+
+func (b *bucket) prepareDeletion(ctx context.Context, access providers.FileAccess) (*fileDeletion, error) {
 	// Only the worker can retry an ambiguous key-only deletion after checking for hidden versions.
 	client, err := b.getClientWithAttempts(ctx, 1)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	deletion := fileDeletion{
@@ -59,10 +88,10 @@ func (b *bucket) deleteFile(ctx context.Context, access providers.FileAccess) er
 		checkpoint: access.Checkpoint,
 	}
 	if err = deletion.resume(ctx); err != nil {
-		return err
+		return nil, err
 	}
 
-	return deletion.run(ctx)
+	return &deletion, nil
 }
 
 func (d *fileDeletion) resume(ctx context.Context) error {

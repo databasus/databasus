@@ -117,6 +117,8 @@ export const id: typeof en = {
       'Databasus tidak dapat mengatur batas. Jalankan perintah ini sebagai superuser, lalu gunakan Periksa lagi.',
     inUse:
       'Masih digunakan oleh database, backup, atau restore yang sedang berjalan. Coba lagi setelah tidak ada yang menggunakannya.',
+    backupDeletionBlocked:
+      'Backup tidak dapat dihapus. Coba lagi. Jika masalah berlanjut, periksa perlindungan terhadap penghapusan dan izin akses penyimpanan.',
     backupNotCompleted: 'Hanya backup yang sudah selesai yang bisa diverifikasi.',
     alreadyRunning: 'Proses ini sedang berjalan. Tunggu sampai selesai dan coba lagi.',
     noExtendableChain: 'Jalankan backup penuh sebelum memulai backup inkremental.',

@@ -23,10 +23,25 @@ Each destination SHALL also preserve the entries and download actions of expired
 - **WHEN** root admin excludes a storage that holds Databasus backup copies
 - **THEN** retention no longer touches these copies, and they stay in the storage and available for download
 
+#### Scenario: A destination changes during inspection
+
+- **WHEN** root admin excludes a destination while retention checks an expired archive, even if the destination is added again before the check finishes
+- **THEN** that pass leaves the archive available for download and queues no deletion
+
+#### Scenario: The administrator extends retention during inspection
+
+- **WHEN** an archive expires under a one-day policy and the administrator extends retention to 30 days during inspection
+- **THEN** a three-day-old copy stays downloadable and no deletion is queued for it
+
 #### Scenario: A destination storage is deleted
 
 - **WHEN** a user deletes one of several destination storages
 - **THEN** the Databasus archives stay in its bucket or folder, and the history entries about copies in it are shown as unavailable
+
+#### Scenario: Storage deletion wins a race with retention
+
+- **WHEN** storage deletion locks one of two destinations before retention can remove expired copies there
+- **THEN** both operations finish, the removed storage keeps its archives and retention can expire eligible copies in the other storage
 
 #### Scenario: A protected archive has a newer replacement
 

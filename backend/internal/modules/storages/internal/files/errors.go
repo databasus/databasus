@@ -4,6 +4,8 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+
+	"databasus-backend/internal/lib/apierror"
 )
 
 var (
@@ -42,3 +44,9 @@ func (e *SelectionCheckError) Error() string { return e.Err.Error() }
 func (e *SelectionCheckError) Unwrap() error { return e.Err }
 
 var errDestinationChanged = errors.New("restore the original S3 destination before cleanup")
+
+var ErrDeletionBlocked = &apierror.Problem{
+	Code:   apierror.CodeBackupDeletionBlocked,
+	Detail: "file protection or a change to the stored copies prevented deletion",
+	Errors: nil,
+}

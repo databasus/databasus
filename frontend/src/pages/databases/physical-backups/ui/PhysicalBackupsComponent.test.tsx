@@ -530,24 +530,30 @@ describe('PhysicalBackupsComponent', () => {
       expect(screen.getAllByText(REFUSAL)).toHaveLength(1);
     });
 
-    it('reports a refused delete once, keeps the rows and leaves the action usable', async () => {
-      const showAlert = await renderListedBackup('COMPLETED');
-      server.use(
-        mockApi.delete('/physical-backups/{backupId}', 403, buildProblem('permission_denied', 403)),
-      );
+    it.each([
+      [403, 'permission_denied', REFUSAL],
+      [409, 'backup_deletion_blocked', DICTIONARIES.en.errors.backupDeletionBlocked],
+    ] as const)(
+      'with %i reports a refused delete once, keeps the rows and leaves the action usable',
+      async (status, code, message) => {
+        const showAlert = await renderListedBackup('COMPLETED');
+        server.use(
+          mockApi.delete('/physical-backups/{backupId}', status, buildProblem(code, status)),
+        );
 
-      await clickDeleteAndConfirm();
+        await clickDeleteAndConfirm();
 
-      expect(await screen.findAllByText(REFUSAL)).toHaveLength(1);
-      expect(screen.getAllByText('111 MB').length).toBeGreaterThan(0);
-      expect(showAlert).not.toHaveBeenCalled();
-      await waitFor(() =>
-        expect((getRowAction(listCopy.actions.deleteBackup) as HTMLButtonElement).disabled).toBe(
-          false,
-        ),
-      );
-      expect(screen.getAllByText(REFUSAL)).toHaveLength(1);
-    });
+        expect(await screen.findAllByText(message)).toHaveLength(1);
+        expect(screen.getAllByText('111 MB').length).toBeGreaterThan(0);
+        expect(showAlert).not.toHaveBeenCalled();
+        await waitFor(() =>
+          expect((getRowAction(listCopy.actions.deleteBackup) as HTMLButtonElement).disabled).toBe(
+            false,
+          ),
+        );
+        expect(screen.getAllByText(message)).toHaveLength(1);
+      },
+    );
 
     const declareHeldAnswer = () => {
       const heldAnswer = createPendingApiResponse();

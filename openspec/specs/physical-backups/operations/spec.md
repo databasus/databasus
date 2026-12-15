@@ -129,7 +129,20 @@ Cancelling a running full or incremental backup SHALL answer `200` with the back
 
 ### Requirement: Deleting removes a backup and the backups built on it
 
-Deleting a full backup SHALL remove it and every incremental backup built on it. Deleting an incremental backup SHALL remove it and every later incremental backup of its chain. A backup that is running SHALL be removed before the response, and its process SHALL stop afterwards. Both SHALL answer `204`. An ID that names no full or incremental backup, the ID of a WAL segment included, SHALL get `404` with `code` `not_found` and SHALL delete nothing. The `physical-backup-wal-ranges` spec holds the scenario for a WAL segment.
+Both full and incremental deletions SHALL satisfy `backup-deletion-protection`. On success, the system SHALL remove the selected backup and all its descendants and return `204`. If a removed backup is running, its row SHALL disappear before the response and its process SHALL stop afterwards.
+
+An ID that names no full or incremental backup, the ID of a WAL segment included, SHALL get `404` with `code` `not_found` and SHALL delete nothing. The `physical-backup-wal-ranges` spec holds the scenario for a WAL segment.
+
+#### Scenario: A manifest is protected
+
+- **WHEN** a member with delete permission deletes a full backup with a protected manifest
+- **THEN** the request returns 409 and the whole chain stays available
+
+#### Scenario: A protected descendant blocks incremental deletion
+
+- **WHEN** a member with delete permission deletes an incremental backup whose descendant has a protected stored copy
+- **THEN** the response is 409 `backup_deletion_blocked`, the entire subtree stays restorable and no file deletion is queued
+- **AND** after release a new request removes only that subtree and returns 204
 
 #### Scenario: Deleting a full backup with incrementals
 

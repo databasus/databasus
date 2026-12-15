@@ -795,18 +795,25 @@ describe('LogicalBackupsComponent failures', () => {
       expect(showAlert).not.toHaveBeenCalled();
     });
 
-    it('shows a refused delete once without an alert', async () => {
-      const showAlert = await renderListedBackup('COMPLETED');
-      mockServer.use(
-        mockApi.delete('/logical-backups/{backupId}', 403, buildProblem('permission_denied', 403)),
-      );
+    it.each([
+      [403, 'permission_denied', refusal],
+      [409, 'backup_deletion_blocked', en.errors.backupDeletionBlocked],
+    ] as const)(
+      'with %i shows a refused delete once without an alert',
+      async (status, code, message) => {
+        const showAlert = await renderListedBackup('COMPLETED');
+        mockServer.use(
+          mockApi.delete('/logical-backups/{backupId}', status, buildProblem(code, status)),
+        );
 
-      fireEvent.click(screen.getAllByRole('button', { name: 'Delete backup' })[0]);
-      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+        fireEvent.click(screen.getAllByRole('button', { name: 'Delete backup' })[0]);
+        fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
 
-      expect(await screen.findAllByText(refusal)).toHaveLength(1);
-      expect(showAlert).not.toHaveBeenCalled();
-    });
+        expect(await screen.findAllByText(message)).toHaveLength(1);
+        expect(screen.getAllByRole('button', { name: 'Delete backup' }).length).toBeGreaterThan(0);
+        expect(showAlert).not.toHaveBeenCalled();
+      },
+    );
 
     it('shows a refused download once without an alert', async () => {
       const showAlert = await renderListedBackup('COMPLETED');
