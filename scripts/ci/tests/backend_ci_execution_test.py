@@ -312,7 +312,7 @@ class BackendCiExecutionTest(unittest.TestCase):
             get_packages("physical-1-of-3"),
         )
 
-    def test_physical_api_shards_keep_the_default_package_limit(self) -> None:
+    def test_physical_api_shards_run_two_packages_at_once(self) -> None:
         status, calls, diagnostic = self.run_backend_step(
             BackendCiStepSpec(
                 group="physical-api-1-of-4", packages=get_packages("physical-api-1-of-4")
@@ -321,7 +321,13 @@ class BackendCiExecutionTest(unittest.TestCase):
 
         self.assertEqual(status, 0, diagnostic)
         self.assertEqual(len(calls), 1)
-        self.assertIn("-p=8", calls[0])
+        self.assertIn("-p=2", calls[0])
+        self.assertIn("-parallel=2", calls[0])
+        self.assertIn("-race", calls[0])
+        self.assertCountEqual(
+            [argument for argument in calls[0] if argument.startswith("databasus-")],
+            get_packages("physical-api-1-of-4"),
+        )
 
     def test_raises_inotify_limits_only_for_cnpg_shards(self) -> None:
         workflow = (ROOT / ".github/workflows/ci-release.yml").read_text()
