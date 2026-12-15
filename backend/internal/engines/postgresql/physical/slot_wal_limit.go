@@ -117,8 +117,15 @@ func (s *Source) SetSlotWalLimit(
 
 	limitMegabytes := limitBytes / bytesPerMegabyte
 
+	if err := ctx.Err(); err != nil {
+		return SlotWalLimitSet{}, err
+	}
+
+	// Cancelling a query in flight can close the pgx connection needed for ALTER SYSTEM RESET.
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), slotWalLimitReloadTimeout)
+	defer cancel()
 	if _, err := conn.Exec(
-		ctx,
+		writeCtx,
 		fmt.Sprintf("ALTER SYSTEM SET max_slot_wal_keep_size = '%dMB'", limitMegabytes),
 	); err != nil {
 		return SlotWalLimitSet{}, fmt.Errorf("%w: %w", ErrSlotWalLimitNotSettable, err)
@@ -137,7 +144,13 @@ func (s *Source) SetSlotWalLimit(
 }
 
 func reloadAndWaitForSlotWalLimit(ctx context.Context, conn *pgx.Conn, limitBytes int64) (int64, error) {
-	if _, err := conn.Exec(ctx, "SELECT pg_reload_conf()"); err != nil {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+
+	reloadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), slotWalLimitReloadTimeout)
+	defer cancel()
+	if _, err := conn.Exec(reloadCtx, "SELECT pg_reload_conf()"); err != nil {
 		return 0, fmt.Errorf("failed to reload the configuration: %w", err)
 	}
 
@@ -147,7 +160,8 @@ func reloadAndWaitForSlotWalLimit(ctx context.Context, conn *pgx.Conn, limitByte
 // resetSlotWalLimit outlives a cancelled request, because a written value left behind would apply at
 // the source's next reload.
 func resetSlotWalLimit(ctx context.Context, conn *pgx.Conn) error {
-	resetCtx := context.WithoutCancel(ctx)
+	resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), slotWalLimitReloadTimeout)
+	defer cancel()
 
 	if _, err := conn.Exec(resetCtx, "ALTER SYSTEM RESET max_slot_wal_keep_size"); err != nil {
 		return fmt.Errorf("failed to reset the written max_slot_wal_keep_size: %w", err)
@@ -165,8 +179,10 @@ func waitForSlotWalLimit(ctx context.Context, conn *pgx.Conn, limitBytes int64) 
 	defer cancel()
 
 	for {
-		currentLimitBytes, err := readSlotWalLimitBytes(waitCtx, conn)
-		if err == nil && currentLimitBytes != nil && *currentLimitBytes == limitBytes {
+		queryCtx, cancelQuery := context.WithTimeout(context.WithoutCancel(ctx), slotWalLimitReloadTimeout)
+		currentLimitBytes, err := readSlotWalLimitBytes(queryCtx, conn)
+		cancelQuery()
+		if waitCtx.Err() == nil && err == nil && currentLimitBytes != nil && *currentLimitBytes == limitBytes {
 			return limitBytes, nil
 		}
 

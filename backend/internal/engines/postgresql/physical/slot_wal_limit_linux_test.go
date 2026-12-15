@@ -334,6 +334,47 @@ func TestSetSlotWalLimit(t *testing.T) {
 	}
 }
 
+func TestCancelSlotWalLimitReload(t *testing.T) {
+	t.Parallel()
+
+	server := startTestServer(t, "postgres:17", containers.WithCommandLineSlotWalLimit("-1"))
+	writer := server.connectAs(t, getAdminRole())
+	blocker := server.connectAs(t, getAdminRole())
+	execStatements(t, writer,
+		"ALTER SYSTEM SET max_slot_wal_keep_size = '10GB'",
+		`CREATE TEMP VIEW pg_settings AS
+		 SELECT name, setting FROM pg_catalog.pg_settings, pg_advisory_xact_lock(42)`,
+	)
+	execStatements(t, blocker, "SELECT pg_advisory_lock(42)")
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	writerPID := writer.PgConn().PID()
+	result := make(chan error, 1)
+	go func() {
+		_, err := reloadAndWaitForSlotWalLimit(ctx, writer, 10*bytesPerGigabyte)
+		result <- err
+	}()
+
+	testwait.Until(t, "the settings query waits on the advisory lock", func(ctx context.Context) error {
+		var isWaiting bool
+		err := blocker.QueryRow(ctx, "SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", writerPID).Scan(&isWaiting)
+		if err != nil {
+			return err
+		}
+		if !isWaiting {
+			return fmt.Errorf("the settings query has not started")
+		}
+		return nil
+	})
+	cancel()
+	execStatements(t, blocker, "SELECT pg_advisory_unlock(42)")
+
+	require.ErrorIs(t, <-result, context.Canceled)
+	require.NoError(t, resetSlotWalLimit(ctx, writer))
+	assert.Zero(t, server.countAutoConfSlotWalKeepSizeEntries(t))
+}
+
 func proposeFixedLimit(limitBytes int64) func(int64) int64 {
 	return func(int64) int64 { return limitBytes }
 }
