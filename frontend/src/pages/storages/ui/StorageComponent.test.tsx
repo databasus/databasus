@@ -935,9 +935,14 @@ describe('StorageComponent usage', () => {
 });
 
 describe('Saved S3 connection tests', () => {
-  it.each([true, false])(
-    'explains lock failures when management access is %s',
-    async (canManage) => {
+  it.each([
+    [true, false],
+    [false, false],
+    [true, true],
+    [false, true],
+  ] as const)(
+    'explains lock failures with management access %s and multipart %s',
+    async (canManage, isMultipart) => {
       const lock = DICTIONARIES.en.storages.lock;
       mockServer.use(
         mockApi.get('/storages/{storageId}', 200, {
@@ -955,7 +960,8 @@ describe('Saved S3 connection tests', () => {
           HttpResponse.json({
             isConnected: false,
             failureCode: 'OBJECT_LOCK_VERIFICATION_FAILED',
-            error: 'raw diagnostic',
+            multipartStage: isMultipart ? 'READ_BACK' : undefined,
+            error: '<b>raw diagnostic</b>',
           }),
         ),
       );
@@ -967,7 +973,8 @@ describe('Saved S3 connection tests', () => {
       ).toContain('#s3-object-lock-requirements');
       expect(screen.getByText(/Could not verify protection.*30/)).toBeTruthy();
       expect(Boolean(screen.queryByText(lock.clearing))).toBe(canManage);
-      expect(screen.queryByText('raw diagnostic')).toBeNull();
+      expect(Boolean(screen.queryByText('<b>raw diagnostic</b>'))).toBe(isMultipart);
+      expect(screen.queryByText(DICTIONARIES.en.storages.multipart.read)).toBeNull();
     },
   );
   it.each([
@@ -1041,7 +1048,7 @@ describe('Saved S3 connection tests', () => {
         });
       }
       fireEvent.click(testConnection);
-      fireEvent.click(await screen.findByText('Create protected test file'));
+      fireEvent.click(await screen.findByText('Create protected test files'));
       await waitFor(() => expect(revisionRequests).toEqual(['first']));
       if (isRenaming) {
         const save = screen.getByRole('button', { name: 'Save' });
@@ -1110,7 +1117,7 @@ describe('Saved S3 connection tests', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
       expect((await screen.findByRole('dialog')).textContent).toContain('60');
       expect(revisionRequests).toEqual(['first']);
-      fireEvent.click(screen.getByText('Create protected test file'));
+      fireEvent.click(screen.getByText('Create protected test files'));
       await waitFor(() => expect(revisionRequests).toEqual(['first', 'second']));
       expect(screen.queryByText(DICTIONARIES.en.errors.storageChanged)).toBeNull();
     },
@@ -1152,4 +1159,31 @@ describe('S3 protection details', () => {
       );
     },
   );
+});
+it.each([
+  ['INITIATE', 'initiate'],
+  ['UPLOAD_PART', 'part'],
+  ['COMPLETE', 'complete'],
+  ['READ_BACK', 'read'],
+] as const)('explains a multipart failure during %s', async (multipartStage, key) => {
+  const error = '<b>Provider</b> {{bucket}}';
+  mockServer.use(
+    mockApi.get('/storages/{storageId}', 200, {
+      ...localStorageOfWorkspace,
+      probeRevision: 'confirmed',
+      settings: {
+        type: 'S3',
+        s3Bucket: 'test',
+        isVirtualHostedStyle: false,
+        isSkipTlsVerify: false,
+      },
+    }),
+    mockApi.post('/storages/{storageId}/test', 200, { isConnected: false, multipartStage, error }),
+  );
+  renderStorage();
+  expect(await screen.findByText(DICTIONARIES.en.storages.lock.probe)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+  expect(await screen.findByText(DICTIONARIES.en.storages.multipart[key])).toBeTruthy();
+  expect(screen.getByText(error)).toBeTruthy();
+  expect(screen.queryByText(/could not be reached/)).toBeNull();
 });

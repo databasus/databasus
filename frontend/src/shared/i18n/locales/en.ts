@@ -2722,19 +2722,29 @@ export const en = {
   },
   storages: {
     refreshingSettings: 'Refreshing storage settings…',
+    multipart: {
+      details: 'Technical details',
+      initiate:
+        'The storage could not start the second upload. Ask your storage administrator to check that the bucket allows multipart uploads.',
+      part: 'The storage could not receive part of the second file. Check the connection and permissions to upload parts.',
+      complete:
+        'The storage could not finish the second upload. Ask your storage administrator to check that the bucket allows multipart uploads.',
+      read: 'The second test file could not be verified. Ask your storage administrator to check read access and whether the file changed.',
+    },
     lock: {
       testWarning:
-        'Even administrators cannot delete this test file until protection ends. Cancelling your edits will not remove it.',
+        'Even administrators cannot delete these files until protection ends. Cancelling edits will leave them in the bucket.',
       label: 'Protect new backups from deletion (days)',
       hint: 'Set days only if the bucket has no default period. Leave empty to use bucket rules without checking a minimum.',
       invalid: 'Enter a whole number of days greater than zero.',
       tooLong: 'This period is too long. Enter fewer days.',
       warning:
         'Even administrators cannot delete protected files early. Clearing this setting or cancelling edits leaves existing locks in place.',
-      probe: 'The bucket may keep the test file. You may need to remove it after protection ends.',
-      confirm: 'Create a protected test file in {{bucket}}?',
+      probe:
+        'The bucket may keep up to two test files. You may need to remove them after protection ends.',
+      confirm: 'Create two protected test files in {{bucket}}?',
       minimum: 'Minimum deletion protection in days: {{days}}',
-      create: 'Create protected test file',
+      create: 'Create protected test files',
       rules: 'Deletion protection follows bucket rules',
       failed:
         'Could not verify protection for the requested period (days: {{days}}). Ask your storage administrator to check bucket defaults and permissions.',

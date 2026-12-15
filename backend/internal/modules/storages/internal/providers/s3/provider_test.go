@@ -1085,8 +1085,21 @@ func TestTestConnection(t *testing.T) {
 					"unexpected probe path %s",
 					key,
 				)
+				if r.URL.Query().Has("partNumber") {
+					w.Header().Set("ETag", `"part"`)
+					return
+				}
+				if r.Method == "POST" && r.URL.Query().Has("uploadId") {
+					w.Header().Set("X-Amz-Version-Id", scenario.version)
+					writeXMLResponse(
+						w,
+						200,
+						"<CompleteMultipartUploadResult><Bucket>test-bucket</Bucket><ETag>probe</ETag></CompleteMultipartUploadResult>",
+					)
+					return
+				}
 				switch r.Method {
-				case http.MethodPut:
+				case http.MethodPut, http.MethodPost:
 					assert.False(t, written[key])
 					written[key] = true
 					owners[key] = r.Header.Get("X-Amz-Meta-Probe-Owner")
@@ -1097,6 +1110,14 @@ func TestTestConnection(t *testing.T) {
 					}
 					assert.Empty(t, r.Header.Get("X-Amz-Object-Lock-Mode"))
 					remaining[key] = true
+					if r.Method == "POST" {
+						writeXMLResponse(
+							w,
+							200,
+							"<InitiateMultipartUploadResult><UploadId>test</UploadId></InitiateMultipartUploadResult>",
+						)
+						return
+					}
 					w.Header().Set("ETag", `"probe"`)
 					if scenario.version != "" {
 						w.Header().Set("X-Amz-Version-Id", scenario.version)
@@ -1151,14 +1172,18 @@ func TestTestConnection(t *testing.T) {
 
 			mutex.Lock()
 			defer mutex.Unlock()
-			assert.Len(t, written, 2)
-			assert.Len(t, originalOwners, 2)
+			probeCount := 2
+			if scenario.canIdentify {
+				probeCount = 4
+			}
+			assert.Len(t, written, probeCount)
+			assert.Len(t, originalOwners, probeCount)
 			if scenario.canIdentify {
 				assert.Equal(t, replacements, owners)
 			}
 			if scenario.version == "" || scenario.version == "null" {
 				assert.Empty(t, attempted)
-				assert.Len(t, remaining, 2)
+				assert.Len(t, remaining, probeCount)
 				return
 			}
 			if scenario.canIdentify {
@@ -1167,7 +1192,7 @@ func TestTestConnection(t *testing.T) {
 			if scenario.canIdentify && !scenario.refusesDelete {
 				assert.Empty(t, remaining)
 			} else {
-				assert.Len(t, remaining, 2)
+				assert.Len(t, remaining, probeCount)
 			}
 		})
 	}

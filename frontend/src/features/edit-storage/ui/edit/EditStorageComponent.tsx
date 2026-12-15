@@ -24,6 +24,7 @@ import { EditNASStorageComponent } from '@/features/edit-storage/ui/edit/storage
 import { EditS3StorageComponent } from '@/features/edit-storage/ui/edit/storages/EditS3StorageComponent';
 import { EditSFTPStorageComponent } from '@/features/edit-storage/ui/edit/storages/EditSFTPStorageComponent';
 import { LockFailure } from '@/features/edit-storage/ui/LockFailure';
+import { MultipartFailure } from '@/features/edit-storage/ui/MultipartFailure';
 import { TestStorageButton } from '@/features/edit-storage/ui/TestStorageButton';
 import { translateApiError } from '@/shared/i18n';
 import { useFeedback } from '@/shared/lib/feedback';
@@ -273,7 +274,10 @@ export function EditStorageComponent({
             savedSettings.objectLockDays !== undefined)) && (
           <p className="mt-2 text-sm">{t('storages.lock.warning')}</p>
         )}
-      {form.error?.kind === 'lock' && <LockFailure days={form.error.days} canEdit />}
+      {form.error?.kind === 'lock' && (
+        <LockFailure days={form.error.days} diagnostic={form.error.diagnostic} canEdit />
+      )}
+      {form.error?.kind === 'multipart' && <MultipartFailure {...form.error} />}
       <div className="mt-3 flex flex-wrap gap-2">
         {!isTestConnectionSuccess && (
           <TestStorageButton

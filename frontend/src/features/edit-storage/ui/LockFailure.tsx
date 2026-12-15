@@ -1,9 +1,18 @@
 import { Alert } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
+import { MultipartDiagnostic } from '@/features/edit-storage/ui/MultipartFailure';
 import { useLocale } from '@/shared/i18n';
 
-export function LockFailure({ days, canEdit }: { days: number; canEdit: boolean }) {
+export function LockFailure({
+  days,
+  canEdit,
+  diagnostic,
+}: {
+  diagnostic?: string;
+  days: number;
+  canEdit: boolean;
+}) {
   const { t } = useTranslation();
   const { formatNumber } = useLocale();
   return (
@@ -18,6 +27,7 @@ export function LockFailure({ days, canEdit }: { days: number; canEdit: boolean 
       >
         {t('storages.lock.requirements')}
       </a>
+      <MultipartDiagnostic diagnostic={diagnostic} />
     </Alert>
   );
 }

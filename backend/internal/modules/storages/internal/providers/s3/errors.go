@@ -22,7 +22,15 @@ var (
 	errGarageVersioningUnsupported = errors.New("versioning unsupported on Garage 2")
 	errDeleteRefused               = errors.New("S3 refused deletion")
 
-	errNoObjectLock   = errors.New("S3 bucket has no object lock configuration")
-	errUnsetPolicy    = errors.New("S3 object lock policy unset")
-	errMissingVersion = errors.New("S3 version disappeared")
+	errNoObjectLock    = errors.New("S3 bucket has no object lock configuration")
+	errUnsetPolicy     = errors.New("S3 object lock policy unset")
+	errMissingUploadID = errors.New("S3 did not return a multipart upload ID")
+	errMissingVersion  = errors.New("S3 version disappeared")
+)
+
+var (
+	errProbeReadDenied     = errors.New("credentials cannot read back")
+	errMissingProbeVersion = errors.New("S3 did not return a version ID for the connection probe")
+	errProbeContent        = errors.New("storage returned different content than was written")
+	errProbeOwnership      = errors.New("S3 probe ownership could not be verified")
 )

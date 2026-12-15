@@ -340,7 +340,7 @@ describe('Request lifecycle', () => {
     );
     const view = renderScreen(<StorageScreen />);
     await view.user.click(await screen.findByRole('button', { name: 'Test connection' }));
-    await view.user.click(await screen.findByText('Create protected test file'));
+    await view.user.click(await screen.findByText('Create protected test files'));
     await screen.findByText('replacement');
     await processEvent(window, 'offline');
     await processEvent(window, 'online');

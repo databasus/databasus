@@ -61,9 +61,15 @@ func toTestResultBody(testResult storage.TestResult) StorageTestResult {
 		value := StorageTestResultFailureCodeOBJECTLOCKVERIFICATIONFAILED
 		code = &value
 	}
+	var stage *StorageTestResultMultipartStage
+	if testResult.MultipartStage != "" {
+		stage = new(StorageTestResultMultipartStage(testResult.MultipartStage))
+	}
+
 	return StorageTestResult{
-		FailureCode: code,
-		IsConnected: testResult.IsConnected,
-		Error:       toOptionalString(testResult.Error),
+		FailureCode:    code,
+		MultipartStage: stage,
+		IsConnected:    testResult.IsConnected,
+		Error:          toOptionalString(testResult.Error),
 	}
 }

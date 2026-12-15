@@ -2800,9 +2800,18 @@ export const es: typeof en = {
   },
   storages: {
     refreshingSettings: 'Actualizando la configuración del almacenamiento…',
+    multipart: {
+      details: 'Detalles técnicos',
+      initiate:
+        'No se pudo iniciar la segunda carga. Pida al administrador que compruebe si el bucket permite cargas por partes.',
+      part: 'No se pudo enviar una parte del segundo archivo. Compruebe la conexión y los permisos de carga por partes.',
+      complete:
+        'No se pudo completar la segunda carga. Pida al administrador que compruebe si el bucket permite cargas por partes.',
+      read: 'No se pudo verificar el segundo archivo de prueba. Pida al administrador que revise los permisos de lectura y compruebe si el archivo ha cambiado.',
+    },
     lock: {
       testWarning:
-        'Ni los administradores pueden borrar el archivo de prueba hasta que venza la protección. Cancelar los cambios no lo elimina.',
+        'Ni los administradores pueden borrar estos archivos hasta que venza la protección. Si cancela los cambios, seguirán en el bucket.',
       label: 'Proteger las nuevas copias contra el borrado (días)',
       hint: 'Indique los días solo si el bucket no tiene un plazo predeterminado. Deje el campo vacío para usar sus reglas sin verificar un mínimo.',
       invalid: 'Introduzca un número entero de días mayor que cero.',
@@ -2810,10 +2819,10 @@ export const es: typeof en = {
       warning:
         'Ni los administradores pueden borrar los archivos antes de tiempo. Vaciar el campo o cancelar los cambios conserva los bloqueos existentes.',
       probe:
-        'El archivo de prueba puede quedar en el bucket. Quizá deba borrarlo cuando venza la protección.',
-      confirm: '¿Crear un archivo de prueba protegido en {{bucket}}?',
+        'En el bucket pueden quedar hasta dos archivos de prueba. Quizá deba borrarlos cuando venza la protección.',
+      confirm: '¿Crear dos archivos de prueba protegidos en {{bucket}}?',
       minimum: 'Protección mínima contra el borrado en días: {{days}}',
-      create: 'Crear archivo de prueba protegido',
+      create: 'Crear archivos de prueba protegidos',
       rules: 'El bucket determina la protección contra el borrado',
       failed:
         'No se pudo verificar el plazo (días: {{days}}). Pida al administrador que revise el plazo predeterminado y los permisos.',
