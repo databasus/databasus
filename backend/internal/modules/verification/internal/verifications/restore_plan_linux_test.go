@@ -29,22 +29,22 @@ func TestPlanRestore(t *testing.T) {
 		capacity       AgentCapacity
 		reservedDiskMb int64
 		backup         backups.LogicalBackup
-		expectedPlan   RestorePlan
+		restorePlan    RestorePlan
 		isFit          bool
 	}{
 		{
-			name:         "restores with every job of the per-job CPU budget when the disk holds them",
-			capacity:     AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
-			backup:       indexedBackup,
-			expectedPlan: RestorePlan{ParallelJobs: 4, DiskBudgetMb: 38036},
-			isFit:        true,
+			name:        "restores with every job of the per-job CPU budget when the disk holds them",
+			capacity:    AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
+			backup:      indexedBackup,
+			restorePlan: RestorePlan{ParallelJobs: 4, DiskEstimateMb: 38036},
+			isFit:       true,
 		},
 		{
-			name:         "restores with fewer jobs when the disk holds fewer index builds",
-			capacity:     AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 36},
-			backup:       indexedBackup,
-			expectedPlan: RestorePlan{ParallelJobs: 2, DiskBudgetMb: 36536},
-			isFit:        true,
+			name:        "restores with fewer jobs when the disk holds fewer index builds",
+			capacity:    AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 36},
+			backup:      indexedBackup,
+			restorePlan: RestorePlan{ParallelJobs: 2, DiskEstimateMb: 36536},
+			isFit:       true,
 		},
 		{
 			name:     "does not fit when the disk holds not even one job",
@@ -53,74 +53,74 @@ func TestPlanRestore(t *testing.T) {
 			isFit:    false,
 		},
 		{
-			name:         "restores with the share of CPU each concurrent job gets",
-			capacity:     AgentCapacity{MaxCPU: 8, MaxConcurrentJobs: 2, MaxDiskGb: 100},
-			backup:       indexedBackup,
-			expectedPlan: RestorePlan{ParallelJobs: 4, DiskBudgetMb: 38036},
-			isFit:        true,
+			name:        "restores with the share of CPU each concurrent job gets",
+			capacity:    AgentCapacity{MaxCPU: 8, MaxConcurrentJobs: 2, MaxDiskGb: 100},
+			backup:      indexedBackup,
+			restorePlan: RestorePlan{ParallelJobs: 4, DiskEstimateMb: 38036},
+			isFit:       true,
 		},
 		{
-			name:         "restores with one job when there are fewer CPUs than concurrent jobs",
-			capacity:     AgentCapacity{MaxCPU: 1, MaxConcurrentJobs: 2, MaxDiskGb: 100},
-			backup:       indexedBackup,
-			expectedPlan: RestorePlan{ParallelJobs: 1, DiskBudgetMb: 34536},
-			isFit:        true,
+			name:        "restores with one job when there are fewer CPUs than concurrent jobs",
+			capacity:    AgentCapacity{MaxCPU: 1, MaxConcurrentJobs: 2, MaxDiskGb: 100},
+			backup:      indexedBackup,
+			restorePlan: RestorePlan{ParallelJobs: 1, DiskEstimateMb: 34536},
+			isFit:       true,
 		},
 		{
-			name:         "restores with one job when the agent reports zero concurrent jobs",
-			capacity:     AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 0, MaxDiskGb: 100},
-			backup:       indexedBackup,
-			expectedPlan: RestorePlan{ParallelJobs: 1, DiskBudgetMb: 34536},
-			isFit:        true,
+			name:        "restores with one job when the agent reports zero concurrent jobs",
+			capacity:    AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 0, MaxDiskGb: 100},
+			backup:      indexedBackup,
+			restorePlan: RestorePlan{ParallelJobs: 1, DiskEstimateMb: 34536},
+			isFit:       true,
 		},
 		{
-			name:         "restores with at most eight jobs and counts every index when fewer were recorded",
-			capacity:     AgentCapacity{MaxCPU: 16, MaxConcurrentJobs: 1, MaxDiskGb: 100},
-			backup:       indexedBackup,
-			expectedPlan: RestorePlan{ParallelJobs: 8, DiskBudgetMb: 38136},
-			isFit:        true,
+			name:        "restores with at most eight jobs and counts every index when fewer were recorded",
+			capacity:    AgentCapacity{MaxCPU: 16, MaxConcurrentJobs: 1, MaxDiskGb: 100},
+			backup:      indexedBackup,
+			restorePlan: RestorePlan{ParallelJobs: 8, DiskEstimateMb: 38136},
+			isFit:       true,
 		},
 		{
-			name:         "restores a timescaledb backup with one job",
-			capacity:     AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
-			backup:       timescaleBackup,
-			expectedPlan: RestorePlan{ParallelJobs: 1, DiskBudgetMb: 34536},
-			isFit:        true,
+			name:        "restores a timescaledb backup with one job",
+			capacity:    AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
+			backup:      timescaleBackup,
+			restorePlan: RestorePlan{ParallelJobs: 1, DiskEstimateMb: 34536},
+			isFit:       true,
 		},
 		{
-			name:         "restores a backup without recorded index sizes with one job and the clamped gap",
-			capacity:     AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
-			backup:       newPlannedBackup(10000, 20000, nil),
-			expectedPlan: RestorePlan{ParallelJobs: 1, DiskBudgetMb: 35120},
-			isFit:        true,
+			name:        "restores a backup without recorded index sizes with one job and the clamped gap",
+			capacity:    AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
+			backup:      newPlannedBackup(10000, 20000, nil),
+			restorePlan: RestorePlan{ParallelJobs: 1, DiskEstimateMb: 35120},
+			isFit:       true,
 		},
 		{
-			name:         "uses the gap floor for a small database without recorded index sizes",
-			capacity:     AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
-			backup:       newPlannedBackup(100, 2000, nil),
-			expectedPlan: RestorePlan{ParallelJobs: 1, DiskBudgetMb: 3636},
-			isFit:        true,
+			name:        "uses the gap floor for a small database without recorded index sizes",
+			capacity:    AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
+			backup:      newPlannedBackup(99.5, 2000, nil),
+			restorePlan: RestorePlan{ParallelJobs: 1, DiskEstimateMb: 3636},
+			isFit:       true,
 		},
 		{
-			name:         "restores a backup of an unknown database size with one job and the gap cap",
-			capacity:     AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
-			backup:       newPlannedBackup(10000, 0, pq.Float64Array{3000, 2000}),
-			expectedPlan: RestorePlan{ParallelJobs: 1, DiskBudgetMb: 15120},
-			isFit:        true,
+			name:        "restores a backup of an unknown database size with one job and the gap cap",
+			capacity:    AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
+			backup:      newPlannedBackup(10000, 0, pq.Float64Array{3000, 2000}),
+			restorePlan: RestorePlan{ParallelJobs: 1, DiskEstimateMb: 15120},
+			isFit:       true,
 		},
 		{
-			name:         "restores a backup with no indexes with every job",
-			capacity:     AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
-			backup:       newPlannedBackup(10000, 20000, pq.Float64Array{}),
-			expectedPlan: RestorePlan{ParallelJobs: 4, DiskBudgetMb: 31536},
-			isFit:        true,
+			name:        "restores a backup with no indexes with every job",
+			capacity:    AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 100},
+			backup:      newPlannedBackup(10000, 20000, pq.Float64Array{}),
+			restorePlan: RestorePlan{ParallelJobs: 4, DiskEstimateMb: 31536},
+			isFit:       true,
 		},
 		{
 			name:           "restores with the jobs the disk left by a running verification holds",
 			capacity:       AgentCapacity{MaxCPU: 8, MaxConcurrentJobs: 2, MaxDiskGb: 100},
 			reservedDiskMb: 65000,
 			backup:         indexedBackup,
-			expectedPlan:   RestorePlan{ParallelJobs: 2, DiskBudgetMb: 36536},
+			restorePlan:    RestorePlan{ParallelJobs: 2, DiskEstimateMb: 36536},
 			isFit:          true,
 		},
 		{
@@ -135,7 +135,7 @@ func TestPlanRestore(t *testing.T) {
 			capacity:       AgentCapacity{MaxCPU: 4, MaxConcurrentJobs: 1, MaxDiskGb: 38},
 			reservedDiskMb: 38912 - 38036,
 			backup:         indexedBackup,
-			expectedPlan:   RestorePlan{ParallelJobs: 4, DiskBudgetMb: 38036},
+			restorePlan:    RestorePlan{ParallelJobs: 4, DiskEstimateMb: 38036},
 			isFit:          true,
 		},
 		{
@@ -150,11 +150,15 @@ func TestPlanRestore(t *testing.T) {
 		t.Run(planCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			plan, isFit := PlanRestore(planCase.capacity, planCase.reservedDiskMb, planCase.backup)
+			plan, isFit := PlanRestore(
+				planCase.capacity,
+				int64(planCase.capacity.MaxDiskGb)*1024-planCase.reservedDiskMb,
+				planCase.backup,
+			)
 
 			assert.Equal(t, planCase.isFit, isFit)
 			if planCase.isFit {
-				assert.Equal(t, planCase.expectedPlan, plan)
+				assert.Equal(t, planCase.restorePlan, plan)
 			}
 		})
 	}

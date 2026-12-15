@@ -24,11 +24,7 @@ func (s *Service) ClaimVerification(
 		)
 	}
 
-	if !hasFreshAcceptedHeartbeat(agent, s.clock.Now()) {
-		return nil, nil
-	}
-
-	assignment, err := s.claimVerification(ctx, agent, claim)
+	assignment, err := s.claimVerification(ctx, agent.ID, claim)
 	if err != nil {
 		//nolint:errorlint // The agent contract must not expose another module's Problem code.
 		return nil, fmt.Errorf("claim verification: %v", err)
@@ -38,15 +34,29 @@ func (s *Service) ClaimVerification(
 
 func (s *Service) claimVerification(
 	ctx context.Context,
-	agent *agents.Agent,
+	agentID uuid.UUID,
 	claim ClaimRequest,
 ) (*VerificationAssignment, error) {
 	var assignment *VerificationAssignment
 	err := s.transactor.Transaction(ctx, func(ctx context.Context) error {
+		// SKIP LOCKED separates candidates but two claims could still spend the same free disk.
+		agent, isActive, err := s.agents.LockForClaim(ctx, agentID)
+		if err != nil {
+			return err
+		}
+
+		if !isActive || !hasFreshAcceptedHeartbeat(&agent, s.clock.Now()) {
+			return nil
+		}
+
 		reservedDiskMb, err := s.verificationRepository.GetRunningReservedDiskMb(ctx, agent.ID)
 		if err != nil {
 			return err
 		}
+
+		capacityMb := int64(claim.Capacity.MaxDiskGb) * 1024
+		freeDiskMb := capacityMb - reservedDiskMb
+		diskShareMb := capacityMb / int64(max(1, claim.Capacity.MaxConcurrentJobs))
 
 		pending, err := s.verificationRepository.LockOldestPendingTop100(ctx)
 		if err != nil {
@@ -57,7 +67,7 @@ func (s *Service) claimVerification(
 			Verifications:            nil,
 			Databases:                nil,
 			Capacity:                 claim.Capacity,
-			ReservedDiskMb:           reservedDiskMb,
+			FreeDiskMb:               freeDiskMb,
 			CanVerifyPhysicalBackups: claim.CanVerifyPhysicalBackups,
 		})
 		if err != nil {
@@ -76,13 +86,16 @@ func (s *Service) claimVerification(
 				continue
 			}
 
+			budgetMb := min(freeDiskMb, max(plan.DiskEstimateMb, diskShareMb))
+			plan.Assignment.MaxContainerDiskMb = float64(budgetMb)
+
 			if err := s.verificationRepository.UpdateClaim(
 				ctx,
 				ClaimUpdate{
 					VerificationID: verification.ID,
 					AgentID:        agent.ID,
 					StartedAt:      s.clock.Now(),
-					ReservedDiskMb: plan.DiskBudgetMb,
+					ReservedDiskMb: budgetMb,
 				},
 			); err != nil {
 				return err

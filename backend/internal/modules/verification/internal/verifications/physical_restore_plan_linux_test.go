@@ -20,20 +20,31 @@ func TestPlanPhysicalRestore(t *testing.T) {
 		RootFullRawSizeMb:    new(float64(10000)),
 	}
 
+	fractionalSet := chainWithWal
+	fractionalSet.WalSegmentsSizeMb -= 0.25
+
 	testCases := []struct {
 		name                string
 		freeDiskMb          int64
 		estimate            backups.PhysicalRestoreSetEstimate
 		walSegmentSizeBytes *int64
-		budgetMb            int64
+		estimateMb          int64
 		isFit               bool
 	}{
+		{
+			name:                "rounds up when the set contains a fractional megabyte",
+			freeDiskMb:          34433,
+			estimate:            fractionalSet,
+			walSegmentSizeBytes: &walSegmentSizeBytes,
+			estimateMb:          34434,
+			isFit:               false,
+		},
 		{
 			name:                "sums the set, its unpacked copies, the data directory and the WAL",
 			freeDiskMb:          50000,
 			estimate:            chainWithWal,
 			walSegmentSizeBytes: &walSegmentSizeBytes,
-			budgetMb:            34434,
+			estimateMb:          34434,
 			isFit:               true,
 		},
 		{
@@ -47,15 +58,15 @@ func TestPlanPhysicalRestore(t *testing.T) {
 				RootFullRawSizeMb:    new(float64(10000)),
 			},
 			walSegmentSizeBytes: &walSegmentSizeBytes,
-			budgetMb:            31786,
+			estimateMb:          31786,
 			isFit:               true,
 		},
 		{
-			name:                "does not fit a budget larger than the free disk",
+			name:                "does not fit an estimate larger than the free disk",
 			freeDiskMb:          30000,
 			estimate:            chainWithWal,
 			walSegmentSizeBytes: &walSegmentSizeBytes,
-			budgetMb:            34434,
+			estimateMb:          34434,
 			isFit:               false,
 		},
 		{
@@ -69,7 +80,7 @@ func TestPlanPhysicalRestore(t *testing.T) {
 				RootFullRawSizeMb:    nil,
 			},
 			walSegmentSizeBytes: &walSegmentSizeBytes,
-			budgetMb:            50000,
+			estimateMb:          50000,
 			isFit:               true,
 		},
 		{
@@ -77,7 +88,7 @@ func TestPlanPhysicalRestore(t *testing.T) {
 			freeDiskMb:          50000,
 			estimate:            chainWithWal,
 			walSegmentSizeBytes: nil,
-			budgetMb:            50000,
+			estimateMb:          50000,
 			isFit:               true,
 		},
 	}
@@ -86,9 +97,13 @@ func TestPlanPhysicalRestore(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			budgetMb, isFit := PlanPhysicalRestore(testCase.freeDiskMb, testCase.estimate, testCase.walSegmentSizeBytes)
+			estimateMb, isFit := PlanPhysicalRestore(
+				testCase.freeDiskMb,
+				testCase.estimate,
+				testCase.walSegmentSizeBytes,
+			)
 
-			assert.Equal(t, testCase.budgetMb, budgetMb)
+			assert.Equal(t, testCase.estimateMb, estimateMb)
 			assert.Equal(t, testCase.isFit, isFit)
 		})
 	}

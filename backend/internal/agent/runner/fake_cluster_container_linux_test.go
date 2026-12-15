@@ -23,6 +23,7 @@ type fakeClusterContainer struct {
 	execs []recordedClusterExec
 
 	scriptResult       containerexec.Result
+	runScript          func(context.Context) error
 	startResult        containerexec.Result
 	pollsUntilReady    int
 	isServerGone       bool
@@ -38,6 +39,7 @@ type fakeClusterContainer struct {
 	readinessPolls  atomic.Int32
 	onReadinessPoll func(poll int32)
 	diskUsageBytes  atomic.Int64
+	hasMeasuredDisk atomic.Bool
 	isTerminated    atomic.Bool
 }
 
@@ -67,7 +69,7 @@ func newHealthyClusterContainer() *fakeClusterContainer {
 }
 
 func (c *fakeClusterContainer) Exec(
-	_ context.Context, cmd []string, stdin io.Reader, env []string,
+	ctx context.Context, cmd []string, stdin io.Reader, env []string,
 ) (containerexec.Result, error) {
 	if stdin != nil {
 		_, _ = io.Copy(io.Discard, stdin)
@@ -86,6 +88,9 @@ func (c *fakeClusterContainer) Exec(
 	case "dd", "write access files", "pg_ctl stop":
 		return containerexec.Result{ExitCode: 0}, nil
 	case "recovery script":
+		if c.runScript != nil {
+			return c.scriptResult, c.runScript(ctx)
+		}
 		return c.scriptResult, nil
 	case "pg_ctl start":
 		return c.startResult, nil
@@ -119,6 +124,7 @@ func (c *fakeClusterContainer) Exec(
 func (c *fakeClusterContainer) GetInContainerConn() dbconn.Conn { return dbconn.Conn{} }
 
 func (c *fakeClusterContainer) GetDiskUsageBytes(context.Context) (int64, error) {
+	c.hasMeasuredDisk.Store(true)
 	return c.diskUsageBytes.Load(), nil
 }
 

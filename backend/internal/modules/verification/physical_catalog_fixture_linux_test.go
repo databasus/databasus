@@ -32,7 +32,11 @@ type physicalCatalog struct {
 
 func newPhysicalCatalog(t *testing.T) physicalCatalog {
 	t.Helper()
-	team := newPhysicalVerificationTeam(t)
+	return newPhysicalCatalogForTeam(t, newPhysicalVerificationTeam(t))
+}
+
+func newPhysicalCatalogForTeam(t *testing.T, team verificationTeam) physicalCatalog {
+	t.Helper()
 	team.App.InsertPhysicalBackupConfigUsingStorage(
 		t,
 		apptest.StorageUse{DatabaseID: team.Database.Id, StorageID: team.StorageID},

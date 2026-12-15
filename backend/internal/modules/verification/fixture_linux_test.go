@@ -51,7 +51,11 @@ func newVerificationTeam(t *testing.T) verificationTeam {
 // need no backup of it.
 func newPhysicalVerificationTeam(t *testing.T) verificationTeam {
 	t.Helper()
-	team := enginetest.NewTeam(t)
+	return addPhysicalDatabase(t, enginetest.NewTeam(t))
+}
+
+func addPhysicalDatabase(t *testing.T, team enginetest.Team) verificationTeam {
+	t.Helper()
 	databaseID := team.App.InsertPhysicalDatabase(t, team.Workspace.Id)
 
 	response, err := team.Owner.Client.GetDatabaseWithResponse(t.Context(), databaseID)
