@@ -17,6 +17,12 @@ func TestGetPhysicalRestoreSetEstimates(t *testing.T) {
 		t.Parallel()
 
 		catalog := newCatalog(t)
+		catalog.App.ExecuteSQL(
+			t,
+			"UPDATE databases_postgresql_physical SET wal_segment_size_bytes = ? WHERE database_id = ?",
+			segmentBytes,
+			catalog.DatabaseID,
+		)
 		timeline := newRestoreTimeline()
 		full := catalog.seedRestoreFull(
 			t,
@@ -44,7 +50,8 @@ func TestGetPhysicalRestoreSetEstimates(t *testing.T) {
 		assert.Equal(t, &backups.PhysicalRestoreSetEstimate{
 			SourceClusterID:      sourceClusterID,
 			PostgresqlVersion:    "17",
-			WalSegmentSizeBytes:  nil,
+			WalSegmentSizeBytes:  new(int64(segmentBytes)),
+			EmbeddedWal:          &backups.EmbeddedWalSegmentCounts{AllBackups: 2, LastBackup: 1},
 			BackupsSizeMb:        120,
 			WalSegmentsSizeMb:    0,
 			WalSegmentCount:      0,
@@ -54,7 +61,8 @@ func TestGetPhysicalRestoreSetEstimates(t *testing.T) {
 		assert.Equal(t, &backups.PhysicalRestoreSetEstimate{
 			SourceClusterID:      sourceClusterID,
 			PostgresqlVersion:    "17",
-			WalSegmentSizeBytes:  nil,
+			WalSegmentSizeBytes:  new(int64(segmentBytes)),
+			EmbeddedWal:          &backups.EmbeddedWalSegmentCounts{AllBackups: 2, LastBackup: 1},
 			BackupsSizeMb:        120,
 			WalSegmentsSizeMb:    32,
 			WalSegmentCount:      2,
@@ -64,7 +72,8 @@ func TestGetPhysicalRestoreSetEstimates(t *testing.T) {
 		assert.Equal(t, &backups.PhysicalRestoreSetEstimate{
 			SourceClusterID:      sourceClusterID,
 			PostgresqlVersion:    "17",
-			WalSegmentSizeBytes:  nil,
+			WalSegmentSizeBytes:  new(int64(segmentBytes)),
+			EmbeddedWal:          &backups.EmbeddedWalSegmentCounts{AllBackups: 1, LastBackup: 1},
 			BackupsSizeMb:        100,
 			WalSegmentsSizeMb:    48,
 			WalSegmentCount:      3,
@@ -72,6 +81,45 @@ func TestGetPhysicalRestoreSetEstimates(t *testing.T) {
 			RootFullRawSizeMb:    new(float64(400)),
 		}, estimates[2])
 	})
+
+	for _, scenario := range []struct {
+		name   string
+		stop   fixtureLSN
+		counts *backups.EmbeddedWalSegmentCounts
+	}{
+		{"counts both files when adjacent bytes cross a boundary shared with the incremental", lsnAt(1) + 1, &backups.EmbeddedWalSegmentCounts{AllBackups: 3, LastBackup: 1}},
+		{"returns unknown for the chain when the full range is empty", lsnAt(1) - 1, nil},
+		{"returns unknown for the chain when the full range is reversed", lsnAt(1) - 2, nil},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+			catalog := newCatalog(t)
+			catalog.App.ExecuteSQL(
+				t,
+				"UPDATE databases_postgresql_physical SET wal_segment_size_bytes = ? WHERE database_id = ?",
+				segmentBytes,
+				catalog.DatabaseID,
+			)
+			timeline := newRestoreTimeline()
+			full := catalog.seedRestoreFull(
+				t,
+				restoreFullSpec{StartLSN: lsnAt(1) - 1, StopLSN: scenario.stop, CompletedAt: timeline.at(0)},
+			)
+			incremental := catalog.seedRestoreIncremental(
+				t,
+				restoreIncrementalSpec{FullID: full.ID, Segment: 1, CompletedAt: timeline.at(10)},
+			)
+
+			estimates := catalog.App.GetPhysicalRestoreSetEstimates(
+				t,
+				[]backups.PhysicalRestoreSetSubject{{DatabaseID: catalog.DatabaseID, BackupID: &incremental.ID}},
+			)
+
+			require.Len(t, estimates, 1)
+			require.NotNil(t, estimates[0])
+			assert.Equal(t, scenario.counts, estimates[0].EmbeddedWal)
+		})
+	}
 
 	t.Run("leaves the data size of the full unknown when the catalog has none", func(t *testing.T) {
 		t.Parallel()
@@ -91,6 +139,7 @@ func TestGetPhysicalRestoreSetEstimates(t *testing.T) {
 		require.Len(t, estimates, 1)
 		require.NotNil(t, estimates[0])
 		assert.Nil(t, estimates[0].RootFullRawSizeMb)
+		assert.Nil(t, estimates[0].EmbeddedWal)
 	})
 
 	t.Run("answers nil for an incremental deleted with its full and for a database without a full", func(t *testing.T) {

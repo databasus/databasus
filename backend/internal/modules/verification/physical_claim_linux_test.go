@@ -16,8 +16,9 @@ import (
 )
 
 type fullBackupSizes struct {
-	storedMb float64
-	rawMb    float64
+	storedMb     float64
+	rawMb        float64
+	segmentBytes int
 }
 
 func (catalog physicalCatalog) seedSizedFull(t *testing.T, sizes fullBackupSizes) uuid.UUID {
@@ -27,7 +28,7 @@ func (catalog physicalCatalog) seedSizedFull(t *testing.T, sizes fullBackupSizes
 	catalog.App.ExecuteSQL(
 		t,
 		"UPDATE databases_postgresql_physical SET wal_segment_size_bytes = ? WHERE database_id = ?",
-		walSegmentBytes,
+		sizes.segmentBytes,
 		catalog.Database.Id,
 	)
 
@@ -45,7 +46,7 @@ func (catalog physicalCatalog) seedSizedFull(t *testing.T, sizes fullBackupSizes
 
 func (catalog physicalCatalog) seedSizedChain(t *testing.T) apptest.PhysicalIncrementalBackupSeed {
 	t.Helper()
-	fullID := catalog.seedSizedFull(t, fullBackupSizes{storedMb: 4000, rawMb: 10000})
+	fullID := catalog.seedSizedFull(t, fullBackupSizes{storedMb: 4000, rawMb: 10000, segmentBytes: walSegmentBytes})
 	incremental := catalog.seedIncremental(
 		t,
 		physicalIncrementalSpec{FullID: fullID, ParentID: nil, Segment: 1, CompletedAt: catalog.at(10)},
@@ -95,13 +96,125 @@ func (catalog physicalCatalog) requireClaimFailsWithoutRetry(
 
 func (catalog physicalCatalog) startSizedFullVerification(t *testing.T) apiclient.Verification {
 	t.Helper()
-	fullID := catalog.seedSizedFull(t, fullBackupSizes{storedMb: 500.5, rawMb: 1700})
+	fullID := catalog.seedSizedFull(t, fullBackupSizes{storedMb: 500.5, rawMb: 1684, segmentBytes: walSegmentBytes})
 	return catalog.startBackupVerification(t, fullID)
+}
+
+func (catalog physicalCatalog) startFullWithWalRange(t *testing.T, bounds physicalWalBounds) apiclient.Verification {
+	t.Helper()
+	fullID := catalog.seedSizedFull(t, fullBackupSizes{storedMb: 4000, rawMb: 10000, segmentBytes: walSegmentBytes})
+	catalog.App.ExecuteSQL(
+		t,
+		"UPDATE backups_physical SET start_lsn = ?, stop_lsn = ? WHERE id = ?",
+		bounds.start,
+		bounds.stop,
+		fullID,
+	)
+
+	return catalog.startBackupVerification(t, fullID)
+}
+
+type physicalWalBounds struct {
+	start string
+	stop  string
 }
 
 func TestVerificationClaimBudgetOfPhysicalBackups(t *testing.T) {
 	t.Parallel()
+
+	// #968 starts one byte before a segment boundary and ends exactly on another.
+	t.Run("counts both WAL copies when a full is verified alone", func(t *testing.T) {
+		t.Parallel()
+		catalog := newPhysicalCatalog(t)
+		catalog.startFullWithWalRange(t, physicalWalBounds{start: "0/FFFFFF", stop: "1/0"})
+
+		assignment := requireClaimAssignment(
+			t,
+			newClaimingAgent(t, catalog.verificationTeam),
+			newPhysicalClaimRequest(64),
+		)
+
+		assert.InDelta(t, 4000, assignment.BackupSizeMb, 0)
+		assert.InDelta(t, 37728, assignment.MaxContainerDiskMb, 0)
+	})
+
+	t.Run("keeps the verification pending when both WAL copies exceed free disk", func(t *testing.T) {
+		t.Parallel()
+		catalog := newPhysicalCatalog(t)
+		verification := catalog.startFullWithWalRange(t, physicalWalBounds{start: "0/FFFFFF", stop: "1/0"})
+		agent := newClaimingAgent(t, catalog.verificationTeam)
+
+		status, body := agent.claimVerification(newPhysicalClaimRequest(32))
+
+		require.Equal(t, http.StatusNoContent, status, string(body))
+		pending := catalog.read(t, verification.Id)
+		assert.Equal(t, apiclient.VerificationStatusPENDING, pending.Status)
+		assert.Equal(t, verification.AttemptCount, pending.AttemptCount)
+	})
+
+	t.Run("uses the entire remainder when the WAL range is empty", func(t *testing.T) {
+		t.Parallel()
+		team := newVerificationTeam(t)
+		catalog := newPhysicalCatalogForTeam(t, addPhysicalDatabase(t, team.Team))
+		agent := newClaimingAgent(t, team)
+		team.startSizedVerification(t, backupSizes{archiveMb: 1000, databaseMb: 13000, indexSizesMb: "{}"})
+		logical := requireClaimAssignment(t, agent, claimBody(24))
+		require.InDelta(t, 15536, logical.MaxContainerDiskMb, 0)
+		catalog.startFullWithWalRange(t, physicalWalBounds{start: lsnAt(1), stop: lsnAt(1)})
+
+		physical := requireClaimAssignment(t, agent, newPhysicalClaimRequest(64))
+
+		assert.InDelta(t, 50000, physical.MaxContainerDiskMb, 0)
+	})
+
+	t.Run("counts only the last range twice with unequal ranges and 32 MiB segments", func(t *testing.T) {
+		t.Parallel()
+		catalog := newPhysicalCatalog(t)
+		fullID := catalog.seedSizedFull(t, fullBackupSizes{storedMb: 4000, rawMb: 10000, segmentBytes: 32 << 20})
+		catalog.App.ExecuteSQL(t, "UPDATE backups_physical SET stop_lsn = ? WHERE id = ?", lsnAt(4), fullID)
+		first := catalog.seedIncremental(
+			t,
+			physicalIncrementalSpec{FullID: fullID, Segment: 4, CompletedAt: catalog.at(10)},
+		)
+		last := catalog.seedIncremental(
+			t,
+			physicalIncrementalSpec{FullID: fullID, ParentID: &first.ID, Segment: 6, CompletedAt: catalog.at(20)},
+		)
+		catalog.App.ExecuteSQL(
+			t,
+			"UPDATE backups_physical SET backup_size_mb = 500, stop_lsn = ? WHERE id = ?",
+			lsnAt(6),
+			first.ID,
+		)
+		catalog.App.ExecuteSQL(
+			t,
+			"UPDATE backups_physical SET backup_size_mb = 500, stop_lsn = ? WHERE id = ?",
+			lsnAt(12),
+			last.ID,
+		)
+		catalog.startBackupVerification(t, last.ID)
+
+		assignment := requireClaimAssignment(
+			t,
+			newClaimingAgent(t, catalog.verificationTeam),
+			newPhysicalClaimRequest(40),
+		)
+
+		assert.InDelta(t, 34324, assignment.MaxContainerDiskMb, 0)
+	})
+
 	// #967: a 5937 MiB estimate stopped the restore even after increasing capacity.
+	t.Run("assigns the full estimate when it exceeds the 5120 MiB share", func(t *testing.T) {
+		t.Parallel()
+		catalog := newPhysicalCatalog(t)
+		catalog.startSizedFullVerification(t)
+		agent := newClaimingAgent(t, catalog.verificationTeam)
+
+		assignment := requireClaimAssignment(t, agent, newPhysicalClaimRequest(10))
+
+		assert.InDelta(t, 5937, assignment.MaxContainerDiskMb, 0)
+	})
+
 	for _, diskGb := range []int{10, 24} {
 		t.Run(fmt.Sprintf("allocates the entire disk with one verification and %d GiB", diskGb), func(t *testing.T) {
 			t.Parallel()
@@ -122,8 +235,8 @@ func TestVerificationClaimBudgetOfPhysicalBackups(t *testing.T) {
 		isLatest bool
 		budgetMb float64
 	}{
-		{"counts WAL when restoring the latest moment", true, 34434},
-		{"excludes WAL when restoring a chosen incremental", false, 31786},
+		{"counts both sources of WAL when restoring the latest moment", true, 34482},
+		{"counts only embedded WAL when restoring a chosen incremental", false, 31834},
 	} {
 		t.Run(target.name, func(t *testing.T) {
 			t.Parallel()
@@ -264,7 +377,7 @@ func TestVerificationClaimBudgetOfPhysicalBackups(t *testing.T) {
 			assert.Equal(t, apiclient.VerificationStatusRUNNING, catalog.read(t, verificationID).Status)
 		})
 
-	t.Run("budgets a manual verification of an incremental without WAL", func(t *testing.T) {
+	t.Run("budgets a manual verification of an incremental without archived WAL", func(t *testing.T) {
 		t.Parallel()
 
 		catalog := newPhysicalCatalog(t)
@@ -276,6 +389,7 @@ func TestVerificationClaimBudgetOfPhysicalBackups(t *testing.T) {
 
 		assert.Equal(t, verification.Id, assignment.VerificationID)
 		assert.InDelta(t, 51200, assignment.MaxContainerDiskMb, 0)
+		assert.InDelta(t, 4500, assignment.BackupSizeMb, 0)
 		assert.Equal(t, &incremental.ID, assignment.BackupID)
 	})
 

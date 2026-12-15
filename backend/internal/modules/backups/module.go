@@ -393,6 +393,7 @@ type (
 	PhysicalBackup             = catalog.Backup
 	PhysicalRestoreSetSubject  = chains.RestoreSetSubject
 	PhysicalRestoreSetEstimate = chains.RestoreSetEstimate
+	EmbeddedWalSegmentCounts   = chains.EmbeddedWalSegmentCounts
 	PhysicalWalSegmentTarget   = chains.WalSegmentTarget
 	// PhysicalVerificationRestoreSet carries the expected end of WAL replay and the restored moment.
 	PhysicalVerificationRestoreSet = physical.VerificationRestoreSet

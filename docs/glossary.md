@@ -94,6 +94,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Incremental backup | A physical backup that contains only the blocks changed since its parent backup. |
 | Chain | A full backup with the incremental backups built on it. |
 | WAL segment | One file of PostgreSQL's write-ahead log (WAL), the log of every change to the cluster. It is archived to the primary storage after it is completed. |
+| Embedded WAL | The WAL files PostgreSQL includes in a full or incremental base backup. They travel inside the backup independently of the segments archived by the WAL stream. |
 | WAL range | Consecutive archived WAL segments shown as one row in the physical backup list. |
 | Timeline history file | The `.history` file PostgreSQL writes when a timeline starts, archived beside the WAL segments. |
 | Physical backup artifact | One unit of the physical catalog that is stored and copied as a whole: a full or incremental backup with its `.manifest`, a WAL segment or a timeline history file. It stays available while at least one of its copies is stored. |

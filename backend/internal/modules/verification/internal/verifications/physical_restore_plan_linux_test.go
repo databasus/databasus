@@ -16,12 +16,37 @@ func TestPlanPhysicalRestore(t *testing.T) {
 		BackupsSizeMb:        4500,
 		WalSegmentsSizeMb:    300,
 		WalSegmentCount:      64,
+		EmbeddedWal:          &backups.EmbeddedWalSegmentCounts{AllBackups: 2, LastBackup: 1},
 		RootFullBackupSizeMb: new(float64(4000)),
 		RootFullRawSizeMb:    new(float64(10000)),
 	}
 
 	fractionalSet := chainWithWal
-	fractionalSet.WalSegmentsSizeMb -= 0.25
+	fractionalSet.BackupsSizeMb += 0.125
+
+	unknownWal := chainWithWal
+	unknownWal.EmbeddedWal = nil
+
+	for _, scenario := range []struct {
+		name       string
+		freeDiskMb int64
+	}{
+		{"withholds work without free disk when embedded WAL is unknown", 0},
+		{"withholds work with a negative remainder when embedded WAL is unknown", -1},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, isFit := PlanPhysicalRestore(scenario.freeDiskMb, unknownWal, &walSegmentSizeBytes)
+
+			assert.False(t, isFit)
+		})
+	}
+
+	zeroSizeFull := chainWithWal
+	zeroSizeFull.RootFullBackupSizeMb = new(float64(0))
+	negativeSizeFull := chainWithWal
+	negativeSizeFull.RootFullBackupSizeMb = new(float64(-1))
 
 	testCases := []struct {
 		name                string
@@ -32,33 +57,34 @@ func TestPlanPhysicalRestore(t *testing.T) {
 		isFit               bool
 	}{
 		{
-			name:                "rounds up when the set contains a fractional megabyte",
-			freeDiskMb:          34433,
+			name:                "rounds up once when two terms contain fractional megabytes",
+			freeDiskMb:          34482,
 			estimate:            fractionalSet,
 			walSegmentSizeBytes: &walSegmentSizeBytes,
-			estimateMb:          34434,
+			estimateMb:          34483,
 			isFit:               false,
 		},
 		{
-			name:                "sums the set, its unpacked copies, the data directory and the WAL",
-			freeDiskMb:          50000,
+			name:                "fits exactly with embedded and separately archived WAL",
+			freeDiskMb:          34482,
 			estimate:            chainWithWal,
 			walSegmentSizeBytes: &walSegmentSizeBytes,
-			estimateMb:          34434,
+			estimateMb:          34482,
 			isFit:               true,
 		},
 		{
-			name:       "leaves out the WAL of a chosen incremental",
+			name:       "counts embedded WAL without separate segments for a chosen incremental",
 			freeDiskMb: 50000,
 			estimate: backups.PhysicalRestoreSetEstimate{
 				BackupsSizeMb:        4500,
 				WalSegmentsSizeMb:    0,
 				WalSegmentCount:      0,
+				EmbeddedWal:          chainWithWal.EmbeddedWal,
 				RootFullBackupSizeMb: new(float64(4000)),
 				RootFullRawSizeMb:    new(float64(10000)),
 			},
 			walSegmentSizeBytes: &walSegmentSizeBytes,
-			estimateMb:          31786,
+			estimateMb:          31834,
 			isFit:               true,
 		},
 		{
@@ -66,13 +92,14 @@ func TestPlanPhysicalRestore(t *testing.T) {
 			freeDiskMb:          30000,
 			estimate:            chainWithWal,
 			walSegmentSizeBytes: &walSegmentSizeBytes,
-			estimateMb:          34434,
+			estimateMb:          34482,
 			isFit:               false,
 		},
 		{
 			name:       "takes the whole free disk when the data size of the full is unknown",
 			freeDiskMb: 50000,
 			estimate: backups.PhysicalRestoreSetEstimate{
+				EmbeddedWal:          chainWithWal.EmbeddedWal,
 				BackupsSizeMb:        4500,
 				WalSegmentsSizeMb:    300,
 				WalSegmentCount:      64,
@@ -91,6 +118,16 @@ func TestPlanPhysicalRestore(t *testing.T) {
 			estimateMb:          50000,
 			isFit:               true,
 		},
+		{"takes all free disk with zero compressed full size", 50000, zeroSizeFull, &walSegmentSizeBytes, 50000, true},
+		{
+			"takes all free disk with negative compressed full size",
+			50000,
+			negativeSizeFull,
+			&walSegmentSizeBytes,
+			50000,
+			true,
+		},
+		{"takes the free disk when embedded WAL is unknown", 50000, unknownWal, &walSegmentSizeBytes, 50000, true},
 	}
 
 	for _, testCase := range testCases {
