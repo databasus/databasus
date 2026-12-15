@@ -11,7 +11,7 @@ Databasus checks every listed client at startup, even for engines with no config
 ## Desktop runtime requirements
 
 - Linux x64 and arm64 need the system glibc loader, glibc, libgcc, libstdc++ with GLIBCXX_3.4.30, Kerberos GSSAPI, PAM, libsystemd and system time zone data. Debian 12 provides a baseline. The glibc version alone does not determine compatibility. The Desktop tool bundle includes the other libraries from [pinned packages](../../tools/dependencies/desktop.json). MongoDB uses system GSSAPI. MySQL 26 keeps its private OpenSSL. Only x64 includes the ncurses 5 libraries for MySQL 5.7.
-- Windows x64 needs the Windows system DLLs and Universal CRT. Desktop places the Visual C++ libraries from MariaDB 13.0 beside the SQL commands. It extracts the PostgreSQL 17 server, modules and shared data from the same EDB ZIP as the 17 clients. [Windows archive pins](../../tools/dependencies/windows-clients.txt) track the upstream releases in the tables below, including four-part MySQL versions. Windows test setup installs the clients separately.
+- Windows x64 needs the Windows system DLLs and Universal CRT. Desktop places the Visual C++ libraries from MariaDB 13.0 beside the SQL commands. The [tracked Desktop files](../desktop/) include the PostgreSQL 17 server, modules and shared data from the same EDB ZIP as the 17 clients. Only the refresh command extracts vendor archives. [Windows archive pins](../../tools/dependencies/windows-clients.txt) track the upstream releases in the tables below, including four-part MySQL versions. Windows test setup installs the clients separately.
 
 ## Layout by platform
 

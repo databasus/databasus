@@ -171,9 +171,7 @@ def set_paths(tools: Path) -> dict[str, dict[str, str]]:
     return dependencies
 
 
-def install_clients(
-    inputs: Inputs, desktop: Desktop, tools: Path, commands: dict[str, list[str]], root: Path
-) -> None:
+def install_extras(inputs: Inputs, desktop: Desktop, tools: Path) -> None:
     licenses = tools.parents[2] / "licenses"
     for client in desktop.clients:
         if client.architecture != inputs.target:
@@ -188,8 +186,14 @@ def install_clients(
             install_mongo(
                 inputs.fetch("mongodb", Archive(client.url, client.sha256)), client, licenses
             )
+
+
+def copy_clients(desktop: Desktop, tools: Path, commands: dict[str, list[str]], root: Path) -> None:
+    for client in desktop.clients:
+        if client.architecture != tools.name:
+            continue
         for file in client.files:
-            path = Path(file.path).relative_to(Path("assets/tools") / inputs.target)
+            path = Path(file.path).relative_to(Path("assets/tools") / tools.name)
             if path.name not in commands.get(path.parent.as_posix(), []) and path.parent != Path(
                 "mysql/mysql-26/lib/private"
             ):

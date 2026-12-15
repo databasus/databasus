@@ -14,6 +14,7 @@ from dependencies.client_bundles import (
     get_string,
     unique_fields,
 )
+from dependencies.desktop_files import verify_files
 
 ARCHES = {"x64": "amd64", "arm": "arm64"}
 SERVER = "postgresql-17"
@@ -362,3 +363,5 @@ def get_desktop(root: Path) -> Desktop:
 
 def verify_desktop(root: Path) -> None:
     get_desktop(root)
+    for target in (*ARCHES, "windows-x64"):
+        verify_files(root, root / "assets/desktop" / target)

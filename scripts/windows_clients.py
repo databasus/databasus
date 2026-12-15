@@ -15,10 +15,10 @@ from urllib.error import HTTPError
 from zipfile import ZipFile, ZipInfo
 
 from dependencies.client_bundles import check_url, get_file_sha256
-from dependencies.desktop import VISUAL_CPP_BIN, get_bundle_name, get_member, get_required_commands
+from dependencies.desktop import VISUAL_CPP_BIN, get_member, get_required_commands
+from dependencies.desktop_files import verify_files
 
 ROOT = Path(__file__).resolve().parents[1]
-PINS = ROOT / "tools/dependencies/windows-clients.txt"
 RUNTIME = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 
 
@@ -45,9 +45,9 @@ def get_requirements(*platform: str) -> dict[str, list[str]]:
     return get_required_commands(data, windows=not platform or platform[0] == "windows")
 
 
-def get_archive(cache: Path, url: str, checksum: str, *, by_hash: bool = False) -> Path:
+def get_archive(cache: Path, url: str, checksum: str) -> Path:
     check_url(url)
-    archive = cache / (checksum if by_hash else get_member(url.rsplit("/", 1)[1]))
+    archive = cache / checksum
     if archive.is_symlink():
         raise ValueError(f"unsafe cache link {archive}")
     if not archive.exists():
@@ -126,19 +126,20 @@ def copy_bundle(archive: Path, directory: Path, commands: list[str]) -> None:
             raise ValueError(f"{archive.name}: missing {name}")
 
 
-def assemble(cache: Path, target: Path) -> None:
-    requirements = get_requirements()
-    folders = get_folders(requirements)
-    cache.mkdir(parents=True, exist_ok=True)
-    for line in PINS.read_text(encoding="utf-8").splitlines():
-        if not line or line.startswith("#"):
-            continue
-        checksum, url = line.split()
-        archive = get_archive(cache, url, checksum)
-        engine, version, *_ = archive.name.split("-")
-        folder = folders[get_bundle_name(engine, version, folders)]
-        copy_bundle(archive, target / folder, requirements[folder])
-    install_runtime(target, requirements)
+def assemble(target: Path) -> None:
+    source = ROOT / "assets/desktop/windows-x64"
+    verify_files(ROOT, source)
+    for folder, commands in get_requirements().items():
+        binaries = source / "tools" / folder
+        destination = target / folder
+        destination.mkdir(parents=True)
+        for program in commands:
+            shutil.copyfile(binaries / program, destination / program)
+        for library in binaries.glob("*.dll", case_sensitive=False):
+            shutil.copyfile(library, destination / library.name)
+        private = binaries.parent / "lib/private"
+        if private.is_dir():
+            shutil.copytree(private, destination.parent / "lib/private")
 
 
 def install_runtime(target: Path, requirements: dict[str, list[str]]) -> None:
@@ -165,14 +166,13 @@ def verify_bundle(reference: Path, installed: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cache", type=Path, default=ROOT / "temp/windows-archives")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     destination = ROOT / "assets/tools/windows-x64"
     try:
         with TemporaryDirectory(dir=destination.parent) as work:
             staged = Path(work) / destination.name
-            assemble(args.cache, staged)
+            assemble(staged)
             if not args.check and not destination.exists():
                 staged.rename(destination)
             else:
