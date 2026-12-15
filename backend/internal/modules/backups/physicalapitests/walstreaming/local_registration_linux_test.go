@@ -60,16 +60,32 @@ func pauseLocalUpload(t *testing.T, pattern, stage string) localUpload {
 	team.enable(t)
 	team.waitForReceiver(t)
 	source := team.openSource(t)
+	writer := source
 	if pattern == "-HIST-" {
 		primaryTeam := *team
 		primaryTeam.Source = primary
-		rotateWal(t, primaryTeam.openSource(t))
-	} else {
-		rotateWal(t, source)
+		writer = primaryTeam.openSource(t)
 	}
+	rotateWal(t, writer)
 	team.waitForWal(t, 1)
 	team.App.WaitForPhysicalBackups(t)
 	team.App.PausePhysicalJobs(t)
+
+	// A segment leaves the queue only after the uploader closes any earlier incident.
+	generateWal(t, writer, 1)
+	var lastSegment string
+	require.NoError(t, writer.QueryRow(t.Context(), "SELECT pg_walfile_name(pg_switch_wal())").Scan(&lastSegment))
+	queue := team.App.GetWalQueueFilePath(team.Database.Id, "")
+	testwait.Until(t, "all setup writes have finished", func(context.Context) error {
+		if len(team.listStoredSegmentCopies(t, lastSegment)) == 0 {
+			return fmt.Errorf("%s is not archived yet", lastSegment)
+		}
+		if remaining := len(readIdentityQueue(t, queue)); remaining > 0 {
+			return fmt.Errorf("%d WAL segments still queued", remaining)
+		}
+		return nil
+	})
+
 	// A successful WAL write during promotion would close the incident under test.
 	barrier := team.App.HoldLocalWrites(t, stage, "")
 	if pattern == "-HIST-" {
