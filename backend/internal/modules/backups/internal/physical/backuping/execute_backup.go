@@ -21,8 +21,10 @@ func executeBackup(ctx context.Context, spec backupExecutionSpec) (executionResu
 	start := spec.Clock.Now()
 	executionStartedAt := spec.ExecutionClock.Now()
 
+	credentialSpec := spec.SourceDB.Engine.GetCredentialSpec()
+	credentialSpec.PrivateTempDir = spec.PrivateTempDir
 	creds, err := pgshared.WriteCredentialFilesToTempDir(
-		spec.SourceDB.Engine.GetCredentialSpec(),
+		credentialSpec,
 		spec.SourceDB.Engine.Password,
 	)
 	if err != nil {

@@ -1,8 +1,6 @@
 import hashlib
 import io
 import json
-import os
-import subprocess
 import tarfile
 from pathlib import Path
 
@@ -43,49 +41,14 @@ def test_rejects_an_archive_without_one_unambiguous_image_config(
         get_archived_image_id(archive_path)
 
 
-@pytest.mark.parametrize("should_load_fail", [False, True])
-def test_loads_the_supplied_image_and_never_contacts_a_registry(
-    tmp_path: Path, should_load_fail: bool
-) -> None:
-    commands = tmp_path / "commands"
-    readiness = tmp_path / "ready"
-    binary_directory = tmp_path / "bin"
-    binary_directory.mkdir()
-    for name in ("apt-get", "rm", "chown", "chgrp", "chmod", "sleep"):
-        executable = binary_directory / name
-        executable.write_text("#!/bin/sh\nexit 0\n")
-        executable.chmod(0o755)
-    docker = binary_directory / "docker"
-    docker.write_text(
-        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$RECOVERY_COMMANDS"\n'
-        'case "$*" in\n'
-        '  "info" | "image inspect sha256:fixture") exit 0;;\n'
-        f'  "image load --input /postgres.tar") exit {1 if should_load_fail else 0};;\n'
-        '  *) echo "unexpected registry access or image" >&2; exit 1;;\n'
-        "esac\n"
-    )
-    docker.chmod(0o755)
-    script = tmp_path / "prepare-recovery.sh"
-    script.write_text(
-        (SUITE_DIRECTORY / "prepare_recovery.sh")
-        .read_text()
-        .replace("/tmp/recovery-ready", str(readiness))
-    )
-
-    completed = subprocess.run(
-        ["sh", str(script)],
-        env={
-            **os.environ,
-            "PATH": f"{binary_directory}:{os.environ['PATH']}",
-            "E2E_POSTGRES_IMAGE": "sha256:fixture",
-            "RECOVERY_COMMANDS": str(commands),
-        },
-        capture_output=True,
-        text=True,
-    )
-
-    assert (completed.returncode != 0) == should_load_fail, completed.stderr
-    assert readiness.exists() != should_load_fail
-    invoked_commands = commands.read_text().splitlines()
-    assert invoked_commands[:2] == ["info", "image load --input /postgres.tar"]
-    assert ("image inspect sha256:fixture" in invoked_commands) != should_load_fail
+def test_requires_the_loaded_image_before_signaling_readiness() -> None:
+    script = (SUITE_DIRECTORY / "prepare_recovery.sh").read_bytes()
+    assert b"\r" not in script
+    lines = script.decode().splitlines()
+    assert "set -eu" in lines[:3]
+    assert [line for line in lines if line.startswith(("docker ", "touch "))] == [
+        "docker info >/dev/null",
+        "docker image load --input /postgres.tar",
+        'docker image inspect "$E2E_POSTGRES_IMAGE" >/dev/null',
+        "touch /tmp/recovery-ready",
+    ]

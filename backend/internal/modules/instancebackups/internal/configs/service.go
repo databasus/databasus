@@ -81,6 +81,10 @@ type SettingsChange struct {
 	IsLastRemoval     bool
 }
 
+func (s *Service) IsInstanceBackupEnabled(ctx context.Context) (bool, error) {
+	return s.configs.isEnabled(ctx)
+}
+
 func (s *Service) GetSettings(ctx context.Context, actor users.Actor) (Settings, error) {
 	if _, err := s.users.RequireRootAdmin(ctx, actor); err != nil {
 		return Settings{}, err
@@ -177,17 +181,27 @@ func (s *Service) RecordOutstanding(ctx context.Context, now time.Time) error {
 	return s.recordOutstanding(ctx, config.GetSchedule(), now)
 }
 
+func (s *Service) LockCurrentDestination(
+	ctx context.Context,
+	storageID uuid.UUID,
+	generation int64,
+) (Config, bool, error) {
+	settings, err := s.configs.getForUpdate(ctx)
+	if err != nil {
+		return Config{}, false, err
+	}
+
+	_, isCurrent, err := s.destinations.getCurrentForUpdate(ctx, storageID, generation)
+	return settings, isCurrent, err
+}
+
 // RecordDelivery runs in the caller's transaction, which publishes the copy or schedules its retry,
 // before that transaction changes the copy. It reports false and records nothing when the storage
 // stopped being a destination, or became one again, since the copy was planned, so a late upload
 // never marks a destination protected. It locks the settings row before the destination, the order
 // a storage deletion follows.
 func (s *Service) RecordDelivery(ctx context.Context, outcome DeliveryOutcome) (bool, error) {
-	if _, err := s.configs.getForUpdate(ctx); err != nil {
-		return false, err
-	}
-
-	_, isCurrent, err := s.destinations.getCurrentForUpdate(ctx, outcome.StorageID, outcome.DestinationGeneration)
+	_, isCurrent, err := s.LockCurrentDestination(ctx, outcome.StorageID, outcome.DestinationGeneration)
 	if err != nil || !isCurrent {
 		return false, err
 	}

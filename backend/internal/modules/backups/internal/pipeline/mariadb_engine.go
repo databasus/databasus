@@ -13,6 +13,7 @@ import (
 )
 
 type mariadbEngine struct {
+	privateTempDir string
 	databases      sourceDatabases
 	clientToolsDir string
 }
@@ -83,6 +84,7 @@ func (e *mariadbEngine) OpenRestoreTarget(ctx context.Context, spec restoreTarge
 
 	clientTools := mariadb_engine.ClientTools{Root: e.clientToolsDir}
 
+	target.Settings.PrivateTempDir = e.privateTempDir
 	tunnel, err := mariadb_engine.NewSource(target.Settings, clientTools).OpenTunnel(ctx, spec.logger)
 	if err != nil {
 		return nil, &TargetConnectionError{Err: err}

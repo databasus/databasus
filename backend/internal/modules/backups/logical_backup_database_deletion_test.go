@@ -3,11 +3,14 @@ package backups_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 )
 
@@ -62,28 +65,48 @@ func TestDeleteDatabaseWithLogicalBackups(t *testing.T) {
 
 	t.Run("deletes the file of every copy of each backup in both storages with the database", func(t *testing.T) {
 		tm := newTeam(t)
-		database := newCopiedDatabase(t, tm, server, apiclient.BackupEncryptionNONE)
+		source := newBackupSourceDatabase(t, tm, server)
+		bucket := apptest.CreateLockedStorageNamespace(t, tm.owner, tm.workspace.Id)
+		checks := bucket.ObserveInspections(t, tm.owner)
+		saveStorageList(
+			t,
+			tm,
+			source.databaseID,
+			apiclient.BackupEncryptionNONE,
+			apptest.ToStorageInputs(source.storageID, bucket.StorageID),
+		)
 		backupIDs := []uuid.UUID{
-			completeRestorableBackup(t, tm.owner, database.databaseID).Id,
-			completeRestorableBackup(t, tm.owner, database.databaseID).Id,
+			completeRestorableBackup(t, tm.owner, source.databaseID).Id,
+			completeRestorableBackup(t, tm.owner, source.databaseID).Id,
 		}
 		for _, backupID := range backupIDs {
-			deliverCopyUntil(t, tm, backupID, database.bucket.StorageID, apiclient.LogicalBackupCopyStatusSTORED)
+			deliverCopyUntil(t, tm, backupID, bucket.StorageID, apiclient.LogicalBackupCopyStatusSTORED)
 		}
 
 		copyFiles := listCopyFiles(t, tm, backupIDs...)
 		require.Len(t, copyFiles, 4)
+		held := getStoredCopyFileName(t, tm, backupIDs[0], bucket.StorageID)
+		bucket.SetLegalHold(t, held, minio.LegalHoldEnabled)
+		checks.Requests.Store(0)
 
-		deleteResponse, err := tm.owner.Client.DeleteDatabaseWithResponse(t.Context(), database.databaseID)
+		deleteResponse, err := tm.owner.Client.DeleteDatabaseWithResponse(t.Context(), source.databaseID)
 
 		require.NoError(t, err)
 		require.Equal(t, http.StatusNoContent, deleteResponse.StatusCode(), string(deleteResponse.Body))
-		assert.ElementsMatch(t, copyFiles, listPendingDeletionsOfCopyFiles(t, tm, copyFiles))
+		require.Zero(t, checks.Requests.Load())
+		require.ElementsMatch(t, copyFiles, listPendingDeletionsOfCopyFiles(t, tm, copyFiles))
+
+		tm.app.RunJobPass(t, storageFileDeletionJobName)
+		bucket.RequireFile(t, held)
+		require.Equal(t, []string{held}, listPendingDeletionFileNames(t, tm, bucket.StorageID))
+		bucket.SetLegalHold(t, held, minio.LegalHoldDisabled)
+		tm.app.Clock.Advance(time.Hour)
 
 		tm.app.RunJobPass(t, storageFileDeletionJobName)
 
+		require.Empty(t, listPendingDeletionsOfCopyFiles(t, tm, copyFiles))
 		for _, deletedCopyFile := range copyFiles {
-			assert.False(t, isCopyFilePresent(t, tm, database.bucket, deletedCopyFile), deletedCopyFile.FileName)
+			assert.False(t, isCopyFilePresent(t, tm, bucket, deletedCopyFile), deletedCopyFile.FileName)
 		}
 	})
 }

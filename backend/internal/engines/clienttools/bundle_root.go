@@ -35,13 +35,32 @@ func FindBundleRoot(startDir string) (string, error) {
 }
 
 func getArchitectureKey() (string, error) {
-	if runtime.GOOS != "linux" {
-		return "", fmt.Errorf("%w: %s/%s", ErrUnsupportedPlatform, runtime.GOOS, runtime.GOARCH)
-	}
+	return GetPlatformDirectory(runtime.GOOS, runtime.GOARCH)
+}
 
-	if runtime.GOARCH == "arm64" {
+func GetPlatformDirectory(targetOS, architecture string) (string, error) {
+	switch targetOS + "/" + architecture {
+	case "linux/amd64":
+		return "x64", nil
+	case "linux/arm64":
 		return "arm", nil
+	case "windows/amd64":
+		return "windows-x64", nil
+	default:
+		return "", fmt.Errorf("%w: %s/%s", ErrUnsupportedPlatform, targetOS, architecture)
+	}
+}
+
+func GetDesktopRoot(applicationDir string) (string, error) {
+	platform, err := getArchitectureKey()
+	if err != nil {
+		return "", err
 	}
 
-	return "x64", nil
+	root := filepath.Join(applicationDir, "assets", "tools", platform)
+	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("%w: %s", ErrBundleRootNotFound, root)
+	}
+
+	return root, nil
 }

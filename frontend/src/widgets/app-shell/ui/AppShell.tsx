@@ -13,6 +13,7 @@ interface Props {
   workspaceSelector: ReactNode;
   sidebar: ReactNode;
   auxiliary?: ReactNode;
+  footer?: ReactNode;
   children: ReactNode;
   isSidebarOpen: boolean;
   onOpenSidebar: () => void;
@@ -22,6 +23,7 @@ export const AppShell = ({
   workspaceSelector,
   sidebar,
   auxiliary,
+  footer,
   children,
   isSidebarOpen,
   onOpenSidebar,
@@ -79,6 +81,7 @@ export const AppShell = ({
         {sidebar}
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
       </div>
+      {footer}
     </div>
   );
 };

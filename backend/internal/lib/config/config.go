@@ -11,7 +11,11 @@ import (
 )
 
 type Config struct {
-	EnvMode EnvMode `env:"ENV_MODE,required"`
+	InstallationType     string  `env:"-"`
+	DesktopProfile       string  `env:"-"`
+	ServerAddress        string  `env:"-"`
+	EmbeddedPostgresPort int     `env:"-"`
+	EnvMode              EnvMode `env:"ENV_MODE,required"`
 
 	DatabaseDsn string `env:"DATABASE_DSN"`
 

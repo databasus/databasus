@@ -1,7 +1,8 @@
+//go:build linux
+
 package backuping_test
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -9,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/app/apptest"
-	"databasus-backend/internal/modules/storages"
 )
 
 func TestRecoverPhysicalBackupAfterRestart(t *testing.T) {
@@ -45,11 +45,8 @@ func TestRecoverPhysicalBackupAfterRestart(t *testing.T) {
 					fileName,
 					full.ID,
 				)
-				team.App.PublishStorageFile(
-					t,
-					storages.StoredFileReference{StorageID: team.StorageID, FileName: fileName},
-					strings.NewReader("partial physical backup"),
-				)
+				team.App.WriteUnpublishedFile(t, team.StorageID, fileName)
+				require.True(t, team.App.IsLocalStorageFilePresent(t, fileName))
 			}
 
 			team.App.RestartModules(t)
@@ -64,6 +61,7 @@ func TestRecoverPhysicalBackupAfterRestart(t *testing.T) {
 			require.NotNil(t, stored.FailMessage)
 
 			if testCase.hasArtifact {
+				team.App.Clock.Advance(time.Minute)
 				team.App.RunJobPass(t, "storage_file_deletion")
 				assert.False(t, team.App.IsLocalStorageFilePresent(t, fileName))
 			}

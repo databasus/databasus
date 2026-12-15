@@ -7,10 +7,12 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
+	"databasus-backend/internal/lib/testplatform"
 	"databasus-backend/internal/modules/databases"
 )
 
 func TestGetPostgresqlPhysicalVerificationSettings(t *testing.T) {
+	testplatform.Require(t, "internal/modules/databases")
 	t.Parallel()
 
 	t.Run(

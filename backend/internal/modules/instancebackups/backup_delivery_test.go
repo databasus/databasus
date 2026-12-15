@@ -2,6 +2,7 @@ package instancebackups_test
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,6 +73,14 @@ func TestDeliverInstanceBackup(t *testing.T) {
 		assert.Equal(t, apiclient.InstanceBackupCopyStatusSTORED, retriedCopy.Status)
 		assert.Equal(t, 2, retriedCopy.AttemptCount)
 		assert.Nil(t, retriedCopy.LastError)
+		local := getCopy(t, completedBackup, localStorageID)
+		original := downloadBackup(t, owner, owner.createDownloadToken(t, completedBackup.Id, local.Id).Token)
+		retry := downloadBackup(t, owner, owner.createDownloadToken(t, completedBackup.Id, retriedCopy.Id).Token)
+		require.Equal(t, http.StatusOK, original.StatusCode())
+		require.Equal(t, http.StatusOK, retry.StatusCode())
+		require.NotEmpty(t, original.Body)
+		assert.Equal(t, original.Body, retry.Body)
+		assert.Empty(t, owner.getSpoolFileNames(t))
 	})
 
 	t.Run("fails the copy without an upload when its destination was removed before delivery", func(t *testing.T) {

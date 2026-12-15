@@ -468,3 +468,163 @@ describe('EditStorageComponent', () => {
     },
   );
 });
+
+describe('S3 protection', () => {
+  const settings = {
+    type: 'S3' as const,
+    s3Bucket: 'archive',
+    isVirtualHostedStyle: false,
+    isSkipTlsVerify: false,
+  };
+  const duration = () => screen.getByLabelText('Protect new backups from deletion (days)');
+  const changeDays = (value: string) => fireEvent.change(duration(), { target: { value } });
+  const test = () => fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+  const confirm = () => fireEvent.click(screen.getByText('Create protected test files'));
+  const save = () => screen.queryByRole('button', { name: 'Save' });
+  const warning =
+    /Even administrators cannot delete protected files early. Clearing this setting or cancelling edits leaves existing locks in place/;
+  it.each(['S3', 'Neon Object Storage'])(
+    'validates protection on a new %s storage',
+    async (provider) => {
+      const view = await beginS3Creation();
+      if (provider !== 'S3') {
+        await view.user.click(screen.getByRole('combobox', { name: 'Type' }));
+        fireEvent.click(await screen.findByRole('option', { name: provider }));
+      }
+      const advanced = screen.getByRole('button', { name: 'Advanced settings' });
+      fireEvent.click(advanced);
+      changeDays('9999999');
+      expect(screen.getByText('This period is too long. Enter fewer days.')).toBeTruthy();
+      expect(advanced).toHaveProperty('disabled', true);
+      expect(screen.getByRole('button', { name: 'Test connection' })).toHaveProperty(
+        'disabled',
+        true,
+      );
+      changeDays('30');
+      expect(advanced).toHaveProperty('disabled', false);
+      fireEvent.click(advanced);
+      expect(screen.queryByLabelText('Protect new backups from deletion (days)')).toBeNull();
+      expect(screen.getByText(warning)).toBeTruthy();
+    },
+  );
+  it('saves and reloads a minimum and later removes it without resending credentials', async () => {
+    const persisted = vi.fn();
+    const saved = { ...local, settings };
+    const protectedStorage = { ...saved, settings: { ...settings, objectLockDays: 30 } };
+    server.use(
+      mockApi.post('/storage-tests', 200, { isConnected: true }),
+      mockApi.put('/storages/{storageId}', 200, protectedStorage),
+    );
+    const view = renderScreen(
+      <EditStorageComponent {...props} editingStorage={saved} onChanged={persisted} />,
+    );
+    expect(screen.getByText(/The bucket may keep up to two test files/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Advanced settings'));
+    expect(
+      screen.getByText(
+        'Set days only if the bucket has no default period. Leave empty to use bucket rules without checking a minimum.',
+      ),
+    ).toBeTruthy();
+    changeDays('0');
+    fireEvent.click(screen.getByText('Advanced settings'));
+    expect(screen.getByText(/Enter a whole number/)).toBeTruthy();
+    changeDays('30');
+    test();
+    await screen.findByText(/Cancelling edits will leave them in the bucket/);
+    confirm();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(persisted).toHaveBeenCalledWith(protectedStorage));
+    view.rerender(
+      <EditStorageComponent
+        key="protected"
+        {...props}
+        editingStorage={persisted.mock.calls[0][0]}
+        onChanged={persisted}
+      />,
+    );
+    expect(duration()).toHaveProperty('value', '30');
+    server.use(mockApi.put('/storages/{storageId}', 200, saved));
+    changeDays('');
+    expect(screen.getByText(warning)).toBeTruthy();
+    await testAndSave();
+    await waitFor(() => expect(persisted).toHaveBeenCalledWith(saved));
+    view.rerender(
+      <EditStorageComponent key="cleared" {...props} editingStorage={persisted.mock.calls[1][0]} />,
+    );
+    fireEvent.click(screen.getByText('Advanced settings'));
+    expect(duration()).toHaveProperty('value', '');
+    const requests = server.getRequests().filter((request) => request.method === 'PUT');
+    expect(requests).toHaveLength(2);
+    for (const [index, request] of requests.entries()) {
+      const { body } = await inspectApiRequest(request, {
+        method: 'put',
+        path: '/storages/{storageId}',
+      });
+      expect(body.settings).toEqual(index === 0 ? protectedStorage.settings : settings);
+    }
+  });
+  it.each(['duration', 'bucket'])(
+    'cancels the queued probe after a %s edit in the confirmation turn',
+    async (field) => {
+      server.use(mockApi.post('/storage-tests', 200, { isConnected: true }));
+      renderScreen(
+        <EditStorageComponent
+          {...props}
+          editingStorage={{ ...local, settings: { ...settings, objectLockDays: 30 } }}
+        />,
+      );
+      test();
+      await screen.findByText('Create protected test files');
+      await act(async () => {
+        confirm();
+        if (field === 'duration') changeDays('60');
+        else
+          fireEvent.change(screen.getByDisplayValue('archive'), {
+            target: { value: 'replacement' },
+          });
+      });
+      expect(server.getRequests()).toHaveLength(0);
+      expect(save()).toBeNull();
+      test();
+      expect((await screen.findByRole('dialog')).textContent).toContain(
+        field === 'bucket' ? 'replacement' : '60',
+      );
+      confirm();
+      await screen.findByRole('button', { name: 'Save' });
+      expect(server.getRequests()).toHaveLength(1);
+    },
+  );
+  it('ignores a successful probe after the duration changes in flight', async () => {
+    const pending = mockApi.pending('post', '/storage-tests');
+    server.use(pending.handler);
+    renderScreen(
+      <EditStorageComponent
+        {...props}
+        editingStorage={{ ...local, settings: { ...settings, objectLockDays: 30 } }}
+      />,
+    );
+    changeDays('40');
+    test();
+    await screen.findByText('Create protected test files');
+    confirm();
+    await waitFor(() => expect(server.getRequests()).toHaveLength(1));
+    changeDays('60');
+    await act(async () => {
+      const handled = new Promise<void>((resolve) =>
+        server.events.on('response:mocked', function onResponse() {
+          server.events.removeListener('response:mocked', onResponse);
+          resolve();
+        }),
+      );
+      pending.respond(HttpResponse.json({ isConnected: true }));
+      await handled;
+    });
+    expect(save()).toBeNull();
+    server.use(mockApi.post('/storage-tests', 200, { isConnected: true }));
+    test();
+    expect((await screen.findByRole('dialog')).textContent).toContain('60');
+    confirm();
+    await screen.findByRole('button', { name: 'Save' });
+    expect(server.getRequests()).toHaveLength(2);
+  });
+});

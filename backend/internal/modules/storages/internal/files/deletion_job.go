@@ -192,6 +192,9 @@ func (j *DeletionJob) releaseDeletedFile(ctx context.Context, pending PendingDel
 
 		var deleteErr error
 		isReleased, deleteErr = j.repository.CompleteIfGeneration(ctx, pending.ID, pending.Generation)
+		if deleteErr == nil && isReleased {
+			return j.repository.releaseDestination(ctx, pending)
+		}
 		return deleteErr
 	})
 	if err != nil {
@@ -215,7 +218,30 @@ func (j *DeletionJob) deleteFromProvider(ctx context.Context, pending PendingDel
 		return fmt.Errorf("locate storage for deletion: %w", err)
 	}
 
-	return located.Provider.DeleteFile(ctx, located.getFileAccess(pending.FileName, j.logger))
+	if settings, ok := located.Location.Settings.(boundSettings); ok {
+		if err = j.store.checkDestination(ctx, pending.GetReference(), settings); err != nil {
+			return err
+		}
+	}
+
+	access := located.getFileAccess(pending.FileName, j.logger)
+	access.Checkpoint = deletionCheckpoint{store: j.store, pending: pending}
+	if err = located.Provider.DeleteFile(ctx, access); err != nil {
+		return err
+	}
+	if _, ok := access.Settings.(boundSettings); !ok {
+		return nil
+	}
+
+	current, err := j.locator.LocateStorage(ctx, pending.StorageID)
+	if err != nil {
+		return err
+	}
+	settings, ok := current.Location.Settings.(boundSettings)
+	if !ok {
+		return errDestinationChanged
+	}
+	return j.store.checkDestination(ctx, pending.GetReference(), settings)
 }
 
 func (j *DeletionJob) reportSummary(ctx context.Context) {

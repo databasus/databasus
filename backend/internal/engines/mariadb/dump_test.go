@@ -25,8 +25,8 @@ func TestDump(t *testing.T) {
 		func(t *testing.T) {
 			t.Parallel()
 			clientTools, stubs := writeStubClientTools(t, Version1011, toolstub.Spec{
-				IsReadingStdin: false,
-				Script:         `case "$*" in *--no-data*) exit 0;; esac; printf 'CREATE TABLE orders (id INT);'`,
+				IsReadingStdin:       false,
+				IsSchemaProbeIgnored: true, Output: "CREATE TABLE orders (id INT);",
 			})
 			var dumpedSQL bytes.Buffer
 
@@ -132,8 +132,8 @@ func TestDump(t *testing.T) {
 	t.Run("reports denied access when mariadb-dump says so", func(t *testing.T) {
 		t.Parallel()
 		clientTools, _ := writeStubClientTools(t, Version1011, toolstub.Spec{
-			IsReadingStdin: false,
-			Script:         `case "$*" in *--no-data*) exit 0;; esac; echo 'Got error: 1045: Access denied' >&2; exit 2`,
+			IsReadingStdin:       false,
+			IsSchemaProbeIgnored: true, Diagnostic: "Got error: 1045: Access denied", ExitCode: 2,
 		})
 
 		err := newStubSource(clientTools, false).Dump(t.Context(), newStubDumpSpec(), &bytes.Buffer{})

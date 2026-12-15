@@ -7,60 +7,72 @@ Defines how a logical backup is restored into a target database the user names: 
 
 ### Requirement: A restore is checked before it starts and answers with itself
 
-Starting a restore of a completed logical backup SHALL name a target database of the backup's engine with its connection settings and the restore options of that engine. Before it answers, Databasus SHALL connect to the target, through its SSH tunnel when one is given, and detect its server version. The request SHALL then answer `202` with the new restore in the status `IN_PROGRESS`.
+A request to restore a completed logical backup SHALL specify a target database of the same engine, connection parameters and engine-specific restore settings. Before responding, Databasus connects to the target through the configured SSH tunnel if present and detects the server version. Success returns `202` with the new operation in state `IN_PROGRESS`.
 
-The request SHALL be refused, and SHALL start nothing, when:
-- the backup is a backup of a SQLite database, whatever target the request names: `400` with `code` `invalid_request`, before any connection to the target, as the requirement "A SQLite backup is restored by downloading it, not through Databasus" states;
-- the backup is a backup of a Files database, whatever target the request names: `400` with `code` `invalid_request`, before any connection to the target, as the requirement "A file backup is restored by downloading it, not through Databasus" states;
-- the backup is not completed, the target is of another engine, or the target's version cannot take the backup: `400` with `code` `invalid_request`;
-- the target cannot be reached or refuses the credentials: `400` with `code` `database_connection_failed`;
-- a restore into the same database of the backup is already running: `409` with `code` `already_running`;
-- a PostgreSQL restore that needs the archive as a file, because it runs with parallel jobs, excludes extensions or skips user mappings, lacks disk space: `409` with `code` `insufficient_disk_space`, whose detail names the bytes needed and the bytes free, as the `backup-streaming` spec states.
+Databasus SHALL reject the following requests without starting an operation.
+
+- For a SQLite backup, return `400 invalid_request` before connecting regardless of the target. Restore these backups by downloading them.
+- For a file backup, return `400 invalid_request` before connecting regardless of the target. Restore these backups by downloading them as well.
+- For an incomplete backup, a different target engine or an incompatible version, return `400 invalid_request`.
+- For an unreachable target or failed authentication, return `400 database_connection_failed`.
+- If another restore from the same source database is running, return `409 already_running`.
+- When a required PostgreSQL archive exceeds available disk space, return `409` with `code` set to `insufficient_disk_space` and include required and free bytes in `detail`. Under `backup-streaming` this applies to requests for more than one core even if TimescaleDB limits execution to one job, excluded extensions, skipped user mappings and Windows clients 12 and 13.
 
 #### Scenario: Starting a restore
 
-- **WHEN** a member restores a completed PostgreSQL backup into a reachable PostgreSQL server of the same major version
-- **THEN** the response is `202` with a restore in `IN_PROGRESS`, and reading it later shows `COMPLETED`
+- **WHEN** a member restores a completed PostgreSQL backup to a reachable server of the same major version
+- **THEN** the response contains `202` and an operation in state `IN_PROGRESS`, and reading the operation after completion returns `COMPLETED`
 
 #### Scenario: The target is unreachable
 
-- **WHEN** a member restores a backup into a host that refuses the connection
-- **THEN** the response is `400` with `code` `database_connection_failed`, and the backup has no new restore
+- **WHEN** the target host refuses the connection
+- **THEN** the response contains `400 database_connection_failed` and no new operation exists
 
 #### Scenario: A second restore of the same database
 
-- **WHEN** a member starts a restore of a backup while another restore of a backup of the same database is running
-- **THEN** the response is `409` with `code` `already_running`
+- **WHEN** a member requests a restore while another restore from the same database is running
+- **THEN** the response contains `409 already_running`
 
 #### Scenario: The backup is not completed
 
-- **WHEN** a member restores a backup that failed
-- **THEN** the response is `400` with `code` `invalid_request`, and the backup has no new restore
+- **WHEN** a member requests a restore of a failed backup
+- **THEN** the response contains `400 invalid_request` and no new operation exists
 
 #### Scenario: A target of another engine
 
-- **WHEN** a member restores a PostgreSQL backup into a MySQL target
-- **THEN** the response is `400` with `code` `invalid_request`, and the backup has no new restore
+- **WHEN** a member tries to restore a PostgreSQL backup to MySQL
+- **THEN** the response contains `400 invalid_request` and no new operation exists
 
 #### Scenario: A target version that cannot take the backup
 
-- **WHEN** a member restores a backup of PostgreSQL 17 into a PostgreSQL 15 server
-- **THEN** the response is `400` with `code` `invalid_request`, and the backup has no new restore
+- **WHEN** a member tries to restore a PostgreSQL 17 backup to PostgreSQL 15
+- **THEN** the response contains `400 invalid_request` and no new operation exists
 
 #### Scenario: Not enough disk for a parallel restore
 
-- **WHEN** a member starts a parallel PostgreSQL restore of a backup larger than the free disk
-- **THEN** the response is `409` with `code` `insufficient_disk_space`, its detail names the bytes needed and the bytes free, and the backup has no new restore
+- **WHEN** a PostgreSQL restore requests more than one core and the backup exceeds free space
+- **THEN** the response contains `409 insufficient_disk_space` with required and free bytes in `detail` and no new operation exists
 
 #### Scenario: Restoring a SQLite backup through the API
 
-- **WHEN** a member starts a restore of a completed backup of a SQLite database and names a reachable PostgreSQL server as the target
-- **THEN** the response is `400` with `code` `invalid_request`, the backup has no new restore, and no connection to the PostgreSQL server is opened
+- **WHEN** a member selects a reachable PostgreSQL target for a completed SQLite backup
+- **THEN** the response contains `400 invalid_request`, no new operation exists and Databasus never connects to PostgreSQL
 
 #### Scenario: Restoring a file backup through the API
 
-- **WHEN** a member starts a restore of a completed backup of a Files database and names a reachable PostgreSQL server as the target
-- **THEN** the response is `400` with `code` `invalid_request`, the backup has no new restore, and no connection to the PostgreSQL server is opened
+- **WHEN** a member selects a reachable PostgreSQL target for a completed file backup
+- **THEN** the response contains `400 invalid_request`, no new operation exists and Databasus never connects to PostgreSQL
+
+#### Scenario: Insufficient space for an incompatible Windows client
+
+- **WHEN** an unfiltered restore requests one core with Windows client 12 or 13 and the archive exceeds available space
+- **THEN** the response contains `409 insufficient_disk_space` with required and free bytes in `detail`
+- **AND** no new operation exists, the tool never starts and target data stays intact
+
+#### Scenario: A compatible client needs no file
+
+- **WHEN** the same valid request uses a streaming client and the archive exceeds available space
+- **THEN** the response contains `202` and a new operation in state `IN_PROGRESS`
 
 ### Requirement: The target's credentials are never stored or returned
 
@@ -362,7 +374,7 @@ Starting a restore into a MySQL or MariaDB target SHALL get `400` with `code` `i
 
 ### Requirement: A MySQL or MariaDB restore runs only the SQL of the backup file
 
-A MySQL or MariaDB restore SHALL send the backup file's content to the target server as SQL. It SHALL NOT run a command of the client tool from the file, and SHALL NOT send a file of the Databasus host to the server, whatever the file or the server asks. Content that tries either SHALL end the restore as `FAILED` with the error that rejected it. This is a security rule: whoever can write to a backup's storage can replace its file.
+A MySQL or MariaDB restore SHALL send the backup file's content to the target server as SQL, except for the MariaDB note settings specified below. It SHALL NOT run a command of the client tool from the file, and SHALL NOT send a file of the Databasus host to the server, whatever the file or the server asks. Content that tries either SHALL end the restore as `FAILED` with the error that rejected it. This is a security rule: whoever can write to a backup's storage can replace its file.
 
 #### Scenario: A backup file with a shell command line
 
@@ -411,3 +423,66 @@ Databasus SHALL NOT restore a backup of a Files database itself. The interface S
 
 - **WHEN** a user points at the download button of a file backup
 - **THEN** the tooltip, in the selected language, names the `.tar.gz` format, the built-in archive tools of Windows 11 and macOS, and the `tar -xzf` command run as root for the original owners and modes
+
+### Requirement: MariaDB restores tolerate missing note verbosity support
+
+For existing and new MariaDB backups, Databasus SHALL omit each recognized `NOTE_VERBOSITY` directive independently on every target. Databasus SHALL stream SQL with bounded read-ahead and memory use independent of dump and line length. Only complete standalone statements in the header and footer forms below qualify. Databasus SHALL pass all other SQL through unchanged, including oversized or unrecognized forms, and report any resulting server error. The stored file SHALL remain unchanged.
+
+#### Scenario: The dump tool sets note verbosity in the header
+
+- **WHEN** the initial dump preamble contains `/*M!100616 SET @OLD_NOTE_VERBOSITY=@@NOTE_VERBOSITY, NOTE_VERBOSITY=0 */;` immediately after the session SQL mode setup, with the entire line including its terminator within the bounded header inspection range
+- **THEN** the restore skips that statement and preserves the line ending
+
+#### Scenario: The dump tool restores note verbosity in the footer
+
+- **WHEN** the final session cleanup contains `/*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;` immediately after restoring the connection collation, with that collation line and everything following it within the bounded footer inspection range
+- **AND** only whitespace and an optional `-- Dump completed` comment with an optional timestamp follow the directive
+- **THEN** the restore skips that statement and preserves any line ending
+
+#### Scenario: The tool varies the formatting
+
+- **WHEN** either qualifying statement varies only in the six-digit MariaDB guard, SQL keyword or identifier case, spaces or tabs between tokens, LF or CRLF line endings, or the absence of a final newline
+- **THEN** the restore still skips that statement
+
+#### Scenario: An unrecognized statement reaches the server
+
+- **WHEN** the header or footer cannot be recognized in full within the corresponding range, or a directive contains an extra assignment
+- **THEN** the restore passes the affected statement through unchanged
+- **AND** if MariaDB 11.1.2 rejects it, the restore ends as `FAILED` with error 1193
+
+#### Scenario: An existing backup returns to MariaDB 11.1.2
+
+- **WHEN** a member restores a valid backup made with a newer dump client on MariaDB 11.1.2 into an empty database on the same server and both statements meet the header and footer conditions above
+- **THEN** the restore ends as `COMPLETED` with the original rows and working stored routines
+- **AND** the backup remains available for download with both statements intact
+
+#### Scenario: A new backup returns to a server that supports the variable
+
+- **WHEN** a member backs up MariaDB 11.4 and restores the backup on the same server
+- **THEN** the restore ends as `COMPLETED` and the target holds the original data
+
+#### Scenario: The dump body mentions the same setting
+
+- **WHEN** a MariaDB backup contains the text of a guarded statement mentioning `NOTE_VERBOSITY` in a row or stored procedure
+- **THEN** the restored row or procedure retains that text
+
+#### Scenario: A binary value contains the dump tool's statements
+
+- **WHEN** a member backs up and restores a MariaDB table whose `BLOB` contains every byte from `0x00` through `0xFF` and the literal text of both guarded `NOTE_VERBOSITY` statements
+- **THEN** the restore ends as `COMPLETED` and the restored value matches the original byte for byte, including both statements
+- **AND** the same result holds with backup encryption enabled or disabled
+
+#### Scenario: Another executable comment assigns a value used in a row
+
+- **WHEN** the body of a dump restored on 11.1.2 contains `/*M!100616 SET @NOTE_VERBOSITY_MARKER=42 */;` followed by `INSERT INTO markers (value_seen) VALUES (@NOTE_VERBOSITY_MARKER);` for an existing empty table
+- **THEN** the restore ends as `COMPLETED` and the only row in `markers` has `value_seen` equal to `42`
+
+#### Scenario: The backup has no note verbosity statements
+
+- **WHEN** a member restores a valid MariaDB backup without these header and footer statements
+- **THEN** the restore loads the original SQL unchanged and ends as `COMPLETED`
+
+#### Scenario: A different statement fails
+
+- **WHEN** the server rejects an SQL statement in the body of a MariaDB dump with error 1193
+- **THEN** the restore ends as `FAILED` and reports the server error

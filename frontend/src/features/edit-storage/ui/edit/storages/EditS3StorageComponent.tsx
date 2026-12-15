@@ -10,6 +10,7 @@ import {
   type S3CompatibleService,
   type S3StorageSettings,
 } from '@/entities/storages';
+import { getLockDaysError } from '@/features/edit-storage/lib/getLockDaysError';
 import { NeonCredentialsPasteComponent } from '@/features/edit-storage/ui/edit/storages/NeonCredentialsPasteComponent';
 import { getWebsitePageUrl, useLocale } from '@/shared/i18n';
 import { toOptionalValue } from '@/shared/lib';
@@ -40,7 +41,10 @@ export function EditS3StorageComponent({
   const secretKeyNoticeId = useId();
   const isAccessKeyRequiredAgain = isAddressChanged && !settings.s3AccessKey;
   const isSecretKeyRequiredAgain = isAddressChanged && !settings.s3SecretKey;
+  const [invalidDaysText, setInvalidDaysText] = useState('');
+  const lockError = getLockDaysError(settings.objectLockDays);
   const hasAdvancedValues =
+    settings.objectLockDays !== undefined ||
     !!settings.s3Prefix ||
     !!settings.isVirtualHostedStyle ||
     !!settings.isSkipTlsVerify ||
@@ -59,10 +63,10 @@ export function EditS3StorageComponent({
     });
 
   useEffect(() => {
-    if (connectionError?.includes('failed to verify certificate')) {
+    if (lockError || connectionError?.includes('failed to verify certificate')) {
       setIsShowAdvanced(true);
     }
-  }, [connectionError]);
+  }, [connectionError, lockError]);
 
   return (
     <>
@@ -218,12 +222,35 @@ export function EditS3StorageComponent({
       <AdvancedSettingsToggleComponent
         label={t('storages.edit.advancedSettings')}
         isShowAdvanced={isShowAdvanced}
+        isDisabled={!!lockError}
         onToggle={() => setIsShowAdvanced(!isShowAdvanced)}
         regionId={advancedRegionId}
       />
 
       {isShowAdvanced && (
         <div id={advancedRegionId}>
+          <TextInput
+            className="mb-2"
+            size="xs"
+            inputMode="numeric"
+            label={t('storages.lock.label')}
+            description={t('storages.lock.hint')}
+            error={lockError && t(lockError)}
+            value={
+              Number.isNaN(settings.objectLockDays)
+                ? invalidDaysText
+                : (settings.objectLockDays ?? '')
+            }
+            onChange={(event) => {
+              const text = event.currentTarget.value;
+              const days = /^\d+$/.test(text) ? Number(text) : Number.NaN;
+              if (!Number.isFinite(days)) setInvalidDaysText(text);
+              onChange({
+                ...settings,
+                objectLockDays: text === '' ? undefined : Number.isFinite(days) ? days : Number.NaN,
+              });
+            }}
+          />
           <div className="mb-1 flex w-full flex-col items-start sm:flex-row sm:items-center">
             <div className="mb-1 min-w-0 wrap-anywhere sm:mb-0 sm:w-[110px] sm:shrink-0 sm:pr-2">
               {t('storages.fields.folderPrefix')}

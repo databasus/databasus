@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/lib/crypto"
+	"databasus-backend/internal/lib/testfiles"
 )
 
 const storedMasterKey = "0123456789abcdef0123456789abcdef-stored"
@@ -82,14 +83,13 @@ func TestOpenOrCreateMasterKey(t *testing.T) {
 		t.Parallel()
 		skipUnderRoot(t)
 		masterKeyPath := writeMasterKeyFile(t, storedMasterKey)
-		require.NoError(t, os.Chmod(masterKeyPath, 0o000))
-		t.Cleanup(func() { _ = os.Chmod(masterKeyPath, 0o600) })
+		restore := testfiles.RefuseRead(t, masterKeyPath)
 
 		_, err := crypto.OpenOrCreateMasterKey(masterKeyPath)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), masterKeyPath)
-		require.NoError(t, os.Chmod(masterKeyPath, 0o600))
+		restore()
 		assertFileContent(t, masterKeyPath, storedMasterKey)
 	})
 
@@ -119,8 +119,8 @@ func newReadOnlyDirectory(t *testing.T) string {
 	t.Helper()
 
 	directory := filepath.Join(t.TempDir(), "read-only")
-	require.NoError(t, os.Mkdir(directory, 0o500))
-	t.Cleanup(func() { _ = os.Chmod(directory, 0o755) })
+	require.NoError(t, os.Mkdir(directory, 0o700))
+	testfiles.RefuseNewFiles(t, directory)
 
 	return directory
 }

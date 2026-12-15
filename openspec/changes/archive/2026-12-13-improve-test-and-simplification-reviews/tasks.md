@@ -1,0 +1,17 @@
+# Tasks
+
+## 1. Review test design during planning
+
+- [x] 1.1 Add the two contract checks to the main testing guidance where missing. Add the proposal tests role, its prompt, `test_design` category, result schema and blocking instructions together. Update the gate description, affected role lists and reviewer counts in hook tests. Use the existing hook test client to check the delivered role, evidence required for internal assertions and avoidable SQL, legitimate migration setup, concise plans and reuse of existing tests. In the proposal gate and schema tests, exercise a blocking `test_design` result for a restore plan that only checks request success, verify the role asks for evidence of restored data, and cover a minor suggestion, a justified rejection and acceptance after correction. Keep coverage and selection checks with the task reviewer. Run `python3 -m unittest discover -s .agent-hooks -p 'review_gate_test.py'`.
+- [x] 1.2 Verify the proposal role alongside other reviewers in both clients. Exercise eight roles for two specs, ten for three specs with interface review and eleven for four with interface review, with all selected roles running concurrently. Check that failed validation starts no reviewers and a budget failure remains visible. Run `python3 -m unittest discover -s .agent-hooks -p '*_test.py'`.
+
+## 2. Review completed implementations
+
+- [x] 2.1 Extend the implementation tests role and blocking instructions. Add `test_design` to the implementation categories and result schema. Check the delivered review criteria for incidental counts, required protocol order, helpers hiding SQL, otherwise unreachable states, blocking `test_design` for internal mocks with a real integration alternative, allowed external failures and independent evidence of regressions. Use the implementation gate tests to distinguish a blocking coupling finding from missing coverage and optional advice. Run `python3 -m unittest discover -s .agent-hooks -p 'review_gate_test.py'`.
+- [x] 2.2 Add the independent simplification role, the implementation `simplify` category, schema, gate description and resolution instructions. Update affected reviewer fixtures in the same step. Exercise the six roles for two specs without comments or interface changes and both clients' existing full profiles. Check the prompt asks for a concrete alternative, material savings and preserved guarantees for duplicate production logic and test infrastructure. Exercise blocking results and advisory responses for scope cuts, small savings and unrelated issues. Run `python3 -m unittest discover -s .agent-hooks -p '*_test.py'`.
+- [x] 2.3 Exercise both implementation blockers through manual and automatic review. Verify the manual verdict and exit status, repeat after a correction or reasoned rejection, handling of an unavailable new reviewer, and the acceptance summary. Check the repeat receives prior findings and new edits without another full set of roles. Use the existing test clients and run `python3 -m unittest discover -s .agent-hooks -p 'review_gate_test.py'` and `mise run python:lint`.
+
+
+## 3. Run all reviewers concurrently
+
+- [x] 3.1 Remove the fixed concurrency cap from proposal, implementation and manual reviews. Keep validation, deadlines and repeat behavior. Verify both clients can start all eligible reviewers together for changes with more than ten reviews. Run `mise run test-change improve-test-and-simplification-reviews`.

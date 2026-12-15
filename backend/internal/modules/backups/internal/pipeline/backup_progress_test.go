@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -19,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/lib/testwait"
+	"databasus-backend/internal/lib/toolstub"
 )
 
 const (
@@ -39,7 +39,7 @@ func TestLogicalBackupProgress(t *testing.T) {
 
 		_, err := newTestPipeline(t, newDiscardingStorage()).streamDumpToStorage(t.Context(), backupStream{
 			spec:        spec,
-			dumpSource:  openStubPostgresqlDumpSource(t, "head -c 3145728 /dev/urandom"),
+			dumpSource:  openStubPostgresqlDumpSource(t, toolstub.Spec{RandomPrefix: 3 << 20}),
 			compression: getStoredCompressionNone(),
 		})
 
@@ -63,7 +63,7 @@ func TestLogicalBackupProgress(t *testing.T) {
 			return err
 		}}
 
-		streamFailure := startStream(t, storage, spec, dumpWithGate(gatePath, "exit 0"))
+		streamFailure := startStream(t, storage, spec, dumpWithGate(gatePath, 0))
 		listener.waitUntilEntered(t)
 		openGate(t, gatePath)
 		waitForClosed(t, "the storage read the end of the file", isFileRead)
@@ -84,7 +84,7 @@ func TestLogicalBackupProgress(t *testing.T) {
 
 		backupResult, err := newTestPipeline(t, newDiscardingStorage()).streamDumpToStorage(t.Context(), backupStream{
 			spec:        spec,
-			dumpSource:  openStubPostgresqlDumpSource(t, "head -c 3145728 /dev/urandom"),
+			dumpSource:  openStubPostgresqlDumpSource(t, toolstub.Spec{RandomPrefix: 3 << 20}),
 			compression: getStoredCompressionNone(),
 		})
 
@@ -203,7 +203,7 @@ func TestLogicalBackupProgress(t *testing.T) {
 			return err
 		}}
 
-		streamFailure := startStream(t, storage, spec, dumpWithGate(gatePath, "exit 1"))
+		streamFailure := startStream(t, storage, spec, dumpWithGate(gatePath, 1))
 		listener.waitUntilEntered(t)
 		openGate(t, gatePath)
 		waitForClosed(t, "the storage read the end of the file", isFileRead)
@@ -243,7 +243,7 @@ func TestLogicalBackupProgress(t *testing.T) {
 		}
 		gatePath := filepath.Join(t.TempDir(), "gate")
 
-		streamFailure := startStream(t, newDiscardingStorage(), spec, dumpWithGate(gatePath, "exit 0"))
+		streamFailure := startStream(t, newDiscardingStorage(), spec, dumpWithGate(gatePath, 0))
 		waitForClosed(t, "the first periodic report was made", isFirstCallMade)
 		openGate(t, gatePath)
 
@@ -304,10 +304,10 @@ func (l *blockingProgressListener) waitUntilEntered(t *testing.T) {
 	waitForClosed(t, "the progress listener was entered", l.entered)
 }
 
-func startStream(t *testing.T, storage fileStorage, spec BackupSpec, dumpScript string) <-chan error {
+func startStream(t *testing.T, storage fileStorage, spec BackupSpec, dumpSpec toolstub.Spec) <-chan error {
 	t.Helper()
 
-	dumpSource := openStubPostgresqlDumpSource(t, dumpScript)
+	dumpSource := openStubPostgresqlDumpSource(t, dumpSpec)
 	testPipeline := newTestPipeline(t, storage)
 	streamFailure := make(chan error, 1)
 
@@ -323,12 +323,8 @@ func startStream(t *testing.T, storage fileStorage, spec BackupSpec, dumpScript 
 	return streamFailure
 }
 
-// dumpWithGate writes more than a megabyte, waits until the gate file exists, then runs lastCommand.
-func dumpWithGate(gatePath, lastCommand string) string {
-	return fmt.Sprintf(
-		"head -c 2097152 /dev/urandom\nwhile [ ! -e %q ]; do sleep 0.01; done\nhead -c 1048576 /dev/urandom\n%s",
-		gatePath, lastCommand,
-	)
+func dumpWithGate(gatePath string, exitCode int) toolstub.Spec {
+	return toolstub.Spec{RandomPrefix: 2 << 20, RandomSuffix: 1 << 20, Gate: gatePath, ExitCode: exitCode}
 }
 
 func openGate(t *testing.T, gatePath string) {

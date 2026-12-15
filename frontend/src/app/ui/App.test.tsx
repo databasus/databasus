@@ -13,7 +13,11 @@ const openProfile = async (isTwoFactorAuthRequired: boolean) => {
   activateSession({ userId: 'owner-id' });
 
   mockServer.use(
-    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
+    mockApi.get('/sign-in-options', 200, {
+      installationType: 'server-x64-docker',
+      hasAnyUser: true,
+      isRegistrationOpen: true,
+    }),
     mockApi.get('/system/disk-usages', 200, {
       usedSpaceBytes: 1,
       totalSpaceBytes: 10,
@@ -37,6 +41,7 @@ const openProfile = async (isTwoFactorAuthRequired: boolean) => {
       isAllowMemberInvitations: false,
       isMemberAllowedToCreateWorkspaces: false,
       isEmailConfigured: true,
+      installationType: 'server-x64-docker',
       isPublicUrlConfigured: false,
       twoFactorRequirement: isTwoFactorAuthRequired ? 'EMAIL' : 'OFF',
     }),
@@ -129,7 +134,11 @@ describe('App routes', () => {
     const previousAddress = window.location.href;
     invalidateSession();
     mockServer.use(
-      mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
+      mockApi.get('/sign-in-options', 200, {
+        installationType: 'server-x64-docker',
+        hasAnyUser: true,
+        isRegistrationOpen: true,
+      }),
       http.get('https://api.github.com/repos/databasus/databasus', () =>
         HttpResponse.json({ stargazers_count: 1 }),
       ),

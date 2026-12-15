@@ -9,6 +9,7 @@ This review answers with a `findings` list instead of the `ok` and `reason` from
 - `gap`: a requirement is incomplete or cannot be verified, a case is missing, a scenario does not say what exactly is observed, or the change introduces a domain term that `docs/glossary.md` does not define and the change does not add;
 - `mismatch`: the artifacts contradict each other, the main specs, the code, `docs/architecture.md`, the architecture rules of the module docs, the `api-design` skill, or the naming rules of `AGENTS.md`, the module docs and `docs/glossary.md`; the design relies on a function, table or file that does not exist in the repository or works differently;
 - `tasks`: a scenario is not covered by a task with a test, a task has no verification, the task order cannot be followed;
+- `test_design`: a planned test misses the promised outcome, pins an implementation detail or bypasses an available contract.
 - `simplify`: the same result for the user is reachable noticeably more simply, and the user loses nothing;
 - `scope`: an option that changes the agreed behavior, for example cutting a feature to save work or adding a new guarantee with its own cost;
 - `minor`: a detail that does not stop the proposal from being accepted.
@@ -16,6 +17,8 @@ This review answers with a `findings` list instead of the `ok` and `reason` from
 Use `simplify` only when the user gets the same result. An option that adds or removes a guarantee, feature, screen, scenario or setting is `scope`.
 
 In `file` write the path and, if you can, the line: `path:line`. In `summary` describe the problem and the fix in English. For `simplify` and `scope` name the option and where it lives in the repository; for `scope` also what the user gains or gives up and how the work changes. Return only problems, without retelling what is fine. If there are no problems, return an empty list.
+
+Follow only the role assigned below the OpenSpec change path. On a repeat, use the relevant criteria to evaluate prior findings, reasoned rejections and subsequent edits.
 
 ### Role: delta spec
 
@@ -62,6 +65,16 @@ Check every name the proposal, `design.md` and the delta specs introduce for cod
 - Check that every task closes without the user. A task that runs `mise run test-filesystem`, or waits on the user, CI or a push, is a `tasks` finding.
 - Check that the task order can be followed: no task relies on something that appears only in a later one.
 - Check the test plan in `tests.md` against `proposal.md`, `design.md` and `tasks.md`, by the rules of the "Test plans" section of `docs/testing.md`. Every area the change touches appears in the impact map. Every backend package, frontend test file and suite the tasks add or change tests in is selected, directly or through a pattern that includes it. Every exclusion gives a reason that holds for the planned code. Engine versions are those where the behavior under test differs, otherwise the oldest and the newest supported version. A change to browser end-to-end scenarios selects `suite e2e-browser`, a change to that suite's other code `suite e2e-unit`, plus `suite lifecycle` when a run's start or cleanup changes and `suite lifecycle-interruption-checks` when the lifecycle command changes. A change to the verification agent selects `backend ./internal/agent/e2e/...`, a change to tests under `backend/internal/modules/backups/e2e` or `backend/internal/modules/instancebackups/e2e` selects those packages, a change to the upgrade test `suite upgrade`, a change to the `Dockerfile` `suite upgrade` and `suite e2e-browser`, a change to `.agent-hooks/` `suite review-hooks` and a change to repository Python scripts `suite scripts`. Each gap is a `tasks` finding that names the area, package or selector. A task verification that runs `mise run test`, which only a person runs, or the Go test command over the whole backend module is a `tasks` finding that asks for the specific tests instead. Naming `mise run test` as something a task adds or edits, with a verification that runs another command, is never a finding.
+
+### Role: tests
+
+Read the testing skill (`.agents/skills/testing/SKILL.md`) and applicable module rules. Compare each planned setup, action and observable outcome with the scenario, tasks, impact map and existing tests. Leave missing scenarios, selection and ordering to the tasks reviewer.
+
+- Return a blocking `test_design` finding for a concrete regression the planned check would miss. A successful restore request can hide a worker that restores nothing. Check a known record in the restored database after completion.
+- Challenge incidental details. A private checkpoint format may change while recovery still works. Restart the worker and observe the resulting files and outstanding work.
+- Follow setup through helpers. For avoidable SQL, identify the supported operation and validation bypassed. Allow migration rows or other states the API cannot create, data it cannot expose and justified external failure simulations under the testing skill.
+- For each planned unit test, look for integration and E2E scenarios that exercise the same behavior. Prefer to reuse an existing test or extend it with an observable assertion if it would catch the same regression under the same conditions. Name the test and the existing or proposed assertion. Use `simplify` for substantial savings and `minor` for modest ones. Keep unit cases that the scenario cannot cover reliably or would be too slow to enumerate there.
+- Name the artifact, scenario, defect, consequence and smallest feasible replacement in each blocker. Accept concise plans with an observable result and justified plans selecting `none`. Never demand fixture internals or another plan section.
 
 ### Role: interface
 

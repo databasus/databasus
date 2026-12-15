@@ -63,7 +63,7 @@ Before starting reviewers the hook SHALL check the format of the change's test p
 - **THEN** OpenSpec reports the planning as incomplete, and the full proposal review does not start
 
 ### Requirement: What the full proposal review checks
-The full proposal review SHALL run several read-only reviewers in parallel, on the same models as the full implementation review: one per delta spec of the change, and one each for necessity, architecture, names, consistency of the proposal and design, and the task list, plus one for the interface when the change touches it. Each reviewer SHALL check only its own role, so that one reviewer's findings do not crowd out another's.
+The full proposal review SHALL run several read-only reviewers in parallel, on the same models as the full implementation review: one per delta spec of the change, and one each for necessity, architecture, names, consistency of the proposal and design, the task list and test design, plus one for the interface when the change touches it. Each reviewer SHALL check only its own role, so that one reviewer's findings do not crowd out another's.
 
 The delta spec reviewer SHALL check that requirements are complete and testable, do not contradict the main specs, the proposal or the design, and that claims about existing code are true.
 
@@ -79,11 +79,11 @@ The task reviewer SHALL check that a task with a test covers every scenario, tha
 
 #### Scenario: A change with two delta specs
 - **WHEN** the full proposal review starts for a change with two delta specs whose test plan selects no frontend test and not the browser UI suite
-- **THEN** the hook starts seven reviewers, at most ten at a time: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, and tasks
+- **THEN** the hook starts eight reviewers concurrently: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, tasks and tests
 
 #### Scenario: A large change runs in one wave
-- **WHEN** the full proposal review starts for a change with four delta specs whose test plan selects a frontend test file
-- **THEN** the hook starts all ten reviewers at once: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, tasks and the interface
+- **WHEN** the full proposal review starts for a change with three delta specs whose test plan selects a frontend test file
+- **THEN** the hook starts all ten reviewers at once: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, tasks, tests and the interface
 
 #### Scenario: A design that bypasses a module boundary
 - **WHEN** the design lets one module read another module's table directly and leaves `docs/architecture.md` unchanged
@@ -149,8 +149,13 @@ The task reviewer SHALL check that a task with a test covers every scenario, tha
 - **WHEN** a task names `mise run test` as something it adds or edits, and its verification runs another command
 - **THEN** the task reviewer returns no finding for naming it
 
+#### Scenario: All reviewers can start together
+
+- **WHEN** a proposal with four delta specs needs interface review and the time budget permits review
+- **THEN** all eleven reviewers run concurrently
+
 ### Requirement: The agent resolves findings itself, except cutting the feature
-A reviewer SHALL return findings, each with a category, a path and a description. The categories are `gap` (a requirement is incomplete, a case is missing, or a new domain term is missing from the glossary), `mismatch` (artifacts contradict each other, the main specs, the code, the architecture rules or the naming rules), `tasks` (a scenario without a task with a test, a task without verification, an infeasible order), `simplify` (the same result for the user, noticeably simpler), `scope` (an option that changes the agreed scope) and `minor`. The hook SHALL block the turn when there is a `gap`, `mismatch`, `tasks` or `simplify` finding, and require the agent to resolve each one without asking the user. `scope` and `minor` findings MUST NOT block the turn. The agent MUST NOT apply a `scope` finding itself: changing the task's scope is the user's decision.
+A reviewer SHALL return findings, each with a category, a path and a description. The categories are `gap` (a requirement is incomplete, a case is missing, or a new domain term is missing from the glossary), `mismatch` (artifacts contradict each other, the main specs, the code, the architecture rules or the naming rules), `tasks` (a scenario without a task with a test, a task without verification, an infeasible order), `test_design` (a planned test misses the promised outcome, unnecessarily depends on implementation details or bypasses an available contract), `simplify` (the same result for the user, noticeably simpler), `scope` (an option that changes the agreed scope) and `minor`. The hook SHALL block the turn when there is a `gap`, `mismatch`, `tasks`, `test_design` or `simplify` finding, and require the agent to resolve each one without asking the user. `scope` and `minor` findings MUST NOT block the turn. The agent MUST NOT apply a `scope` finding itself: changing the task's scope is the user's decision.
 
 #### Scenario: A simplification without loss
 - **WHEN** a reviewer finds that a field in an existing table replaces a new table, and the user loses nothing
@@ -163,6 +168,11 @@ A reviewer SHALL return findings, each with a category, a path and a description
 #### Scenario: A name that breaks the naming rules
 - **WHEN** the names reviewer returns a `mismatch` finding for an HTTP operation name
 - **THEN** the turn is blocked, and the agent renames the operation in the change's artifacts without asking the user
+
+#### Scenario: A test design finding blocks the proposal
+
+- **WHEN** a reviewer returns a `test_design` finding
+- **THEN** the hook blocks the turn and asks the agent to revise the planned test while preserving the scenario or explain why the finding is false
 
 ### Requirement: Repeat and summary of the full proposal review
 After a blocked review the next run SHALL check the previous findings and the change's files that changed after that review, not the whole proposal again. The block text SHALL require the agent to finish the turn again with one short line about its fixes that names every rejected finding with the reason, and to leave the summary for the user until the review accepts the proposal. The hook SHALL stop after two repeats without progress or 15 repeats per user request. Fixing test-plan errors, passing strict validation and reducing the total of blockers and affected changes with unavailable reviewers count as progress. It SHALL show the remaining blockers or reviewer failures. When the review accepts the proposal after at least one block in this request, or returns `scope` findings, the hook SHALL block the turn once and ask the agent to write the user a summary of the proposal as if there had been no review: what is proposed and which decisions were made, without review rounds, findings or the fixes made for them, and separately each scope option with what the user gains or gives up and how the work changes. The next turn without edits to the change's files MUST NOT be blocked.
@@ -204,11 +214,12 @@ When only files of changes that have every artifact and no checked task changed 
 - **THEN** the full proposal review does not start, and the quick necessity check reviews the proposal
 
 ### Requirement: The full proposal review ends within the hook timeout
-The full proposal review SHALL work within the same kind of time budget as the full implementation review: the budget ends before the hook timeout with a margin, validation runs inside it, and a reviewer starts only when the budget still holds its whole time limit. A reviewer that cannot start for that reason SHALL count as a reviewer that could not run. The hook MUST NOT be killed by the client timeout without a message.
+The full proposal review SHALL work within the same kind of time budget as the full implementation review: the budget ends before the hook timeout with a margin, validation runs inside it, and a reviewer starts only when the budget still holds its whole time limit. A reviewer that cannot start for that reason SHALL count as a reviewer that could not run. The hook MUST NOT be killed by the client timeout without a message. All eligible reviewers SHALL start concurrently without a fixed concurrency cap.
 
 #### Scenario: Too many reviewers for the budget
-- **WHEN** a proposal has so many delta specs that a third wave of reviewers would not fit in the remaining budget
-- **THEN** the reviewers of that wave do not start, the turn is blocked, and the agent gets the reason that the review time budget ran out
+
+- **WHEN** the remaining budget cannot accommodate a reviewer's time limit
+- **THEN** the reviewer does not start and the hook blocks the turn with the budget exhaustion reason
 
 ### Requirement: Proposal review stays within the selected client
 
@@ -269,3 +280,52 @@ When the test plan of a change selects frontend tests or the browser UI suite, t
 #### Scenario: Copy that names the mechanism
 - **WHEN** a scenario names the mode labels after the transport, such as "By email" and "By link", where the user chooses between an existing user and an invitation
 - **THEN** the interface reviewer returns a `gap` finding that suggests labels in the words of the user's task
+
+### Requirement: Independent review of planned tests
+
+The tests reviewer SHALL examine planned setup, action and outcome against the contract, testing rules and existing facilities. It SHALL return a blocking `test_design` finding for a planned check that misses a concrete regression, pins incidental details or unjustifiably bypasses the contract. It SHALL name the artifact, scenario, defect, consequence and feasible replacement. The task reviewer checks coverage, selection and order.
+
+#### Scenario: A successful request conceals a failed restore
+
+- **WHEN** a planned test of restored data checks only that the restore request succeeds, which also happens if the worker restores nothing
+- **THEN** the tests reviewer returns a blocking `test_design` finding requiring an observable check such as reading a known record from the restored database after completion
+
+#### Scenario: A plan requires an internal representation
+
+- **WHEN** a plan requires decoding a private checkpoint to prove a worker survives restart
+- **THEN** the tests reviewer asks in a `test_design` finding to restart the worker and check the resulting files and outstanding work, explaining why a format change would break the proposed test
+
+#### Scenario: A plan bypasses an available operation
+
+- **WHEN** a plan inserts data directly into storage although a supported operation can create the same state and exercise the relevant validation
+- **THEN** the reviewer returns `test_design` and identifies the operation and the validation the setup would bypass
+
+#### Scenario: The storage state is the subject of the test
+
+- **WHEN** a migration test needs a legacy row that current operations cannot create
+- **THEN** direct setup and inspection of that row alone produce no finding
+
+#### Scenario: A concise plan describes the observable result
+
+- **WHEN** the artifacts establish the scenario and observable outcome without prescribing helper calls or fixture internals
+- **THEN** the reviewer does not demand implementation details, a new plan section or an additional test for the same evidence
+
+### Requirement: Reuse existing scenarios when planning tests
+
+For each planned unit test, the tests reviewer SHALL check whether an existing integration or E2E scenario already detects the same regression under the same conditions or could do so with a focused assertion. A recommendation to reuse or extend a test SHALL identify the test and the existing or proposed assertion. Substantial maintenance savings with equivalent coverage warrant `simplify`. Modest savings warrant at most `minor`.
+
+#### Scenario: A planned test duplicates existing coverage
+
+- **WHEN** an existing test already exercises the same conditions, action and regression at the required boundary
+- **THEN** the reviewer may recommend reusing it and names the existing evidence
+- **AND** a modest saving is advisory and required coverage stays in the plan
+
+#### Scenario: An existing restore scenario can check the result
+
+- **WHEN** a planned unit test needs a separate fixture to verify that a record survives restore and an existing E2E test already restores the same database with that record
+- **THEN** the reviewer proposes checking the record in the restored database within that E2E test and explains which setup this avoids
+
+#### Scenario: A unit test covers a range of inputs
+
+- **WHEN** an integration test exercises one retention cutoff and checking the full range of boundary cases through the API would be too slow
+- **THEN** the reviewer retains the distinct unit cases

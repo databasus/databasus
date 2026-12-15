@@ -1,11 +1,10 @@
-import signal
 import subprocess
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from compose_project import list_remaining_resources
-from docker_wrapper import install_docker_wrapper_and_get_path
+from docker_wrapper import install_wrapper
 from leftover_check import assert_nothing_of_the_project_remains, is_image_present
 from lifecycle.recovery_resources import assert_private_recovery_is_usable
 from lifecycle.run_cleanup import RunCleanup
@@ -15,7 +14,7 @@ from supervisor_file import get_run_directory, read_supervisor_records, write_su
 
 
 def _kill_run(run: PublicRun) -> None:
-    run.send_signal_to_the_whole_command(signal.SIGKILL)
+    run.kill_tree()
     run.finish()
 
 
@@ -44,12 +43,13 @@ class TestCrashedRuns:
         write_supervisor_record(replace(record, built_image=owned_image))
 
         refusal = (
-            f'*" --project-name {project_name} "*" down "*) echo "sweep removal refused"; exit 1;;'
+            (f"--project-name {project_name}", "down")
             if blocked_resource == "project"
-            else f'*" image rm {owned_image} "*) echo "sweep removal refused"; exit 1;;'
+            else (f"image rm {owned_image}",)
         )
-        path_with_refusal = install_docker_wrapper_and_get_path(tmp_path, refusal)
-
+        path_with_refusal = install_wrapper(
+            tmp_path, match=refusal, failure="sweep removal refused"
+        )
         later_run = start_probe_run(probes_image, "passing", PATH=path_with_refusal)
         finished_run = later_run.finish()
 

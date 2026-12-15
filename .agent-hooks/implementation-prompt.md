@@ -9,6 +9,8 @@ This review answers with a `findings` list instead of the `ok` and `reason` from
 - `bug`: wrong behavior, a race between a check and a write, a transaction error, secrets or personal data in logs or error texts, a wrong response code;
 - `spec_mismatch`: the code differs from a requirement, a scenario or a decision in `design.md`;
 - `missing_test`: a scenario has no test, or the test passes without the described behavior;
+- `test_design`: a test depends on incidental implementation details or unjustifiably bypasses the contract.
+- `simplify`: a verified equivalent alternative removes substantial maintenance work.
 - `architecture`: the code breaks `docs/architecture.md` or the architecture rules of the module docs, or an edit of `backend/api/agent.yaml` breaks the `api-design` skill;
 - `comment`: advisory feedback on a comment the change added;
 - `docs`: a task is not fully done, documentation disagrees with the code or with other documents, or an edit to agent instructions breaks the section "Documentation consistency" in `AGENTS.md`;
@@ -18,6 +20,8 @@ This review answers with a `findings` list instead of the `ok` and `reason` from
 - `minor`: advisory feedback, including names, blank lines and file or function splits within a package.
 
 In `file` write the path and line when known. In `summary` describe the problem and the fix in English. For a blocker, include the requirement, scenario and material impact required by the shared instructions. Return an empty list when there are no findings.
+
+Follow only the role assigned below the OpenSpec change path. On a repeat, use the relevant criteria to evaluate prior findings, reasoned rejections and subsequent edits.
 
 ### Role: delta spec
 
@@ -48,10 +52,24 @@ Read `docs/architecture.md` completely and the architecture sections of the modu
 Read `.agents/skills/testing/SKILL.md` and the testing rules of the module doc for each area whose tests the change touched. Review every test the change added or changed:
 
 - The test fails without the behavior it pins. A test that would pass with that behavior removed is a `missing_test` finding.
+- Trace setup and assertions through helpers. When a test copies the implementation to compute its answer, identify the regression it misses and propose independent evidence under `missing_test`.
+- Would an equivalent refactor break this test? Challenge incidental call counts, private formats and query sequences. Keep protocol order and limits when required, such as deleting data before markers. A count can trigger an interruption without becoming the asserted outcome. Check recovery and resulting files.
+- When a unit test pins an implementation detail, look for an existing integration or E2E scenario that exercises the same conditions. If one fits, name it in the `test_design` finding and identify the assertion that already proves the observable outcome or could be added to prove it. Leave duplication to the simplification reviewer.
+- Check SQL in helpers and direct calls such as `Exec` against available operations. Allow migration fixtures, otherwise unreachable states and data the API cannot expose. Still check the outcome at the intended boundary.
+- Report unsupported internal mocks as blocking `test_design` even if they also hide the outcome. Name the real integration fixture that exercises the bypassed behavior. Allow justified external failure simulations. Report each defect once.
+- For every `test_design` blocker, name the test and relevant helper, the contract, the refactor that breaks the test or the boundary it bypasses, the consequence and a feasible alternative preserving coverage.
 - A bug fix has a test that reproduces the bug and fails on the code before the fix. Without one, return a `missing_test` finding.
 - The test covers the cases the module doc asks for. A missing case is a `missing_test` finding.
 - The test waits for a condition up to a limit instead of a fixed pause, and it cleans up the data it created. A fixed pause, a flaky assertion or leaked data is a `bug` finding that names the condition to wait for or the data to clean up.
 - Check the test plan in `tests.md` against the diff, by the rules of the "Test plans" section of `docs/testing.md`. Every area the diff touches appears in the impact map. Every backend package, frontend test file and suite the change added or changed tests in is selected, directly or through a pattern that includes it. Every exclusion still holds for the code as written. Engine versions are those where the behavior under test differs, otherwise the oldest and the newest supported version. A change to browser end-to-end scenarios selects `suite e2e-browser`, a change to that suite's other code `suite e2e-unit`, plus `suite lifecycle` when a run's start or cleanup changed and `suite lifecycle-interruption-checks` when the lifecycle command changed. A change to the verification agent selects `backend ./internal/agent/e2e/...`, a change to tests under `backend/internal/modules/backups/e2e` or `backend/internal/modules/instancebackups/e2e` selects those packages, a change to the upgrade test `suite upgrade`, a change to the `Dockerfile` `suite upgrade` and `suite e2e-browser`, a change to `.agent-hooks/` `suite review-hooks` and a change to repository Python scripts `suite scripts`. Each gap is a `missing_test` finding that names the area, package or selector. A task verification that runs `mise run test`, which only a person runs, or the Go test command over the whole backend module is a `missing_test` finding that asks for the specific tests instead. Naming `mise run test` as something a task adds or edits, with a verification that runs another command, is never a finding.
+
+### Role: simplification
+
+Review production code and tests across the whole change, including earlier commits. Look for duplicate policies, redundant state, pass-through layers, unused generality and test infrastructure that duplicates existing fixtures. Check available operations and dependencies in the repository.
+
+- Block with `simplify` only for a concrete alternative verified against the repository. Locate the affected paths and explain the material maintenance savings. Show how the replacement preserves behavior, edge cases, failure recovery, safety, performance, isolation and regression coverage. For duplicate policies, verify both paths against the shared operation. For fixture reuse, show how to reproduce each required state and failure. Remove a redundant test only if remaining tests detect the same regressions.
+- For each added or changed unit test, check whether an integration or E2E test already catches the same regression under the same conditions or can be extended with a focused assertion. Cite the test and the existing or proposed assertion. Keep unit cases that would be unreliable or too slow to exercise there.
+- A smaller line count alone proves nothing. Omit preferences and small savings or mark them `minor`. Report weaker guarantees or broader rework as `scope` with the trade-off for the user. Mark unrelated existing issues `baseline`.
 
 ### Role: interface
 

@@ -4,17 +4,21 @@ import (
 	"context"
 	"io"
 
+	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/crypto"
 	io_utils "databasus-backend/internal/lib/iox"
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
 type Deps struct {
-	Repositories   Repositories
-	FieldEncryptor *crypto.FieldEncryptor
+	MaxPartsPerObject int
+	Clock             clock.Source
+	Repositories      Repositories
+	FieldEncryptor    *crypto.FieldEncryptor
 }
 
 type Provider struct {
+	clock          clock.Source
 	repository     *settingsRepository
 	fieldEncryptor *crypto.FieldEncryptor
 	transports     sharedTransports
@@ -32,14 +36,23 @@ type partLayout struct {
 }
 
 func New(deps Deps) *Provider {
+	maxParts := deps.MaxPartsPerObject
+	if maxParts == 0 {
+		maxParts = defaultMaxPartsPerObject
+	}
 	return &Provider{
+		clock:          deps.Clock,
 		repository:     deps.Repositories.settings,
 		fieldEncryptor: deps.FieldEncryptor,
 		transports:     newSharedTransports(),
 		bucketRegions:  newBucketRegionCache(),
-		partLayout:     partLayout{innerPartSize: defaultInnerPartSize, maxPartsPerObject: defaultMaxPartsPerObject},
+		partLayout:     partLayout{innerPartSize: defaultInnerPartSize, maxPartsPerObject: maxParts},
 		uploadRetry:    io_utils.TransferRetryPolicySpec{MaxAttemptsWithoutProgress: 0, BaseDelay: 0},
 	}
+}
+
+func (p *Provider) RequiresRegisteredCleanup() bool {
+	return true
 }
 
 func (p *Provider) GetType() providers.Type {
@@ -54,6 +67,15 @@ func (p *Provider) Validate(settings providers.Settings) error {
 	s3Settings, err := providers.CastSettings[Settings](settings)
 	if err != nil {
 		return err
+	}
+
+	if s3Settings.ObjectLockDays != nil {
+		if _, err := getDeadline(p.clock.Now(), *s3Settings.ObjectLockDays); err != nil {
+			return providers.NewInvalidSettingError(
+				"objectLockDays",
+				"must be positive and produce a valid retention date",
+			)
+		}
 	}
 
 	if s3Settings.Bucket == "" {
@@ -105,7 +127,8 @@ func (p *Provider) SaveFile(ctx context.Context, file providers.FileAccess, cont
 		return err
 	}
 
-	return targetBucket.saveFile(ctx, file.Logger, file.FileName, content)
+	targetBucket.recordDeadline = file.RecordDeadline
+	return targetBucket.saveFile(ctx, file, content)
 }
 
 func (p *Provider) OpenFile(ctx context.Context, file providers.FileAccess) (io.ReadCloser, error) {
@@ -123,7 +146,7 @@ func (p *Provider) DeleteFile(ctx context.Context, file providers.FileAccess) er
 		return err
 	}
 
-	return targetBucket.deleteFile(ctx, file.Logger, file.FileName)
+	return targetBucket.deleteFile(ctx, file)
 }
 
 func (p *Provider) TestConnection(ctx context.Context, location providers.Location) error {

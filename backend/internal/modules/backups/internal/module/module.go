@@ -178,3 +178,10 @@ func (m *Module) GetLatestCompletedLogicalBackups(
 func (m *Module) OnLocalFileRegistering(ctx context.Context, event storages.LocalFileRegistering) error {
 	return m.configs.CheckWriteSelection(ctx, event)
 }
+
+func (m *Module) GetConfiguredStorageIDs(
+	ctx context.Context,
+	databaseIDs []uuid.UUID,
+) (map[uuid.UUID][]uuid.UUID, error) {
+	return m.configs.GetConfiguredStorageIDs(ctx, databaseIDs)
+}

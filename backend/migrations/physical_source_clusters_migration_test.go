@@ -122,17 +122,7 @@ type physicalHistorySeed struct {
 func seedPhysicalHistory(t *testing.T, db *gorm.DB, seed physicalHistorySeed) uuid.UUID {
 	t.Helper()
 
-	databaseID := uuid.New()
-	execute(t, db, "INSERT INTO databases (id, name, type, workspace_id) VALUES (?, ?, 'POSTGRES_PHYSICAL', ?)",
-		databaseID, "physical "+databaseID.String(), seed.WorkspaceID)
-	execute(t, db, `INSERT INTO databases_postgresql_physical
-		(database_id, version, host, port, username, password, replication_slot_name, backup_slot_name,
-		system_identifier, backup_type, wal_segment_size_bytes)
-		VALUES (?, ?, 'cluster.example.com', 5432, 'backup', 'encrypted-password', ?, ?, ?,
-		'FULL_INCREMENTAL_WAL_STREAM', 16777216)`,
-		databaseID, seed.Version, "slot_"+databaseID.String()[:8], "backup_slot_"+databaseID.String()[:8],
-		seed.SystemIdentifier)
-
+	databaseID := insertPhysicalDatabase(t, db, seed)
 	createdAt := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 	fullID, incrementalID := uuid.New(), uuid.New()
 	execute(t, db, `INSERT INTO backups_physical
@@ -225,4 +215,20 @@ func listPhysicalCopyRows(t *testing.T, db *gorm.DB) []string {
 		) copies ORDER BY row_text`).Scan(&rows).Error)
 
 	return rows
+}
+
+func insertPhysicalDatabase(t *testing.T, db *gorm.DB, seed physicalHistorySeed) uuid.UUID {
+	t.Helper()
+	databaseID := uuid.New()
+	execute(t, db, "INSERT INTO databases (id, name, type, workspace_id) VALUES (?, ?, 'POSTGRES_PHYSICAL', ?)",
+		databaseID, "physical "+databaseID.String(), seed.WorkspaceID)
+	execute(t, db, `INSERT INTO databases_postgresql_physical
+		(database_id, version, host, port, username, password, replication_slot_name, backup_slot_name,
+		system_identifier, backup_type, wal_segment_size_bytes)
+		VALUES (?, ?, 'cluster.example.com', 5432, 'backup', 'encrypted-password', ?, ?, ?,
+		'FULL_INCREMENTAL_WAL_STREAM', 16777216)`,
+		databaseID, seed.Version, "slot_"+databaseID.String()[:8], "backup_slot_"+databaseID.String()[:8],
+		seed.SystemIdentifier)
+
+	return databaseID
 }

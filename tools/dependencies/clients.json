@@ -471,77 +471,77 @@
     },
     {
       "bundle": "mysql-8.4",
-      "version": "8.4.13",
+      "version": "8.4.13.1",
       "build_family": "linux-glibc2.28",
       "architecture": "x64",
-      "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-linux-glibc2.28-x86_64.tar.xz",
-      "sha256": "e32f82598aef1384d2bbb8e57a1c684f9b7734409ae8028b363fb913e56b8e92",
+      "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13.1-linux-glibc2.28-x86_64.tar.xz",
+      "sha256": "cd7a682ff3a42d41783d7df26e820e290a1a9b832d263e0ec446ae96bc7eb03d",
       "files": [
         {
           "path": "assets/tools/x64/mysql/mysql-8.4/bin/mysql",
-          "member": "mysql-8.4.13-linux-glibc2.28-x86_64/bin/mysql",
-          "sha256": "9a9ad2dcb06a5833805f04c93a39bf9570b7815eb17ed56825aa4fe9604bf278",
+          "member": "mysql-8.4.13.1-linux-glibc2.28-x86_64/bin/mysql",
+          "sha256": "b1673c181fdf70c3a8360505ecaa66ecb9eae47953967ce829171c7aafce0a3f",
           "mode": 493
         },
         {
           "path": "assets/tools/x64/mysql/mysql-8.4/bin/mysqldump",
-          "member": "mysql-8.4.13-linux-glibc2.28-x86_64/bin/mysqldump",
-          "sha256": "1d38f5025ee3c616ff3f0bd148d34af0a071b8bde66ed5df5670042e4bca38ae",
+          "member": "mysql-8.4.13.1-linux-glibc2.28-x86_64/bin/mysqldump",
+          "sha256": "36e9732adf96a012d5026739b93dbadfd362d491afc69020790ba8c6fc9c3bd7",
           "mode": 493
         }
       ]
     },
     {
       "bundle": "mysql-9",
-      "version": "9.7.4",
+      "version": "9.7.4.1",
       "build_family": "linux-glibc2.28",
       "architecture": "x64",
-      "url": "https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.4-linux-glibc2.28-x86_64.tar.xz",
-      "sha256": "4959b6f54258f26b51f8012e806cec11f4d68cf2984c978081609bd5ace56d72",
+      "url": "https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.4.1-linux-glibc2.28-x86_64.tar.xz",
+      "sha256": "f6c55a371e9f68cde4baa16fa31e9229e81254ad70c94cb78e55ec6d9aa31df5",
       "files": [
         {
           "path": "assets/tools/x64/mysql/mysql-9/bin/mysql",
-          "member": "mysql-9.7.4-linux-glibc2.28-x86_64/bin/mysql",
-          "sha256": "10c64f703ff3d28f94f75022c13a49abd90f0ed87d2f422050d19e3593eba933",
+          "member": "mysql-9.7.4.1-linux-glibc2.28-x86_64/bin/mysql",
+          "sha256": "ebbf3b567fd7a2a129aba4ecc01684e95dc7d6da2ec042dd621ceb84ad2048ac",
           "mode": 493
         },
         {
           "path": "assets/tools/x64/mysql/mysql-9/bin/mysqldump",
-          "member": "mysql-9.7.4-linux-glibc2.28-x86_64/bin/mysqldump",
-          "sha256": "7a88bbb7b8cad92fd97907b25e0bcc943c9945e9d3c55cb23dbc3019666f0b2e",
+          "member": "mysql-9.7.4.1-linux-glibc2.28-x86_64/bin/mysqldump",
+          "sha256": "0564572b659542fde2c07aeeec13856d1b7873bb7d0420a2c8c6cfa1f9cecd4e",
           "mode": 493
         }
       ]
     },
     {
       "bundle": "mysql-26",
-      "version": "26.10.0",
+      "version": "26.10.0.1",
       "build_family": "linux-glibc2.28",
       "architecture": "x64",
-      "url": "https://cdn.mysql.com/Downloads/MySQL-26.10/mysql-26.10.0-linux-glibc2.28-x86_64.tar.xz",
-      "sha256": "920dc8c00dbe160627f400ba9bd52980e75cedc743407dc7cca4595725a2d834",
+      "url": "https://cdn.mysql.com/Downloads/MySQL-26.10/mysql-26.10.0.1-linux-glibc2.28-x86_64.tar.xz",
+      "sha256": "a5866193695aa2340a67416750905c3b002da381e3167f2b68fdae2362317202",
       "files": [
         {
           "path": "assets/tools/x64/mysql/mysql-26/bin/mysql",
-          "member": "mysql-26.10.0-linux-glibc2.28-x86_64/bin/mysql",
-          "sha256": "db7d6952cf5f6178cbc95f4fc4c8340302451a780ea21e18c739f1b03c7aed8a",
+          "member": "mysql-26.10.0.1-linux-glibc2.28-x86_64/bin/mysql",
+          "sha256": "0f99f41d1bb712e20fd0c97614c6c983390a586ec4d9bc44cb78e02a82b463d2",
           "mode": 493
         },
         {
           "path": "assets/tools/x64/mysql/mysql-26/bin/mysqldump",
-          "member": "mysql-26.10.0-linux-glibc2.28-x86_64/bin/mysqldump",
-          "sha256": "7f6ff08d494e9490599805f3017dedf3d098911f2628edc5cf6dcd6fe5f7a1d4",
+          "member": "mysql-26.10.0.1-linux-glibc2.28-x86_64/bin/mysqldump",
+          "sha256": "58081e891d11bcbc601dbc796f884b903a6f557191a3788efd2dc89c40d76e20",
           "mode": 493
         },
         {
           "path": "assets/tools/x64/mysql/mysql-26/lib/private/libcrypto.so.3",
-          "member": "mysql-26.10.0-linux-glibc2.28-x86_64/lib/private/libcrypto.so.3",
+          "member": "mysql-26.10.0.1-linux-glibc2.28-x86_64/lib/private/libcrypto.so.3",
           "sha256": "495616616238398dccf7cfea22f846f2aab01d1dcdbd2344f832d4312fe5e4f6",
           "mode": 420
         },
         {
           "path": "assets/tools/x64/mysql/mysql-26/lib/private/libssl.so.3",
-          "member": "mysql-26.10.0-linux-glibc2.28-x86_64/lib/private/libssl.so.3",
+          "member": "mysql-26.10.0.1-linux-glibc2.28-x86_64/lib/private/libssl.so.3",
           "sha256": "78ae74e4cc70d4e19478065ee00c5b1864cf8528c725eb6230ce0e6ec0d9feb5",
           "mode": 420
         }
@@ -825,77 +825,77 @@
     },
     {
       "bundle": "mysql-8.4",
-      "version": "8.4.13",
+      "version": "8.4.13.1",
       "build_family": "linux-glibc2.28",
       "architecture": "arm",
-      "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-linux-glibc2.28-aarch64.tar.xz",
-      "sha256": "6531bb50f64c986a2abdab6b647cbd553e8740b3e5d3867f5415e33568879fc9",
+      "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13.1-linux-glibc2.28-aarch64.tar.xz",
+      "sha256": "ac92df293a881d88e01402e16a1d512cde8f22fbb087ecf2a2a610355e04dc03",
       "files": [
         {
           "path": "assets/tools/arm/mysql/mysql-8.4/bin/mysql",
-          "member": "mysql-8.4.13-linux-glibc2.28-aarch64/bin/mysql",
-          "sha256": "9c0bb3683ea6addca76ca7eb2374bd88ad9794f95f21b3179922a31d20d413f2",
+          "member": "mysql-8.4.13.1-linux-glibc2.28-aarch64/bin/mysql",
+          "sha256": "8bf006f0716c1bac1d039d2decc55a878d52a1778b7bddfb7d679defaba79aef",
           "mode": 493
         },
         {
           "path": "assets/tools/arm/mysql/mysql-8.4/bin/mysqldump",
-          "member": "mysql-8.4.13-linux-glibc2.28-aarch64/bin/mysqldump",
-          "sha256": "39fef8100ef3df35ed6ed1a127f9f77e8e3e82cde2d6b1411f29bb192fd1de55",
+          "member": "mysql-8.4.13.1-linux-glibc2.28-aarch64/bin/mysqldump",
+          "sha256": "998e8a9b4b0a28db593874d094d17dad39052e9d068d1916b7961537f8bdc2e7",
           "mode": 493
         }
       ]
     },
     {
       "bundle": "mysql-9",
-      "version": "9.7.4",
+      "version": "9.7.4.1",
       "build_family": "linux-glibc2.28",
       "architecture": "arm",
-      "url": "https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.4-linux-glibc2.28-aarch64.tar.xz",
-      "sha256": "bd1035e35a1b2c39a9f5dd0447b2ad62a6acf809ac1a6fcaf854297b99b8ebfc",
+      "url": "https://cdn.mysql.com/Downloads/MySQL-9.7/mysql-9.7.4.1-linux-glibc2.28-aarch64.tar.xz",
+      "sha256": "4b0a499acb6bc7761ad507f92ea3b0e2d0e2872c23a284f9e8a8586911f9315a",
       "files": [
         {
           "path": "assets/tools/arm/mysql/mysql-9/bin/mysql",
-          "member": "mysql-9.7.4-linux-glibc2.28-aarch64/bin/mysql",
-          "sha256": "c8d92c945ccfa6c8858a51a14badf31a8d57f4e8b0a52cf810283844ca5e4696",
+          "member": "mysql-9.7.4.1-linux-glibc2.28-aarch64/bin/mysql",
+          "sha256": "82ca1830350839dcb0cc058dcd866bcb45707e04f156bde1f873993305bcccc7",
           "mode": 493
         },
         {
           "path": "assets/tools/arm/mysql/mysql-9/bin/mysqldump",
-          "member": "mysql-9.7.4-linux-glibc2.28-aarch64/bin/mysqldump",
-          "sha256": "25efbbf32edd3f2a58a78eed9fcd15c54bf1c126ee35e861433728b030649ad3",
+          "member": "mysql-9.7.4.1-linux-glibc2.28-aarch64/bin/mysqldump",
+          "sha256": "1aa72eddfa74ba5a089f20d3a240a4924db205021c368c62f4e5ec8238f2b716",
           "mode": 493
         }
       ]
     },
     {
       "bundle": "mysql-26",
-      "version": "26.10.0",
+      "version": "26.10.0.1",
       "build_family": "linux-glibc2.28",
       "architecture": "arm",
-      "url": "https://cdn.mysql.com/Downloads/MySQL-26.10/mysql-26.10.0-linux-glibc2.28-aarch64.tar.xz",
-      "sha256": "989fecba9570e38e4557b3562fa5d9e7be1dc40b76868e176358c674a77c69cb",
+      "url": "https://cdn.mysql.com/Downloads/MySQL-26.10/mysql-26.10.0.1-linux-glibc2.28-aarch64.tar.xz",
+      "sha256": "d048bd6c812893daaa6167c4dc6a359fe8ff6be20af6eed0c1bf2e23caf0e7b5",
       "files": [
         {
           "path": "assets/tools/arm/mysql/mysql-26/bin/mysql",
-          "member": "mysql-26.10.0-linux-glibc2.28-aarch64/bin/mysql",
-          "sha256": "1af18bfbc5e91a7efb49be90cf9c259e3f189fe34ae2826299fd01bc1811eb64",
+          "member": "mysql-26.10.0.1-linux-glibc2.28-aarch64/bin/mysql",
+          "sha256": "613c3c36bd998832ea795ccf9d45fdc6eda17cc4599bd64112c265a04dff2c92",
           "mode": 493
         },
         {
           "path": "assets/tools/arm/mysql/mysql-26/bin/mysqldump",
-          "member": "mysql-26.10.0-linux-glibc2.28-aarch64/bin/mysqldump",
-          "sha256": "94878ea8741c114721066c874557a00a15231b0e3525f29ddd7265d74fb27ed5",
+          "member": "mysql-26.10.0.1-linux-glibc2.28-aarch64/bin/mysqldump",
+          "sha256": "11753925bdf405a6b3e22a68179c7bcc6b3a59d2c1ce56e5ba05eabaa17e9cd5",
           "mode": 493
         },
         {
           "path": "assets/tools/arm/mysql/mysql-26/lib/private/libcrypto.so.3",
-          "member": "mysql-26.10.0-linux-glibc2.28-aarch64/lib/private/libcrypto.so.3",
+          "member": "mysql-26.10.0.1-linux-glibc2.28-aarch64/lib/private/libcrypto.so.3",
           "sha256": "3edf95bca7d12a445b3a9127a56fc04ee2207f87c8a2b10e59edee955a6d5377",
           "mode": 420
         },
         {
           "path": "assets/tools/arm/mysql/mysql-26/lib/private/libssl.so.3",
-          "member": "mysql-26.10.0-linux-glibc2.28-aarch64/lib/private/libssl.so.3",
+          "member": "mysql-26.10.0.1-linux-glibc2.28-aarch64/lib/private/libssl.so.3",
           "sha256": "68cb67990379fc4b5dcb8ca5396d7a0a8e011d7d6f6f6bb26b128277e736bc04",
           "mode": 420
         }

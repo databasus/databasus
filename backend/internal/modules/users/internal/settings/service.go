@@ -22,38 +22,41 @@ type UserReader interface {
 }
 
 type Deps struct {
-	Repositories Repositories
-	Transactor   *database.Transactor
-	Users        UserReader
-	AuditLog     *audit.Log
-	Mailer       mailer.Sender
-	RateLimiter  ratelimit.Counter
-	Logger       *slog.Logger
+	InstallationType string
+	Repositories     Repositories
+	Transactor       *database.Transactor
+	Users            UserReader
+	AuditLog         *audit.Log
+	Mailer           mailer.Sender
+	RateLimiter      ratelimit.Counter
+	Logger           *slog.Logger
 
 	IsPublicURLConfigured bool
 }
 
 type Service struct {
-	repository  *settingsRepository
-	transactor  *database.Transactor
-	users       UserReader
-	auditLog    *audit.Log
-	mailer      mailer.Sender
-	rateLimiter ratelimit.Counter
-	logger      *slog.Logger
+	installationType string
+	repository       *settingsRepository
+	transactor       *database.Transactor
+	users            UserReader
+	auditLog         *audit.Log
+	mailer           mailer.Sender
+	rateLimiter      ratelimit.Counter
+	logger           *slog.Logger
 
 	isPublicURLConfigured bool
 }
 
 func NewService(deps Deps) *Service {
 	return &Service{
-		repository:  deps.Repositories.settings,
-		transactor:  deps.Transactor,
-		users:       deps.Users,
-		auditLog:    deps.AuditLog,
-		mailer:      deps.Mailer,
-		rateLimiter: deps.RateLimiter,
-		logger:      deps.Logger,
+		installationType: deps.InstallationType,
+		repository:       deps.Repositories.settings,
+		transactor:       deps.Transactor,
+		users:            deps.Users,
+		auditLog:         deps.AuditLog,
+		mailer:           deps.Mailer,
+		rateLimiter:      deps.RateLimiter,
+		logger:           deps.Logger,
 
 		isPublicURLConfigured: deps.IsPublicURLConfigured,
 	}
@@ -241,6 +244,7 @@ func (s *Service) getActorUser(ctx context.Context, actor identity.Actor) (ident
 
 func (s *Service) toInstanceSettings(settings Settings) InstanceSettings {
 	return InstanceSettings{
+		InstallationType:                  s.installationType,
 		IsAllowExternalRegistrations:      settings.IsAllowExternalRegistrations,
 		IsAllowMemberInvitations:          settings.IsAllowMemberInvitations,
 		IsMemberAllowedToCreateWorkspaces: settings.IsMemberAllowedToCreateWorkspaces,

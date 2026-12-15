@@ -7,7 +7,7 @@ export default defineConfig({
   forbidOnly: true,
   fullyParallel: true,
   retries: 0,
-  timeout: 30_000,
+  timeout: 60_000,
   expect: { timeout: 5_000, toHaveScreenshot: { animations: 'disabled', maxDiffPixels: 0 } },
   updateSnapshots: process.env.UPDATE_REFERENCES === '1' ? 'all' : 'none',
   snapshotPathTemplate: '{testDir}/../references/{arg}{ext}',

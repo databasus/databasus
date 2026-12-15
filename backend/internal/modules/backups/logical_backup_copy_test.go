@@ -5,13 +5,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -228,6 +231,107 @@ func TestLogicalBackupCopy(t *testing.T) {
 		assert.Equal(t, 1, countCopyRows(t, tm, completedBackup.Id))
 		assert.Empty(t, listBucketObjects(t, database.bucket))
 	})
+
+	t.Run("finishes the same upload when protection blocks deletion", func(t *testing.T) {
+		tm := newTeam(t)
+		database := newCopiedDatabase(t, tm, server, apiclient.BackupEncryptionNONE)
+		primary := apptest.CreateLockedStorageNamespace(t, tm.owner, tm.workspace.Id)
+		saveStorageList(
+			t,
+			tm,
+			database.databaseID,
+			apiclient.BackupEncryptionNONE,
+			apptest.ToStorageInputs(primary.StorageID, database.bucket.StorageID),
+		)
+		backup := completeRestorableBackup(t, tm.owner, database.databaseID)
+		primary.SetLegalHold(t, getStoredCopyFileName(t, tm, backup.Id, primary.StorageID), minio.LegalHoldEnabled)
+		upload := database.bucket.HoldNextUpload(t, tm.owner, "")
+		tm.app.RunJobPass(t, logicalBackupCopyDeliveryJobName)
+		name := <-upload.Started
+
+		require.Equal(t, 409, requestLogicalBackupDeletion(t, tm.owner, backup.Id).StatusCode())
+		upload.Release()
+		tm.app.WaitForBackupRuns(t)
+		require.Equal(t, name, getStoredCopyFileName(t, tm, backup.Id, database.bucket.StorageID))
+		copies := listCopyFiles(t, tm, backup.Id)
+		require.Len(t, copies, 2)
+		require.Empty(t, listPendingDeletionsOfCopyFiles(t, tm, copies))
+	})
+
+	for _, removal := range []string{"manual deletion", "retention"} {
+		t.Run("keeps a locked unfinished file queued after "+removal, func(t *testing.T) {
+			tm := newTeam(t)
+			source := newBackupSourceDatabase(t, tm, server)
+			bucket := apptest.CreateLockedStorageNamespace(t, tm.owner, tm.workspace.Id)
+			written := make(chan string, 1)
+			canceled := make(chan struct{})
+			proxy := httputil.NewSingleHostReverseProxy(bucket.Client.EndpointURL())
+			proxy.ModifyResponse = func(response *http.Response) error {
+				request := response.Request
+				if request.Method == http.MethodPut && response.StatusCode == http.StatusOK {
+					written <- path.Base(request.URL.Path)
+					select {
+					case <-request.Context().Done():
+						close(canceled)
+					case <-t.Context().Done():
+					}
+				}
+				return nil
+			}
+			endpoint := httptest.NewServer(proxy)
+			t.Cleanup(endpoint.Close)
+			bucket.SetEndpoint(t, tm.owner, endpoint.URL)
+			saveRetainedStorageList(
+				t,
+				tm,
+				source.databaseID,
+				keepingOneDayRetention(),
+				apptest.ToStorageInputs(source.storageID, bucket.StorageID),
+			)
+			backup := completeRestorableBackup(t, tm.owner, source.databaseID)
+			tm.app.RunJobPass(t, logicalBackupCopyDeliveryJobName)
+			var name string
+			testwait.Until(t, "MinIO accepts the unfinished copy", func(context.Context) error {
+				select {
+				case name = <-written:
+					return nil
+				default:
+					return errCopyNotInStatus
+				}
+			})
+			bucket.SetLegalHold(t, name, minio.LegalHoldEnabled)
+
+			if removal == "retention" {
+				tm.app.Clock.Advance(25 * time.Hour)
+				tm.app.RunJobPass(t, logicalBackupRetentionJobName)
+			} else {
+				require.Equal(
+					t,
+					http.StatusNoContent,
+					requestLogicalBackupDeletion(t, tm.owner, backup.Id).StatusCode(),
+				)
+			}
+			testwait.Until(t, "deletion cancels the unfinished copy", func(context.Context) error {
+				select {
+				case <-canceled:
+					return nil
+				default:
+					return errUploadNotCanceled
+				}
+			})
+			tm.app.WaitForBackupRuns(t)
+			require.Empty(t, listLogicalBackupIDs(t, tm.owner, source.databaseID))
+			tm.app.RunJobPass(t, storageFileDeletionJobName)
+			require.Equal(t, []string{name}, listPendingDeletionFileNames(t, tm, bucket.StorageID))
+			bucket.RequireFile(t, name)
+
+			bucket.SetLegalHold(t, name, minio.LegalHoldDisabled)
+			tm.app.Clock.Advance(time.Hour)
+			tm.app.RunJobPass(t, storageFileDeletionJobName)
+			require.Empty(t, listPendingDeletionFileNames(t, tm, bucket.StorageID))
+			bucket.RequireFileAbsent(t, name)
+		})
+	}
 
 	t.Run("deletes the backup and stops its copy when the backup is deleted during copying", func(t *testing.T) {
 		tm := newTeam(t)

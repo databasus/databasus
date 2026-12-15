@@ -3,13 +3,9 @@ package s3
 import (
 	"bytes"
 	"context"
-	"crypto/md5"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
-	"errors"
 	"fmt"
-	"hash"
 	"io"
 	"log/slog"
 	"net/http"
@@ -20,13 +16,15 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
 	io_utils "databasus-backend/internal/lib/iox"
+	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
 // bucket is one S3 storage while a call runs: the settings it was called with and the provider
 // that keeps the connections.
 type bucket struct {
-	provider *Provider
-	settings Settings
+	recordDeadline func(context.Context, time.Time) error
+	provider       *Provider
+	settings       Settings
 }
 
 const (
@@ -67,14 +65,15 @@ const (
 	s3ErrCodeNoSuchKey    = "NoSuchKey"
 )
 
-func (b *bucket) saveFile(ctx context.Context, logger *slog.Logger, fileName string, file io.Reader) error {
+func (b *bucket) saveFile(ctx context.Context, access providers.FileAccess, file io.Reader) error {
+	logger, fileName := access.Logger, access.FileName
 	select {
 	case <-ctx.Done():
 		return fmt.Errorf("upload cancelled before start: %w", ctx.Err())
 	default:
 	}
 
-	client, err := b.getClient(ctx)
+	client, err := b.getWriteClient(ctx)
 	if err != nil {
 		logger.ErrorContext(
 			ctx,
@@ -154,6 +153,7 @@ func (b *bucket) saveFile(ctx context.Context, logger *slog.Logger, fileName str
 		slog.Any("file_name", fileName), slog.Any("object_key", baseKey))
 
 	if err := b.uploadChunked(ctx, logger, coreClient, client, baseKey, source); err != nil {
+		_ = b.deleteFile(context.WithoutCancel(ctx), access)
 		logger.ErrorContext(ctx, "failed to save chunked file to s3", slog.Any("file_name", fileName),
 			slog.Any("object_key", baseKey), slog.Any("error", err))
 
@@ -236,244 +236,6 @@ func (b *bucket) openFile(ctx context.Context, logger *slog.Logger, fileName str
 	}), nil
 }
 
-// Chunks are found by listing rather than only through the manifest, because a
-// write can complete numbered objects before it publishes one. The multipart abort
-// matters too: an interrupted upload keeps consuming storage until it is aborted.
-func (b *bucket) deleteFile(ctx context.Context, logger *slog.Logger, fileName string) error {
-	// Deletes run from cleanup paths whose caller context is often already cancelled, so the
-	// operation outlives a cancellation under its own deadline and keeps the caller's values.
-	deleteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s3DeleteTimeout)
-	defer cancel()
-
-	client, err := b.getClient(deleteCtx)
-	if err != nil {
-		return err
-	}
-
-	baseKey := b.buildObjectKey(fileName)
-
-	keys, err := b.derivedObjectKeys(deleteCtx, client, baseKey)
-	if err != nil {
-		logger.WarnContext(ctx, "failed to discover s3 objects to delete",
-			slog.Any("file_name", fileName), slog.Any("object_key", baseKey), slog.Any("error", err))
-
-		return err
-	}
-
-	if err := b.removeObjects(deleteCtx, client, keys); err != nil {
-		logger.WarnContext(ctx, "failed to delete file from s3",
-			slog.Any("file_name", fileName), slog.Any("object_key", baseKey), slog.Any("error", err))
-
-		return fmt.Errorf("failed to delete file from S3: %w", err)
-	}
-
-	if err := b.abortDerivedMultipartUploads(deleteCtx, client, baseKey); err != nil {
-		logger.WarnContext(ctx, "failed to abort incomplete s3 uploads",
-			slog.Any("file_name", fileName), slog.Any("object_key", baseKey), slog.Any("error", err))
-
-		return err
-	}
-
-	logger.DebugContext(ctx, "deleted file from s3",
-		slog.String("file_name", fileName),
-		slog.String("object_key", baseKey),
-		slog.Int("object_count", len(keys)))
-
-	return nil
-}
-
-// A backup credential may be scoped to the configured prefix and denied deletes on purpose, so the
-// probe stays on a single key inside the prefix and never lets a refused delete fail the storage:
-// writing and reading back is everything a backup needs from S3.
-func (b *bucket) testConnection(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s3ConnectionTestTimeout)
-	defer cancel()
-
-	client, err := b.getClient(ctx)
-	if err != nil {
-		return err
-	}
-
-	probeKey := b.buildObjectKey(connectionTestObjectName)
-	probeContent := []byte(connectionTestObjectContent)
-
-	if err := b.writeConnectionProbe(ctx, client, probeKey, probeContent); err != nil {
-		return err
-	}
-
-	if err := b.readAndVerifyConnectionProbe(ctx, client, probeKey, probeContent); err != nil {
-		return err
-	}
-
-	_ = b.deleteConnectionProbe(ctx, client, probeKey)
-
-	return nil
-}
-
-// Listing matches the exact derived grammar, so deleting "backup-1" cannot reach
-// "backup-10". The manifest key is removed unconditionally, so no caller may name a
-// sidecar "<base>.parts".
-func (b *bucket) derivedObjectKeys(
-	ctx context.Context,
-	client *minio.Client,
-	baseKey string,
-) ([]string, error) {
-	keys := []string{baseKey, manifestObjectKey(baseKey)}
-
-	manifest, hasManifest, err := b.readManifest(ctx, client, baseKey)
-	if err != nil {
-		return nil, err
-	}
-
-	seen := map[string]struct{}{keys[0]: {}, keys[1]: {}}
-
-	if hasManifest {
-		for _, part := range manifest.Parts {
-			if _, duplicate := seen[part.Key]; duplicate {
-				continue
-			}
-
-			seen[part.Key] = struct{}{}
-			keys = append(keys, part.Key)
-		}
-	}
-
-	for object := range client.ListObjects(ctx, b.settings.Bucket, minio.ListObjectsOptions{
-		Prefix:    baseKey + partSuffix,
-		Recursive: true,
-	}) {
-		if object.Err != nil {
-			return nil, fmt.Errorf("failed to list chunk objects: %w", object.Err)
-		}
-
-		if !isPartObjectKey(baseKey, object.Key) {
-			continue
-		}
-
-		if _, duplicate := seen[object.Key]; duplicate {
-			continue
-		}
-
-		seen[object.Key] = struct{}{}
-		keys = append(keys, object.Key)
-	}
-
-	return keys, nil
-}
-
-func (b *bucket) abortDerivedMultipartUploads(
-	ctx context.Context,
-	client *minio.Client,
-	baseKey string,
-) error {
-	coreClient := &minio.Core{Client: client}
-
-	for upload := range client.ListIncompleteUploads(ctx, b.settings.Bucket, baseKey, true) {
-		if upload.Err != nil {
-			return fmt.Errorf("failed to list incomplete uploads: %w", upload.Err)
-		}
-
-		if upload.Key != baseKey && !isPartObjectKey(baseKey, upload.Key) {
-			continue
-		}
-
-		if err := coreClient.AbortMultipartUpload(ctx, b.settings.Bucket, upload.Key, upload.UploadID); err != nil {
-			return fmt.Errorf("failed to abort incomplete upload for %s: %w", upload.Key, err)
-		}
-	}
-
-	return nil
-}
-
-func (b *bucket) writeConnectionProbe(
-	ctx context.Context,
-	client *minio.Client,
-	objectKey string,
-	content []byte,
-) error {
-	ctx, cancel := context.WithTimeout(ctx, s3ConnectionTestTimeout)
-	defer cancel()
-
-	// The probe carries the configured storage class so a policy that constrains
-	// s3:x-amz-storage-class accepts or rejects it exactly as it would a real backup.
-	options := b.putObjectOptions()
-	options.SendContentMd5 = true
-
-	_, err := client.PutObject(
-		ctx,
-		b.settings.Bucket,
-		objectKey,
-		bytes.NewReader(content),
-		int64(len(content)),
-		options,
-	)
-	if err == nil {
-		return nil
-	}
-
-	if errors.Is(err, context.DeadlineExceeded) {
-		return errors.New("failed to connect to the bucket. Please check params")
-	}
-
-	switch minio.ToErrorResponse(err).Code {
-	case s3ErrCodeNoSuchBucket:
-		return fmt.Errorf("bucket '%s' does not exist", b.settings.Bucket)
-	case s3ErrCodeAccessDenied:
-		return fmt.Errorf("credentials cannot write to '%s' in bucket '%s'", objectKey, b.settings.Bucket)
-	}
-
-	return fmt.Errorf("failed to upload test file to S3: %w", err)
-}
-
-func (b *bucket) readAndVerifyConnectionProbe(
-	ctx context.Context,
-	client *minio.Client,
-	objectKey string,
-	writtenContent []byte,
-) error {
-	ctx, cancel := context.WithTimeout(ctx, s3ConnectionTestTimeout)
-	defer cancel()
-
-	object, err := client.GetObject(ctx, b.settings.Bucket, objectKey, minio.GetObjectOptions{})
-	if err != nil {
-		return b.describeConnectionProbeReadError(err, objectKey)
-	}
-
-	defer func() {
-		_ = object.Close()
-	}()
-
-	storedContent, err := io.ReadAll(object)
-	if err != nil {
-		return b.describeConnectionProbeReadError(err, objectKey)
-	}
-
-	if !bytes.Equal(storedContent, writtenContent) {
-		return fmt.Errorf("storage returned different content than was written to '%s'", objectKey)
-	}
-
-	return nil
-}
-
-func (b *bucket) describeConnectionProbeReadError(err error, objectKey string) error {
-	if errors.Is(err, context.DeadlineExceeded) {
-		return errors.New("failed to connect to the bucket. Please check params")
-	}
-
-	if minio.ToErrorResponse(err).Code == s3ErrCodeAccessDenied {
-		return fmt.Errorf("credentials cannot read back from '%s', so restores would fail", objectKey)
-	}
-
-	return fmt.Errorf("failed to read test file from S3: %w", err)
-}
-
-func (b *bucket) deleteConnectionProbe(ctx context.Context, client *minio.Client, objectKey string) error {
-	ctx, cancel := context.WithTimeout(ctx, s3ConnectionTestTimeout)
-	defer cancel()
-
-	return client.RemoveObject(ctx, b.settings.Bucket, objectKey, minio.RemoveObjectOptions{})
-}
-
 func (b *bucket) uploadSingleObject(
 	ctx context.Context,
 	logger *slog.Logger,
@@ -484,14 +246,12 @@ func (b *bucket) uploadSingleObject(
 	opts := b.putObjectOptions()
 	opts.SendContentMd5 = true
 
-	err := b.retryRequest(ctx, logger, s3Request{name: "put_object", objectKey: objectKey, partNumber: 0},
-		func(attemptCtx context.Context) error {
-			_, err := client.PutObject(
-				attemptCtx, b.settings.Bucket, objectKey, bytes.NewReader(data), int64(len(data)), opts,
-			)
-
-			return err
-		})
+	err := b.putObject(
+		ctx,
+		logger,
+		client,
+		objectUpload{request: s3Request{name: "put_object", objectKey: objectKey}, data: data, options: opts},
+	)
 	if err != nil {
 		return fmt.Errorf("failed to upload file to S3: %w", err)
 	}
@@ -512,26 +272,7 @@ func (b *bucket) uploadChunked(
 	buf := make([]byte, innerPartSize)
 
 	var objectSpans []objectSpan
-	var uploadedKeys []string
 	var totalSize int64
-
-	// abandon undoes a failed chunked upload: it aborts the in-flight multipart (when uploadID is set)
-	// and deletes every already-completed part object. Its context is detached from the cancellation
-	// of ctx because the usual reason we land here is ctx cancellation, and cleanup issued on a cancelled
-	// context is a no-op — which would leave completed part objects with no manifest as dead weight in
-	// the bucket until retention or an overwrite reclaims them.
-	abandon := func(objectKey, uploadID string) {
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s3DeleteTimeout)
-		defer cancel()
-
-		if uploadID != "" {
-			_ = coreClient.AbortMultipartUpload(cleanupCtx, b.settings.Bucket, objectKey, uploadID)
-		}
-
-		if len(uploadedKeys) > 0 {
-			_ = b.removeObjects(cleanupCtx, client, uploadedKeys)
-		}
-	}
 
 	objectIndex := 1
 	sourceEnded := false
@@ -539,9 +280,9 @@ func (b *bucket) uploadChunked(
 	for !sourceEnded {
 		objectKey := partObjectKey(baseKey, objectIndex)
 
-		uploadID, err := b.startMultipartUpload(ctx, logger, coreClient, objectKey)
+		upload := multipartUpload{bucket: b, core: coreClient, key: objectKey}
+		err := b.retryRequest(ctx, logger, s3Request{name: "new_multipart_upload", objectKey: objectKey}, upload.start)
 		if err != nil {
-			abandon("", "")
 			return fmt.Errorf("failed to initiate multipart upload for %s: %w", objectKey, err)
 		}
 
@@ -552,14 +293,14 @@ func (b *bucket) uploadChunked(
 		for partNumber := 1; partNumber <= maxParts; partNumber++ {
 			select {
 			case <-ctx.Done():
-				abandon(objectKey, uploadID)
+				upload.abort(ctx)
 				return fmt.Errorf("upload cancelled: %w", ctx.Err())
 			default:
 			}
 
 			partLen, readErr := io.ReadFull(source, buf)
 			if readErr != nil && readErr != io.EOF && readErr != io.ErrUnexpectedEOF {
-				abandon(objectKey, uploadID)
+				upload.abort(ctx)
 				return fmt.Errorf("read error: %w", readErr)
 			}
 
@@ -568,20 +309,14 @@ func (b *bucket) uploadChunked(
 				break
 			}
 
-			if err := b.putInnerPart(
-				ctx,
-				logger,
-				coreClient,
-				objectKey,
-				uploadID,
-				partNumber,
-				buf[:partLen],
-				objectHasher,
-				&parts,
-			); err != nil {
-				abandon(objectKey, uploadID)
+			data := buf[:partLen]
+			part, err := upload.putBackupPart(ctx, logger, backupPart{number: partNumber, data: data})
+			if err != nil {
+				upload.abort(ctx)
 				return err
 			}
+			objectHasher.Write(data)
+			parts = append(parts, minio.CompletePart{PartNumber: partNumber, ETag: part.ETag})
 
 			objectSize += int64(partLen)
 
@@ -593,23 +328,24 @@ func (b *bucket) uploadChunked(
 
 		// The source ended exactly on the previous object's boundary, so this object got no data.
 		if len(parts) == 0 {
-			_ = coreClient.AbortMultipartUpload(ctx, b.settings.Bucket, objectKey, uploadID)
+			upload.abort(ctx)
 			break
 		}
 
-		if _, err := coreClient.CompleteMultipartUpload(
-			ctx,
-			b.settings.Bucket,
-			objectKey,
-			uploadID,
-			parts,
-			b.putObjectOptions(),
-		); err != nil {
-			abandon(objectKey, uploadID)
+		completed, err := upload.complete(ctx, parts)
+		if err != nil {
+			upload.abort(ctx)
 			return fmt.Errorf("failed to complete multipart upload for %s: %w", objectKey, err)
 		}
 
-		uploadedKeys = append(uploadedKeys, objectKey)
+		if err = b.verifyCommit(
+			ctx,
+			client,
+			committedObject{key: objectKey, version: completed.VersionID, minimum: upload.options.RetainUntilDate},
+		); err != nil {
+			return err
+		}
+
 		objectSpans = append(objectSpans, objectSpan{
 			Key:    objectKey,
 			Size:   objectSize,
@@ -626,78 +362,8 @@ func (b *bucket) uploadChunked(
 	}
 
 	if err := b.writeManifest(ctx, logger, client, baseKey, manifest); err != nil {
-		abandon("", "")
 		return err
 	}
-
-	return nil
-}
-
-func (b *bucket) startMultipartUpload(
-	ctx context.Context,
-	logger *slog.Logger,
-	coreClient *minio.Core,
-	objectKey string,
-) (string, error) {
-	var uploadID string
-
-	err := b.retryRequest(ctx, logger, s3Request{name: "new_multipart_upload", objectKey: objectKey, partNumber: 0},
-		func(attemptCtx context.Context) error {
-			startedUploadID, err := coreClient.NewMultipartUpload(
-				attemptCtx, b.settings.Bucket, objectKey, b.putObjectOptions(),
-			)
-			uploadID = startedUploadID
-
-			return err
-		})
-
-	return uploadID, err
-}
-
-func (b *bucket) putInnerPart(
-	ctx context.Context,
-	logger *slog.Logger,
-	coreClient *minio.Core,
-	objectKey string,
-	uploadID string,
-	partNumber int,
-	partData []byte,
-	objectHasher hash.Hash,
-	parts *[]minio.CompletePart,
-) error {
-	// S3 requires a Content-MD5 checksum for each part; it checks integrity, not authenticity.
-	// nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
-	partMd5 := md5.Sum(partData)
-	md5Base64 := base64.StdEncoding.EncodeToString(partMd5[:])
-
-	var part minio.ObjectPart
-
-	err := b.retryRequest(ctx, logger, s3Request{name: "put_object_part", objectKey: objectKey, partNumber: partNumber},
-		func(attemptCtx context.Context) error {
-			uploadedPart, err := coreClient.PutObjectPart(
-				attemptCtx,
-				b.settings.Bucket,
-				objectKey,
-				uploadID,
-				partNumber,
-				bytes.NewReader(partData),
-				int64(len(partData)),
-				minio.PutObjectPartOptions{Md5Base64: md5Base64},
-			)
-			part = uploadedPart
-
-			return err
-		})
-	if err != nil {
-		if ctx.Err() != nil {
-			return fmt.Errorf("upload cancelled: %w", ctx.Err())
-		}
-
-		return fmt.Errorf("failed to upload part %d of %s: %w", partNumber, objectKey, err)
-	}
-
-	objectHasher.Write(partData)
-	*parts = append(*parts, minio.CompletePart{PartNumber: partNumber, ETag: part.ETag})
 
 	return nil
 }
@@ -740,7 +406,7 @@ func (b *bucket) retryRequest(
 		RetryPolicySpec:    b.provider.uploadRetry,
 		RequestDescription: request.describe(),
 		LogAttributes:      request.getLogAttributes(),
-		IsRetryableError:   isRetryableS3Error,
+		IsRetryableError:   func(err error) bool { return b.canRetry(request, err) },
 		Send:               send,
 	})
 }
@@ -767,6 +433,10 @@ func (b *bucket) buildObjectKey(fileName string) string {
 }
 
 func (b *bucket) getClient(ctx context.Context) (*minio.Client, error) {
+	return b.getClientWithAttempts(ctx, 0)
+}
+
+func (b *bucket) getClientWithAttempts(ctx context.Context, maxAttempts int) (*minio.Client, error) {
 	params, err := b.getClientParams()
 	if err != nil {
 		return nil, err
@@ -777,7 +447,7 @@ func (b *bucket) getClient(ctx context.Context) (*minio.Client, error) {
 		region = b.provider.bucketRegions.getRegion(ctx, params, b.settings.Bucket)
 	}
 
-	minioClient, err := newMinioClient(params, region)
+	minioClient, err := newMinioClient(params, region, maxAttempts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize MinIO client: %w", err)
 	}
@@ -794,8 +464,9 @@ type clientParams struct {
 	transport    *http.Transport
 }
 
-func newMinioClient(params clientParams, region string) (*minio.Client, error) {
+func newMinioClient(params clientParams, region string, maxAttempts int) (*minio.Client, error) {
 	return minio.New(params.endpoint, &minio.Options{
+		MaxRetries:   maxAttempts,
 		Creds:        credentials.NewStaticV4(params.accessKey, params.secretKey, ""),
 		Secure:       params.useSSL,
 		Region:       region,
@@ -844,27 +515,28 @@ func (b *bucket) getClientParams() (clientParams, error) {
 	}, nil
 }
 
-func (b *bucket) removeObjects(ctx context.Context, client *minio.Client, keys []string) error {
-	objectsCh := make(chan minio.ObjectInfo, len(keys))
-	for _, key := range keys {
-		objectsCh <- minio.ObjectInfo{Key: key}
-	}
-	close(objectsCh)
+type objectUpload struct {
+	request s3Request
+	data    []byte
+	options minio.PutObjectOptions
+}
 
-	var firstErr error
-	for removeResult := range client.RemoveObjects(ctx, b.settings.Bucket, objectsCh, minio.RemoveObjectsOptions{}) {
-		if removeResult.Err == nil || firstErr != nil {
-			continue
+func (b *bucket) putObject(ctx context.Context, logger *slog.Logger, client *minio.Client, upload objectUpload) error {
+	request, data, opts := upload.request, upload.data, upload.options
+	return b.retryRequest(ctx, logger, request, func(attemptCtx context.Context) error {
+		if err := b.prepareCreation(attemptCtx, client, &opts); err != nil {
+			return err
 		}
-
-		// AWS reports a missing key as deleted, but some S3-compatible servers (Garage before
-		// v2.4.0) return it as a per-object NoSuchKey. Either way the object is confirmed absent.
-		if minio.ToErrorResponse(removeResult.Err).Code == s3ErrCodeNoSuchKey {
-			continue
+		uploaded, err := client.PutObject(
+			attemptCtx, b.settings.Bucket, request.objectKey, bytes.NewReader(data), int64(len(data)), opts,
+		)
+		if err != nil {
+			return err
 		}
-
-		firstErr = fmt.Errorf("object %s: %w", removeResult.ObjectName, removeResult.Err)
-	}
-
-	return firstErr
+		return b.verifyCommit(
+			attemptCtx,
+			client,
+			committedObject{key: request.objectKey, version: uploaded.VersionID, minimum: opts.RetainUntilDate},
+		)
+	})
 }

@@ -3,7 +3,6 @@ package clienttools
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -47,15 +46,10 @@ func (c *Checker) Check(ctx context.Context) []Result {
 	return results
 }
 
-// GetHealthError joins the failures of the fatal bundles, or returns nil when they all pass.
 func (c *Checker) GetHealthError(ctx context.Context) error {
 	var failures []string
 
 	for _, result := range c.Check(ctx) {
-		if !result.Bundle.IsFatal {
-			continue
-		}
-
 		for _, err := range result.Errors {
 			failures = append(failures, fmt.Sprintf("%s %s: %s", result.Bundle.Engine, result.Bundle.Version, err))
 		}
@@ -97,7 +91,7 @@ func runClients(ctx context.Context, bundle Bundle) []error {
 	var clientErrors []error
 
 	for _, command := range bundle.RequiredCommands {
-		if err := runClient(ctx, bundle, filepath.Join(bundle.BinDir, command)); err != nil {
+		if err := runClient(ctx, bundle, GetExecutablePath(bundle.BinDir, command)); err != nil {
 			clientErrors = append(clientErrors, err)
 		}
 	}
@@ -111,7 +105,13 @@ func runClient(ctx context.Context, bundle Bundle, commandPath string) error {
 
 	output, err := process.CombinedOutput(clientCtx, process.Spec{Path: commandPath, Args: []string{"--version"}})
 	if err != nil {
-		return fmt.Errorf("client command cannot run: %s: %w: %s", commandPath, err, strings.TrimSpace(string(output)))
+		return fmt.Errorf(
+			"client command cannot run: %s (%s): %w: %s",
+			GetCommandName(commandPath),
+			commandPath,
+			err,
+			strings.TrimSpace(string(output)),
+		)
 	}
 
 	if bundle.ReleaseLine == "" {
@@ -120,13 +120,14 @@ func runClient(ctx context.Context, bundle Bundle, commandPath string) error {
 
 	reportedVersion, err := bundle.ParseVersion(string(output))
 	if err != nil {
-		return fmt.Errorf("%s: %w", commandPath, err)
+		return fmt.Errorf("%s (%s): %w", GetCommandName(commandPath), commandPath, err)
 	}
 
 	if !isVersionOnReleaseLine(reportedVersion, bundle.ReleaseLine) {
 		return fmt.Errorf(
-			"%w: %s reports version %s, which is not on the %s release line its bundle is registered under",
+			"%w: %s (%s) reports version %s, which is not on the %s release line its bundle is registered under",
 			ErrForeignClientVersion,
+			GetCommandName(commandPath),
 			commandPath,
 			reportedVersion,
 			bundle.ReleaseLine,

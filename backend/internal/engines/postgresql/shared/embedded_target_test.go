@@ -10,6 +10,23 @@ import (
 func TestValidateNotEmbeddedTarget(t *testing.T) {
 	t.Parallel()
 
+	t.Run("uses the selected port with a local bastion", func(t *testing.T) {
+		t.Parallel()
+		spec := EmbeddedTargetSpec{
+			Host:                 "/tmp",
+			Port:                 5438,
+			EmbeddedPostgresPort: 5438,
+			IsPhysical:           true,
+			IsSSHTunnelEnabled:   true,
+			SSHBastionHost:       "localhost",
+		}
+		require.Error(t, ValidateNotEmbeddedTarget(spec))
+		spec.SSHBastionHost = "remote.invalid"
+		require.NoError(t, ValidateNotEmbeddedTarget(spec))
+		spec.IsSSHTunnelEnabled = false
+		spec.Port = 5437
+		require.NoError(t, ValidateNotEmbeddedTarget(spec))
+	})
 	embeddedHostCases := []struct {
 		name string
 		host string

@@ -164,17 +164,18 @@ func NewDevSeedAdmin(deps DevSeedAdminDeps) DevSeedAdmin {
 }
 
 type Deps struct {
-	DB          *gorm.DB
-	Transactor  *database.Transactor
-	Clock       clock.Source
-	Logger      *slog.Logger
-	MasterKey   *crypto.MasterKey
-	Mailer      mailer.Sender
-	AuditLog    *audit.Log
-	RateLimiter ratelimit.Counter
-	Turnstile   TurnstileSettings
-	GitHub      GitHubSettings
-	Google      GoogleSettings
+	InstallationType string
+	DB               *gorm.DB
+	Transactor       *database.Transactor
+	Clock            clock.Source
+	Logger           *slog.Logger
+	MasterKey        *crypto.MasterKey
+	Mailer           mailer.Sender
+	AuditLog         *audit.Log
+	RateLimiter      ratelimit.Counter
+	Turnstile        TurnstileSettings
+	GitHub           GitHubSettings
+	Google           GoogleSettings
 
 	IsPublicURLConfigured bool
 }
@@ -198,13 +199,14 @@ func New(deps Deps) Module {
 	directory := accounts.NewDirectory(accountRepositories)
 
 	settingsService := settings.NewService(settings.Deps{
-		Repositories: settings.NewRepositories(deps.DB),
-		Transactor:   deps.Transactor,
-		Users:        directory,
-		AuditLog:     deps.AuditLog,
-		Mailer:       deps.Mailer,
-		RateLimiter:  deps.RateLimiter,
-		Logger:       deps.Logger,
+		InstallationType: deps.InstallationType,
+		Repositories:     settings.NewRepositories(deps.DB),
+		Transactor:       deps.Transactor,
+		Users:            directory,
+		AuditLog:         deps.AuditLog,
+		Mailer:           deps.Mailer,
+		RateLimiter:      deps.RateLimiter,
+		Logger:           deps.Logger,
 
 		IsPublicURLConfigured: deps.IsPublicURLConfigured,
 	})

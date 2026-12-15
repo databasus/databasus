@@ -22,6 +22,7 @@ import (
 )
 
 type Deps struct {
+	PrivateTempDir string
 	Lifecycle      *catalog.BackupLifecycle
 	SourceClusters *catalog.SourceClusters
 	ExecutionClock clock.Source
@@ -56,6 +57,7 @@ type Service struct {
 
 func New(deps Deps) *Service {
 	backuper := &Backuper{
+		privateTempDir:  deps.PrivateTempDir,
 		liveDatabaseIDs: make(map[uuid.UUID]struct{}),
 		lifecycle:       deps.Lifecycle, sourceClusters: deps.SourceClusters,
 		databases: deps.Databases, workspaceService: deps.Workspaces,

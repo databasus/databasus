@@ -20,16 +20,13 @@ type ClientTools struct {
 }
 
 func (c ClientTools) GetExecutable(executable Executable) string {
-	return filepath.Join(c.getBinDir(), string(executable))
+	return clienttools.GetExecutablePath(c.getBinDir(), string(executable))
 }
 
 func (c ClientTools) getBinDir() string {
 	return filepath.Join(c.Root, "mongodb", "bin")
 }
 
-// GetClientToolBundles declares the single tools bundle. It is not named after a release line, so
-// there is no version to hold it to, only the requirement that it starts; a missing bundle disables
-// MongoDB, so it is not fatal.
 func GetClientToolBundles(root string) []clienttools.Bundle {
 	return []clienttools.Bundle{{
 		Engine:           "mongodb",
@@ -38,6 +35,5 @@ func GetClientToolBundles(root string) []clienttools.Bundle {
 		RequiredCommands: []string{string(ExecutableMongodump), string(ExecutableMongorestore)},
 		ReleaseLine:      "",
 		ParseVersion:     nil,
-		IsFatal:          false,
 	}}
 }

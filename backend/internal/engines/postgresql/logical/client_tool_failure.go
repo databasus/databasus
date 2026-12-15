@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
+
+	"databasus-backend/internal/engines/clienttools"
 )
 
 // The exit codes pg_dump and pg_restore report. -1073741819 is 0xC0000005, an access violation.
@@ -40,7 +41,7 @@ func (f clientToolFailure) getGenericMessage() string {
 		runErr = exitErr
 	}
 
-	return fmt.Sprintf("%s failed: %v – stderr: %s", filepath.Base(f.toolPath), runErr, f.stderr)
+	return fmt.Sprintf("%s failed: %v – stderr: %s", clienttools.GetCommandName(f.toolPath), runErr, f.stderr)
 }
 
 func (f clientToolFailure) getAccessViolationMessage() string {
@@ -48,7 +49,7 @@ func (f clientToolFailure) getAccessViolationMessage() string {
 		"%s crashed with access violation (0xC0000005). "+
 			"This may indicate incompatible PostgreSQL version, corrupted installation, or connection issues. "+
 			"stderr: %s",
-		filepath.Base(f.toolPath),
+		clienttools.GetCommandName(f.toolPath),
 		f.stderr,
 	)
 }
@@ -85,7 +86,7 @@ func classifyDumpFailure(ctx context.Context, failure clientToolFailure, passwor
 				"4) Network connectivity issues, "+
 				"5) PostgreSQL server not running. "+
 				"Command executed: %s",
-			filepath.Base(failure.toolPath),
+			clienttools.GetCommandName(failure.toolPath),
 			failure.getCommandLine(),
 		)
 	case exitCode == exitCodeAccessViolation:
@@ -179,7 +180,7 @@ func classifyRestoreFailure(failure clientToolFailure, databaseNames restoreData
 				"5) PostgreSQL server not running, "+
 				"6) Backup file is corrupted or incompatible. "+
 				"Command executed: %s",
-			filepath.Base(failure.toolPath),
+			clienttools.GetCommandName(failure.toolPath),
 			failure.getCommandLine(),
 		)
 	case exitCode == exitCodeAccessViolation:

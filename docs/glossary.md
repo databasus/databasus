@@ -8,10 +8,24 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 
 | Term | Meaning |
 | --- | --- |
+| Installation method | How Databasus was installed, such as a Docker container, a Helm release or a Desktop package. |
+| Installation type | The running mode, processor architecture and installation method reported by the API and telemetry. |
+| Installation mode | Desktop or Docker. It determines where settings and data live and which clients must be installed. The application mode (development or production) controls development behavior separately. |
+| Desktop profile | The private directory that holds one Desktop installation’s settings and mutable state. Application resources live beside the executable and can be replaced during an update. |
 | Database | A user's database that Databasus connects to and backs up. A Files database, which is a set of files and directories on a server, is also a database. The term never means Databasus's own database. |
 | Internal database | The PostgreSQL database that holds Databasus's own accounts, settings, encrypted credentials and backup catalog. |
 | Engine | A kind of database Databasus supports: PostgreSQL, MySQL, MariaDB, MongoDB, SQLite or Files. The term also names the code in `internal/engines` that drives it. |
 | Storage | A place where backups are kept: local disk, S3, NAS, Azure Blob, FTP or SFTP. |
+| S3 destination | The endpoint, region, addressing style, bucket and prefix of a stored file. The resource address for secret reuse covers only the endpoint. |
+| Probe revision | The identifier of the non-secret settings displayed for a saved S3 connection test. It identifies no object version. |
+| Backup deletion protection | A catalog check before manual deletion or removal under a backup retention policy. The policy selects candidates. The check keeps a backup available if S3 Object Lock protects any selected version or Databasus cannot verify protection. A pending deletion records the separate obligation to remove a file. |
+| Object Lock | Provider protection of individual versions. Backup retention determines which backups Databasus selects for removal. Active-write protection excludes ongoing uploads from cleanup. |
+| Verified retention deadline | Latest confirmed expiry across a file’s objects. A missing or elapsed deadline still requires a removal check. |
+| S3 object version | One stored revision of a key. Permanent deletion by version ID removes that revision. |
+| Null version | The S3 version with the literal ID `null`. It can survive enabling versioning or be replaced while versioning is suspended. |
+| Delete marker | An S3 entry that hides earlier versions from ordinary reads. Removing it can expose those versions again. |
+| Never-versioned bucket | A bucket where versioning has never been enabled. Only here can a key-only delete remove the entire object without leaving history. |
+| Suspended bucket | A bucket where versioning was enabled and then suspended. Old version IDs can still exist alongside a null version, so cleanup must address each version. |
 | Primary storage | The first storage of a backup config's list, the one new data is written to: the dump of a logical backup, and every physical backup artifact of a physical one. The other storages of the list receive copies. It is not the PostgreSQL Primary node below. |
 | Backup copy | The file of one logical backup, or the files of one physical backup artifact, in one storage of its config's list, with its own status: stored, waiting or copying, or failing. Every copy holds the same bytes. It is not a Databasus backup below. |
 | Storage write incident | The state of one storage of a database's backup config list in which 15 minutes have passed since the first failed write of that database into that storage, without a successful write since, even if no attempt followed. A write is a backup copy or, for a physical config, a WAL segment or timeline history upload. The incident opens with a notification, repeated daily, and closes with the first successful write. A failed backup is not an incident, because its failed-backup notification reports it. It is not a Databasus backup incident below. |
@@ -80,6 +94,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Incremental backup | A physical backup that contains only the blocks changed since its parent backup. |
 | Chain | A full backup with the incremental backups built on it. |
 | WAL segment | One file of PostgreSQL's write-ahead log (WAL), the log of every change to the cluster. It is archived to the primary storage after it is completed. |
+| Embedded WAL | The WAL files PostgreSQL includes in a full or incremental base backup. They travel inside the backup independently of the segments archived by the WAL stream. |
 | WAL range | Consecutive archived WAL segments shown as one row in the physical backup list. |
 | Timeline history file | The `.history` file PostgreSQL writes when a timeline starts, archived beside the WAL segments. |
 | Physical backup artifact | One unit of the physical catalog that is stored and copied as a whole: a full or incremental backup with its `.manifest`, a WAL segment or a timeline history file. It stays available while at least one of its copies is stored. |
@@ -129,12 +144,14 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Pinned PostgreSQL version | The exact server version a release selects for an ordinary PostgreSQL major, such as 18.7. An HA image has its own PostgreSQL minor for each supported pair. |
 | Assignment eligibility | Whether a verification agent has contacted the server recently enough to receive new work. Registration keeps the agent listed regardless of contact. Capacity determines whether a particular verification fits its resource budget. |
 | Restore peak | The most disk a logical verification's restore is expected to occupy at once. It counts the backup file, the restored database and a reserve for WAL and the empty cluster. It also counts the largest indexes built at the same time, one per parallel restore job. |
-| Disk budget | The disk a verification may use on its agent. A logical verification sets it from its restore peak. A physical one counts the copies of its restore set on disk, without parallel jobs. It is reserved from the assignment until the verification stops running. The agent stops a restore that reaches it. |
+| Disk share | The agent's configured disk capacity divided by its maximum concurrent verifications, rounded down to whole MiB. A verification can receive more than its share if its estimate is larger, or less if earlier reservations leave less available and the estimate still fits. |
+| Disk budget | The disk a verification may use on its agent. If the estimate exceeds the remaining capacity, the verification stays pending. Otherwise the server grants at least the estimate and adds space up to the disk share where available. A physical restore with unknown sizes gets all remaining capacity. No assignment is possible without free disk. The server reserves the budget while the verification runs. The agent stops the restore when usage reaches the budget. |
 | Instance health | Whether this instance’s local dependencies, verification-agent freshness and periodic work pass their monitoring checks. It is distinct from a healthcheck of a user’s database. |
 | Healthcheck | A scheduled check that a user's database answers. |
 | Healthcheck config | The settings of a database that decide whether and how often it is checked and how many failed checks make it unavailable. They also decide whether status changes notify and how long attempts are kept. |
 | Healthcheck attempt | The recorded result of one availability check of a database. |
 | Master key | The secret in the data volume that encrypts stored secrets, backup files and Databasus backups. Root admin saves this same key outside the server, because a Databasus backup and the user-database backup files are useless without it. Exporting the key hands out the existing key and creates no second recovery secret. |
+| Databasus backup enablement | Automatic selection is on or the manual selection contains a storage. Backups can be enabled without an available destination, regardless of backup health. |
 | Databasus backup | An encrypted snapshot of the internal database: accounts, settings, encrypted credentials and the backup catalog. It differs from a backup of a user's database. Its file contains neither the master key nor the backup files of user databases. |
 | Databasus backup destination | One existing workspace storage the next Databasus backup goes to. Destinations are computed from the mode, the exclusions and the manual selection. A destination owns no provider settings or credentials. Only the last destination cannot be deleted. |
 | Every-storage mode | The Databasus backup mode, on by default, in which every storage of every workspace is a destination except the excluded ones. |
@@ -159,6 +176,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Term | Meaning |
 | --- | --- |
 | Release gate | The set of CI checks a commit on `main` must pass before a version is selected. |
+| Required CI check | A suite, group, shard or individual test that a job declares independently of platform filtering and must verify successfully on that platform. |
 | Severity gate | The release gate job that reads CodeQL alerts by severity and stops the release on an open critical one. |
 | Browser end-to-end suite | The Python suite that tests the application image as a black box through its screens. It imports nothing from the backend or the frontend. |
 | Critical path | The essential user journey whose failure prevents the main product outcome: configuring backups and recovering usable data. |
@@ -181,6 +199,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Engine source | An engine's handle on one user database, built from plain connection settings with the secrets in clear text. |
 | Ignorable error | A `pg_restore` error that a restore or verification still counts as success, under a rule the caller chooses. |
 | Client tool bundle | The vendored client tools of one engine version: their directory and the commands they must hold. |
+| Desktop tool bundle | All logical backup and restore clients for one Desktop platform, the internal PostgreSQL server, both remote SQLite readers, runtime libraries, server resources and redistribution materials. |
 | API contract | The user API contract (`backend/api/openapi.yaml`) describes the SPA and script operations. The agent API contract (`backend/api/agent.yaml`) describes the verification agent operations. Each generates its servers and clients, and the user contract also generates frontend types. |
 | Problem | The RFC 9457 error body that every operation of the contract answers with. |
 | Error code | The machine-readable cause in a `Problem`, such as `not_found`. The frontend uses it to choose the text it shows. |
@@ -209,6 +228,11 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Test application | A real backend instance isolated for one test, with its own database, clock, lifecycle and permitted external substitutes. |
 | Test plan | The `tests.md` artifact of an OpenSpec change. Its impact map says what the change touches and which tests that can break, its exclusions say what is left out and why, and its selection lists the selectors that `mise run test-change` runs. [Testing](testing.md#test-plans) defines the format. |
 | Selector | One line of a test plan's selection. It names tests to run, such as a backend package with an optional `-run` filter, a frontend path or a named suite, and never a command or its flags. |
+| Platform test group | Tests that share a set of supported operating systems and architectures. |
+| CI test group | Backend packages assigned to one CI job or divided across its shards after platform selection. |
+| Mixed package | A Go package containing shared tests and explicitly assigned server tests. In a server-only package all tests inherit the server restriction. |
+| Managed run | A mise or CI test run that validates selectors and reports platform exclusions. Direct Go runs use Go's own matching rules. |
+| Platform exclusion | A confirmed restriction that prevents a known test from running on this platform. A runtime skip occurs during execution, `none` deliberately selects nothing and an invalid selector is an error. |
 
 ## Dependency maintenance
 

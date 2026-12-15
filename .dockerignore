@@ -63,7 +63,8 @@ CITATION.cff
 # Assets - exclude SVGs and Windows-only tool binaries (used only for native Windows dev,
 # never copied into the Docker image — see Dockerfile)
 assets/*.svg
-assets/tools/win-x64
+assets/tools/windows-x64
+assets/desktop
 
 # Python cache
 **/__pycache__

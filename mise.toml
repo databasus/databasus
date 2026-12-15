@@ -1,4 +1,4 @@
-min_version = "2026.11.15"
+min_version = "2026.12.4"
 
 # User commands
 
@@ -9,12 +9,7 @@ run = "scripts/dev.sh"
 
 [tasks.test]
 description = "Run all Docker-based tests, browser checks and test-runner checks; excludes Podman and filesystem suites"
-run = "scripts/test.sh"
-
-[tasks.test-change]
-description = "Run the tests an OpenSpec change's test plan selects"
-usage = 'arg "<change>" help="The OpenSpec change whose tests.md selects the tests"'
-run = 'scripts/test.sh --change "$usage_change"'
+run = "python scripts/run_tests.py"
 
 [tasks.lint]
 description = "Check every module without changing files"
@@ -44,6 +39,18 @@ run = ["go -C backend generate ./...", "pnpm --dir frontend generate:api"]
 
 # Internal commands for CI/CD and other tasks (also used by hooks)
 # Use the user commands above for everyday development.
+
+[tasks.test-change]
+description = "Run the tests an OpenSpec change's test plan selects"
+usage = 'arg "<change>" help="The OpenSpec change whose tests.md selects the tests"'
+run = 'python scripts/run_tests.py --mise-change'
+hide = true
+
+[tasks.test-group]
+description = "Repeat one CI test group or shard on this platform"
+usage = 'arg "<group>" help="A named test group or shard"'
+run = "python scripts/run_tests.py --mise-group"
+hide = true
 
 [tasks."dev:prepare"]
 description = "Install the pinned tools a worktree's commit names and the host lacks"
@@ -84,12 +91,7 @@ flag "--only-crashed-run-probes" help="run only the probes that leave a crashed 
 flag "--without-crashed-run-probes" help="run every probe except those that leave a crashed run behind"
 flag "--shard <shard>" help="INDEX/COUNT: run every COUNT-th probe of the selection starting from INDEX"
 '''
-run = '''
-uv run --locked --project e2e/browser python e2e/browser/lifecycle_suite.py ${usage_group:+"$usage_group"} \
-  ${usage_only_crashed_run_probes:+--only-crashed-run-probes} \
-  ${usage_without_crashed_run_probes:+--without-crashed-run-probes} \
-  ${usage_shard:+--shard "$usage_shard"}
-'''
+run = "uv run --locked --project e2e/browser python e2e/browser/lifecycle_suite.py --mise"
 env = { PYTHONDONTWRITEBYTECODE = "1", UV_PYTHON_PREFERENCE = "only-system" }
 hide = true
 
@@ -163,30 +165,30 @@ hide = true
 [tools]
 go = "1.27.5"
 node = "24.22.3"
-pnpm = "12.25.1"
-hk = "2.14.0"
+pnpm = "12.27.0"
+hk = "2.15.0"
 process-compose = "1.124.0"
 "aqua:pressly/goose" = "3.30.2"
 golangci-lint = "2.15.0"
 "aqua:air-verse/air" = "1.67.4"
-"npm:chrome-devtools-mcp" = "1.14.0"
+"npm:chrome-devtools-mcp" = "1.15.0"
 python = "3.14.10"
-uv = "0.13.10"
+uv = "0.13.13"
 ruff = "0.17.6"
-ty = "0.0.113"
+ty = "0.0.115"
 "npm:@fission-ai/openspec" = "1.17.0"
 "npm:typescript-language-server" = "6.1.0"
 ripgrep = "15.2.0"
 shellcheck = "0.11.0"
 vacuum = "0.43.0"
-"aqua:aquasecurity/trivy" = "0.76.2"
-gh = "2.106.0"
+"aqua:aquasecurity/trivy" = "0.77.0"
+gh = "2.106.1"
 jq = "1.8.2"
 actionlint = "1.7.12"
 gitleaks = "8.30.1"
 "npm:semver" = "7.8.6"
 helm = "4.3.2"
-"pypi:semgrep" = "1.187.0"
+"pypi:semgrep" = "1.188.0"
 
 [tool_alias]
 pnpm = "github:pnpm/pnpm"

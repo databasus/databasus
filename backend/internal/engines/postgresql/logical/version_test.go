@@ -2,11 +2,13 @@ package logical
 
 import (
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/engines/clienttools"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
 )
 
@@ -37,7 +39,7 @@ func TestParseVersion(t *testing.T) {
 					"postgresql",
 					"postgresql-"+string(versionCase.expectedVersion),
 					"bin",
-					"pg_dump",
+					clienttools.GetFileName(runtime.GOOS, "pg_dump"),
 				),
 				pgshared.ClientTools{Root: "tools"}.GetExecutable(parsedVersion, pgshared.ExecutablePgDump),
 			)

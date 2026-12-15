@@ -89,6 +89,7 @@ export const instanceBackupFixtures = ({
           isAllowMemberInvitations: false,
           isMemberAllowedToCreateWorkspaces: false,
           isEmailConfigured: status.isEmailConfigured,
+          installationType: 'server-x64-docker',
           isPublicUrlConfigured: false,
           twoFactorRequirement: 'OFF',
         },

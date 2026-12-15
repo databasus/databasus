@@ -15,6 +15,7 @@ import (
 
 	"databasus-backend/internal/engines/postgresql/internaldb"
 	"databasus-backend/internal/lib/audit"
+	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/diskusage"
 	"databasus-backend/internal/lib/testwait"
@@ -22,6 +23,7 @@ import (
 )
 
 type applyCheckClock struct {
+	clock.Source
 	check func() time.Time
 }
 
@@ -49,7 +51,7 @@ func TestUploadPreparation(t *testing.T) {
 		expiry := make(chan error, 1)
 
 		// Expiry selected the prepared operation before Apply acquired the journal.
-		applyClock := applyCheckClock{check: func() time.Time {
+		applyClock := applyCheckClock{Source: target.clock, check: func() time.Time {
 			if target.journal.mutex.TryLock() {
 				target.journal.mutex.Unlock()
 				t.Fatal("apply released the journal before the final eligibility check")

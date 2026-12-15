@@ -55,7 +55,7 @@ go test ${CI:+-race} -json -count=1 -timeout 30m -run "$run_pattern" ./internal/
 
 missing=()
 for scenario in "${scenarios[@]}"; do
-    if ! cut -f2 "$ran_tests_file" | grep -qxF "$scenario"; then
+    if ! awk -F '\t' -v name="$scenario" '$1=="databasus-backend/internal/agent/e2e" && $2==name {passed=($3=="pass")} END {exit !passed}' "$ran_tests_file"; then
         missing+=("$scenario")
     fi
 done

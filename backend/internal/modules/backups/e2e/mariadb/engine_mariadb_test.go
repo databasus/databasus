@@ -3,6 +3,7 @@ package mariadb
 import (
 	"testing"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -27,6 +28,7 @@ func getMariadbVersions() []struct {
 		{"MariaDB 10.1", apiclient.MariadbVersionN101, "mariadb:10.1", false},
 		{"MariaDB 10.6", apiclient.MariadbVersionN106, "mariadb:10.6", false},
 		{"MariaDB 10.11", apiclient.MariadbVersionN1011, "mariadb:10.11", true},
+		{"MariaDB 11.1.2", apiclient.MariadbVersionN114, "mariadb:11.1.2", false},
 		{"MariaDB 11.4", apiclient.MariadbVersionN114, "mariadb:11.4", true},
 		{"MariaDB 11.8", apiclient.MariadbVersionN118, "mariadb:11.8", false},
 		{"MariaDB 12.0", apiclient.MariadbVersionN120, "mariadb:12.0", false},
@@ -43,26 +45,36 @@ func TestBackupAndRestoreMariadb(t *testing.T) {
 
 	for _, mariadbVersion := range getMariadbVersions() {
 		t.Run(mariadbVersion.name, func(t *testing.T) {
-			endpoint := containers.StartMariadb(t, mariadbVersion.image)
+			getEndpoint := containers.NewVersionServer(t, mariadbVersion.image, containers.StartMariadb)
+			if mariadbVersion.image == "mariadb:11.1.2" {
+				t.Run(
+					"preserves encrypted SQL when note directives contain spaces",
+					func(t *testing.T) { testEncryptedMariadbRestore(t, getEndpoint(t)) },
+				)
+				t.Run(
+					"reports an unknown variable when the dump body contains invalid SQL",
+					func(t *testing.T) { testInvalidDump(t, getEndpoint(t)) },
+				)
+			}
 
 			t.Run("restores the rows", func(t *testing.T) {
-				testMariadbRowsRestored(t, endpoint, mariadbVersion.version, apiclient.BackupEncryptionNONE)
+				testMariadbRowsRestored(t, getEndpoint(t), mariadbVersion.version, apiclient.BackupEncryptionNONE)
 			})
 			t.Run("restores the rows of an encrypted backup", func(t *testing.T) {
-				testMariadbRowsRestored(t, endpoint, mariadbVersion.version, apiclient.BackupEncryptionENCRYPTED)
+				testMariadbRowsRestored(t, getEndpoint(t), mariadbVersion.version, apiclient.BackupEncryptionENCRYPTED)
 			})
 			t.Run("restores the rows of a backup taken by a limited user", func(t *testing.T) {
-				testMariadbLimitedUserBackupRestored(t, endpoint, mariadbVersion.version)
+				testMariadbLimitedUserBackupRestored(t, getEndpoint(t), mariadbVersion.version)
 			})
 			t.Run("restores escaped text, a procedure and a trigger", func(t *testing.T) {
-				testMariadbNotesWithRoutinesRestored(t, endpoint, mariadbVersion.version)
+				testMariadbNotesWithRoutinesRestored(t, getEndpoint(t), mariadbVersion.version)
 			})
 			t.Run("restores only the selected tables with the routines and events and keeps other target tables",
 				func(t *testing.T) {
-					testMariadbTableSelectionRestored(t, endpoint, mariadbVersion.version)
+					testMariadbTableSelectionRestored(t, getEndpoint(t), mariadbVersion.version)
 				})
 			t.Run("fails the backup and names the table after an included table is dropped", func(t *testing.T) {
-				testMariadbDroppedIncludedTableFailsBackup(t, endpoint, mariadbVersion.version)
+				testMariadbDroppedIncludedTableFailsBackup(t, getEndpoint(t), mariadbVersion.version)
 			})
 
 			if !mariadbVersion.isRunningExclusions {
@@ -70,10 +82,10 @@ func TestBackupAndRestoreMariadb(t *testing.T) {
 			}
 
 			t.Run("leaves out an excluded table", func(t *testing.T) {
-				testMariadbExcludedTableLeftOut(t, endpoint, mariadbVersion.version)
+				testMariadbExcludedTableLeftOut(t, getEndpoint(t), mariadbVersion.version)
 			})
 			t.Run("leaves out the events when the dump excludes them", func(t *testing.T) {
-				testMariadbExcludedEventsLeftOut(t, endpoint, mariadbVersion.version)
+				testMariadbExcludedEventsLeftOut(t, getEndpoint(t), mariadbVersion.version)
 			})
 		})
 	}
@@ -92,14 +104,14 @@ func TestBackupAndRestoreMariadbOverTls(t *testing.T) {
 			"tls="+enginetest.SkipVerifyMysqlTLSConfigName)
 		server.CreateTestDataTable(t)
 
-		settings := newMariadbSettings(server, apiclient.MariadbVersionN118)
+		settings := server.NewMariadbSettings(apiclient.MariadbVersionN118)
 		settings.IsHttps = true
 
 		tm := enginetest.NewTeam(t)
 		backup := tm.BackUp(t, tm.CreateDatabase(t, settings).Id, apiclient.BackupEncryptionNONE)
 
 		restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mariadb_ssl")
-		target := newMariadbTarget(server, restoredDatabaseName)
+		target := server.NewMariadbTarget(restoredDatabaseName)
 		target.IsHttps = true
 		tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, target))
 
@@ -126,14 +138,14 @@ func TestBackupAndRestoreMariadbOverSshTunnel(t *testing.T) {
 			Endpoint: topology.Database, RootPassword: containers.MariadbRootPassword,
 			DSNOptions: "", Admin: nil,
 		}
-		settings := newMariadbSettings(bastionServer, apiclient.MariadbVersionN114)
+		settings := bastionServer.NewMariadbSettings(apiclient.MariadbVersionN114)
 		settings.SshTunnel = enginetest.NewBastionSSHTunnelSettings(topology)
 
 		tm := enginetest.NewTeam(t)
 		backup := tm.BackUp(t, tm.CreateDatabase(t, settings).Id, apiclient.BackupEncryptionNONE)
 
 		restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mariadb_ssh_tunnel")
-		target := newMariadbTarget(bastionServer, restoredDatabaseName)
+		target := bastionServer.NewMariadbTarget(restoredDatabaseName)
 		target.SshTunnel = enginetest.NewBastionSSHTunnelSettings(topology)
 		tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, target))
 
@@ -156,7 +168,7 @@ func TestBackupMariadbToFailingStorage(t *testing.T) {
 		server.CreateTestDataTable(t)
 
 		tm := enginetest.NewTeam(t)
-		database := tm.CreateDatabase(t, newMariadbSettings(server, apiclient.MariadbVersionN1011))
+		database := tm.CreateDatabase(t, server.NewMariadbSettings(apiclient.MariadbVersionN1011))
 
 		tm.RequireBackupFailsWithoutHanging(t, database.Id)
 	})
@@ -174,13 +186,13 @@ func TestStartMariadbRestoreVersionCheck(t *testing.T) {
 	server.CreateTestDataTable(t)
 
 	tm := enginetest.NewTeam(t)
-	database := tm.CreateDatabase(t, newMariadbSettings(server, apiclient.MariadbVersionN1011))
+	database := tm.CreateDatabase(t, server.NewMariadbSettings(apiclient.MariadbVersionN1011))
 	backup := tm.BackUp(t, database.Id, apiclient.BackupEncryptionNONE)
 	restoredDatabaseName, _ := server.CreateRestoreDatabase(t, "restored_mariadb_version")
 
 	tm.RequireRestoreVersionCheck(t, enginetest.RestoreVersionCheck{
 		BackupID:      backup.Id,
-		Target:        toMariadbRestoreTarget(t, newMariadbTarget(server, restoredDatabaseName)),
+		Target:        toMariadbRestoreTarget(t, server.NewMariadbTarget(restoredDatabaseName)),
 		TargetVersion: "10.11",
 		NewerVersion:  "99.0",
 	})
@@ -197,18 +209,39 @@ func testMariadbRowsRestored(
 	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MariadbRootPassword, "")
 	server.CreateTestDataTable(t)
 
+	var payload []byte
+
+	if version == apiclient.MariadbVersionN114 {
+		payload = insertBinaryPayload(t, server)
+	}
+
 	tm := enginetest.NewTeam(t)
-	backup := tm.BackUp(t, tm.CreateDatabase(t, newMariadbSettings(server, version)).Id, encryption)
+	backup := tm.BackUp(t, tm.CreateDatabase(t, server.NewMariadbSettings(version)).Id, encryption)
 
 	assert.Equal(t, encryption, backup.Encryption)
-	tm.RequireBackupSizeMatchesDownload(t, backup)
+	downloaded := tm.RequireBackupSizeMatchesDownload(t, backup)
+
+	if payload != nil {
+		dump := decodeDump(t, downloaded)
+
+		for _, directive := range []string{saveNotes, resetNotes} {
+			require.Contains(t, string(dump), "\n"+directive+"\n")
+		}
+	}
 
 	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mariadb")
-	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, newMariadbTarget(server, restoredDatabaseName)))
+	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, server.NewMariadbTarget(restoredDatabaseName)))
 
 	assert.Equal(t, 1, enginetest.CountMysqlFamilyTables(t, restoredDB, restoredDatabaseName, "test_data"),
 		"test_data is restored")
 	enginetest.VerifyMysqlFamilyRows(t, server.Admin, restoredDB)
+
+	if payload != nil {
+		var restored []byte
+		require.NoError(t, restoredDB.GetContext(t.Context(), &restored, "SELECT payload FROM binary_data"))
+		assert.Equal(t, payload, restored)
+		assert.Equal(t, downloaded, tm.DownloadBackup(t, backup.Id))
+	}
 }
 
 func testMariadbNotesWithRoutinesRestored(
@@ -222,10 +255,10 @@ func testMariadbNotesWithRoutinesRestored(
 	server.CreateNotesWithRoutines(t)
 
 	tm := enginetest.NewTeam(t)
-	backup := tm.BackUp(t, tm.CreateDatabase(t, newMariadbSettings(server, version)).Id, apiclient.BackupEncryptionNONE)
+	backup := tm.BackUp(t, tm.CreateDatabase(t, server.NewMariadbSettings(version)).Id, apiclient.BackupEncryptionNONE)
 
 	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mariadb_notes")
-	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, newMariadbTarget(server, restoredDatabaseName)))
+	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, server.NewMariadbTarget(restoredDatabaseName)))
 
 	enginetest.VerifyNotesWithRoutinesRestored(t, restoredDB)
 }
@@ -241,7 +274,7 @@ func testMariadbLimitedUserBackupRestored(
 	server.CreateTestDataTable(t)
 
 	tm := enginetest.NewTeam(t)
-	database := tm.CreateDatabase(t, newMariadbSettings(server, version))
+	database := tm.CreateDatabase(t, server.NewMariadbSettings(version))
 
 	limitedUser := tm.CreateLimitedUser(t, database)
 	assert.NotEmpty(t, limitedUser.Username)
@@ -257,7 +290,7 @@ func testMariadbLimitedUserBackupRestored(
 	backup := tm.BackUp(t, limitedDatabase.Id, apiclient.BackupEncryptionNONE)
 
 	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mariadb_readonly")
-	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, newMariadbTarget(server, restoredDatabaseName)))
+	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, server.NewMariadbTarget(restoredDatabaseName)))
 
 	assert.Equal(t, 1, enginetest.CountMysqlFamilyTables(t, restoredDB, restoredDatabaseName, "test_data"),
 		"test_data is restored")
@@ -271,14 +304,14 @@ func testMariadbExcludedTableLeftOut(t *testing.T, endpoint containers.Endpoint,
 	server.CreateTestDataTable(t)
 	server.CreateExtraTable(t)
 
-	settings := newMariadbSettings(server, version)
+	settings := server.NewMariadbSettings(version)
 	settings.ExcludeTables = []string{"\nextra_table"}
 
 	tm := enginetest.NewTeam(t)
 	backup := tm.BackUp(t, tm.CreateDatabase(t, settings).Id, apiclient.BackupEncryptionNONE)
 
 	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mariadb_excl_tables")
-	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, newMariadbTarget(server, restoredDatabaseName)))
+	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, server.NewMariadbTarget(restoredDatabaseName)))
 
 	assert.Equal(t, 1, enginetest.CountMysqlFamilyTables(t, restoredDB, restoredDatabaseName, "test_data"),
 		"test_data is restored")
@@ -299,14 +332,14 @@ func testMariadbExcludedEventsLeftOut(t *testing.T, endpoint containers.Endpoint
 		END`)
 	server.CleanUp(t, "DROP EVENT IF EXISTS test_event")
 
-	settings := newMariadbSettings(server, version)
+	settings := server.NewMariadbSettings(version)
 	settings.IsExcludeEvents = true
 
 	tm := enginetest.NewTeam(t)
 	backup := tm.BackUp(t, tm.CreateDatabase(t, settings).Id, apiclient.BackupEncryptionNONE)
 
 	restoredDatabaseName, restoredDB := server.CreateRestoreDatabase(t, "restored_mariadb_no_events")
-	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, newMariadbTarget(server, restoredDatabaseName)))
+	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, server.NewMariadbTarget(restoredDatabaseName)))
 
 	assert.Equal(t, 1, enginetest.CountMysqlFamilyTables(t, restoredDB, restoredDatabaseName, "test_data"),
 		"test_data is restored")
@@ -317,47 +350,6 @@ func testMariadbExcludedEventsLeftOut(t *testing.T, endpoint containers.Endpoint
 		"SELECT COUNT(*) FROM information_schema.events WHERE event_schema = ? AND event_name = 'test_event'",
 		restoredDatabaseName))
 	assert.Equal(t, 0, eventCount, "test_event is left out when the dump excludes events")
-}
-
-func newMariadbSettings(
-	server enginetest.MysqlFamilyServer,
-	version apiclient.MariadbVersion,
-) apiclient.MariadbSettings {
-	password := server.RootPassword
-	database := containers.MariadbDatabase
-
-	return apiclient.MariadbSettings{
-		Type:                apiclient.MariadbSettingsTypeMARIADB,
-		Host:                server.Endpoint.Host,
-		Port:                server.Endpoint.Port,
-		Username:            "root",
-		Password:            &password,
-		Database:            &database,
-		Version:             &version,
-		IsHttps:             false,
-		IsExcludeEvents:     false,
-		IsSkipGaleraDisable: false,
-		ExcludeTables:       []string{},
-		IncludeTables:       nil,
-		Privileges:          nil,
-		SshTunnel:           enginetest.NewDisabledSSHTunnelSettings(),
-	}
-}
-
-func newMariadbTarget(server enginetest.MysqlFamilyServer, databaseName string) apiclient.MariadbRestoreTarget {
-	password := server.RootPassword
-
-	return apiclient.MariadbRestoreTarget{
-		Type:                apiclient.MariadbRestoreTargetTypeMARIADB,
-		Host:                server.Endpoint.Host,
-		Port:                server.Endpoint.Port,
-		Username:            "root",
-		Password:            &password,
-		Database:            databaseName,
-		IsHttps:             false,
-		IsSkipGaleraDisable: false,
-		SshTunnel:           enginetest.NewDisabledSSHTunnelSettings(),
-	}
 }
 
 func toMariadbRestoreTarget(t *testing.T, target apiclient.MariadbRestoreTarget) apiclient.RestoreTarget {
@@ -375,7 +367,7 @@ func testMariadbTableSelectionRestored(t *testing.T, endpoint containers.Endpoin
 	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MariadbRootPassword, "")
 	server.CreateTableSelectionObjects(t)
 
-	settings := newMariadbSettings(server, version)
+	settings := server.NewMariadbSettings(version)
 	settings.IncludeTables = &[]string{
 		enginetest.SelectionOrdersTable, enginetest.SelectionItemsTable, enginetest.SelectionPaymentsTable,
 	}
@@ -385,7 +377,7 @@ func testMariadbTableSelectionRestored(t *testing.T, endpoint containers.Endpoin
 	backup := tm.BackUp(t, tm.CreateDatabase(t, settings).Id, apiclient.BackupEncryptionNONE)
 
 	restoredDatabaseName, restoredDB := server.CreateTableSelectionTarget(t, "restored_mariadb_selection")
-	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, newMariadbTarget(server, restoredDatabaseName)))
+	tm.Restore(t, backup.Id, toMariadbRestoreTarget(t, server.NewMariadbTarget(restoredDatabaseName)))
 
 	enginetest.VerifyTableSelectionRestored(t, restoredDB, restoredDatabaseName)
 }
@@ -400,7 +392,7 @@ func testMariadbDroppedIncludedTableFailsBackup(
 	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MariadbRootPassword, "")
 	server.CreateTableSelectionObjects(t)
 
-	settings := newMariadbSettings(server, version)
+	settings := server.NewMariadbSettings(version)
 	settings.IncludeTables = &[]string{enginetest.SelectionOrdersTable}
 
 	tm := enginetest.NewTeam(t)
@@ -413,4 +405,73 @@ func testMariadbDroppedIncludedTableFailsBackup(
 	require.Equal(t, apiclient.LogicalBackupStatusFAILED, failedBackup.Status)
 	require.NotNil(t, failedBackup.FailMessage)
 	assert.Contains(t, *failedBackup.FailMessage, enginetest.SelectionOrdersTable)
+}
+
+const (
+	saveNotes  = "/*M!100616 SET @OLD_NOTE_VERBOSITY=@@NOTE_VERBOSITY, NOTE_VERBOSITY=0 */;"
+	resetNotes = "/*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;"
+)
+
+func insertBinaryPayload(t *testing.T, server enginetest.MysqlFamilyServer) []byte {
+	t.Helper()
+	server.Execute(t, "CREATE TABLE binary_data (payload BLOB)")
+	server.CleanUp(t, "DROP TABLE binary_data")
+
+	payload := make([]byte, 256)
+	for index := range payload {
+		payload[index] = byte(index)
+	}
+	payload = append(payload, saveNotes+"\r\n"+resetNotes...)
+
+	_, err := server.Admin.ExecContext(t.Context(), "INSERT INTO binary_data VALUES (?)", payload)
+	require.NoError(t, err)
+
+	var source []byte
+	require.NoError(t, server.Admin.GetContext(t.Context(), &source, "SELECT payload FROM binary_data"))
+	require.Equal(t, payload, source)
+
+	return payload
+}
+
+func testInvalidDump(t *testing.T, endpoint containers.Endpoint) {
+	t.Helper()
+	server := enginetest.ConnectToMysqlFamily(t, endpoint, containers.MariadbRootPassword, "")
+	server.CreateTestDataTable(t)
+	tm := enginetest.NewTeam(t)
+	backup := tm.BackUp(
+		t,
+		tm.CreateDatabase(t, server.NewMariadbSettings(apiclient.MariadbVersionN114)).Id,
+		apiclient.BackupEncryptionNONE,
+	)
+
+	encoder, err := zstd.NewWriter(nil)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, encoder.Close()) }()
+	tm.App.DamageLocalBackup(
+		t,
+		backup.Id,
+		encoder.EncodeAll([]byte("SELECT 1;\nSET unknown_restore_setting=0;\n"), nil),
+	)
+
+	databaseName, _ := server.CreateRestoreDatabase(t, "invalid_body")
+
+	target := toMariadbRestoreTarget(t, server.NewMariadbTarget(databaseName))
+	restore := tm.RestoreAndWait(t, backup.Id, target)
+
+	require.Equal(t, apiclient.RestoreStatusFAILED, restore.Status)
+	require.NotNil(t, restore.FailMessage)
+	assert.Contains(t, *restore.FailMessage, "1193")
+	assert.Contains(t, *restore.FailMessage, "unknown_restore_setting")
+}
+
+func decodeDump(t *testing.T, compressed []byte) []byte {
+	t.Helper()
+	decoder, err := zstd.NewReader(nil)
+	require.NoError(t, err)
+	defer decoder.Close()
+
+	dump, err := decoder.DecodeAll(compressed, nil)
+	require.NoError(t, err)
+
+	return dump
 }

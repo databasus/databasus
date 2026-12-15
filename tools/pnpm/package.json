@@ -3,6 +3,6 @@
   "version": "0.0.0",
   "private": true,
   "dependencies": {
-    "pnpm": "12.25.1"
+    "pnpm": "12.27.0"
   }
 }

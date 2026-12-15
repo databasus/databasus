@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"databasus-backend/internal/engines/postgresql/physical/walmath"
 	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 )
@@ -35,10 +36,34 @@ type RestoreSetEstimate struct {
 	BackupsSizeMb     float64
 	WalSegmentsSizeMb float64
 	WalSegmentCount   int
+	EmbeddedWal       *EmbeddedWalSegmentCounts
 	// RootFullBackupSizeMb and RootFullRawSizeMb are the stored and the data size of the set's FULL,
 	// nil when the catalog does not know them.
 	RootFullBackupSizeMb *float64
 	RootFullRawSizeMb    *float64
+}
+
+type EmbeddedWalSegmentCounts struct {
+	AllBackups uint64
+	LastBackup uint64
+}
+
+func (counts *EmbeddedWalSegmentCounts) includeBackup(
+	backup *catalog.Backup,
+	segmentSize *int64,
+) *EmbeddedWalSegmentCounts {
+	if counts == nil || segmentSize == nil || *segmentSize <= 0 ||
+		backup.StartLSN == nil || backup.StopLSN == nil || *backup.StopLSN <= *backup.StartLSN {
+		return nil
+	}
+
+	// PostgreSQL fetches whole files and the stop LSN is exclusive.
+	first := walmath.NewWalSegmentNo(*backup.StartLSN, uint64(*segmentSize))
+	last := walmath.NewWalSegmentNo(*backup.StopLSN-1, uint64(*segmentSize))
+	counts.LastBackup = uint64(last-first) + 1
+	counts.AllBackups += counts.LastBackup
+
+	return counts
 }
 
 // GetRestoreSetEstimates answers in the order of subjects, with nil for a subject that has no
@@ -94,11 +119,14 @@ func estimateRestoreSet(set *RestoreSet) *RestoreSetEstimate {
 		BackupsSizeMb:        0,
 		WalSegmentsSizeMb:    0,
 		WalSegmentCount:      len(set.WalSegments),
+		EmbeddedWal:          &EmbeddedWalSegmentCounts{},
 		RootFullBackupSizeMb: set.RootFull.BackupSizeMb,
 		RootFullRawSizeMb:    set.RootFull.RawSizeMb,
 	}
 
 	for _, backup := range append([]*catalog.Backup{set.RootFull}, set.Incrementals...) {
+		estimate.EmbeddedWal = estimate.EmbeddedWal.includeBackup(backup, estimate.WalSegmentSizeBytes)
+
 		if backup.BackupSizeMb != nil {
 			estimate.BackupsSizeMb += *backup.BackupSizeMb
 		}

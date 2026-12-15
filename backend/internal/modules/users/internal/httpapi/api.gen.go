@@ -26,6 +26,7 @@ const (
 	ProblemCodeArchiveTooLarge             ProblemCode = "archive_too_large"
 	ProblemCodeAuthenticatorAppRequired    ProblemCode = "authenticator_app_required"
 	ProblemCodeAuthenticatorSetupNotUsable ProblemCode = "authenticator_setup_not_usable"
+	ProblemCodeBackupDeletionBlocked       ProblemCode = "backup_deletion_blocked"
 	ProblemCodeBackupNotCompleted          ProblemCode = "backup_not_completed"
 	ProblemCodeCannotChangeOwnRole         ProblemCode = "cannot_change_own_role"
 	ProblemCodeCleanupPending              ProblemCode = "cleanup_pending"
@@ -71,6 +72,7 @@ const (
 	ProblemCodeSignInCodeResentTooSoon     ProblemCode = "sign_in_code_resent_too_soon"
 	ProblemCodeSlotWalLimitMissing         ProblemCode = "slot_wal_limit_missing"
 	ProblemCodeSlotWalLimitNotSettable     ProblemCode = "slot_wal_limit_not_settable"
+	ProblemCodeStorageTestChanged          ProblemCode = "storage_test_changed"
 	ProblemCodeStorageUnavailable          ProblemCode = "storage_unavailable"
 	ProblemCodeTargetTimeUnreachable       ProblemCode = "target_time_unreachable"
 	ProblemCodeTooManySignInCodes          ProblemCode = "too_many_sign_in_codes"
@@ -95,6 +97,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeAuthenticatorAppRequired:
 		return true
 	case ProblemCodeAuthenticatorSetupNotUsable:
+		return true
+	case ProblemCodeBackupDeletionBlocked:
 		return true
 	case ProblemCodeBackupNotCompleted:
 		return true
@@ -185,6 +189,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeSlotWalLimitMissing:
 		return true
 	case ProblemCodeSlotWalLimitNotSettable:
+		return true
+	case ProblemCodeStorageTestChanged:
 		return true
 	case ProblemCodeStorageUnavailable:
 		return true
@@ -396,8 +402,18 @@ type FieldError struct {
 	Field string `json:"field"`
 }
 
+// InstallationType Running installation mode, processor architecture and installation method.
+//
+// Example: server-x64-docker
+type InstallationType = string
+
 // InstanceSettings The settings of the instance
 type InstanceSettings struct {
+	// InstallationType Running installation mode, processor architecture and installation method.
+	//
+	// Example: server-x64-docker
+	InstallationType InstallationType `json:"installationType"`
+
 	// IsAllowExternalRegistrations Anyone may sign up without an invitation
 	IsAllowExternalRegistrations bool `json:"isAllowExternalRegistrations"`
 
@@ -613,6 +629,11 @@ type SignInCompletedOutcome string
 type SignInOptions struct {
 	// HasAnyUser Whether the instance has a user; without one the page offers the first registration
 	HasAnyUser bool `json:"hasAnyUser"`
+
+	// InstallationType Running installation mode, processor architecture and installation method.
+	//
+	// Example: server-x64-docker
+	InstallationType InstallationType `json:"installationType"`
 
 	// IsRegistrationOpen Whether anyone may sign up without an invitation link
 	IsRegistrationOpen bool `json:"isRegistrationOpen"`

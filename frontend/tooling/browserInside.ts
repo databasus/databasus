@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { preview } from 'vite';
 
 import { runChild } from './runChild.ts';
@@ -24,6 +26,15 @@ if (
 
 const built = await runChild('pnpm', ['build']);
 if (built) process.exit(built);
+const releaseBuild = await runChild(
+  'pnpm',
+  ['exec', 'vite', 'build', '--base', '/release/', '--outDir', 'dist/release'],
+  {
+    env: { ...process.env, VITE_APP_VERSION: '1.0.0' },
+  },
+);
+if (releaseBuild) process.exit(releaseBuild);
+
 // Each run owns its container network namespace; a stable origin keeps visible URLs reproducible.
 const server = await preview({ preview: { host: '127.0.0.1', port: 4173, strictPort: true } });
 try {
@@ -37,14 +48,24 @@ try {
 
   process.env.BROWSER_BASE_URL = baseURL;
   if (process.env.BROWSER_SELF_CHECKS !== '0') await verifyBrowserProbes();
-  process.exitCode = await runChild('pnpm', [
-    'exec',
-    'playwright',
-    'test',
-    '--project=ui',
-    `--workers=${workerCount}`,
-    ...(process.env.BROWSER_SHARD ? [`--shard=${process.env.BROWSER_SHARD}`] : []),
-  ]);
+
+  // Playwright writes and deletes a trace for every test. Windows bind mounts can reject
+  // its file copies, so only retained artifacts cross the mount.
+  const results = await mkdtemp(join(tmpdir(), 'databasus-playwright-'));
+  try {
+    process.exitCode = await runChild('pnpm', [
+      'exec',
+      'playwright',
+      'test',
+      '--project=ui',
+      `--output=${results}`,
+      `--workers=${workerCount}`,
+      ...(process.env.BROWSER_SHARD ? [`--shard=${process.env.BROWSER_SHARD}`] : []),
+    ]);
+    execFileSync('cp', ['-R', results, 'test-results']);
+  } finally {
+    await rm(results, { recursive: true, force: true });
+  }
 } finally {
   await new Promise<void>((resolve, reject) =>
     server.httpServer.close((error) => (error ? reject(error) : resolve())),

@@ -20,6 +20,7 @@ import (
 )
 
 type PostgresProxyEvent struct {
+	Username         string
 	ConnectionID     int
 	BackendPID       int
 	Destination      Endpoint
@@ -220,7 +221,12 @@ func (p *PostgresProxy) forward(ctx context.Context, rawClient net.Conn, connect
 		p.scriptedDestinations = p.scriptedDestinations[1:]
 	}
 	p.mu.Unlock()
-	event := PostgresProxyEvent{ConnectionID: connectionID, Destination: destination, IsReplication: isReplication}
+	event := PostgresProxyEvent{
+		Username:      startup.Parameters["user"],
+		ConnectionID:  connectionID,
+		Destination:   destination,
+		IsReplication: isReplication,
+	}
 	p.mu.Lock()
 	isBlocked := p.isUnavailable || (isReplication && p.isReplicationBlocked)
 	p.mu.Unlock()

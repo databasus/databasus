@@ -9,21 +9,24 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/engines/clienttools"
 	mysqlengine "databasus-backend/internal/engines/mysql"
-	pgshared "databasus-backend/internal/engines/postgresql/shared"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/lib/testdb"
+	"databasus-backend/internal/lib/testplatform"
 	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/lib/toolstub"
+	"databasus-backend/migrations"
 )
 
 const (
@@ -41,7 +44,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 
-	binaryPath = filepath.Join(buildDirectory, "databasus")
+	binaryPath = clienttools.GetExecutablePath(buildDirectory, "databasus")
 
 	buildCommand := exec.CommandContext(context.Background(), "go", "build", "-o", binaryPath, ".")
 	//nolint:forbidigo // go build needs the toolchain environment of the test process
@@ -60,6 +63,9 @@ func TestMain(m *testing.M) {
 
 //nolint:tparallel // The live server sets process variables. Only isolated binary runs can run in parallel.
 func TestBinary(t *testing.T) {
+	testplatform.Require(t, "cmd/databasus")
+	t.Run("checks every engine before opening the database", checkStartupClients)
+	t.Run("rejects an unsupported architecture before probing clients or connecting", checkUnsupportedTarget)
 	const (
 		liveKey     = "the master key installed by the latest publication"
 		keyError    = "the master key file is not the one published"
@@ -187,6 +193,16 @@ func TestBinary(t *testing.T) {
 		assert.Contains(t, binaryRun.output, "healthcheck failed")
 	})
 
+	t.Run("names the missing mode without any Docker settings", func(t *testing.T) {
+		t.Parallel()
+		command := exec.CommandContext(t.Context(), binaryPath)
+		command.Dir = newOperatorHost(t).workingDirectory
+		command.Env = []string{"DATABASUS_INSTALLATION=docker"}
+		output, err := command.CombinedOutput()
+		require.Error(t, err)
+		assert.Contains(t, string(output), "no .env file found")
+		assert.Contains(t, string(output), "ENV_MODE")
+	})
 	t.Run("stops without an environment file when the connection string is empty", func(t *testing.T) {
 		binaryRun := runBinary(t, newOperatorHost(t), map[string]string{"ENV_MODE": "production", "DATABASE_DSN": ""})
 
@@ -196,6 +212,48 @@ func TestBinary(t *testing.T) {
 		assert.NotContains(t, binaryRun.output, "http server listening")
 	})
 
+	t.Run("probes only the selected directory without Desktop settings", func(t *testing.T) {
+		t.Parallel()
+		host := newOperatorHost(t)
+		root := t.TempDir()
+		for _, profile := range []string{filepath.Join(root, "databasus"), t.TempDir()} {
+			args := []string{"--test-storage"}
+			if filepath.Dir(profile) != root {
+				args = append(args, "--desktop-profile", profile)
+			}
+			require.NoError(t, os.MkdirAll(profile, 0o700))
+			for range 2 {
+				command := exec.CommandContext(t.Context(), binaryPath, args...)
+				command.Dir = host.workingDirectory
+				command.Env = []string{"XDG_DATA_HOME=" + root}
+				output, err := command.CombinedOutput()
+				require.NoError(t, err, string(output))
+				require.Contains(t, string(output), "storage test passed")
+				require.NoDirExists(t, host.dataDirectory)
+				entries, err := os.ReadDir(filepath.Join(profile, "databasus-data", "backups"))
+				require.NoError(t, err)
+				require.Empty(t, entries)
+				require.NoError(t, os.WriteFile(filepath.Join(profile, "desktop.json"), []byte("{"), 0o600))
+			}
+		}
+	})
+	t.Run("rejects conflicting installation settings before accessing storage", func(t *testing.T) {
+		t.Parallel()
+		host := newOperatorHost(t)
+		for _, mode := range []string{"docker", "server"} {
+			attempt := runBinary(
+				t,
+				host,
+				map[string]string{"DATABASUS_INSTALLATION": mode},
+				"--test-storage",
+				"--desktop-profile",
+				host.workingDirectory,
+			)
+			require.NotZero(t, attempt.exitCode)
+			require.Contains(t, attempt.output, "DATABASUS_INSTALLATION")
+			require.NoDirExists(t, host.dataDirectory)
+		}
+	})
 	t.Run("saves and deletes the storage probe without a connection string", func(t *testing.T) {
 		host := newOperatorHost(t)
 
@@ -352,7 +410,7 @@ func TestBinary(t *testing.T) {
 
 	t.Run("stops the server and a console command without changes when the schema is newer", func(t *testing.T) {
 		host := newOperatorHost(t)
-		writeWorkingPostgresqlClients(t, host)
+		writeWorkingClients(t, host)
 		databaseDsn := testdb.Open(t)
 		environment := newDatabaseEnvironment(databaseDsn)
 		email := "rolled-back@databasus.local"
@@ -367,6 +425,16 @@ func TestBinary(t *testing.T) {
 
 		accountsBeforeRollback := listAccountRows(t, databaseDsn)
 		versionsBeforeRollback := listMigrationVersions(t, databaseDsn)
+		brokenPath := filepath.Join(host.getClientToolsRoot(t), "postgresql", "postgresql-17", "bin", "pg_restore")
+		require.NoError(t, os.Rename(brokenPath, brokenPath+".absent"))
+		brokenRun := runBinary(t, host, environment)
+		require.NotZero(t, brokenRun.exitCode)
+		require.Contains(t, brokenRun.output, "client command not found: pg_restore")
+		require.NotContains(t, brokenRun.output, "after an upgrade is not supported")
+		require.NotContains(t, brokenRun.output, strconv.Itoa(newerMigrationVersion))
+		require.Equal(t, versionsBeforeRollback, listMigrationVersions(t, databaseDsn))
+		require.NoError(t, os.Rename(brokenPath+".absent", brokenPath))
+
 		keyBeforeRollback := readHostFile(t, filepath.Join(host.dataDirectory, "secret.key"))
 		localBackupPath := filepath.Join(host.dataDirectory, "backups", "kept-backup.dump")
 		require.NoError(t, os.MkdirAll(filepath.Dir(localBackupPath), 0o700))
@@ -396,7 +464,7 @@ func TestBinary(t *testing.T) {
 
 	t.Run("stops on a failed migration without opening the port and applies it after the fix", func(t *testing.T) {
 		host := newOperatorHost(t)
-		writeWorkingPostgresqlClients(t, host)
+		writeWorkingClients(t, host)
 		databaseDsn := testdb.OpenEmpty(t)
 		environment := newDatabaseEnvironment(databaseDsn)
 		executeStatement(t, databaseDsn, "CREATE TABLE users (id INT)")
@@ -416,14 +484,31 @@ func TestBinary(t *testing.T) {
 
 	t.Run("refuses to start before migrating when a postgresql client is broken", func(t *testing.T) {
 		host := newOperatorHost(t)
-		writeBrokenClients(t, pgshared.GetClientToolBundles(host.getClientToolsRoot(t)))
+		writeWorkingClients(t, host)
+		broken := filepath.Join(host.getClientToolsRoot(t), "postgresql", "postgresql-17", "bin", "pg_dump")
+		require.NoError(t, toolstub.WriteExecutable(broken, "#!/bin/sh\nexit 1\n"))
 		databaseDsn := testdb.OpenEmpty(t)
+		db, err := database.Open(t.Context(), databaseDsn)
+		require.NoError(t, err)
+		pool, err := db.DB()
+		require.NoError(t, err)
+		defer func() { _ = pool.Close() }()
+		provider, err := goose.NewProvider(goose.DialectPostgres, pool, migrations.Files)
+		require.NoError(t, err)
+		sources := provider.ListSources()
+		require.Greater(t, len(sources), 1)
+		_, err = provider.UpTo(t.Context(), sources[len(sources)-2].Version)
+		require.NoError(t, err)
+		before := listMigrationVersions(t, databaseDsn)
+		require.Equal(t, sources[len(sources)-2].Version, before[len(before)-1])
 
 		serverRun := runBinary(t, host, newDatabaseEnvironment(databaseDsn))
 
 		assert.NotEqual(t, 0, serverRun.exitCode, serverRun.output)
 		assert.Contains(t, serverRun.output, "client tools check failed")
-		requireNoMigrationRan(t, databaseDsn, serverRun)
+		assert.Contains(t, serverRun.output, "pg_dump")
+		assert.NotContains(t, serverRun.output, "running database migrations")
+		require.Equal(t, before, listMigrationVersions(t, databaseDsn))
 	})
 
 	t.Run("refuses to start before migrating when the client tools cannot be found", func(t *testing.T) {
@@ -436,9 +521,9 @@ func TestBinary(t *testing.T) {
 		requireNoMigrationRan(t, databaseDsn, serverRun)
 	})
 
-	t.Run("goes on to migrate when only a mysql client is broken", func(t *testing.T) {
+	t.Run("refuses to migrate when only a mysql client is broken", func(t *testing.T) {
 		host := newOperatorHost(t)
-		writeWorkingPostgresqlClients(t, host)
+		writeWorkingClients(t, host)
 		writeBrokenClients(t, mysqlengine.GetClientToolBundles(host.getClientToolsRoot(t)))
 		databaseDsn := testdb.OpenEmpty(t)
 		executeStatement(t, databaseDsn, "CREATE TABLE users (id INT)")
@@ -446,9 +531,9 @@ func TestBinary(t *testing.T) {
 		serverRun := runBinary(t, host, newDatabaseEnvironment(databaseDsn))
 
 		assert.NotEqual(t, 0, serverRun.exitCode, serverRun.output)
-		assert.Contains(t, serverRun.output, "client tools check failed - support disabled")
+		assert.Contains(t, serverRun.output, "client tools check failed")
 		assert.Contains(t, serverRun.output, "mysql")
-		assert.Contains(t, serverRun.output, firstMigration)
+		requireNoMigrationRan(t, databaseDsn, serverRun)
 		assert.NotContains(t, serverRun.output, "http server listening")
 	})
 }
@@ -493,19 +578,9 @@ func getRealClientToolsRoot(t *testing.T) string {
 	return realClientToolsRoot
 }
 
-// writeWorkingPostgresqlClients lets a server run pass the client tool check and reach the database.
-// Stubs answer for the real clients, because some of those need libraries the machine may lack.
-func writeWorkingPostgresqlClients(t *testing.T, host operatorHost) {
+func writeWorkingClients(t *testing.T, host operatorHost) {
 	t.Helper()
-
-	for _, bundle := range pgshared.GetClientToolBundles(host.getClientToolsRoot(t)) {
-		for _, command := range bundle.RequiredCommands {
-			toolstub.Write(t, filepath.Join(bundle.BinDir, command), toolstub.Spec{
-				IsReadingStdin: false,
-				Script:         fmt.Sprintf("echo '%s (PostgreSQL) %s.0'", command, bundle.ReleaseLine),
-			})
-		}
-	}
+	installClients(t, clientInstallation{root: host.getClientToolsRoot(t), isDesktop: runtime.GOOS == "windows"})
 }
 
 func writeBrokenClients(t *testing.T, bundles []clienttools.Bundle) {
@@ -515,7 +590,7 @@ func writeBrokenClients(t *testing.T, bundles []clienttools.Bundle) {
 		for _, command := range bundle.RequiredCommands {
 			toolstub.Write(t, filepath.Join(bundle.BinDir, command), toolstub.Spec{
 				IsReadingStdin: false,
-				Script:         "exit 1",
+				ExitCode:       1,
 			})
 		}
 	}
@@ -559,7 +634,11 @@ func runBinary(t *testing.T, host operatorHost, variables map[string]string, arg
 	command := exec.CommandContext(runCtx, binaryPath, arguments...)
 	command.Dir = host.workingDirectory
 	//nolint:forbidigo // the binary looks up nothing but PATH from the test process
-	command.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + host.workingDirectory}
+	command.Env = []string{
+		"DATABASUS_INSTALLATION=docker",
+		"PATH=" + os.Getenv("PATH"),
+		"HOME=" + host.workingDirectory,
+	}
 
 	for name, value := range variables {
 		command.Env = append(command.Env, name+"="+value)

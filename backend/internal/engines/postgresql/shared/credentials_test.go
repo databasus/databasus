@@ -1,11 +1,15 @@
 package shared
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"databasus-backend/internal/lib/privatefiles"
 )
 
 func TestBuildConnConfig(t *testing.T) {
@@ -64,18 +68,33 @@ func TestWriteCredentialFilesToTempDir(t *testing.T) {
 		assert.Equal(t, `db.example.com:5432:*:backup\:user:pass\\word\:xy`, pgpass)
 	})
 
+	t.Run("removes the password and certificate when the private key cannot be created", func(t *testing.T) {
+		t.Parallel()
+		dir, err := privatefiles.NewTempDirectory(t.TempDir(), "credentials")
+		require.NoError(t, err)
+		require.NoError(t, os.Mkdir(filepath.Join(dir, "client.key"), 0o700))
+		spec := CredentialSpec{TLS: TLS{Mode: SslModeVerifyFull, ClientCert: "certificate", ClientKey: "private-key"}}
+
+		files, err := writeCredentials(&CredentialTempFiles{Dir: dir}, spec, "password")
+		require.ErrorContains(t, err, "failed to write client key")
+		require.Nil(t, files)
+		require.NoDirExists(t, dir)
+	})
+
 	t.Run("writes the certificates in clear text when SSL is enabled", func(t *testing.T) {
 		t.Parallel()
 		spec := CredentialSpec{
-			Host:     "db.example.com",
-			Port:     5432,
-			Username: "backup",
-			TLS:      TLS{Mode: SslModeVerifyFull, ClientCert: "cert", ClientKey: "key", RootCert: "root"},
+			PrivateTempDir: t.TempDir(),
+			Host:           "db.example.com",
+			Port:           5432,
+			Username:       "backup",
+			TLS:            TLS{Mode: SslModeVerifyFull, ClientCert: "cert", ClientKey: "key", RootCert: "root"},
 		}
 
 		files, err := WriteCredentialFilesToTempDir(spec, "password")
 		require.NoError(t, err)
 		t.Cleanup(files.Remove)
+		require.Equal(t, spec.PrivateTempDir, filepath.Dir(files.Dir))
 
 		assert.Equal(t, "cert", readFile(t, files.ClientCertPath))
 		assert.Equal(t, "key", readFile(t, files.ClientKeyPath))

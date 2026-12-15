@@ -47,6 +47,25 @@ func NewService(deps Deps) *Service {
 	}
 }
 
+func (s *Service) GetConfiguredStorageIDs(
+	ctx context.Context,
+	databaseIDs []uuid.UUID,
+) (map[uuid.UUID][]uuid.UUID, error) {
+	selections, err := s.repository.listConfigStorages(ctx, databaseIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	ids := make(map[uuid.UUID][]uuid.UUID, len(selections))
+	for databaseID, selected := range selections {
+		for _, selection := range selected {
+			ids[databaseID] = append(ids[databaseID], selection.StorageID)
+		}
+	}
+
+	return ids, nil
+}
+
 func (s *Service) GetBackupConfig(
 	ctx context.Context,
 	actor users.Actor,

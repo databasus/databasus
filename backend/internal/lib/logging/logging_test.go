@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/lib/config"
+	"databasus-backend/internal/lib/testfiles"
 )
 
 func readLogFileRecords(t *testing.T, logPath string) []map[string]any {
@@ -108,7 +109,8 @@ func Test_BuildSinks_WhenLogFileCannotBeOpened_ReportsFailureAndKeepsStdout(t *t
 	}
 
 	blockedRoot := filepath.Join(t.TempDir(), "blocked")
-	require.NoError(t, os.Mkdir(blockedRoot, 0o500))
+	require.NoError(t, os.Mkdir(blockedRoot, 0o700))
+	testfiles.RefuseNewFiles(t, blockedRoot)
 
 	assembledSinks := buildSinks(t.Context(), settings{
 		level: slog.LevelInfo,

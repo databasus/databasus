@@ -88,6 +88,7 @@ export const zh: typeof en = {
       community: '社区',
       discord: 'Discord',
       telegram: 'Telegram',
+      installationTypeHint: '桌面版或服务器版、处理器架构和安装方式。',
       newVersionAvailable: '有新版本可用',
     },
     diskUsage: {
@@ -118,6 +119,7 @@ export const zh: typeof en = {
     },
   },
   errors: {
+    storageChanged: '存储设置已更改。请检查后重新测试。',
     cleanupPending:
       '文件清理仍在进行中。请等待清理完成，或逐个删除受影响的存储，并确认剩余文件需要手动删除。',
     alreadyMember: '该用户已经是工作区成员。',
@@ -130,6 +132,7 @@ export const zh: typeof en = {
     slotWalLimitNotSettable:
       'Databasus 无法设置限制。请以超级用户身份运行这些命令，然后使用“重新检查”。',
     inUse: '它仍被数据库或正在进行的备份或恢复使用。请在不再被使用后重试。',
+    backupDeletionBlocked: '无法删除备份，请重试。如果问题仍然存在，请检查删除保护和存储访问权限。',
     backupNotCompleted: '只能验证已完成的备份。',
     alreadyRunning: '该操作已在进行中。请等待其完成后重试。',
     noExtendableChain: '请先执行全量备份，再启动增量备份。',
@@ -2585,6 +2588,31 @@ export const zh: typeof en = {
     stale: '无法刷新状态。',
   },
   storages: {
+    refreshingSettings: '正在刷新存储设置…',
+    multipart: {
+      details: '技术详情',
+      initiate: '无法开始上传第二个文件。请联系管理员检查存储桶是否允许分段上传。',
+      part: '无法上传第二个文件的分段。请检查连接和分段上传权限。',
+      complete: '无法完成第二个文件的上传。请联系管理员检查存储桶是否允许分段上传。',
+      read: '无法验证第二个测试文件。请联系管理员检查读取权限以及文件是否有变动。',
+    },
+    lock: {
+      testWarning:
+        '保护期结束前，即使是管理员也无法删除这些文件。取消编辑后，文件仍会保留在存储桶中。',
+      label: '新备份的删除保护期（天）',
+      hint: '仅当存储桶没有默认保护期时填写。留空则遵循存储桶规则，不检查最短期限。',
+      invalid: '请输入大于零的整数天数。',
+      tooLong: '保护期过长，请减少天数。',
+      warning: '即使是管理员也无法提前删除受保护的文件。清空此字段或取消编辑不会解除已有保护。',
+      probe: '存储桶中可能保留最多两个测试文件。保护期结束后，您可能需要手动删除这些文件。',
+      confirm: '在 {{bucket}} 中创建两个受保护的测试文件？',
+      minimum: '最短删除保护期为 {{days}} 天',
+      create: '创建受保护的测试文件',
+      rules: '删除保护遵循存储桶规则',
+      failed: '无法验证 {{days}} 天的保护期。请联系管理员检查默认保护期和权限。',
+      clearing: '清空天数字段将停止检查。请先确保存储桶规则提供足够的保护。',
+      requirements: 'S3 要求',
+    },
     usageUnavailable: '无法更新备份占用空间。',
     cleanup: {
       title: '清理仍在进行中',

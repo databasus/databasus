@@ -254,8 +254,7 @@ func (tm Team) RequireRestoreVersionCheck(t *testing.T, check RestoreVersionChec
 	})
 }
 
-// Restore restores the backup into the target and fails the test unless the restore completes.
-func (tm Team) Restore(t *testing.T, backupID uuid.UUID, target apiclient.RestoreTarget) apiclient.Restore {
+func (tm Team) RestoreAndWait(t *testing.T, backupID uuid.UUID, target apiclient.RestoreTarget) apiclient.Restore {
 	t.Helper()
 
 	response, err := tm.Owner.Client.StartRestoreWithResponse(t.Context(), apiclient.RestoreStart{
@@ -285,6 +284,13 @@ func (tm Team) Restore(t *testing.T, backupID uuid.UUID, target apiclient.Restor
 		return nil
 	})
 
+	return finishedRestore
+}
+
+func (tm Team) Restore(t *testing.T, backupID uuid.UUID, target apiclient.RestoreTarget) apiclient.Restore {
+	t.Helper()
+
+	finishedRestore := tm.RestoreAndWait(t, backupID, target)
 	if finishedRestore.Status != apiclient.RestoreStatusCOMPLETED {
 		t.Fatalf("restore reached %s instead of completing: %s",
 			finishedRestore.Status, getValueOrUnknown(finishedRestore.FailMessage))
@@ -295,7 +301,7 @@ func (tm Team) Restore(t *testing.T, backupID uuid.UUID, target apiclient.Restor
 
 // RequireBackupSizeMatchesDownload pins issue #691: the download announced a length taken from the
 // recorded size, so a size that disagreed with the file announced bytes the download never sent.
-func (tm Team) RequireBackupSizeMatchesDownload(t *testing.T, backup apiclient.LogicalBackup) {
+func (tm Team) RequireBackupSizeMatchesDownload(t *testing.T, backup apiclient.LogicalBackup) []byte {
 	t.Helper()
 
 	downloadResponse := tm.downloadBackup(t, backup.Id)
@@ -311,6 +317,8 @@ func (tm Team) RequireBackupSizeMatchesDownload(t *testing.T, backup apiclient.L
 	if math.Abs(downloadedSizeMb-backup.SizeMb) > sizeToleranceMb {
 		t.Fatalf("the backup records %f MB and the download delivers %f MB", backup.SizeMb, downloadedSizeMb)
 	}
+
+	return downloadResponse.Body
 }
 
 // DownloadBackup returns the stored file of the backup as the download serves it.

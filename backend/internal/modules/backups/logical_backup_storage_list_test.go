@@ -13,6 +13,7 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/testplatform"
 	"databasus-backend/internal/lib/testwait"
 )
 
@@ -451,6 +452,7 @@ func TestBackupConfigStorageSync(t *testing.T) {
 
 	t.Run("counts the completed full and incremental backups of a physical config by their copy in each storage",
 		func(t *testing.T) {
+			testplatform.Require(t, "internal/modules/backups")
 			t.Parallel()
 			removal := newPhysicalRemovalImpact(t)
 			chain := removal.seedChainInPrimary(t, 9)
@@ -482,6 +484,7 @@ func TestBackupConfigStorageSync(t *testing.T) {
 
 	t.Run("returns 404 without copy counts when the physical database belongs to another workspace",
 		func(t *testing.T) {
+			testplatform.Require(t, "internal/modules/backups")
 			t.Parallel()
 			removal := newPhysicalRemovalImpact(t)
 			removal.seedChainInPrimary(t, 1)

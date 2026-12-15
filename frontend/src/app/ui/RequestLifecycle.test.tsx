@@ -305,6 +305,52 @@ describe('Request lifecycle', () => {
     expect(getCollectionReads()).toHaveLength(2);
   });
 
+  it('does not replay a stale protected probe on reconnect', async () => {
+    const saved: Storage = {
+      ...storage,
+      probeRevision: 'first',
+      settings: {
+        type: 'S3',
+        s3Bucket: 'original',
+        objectLockDays: 30,
+        isVirtualHostedStyle: false,
+        isSkipTlsVerify: false,
+      },
+    };
+    mockDetails();
+    server.use(
+      mockApi.get('/storages', 200, { items: [saved] }),
+      mockApi.get('/storages/{storageId}', 200, saved),
+      http.post('*/api/v1/storages/:storageId/test', () => {
+        server.use(
+          mockApi.get('/storages/{storageId}', 200, {
+            ...saved,
+            probeRevision: 'second',
+            settings: {
+              type: 'S3',
+              s3Bucket: 'replacement',
+              objectLockDays: 60,
+              isVirtualHostedStyle: false,
+              isSkipTlsVerify: false,
+            },
+          }),
+        );
+        return HttpResponse.json(buildProblem('storage_test_changed', 409), { status: 409 });
+      }),
+    );
+    const view = renderScreen(<StorageScreen />);
+    await view.user.click(await screen.findByRole('button', { name: 'Test connection' }));
+    await view.user.click(await screen.findByText('Create protected test files'));
+    await screen.findByText('replacement');
+    await processEvent(window, 'offline');
+    await processEvent(window, 'online');
+    await view.user.click(screen.getByRole('button', { name: 'Test connection' }));
+    const confirmation = await screen.findByRole('dialog');
+    expect(confirmation.textContent).toContain('replacement');
+    expect(confirmation.textContent).toContain('60');
+    expect(server.getRequests().filter((request) => request.method === 'POST')).toHaveLength(1);
+  });
+
   it('attempts an offline action once and replays nothing after reconnect', async () => {
     mockDetails();
     server.use(

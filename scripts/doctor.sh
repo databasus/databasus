@@ -12,7 +12,7 @@ hook_check_exit_code=$?
 
 echo
 
-python3 -I "$scripts_dir/development_environment_check.py"
+python3 -I "$scripts_dir/environment/development_environment_check.py"
 environment_check_exit_code=$?
 
 doctor_exit_code=$hook_check_exit_code

@@ -31,6 +31,17 @@ func TestWorkWhileRestoreRuns(t *testing.T) {
 		assert.Contains(t, listLogicalBackupIDs(t, tm.owner, database.databaseID), database.backup.Id)
 	})
 
+	t.Run("returns in_use before inspecting slow S3 copies when a restore is running", func(t *testing.T) {
+		tm := newTeam(t)
+		id, _, _, check := prepareSlowDeletion(t, tm, server)
+		startBlockedRestore(t, tm.owner, server, id)
+
+		response := requestLogicalBackupDeletion(t, tm.owner, id)
+		requireProblem(t, response.StatusCode(), response.Body, http.StatusConflict, apiclient.ProblemCodeInUse)
+		check.RequireNoInspection(t)
+		require.Len(t, listCopyFiles(t, tm, id), 2)
+	})
+
 	t.Run("keeps an expired backup while a restore reads it and removes it after the restore", func(t *testing.T) {
 		tm := newTeam(t)
 		database := newBackedUpDatabase(t, tm, server)

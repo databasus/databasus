@@ -237,12 +237,12 @@ func seedPhysicalCatalogBeforeCopies(t *testing.T) physicalCatalogBeforeCopies {
 	workspaceID := insertWorkspace(t, db)
 	fixture := physicalCatalogBeforeCopies{
 		db:               db,
-		databaseID:       insertMigratedDatabase(t, db, &workspaceID),
+		databaseID:       insertPhysicalDatabase(t, db, physicalHistorySeed{WorkspaceID: workspaceID, Version: "17"}),
 		configStorageID:  insertStorage(t, db, workspaceID),
 		formerStorageID:  insertStorage(t, db, workspaceID),
 		createdAt:        time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC),
 		backupsByStatus:  map[string]uuid.UUID{},
-		unlistedDatabase: insertMigratedDatabase(t, db, &workspaceID),
+		unlistedDatabase: insertPhysicalDatabase(t, db, physicalHistorySeed{WorkspaceID: workspaceID, Version: "17"}),
 	}
 
 	execute(t, db, "INSERT INTO backups_configs (database_id, method) VALUES (?, 'PHYSICAL')", fixture.databaseID)

@@ -4,8 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"path/filepath"
 	"strings"
+
+	"databasus-backend/internal/engines/clienttools"
 )
 
 // The exit codes mysqldump and mariadb-dump report for a failed connection or query.
@@ -29,7 +30,7 @@ func (f clientToolFailure) getGenericMessage() string {
 		runErr = exitErr
 	}
 
-	return fmt.Sprintf("%s failed: %v – stderr: %s", filepath.Base(f.toolPath), runErr, f.stderr)
+	return fmt.Sprintf("%s failed: %v – stderr: %s", clienttools.GetCommandName(f.toolPath), runErr, f.stderr)
 }
 
 func classifyDumpFailure(failure clientToolFailure) error {

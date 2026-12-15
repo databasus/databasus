@@ -61,7 +61,7 @@ The implementing agent SHALL run the relevant formatters, linters and tests befo
 
 ### Requirement: What the full implementation review checks
 
-The full implementation review SHALL run several read-only reviewers in parallel: one per delta spec of the change, one for documentation and the task list, one for tests, and one for architecture, plus one for comments when the change added or edited any whole-line comment in code, and one for the interface when the change edits a frontend source file that renders the interface, a frontend style sheet or an interface dictionary. The delta spec reviewer SHALL find the code and the test for every requirement and scenario, check that the test actually proves the scenario, check the design decisions against the code, and look for bugs. The documentation reviewer SHALL check that everything each task states was done, including its verification, and that documentation agrees with itself and with the code. The documentation reviewer SHALL also check edits to agent instructions made by the change against the requirement "What belongs in agent instructions" of the `agent-instructions` capability.
+The full implementation review SHALL run several read-only reviewers in parallel: one per delta spec of the change, one for documentation and the task list, one for tests, one for architecture and one for simplification, plus one for comments when the change added or edited any whole-line comment in code, and one for the interface when the change edits a frontend source file that renders the interface, a frontend style sheet or an interface dictionary. The delta spec reviewer SHALL find the code and the test for every requirement and scenario, check that the test actually proves the scenario, check the design decisions against the code, and look for bugs. The documentation reviewer SHALL check that everything each task states was done, including its verification, and that documentation agrees with itself and with the code. The documentation reviewer SHALL also check edits to agent instructions made by the change against the requirement "What belongs in agent instructions" of the `agent-instructions` capability.
 
 The tests reviewer SHALL check every test the change added or changed against the repository's testing skill and the testing rules of the module docs: the test fails without the behavior it pins, a bug fix has a test that reproduces the bug, the cases the module doc asks for are covered, the test waits for a condition instead of a fixed pause, and it cleans up its data. The tests reviewer SHALL also check the test plan against the diff: every area the diff touches appears in the impact map, every backend package, frontend test file and suite the change added or changed tests in is selected, every exclusion still holds for the code as written, engine versions follow the version rule of the `change-test-plans` capability, and a change to end-to-end code selects the suites that capability names. It SHALL also check that no task verification runs `mise run test`.
 
@@ -91,8 +91,8 @@ The comments reviewer SHALL receive, instead of the whole diff, every whole-line
 
 #### Scenario: A change with two delta specs
 
-- **WHEN** the full implementation review starts for a change with two delta specs that edits no file that renders the interface, no frontend style sheet and no interface dictionary
-- **THEN** the hook starts five reviewers in parallel: one per delta spec, one for documentation and tasks, one for tests, and one for architecture
+- **WHEN** the full implementation review starts for a change with two delta specs that edits no file that renders the interface, no frontend style sheet, no interface dictionary and no whole-line code comments
+- **THEN** the hook starts six reviewers in parallel: one per delta spec, one for documentation and tasks, one for tests, one for architecture and one for simplification
 
 #### Scenario: A change that adds comments
 
@@ -223,7 +223,7 @@ The review-hook-launch capability SHALL select the client. Claude Code SHALL use
 
 A reviewer SHALL return each finding with a category, path and description. A blocker SHALL identify the approved requirement or applicable rule, a concrete scenario and a material consequence attributable to the change. The categories `minor` and `comment` are optional. A pre-existing issue outside the change's impact (`baseline`) and a change to the agreed scope (`scope`) SHALL be advisory and reported separately. The user decides scope findings.
 
-The hook SHALL block on verified in-scope findings and request a short reply covering fixes and rejected findings. Reviewer failures SHALL prevent acceptance and be reported separately from findings. Upon acceptance the hook SHALL request a full summary once. The summary opens with the accepted review, describes the work, decisions, checks, advisory findings and next step, and ends with the fixes the review prompted.
+The hook SHALL block on verified in-scope findings, including `test_design` for unjustified test coupling and `simplify` for a materially simpler equivalent implementation, and request a short reply covering fixes and rejected findings. Reviewer failures SHALL prevent acceptance and be reported separately from findings. Upon acceptance the hook SHALL request a full summary once. The summary opens with the accepted review, describes the work, decisions, checks, advisory findings and next step, and ends with the fixes the review prompted.
 
 #### Scenario: Accepted at the first review
 
@@ -260,6 +260,12 @@ The hook SHALL block on verified in-scope findings and request a short reply cov
 - **WHEN** the reviewer process crashes or times out
 - **THEN** the review is not accepted and the agent gets the failure reason
 
+#### Scenario: An agent receives a test design or simplification blocker
+
+- **WHEN** a full review returns `test_design` or `simplify`
+- **THEN** the hook directs the agent to fix the issue within the agreed behavior and retain regression coverage or explain why the finding is false
+- **AND** manual full review reports the same blockers and exits with code 1
+
 ### Requirement: Repeat review after fixes
 
 After a blocked full review the next run SHALL check the previous findings and the files changed after that review, not the whole change again. The repeat SHALL run on the same models. The hook SHALL stop and display the remaining blockers or reviewer failures after two consecutive repeats without progress or 15 repeats in total per request. Moving past a validation stage counts as progress. During AI review, progress means fewer blockers or affected changes with unavailable reviewers in total.
@@ -281,7 +287,7 @@ After a blocked full review the next run SHALL check the previous findings and t
 
 ### Requirement: The whole review runs by hand
 
-The repository SHALL have a command, `mise run review [<change>] [--client <codex|claude>]`, that runs the review a finished change gets from the hooks without a hook event, as a fallback when hooks did not run or another review is needed. The client SHALL be selected by the review-hook-launch capability. It SHALL run only AI reviewers: the quick checks `diff`, `architecture`, `code-shape`, `documentation` and `interface` over the working tree, `code-shape` only when a code file changed, `documentation` only when a documentation file changed and `interface` only when a file that renders the interface, a frontend style sheet or an interface dictionary changed, and the full implementation review of the named change, or of every active change whose tasks are all checked. Quick and full reviewers SHALL share one parallel pool with at most ten reviewers running at a time; full reviewers MUST NOT wait for all quick reviewers to finish. The command MUST NOT run linting, tests or builds. Verification is the implementing agent's preceding step, and manual review is not a routine extra step after the automatic hooks. The full review SHALL run even when the selected client and review profile accepted this state. When an earlier review stored findings for the same client, review profile and change, the full review SHALL be the repeat over those findings, as in the hook; otherwise it SHALL start from scratch. The command SHALL read no hook payload, report the selected client, print every finding and a closing verdict, and exit with code 0 when everything accepted the change, 1 when something did not or a reviewer could not run, and 2 when there is nothing to review or client selection is invalid. It SHALL store the full review's outcome per change and selected review profile like the hook does, so the next turn of that agent repeats review over those findings. The command SHALL run through the launcher of the hooks; when the launcher cannot start it, the command SHALL print the reason and exit with a non-zero code instead of answering with a stop message for the agent.
+The repository SHALL have a command, `mise run review [<change>] [--client <codex|claude>]`, that runs the review a finished change gets from the hooks without a hook event, as a fallback when hooks did not run or another review is needed. The client SHALL be selected by the review-hook-launch capability. It SHALL run only AI reviewers: the quick checks `diff`, `architecture`, `code-shape`, `documentation` and `interface` over the working tree, `code-shape` only when a code file changed, `documentation` only when a documentation file changed and `interface` only when a file that renders the interface, a frontend style sheet or an interface dictionary changed, and the full implementation review of the named change, or of every active change whose tasks are all checked. Quick and full reviewers SHALL run concurrently without a fixed limit on the number of active reviewers. The command MUST NOT run linting, tests or builds. Verification is the implementing agent's preceding step, and manual review is not a routine extra step after the automatic hooks. The full review SHALL run even when the selected client and review profile accepted this state. When an earlier review stored findings for the same client, review profile and change, the full review SHALL be the repeat over those findings, as in the hook; otherwise it SHALL start from scratch. The command SHALL read no hook payload, report the selected client, print every finding and a closing verdict, and exit with code 0 when everything accepted the change, 1 when something did not or a reviewer could not run, and 2 when there is nothing to review or client selection is invalid. It SHALL store the full review's outcome per change and selected review profile like the hook does, so the next turn of that agent repeats review over those findings. The command SHALL run through the launcher of the hooks; when the launcher cannot start it, the command SHALL print the reason and exit with a non-zero code instead of answering with a stop message for the agent.
 
 #### Scenario: Everything accepts
 
@@ -291,7 +297,7 @@ The repository SHALL have a command, `mise run review [<change>] [--client <code
 #### Scenario: Parallel manual review
 
 - **WHEN** manual review includes quick reviewers and full implementation reviewers
-- **THEN** both kinds run concurrently in the same pool without a separate quick-review phase
+- **THEN** both kinds run concurrently without a separate quick-review phase or a fixed concurrency cap
 
 #### Scenario: Manual review of a frontend change
 
@@ -354,17 +360,17 @@ While a change has an unaccepted full implementation review, the necessity check
 
 ### Requirement: The full review ends within the hook timeout
 
-The full implementation review SHALL work within a time budget that ends before the hook timeout of the client configuration, with a margin for the hook's own Git, OpenSpec and file work. A reviewer SHALL start only when the budget still holds its whole time limit. A reviewer that cannot start for that reason SHALL count as a reviewer that could not run: the review is not accepted, and the agent gets the reason. The hook MUST NOT be killed by the client timeout without a message.
+The full implementation review SHALL work within a time budget that ends before the hook timeout of the client configuration, with a margin for the hook's own Git, OpenSpec and file work. A reviewer SHALL start only when the budget still holds its whole time limit. A reviewer that cannot start for that reason SHALL count as a reviewer that could not run: the review is not accepted, and the agent gets the reason. The hook MUST NOT be killed by the client timeout without a message. All eligible reviewers SHALL start concurrently without a fixed concurrency cap.
 
 #### Scenario: Too many reviewers for the budget
 
-- **WHEN** a change has so many delta specs that a third wave of reviewers would not fit in the remaining budget
-- **THEN** the reviewers of that wave do not start, the turn is blocked, and the agent gets the reason that the review time budget ran out
+- **WHEN** the remaining budget cannot accommodate a reviewer's time limit
+- **THEN** the reviewer does not start and the hook blocks the turn with the budget exhaustion reason
 
 #### Scenario: Two waves of reviewers
 
-- **WHEN** the change needs two waves of reviewers and their time limits fit the review budget
-- **THEN** both waves run and the hook answers before the client timeout
+- **WHEN** a change has eight delta specs, no comment or interface changes and enough time for review
+- **THEN** all twelve reviewers run concurrently without splitting the work into two waves
 
 ### Requirement: Test plan selections the hook accepts
 
@@ -459,3 +465,86 @@ The prompt of the implementation interface reviewer SHALL name its role and the 
 #### Scenario: Changed browser references
 - **WHEN** the change edits a component file and adds or updates a committed browser reference image
 - **THEN** the interface reviewer's prompt lists both the component file and the image
+
+### Requirement: Tests survive equivalent implementations
+
+The tests reviewer SHALL examine changed tests, setup, assertions and the helpers they rely on. For each `test_design` blocker it SHALL name the affected test, the relevant contract, a concrete refactor that would break the test or an unjustified bypass of that contract, the consequence and a feasible alternative preserving coverage. Missing evidence of behavior remains a `missing_test` finding.
+
+#### Scenario: A test pins an incidental call count
+
+- **WHEN** a retry test requires exactly seven page requests even though an equivalent scan could finish in fewer requests
+- **THEN** the reviewer returns `test_design` and proposes checking recovery and the resulting inventory while retaining the interruption
+
+#### Scenario: The order itself protects data
+
+- **WHEN** the contract requires all data versions to disappear before a marker can be removed
+- **THEN** checking this order at the storage boundary produces no test design finding
+
+#### Scenario: A helper hides unnecessary SQL
+
+- **WHEN** an assertion reads private columns through a helper and the same result is available through the supported interface
+- **THEN** the reviewer returns `test_design` and names the test, helper, observable result and available interface
+
+#### Scenario: A state is otherwise unreachable
+
+- **WHEN** a test uses a database operation to reproduce an interruption that the supported interface cannot induce
+- **THEN** the reviewer allows that setup and still checks whether the outcome is observable at the intended boundary
+
+#### Scenario: A test copies the implementation
+
+- **WHEN** the test derives its expected result by calling the same implementation under test and would pass with the behavior removed
+- **THEN** the reviewer returns `missing_test` and proposes independent evidence of the outcome
+
+#### Scenario: A test replaces a project service
+
+- **WHEN** a module test replaces a project service with a mock and only verifies calls to it despite an available integration fixture
+- **THEN** the tests reviewer returns a blocking `test_design` finding identifying the unsupported mock, the behavior it bypasses and the real integration fixture that exercises that behavior
+- **AND** an allowed simulation of an external failure alone does not justify a blocker
+
+### Requirement: Independent simplification review
+
+The simplification reviewer SHALL examine production code and tests across the change. A `simplify` blocker SHALL locate the code, identify a concrete alternative verified against the repository, explain the material reduction in maintenance and show why the alternative preserves behavior, agreed constraints and regression coverage. Preferences and small savings SHALL NOT block. Changes to agreed guarantees SHALL be `scope` findings.
+
+#### Scenario: Two paths duplicate a policy
+
+- **WHEN** two changed paths independently implement the same nontrivial policy and an existing shared operation already covers both paths including failure cases
+- **THEN** the reviewer returns `simplify` naming both paths, the operation, the redundant logic and evidence that reuse preserves both outcomes
+
+#### Scenario: Test infrastructure duplicates existing facilities
+
+- **WHEN** a change builds a large private fixture and a supported fixture already reproduces all required states and failures with the same isolation
+- **THEN** the reviewer proposes reuse in a `simplify` finding and identifies the scenarios the replacement preserves
+
+#### Scenario: A shorter implementation weakens recovery
+
+- **WHEN** removing a retry path saves code but loses an agreed recovery guarantee
+- **THEN** the reviewer reports the trade-off as `scope` for the user to decide
+
+#### Scenario: A stylistic change saves a few lines
+
+- **WHEN** a reviewer prefers a different function split or sees similar tests for distinct failure modes without a material saving
+- **THEN** the reviewer omits the suggestion or reports it as `minor`
+
+#### Scenario: A repeat checks the proposed correction
+
+- **WHEN** a blocked review is repeated after the agent fixes or rejects a simplification or test design finding
+- **THEN** review checks the evidence for the resolution and subsequent edits without reopening unrelated parts of the change
+
+### Requirement: Reuse existing scenarios when reviewing unit tests
+
+For each added or changed unit test, the simplification reviewer SHALL check whether an integration or E2E scenario already catches the same regression under the same conditions or could do so with a focused assertion. When a unit test pins an implementation detail, the tests reviewer SHALL also look for such a scenario. Reviewers recommending reuse SHALL name the test and the existing or proposed assertion.
+
+#### Scenario: An existing E2E test can replace a check of private state
+
+- **WHEN** a unit test inspects a private checkpoint to verify recovery and an E2E test already restarts the worker after the same interruption
+- **THEN** the tests reviewer names that E2E test in the `test_design` finding and proposes checking the recovered files there
+
+#### Scenario: A unit test duplicates an integration scenario
+
+- **WHEN** a unit test builds a separate fixture to check a conflict that an existing API test already triggers and verifies under the same conditions
+- **THEN** the reviewer cites the API test and its conflict assertion and recommends removing the duplicate if doing so materially reduces maintenance
+
+#### Scenario: An E2E test can cover only the successful case
+
+- **WHEN** an E2E test exercises a successful restore and cannot reliably trigger the failure a unit test covers
+- **THEN** the reviewer keeps the failure case

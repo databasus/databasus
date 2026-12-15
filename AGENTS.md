@@ -97,7 +97,7 @@ Several agents may work on this repo at once, in different worktrees. They share
 - The main agent is the one the user talks to. It works in the checkout or worktree its session starts in. It creates a new git worktree only when the user explicitly asks for one, and it uses a worktree the user created as it is.
 - A background agent is one the main agent starts. It may create a worktree of its own when its work needs one or when the main agent asks it to.
 - Lint and format whenever you want: they touch nothing shared.
-- [`docs/testing.md`](docs/testing.md#checking-work) says which test run a change owes. `mise run test-change` and `mise run test` take turns through a machine-wide lock, so one may wait for another. Repeating one failing test directly takes no lock.
+- [`docs/testing.md`](docs/testing.md#checking-work) says which test run a change owes. `mise run test-change`, `mise run test-group` and `mise run test` hold the same machine-wide lock through cleanup, so one may wait for another. Repeating one failing test directly takes no lock.
 - Never stop the shared test PostgreSQL server or prune Docker, because other runs use them. The one exception is the recovery of that server after a crash while no test run is active. [`docs/testing.md`](docs/testing.md#isolation) describes it.
 
 ---
@@ -112,7 +112,7 @@ An agent runs only the tests a change can affect:
 
 [`docs/testing.md`](docs/testing.md#checking-work) describes how a plan selects tests, including engine versions and end-to-end suites.
 
-An agent never runs `mise run test`, which runs every suite. Only a person starts it, and CI runs every suite before a release.
+An agent never runs `mise run test`, which runs every suite. Only a person starts it. See [CI coverage](docs/testing.md#checking-work) for the suites CI runs before release.
 
 When you write, change, run or review tests, load the [testing skill](.agents/skills/testing/SKILL.md) first. It says how to write a test. [`docs/testing.md`](docs/testing.md) says which kinds of tests exist and how they are isolated.
 
@@ -182,6 +182,9 @@ What the agent does with findings:
 - Run the linter and formatter for each directory the diff touches before finishing.
 
 ## The best code is unwritten
+
+Verify the facts behind your reasoning with reliable online sources instead of relying on memory.
+When they fit the task, follow established practices and naming conventions used in similar projects and across the industry.
 
 Before doing a task, check whether it is needed in this form. If the feature can be skipped or done much more simply, offer that to the user before implementing. Say what they lose and what they save.
 

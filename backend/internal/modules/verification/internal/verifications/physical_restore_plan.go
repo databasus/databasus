@@ -10,10 +10,8 @@ import (
 // recovery script writes beside the data directory.
 const physicalRestoreReserveMb = 1536
 
-// PlanPhysicalRestore is the disk budget of restoring a set, which the recovery script keeps on disk
-// whole until it ends: the set's file and its unpacked copy, the unpacked backups, the combined data
-// directory, the unpacked WAL and what replaying it adds. An unknown size makes the budget the
-// agent's whole free disk. It reports false when the budget does not fit the free disk.
+// The recovery script keeps the bundle and its unpacked copies alongside the assembled
+// cluster and WAL until recovery ends, so they all occupy disk at once.
 func PlanPhysicalRestore(
 	freeDiskMb int64,
 	estimate backups.PhysicalRestoreSetEstimate,
@@ -21,18 +19,20 @@ func PlanPhysicalRestore(
 ) (int64, bool) {
 	rootFullBackupSizeMb, rootFullRawSizeMb := estimate.RootFullBackupSizeMb, estimate.RootFullRawSizeMb
 	if rootFullBackupSizeMb == nil || *rootFullBackupSizeMb <= 0 || rootFullRawSizeMb == nil ||
-		walSegmentSizeBytes == nil {
+		walSegmentSizeBytes == nil || *walSegmentSizeBytes <= 0 || estimate.EmbeddedWal == nil {
 		return freeDiskMb, freeDiskMb > 0
 	}
 
 	setSizeMb := estimate.BackupsSizeMb + estimate.WalSegmentsSizeMb
 	unpackedBackupsMb := estimate.BackupsSizeMb * *rootFullRawSizeMb / *rootFullBackupSizeMb
 	walSegmentSizeMb := float64(*walSegmentSizeBytes) / (1024 * 1024)
-	unpackedWalMb := 2 * float64(estimate.WalSegmentCount) * walSegmentSizeMb
+	archivedWalMb := 2 * float64(estimate.WalSegmentCount) * walSegmentSizeMb
+	// pg_combinebackup copies the last backup's pg_wal into the assembled cluster.
+	embeddedWalMb := (float64(estimate.EmbeddedWal.AllBackups) + float64(estimate.EmbeddedWal.LastBackup)) * walSegmentSizeMb
 
-	budgetMb := int64(math.Ceil(
-		2*setSizeMb + unpackedBackupsMb + *rootFullRawSizeMb + unpackedWalMb + physicalRestoreReserveMb,
+	estimateMb := int64(math.Ceil(
+		2*setSizeMb + unpackedBackupsMb + *rootFullRawSizeMb + archivedWalMb + embeddedWalMb + physicalRestoreReserveMb,
 	))
 
-	return budgetMb, budgetMb <= freeDiskMb
+	return estimateMb, estimateMb <= freeDiskMb
 }

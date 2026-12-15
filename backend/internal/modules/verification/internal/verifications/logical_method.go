@@ -114,18 +114,18 @@ func (m *logicalMethod) planClaims(ctx context.Context, batch claimBatch) (claim
 			continue
 		}
 
-		restorePlan, isFit := PlanRestore(batch.Capacity, batch.ReservedDiskMb, backup)
+		restorePlan, isFit := PlanRestore(batch.Capacity, batch.FreeDiskMb, backup)
 		if !isFit {
 			continue
 		}
 
 		plans[verification.ID] = claimPlan{
-			DiskBudgetMb: restorePlan.DiskBudgetMb,
+			DiskEstimateMb: restorePlan.DiskEstimateMb,
 			Assignment: VerificationAssignment{
 				VerificationID:     verification.ID,
 				BackupID:           &backup.ID,
 				BackupSizeMb:       backup.BackupSizeMb,
-				MaxContainerDiskMb: float64(restorePlan.DiskBudgetMb),
+				MaxContainerDiskMb: 0,
 				ParallelJobs:       restorePlan.ParallelJobs,
 				TargetTime:         nil,
 				Database: AssignedDatabase{

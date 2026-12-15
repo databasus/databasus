@@ -84,8 +84,8 @@ func (s *Store) selectRegistrations(ctx context.Context, request *FileDeletionRe
 		return nil
 	}
 
-	exclusive, err := s.repository.GetStorageIDsByType(ctx, unfinished, s.locator.GetExclusiveWriteTypes())
-	if err != nil || len(exclusive) == 0 {
+	registeredOnly, err := s.repository.GetStorageIDsByType(ctx, unfinished, s.locator.GetRegisteredCleanupTypes())
+	if err != nil || len(registeredOnly) == 0 {
 		return err
 	}
 
@@ -93,7 +93,7 @@ func (s *Store) selectRegistrations(ctx context.Context, request *FileDeletionRe
 	request.registrations = make(map[StoredFileReference]uuid.UUID)
 	selected := make([]StoredFileReference, 0, len(request.References))
 	for _, ref := range request.References {
-		if ref.IsUnpublished && slices.Contains(exclusive, ref.StorageID) {
+		if ref.IsUnpublished && slices.Contains(registeredOnly, ref.StorageID) {
 			id, owned := writes.registrationFor(ref)
 			if !owned {
 				continue

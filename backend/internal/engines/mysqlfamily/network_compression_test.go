@@ -31,7 +31,7 @@ func TestCompressionProbe(t *testing.T) {
 					SSLOption: dumpTool.sslOption,
 				})
 				require.NoError(t, err)
-				t.Cleanup(configFile.remove)
+				t.Cleanup(func() { require.NoError(t, configFile.remove()) })
 				probe := compressionProbe{
 					product:      dumpTool.name,
 					dumpToolPath: dumpTool.path,
@@ -67,10 +67,14 @@ func getShippedDumpTools(t *testing.T) []shippedDumpTool {
 	bundleRoot, err := clienttools.FindBundleRoot(workingDir)
 	require.NoError(t, err)
 
-	mysqldumpPaths, err := filepath.Glob(filepath.Join(bundleRoot, "mysql", "mysql-*", "bin", "mysqldump"))
+	mysqldumpPaths, err := filepath.Glob(
+		clienttools.GetExecutablePath(filepath.Join(bundleRoot, "mysql", "mysql-*", "bin"), "mysqldump"),
+	)
 	require.NoError(t, err)
 
-	mariadbDumpPaths, err := filepath.Glob(filepath.Join(bundleRoot, "mariadb", "mariadb-*", "bin", "mariadb-dump"))
+	mariadbDumpPaths, err := filepath.Glob(
+		clienttools.GetExecutablePath(filepath.Join(bundleRoot, "mariadb", "mariadb-*", "bin"), "mariadb-dump"),
+	)
 	require.NoError(t, err)
 
 	require.NotEmpty(t, mysqldumpPaths)

@@ -21,6 +21,7 @@ TEARDOWN_FIXTURE = "register_run_cleanup"
 # or its recorded supervisor, cleans up after one itself, or makes a removal fail.
 CRASHED_RUN_SIGNS = (
     "SIGKILL",
+    "kill_tree",
     "write_supervisor_record",
     "addfinalizer",
     "remove_run_resources",

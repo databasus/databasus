@@ -47,6 +47,7 @@ func (Settings) TableName() string {
 // refusal never disagree. IsPublicURLConfigured says whether DATABASUS_URL is set, which emailed
 // invitation links need.
 type InstanceSettings struct {
+	InstallationType                  string
 	IsAllowExternalRegistrations      bool
 	IsAllowMemberInvitations          bool
 	IsMemberAllowedToCreateWorkspaces bool

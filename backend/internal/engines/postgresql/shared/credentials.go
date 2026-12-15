@@ -8,10 +8,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"databasus-backend/internal/lib/privatefiles"
 )
 
 type CredentialSpec struct {
-	Host string
+	PrivateTempDir string
+	Host           string
 	// Named after the libpq parameter it maps to: when set, the connection is made to this address
 	// while Host is what the certificate and .pgpass are matched against. That split is what lets an
 	// SSH tunnel forward the traffic without breaking sslmode=verify-full.
@@ -32,28 +35,24 @@ type CredentialTempFiles struct {
 }
 
 func WriteCredentialFilesToTempDir(spec CredentialSpec, password string) (*CredentialTempFiles, error) {
-	dir, err := os.MkdirTemp(os.TempDir(), "pgcreds_")
+	dir, err := privatefiles.NewTempDirectory(spec.PrivateTempDir, "pgcreds_")
 	if err != nil {
 		return nil, fmt.Errorf("failed to create temporary directory: %w", err)
 	}
 
-	if err := os.Chmod(dir, 0o700); err != nil {
-		_ = os.RemoveAll(dir)
+	return writeCredentials(&CredentialTempFiles{Dir: dir}, spec, password)
+}
 
-		return nil, fmt.Errorf("failed to set temporary directory permissions: %w", err)
-	}
-
-	files := &CredentialTempFiles{Dir: dir}
-
+func writeCredentials(files *CredentialTempFiles, spec CredentialSpec, password string) (*CredentialTempFiles, error) {
 	if err := files.writePgpass(spec, password); err != nil {
-		_ = os.RemoveAll(dir)
+		files.Remove()
 
 		return nil, err
 	}
 
 	if spec.TLS.getModeOrDefault() != SslModeDisable {
 		if err := files.writeCertFiles(spec.TLS); err != nil {
-			_ = os.RemoveAll(dir)
+			files.Remove()
 
 			return nil, err
 		}
@@ -215,7 +214,7 @@ func (f *CredentialTempFiles) writePgpass(spec CredentialSpec, password string) 
 	)
 
 	path := filepath.Join(f.Dir, ".pgpass")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+	if err := privatefiles.WriteCredential(path, []byte(content)); err != nil {
 		return fmt.Errorf("failed to write .pgpass file: %w", err)
 	}
 
@@ -248,7 +247,7 @@ func (f *CredentialTempFiles) writeCert(fileName, pem string) (string, error) {
 	}
 
 	path := filepath.Join(f.Dir, fileName)
-	if err := os.WriteFile(path, []byte(pem), 0o600); err != nil {
+	if err := privatefiles.WriteCredential(path, []byte(pem)); err != nil {
 		return "", err
 	}
 

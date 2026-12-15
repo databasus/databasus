@@ -58,7 +58,11 @@ describe('Browser UI shard coverage', () => {
         filter: (path) => basename(path) !== 'references',
       });
       for (const name of ['node_modules', 'src'])
-        await symlink(resolve(name), join(directory, name), 'dir');
+        await symlink(
+          resolve(name),
+          join(directory, name),
+          process.platform === 'win32' ? 'junction' : 'dir',
+        );
       for (const name of ['package.json', 'playwright.config.ts', 'tsconfig.node.json'])
         await cp(resolve(name), join(directory, name));
       const baseline = await listTests({ frontendRoot: directory, signal: controller.signal });

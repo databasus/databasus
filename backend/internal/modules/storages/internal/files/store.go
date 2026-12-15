@@ -126,13 +126,15 @@ func (s *Store) WriteSelectedFile(
 	}
 	access := located.getFileAccess(reference.FileName, s.logger)
 	exclusive, isExclusive := located.Provider.(providers.ExclusiveWriter)
+	settings, requiresDestination := access.Settings.(boundSettings)
 	newRegistration := func() Registration {
 		now := s.clock.Now()
 		return Registration{
-			ID:        pendingID,
-			Reference: reference,
-			Now:       now,
-			NotBefore: now.Add(s.timings.CommitWindow),
+			RequiresDestination: requiresDestination,
+			ID:                  pendingID,
+			Reference:           reference,
+			Now:                 now,
+			NotBefore:           now.Add(s.timings.CommitWindow),
 		}
 	}
 
@@ -163,11 +165,37 @@ func (s *Store) WriteSelectedFile(
 		s.logger.DebugContext(ctx, "creating local storage file", fileName)
 		err = exclusive.SaveNewFile(ctx, access, providers.NewFile{Content: file, Register: register})
 	} else {
-		pending, err = s.repository.InsertIfAbsent(poolCtx, newRegistration())
+		if requiresDestination {
+			err = s.transactor.Transaction(poolCtx, func(tx context.Context) error {
+				registered, insertErr := s.repository.InsertIfAbsent(tx, newRegistration())
+				if insertErr != nil {
+					return insertErr
+				}
+				if bindErr := s.repository.bindDestination(tx, reference, settings); bindErr != nil {
+					return bindErr
+				}
+				pending = registered
+				return nil
+			})
+			access.RecordDeadline = func(recordCtx context.Context, until time.Time) error {
+				persistCtx, cancel := context.WithTimeout(
+					context.WithoutCancel(database.WithoutTransaction(recordCtx)),
+					s.timings.CommitWindow,
+				)
+				defer cancel()
+				return s.repository.recordDeadline(persistCtx, reference, until)
+			}
+		} else {
+			pending, err = s.repository.InsertIfAbsent(poolCtx, newRegistration())
+		}
 		if err != nil {
 			return WriteReceipt{}, err
 		}
 
+		if requiresDestination {
+			trackRegistration(ctx, reference, pending.ID)
+		}
+		access.Checkpoint = deletionCheckpoint{store: s, pending: *pending, isLiveWrite: true}
 		err = located.Provider.SaveFile(ctx, access, file)
 	}
 	if err != nil {
@@ -206,13 +234,8 @@ func (s *Store) ConfirmFileWrites(ctx context.Context, receipts []WriteReceipt) 
 	}
 
 	for _, receipt := range receipts {
-		isReleased, err := s.repository.CompleteIfGeneration(ctx, receipt.PendingDeletionID, receipt.Generation)
-		if err != nil {
-			return err
-		}
-
-		if !isReleased {
-			return fmt.Errorf("%w: %s", ErrReceiptNoLongerValid, receipt.Reference.FileName)
+		if err := s.repository.confirmReceipt(ctx, receipt); err != nil {
+			return fmt.Errorf("%w: %s", err, receipt.Reference.FileName)
 		}
 	}
 
@@ -225,6 +248,12 @@ func (s *Store) ConfirmFileWrites(ctx context.Context, receipts []WriteReceipt) 
 func (s *Store) RequestFileDeletions(ctx context.Context, references []StoredFileReference) error {
 	if !s.repository.IsInTransaction(ctx) {
 		return ErrTransactionRequired
+	}
+
+	if ctx.Value(checkedFilesKey{}) != nil {
+		if err := RequireCheckedDeletions(ctx, references); err != nil {
+			return err
+		}
 	}
 
 	// A reference with no name cannot become an obligation, and a caller deriving names from a row

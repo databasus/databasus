@@ -89,7 +89,7 @@ Tests from every worktree on a machine share one Docker daemon. Nothing a test c
   - Stale networks are collected automatically. A killed run or a Docker restart can leave networks behind. Each backend test process removes them once: the networks in the test range that are older than an hour and have no running container.
   - With Docker on firewalld, every network is an interface in the firewall zone, and each one slows network creation further.
 - **Images.** An image a run builds has a tag no concurrent run uses, and the run removes it when it ends.
-  - `mise run test` and `mise run test-change` build `databasus-test-run:local`. These runs take turns through their lock, so the tag cannot collide. The next run replaces an image that a killed run left.
+  - A managed run tags its own application image as `databasus-test-run:<run ID>`. Cleanup removes the tag only when its image ID matches the recorded build. Later runs use different tags. After a forced termination, check the run ID and image ID before removing a leftover tag.
   - The direct upgrade command builds `databasus-upgrade-test:<run ID>`.
   - An image named through `DATABASUS_IMAGE` is used as given and never removed.
 - **Everything else.** Ports come from `127.0.0.1:0` or `httptest`, and files from `t.TempDir()`. Containers and processes get unique names and labels, and `t.Cleanup` removes them.
@@ -142,7 +142,7 @@ Each command adds its own layer on top:
   - Slow packages mostly wait on containers and get a lower package limit. The group already lasts as long as its longest package, so a higher limit only adds memory.
   - Slow packages also get a parallel test limit. Their tests start containers, and the Docker daemon they share is the bottleneck. With one test per logical processor, dozens of Patroni clusters start at once. Container stops and network removals then outlast their deadlines, and the group fails and leaks containers.
   - Other packages mostly compute and get a higher limit.
-  - The [test runner](../scripts/test.sh) owns the numbers.
+  - The [test runner](../scripts/run_tests.py) owns the numbers.
 
   Every other suite starts beside the backend groups, each as soon as what it needs is ready:
   - The frontend tests, the [crashed-run probes](#browser-end-to-end-suite), script tests, review hook tests, the browser suite's unit tests and browser UI start at once.
@@ -152,8 +152,8 @@ Each command adds its own layer on top:
 
   A failed suite stops no other suite. Only a failed image build keeps the suites that run the image from starting.
 
-  The run ends with a summary of each suite's outcome and duration, the build's duration and the total. It also copies its output to a new `temp/test-<time>.txt` file in the checkout.
-- **`mise run test-change <change>`** runs a [test plan](#test-plans)'s selection on the same schedule, with the same limits and timeouts, starting only what the plan selects. Its output goes to `temp/test-change-<change>-<time>.txt`.
+  The run ends with a summary of each suite's outcome and duration, the build's duration and the total. All three managed commands write separate logs to `temp/test-<run ID>.log` in the checkout.
+- **`mise run test-change <change>`** runs a [test plan](#test-plans)'s selection on the same schedule, with the same limits and timeouts, starting only what the plan selects.
 - **Browser UI** takes its worker count from its runner. Locally that is half the host's logical processors rounded up, and at least two. In CI it is two per shard.
 - **A direct package run** uses Go's defaults and gets the whole machine.
 
@@ -271,7 +271,7 @@ Each test also runs against a container, PostgreSQL or MinIO, so its own logic i
 
 Both use a dedicated Neon project that holds no production data. Each run marks what it creates and removes it at the end. It also sweeps what killed runs left behind, so parallel runs share one project.
 
-Without the Neon settings, a test skips locally. In CI its group requires the settings, so a missing secret fails the check. The settings to fill locally are the `# tests` entries of [`.env.example`](../.env.example). [`scripts/neon_secret_test.py`](../scripts/neon_secret_test.py) lists which CI group receives which secret.
+Without the Neon settings, a test skips locally. In CI its group requires the settings, so a missing secret fails the check. The settings to fill locally are the `# tests` entries of [`.env.example`](../.env.example). [`scripts/ci/tests/neon_secret_test.py`](../scripts/ci/tests/neon_secret_test.py) lists which CI group receives which secret.
 
 ## Databasus recovery-cycle tests
 
@@ -365,7 +365,7 @@ The standalone command tests `DATABASUS_IMAGE` when it is set, or builds an imag
 
 ## Checking work
 
-An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). It never runs `mise run test`: that command runs every suite, and only a person starts it. CI runs every suite before a release.
+An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). It never runs `mise run test`: that command runs every suite, and only a person starts it. CI runs every applicable suite before release except the local-only `review-hooks` and `lifecycle-interruption-checks` suites.
 
 - For work outside an OpenSpec change, run the affected package or screen tests directly.
 - For a presentation change, run the frontend checks and verify the affected layout in a browser.
@@ -379,11 +379,89 @@ An agent checks a finished change with `mise run test-change <change>`, which ru
 - the browser end-to-end suite and its unit, lifecycle and interruption checks;
 - the script and review hook tests.
 
-Podman and filesystem tests remain separate, because they require additional host setup. `mise run test` and `mise run test-change` share a machine-wide lock, so runs from several worktrees take turns. A direct package test takes no such lock.
+Podman and filesystem tests remain separate, because they require additional host setup. `mise run test`, `mise run test-change` and `mise run test-group` hold the same machine-wide lock through cleanup, so runs from several worktrees take turns. A direct package test takes no such lock.
 
-[Slow-package selection](../backend/test-slow-packages.txt) bounds container load. Register a package there when it starts containers or networks, or when it runs for over a minute. Unlisted packages run in the other group. The [test runner](../scripts/test.sh) owns process limits, package timeouts and the order of the suites.
+[Slow-package selection](../backend/test-slow-packages.txt) bounds container load. Register a package there when it starts containers or networks, or when it runs for over a minute. Unlisted packages run in the other group. The [test runner](../scripts/run_tests.py) owns process limits, package timeouts and the order of the suites.
 
 A break in the backup pipeline can pass every module test. When a change touches that pipeline, its plan selects the affected packages in `backend/internal/modules/backups/e2e`.
+
+### Platform test groups
+
+For an OpenSpec change, select only the tests the diff can break. On Ubuntu, `mise run test-change <change>` runs the part of that selection applicable to the host. CI selects its own groups independently of the plan. The review hook suite and the separate lifecycle interruption checks run only locally.
+
+[Platform rules](../backend/internal/lib/testplatform/groups.json) assign each test to a group. A new package defaults to the common group. A new test inherits its package's group. The closest package path wins, and an explicit test name takes precedence. For example, `apptest.TestNew` runs everywhere while `apptest.TestPhysicalStartupWork` needs the physical backup group. When adding a shared test to a server package, make the package common and assign its server tests explicitly.
+
+<!-- platform groups -->
+| Platform test group | Linux x64 | Linux arm64 | Windows x64 |
+|---|---|---|---|
+| Common logic, API, migrations and schedules | Yes | Yes | Yes |
+| Logical PostgreSQL, MySQL, MariaDB and MongoDB backups and restores | Yes | Yes | Yes |
+| SQLite over SSH, files and SFTP | Yes | Yes | Yes |
+| SQLite reader self-removal on the Linux SSH server | Yes | Yes | No |
+| Storage and notifications | Yes | Yes | Yes |
+| File privacy, processes and cancellation through the API | Yes | Yes | Yes |
+| Desktop startup and client checks | Yes | Yes | Yes |
+| Server image and upgrades | Yes | Yes | No |
+| Physical PostgreSQL backups, WAL, Patroni and CloudNativePG | Yes | Yes | No |
+| Docker restore verification and verification agent | Yes | Yes | No |
+| Frontend | Yes | Yes | Yes |
+| Browser UI, end-to-end and lifecycle checks | Yes | Yes | Yes |
+| Scripts and review hooks | Yes | Yes | No |
+<!-- end platform groups -->
+
+Regenerate the table with `go -C backend run ./tools/testplatform -table write`. Within an available group, [image restrictions](../backend/internal/lib/testcontainers/unavailable_images.json) exclude only scenarios that need an unavailable image. On arm64 this affects MySQL 5.7 and MariaDB 5.5. Version parsing still runs. On Windows the private file access check needs NTFS and elevation for the temporary account.
+
+A direct `go test -run` can succeed without matching a test. Managed runs check each selector. A typo fails the run. A confirmed platform exclusion counts as zero executed tests. A runtime skip means the test was applicable but skipped during execution. Use `none` only when the change cannot break any test.
+
+### Native Windows tools
+
+Use a Windows x64 checkout on NTFS. Install Git and the Windows build of [mise](https://mise.jdx.dev/), then open PowerShell in the checkout root. Review `mise.toml` before trusting the project. The following commands install just the test tools with the versions and checksums from `mise.lock`.
+
+```powershell
+mise trust
+mise install --locked go python uv node pnpm golangci-lint
+mise exec python -- python -m unittest discover -s scripts -p native_runner_tools_test.py
+```
+
+The check runs each tool from the root, `backend` and `frontend`. Use `mise exec <tool> --` before direct commands if mise is not active in your shell. Neither Bash nor WSL is required to run the tools. The development environment check (`mise run doctor`) targets Ubuntu.
+
+| Selection | Additional setup |
+|---|---|
+| Pure Go computation | None. Run with `mise exec go -- go -C backend test ./internal/lib/testwait`. |
+| Backend integration | Provide a local Docker daemon running Linux containers. Module tests need the shared PostgreSQL server. Engine tests need the client programs for the engines they exercise. |
+| Frontend | Run `mise exec node pnpm -- pnpm --dir frontend install --frozen-lockfile`. Browser UI tests also need Docker. |
+| Browser controller | Run `mise exec python uv -- uv sync --locked --project e2e/browser`. Its unit tests use the Docker CLI and Compose plugin to validate configuration offline. They work without a running Docker daemon. End-to-end and lifecycle checks also use Docker Compose. |
+
+Run the following commands from the checkout root before direct backend integration tests on Windows. Set Docker Desktop to Linux containers and use the local Docker context. The shared database stays running between tests.
+
+```powershell
+mise exec python go -- python scripts/windows_services.py
+mise exec python go -- python scripts/windows_clients.py
+mise exec python go -- python scripts/windows_clients.py --check
+mise exec go -- go -C backend test -count=1 ./internal/lib/testdb ./internal/engines/clienttools
+```
+
+The first command starts the shared database, checks SQL through the published port, reads a file from a read-only bind mount and makes a signed MinIO request. If the mount fails, check Docker file sharing for the checkout. For an unreachable address check loopback port forwarding. For a rejected signature check the host and Docker clocks and any proxy that rewrites the request.
+
+The client installer checks the [Windows files](../assets/desktop/windows-x64/) against the committed SHA256 inventory, then copies the required commands, DLLs and private resources into `assets/tools/windows-x64`. It needs no vendor downloads. Existing installations are verified in place. If an installed file differs, move that directory aside and rerun the installer. If the checkout fails verification, restore the committed inputs or follow the [upgrade procedure](how-to-upgrade-deps.md#desktop-tool-bundles). A system copy cannot satisfy this check.
+
+Run the tests as an ordinary user. For tests that create symbolic links, enable Developer Mode or use an account with the Create symbolic links right. The cross-volume storage check needs a second writable fixed drive. Accept the elevation prompt for `TestPrivateFileAccess`. Its supervisor creates a temporary local account, checks the worker with a separate user token and confirms account deletion even if the worker dies. Refusing elevation or failing to confirm removal fails the check.
+
+Browser tests exercise the Linux application image. The Python controller runs on Windows and uses Docker Compose, a local engine that supports `docker image save --platform` and an isolated privileged Docker daemon for recovery checks. Browser tests do not exercise the native Desktop executable. Run `mise exec go -- go -C backend test -count=1 -timeout 60m ./cmd/databasus -run '^TestDesktopProfile$'` for that.
+
+#### MySQL row restoration on Windows
+
+After the Windows setup above, run these commands from the checkout root in PowerShell with Go on PATH. The test application uses a Desktop profile and looks for `assets/tools/windows-x64` beside its executable. A regular `go test` run puts the executable in a temporary directory. Build it in the checkout root so the test uses the installed clients.
+
+```powershell
+go -C backend test -c -o ..\mysql.test.exe ./internal/modules/backups/e2e/mysql
+if ($LASTEXITCODE) { throw "MySQL test build failed" }
+.\mysql.test.exe '-test.count=1' '-test.v' '-test.timeout=10m' '-test.run' '^TestBackupAndRestoreMysql$/^MySQL_(5[.]7|8[.]0|8[.]4|9|26)$/^restores_the_rows$'
+if ($LASTEXITCODE) { throw "MySQL restore test failed" }
+Remove-Item -LiteralPath .\mysql.test.exe
+```
+
+Confirm that `restores_the_rows` passes for each refreshed line. A skipped or unmatched test leaves that line unverified.
 
 ### Test plans
 
@@ -396,13 +474,13 @@ Every OpenSpec change carries a test plan, `tests.md`, written after its task li
 | Selector | Runs |
 |---|---|
 | `backend <package pattern> [-run <regex>]` | Go packages of the backend module, as `go test` patterns relative to `backend/`, optionally filtered |
-| `frontend <path> [-t <test name>]` | frontend test files under a path relative to `frontend/`, starting with `src/` |
+| `frontend <path> [-t <test name>]` | frontend test files under a path relative to `frontend/`, starting with `src/` or `tooling/` |
 | `suite <name>` | `browser-ui`, `e2e-browser`, `e2e-unit`, `lifecycle` (the crashed-run probes and the parts of the other lifecycle probes), `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks` |
 | `none` | nothing, as the only line, for a change that can break no test |
 
-Selectors name tests, never commands, flags, limits or timeouts. The runner applies the limits of [Parallelism in local runs](#parallelism-in-local-runs) and the browser ordering of `mise run test`. A plan never selects the whole test set: the review hooks refuse `./...`, `./internal/...`, `./internal/modules/...`, `./internal/engines/...` and `./internal/lib/...`, any pattern that reaches the upgrade test, such as `./e2e/...`, and `src` or a whole frontend layer: `src/pages`, `src/widgets`, `src/features`, `src/entities` or `src/shared`.
+Selectors name tests, never commands, flags, limits or timeouts. The runner applies the limits of [Parallelism in local runs](#parallelism-in-local-runs) and the browser ordering of `mise run test`. A plan never selects the whole test set: the review hooks refuse `./...`, `./internal/...`, `./internal/modules/...`, `./internal/engines/...` and `./internal/lib/...`, any pattern that reaches the upgrade test, such as `./e2e/...`, and `tooling`, `src` or a whole frontend layer: `src/pages`, `src/widgets`, `src/features`, `src/entities` or `src/shared`.
 
-A selector that runs no test fails the run and is named in its output. A backend selector fails when its pattern matches or loads no package, or when no test at the depth of its `-run` filter passed, failed or skipped: one level without a filter, two for `TestA/sub`. A selector whose tests all skipped, such as the Neon tests without their settings, passes, and the run prints the skips and names the selector. A frontend selector fails when its path does not exist or no test under it passed or failed; a directory matches only the files inside it, not a sibling that shares its name as a prefix. A mistyped filter therefore cannot pass by running nothing. When two selectors overlap, the tests they share run once for each.
+An unmatched selector fails the run. A confirmed platform exclusion is the exception. If every selected test is excluded, the command succeeds and reports the reasons and zero executed tests. An invalid or unverified filter still fails. A backend selector fails when its pattern matches or loads no package, or when no test at the depth of its `-run` filter passed, failed or skipped: one level without a filter, two for `TestA/sub`. A selector whose tests all skipped, such as the Neon tests without their settings, passes, and the run prints the skips and names the selector. A frontend selector fails when its path does not exist or no test under it passed or failed; a directory matches only the files inside it, not a sibling that shares its name as a prefix. A mistyped filter therefore cannot pass by running nothing. When two selectors overlap, the tests they share run once for each.
 
 **Engine versions.** Engine tests run each supported version as a subtest, so `-run` selects versions. SQLite has no versions; its tests run per [host](#sqlite-and-file-host-tests) instead. Select the versions where the behavior under test differs. When nothing in the changed path depends on the version, select the oldest and the newest supported version of each affected engine. Read the subtest names in the package before writing the filter: they differ between packages, such as `postgres:17` in the engine tests and `PostgreSQL 17` in the backup tests, and Go replaces spaces in subtest names with underscores.
 
@@ -432,7 +510,7 @@ CI repeats local verification on clean runners. The [release workflow](../.githu
 - Unsupported server images follow the [shared exclusion policy](../backend/internal/lib/testcontainers/unavailable_images.json). Those versions still run where images exist, and container-free refusal checks remain on ARM. Other image failures are fatal.
 - Image-based suites consume candidates built for the tested commit and architecture. Host, engine and candidate architecture are checked before scenarios.
 - Podman and network-filesystem tests need suitable hosts. Local fixture checks do not prove mounted-filesystem behavior.
-- The `logical` and `storage-providers` groups need repository secrets for the [Neon tests](#neon-tests). [`scripts/neon_secret_test.py`](../scripts/neon_secret_test.py) names them per group.
+- The `logical` and `storage-providers` groups need repository secrets for the [Neon tests](#neon-tests). [`scripts/ci/tests/neon_secret_test.py`](../scripts/ci/tests/neon_secret_test.py) names them per group.
 - Backend CI uses race detection. Add `-race` to a direct local command when reproducing a reported race. Routine local runs omit it for speed.
 - Python quality and dependency checks gate both release and development publication. Offline dependency checks do not establish release age or replace locked installation.
 
@@ -467,7 +545,7 @@ hk check --check --all --step python-lint
 The runner and hook integration tests use the real pinned tools in temporary Git repositories. Prepare their shared dependency environment before running the script tests:
 
 ```sh
-mise exec -- uv sync --locked --project e2e/browser
+mise exec python uv -- uv sync --locked --project e2e/browser
 mise exec -- python3 -m unittest discover -s scripts -p '*_test.py'
 ```
 
@@ -527,7 +605,7 @@ To repeat one failing test, call its Go or frontend runner directly. This takes 
 | Its parts that need no Docker daemon                   | `mise run e2e:unit`                                                              |
 | Its complete lifecycle probes                          | `mise run e2e:lifecycle`                                                         |
 | One lifecycle group                                    | `mise run e2e:lifecycle failures` (or `interruption`, `isolation`)                 |
-| One backend remainder shard                            | See the race-enabled shard command below |
+| One backend remainder shard                            | Repeat a shard locally as shown below. For a reported race, add `-race` to a direct Go run |
 | Review hook tests                                      | `python3 -m unittest discover -s .agent-hooks -p '*_test.py'`                    |
 
 Parallel test binaries collide on the name of the Ryuk reaper, the container Testcontainers starts to remove a test process's leftovers. The full command that repeats a backend test is therefore:
@@ -537,15 +615,7 @@ cd backend
 TESTCONTAINERS_RYUK_DISABLED=true go test -count=1 -run 'TestName/scenario text' ./internal/modules/<module>/...
 ```
 
-To repeat one backend remainder shard with CI concurrency and race detection, run from the repository root:
-
-```sh
-packages=$(mise run --quiet backend:test-group-packages other-1-of-3)
-pattern=$(mise run --quiet backend:test-group-tests other-1-of-3)
-TESTCONTAINERS_RYUK_DISABLED=true go -C backend test -race -p=8 -parallel=2 -count=1 -timeout 40m -run "$pattern" $packages
-```
-
-Use `other-2-of-3` and `other-3-of-3` for the remaining selections. The same commands repeat a shard of another sharded group by its name, such as `patroni-2-of-6`. For a `cnpg` shard, use `-parallel=4`, as its CI runner does. For a `physical` shard, use `-p=2`, so only two PostgreSQL version packages run at once, as on its CI runner.
+To repeat a CI selection locally, use the hidden command `mise run test-group other-1-of-3`. Use `other-2-of-3`, `other-3-of-3` or another matrix entry such as `patroni-2-of-6` for a different shard. Omit the suffix to run a whole group. Local groups use the same package limits and 15 or 60 minute timeouts as other local runs. CI also enables race detection and requires its declared external service checks. Use the same `DATABASUS_IMAGE` setting to reproduce the lifecycle selection.
 
 The provider root runs separately, without overlapping test work:
 

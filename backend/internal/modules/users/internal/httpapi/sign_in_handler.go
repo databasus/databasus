@@ -43,6 +43,7 @@ func (h *Handler) GetSignInOptions(
 
 	return GetSignInOptions200JSONResponse{
 		HasAnyUser:         options.HasAnyUser,
+		InstallationType:   options.InstallationType,
 		IsRegistrationOpen: options.IsRegistrationOpen,
 	}, nil
 }

@@ -29,6 +29,9 @@ class TestSignIn:
 
         expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
         expect(page.get_by_role("button", name="Forgot password?", exact=True)).to_have_count(0)
+        expect(page.get_by_text("Continue with GitHub", exact=True)).to_have_count(0)
+        expect(page.get_by_text("Continue with Google", exact=True)).to_have_count(0)
+        expect(page.locator("iframe[src*='challenges.cloudflare.com']")).to_have_count(0)
 
         sign_in(page, instance_admin)
 

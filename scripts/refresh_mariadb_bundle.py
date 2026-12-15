@@ -6,8 +6,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from artifact_download import download_verified_artifact
-from client_bundles import get_client_archives, get_file_sha256
+from dependencies.client_bundles import get_client_archives, get_file_sha256
+from release.artifact_download import download_verified_artifact
 
 
 @dataclass(frozen=True)

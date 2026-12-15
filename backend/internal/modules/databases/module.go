@@ -190,11 +190,13 @@ type Module interface {
 }
 
 type Deps struct {
-	DB             *gorm.DB
-	Transactor     *database.Transactor
-	Logger         *slog.Logger
-	AuditLog       *audit.Log
-	FieldEncryptor *crypto.FieldEncryptor
+	EmbeddedPostgresPort int
+	PrivateTempDir       string
+	DB                   *gorm.DB
+	Transactor           *database.Transactor
+	Logger               *slog.Logger
+	AuditLog             *audit.Log
+	FieldEncryptor       *crypto.FieldEncryptor
 	// ClientToolsDir holds the client tool bundles; the MySQL and MariaDB version detection refuses a
 	// server version without one.
 	ClientToolsDir string
@@ -210,13 +212,16 @@ type Deps struct {
 
 func New(deps Deps) Module {
 	physicalDatabases := postgresqlphysical.New(postgresqlphysical.Deps{
-		Repositories:   postgresqlphysical.NewRepositories(deps.DB, deps.FieldEncryptor),
-		FieldEncryptor: deps.FieldEncryptor,
-		Logger:         deps.Logger,
+		PrivateTempDir:       deps.PrivateTempDir,
+		EmbeddedPostgresPort: deps.EmbeddedPostgresPort,
+		Repositories:         postgresqlphysical.NewRepositories(deps.DB, deps.FieldEncryptor),
+		FieldEncryptor:       deps.FieldEncryptor,
+		Logger:               deps.Logger,
 	})
 
 	logicalDatabases := postgresqllogical.New(
 		postgresqllogical.Deps{
+			PrivateTempDir: deps.PrivateTempDir,
 			Repositories:   postgresqllogical.NewRepositories(deps.DB, deps.FieldEncryptor),
 			FieldEncryptor: deps.FieldEncryptor,
 			Logger:         deps.Logger,
@@ -226,12 +231,14 @@ func New(deps Deps) Module {
 		logicalDatabases,
 		physicalDatabases,
 		mysql.New(mysql.Deps{
+			PrivateTempDir: deps.PrivateTempDir,
 			Repositories:   mysql.NewRepositories(deps.DB, deps.FieldEncryptor),
 			FieldEncryptor: deps.FieldEncryptor,
 			Logger:         deps.Logger,
 			ClientToolsDir: deps.ClientToolsDir,
 		}),
 		mariadb.New(mariadb.Deps{
+			PrivateTempDir: deps.PrivateTempDir,
 			Repositories:   mariadb.NewRepositories(deps.DB, deps.FieldEncryptor),
 			FieldEncryptor: deps.FieldEncryptor,
 			Logger:         deps.Logger,

@@ -88,6 +88,8 @@ export const es: typeof en = {
       community: 'Comunidad',
       discord: 'Discord',
       telegram: 'Telegram',
+      installationTypeHint:
+        'Modo de escritorio o servidor, arquitectura del procesador y método de instalación.',
       newVersionAvailable: 'Nueva versión disponible',
     },
     diskUsage: {
@@ -119,6 +121,7 @@ export const es: typeof en = {
     },
   },
   errors: {
+    storageChanged: 'La configuración cambió. Revísela antes de repetir la prueba.',
     cleanupPending:
       'La limpieza de archivos sigue en curso. Espera a que termine o elimina los almacenamientos afectados de forma individual, aceptando que tendrás que eliminar manualmente los archivos restantes.',
     alreadyMember: 'Este usuario ya es miembro del espacio de trabajo.',
@@ -135,6 +138,8 @@ export const es: typeof en = {
       'Databasus no pudo establecer el límite. Ejecuta estos comandos como superusuario y luego usa Comprobar de nuevo.',
     inUse:
       'Todavía lo usa una base de datos o una copia de seguridad o restauración en curso. Inténtelo de nuevo cuando nada lo use.',
+    backupDeletionBlocked:
+      'No se pudo eliminar la copia de seguridad. Inténtelo de nuevo. Si el problema continúa, revise la protección contra eliminación y los permisos de almacenamiento.',
     backupNotCompleted: 'Solo se puede verificar una copia de seguridad completada.',
     alreadyRunning: 'Esto ya está en curso. Espere a que termine e inténtelo de nuevo.',
     noExtendableChain: 'Realiza un backup completo antes de iniciar uno incremental.',
@@ -2794,6 +2799,37 @@ export const es: typeof en = {
     stale: 'No se pudo actualizar el estado.',
   },
   storages: {
+    refreshingSettings: 'Actualizando la configuración del almacenamiento…',
+    multipart: {
+      details: 'Detalles técnicos',
+      initiate:
+        'No se pudo iniciar la segunda carga. Pida al administrador que compruebe si el bucket permite cargas por partes.',
+      part: 'No se pudo enviar una parte del segundo archivo. Compruebe la conexión y los permisos de carga por partes.',
+      complete:
+        'No se pudo completar la segunda carga. Pida al administrador que compruebe si el bucket permite cargas por partes.',
+      read: 'No se pudo verificar el segundo archivo de prueba. Pida al administrador que revise los permisos de lectura y compruebe si el archivo ha cambiado.',
+    },
+    lock: {
+      testWarning:
+        'Ni los administradores pueden borrar estos archivos hasta que venza la protección. Si cancela los cambios, seguirán en el bucket.',
+      label: 'Proteger las nuevas copias contra el borrado (días)',
+      hint: 'Indique los días solo si el bucket no tiene un plazo predeterminado. Deje el campo vacío para usar sus reglas sin verificar un mínimo.',
+      invalid: 'Introduzca un número entero de días mayor que cero.',
+      tooLong: 'El plazo es demasiado largo. Reduzca el número de días.',
+      warning:
+        'Ni los administradores pueden borrar los archivos antes de tiempo. Vaciar el campo o cancelar los cambios conserva los bloqueos existentes.',
+      probe:
+        'En el bucket pueden quedar hasta dos archivos de prueba. Quizá deba borrarlos cuando venza la protección.',
+      confirm: '¿Crear dos archivos de prueba protegidos en {{bucket}}?',
+      minimum: 'Protección mínima contra el borrado en días: {{days}}',
+      create: 'Crear archivos de prueba protegidos',
+      rules: 'El bucket determina la protección contra el borrado',
+      failed:
+        'No se pudo verificar el plazo (días: {{days}}). Pida al administrador que revise el plazo predeterminado y los permisos.',
+      clearing:
+        'Vaciar el campo desactiva la verificación. Compruebe antes que las reglas sean suficientes.',
+      requirements: 'Requisitos de S3',
+    },
     usageUnavailable: 'No se pudo actualizar el espacio ocupado por las copias de seguridad.',
     cleanup: {
       title: 'La limpieza sigue en curso',

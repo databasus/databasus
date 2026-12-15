@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"databasus-backend/internal/lib/crypto"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
 	"databasus-backend/internal/modules/storages"
 )
@@ -20,20 +21,26 @@ func downloadParentManifest(
 	ctx context.Context,
 	spec backupExecutionSpec,
 ) (manifestPath string, cleanup func(), err error) {
-	tmpDir, err := os.MkdirTemp(os.TempDir(), "pgincr_"+uuid.New().String())
+	opened, openedStorageID, err := openParentManifest(ctx, spec)
+	if err != nil {
+		return "", func() {}, fmt.Errorf("fetch parent manifest: %w", &parentManifestOpenError{Err: err})
+	}
+	defer func() { _ = opened.Close() }()
+
+	return stageManifest(spec, opened, openedStorageID)
+}
+
+func stageManifest(
+	spec backupExecutionSpec,
+	opened io.Reader,
+	openedStorageID uuid.UUID,
+) (manifestPath string, cleanup func(), err error) {
+	tmpDir, err := privatefiles.NewTempDirectory(spec.PrivateTempDir, "pgincr_")
 	if err != nil {
 		return "", func() {}, fmt.Errorf("create temp dir: %w", err)
 	}
 
 	cleanupAll := func() { _ = os.RemoveAll(tmpDir) }
-
-	opened, openedStorageID, err := openParentManifest(ctx, spec)
-	if err != nil {
-		cleanupAll()
-
-		return "", func() {}, fmt.Errorf("fetch parent manifest: %w", &parentManifestOpenError{Err: err})
-	}
-	defer func() { _ = opened.Close() }()
 
 	reader := &storageStreamReader{reader: opened, readErr: nil}
 	decoded := io.Reader(reader)

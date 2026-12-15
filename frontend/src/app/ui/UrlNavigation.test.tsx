@@ -41,7 +41,11 @@ afterEach(() => window.history.replaceState(null, '', initialAddress));
 const prepareNavigation = (databases: Database[] = [database]) => {
   activateSession({ userId: 'owner-id' });
   server.use(
-    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
+    mockApi.get('/sign-in-options', 200, {
+      installationType: 'server-x64-docker',
+      hasAnyUser: true,
+      isRegistrationOpen: true,
+    }),
     mockApi.get('/users/{userId}', 200, {
       id: 'owner-id',
       name: 'Owner',
@@ -59,6 +63,7 @@ const prepareNavigation = (databases: Database[] = [database]) => {
       isMemberAllowedToCreateWorkspaces: false,
       twoFactorRequirement: 'OFF',
       isEmailConfigured: false,
+      installationType: 'server-x64-docker',
       isPublicUrlConfigured: false,
     }),
     mockApi.get('/workspaces', 200, { items: [workspace] }),

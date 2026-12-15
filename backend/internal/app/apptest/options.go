@@ -14,6 +14,9 @@ import (
 type Option func(*settings)
 
 type settings struct {
+	installationType             string
+	readDelay                    *ReadDelay
+	s3MaxPartsPerObject          int
 	isTelemetryEnabled           bool
 	telemetryReceiverURL         string
 	telemetryIdentityPath        string
@@ -211,4 +214,12 @@ func WithAgentBinariesDir(directory string) Option {
 
 func WithSqliteReaderBuildsDir(directory string) Option {
 	return func(applied *settings) { applied.sqliteReaderBuildsDir = directory }
+}
+
+func WithS3MaxPartsPerObject(parts int) Option {
+	return func(applied *settings) { applied.s3MaxPartsPerObject = parts }
+}
+
+func WithInstallationType(installationType string) Option {
+	return func(options *settings) { options.installationType = installationType }
 }

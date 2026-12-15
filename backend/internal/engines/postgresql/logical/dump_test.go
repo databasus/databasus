@@ -2,7 +2,10 @@ package logical
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,12 +20,54 @@ const stubSourcePassword = "stub-secret-password"
 func TestDump(t *testing.T) {
 	t.Parallel()
 
+	for _, cancelDump := range []bool{false, true} {
+		name := "removes TLS files after a failed dump"
+		if cancelDump {
+			name = "removes TLS files after canceling a running dump"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			clientTools := pgshared.ClientTools{Root: t.TempDir()}
+			source := newStubSource("orders")
+			root := t.TempDir()
+			source.settings.PrivateTempDir = root
+			source.settings.TLS = pgshared.TLS{
+				Mode:       pgshared.SslModeVerifyFull,
+				ClientCert: "cert",
+				ClientKey:  "key",
+				RootCert:   "root",
+			}
+			marker := filepath.Join(t.TempDir(), "started")
+			writeStubTool(
+				t,
+				clientTools,
+				pgshared.Version17,
+				pgshared.ExecutablePgDump,
+				toolstub.Spec{CredentialsRoot: root, LeaderFile: marker, IsWaiting: cancelDump, ExitCode: 1},
+			)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- source.Dump(ctx, newStubDumpSpec(clientTools, pgshared.Version17), &bytes.Buffer{}) }()
+			if cancelDump {
+				process := toolstub.WaitForProcess(t, marker)
+				cancel()
+				process.WaitForExit(t)
+			}
+			require.Error(t, <-done)
+			require.FileExists(t, marker)
+			entries, err := os.ReadDir(root)
+			require.NoError(t, err)
+			require.Empty(t, entries)
+		})
+	}
+
 	t.Run("writes the pg_dump archive into the output with the dump scope in the arguments", func(t *testing.T) {
 		t.Parallel()
 		clientTools := pgshared.ClientTools{Root: t.TempDir()}
 		pgDump := writeStubTool(t, clientTools, pgshared.Version16, pgshared.ExecutablePgDump, toolstub.Spec{
 			IsReadingStdin: false,
-			Script:         "printf 'PGDMP-archive'",
+			Output:         "PGDMP-archive",
 		})
 		var dumpedArchive bytes.Buffer
 
@@ -81,7 +126,7 @@ func TestDump(t *testing.T) {
 		clientTools := pgshared.ClientTools{Root: t.TempDir()}
 		writeStubTool(t, clientTools, pgshared.Version16, pgshared.ExecutablePgDump, toolstub.Spec{
 			IsReadingStdin: false,
-			Script:         `echo 'pg_dump: error: fe_sendauth: no password supplied' >&2; exit 1`,
+			Diagnostic:     "pg_dump: error: fe_sendauth: no password supplied", ExitCode: 1,
 		})
 
 		err := newStubSource(
@@ -105,37 +150,34 @@ func TestDump(t *testing.T) {
 
 	for _, testCase := range []struct {
 		name            string
-		script          string
+		response        toolstub.Spec
 		expectedMessage string
 	}{
 		{
 			name:            "reports a rejected connection when pg_dump names pg_hba.conf",
-			script:          `echo 'FATAL:  no pg_hba.conf entry for host "10.0.0.5"' >&2; exit 1`,
+			response:        toolstub.Spec{Diagnostic: "FATAL:  no pg_hba.conf entry for host \"10.0.0.5\"", ExitCode: 1},
 			expectedMessage: "PostgreSQL connection rejected by server configuration (pg_hba.conf).",
 		},
 		{
 			name:            "reports a failed authentication when pg_dump names the password",
-			script:          `echo 'FATAL:  password authentication failed for user "backup_user"' >&2; exit 1`,
+			response:        toolstub.Spec{Diagnostic: "FATAL:  password authentication failed for user \"backup_user\"", ExitCode: 1},
 			expectedMessage: "PostgreSQL authentication failed. Check username and password.",
 		},
 		{
 			name:            "reports missing details when pg_dump exits with 1 and no error output",
-			script:          "exit 1",
+			response:        toolstub.Spec{ExitCode: 1},
 			expectedMessage: "pg_dump failed with exit status 1 but provided no error details.",
 		},
 		{
 			name:            "quotes the exit status and error output for any other exit code",
-			script:          "echo 'pg_dump: error: out of memory' >&2; exit 3",
+			response:        toolstub.Spec{Diagnostic: "pg_dump: error: out of memory", ExitCode: 3},
 			expectedMessage: "pg_dump failed: exit status 3 – stderr: pg_dump: error: out of memory",
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			clientTools := pgshared.ClientTools{Root: t.TempDir()}
-			writeStubTool(t, clientTools, pgshared.Version16, pgshared.ExecutablePgDump, toolstub.Spec{
-				IsReadingStdin: false,
-				Script:         testCase.script,
-			})
+			writeStubTool(t, clientTools, pgshared.Version16, pgshared.ExecutablePgDump, testCase.response)
 
 			err := newStubSource(
 				"orders",

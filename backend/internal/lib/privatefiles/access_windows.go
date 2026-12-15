@@ -1,9 +1,11 @@
 package privatefiles
 
 import (
+	"crypto/rand"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -30,6 +32,22 @@ func privateAttributes(isDirectory bool) (*windows.SecurityAttributes, error) {
 		Length:             uint32(unsafe.Sizeof(windows.SecurityAttributes{})),
 		SecurityDescriptor: descriptor,
 	}, nil
+}
+
+func createTempDirectory(root, pattern string) (string, error) {
+	if root == "" {
+		root = os.TempDir()
+	}
+	path := filepath.Join(root, strings.TrimSuffix(pattern, "*")+rand.Text())
+	attrs, err := privateAttributes(true)
+	if err != nil {
+		return "", err
+	}
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return "", err
+	}
+	return path, windows.CreateDirectory(name, attrs)
 }
 
 func EnsureDirectory(path string) error {
@@ -95,7 +113,11 @@ func verifyFile(path string) error {
 	if err != nil {
 		return err
 	}
-	if err = checkOwner(descriptor); err != nil {
+	return verifyDescriptor(descriptor)
+}
+
+func verifyDescriptor(descriptor *windows.SECURITY_DESCRIPTOR) error {
+	if err := checkOwner(descriptor); err != nil {
 		return err
 	}
 	owner, _, err := descriptor.Owner()
@@ -128,6 +150,10 @@ func Create(path string) (*os.File, error) {
 	if err := verifyFile(filepath.Dir(path)); err != nil {
 		return nil, err
 	}
+	return CreateInSharedDirectory(path)
+}
+
+func CreateInSharedDirectory(path string) (*os.File, error) {
 	attributes, err := privateAttributes(false)
 	if err != nil {
 		return nil, err
@@ -166,4 +192,13 @@ func Read(path string) ([]byte, error) {
 		return nil, err
 	}
 	return os.ReadFile(path)
+}
+
+func ValidateDirectory(path string) error { return verifyFile(path) }
+func verifyCredential(file *os.File) error {
+	descriptor, err := windows.GetSecurityInfo(windows.Handle(file.Fd()), windows.SE_FILE_OBJECT, securityInfo)
+	if err != nil {
+		return err
+	}
+	return verifyDescriptor(descriptor)
 }

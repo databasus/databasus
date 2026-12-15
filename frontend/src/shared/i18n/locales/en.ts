@@ -88,6 +88,7 @@ export const en = {
       community: 'Community',
       discord: 'Discord',
       telegram: 'Telegram',
+      installationTypeHint: 'Desktop or server, processor architecture and installation method.',
       newVersionAvailable: 'New version available',
     },
     diskUsage: {
@@ -118,6 +119,7 @@ export const en = {
     },
   },
   errors: {
+    storageChanged: 'Storage settings changed. Review them before testing again.',
     cleanupPending:
       'File cleanup is still running. Wait for it to finish, or delete the affected storages individually and acknowledge that any remaining files must be removed manually.',
     alreadyMember: 'This user is already a member of the workspace.',
@@ -134,6 +136,8 @@ export const en = {
       'Databasus could not set the limit. Run these commands as a superuser, then use Check again.',
     inUse:
       'It is still in use by a database or by a running backup or restore. Try again once nothing uses it.',
+    backupDeletionBlocked:
+      'Could not delete the backup. Try again. If the problem continues, check deletion protection and storage permissions.',
     backupNotCompleted: 'Only a completed backup can be verified.',
     alreadyRunning: 'This is already running. Wait for it to finish and try again.',
     noExtendableChain: 'Run a full backup before starting an incremental backup.',
@@ -2717,6 +2721,37 @@ export const en = {
     stale: 'The status could not be refreshed.',
   },
   storages: {
+    refreshingSettings: 'Refreshing storage settings…',
+    multipart: {
+      details: 'Technical details',
+      initiate:
+        'The storage could not start the second upload. Ask your storage administrator to check that the bucket allows multipart uploads.',
+      part: 'The storage could not receive part of the second file. Check the connection and permissions to upload parts.',
+      complete:
+        'The storage could not finish the second upload. Ask your storage administrator to check that the bucket allows multipart uploads.',
+      read: 'The second test file could not be verified. Ask your storage administrator to check read access and whether the file changed.',
+    },
+    lock: {
+      testWarning:
+        'Even administrators cannot delete these files until protection ends. Cancelling edits will leave them in the bucket.',
+      label: 'Protect new backups from deletion (days)',
+      hint: 'Set days only if the bucket has no default period. Leave empty to use bucket rules without checking a minimum.',
+      invalid: 'Enter a whole number of days greater than zero.',
+      tooLong: 'This period is too long. Enter fewer days.',
+      warning:
+        'Even administrators cannot delete protected files early. Clearing this setting or cancelling edits leaves existing locks in place.',
+      probe:
+        'The bucket may keep up to two test files. You may need to remove them after protection ends.',
+      confirm: 'Create two protected test files in {{bucket}}?',
+      minimum: 'Minimum deletion protection in days: {{days}}',
+      create: 'Create protected test files',
+      rules: 'Deletion protection follows bucket rules',
+      failed:
+        'Could not verify protection for the requested period (days: {{days}}). Ask your storage administrator to check bucket defaults and permissions.',
+      clearing:
+        'Clearing the days field stops this check. First verify that bucket rules provide enough protection.',
+      requirements: 'S3 requirements',
+    },
     usageUnavailable: 'Could not refresh backup usage.',
     cleanup: {
       title: 'Cleanup is still running',

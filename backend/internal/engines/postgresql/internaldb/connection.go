@@ -15,11 +15,12 @@ import (
 // Connection reaches the internal PostgreSQL server. Tools receive it through libpq variables, so
 // the password never appears in their arguments.
 type Connection struct {
-	Host     string
-	Port     uint16
-	User     string
-	Password string
-	Database string
+	IsDesktop bool
+	Host      string
+	Port      uint16
+	User      string
+	Password  string
+	Database  string
 }
 
 // ParseConnection reads the application's DSN.
@@ -82,4 +83,12 @@ func quoteConnValue(value string) string {
 	escaped.WriteByte('\'')
 
 	return escaped.String()
+}
+
+func (c Connection) getConflictingVariables() []string {
+	if c.IsDesktop {
+		return []string{"PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE"}
+	}
+
+	return nil
 }

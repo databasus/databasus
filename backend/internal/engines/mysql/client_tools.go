@@ -37,7 +37,7 @@ func (c ClientTools) GetExecutable(version Version, executable Executable) (stri
 		return "", err
 	}
 
-	return filepath.Join(c.getBinDir(version), string(executable)), nil
+	return clienttools.GetExecutablePath(c.getBinDir(version), string(executable)), nil
 }
 
 // RequireBundle reports whether this architecture ships a client for the version, naming the
@@ -56,8 +56,6 @@ func (c ClientTools) getBinDir(version Version) string {
 	return filepath.Join(c.Root, "mysql", fmt.Sprintf("mysql-%s", version), "bin")
 }
 
-// GetClientToolBundles declares one bundle per supported version. A missing bundle disables that
-// version only, so none of them is fatal.
 func GetClientToolBundles(root string) []clienttools.Bundle {
 	clientTools := ClientTools{Root: root}
 	supportedVersions := getSupportedVersions()
@@ -75,7 +73,6 @@ func GetClientToolBundles(root string) []clienttools.Bundle {
 			RequiredCommands: getRequiredCommands(),
 			ReleaseLine:      string(version),
 			ParseVersion:     parseClientVersion,
-			IsFatal:          false,
 		})
 	}
 

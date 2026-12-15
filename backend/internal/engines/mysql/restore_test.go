@@ -21,7 +21,7 @@ func TestRestore(t *testing.T) {
 
 	t.Run("feeds the SQL into the mysql client", func(t *testing.T) {
 		t.Parallel()
-		clientTools, stubs := writeStubClientTools(t, Version80, toolstub.Spec{IsReadingStdin: true, Script: ""})
+		clientTools, stubs := writeStubClientTools(t, Version80, toolstub.Spec{IsReadingStdin: true})
 
 		err := newStubSource(clientTools, true).Restore(
 			t.Context(), newStubRestoreSpec(), bytes.NewReader([]byte("INSERT INTO orders VALUES (1);")),
@@ -41,8 +41,9 @@ func TestRestore(t *testing.T) {
 		t.Parallel()
 		clientTools, _ := writeStubClientTools(t, Version80, toolstub.Spec{
 			IsReadingStdin: true,
-			Script: "(sleep 0.2; echo 'ERROR 1064 (42000) at line 53465: You have an error in your SQL syntax' >&2) &\n" +
-				"exit 1",
+			IsDelayed:      true,
+			Diagnostic:     "ERROR 1064 (42000) at line 53465: You have an error in your SQL syntax",
+			ExitCode:       1,
 		})
 
 		err := newStubSource(clientTools, false).Restore(
@@ -57,7 +58,7 @@ func TestRestore(t *testing.T) {
 		t.Parallel()
 		clientTools, _ := writeStubClientTools(t, Version80, toolstub.Spec{
 			IsReadingStdin: true,
-			Script:         "echo \"ERROR 1049 (42000): Unknown database 'orders'\" >&2; exit 1",
+			Diagnostic:     "ERROR 1049 (42000): Unknown database 'orders'", ExitCode: 1,
 		})
 		spec := newStubRestoreSpec()
 		spec.SourceDatabaseName = "shop"
@@ -94,14 +95,15 @@ func TestRestore(t *testing.T) {
 	})
 }
 
-func testRestoreRunsOnlySQL(t *testing.T, server testServer, version Version) {
+func testRestoreRunsOnlySQL(t *testing.T, getServer func(*testing.T) testServer, version Version) {
 	t.Helper()
 
 	t.Run("restore fails without running a shell command from a backslash command line", func(t *testing.T) {
 		t.Parallel()
+		server := getServer(t)
 		markerPath := filepath.Join(t.TempDir(), "marker")
 
-		err := restoreAsRoot(t, server, version, "\\! touch "+markerPath+"\nSELECT 1;\n")
+		err := restoreAsRoot(t, server, version, "\\! echo marker >\""+filepath.ToSlash(markerPath)+"\"\nSELECT 1;\n")
 
 		assert.NoFileExists(t, markerPath)
 		require.Error(t, err)
@@ -110,9 +112,15 @@ func testRestoreRunsOnlySQL(t *testing.T, server testServer, version Version) {
 
 	t.Run("restore fails without running a shell command from a system command line", func(t *testing.T) {
 		t.Parallel()
+		server := getServer(t)
 		markerPath := filepath.Join(t.TempDir(), "marker")
 
-		err := restoreAsRoot(t, server, version, "system touch "+markerPath+"\nSELECT 1;\n")
+		err := restoreAsRoot(
+			t,
+			server,
+			version,
+			"system echo marker >\""+filepath.ToSlash(markerPath)+"\"\nSELECT 1;\n",
+		)
 
 		assert.NoFileExists(t, markerPath)
 		require.Error(t, err)
@@ -121,6 +129,7 @@ func testRestoreRunsOnlySQL(t *testing.T, server testServer, version Version) {
 
 	t.Run("restore fails without sending a host file to the server", func(t *testing.T) {
 		t.Parallel()
+		server := getServer(t)
 		databaseName := server.createDatabase(t, "db_")
 		server.createTable(t, databaseName, "loaded")
 		server.exec(t, "SET GLOBAL local_infile = 1")
@@ -130,7 +139,7 @@ func testRestoreRunsOnlySQL(t *testing.T, server testServer, version Version) {
 		spec.Version = version
 
 		err := server.newRootClientToolSource(t, databaseName).Restore(t.Context(), spec, strings.NewReader(
-			"LOAD DATA LOCAL INFILE '"+hostFilePath+"' INTO TABLE loaded (data);\n",
+			"LOAD DATA LOCAL INFILE '"+filepath.ToSlash(hostFilePath)+"' INTO TABLE loaded (data);\n",
 		))
 
 		var loadedRowCount int

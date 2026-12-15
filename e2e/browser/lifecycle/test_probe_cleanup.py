@@ -1,10 +1,10 @@
-import os
 import secrets
 import signal
 import subprocess
 import sys
 from pathlib import Path
 
+from docker_wrapper import install_wrapper
 from leftover_check import assert_nothing_of_the_project_remains, is_image_present
 from lifecycle.run_cleanup import RunCleanup
 from public_command import PublicRun
@@ -72,7 +72,7 @@ def test_deliberate_recovery_failure(register_run_cleanup):
         assert time.monotonic() < deadline
         time.sleep(0.05)
 
-    run.send_signal_to_the_whole_command(signal.SIGKILL)
+    run.kill_tree()
     run.finish()
 
     pytest.fail("deliberate failure before recovery")
@@ -120,18 +120,10 @@ write_supervisor_record(SupervisorRecord(
     run_id, os.getpid(), get_process_start_time(os.getpid()), os.environ["FAILED_LIFECYCLE_IMAGE"]
 ))
 print(f"E2E run: {run_id}; project: databasus-e2e-{run_id}; supervisor PID: {os.getpid()}", flush=True)
-signal.pause()
+import threading
+threading.Event().wait()
 """)
-        mise = tmp_path / "mise"
-        mise.write_text("""#!/usr/bin/env bash
-if [[ "$*" == "run e2e:lifecycle" ]]; then
-    exec "$FAILED_LIFECYCLE_PYTHON" "$FAILED_LIFECYCLE_SUPERVISOR"
-fi
-
-echo 'deliberate recovery failure'
-exit 1
-""")
-        mise.chmod(0o755)
+        wrapper_path = install_wrapper(tmp_path, command="mise")
         child_test = tmp_path / "test_failed_lifecycle_recovery.py"
         child_test.write_text("""
 import pytest
@@ -150,7 +142,7 @@ def test_deliberate_recovery_failure(lifecycle_run):
             child_test,
             plugin="lifecycle_interruption.test_lifecycle_interruption",
             environment={
-                "PATH": f"{tmp_path}:{os.environ['PATH']}",
+                "PATH": wrapper_path,
                 "PYTHONPATH": str(Path(__file__).parents[1]),
                 "FAILED_LIFECYCLE_RUN_ID": run_id,
                 "FAILED_LIFECYCLE_IMAGE": owned_image,

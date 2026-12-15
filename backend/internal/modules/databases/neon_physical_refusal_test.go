@@ -10,11 +10,13 @@ import (
 
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 const neonEndpointHost = "ep-young-dew-123456.c-8.us-east-2.aws.neon.tech"
 
 func TestPhysicalDatabaseOnNeon(t *testing.T) {
+	testplatform.Require(t, "internal/modules/databases")
 	t.Parallel()
 
 	t.Run("reports PHYSICAL_REPLICATION_UNSUPPORTED when unsaved physical settings point at Neon",

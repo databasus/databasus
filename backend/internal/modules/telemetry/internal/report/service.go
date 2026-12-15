@@ -26,18 +26,21 @@ const (
 )
 
 type Deps struct {
-	Users        users.Module
-	Databases    databases.Module
-	Storages     storages.Module
-	Notifiers    notifiers.Module
-	Backups      backups.Module
-	Verification verification.Module
-	Clock        clock.Source
-	Logger       *slog.Logger
-	Version      string
-	ReceiverURL  string
-	IdentityPath string
-	IsDisabled   bool
+	InstallationType        string
+	IsEmailConfigured       func() bool
+	IsInstanceBackupEnabled func(context.Context) (bool, error)
+	Users                   users.Module
+	Databases               databases.Module
+	Storages                storages.Module
+	Notifiers               notifiers.Module
+	Backups                 backups.Module
+	Verification            verification.Module
+	Clock                   clock.Source
+	Logger                  *slog.Logger
+	Version                 string
+	ReceiverURL             string
+	IdentityPath            string
+	IsDisabled              bool
 }
 
 type Service struct {
@@ -69,12 +72,17 @@ func (s *Service) buildAndSend(ctx context.Context) error {
 		return err
 	}
 
-	databaseEntries, err := s.collectActiveDatabases(ctx, enabledConfigsByDatabaseID)
+	storageTypes, err := s.deps.Storages.GetStorageTypes(ctx)
 	if err != nil {
 		return err
 	}
 
-	storageTypes, err := s.collectStorageTypes(ctx)
+	databaseEntries, err := s.collectActiveDatabases(ctx, enabledConfigsByDatabaseID, storageTypes)
+	if err != nil {
+		return err
+	}
+
+	isInstanceBackupEnabled, err := s.deps.IsInstanceBackupEnabled(ctx)
 	if err != nil {
 		return err
 	}
@@ -95,16 +103,19 @@ func (s *Service) buildAndSend(ctx context.Context) error {
 	}
 
 	req := &CollectRequest{
-		InstanceID:         instance.InstanceID,
-		AppVersion:         s.deps.Version,
-		OS:                 runtime.GOOS,
-		Arch:               runtime.GOARCH,
-		InstalledAt:        instance.InstalledAt,
-		UserCount:          int(userCount),
-		Databases:          capEntries(databaseEntries),
-		Storages:           capEntries(storageTypes),
-		Notifiers:          capEntries(notifierTypes),
-		VerificationAgents: capEntries(verificationAgents),
+		InstallationType:        s.deps.InstallationType,
+		IsEmailConfigured:       s.deps.IsEmailConfigured(),
+		IsInstanceBackupEnabled: isInstanceBackupEnabled,
+		InstanceID:              instance.InstanceID,
+		AppVersion:              s.deps.Version,
+		OS:                      runtime.GOOS,
+		Arch:                    runtime.GOARCH,
+		InstalledAt:             instance.InstalledAt,
+		UserCount:               int(userCount),
+		Databases:               capEntries(databaseEntries),
+		Storages:                capEntries(sortedStorageTypes(storageTypes)),
+		Notifiers:               capEntries(notifierTypes),
+		VerificationAgents:      capEntries(verificationAgents),
 	}
 
 	return s.receiver.Send(ctx, req)
@@ -130,6 +141,7 @@ func (s *Service) loadEnabledVerificationConfigs(ctx context.Context) (
 func (s *Service) collectActiveDatabases(
 	ctx context.Context,
 	enabledConfigsByDatabaseID map[uuid.UUID]verification.VerificationConfig,
+	storageTypes map[uuid.UUID]storages.Type,
 ) ([]DatabaseEntry, error) {
 	allDatabases, err := s.deps.Databases.GetTelemetry(ctx)
 	if err != nil {
@@ -138,6 +150,7 @@ func (s *Service) collectActiveDatabases(
 
 	since := s.deps.Clock.Now().UTC().Add(-activeBackupWindow)
 	entries := make([]DatabaseEntry, 0, len(allDatabases))
+	activeIDs := make([]uuid.UUID, 0, maxArrayEntries)
 
 	backupMethods := getBackupMethods()
 	logicalIDs := make([]uuid.UUID, 0, len(allDatabases))
@@ -198,9 +211,41 @@ func (s *Service) collectActiveDatabases(
 			entry.Verification = buildVerificationEntry(config)
 		}
 		entries = append(entries, entry)
+		activeIDs = append(activeIDs, database.DatabaseID)
+		if len(entries) == maxArrayEntries {
+			break
+		}
+	}
+
+	selections, err := s.deps.Backups.GetConfiguredStorageIDs(ctx, activeIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	for index, databaseID := range activeIDs {
+		types, err := getConfiguredStorageTypes(selections[databaseID], storageTypes)
+		if err != nil {
+			return nil, err
+		}
+
+		entries[index].StorageTypes = types
 	}
 
 	return entries, nil
+}
+
+func getConfiguredStorageTypes(ids []uuid.UUID, storageTypes map[uuid.UUID]storages.Type) ([]string, error) {
+	types := make([]string, 0, len(ids))
+	for _, storageID := range ids {
+		storageType, ok := storageTypes[storageID]
+		if !ok {
+			return nil, errMissingStorageType
+		}
+		types = append(types, string(storageType))
+	}
+
+	slices.Sort(types)
+	return types, nil
 }
 
 func buildVerificationEntry(
@@ -246,12 +291,7 @@ func buildDatabaseEntry(db databases.TelemetryEntry) DatabaseEntry {
 	}
 }
 
-func (s *Service) collectStorageTypes(ctx context.Context) ([]string, error) {
-	allStorageTypes, err := s.deps.Storages.GetStorageTypes(ctx)
-	if err != nil {
-		return nil, err
-	}
-
+func sortedStorageTypes(allStorageTypes map[uuid.UUID]storages.Type) []string {
 	storageTypes := make([]string, 0, len(allStorageTypes))
 	for _, storageType := range allStorageTypes {
 		storageTypes = append(storageTypes, string(storageType))
@@ -259,7 +299,7 @@ func (s *Service) collectStorageTypes(ctx context.Context) ([]string, error) {
 
 	slices.Sort(storageTypes)
 
-	return storageTypes, nil
+	return storageTypes
 }
 
 func (s *Service) collectNotifierTypes(ctx context.Context) ([]string, error) {

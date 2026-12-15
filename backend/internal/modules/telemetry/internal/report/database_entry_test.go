@@ -4,15 +4,31 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/modules/databases"
+	"databasus-backend/internal/modules/storages"
 	"databasus-backend/internal/modules/verification"
 )
 
 func TestDatabaseEntry(t *testing.T) {
 	t.Parallel()
+	t.Run("requires a type for every configured storage", func(t *testing.T) {
+		t.Parallel()
+		first, second, local := uuid.New(), uuid.New(), uuid.New()
+		types := map[uuid.UUID]storages.Type{first: "S3", second: "S3", local: "LOCAL"}
+		selected, err := getConfiguredStorageTypes([]uuid.UUID{first, second, local}, types)
+		require.NoError(t, err)
+		require.Equal(t, []string{"LOCAL", "S3", "S3"}, selected)
+		empty, err := getConfiguredStorageTypes(nil, types)
+		require.NoError(t, err)
+		require.Equal(t, []string{}, empty)
+		_, err = getConfiguredStorageTypes([]uuid.UUID{first, uuid.New()}, types)
+		require.ErrorIs(t, err, errMissingStorageType)
+	})
+
 	t.Run("keeps engine facts when mapping each supported database type", func(t *testing.T) {
 		t.Parallel()
 		for _, databaseType := range []databases.Type{databases.TypePostgresqlLogical, databases.TypePostgresqlPhysical, databases.TypeMysql, databases.TypeMariadb, databases.TypeMongodb, databases.TypeSqlite, databases.TypeFiles} {

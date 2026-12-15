@@ -8,6 +8,10 @@ import {
   isStorageDraftUnchanged,
 } from '@/features/edit-storage/lib/StorageDraft';
 import { acknowledgeStorageSettings } from '@/features/edit-storage/model/acknowledgeStorageSettings';
+import {
+  getStorageTestFailure,
+  type StorageTestFailure,
+} from '@/features/edit-storage/model/storageTestFailure';
 import { useSessionMutation } from '@/shared/api';
 import { getSessionSnapshot, isCurrentSession, subscribeSession } from '@/shared/auth';
 import { RequestRevision } from '@/shared/lib/RequestRevision';
@@ -21,7 +25,7 @@ interface Options {
   onTestSucceeded: () => void;
 }
 
-type StorageError = { kind: 'api'; error: unknown } | { kind: 'connection'; diagnostic: string };
+type StorageError = StorageTestFailure | { kind: 'api'; error: unknown };
 const createDraft = ({
   editingStorage,
   draft,
@@ -38,8 +42,16 @@ const createDraft = ({
 
 export function useStorageDraft(options: Options) {
   const testStorageSettingsMutation = useSessionMutation({
-    mutationFn: (parameters: Parameters<typeof storageApi.testStorageSettings>) =>
-      storageApi.testStorageSettings(...parameters),
+    mutationFn: async ({
+      parameters,
+      isActive,
+    }: {
+      parameters: Parameters<typeof storageApi.testStorageSettings>;
+      isActive: () => boolean;
+    }) => {
+      if (!isActive()) return undefined;
+      return storageApi.testStorageSettings(...parameters);
+    },
   });
   const { reset: resetRequest } = testStorageSettingsMutation;
   const updateStorageMutation = useSessionMutation({
@@ -85,6 +97,7 @@ export function useStorageDraft(options: Options) {
   };
   const testConnection = async () => {
     if (
+      draft.settings !== currentDraft.current.settings ||
       activeTest.current ||
       !isStorageSettingsFilled(currentDraft.current.settings, !!persistedId.current, savedSettings)
     )
@@ -107,17 +120,20 @@ export function useStorageDraft(options: Options) {
     setError(undefined);
 
     try {
-      const response = await testStorageSettingsMutation.mutateAsync([
-        options.workspaceId,
-        structuredClone(currentDraft.current.settings),
-        persistedId.current,
-      ]);
-      if (!isActive()) return;
+      const response = await testStorageSettingsMutation.mutateAsync({
+        isActive,
+        parameters: [
+          options.workspaceId,
+          structuredClone(currentDraft.current.settings),
+          persistedId.current,
+        ],
+      });
+      if (!response || !isActive()) return;
 
       if (response.isConnected) {
         setTestedRevision(settingsRevision);
         callbacks.current.onTestSucceeded();
-      } else setError({ kind: 'connection', diagnostic: response.error ?? '' });
+      } else setError(getStorageTestFailure(response, currentDraft.current.settings));
     } catch (failure) {
       if (isActive()) setError({ kind: 'api', error: failure });
     } finally {

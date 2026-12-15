@@ -19,7 +19,7 @@ import { createServer } from 'node:http';
 import { watch, writeFileSync } from 'node:fs';
 const directory = ${JSON.stringify(directory)};
 const server = createServer((_, response) => response.end('owned descendant'));
-process.on('SIGTERM', () => {
+process.on(process.platform === 'win32' ? 'SIGBREAK' : 'SIGTERM', () => {
   const watcher = watch(directory, (_, name) => {
     if (name !== 'release') return;
     watcher.close();
@@ -37,7 +37,19 @@ server.listen(0, '127.0.0.1', () => writeFileSync(directory + '/ready.json', JSO
 
   const controller = new AbortController();
   let hasCompleted = false;
-  const shutdown = runChild(process.execPath, [driverPath], {
+  // On Windows libuv kills its own non-detached children when the driver exits.
+  // A Python parent lets the outer job own the Node descendant throughout cleanup.
+  const [driver, ...args] =
+    process.platform === 'win32'
+      ? [
+          'python',
+          '-c',
+          'import subprocess, sys; subprocess.call(sys.argv[1:])',
+          process.execPath,
+          descendantPath,
+        ]
+      : [process.execPath, driverPath];
+  const shutdown = runChild(driver!, args, {
     signal: controller.signal,
     shouldStopProcessGroup: true,
   }).then((exitCode) => {
@@ -71,7 +83,7 @@ server.listen(0, '127.0.0.1', () => writeFileSync(directory + '/ready.json', JSO
   } finally {
     controller.abort();
     await writeFile(releasePath, 'finish cleanup');
-    if (driverPid) {
+    if (driverPid && process.platform !== 'win32') {
       try {
         process.kill(-driverPid, 'SIGKILL');
       } catch {}

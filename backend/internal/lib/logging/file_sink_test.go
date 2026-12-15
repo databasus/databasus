@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/lib/testfiles"
 	"databasus-backend/internal/lib/testwait"
 )
 
@@ -96,7 +97,8 @@ func Test_NewRotatingFileWriter_WhenDirectoryIsUnwritable_ReturnsError(t *testin
 	}
 
 	blockedRoot := filepath.Join(t.TempDir(), "blocked")
-	require.NoError(t, os.Mkdir(blockedRoot, 0o500))
+	require.NoError(t, os.Mkdir(blockedRoot, 0o700))
+	testfiles.RefuseNewFiles(t, blockedRoot)
 
 	_, err := newRotatingFileWriter(rotatingFileSpec{
 		path:       filepath.Join(blockedRoot, "nested", "databasus.log"),

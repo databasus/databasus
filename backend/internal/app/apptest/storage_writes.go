@@ -37,3 +37,7 @@ func (a *App) WriteStorageFileWithReceipt(
 	receipt, err := a.app.WriteStorageFile(ctx, reference, content)
 	return StorageWriteResult{Receipt: receipt, Err: err}
 }
+
+func (a *App) ConfirmStorageFile(ctx context.Context, receipt storages.WriteReceipt) error {
+	return a.app.ConfirmStorageFile(ctx, receipt)
+}

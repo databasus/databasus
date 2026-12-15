@@ -32,7 +32,6 @@ const testDatabasePath = "/srv/app.db"
 
 func TestSqliteSource(t *testing.T) {
 	t.Parallel()
-	builds := sqlitetest.BuildReaderBuilds(t)
 
 	for _, distribution := range []containers.SqliteHostDistribution{containers.SqliteHostDebian, containers.SqliteHostAlpine} {
 		t.Run(string(distribution), func(t *testing.T) {
@@ -43,6 +42,7 @@ func TestSqliteSource(t *testing.T) {
 				ReportedPlatform:   "",
 				IsOwnerHomeNoexec:  false,
 			})
+			builds := sqlitetest.BuildReaderBuilds(t, host)
 			databaseContent := sqlitetest.CreateDatabaseContent(t, 100)
 			host.PutFile(t, databaseContent, testDatabasePath, containers.SqliteHostOwner, 0o640)
 
@@ -166,7 +166,6 @@ func testSourceOnHost(t *testing.T, host containers.SqliteHost, builds sqlite.Re
 // run one after another.
 func TestSqliteSourceCleanup(t *testing.T) {
 	t.Parallel()
-	builds := sqlitetest.BuildReaderBuilds(t)
 
 	for _, distribution := range []containers.SqliteHostDistribution{containers.SqliteHostDebian, containers.SqliteHostAlpine} {
 		t.Run(string(distribution), func(t *testing.T) {
@@ -177,6 +176,7 @@ func TestSqliteSourceCleanup(t *testing.T) {
 				ReportedPlatform:   "",
 				IsOwnerHomeNoexec:  false,
 			})
+			builds := sqlitetest.BuildReaderBuilds(t, host)
 			databaseContent := sqlitetest.CreateDatabaseContent(t, 60000)
 			host.PutFile(t, databaseContent, testDatabasePath, containers.SqliteHostOwner, 0o640)
 			settings := newPasswordSettings(host, containers.SqliteHostGroupMember, testDatabasePath)
@@ -286,7 +286,6 @@ func testCleanupOnHost(t *testing.T, host containers.SqliteHost, builds sqlite.R
 
 func TestSqliteSourceRefusal(t *testing.T) {
 	t.Parallel()
-	builds := sqlitetest.BuildReaderBuilds(t)
 
 	t.Run("reports HOST_PLATFORM_UNSUPPORTED when the server is not Linux", func(t *testing.T) {
 		t.Parallel()
@@ -296,6 +295,7 @@ func TestSqliteSourceRefusal(t *testing.T) {
 			ReportedPlatform:   "FreeBSD amd64",
 			IsOwnerHomeNoexec:  false,
 		})
+		builds := sqlitetest.BuildReaderBuilds(t, host)
 		settings := newPasswordSettings(host, containers.SqliteHostOwner, testDatabasePath)
 
 		err := sqlite.NewSource(settings, builds).TestConnection(t.Context(), newTestLogger())
@@ -313,6 +313,7 @@ func TestSqliteSourceRefusal(t *testing.T) {
 			ReportedPlatform:   "",
 			IsOwnerHomeNoexec:  true,
 		})
+		builds := sqlitetest.BuildReaderBuilds(t, host)
 		host.PutFile(t, sqlitetest.CreateDatabaseContent(t, 10), testDatabasePath, containers.SqliteHostOwner, 0o640)
 		settings := newPasswordSettings(host, containers.SqliteHostOwner, testDatabasePath)
 
@@ -337,7 +338,8 @@ func TestSqliteSourceRefusal(t *testing.T) {
 			FilePath: testDatabasePath,
 		}
 
-		err := sqlite.NewSource(settings, builds).TestConnection(t.Context(), newTestLogger())
+		err := sqlite.NewSource(settings, sqlite.ReaderBuilds{Dir: t.TempDir()}).
+			TestConnection(t.Context(), newTestLogger())
 
 		assertConnectionFailure(t, err, sqlite.ConnectionFailureConnectionFailed)
 	})

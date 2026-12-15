@@ -28,7 +28,7 @@ func TestMysqlConnectionValues(t *testing.T) {
 
 	t.Run("fails the backup naming the database name when a stored one starts with a dash", func(t *testing.T) {
 		tm := enginetest.NewTeam(t)
-		database := tm.CreateDatabase(t, newMysqlSettings(server, apiclient.MysqlVersionN80))
+		database := tm.CreateDatabase(t, server.NewMysqlSettings(apiclient.MysqlVersionN80))
 		tm.EnableBackups(t, database.Id, tm.StorageID, apiclient.BackupEncryptionNONE)
 		resultPath := filepath.Join(t.TempDir(), "out.sql")
 		tm.App.ExecuteSQL(t, `UPDATE databases_mysql SET "database" = ? WHERE database_id = ?`,
@@ -44,7 +44,7 @@ func TestMysqlConnectionValues(t *testing.T) {
 
 	t.Run("returns 400 naming the target's database name to a viewer when it starts with a dash", func(t *testing.T) {
 		tm := enginetest.NewTeam(t)
-		backup := tm.BackUp(t, tm.CreateDatabase(t, newMysqlSettings(server, apiclient.MysqlVersionN80)).Id,
+		backup := tm.BackUp(t, tm.CreateDatabase(t, server.NewMysqlSettings(apiclient.MysqlVersionN80)).Id,
 			apiclient.BackupEncryptionNONE)
 		viewer := tm.App.SignUp(t, apptest.NewTestEmail("viewer"))
 		apptest.AddWorkspaceMember(t, tm.Owner, tm.Workspace.Id, viewer.Email,
@@ -53,7 +53,7 @@ func TestMysqlConnectionValues(t *testing.T) {
 
 		response, err := viewer.Client.StartRestoreWithResponse(t.Context(), apiclient.RestoreStart{
 			BackupId: backup.Id,
-			Target:   toMysqlRestoreTarget(t, newMysqlTarget(server, "--tee="+teePath)),
+			Target:   toMysqlRestoreTarget(t, server.NewMysqlTarget("--tee="+teePath)),
 		})
 
 		require.NoError(t, err)
@@ -66,13 +66,13 @@ func TestMysqlConnectionValues(t *testing.T) {
 
 	t.Run("restores the rows into a target whose database name has a dash inside it", func(t *testing.T) {
 		tm := enginetest.NewTeam(t)
-		backup := tm.BackUp(t, tm.CreateDatabase(t, newMysqlSettings(server, apiclient.MysqlVersionN80)).Id,
+		backup := tm.BackUp(t, tm.CreateDatabase(t, server.NewMysqlSettings(apiclient.MysqlVersionN80)).Id,
 			apiclient.BackupEncryptionNONE)
 		restoredDatabaseName := "orders-archive-" + enginetest.NewUniqueSuffix()
 		server.Execute(t, "CREATE DATABASE `"+restoredDatabaseName+"`")
 		server.CleanUp(t, "DROP DATABASE IF EXISTS `"+restoredDatabaseName+"`")
 
-		restore := tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, newMysqlTarget(server, restoredDatabaseName)))
+		restore := tm.Restore(t, backup.Id, toMysqlRestoreTarget(t, server.NewMysqlTarget(restoredDatabaseName)))
 
 		assert.Equal(t, apiclient.RestoreStatusCOMPLETED, restore.Status)
 		enginetest.VerifyMysqlFamilyRows(t, server.Admin, server.Open(t, restoredDatabaseName))

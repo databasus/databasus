@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -113,7 +114,6 @@ func TestInstanceHealth(t *testing.T) {
 					Version:          "17",
 					BinDir:           t.TempDir(),
 					RequiredCommands: []string{"missing"},
-					IsFatal:          true,
 				},
 			},
 		)
@@ -176,21 +176,47 @@ func TestInstanceHealth(t *testing.T) {
 }
 
 func TestHealthClientTools(t *testing.T) {
+	for _, command := range []string{"pg_restore", "mysql", "mariadb-dump", "mongorestore"} {
+		t.Run("returns 503 after removing "+command, func(t *testing.T) {
+			application := newTestApp(t)
+			directory := t.TempDir()
+			path := clienttools.GetExecutablePath(directory, command)
+			count := filepath.Join(directory, "calls")
+			toolstub.Write(t, path, toolstub.Spec{CountFile: count, CountRecord: "probe\n"})
+			application.clientToolsChecker = clienttools.NewChecker(
+				[]clienttools.Bundle{{BinDir: directory, RequiredCommands: []string{command}}},
+			)
+			client := newHealthClient(t, application)
+			healthy, err := client.GetInstanceHealthWithResponse(t.Context())
+			require.NoError(t, err)
+			require.NotNil(t, healthy.JSON200)
+			require.NoError(t, os.Remove(path))
+			for range 2 {
+				failed, err := client.GetInstanceHealthWithResponse(t.Context())
+				require.NoError(t, err)
+				require.Equal(t, 503, failed.StatusCode())
+				require.Contains(t, string(failed.Body), "CLIENT_TOOLS")
+				require.Contains(t, string(failed.Body), "TOOLS_UNUSABLE")
+				require.NotContains(t, string(failed.Body), directory)
+			}
+			calls, err := os.ReadFile(count)
+			require.NoError(t, err)
+			require.Equal(t, "probe\n", string(calls))
+		})
+	}
 	for _, scenario := range []struct {
 		name           string
-		isFatal        bool
 		isPresent      bool
 		expectedStatus int
 	}{
-		{"fails when a required client is missing", true, false, 503},
-		{"fails when a required client cannot start", true, true, 503},
-		{"passes when a nonessential client fails", false, true, 200},
+		{"fails when a required client is missing", false, 503},
+		{"fails when a required client cannot start", true, 503},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			application := newTestApp(t)
 			directory := t.TempDir()
 			if scenario.isPresent {
-				toolstub.Write(t, filepath.Join(directory, "tool"), toolstub.Spec{Script: "exit 1"})
+				toolstub.Write(t, filepath.Join(directory, "tool"), toolstub.Spec{ExitCode: 1})
 			}
 			application.clientToolsChecker = clienttools.NewChecker(
 				[]clienttools.Bundle{
@@ -199,7 +225,6 @@ func TestHealthClientTools(t *testing.T) {
 						Version:          "1",
 						BinDir:           directory,
 						RequiredCommands: []string{"tool"},
-						IsFatal:          scenario.isFatal,
 					},
 				},
 			)

@@ -3,6 +3,7 @@ package mysqlfamily
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,12 +27,16 @@ type RestoreRun struct {
 // it. Binary mode turns off every client command except \C and DELIMITER, such as \! and system,
 // which start a shell command. The MySQL 5.7 and MariaDB clients send a host file on LOAD DATA LOCAL
 // INFILE unless local-infile is turned off explicitly, although their help lists it as off.
-func Restore(ctx context.Context, run RestoreRun, input io.Reader) error {
+func Restore(ctx context.Context, run RestoreRun, input io.Reader) (result error) {
 	configFile, err := writeClientConfigFile(run.Connection)
 	if err != nil {
 		return fmt.Errorf("failed to create .my.cnf: %w", err)
 	}
-	defer configFile.remove()
+	defer func() {
+		if err := configFile.remove(); err != nil {
+			result = errors.Join(result, err)
+		}
+	}()
 
 	args := append([]string{configFile.getDefaultsFileArg(), "--binary-mode", "--local-infile=0"}, run.Args...)
 

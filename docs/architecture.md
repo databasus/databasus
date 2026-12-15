@@ -1,8 +1,8 @@
 # Architecture
 
-Databasus backs up and restores the user's PostgreSQL, MySQL, MariaDB and MongoDB databases. It also backs up SQLite databases and files and directories of the user's servers, which it does not restore itself. It keeps the backups in storages the user picks, such as S3 or a local disk. It reports results through notifiers, such as Slack or email. Users run it themselves, as one Docker container.
+Databasus backs up and restores the user's PostgreSQL, MySQL, MariaDB and MongoDB databases. It also backs up SQLite databases and files and directories of the user's servers, which it does not restore itself. It keeps the backups in storages the user picks, such as S3 or a local disk. It reports results through notifiers, such as Slack or email. Docker delivers the server in one container. In Desktop mode a launcher starts the backend and a local PostgreSQL 17 cluster on the same computer. The backend serves the installed interface and runs logical backup tools from the application directory. The private profile holds settings and mutable data.
 
-A backup travels through the system like this:
+A backup in Docker follows these steps.
 
 1. A schedule makes a background job start the backup.
 2. The backend connects to the user's database over the network or through an SSH tunnel. It runs the dump or replication tool from its own container. A SQLite database and the files of a Files database live on the user's server, so the backend reaches that server over SSH instead, as [Engines](#engines) describes.
@@ -10,15 +10,17 @@ A backup travels through the system like this:
 4. The backend records the outcome and sends a notification.
 5. Later, a separate verification agent can restore the backup into a disposable container to prove that it works.
 
-Three decisions shape the rest of this document:
+The architecture follows three rules.
 
-- everything ships in one container;
-- one backend process owns all in-memory state;
-- nothing of ours runs on the database host, with one exception for SQLite.
+- The Docker image includes the backend, UI, database and client tools.
+- One backend process owns all in-memory state.
+- SQLite is the only engine that runs a Databasus program on the database host.
 
 This document explains the system's boundaries, data flow and the reasons behind them. Review checks plans and changes against these rules. Terms follow the [glossary](glossary.md). [testing.md](testing.md) describes the tests. `openspec/specs` specifies product behavior, including its exact limits.
 
 ## System
+
+The diagram shows the Docker installation.
 
 ```
             browser (SPA)                         verification agent (user's VM)
@@ -34,11 +36,12 @@ This document explains the system's boundaries, data flow and the reasons behind
   (dump, replication)   (S3, local, SFTP, ...)  (email, Slack, webhook, ...)
 ```
 
-- **One image, one container.** Installing is one `docker run`, and upgrading is pulling a newer image.
+- **One Docker image, one container.** Installing is one `docker run`, and upgrading is pulling a newer image.
   - A separate database service was rejected. Users managed two images and two volumes and never upgraded the database.
   - A single static binary was rejected, because users would have to install a dozen client tool versions.
 - **The internal database is PostgreSQL.** In the supplied Docker deployment it runs inside the container, and the image pins its version.
 - **Client tools are vendored** under `assets/`: the repository keeps a copy per engine, major version and architecture. The build is therefore reproducible and works offline. The `client-tool-bundles` skill covers adding and refreshing them.
+- **Desktop ships a movable [Desktop tool bundle](glossary.md)** alongside the backend. The [builder](../scripts/desktop/README.md) takes its logical client list from the engine registry. It reuses the Linux clients in `assets/tools` and takes Windows clients, PostgreSQL 17, runtime dependencies and notices from `assets/desktop`. Only dependency refreshes use vendor archives. The builder adds both Linux SQLite readers from the current source tree. Only staged copies receive relative library paths. Docker keeps the original clients and supplies server and library dependencies from its image. Desktop needs neither the image nor the physical backup tools.
 - **One process per installation** (spec `single-instance-runtime`). It owns the cache, the rate-limit counters, task cancellation and the WAL streamers, which receive PostgreSQL's write-ahead log (WAL). So there is no worker process and no shared cache service.
 - **Backups run remotely**, over the network or through an SSH tunnel to a jump host. Managed databases forbid host installs. An agent on the host would also double the release and test surface.
 - **SQLite is the one exception.** A SQLite database has no server to connect to. It is a file, and only code on its host can take SQLite's lock to read it consistently. Databasus therefore sends its own SQLite reader over SSH for each check or backup and runs it in the user's home directory. The reasons for the rule above hardly apply here:
@@ -314,7 +317,7 @@ Local storage streams directly into the final file in the selected folder. A mou
 
 Three operations also need local working space:
 
-- A PostgreSQL restore reads the archive more than once when it runs `pg_restore -j`, excludes extensions or skips user mappings. Such a restore downloads the archive into a file after checking that the disk has room.
+- A PostgreSQL restore needs a temporary archive when the request specifies more than one CPU core, excludes extensions or skips user mappings. On Windows, target clients 12 and 13 also require a file because they misread binary archives on stdin. Databasus checks free space before starting the restore. A four-core TimescaleDB request still needs the file even though `pg_restore` runs a single job.
 - `pg_receivewal` writes WAL segments into a local queue before they are uploaded.
 - A Databasus backup is staged once as an encrypted file and then delivered to each destination, as [Databasus backups and recovery](#databasus-backups-and-recovery) explains.
 
@@ -336,6 +339,8 @@ Every byte written to storage belongs to a pending deletion or a published copy.
 - Startup clears the instance temporary folder, including staged archives from older installations. It logs failures, continues with other entries and retries leftovers on the next startup. During normal operation restores may use that folder. The worker only removes local targets in the selected destination.
 - Every write attempt gets its own object name. A retry that reused a name would address an object a pending deletion already owns.
 - A provider's delete removes every object it derives from the name, such as chunk objects, part manifests and incomplete multipart uploads. Only a confirmed absence counts as success.
+
+An S3 write records its original destination with the pending deletion before sending data. Explicit protection requires a verified deadline for each object. The store advances the file deadline after each verification, including during writes that later fail. Publication checks the receipt against that file and generation in the catalog transaction. For unpublished S3 files, cleanup takes existing write registrations only. A planned name can belong to a write that never started. Cleanup waits for the recorded deadline, checks provider protection again and keeps the binding until confirmed removal or explicit abandonment. Changing credentials at the same destination permits cleanup to continue. A different destination cannot establish absence.
 
 ### Backup copies
 
@@ -534,10 +539,16 @@ The verification agent is a CLI worker on a machine the user provides. It proves
 
 ## Configuration
 
-Settings come from environment variables, with `.env` as an optional local source.
+The backend chooses the installation mode from the process environment before reading any file. Docker sets `DATABASUS_INSTALLATION=docker`. In Docker, only nonempty process values take priority over the optional `.env` file. If `DATABASE_DSN` is empty or absent in both sources, the backend uses the connection string published by the startup script.
 
-- `app` parses them once at startup into a typed structure through `lib/config`.
-- When a variable is missing or invalid, `app` refuses to start with a message that names it.
+The backend derives the installation type from the running mode, binary architecture and the process variable `DATABASUS_INSTALLATION_METHOD`. Files read by the backend cannot set this marker. The frontend displays the type returned by the API. Telemetry uses the same value independently of browser sessions.
+
+An empty or absent selector opens Desktop in production mode. The launcher owns the local PostgreSQL cluster and writes two ports and a password to `desktop.json`. The backend and console commands share the same private profile. It defaults to `%LOCALAPPDATA%\Databasus` on Windows and `$XDG_DATA_HOME/databasus` on Linux (falling back to `$HOME/.local/share/databasus`). Use `--desktop-profile <directory>` to select another installation. Application resources live beside the resolved executable, so an update preserves the profile.
+
+Besides the installation marker, Desktop accepts only `APP_VERSION` and the anonymous telemetry opt-out from the application environment. It also honors `IS_DISABLE_ANONYMOUS_TELEMETRY=true` in the profile’s optional `.env`. An unreadable or malformed file or an invalid opt-out value in either source disables reporting and produces a warning without the input values. This exception lets the backend start without sending unwanted reports. Docker still rejects invalid settings.
+
+- `app` loads the selected settings once at startup through `lib/config`.
+- When a required setting is missing or fails validation, `app` refuses to start with a message that names it.
 - Each module receives only the values it needs through `Deps`.
 - Paths inside the data volume, such as backups, temp files and the master key, are derived from one data directory.
 

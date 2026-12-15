@@ -1,3 +1,5 @@
+//go:build linux
+
 package restoring_test
 
 import (
@@ -23,30 +25,17 @@ func TestPhysicalRestoreIntegrity(t *testing.T) {
 
 			catalog := newCatalog(t)
 			timeline := newRestoreTimeline()
-			full := catalog.seedRestoreFull(
-				t,
-				restoreFullSpec{StartLSN: lsnAt(2), StopLSN: lsnAt(3), CompletedAt: timeline.at(0)},
-			)
-
 			fullArtifact := zstdTar(t, map[string]string{"PG_VERSION": "17\n", "base/1/1259": "heap-bytes"})
 			manifestBody := []byte(`{ "PostgreSQL-Backup-Manifest-Version": 2 }`)
-			catalog.publish(t, *full.FileName, fullArtifact)
-			catalog.publish(t, *full.ManifestFileName, manifestBody)
-			catalog.App.ExecuteSQL(
-				t,
-				"UPDATE backups_physical SET timeline_id=2,backup_size_mb=? WHERE id=?",
-				float64(len(fullArtifact))/(1024*1024),
-				full.ID,
-			)
+			catalog.seedRestoreFull(t, restoreFullSpec{
+				TimelineID: 2, StartLSN: lsnAt(2), StopLSN: lsnAt(3), CompletedAt: timeline.at(0),
+				Archive: fullArtifact, Manifest: manifestBody,
+			})
 
-			wal := catalog.seedRestoreWal(t, restoreWalSpec{Segment: 3, ReceivedAt: timeline.at(5)})
-			catalog.App.ExecuteSQL(
-				t,
-				"UPDATE backups_physical_wal_segments SET timeline_id=2,wal_filename='000000020000000000000003' WHERE id=?",
-				wal.ID,
-			)
 			walCompressed := zstdBytes(t, []byte("WALSEGMENT-0003-"))
-			catalog.publish(t, *wal.FileName, walCompressed)
+			catalog.seedRestoreWal(t, restoreWalSpec{
+				TimelineID: 2, Segment: 3, ReceivedAt: timeline.at(5), Compressed: walCompressed,
+			})
 
 			historyBody := "1\t0/3000060\tno recovery target specified\n"
 			history := catalog.App.InsertPhysicalWalHistoryFile(

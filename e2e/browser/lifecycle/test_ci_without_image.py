@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from docker_wrapper import install_docker_wrapper_and_get_path
+from docker_wrapper import install_wrapper
 from public_command import PublicRun
 
 
@@ -14,9 +14,7 @@ class TestCiWithoutImage:
     ) -> None:
         monkeypatch.delenv("DATABASUS_IMAGE", raising=False)
         build_marker = tmp_path / "docker-build-was-called"
-        path_recording_builds = install_docker_wrapper_and_get_path(
-            tmp_path, f'*" build "*) touch "{build_marker}";;'
-        )
+        path_recording_builds = install_wrapper(tmp_path, match=("build",), marker=build_marker)
 
         finished_run = PublicRun(
             command=command, environment={"CI": "1", "PATH": path_recording_builds}

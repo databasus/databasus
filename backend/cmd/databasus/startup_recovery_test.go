@@ -19,7 +19,7 @@ func TestStartupRecoveryRefusal(t *testing.T) {
 	t.Run("refuses mounted-file recovery on a target with an account and leaves it unchanged", func(t *testing.T) {
 		t.Parallel()
 		host := newOperatorHost(t)
-		writeWorkingPostgresqlClients(t, host)
+		writeWorkingClients(t, host)
 		databaseDsn := testdb.Open(t)
 		executeStatement(
 			t,
@@ -45,7 +45,7 @@ func TestStartupRecoveryRefusal(t *testing.T) {
 	t.Run("refuses a file that is not a Databasus backup without migrating a fresh database", func(t *testing.T) {
 		t.Parallel()
 		host := newOperatorHost(t)
-		writeWorkingPostgresqlClients(t, host)
+		writeWorkingClients(t, host)
 		databaseDsn := testdb.OpenEmpty(t)
 
 		serverRun := runBinary(t, host, newRecoveryEnvironment(t, host, databaseDsn, []byte("PGDMP plain dump")))
@@ -61,7 +61,7 @@ func TestStartupRecoveryRefusal(t *testing.T) {
 	t.Run("refuses a backup path without a key path before touching the database", func(t *testing.T) {
 		t.Parallel()
 		host := newOperatorHost(t)
-		writeWorkingPostgresqlClients(t, host)
+		writeWorkingClients(t, host)
 		databaseDsn := testdb.OpenEmpty(t)
 		environment := newDatabaseEnvironment(databaseDsn)
 		environment["RECOVERY_DUMP_PATH"] = filepath.Join(host.dataDirectory, "recovery", "backup.dbbackup")

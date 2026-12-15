@@ -16,7 +16,12 @@ func (h *Handler) TestStorage(
 		return nil, err
 	}
 
-	testResult, err := h.connectionTests.TestStorage(ctx, actor, request.StorageId)
+	testResult, err := h.connectionTests.TestStorage(
+		ctx,
+		actor,
+		request.StorageId,
+		getStringOrEmpty(request.Params.ProbeRevision),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -51,8 +56,20 @@ func (h *Handler) TestStorageSettings(
 }
 
 func toTestResultBody(testResult storage.TestResult) StorageTestResult {
+	var code *StorageTestResultFailureCode
+	if testResult.IsLockFailure {
+		value := StorageTestResultFailureCodeOBJECTLOCKVERIFICATIONFAILED
+		code = &value
+	}
+	var stage *StorageTestResultMultipartStage
+	if testResult.MultipartStage != "" {
+		stage = new(StorageTestResultMultipartStage(testResult.MultipartStage))
+	}
+
 	return StorageTestResult{
-		IsConnected: testResult.IsConnected,
-		Error:       toOptionalString(testResult.Error),
+		FailureCode:    code,
+		MultipartStage: stage,
+		IsConnected:    testResult.IsConnected,
+		Error:          toOptionalString(testResult.Error),
 	}
 }

@@ -43,6 +43,17 @@ func TestLoad(t *testing.T) {
 		assert.Equal(t, operatorDsn, loadedConfig.DatabaseDsn)
 	})
 
+	t.Run("loads the file port with an empty process value", func(t *testing.T) {
+		spec := newIsolatedSpec(t, "SMTP_PORT=2525\n")
+		setRequiredVariables(t)
+		t.Setenv("SMTP_PORT", "")
+		settings, _, err := Load(spec)
+		require.NoError(t, err)
+		require.Equal(t, 2525, settings.SMTPPort)
+		t.Setenv("IS_DISABLE_ANONYMOUS_TELEMETRY", "invalid")
+		_, _, err = Load(spec)
+		require.ErrorContains(t, err, "IsDisableAnonymousTelemetry")
+	})
 	t.Run("loads with an empty SMTP_PORT", func(t *testing.T) {
 		spec := newIsolatedSpec(t, "")
 		setRequiredVariables(t)

@@ -15,6 +15,7 @@ import (
 )
 
 type postgresqlEngine struct {
+	privateTempDir string
 	databases      sourceDatabases
 	clientToolsDir string
 	tempDir        string
@@ -87,6 +88,7 @@ func (e *postgresqlEngine) OpenRestoreTarget(
 		return nil, err
 	}
 
+	target.Settings.PrivateTempDir = e.privateTempDir
 	tunnel, err := pglogical.NewSource(target.Settings).OpenTunnel(ctx, spec.logger)
 	if err != nil {
 		return nil, &TargetConnectionError{Err: err}

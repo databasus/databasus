@@ -88,6 +88,8 @@ export const fr: typeof en = {
       community: 'Communauté',
       discord: 'Discord',
       telegram: 'Telegram',
+      installationTypeHint:
+        'Mode bureau ou serveur, architecture du processeur et méthode d’installation.',
       newVersionAvailable: 'Nouvelle version disponible',
     },
     diskUsage: {
@@ -119,6 +121,7 @@ export const fr: typeof en = {
     },
   },
   errors: {
+    storageChanged: 'Les paramètres ont changé. Vérifiez-les avant de refaire le test.',
     cleanupPending:
       'Le nettoyage des fichiers est toujours en cours. Attendez sa fin ou supprimez les stockages concernés un par un, en confirmant que les fichiers restants devront être supprimés manuellement.',
     alreadyMember: "Cet utilisateur est déjà membre de l'espace de travail.",
@@ -135,6 +138,8 @@ export const fr: typeof en = {
       "Databasus n'a pas pu définir la limite. Exécutez ces commandes en tant que superutilisateur, puis utilisez Vérifier à nouveau.",
     inUse:
       "Il est encore utilisé par une base de données ou par une sauvegarde ou une restauration en cours. Réessayez quand plus rien ne l'utilise.",
+    backupDeletionBlocked:
+      'Impossible de supprimer la sauvegarde. Réessayez. Si le problème persiste, vérifiez la protection contre la suppression et les droits d’accès au stockage.',
     backupNotCompleted: 'Seule une sauvegarde terminée peut être vérifiée.',
     alreadyRunning: "C'est déjà en cours. Attendez la fin et réessayez.",
     noExtendableChain: 'Effectuez un backup complet avant de lancer un backup incrémental.',
@@ -2803,6 +2808,37 @@ export const fr: typeof en = {
     stale: "Impossible d'actualiser le statut.",
   },
   storages: {
+    refreshingSettings: 'Actualisation des paramètres du stockage…',
+    multipart: {
+      details: 'Détails techniques',
+      initiate:
+        'Impossible de lancer le second envoi. Demandez à l’administrateur de vérifier que le bucket accepte les envois en plusieurs parties.',
+      part: 'Une partie du second fichier n’a pas pu être envoyée. Vérifiez la connexion et les droits d’envoi en plusieurs parties.',
+      complete:
+        'Impossible de terminer le second envoi. Demandez à l’administrateur de vérifier que le bucket accepte les envois en plusieurs parties.',
+      read: 'Impossible de vérifier le second fichier de test. Demandez à l’administrateur de vérifier les droits de lecture et si le fichier a changé.',
+    },
+    lock: {
+      testWarning:
+        'Même les administrateurs ne peuvent pas supprimer ces fichiers avant la fin de la protection. Annuler les modifications les laisse dans le bucket.',
+      label: 'Protéger les nouvelles sauvegardes contre la suppression (jours)',
+      hint: 'Indiquez une durée uniquement si le bucket n’a pas de durée par défaut. Laissez vide pour appliquer ses règles sans vérifier de minimum.',
+      invalid: 'Saisissez un nombre entier de jours supérieur à zéro.',
+      tooLong: 'Durée trop longue. Réduisez le nombre de jours.',
+      warning:
+        'Même un administrateur ne peut pas supprimer les fichiers avant terme. Vider le champ ou annuler les modifications conserve les protections existantes.',
+      probe:
+        'Le bucket peut conserver jusqu’à deux fichiers de test. Vous devrez peut-être les supprimer après la fin de la protection.',
+      confirm: 'Créer deux fichiers de test protégés dans {{bucket}} ?',
+      minimum: 'Protection minimale contre la suppression en jours : {{days}}',
+      create: 'Créer les fichiers de test protégés',
+      rules: 'La protection suit les règles du bucket',
+      failed:
+        'Impossible de vérifier la durée (jours : {{days}}). Demandez à l’administrateur de vérifier la durée par défaut et les autorisations.',
+      clearing:
+        'Vider le champ désactive ce contrôle. Vérifiez d’abord que les règles du bucket suffisent.',
+      requirements: 'Prérequis S3',
+    },
     usageUnavailable: 'Impossible d’actualiser l’espace occupé par les sauvegardes.',
     cleanup: {
       title: 'Le nettoyage est toujours en cours',

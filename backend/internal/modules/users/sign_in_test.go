@@ -1,6 +1,10 @@
 package users_test
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"testing"
@@ -11,6 +15,7 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/httpserver"
 )
 
 func TestSignIn(t *testing.T) {
@@ -45,6 +50,59 @@ func TestSignIn(t *testing.T) {
 			requireProblem(t, wrongPasswordResponse.StatusCode(), wrongPasswordResponse.Body,
 				http.StatusUnauthorized, apiclient.ProblemCodePasswordIncorrect)
 		})
+
+	t.Run("logs the client IP in each warning when password sign-in is refused", func(t *testing.T) {
+		t.Parallel()
+
+		var logs bytes.Buffer
+		app := apptest.New(t, apptest.WithLogSink(slog.NewJSONHandler(&logs, nil)))
+		admin := app.CreateAdmin(t)
+		member := app.CreateNonAdminUser(t, admin)
+		requireDeactivated(t, admin, member.UserID)
+		passwordless := createPasswordlessAccount(t, app, passwordlessSignInScenario{})
+
+		for _, attempt := range []struct {
+			email    string
+			password string
+			clientIP string
+			message  string
+			status   int
+		}{
+			{admin.Email, "wrong-password-123", "2001:db8::1", "sign-in refused: incorrect password", http.StatusUnauthorized},
+			{apptest.NewTestEmail("unknown"), apptest.TestPassword, "192.0.2.1", "sign-in refused", http.StatusUnauthorized},
+			{passwordless.Email, apptest.TestPassword, "2001:db8::2", "sign-in refused", http.StatusUnauthorized},
+			{member.Email, apptest.TestPassword, "192.0.2.2", "sign-in refused: the user is deactivated", http.StatusForbidden},
+		} {
+			response, err := app.NewClient(t).SignInWithResponse(t.Context(), apiclient.SignInRequest{
+				Email: attempt.email, Password: &attempt.password, CloudflareTurnstileToken: nil,
+			}, func(_ context.Context, request *http.Request) error {
+				request.Header.Set("X-Forwarded-For", attempt.clientIP)
+
+				return nil
+			})
+			require.NoError(t, err)
+			require.Equal(t, attempt.status, response.StatusCode())
+
+			requestID := response.HTTPResponse.Header.Get(httpserver.RequestIDHeader)
+			require.NotEmpty(t, requestID)
+			decoder := json.NewDecoder(&logs)
+			var warningIPs []string
+			for decoder.More() {
+				var record struct {
+					Level     string `json:"level"`
+					Message   string `json:"msg"`
+					RequestID string `json:"request_id"`
+					ClientIP  string `json:"client_ip"`
+				}
+				require.NoError(t, decoder.Decode(&record))
+				if record.RequestID == requestID && record.Level == "WARN" && record.Message == attempt.message {
+					warningIPs = append(warningIPs, record.ClientIP)
+				}
+			}
+
+			assert.Equal(t, []string{attempt.clientIP}, warningIPs, attempt.message)
+		}
+	})
 
 	t.Run("mentions neither admin nor the user count when the address is mistyped on a single-user instance",
 		func(t *testing.T) {

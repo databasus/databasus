@@ -5,8 +5,11 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { ApplicationScreen } from '@/app/ui/ApplicationScreen';
 import { renderApp } from '@/app/ui/renderApp';
+import * as users from '@/entities/users';
 import { userApi } from '@/entities/users';
 import { activateSession, invalidateSession } from '@/shared/auth';
+import { useLocale } from '@/shared/i18n';
+import { DICTIONARIES } from '@/shared/i18n/dictionaries';
 import { finishCancelledApiResponse } from '@/shared/lib/test/finishCancelledApiResponse';
 import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
 import { renderScreen } from '@/shared/lib/test/renderScreen';
@@ -31,6 +34,7 @@ const settings = {
   isMemberAllowedToCreateWorkspaces: false,
   twoFactorRequirement: 'OFF' as const,
   isEmailConfigured: true,
+  installationType: 'server-x64-docker',
   isPublicUrlConfigured: false,
 };
 const seed = () => {
@@ -46,7 +50,11 @@ const seed = () => {
       totalSpaceBytes: 10,
       freeSpaceBytes: 9,
     }),
-    mockApi.get('/sign-in-options', 200, { hasAnyUser: true, isRegistrationOpen: true }),
+    mockApi.get('/sign-in-options', 200, {
+      installationType: 'server-x64-docker',
+      hasAnyUser: true,
+      isRegistrationOpen: true,
+    }),
     http.get('https://api.github.com/repos/databasus/databasus', () =>
       HttpResponse.json({ stargazers_count: 1 }),
     ),
@@ -57,6 +65,102 @@ const seed = () => {
 };
 
 describe('Application startup', () => {
+  it('explains the running installation on hover and keyboard focus in the current language', async () => {
+    seed();
+    const installationType = 'desktop-x64-pacman';
+    server.use(mockApi.get('/instance-settings', 200, { ...settings, installationType }));
+    function SwitchLanguage() {
+      const { setLocale } = useLocale();
+      return <button onClick={() => setLocale('ru')}>Change language</button>;
+    }
+    const view = renderScreen(
+      <>
+        <SwitchLanguage />
+        <ApplicationScreen />
+      </>,
+    );
+    const label = await screen.findByText(installationType);
+    await view.user.hover(label);
+    expect((await screen.findByRole('tooltip')).textContent).toBe(
+      DICTIONARIES.en.app.navigation.installationTypeHint,
+    );
+    await view.user.unhover(label);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    act(() => label.focus());
+    const tooltip = await screen.findByRole('tooltip');
+    expect(label.getAttribute('aria-describedby')).toBe(tooltip.id);
+    fireEvent.click(screen.getByText('Change language'));
+    await waitFor(() =>
+      expect(tooltip.textContent).toBe(DICTIONARIES.ru.app.navigation.installationTypeHint),
+    );
+    expect(label.textContent).toBe(installationType);
+  });
+
+  it('starts an authenticated Helm session without fetching sign-in options', async () => {
+    seed();
+    const detect = vi.spyOn(users, 'isDesktop');
+    const installationType = 'server-arm64-helm';
+    server.use(mockApi.get('/instance-settings', 200, { ...settings, installationType }));
+
+    renderApp();
+
+    expect(await screen.findByText(installationType)).toBeTruthy();
+    expect(detect).toHaveBeenLastCalledWith(installationType);
+    expect(detect).toHaveLastReturnedWith(false);
+    detect.mockRestore();
+    const reads = server
+      .getRequests()
+      .filter((request) => request.method === 'GET')
+      .map((request) => new URL(request.url).pathname);
+    expect(reads).toContain('/api/v1/instance-settings');
+    expect(reads).not.toContain('/api/v1/sign-in-options');
+  });
+
+  it('switches from arm64 Desktop to x64 Docker after reloading the same account', async () => {
+    const detect = vi.spyOn(users, 'isDesktop');
+    const options = vi.spyOn(userApi, 'getSignInOptions');
+    seed();
+    server.use(
+      mockApi.get('/instance-settings', 200, {
+        ...settings,
+        installationType: 'desktop-arm64-deb',
+      }),
+    );
+    const desktop = renderScreen(<ApplicationScreen />);
+    expect(await screen.findByText('desktop-arm64-deb')).toBeTruthy();
+    expect(detect).toHaveBeenCalledWith('desktop-arm64-deb');
+    expect(detect).toHaveReturnedWith(true);
+    desktop.unmount();
+    invalidateSession();
+    seed();
+    const pending = mockApi.pending('get', '/instance-settings');
+    server.use(pending.handler);
+    renderScreen(<ApplicationScreen />);
+    await waitFor(() =>
+      expect(
+        server.getRequests().filter((request) => request.url.endsWith('/instance-settings')),
+      ).toHaveLength(2),
+    );
+    const expectEmptyRow = () => {
+      const footer = screen.getByText('v1.0.0').parentElement!;
+      expect(footer.textContent).toBe('v1.0.0');
+    };
+    expectEmptyRow();
+    pending.respond(HttpResponse.json(buildProblem('internal', 500), { status: 500 }));
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expectEmptyRow();
+    const installationType = 'server-x64-docker';
+    server.use(mockApi.get('/instance-settings', 200, { ...settings, installationType }));
+    fireEvent.click(retry);
+    expect(await screen.findByText(installationType)).toBeTruthy();
+    expect(detect).toHaveBeenLastCalledWith(installationType);
+    expect(detect).toHaveLastReturnedWith(false);
+    expect(options).not.toHaveBeenCalled();
+    options.mockRestore();
+    detect.mockRestore();
+    expect(screen.queryByText('desktop-arm64-deb')).toBeNull();
+  });
+
   it.each(['/users/{userId}', '/instance-settings', '/workspaces'] as const)(
     'offers recovery without protected actions when essential %s cannot load',
     async (path) => {
@@ -65,6 +169,7 @@ describe('Application startup', () => {
 
       renderScreen(<ApplicationScreen />);
       const retry = await screen.findByRole('button', { name: 'Retry' });
+      expect(screen.queryByText(settings.installationType)).toBeNull();
       expect(screen.queryByRole('link', { name: 'Users' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Create workspace' })).toBeNull();
 
@@ -74,6 +179,7 @@ describe('Application startup', () => {
         mockApi.get('/workspaces', 200, { items: [] }),
       );
       fireEvent.click(retry);
+      expect(await screen.findByText(settings.installationType)).toBeTruthy();
       expect(await screen.findByRole('link', { name: 'Profile' })).toBeTruthy();
     },
   );
@@ -363,6 +469,7 @@ it('retains an acknowledged workspace-creation policy when profile acceptance ch
   );
   await view.user.click(screen.getByRole('button', { name: 'Save Changes' }));
   await screen.findByText('Settings updated successfully');
+  expect(screen.getByText(settings.installationType)).toBeTruthy();
 
   await view.user.click(screen.getByRole('link', { name: 'Profile' }));
   await screen.findByDisplayValue('owner@example.com');

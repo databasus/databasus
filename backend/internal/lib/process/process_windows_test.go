@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"databasus-backend/internal/lib/testwait"
+	"databasus-backend/internal/lib/toolstub"
 )
 
 // Windows closes the supervisor's last job handle when the supervisor dies.
@@ -26,20 +27,7 @@ func configureSupervisor(*exec.Cmd)            {}
 func parentDeathRoles() []string               { return []string{"tree", "branch", "leaf"} }
 func observeExit(t *testing.T, pid int) func() bool {
 	t.Helper()
-	handle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
-	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
-		return func() bool { return true }
-	}
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = windows.CloseHandle(handle) })
-	return func() bool {
-		state, err := windows.WaitForSingleObject(handle, 0)
-		if err != nil {
-			t.Errorf("check process %d exit: %v", pid, err)
-			return false
-		}
-		return state == windows.WAIT_OBJECT_0
-	}
+	return toolstub.TrackProcess(t, pid).HasExited
 }
 
 func TestWindowsJob(t *testing.T) {

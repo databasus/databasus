@@ -26,7 +26,7 @@ const (
 
 // DockerHost drives Docker directly for the suites that run Databasus images as an operator does:
 // the upgrade test and the recovery cycle of Databasus backups. Every network, volume and container
-// it creates carries the run labels, so scripts/test.sh removes what an interrupted run leaves.
+// it creates carries the run labels, so scripts/run_tests.py removes what an interrupted run leaves.
 type DockerHost struct {
 	client *client.Client
 	labels map[string]string

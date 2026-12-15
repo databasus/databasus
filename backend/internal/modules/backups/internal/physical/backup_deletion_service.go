@@ -8,6 +8,8 @@ import (
 
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/backups/internal/physical/catalog"
+	"databasus-backend/internal/modules/backups/internal/runcontext"
+	"databasus-backend/internal/modules/storages"
 	"databasus-backend/internal/modules/users"
 )
 
@@ -25,7 +27,17 @@ func (s *Service) DeleteBackup(ctx context.Context, actor users.Actor, backupID 
 		return toBackupAccessProblem(err)
 	}
 
-	return s.transactor.Transaction(ctx, func(ctx context.Context) error {
+	checkCtx, cancel := s.clock.WithTimeout(ctx, runcontext.ManualDeletionCheckLimit)
+	defer cancel()
+	checked, err := s.chains.CheckBackupDeletion(checkCtx, backup, false)
+	if checkCtx.Err() != nil {
+		return storages.ErrDeletionBlocked
+	}
+	if err != nil {
+		return err
+	}
+
+	return s.transactor.Transaction(checked.WithContext(ctx), func(ctx context.Context) error {
 		if err := s.deleteBackup(ctx, backup); err != nil {
 			return err
 		}
@@ -46,7 +58,7 @@ func (s *Service) deleteBackup(ctx context.Context, backup *catalog.Backup) erro
 		}
 
 		if backup.Kind == catalog.BackupKindFull {
-			_, err = s.chains.DeleteFullCompletely(ctx, backup.ID)
+			_, err = s.chains.DeleteFullCompletely(ctx, backup)
 		} else {
 			_, err = s.chains.DeleteIncrementalCascade(ctx, backup.ID)
 		}

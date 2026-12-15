@@ -238,6 +238,7 @@ func TestStorageCleanupLifecycle(t *testing.T) {
 		tm := newTeam(t)
 		databaseID := tm.insertLogicalDatabase(t)
 		source := apptest.CreateStorageNamespace(t, tm.owner, tm.workspace.Id)
+		deletion := source.HoldNextDeletion(t, tm.owner, false)
 		targetID := tm.createLocalStorage(t)
 		saveLogicalBackupConfig(t, tm.owner, databaseID, source.StorageID)
 		backup := insertLogicalBackupInStorage(t, tm, databaseID, source.StorageID, "COMPLETED")
@@ -247,7 +248,7 @@ func TestStorageCleanupLifecycle(t *testing.T) {
 			logicalStorageSwitchSpec{DatabaseID: databaseID, StorageID: targetID},
 		)
 		require.Positive(t, accepted.Cleanup.PendingFileCount)
-		deletion := source.HoldNextDeletion(t, tm.owner, false)
+
 		completed := make(chan struct{})
 		go func() {
 			defer close(completed)

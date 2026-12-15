@@ -7,12 +7,21 @@ import "databasus-backend/internal/modules/databases"
 func newEngineRegistry(deps Deps) map[databases.Type]logicalEngine {
 	return map[databases.Type]logicalEngine{
 		databases.TypePostgresqlLogical: &postgresqlEngine{
+			privateTempDir: deps.PrivateTempDir,
 			databases:      deps.Databases,
 			clientToolsDir: deps.ClientToolsDir,
 			tempDir:        deps.TempDir,
 		},
-		databases.TypeMysql:   &mysqlEngine{databases: deps.Databases, clientToolsDir: deps.ClientToolsDir},
-		databases.TypeMariadb: &mariadbEngine{databases: deps.Databases, clientToolsDir: deps.ClientToolsDir},
+		databases.TypeMysql: &mysqlEngine{
+			privateTempDir: deps.PrivateTempDir,
+			databases:      deps.Databases,
+			clientToolsDir: deps.ClientToolsDir,
+		},
+		databases.TypeMariadb: &mariadbEngine{
+			privateTempDir: deps.PrivateTempDir,
+			databases:      deps.Databases,
+			clientToolsDir: deps.ClientToolsDir,
+		},
 		databases.TypeMongodb: &mongodbEngine{databases: deps.Databases, clientToolsDir: deps.ClientToolsDir},
 		databases.TypeSqlite:  &sqliteEngine{databases: deps.Databases, readerBuilds: deps.SqliteReaderBuilds},
 		databases.TypeFiles:   &filesEngine{databases: deps.Databases},

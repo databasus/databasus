@@ -88,6 +88,8 @@ export const pt: typeof en = {
       community: 'Comunidade',
       discord: 'Discord',
       telegram: 'Telegram',
+      installationTypeHint:
+        'Modo desktop ou servidor, arquitetura do processador e método de instalação.',
       newVersionAvailable: 'Nova versão disponível',
     },
     diskUsage: {
@@ -119,6 +121,7 @@ export const pt: typeof en = {
     },
   },
   errors: {
+    storageChanged: 'As configurações mudaram. Confira antes de testar novamente.',
     cleanupPending:
       'A limpeza de arquivos ainda está em andamento. Aguarde a conclusão ou exclua os armazenamentos afetados individualmente, confirmando que os arquivos restantes terão que ser removidos manualmente.',
     alreadyMember: 'Este usuário já é membro do espaço de trabalho.',
@@ -135,6 +138,8 @@ export const pt: typeof en = {
       'O Databasus não conseguiu definir o limite. Execute estes comandos como superusuário e depois use Verificar novamente.',
     inUse:
       'Ainda está em uso por um banco de dados ou por um backup ou restauração em andamento. Tente novamente quando nada o estiver usando.',
+    backupDeletionBlocked:
+      'Não foi possível excluir o backup. Tente novamente. Se o problema persistir, verifique a proteção contra exclusão e as permissões de acesso ao armazenamento.',
     backupNotCompleted: 'Só é possível verificar um backup concluído.',
     alreadyRunning: 'Isso já está em andamento. Aguarde a conclusão e tente novamente.',
     noExtendableChain: 'Execute um backup completo antes de iniciar um incremental.',
@@ -2771,6 +2776,37 @@ export const pt: typeof en = {
     stale: 'Não foi possível atualizar o status.',
   },
   storages: {
+    refreshingSettings: 'Atualizando as configurações de armazenamento…',
+    multipart: {
+      details: 'Detalhes técnicos',
+      initiate:
+        'Não foi possível iniciar o segundo envio. Peça ao administrador para verificar se o bucket permite envios em partes.',
+      part: 'Falha ao enviar uma parte do segundo arquivo. Verifique a conexão e as permissões de envio em partes.',
+      complete:
+        'Não foi possível concluir o segundo envio. Peça ao administrador para verificar se o bucket permite envios em partes.',
+      read: 'Não foi possível verificar o segundo arquivo de teste. Peça ao administrador para verificar o acesso de leitura e se o arquivo mudou.',
+    },
+    lock: {
+      testWarning:
+        'Nem os administradores podem excluir estes arquivos antes do fim da proteção. Se cancelar as alterações, os arquivos ficarão no bucket.',
+      label: 'Proteger novos backups contra exclusão (dias)',
+      hint: 'Informe os dias somente se o bucket não tiver prazo padrão. Deixe em branco para usar as regras do bucket sem verificar o mínimo.',
+      invalid: 'Digite um número inteiro de dias maior que zero.',
+      tooLong: 'Prazo muito longo. Reduza o número de dias.',
+      warning:
+        'Nem administradores podem excluir os arquivos antes do prazo. Limpar o campo ou cancelar alterações mantém as proteções existentes.',
+      probe:
+        'Até dois arquivos de teste podem ficar no bucket. Talvez seja preciso excluí-los após o fim da proteção.',
+      confirm: 'Criar dois arquivos de teste protegidos em {{bucket}}?',
+      minimum: 'Proteção mínima contra exclusão em dias: {{days}}',
+      create: 'Criar arquivos de teste protegidos',
+      rules: 'A proteção segue as regras do bucket',
+      failed:
+        'Não foi possível verificar a proteção (dias: {{days}}). Peça ao administrador para conferir o prazo padrão e as permissões.',
+      clearing:
+        'Limpar o campo desativa a verificação. Antes, confira se as regras oferecem proteção suficiente.',
+      requirements: 'Requisitos do S3',
+    },
     usageUnavailable: 'Não foi possível atualizar o espaço ocupado pelos backups.',
     cleanup: {
       title: 'A limpeza ainda está em andamento',

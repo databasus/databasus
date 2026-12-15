@@ -1,0 +1,301 @@
+{
+  "commands": {
+    "mariadb/mariadb-10.6/bin": ["mariadb-dump", "mariadb"],
+    "mariadb/mariadb-12.3/bin": ["mariadb-dump", "mariadb"],
+    "mariadb/mariadb-13.0/bin": ["mariadb-dump", "mariadb"],
+    "mongodb/bin": ["mongodump", "mongorestore"],
+    "mysql/mysql-26/bin": ["mysqldump", "mysql"],
+    "mysql/mysql-5.7/bin": ["mysqldump", "mysql"],
+    "mysql/mysql-8.0/bin": ["mysqldump", "mysql"],
+    "mysql/mysql-8.4/bin": ["mysqldump", "mysql"],
+    "mysql/mysql-9/bin": ["mysqldump", "mysql"],
+    "postgresql/postgresql-12/bin": ["pg_dump", "psql", "pg_restore"],
+    "postgresql/postgresql-13/bin": ["pg_dump", "psql", "pg_restore"],
+    "postgresql/postgresql-14/bin": ["pg_dump", "psql", "pg_restore"],
+    "postgresql/postgresql-15/bin": ["pg_dump", "psql", "pg_restore"],
+    "postgresql/postgresql-16/bin": ["pg_dump", "psql", "pg_restore"],
+    "postgresql/postgresql-17/bin": ["pg_dump", "psql", "pg_restore"],
+    "postgresql/postgresql-18/bin": ["pg_dump", "psql", "pg_restore"],
+    "postgresql/postgresql-19/bin": ["pg_dump", "psql", "pg_restore"]
+  },
+  "openssl3": {
+    "3.5.5": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+    "3.5.9": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+  },
+  "runtime": {
+    "base-files": {
+      "source": "base-files",
+      "version": "12.4+deb12u15",
+      "files": [],
+      "sha256": {
+        "amd64": "3eb1ea6d85488f488cc2a163b98ad640ef88cee4c79287cf14e361aaf6206f47",
+        "arm64": "b1272fbdc197f7d5bd22c05b741a03840f8bec66ca68c8d797f567ff2c99d42d"
+      }
+    },
+    "libbsd0": {
+      "source": "libbsd",
+      "version": "0.11.7-2",
+      "files": ["libbsd.so.0.11.7"],
+      "sha256": {
+        "amd64": "bb31cc8b40f962a85b2cec970f7f79cc704a1ae4bad24257a822055404b2c60b",
+        "arm64": "ef00f132ddd268ee67d756998723ee18543db27ab34930c0a9f1cff75cf55382"
+      }
+    },
+    "libedit2": {
+      "source": "libedit",
+      "version": "3.1-20221030-2",
+      "files": ["libedit.so.2.0.70"],
+      "sha256": {
+        "amd64": "1cf14abf2716d3279db12d0657a5737cf70074a1e71d3bdf73206625e3c89ce6",
+        "arm64": "6ca1e355586ebfcfe8122b4d317fcaad4a9a10ca455c6a9bbd36f55bf4be85d3"
+      }
+    },
+    "libffi8": {
+      "source": "libffi",
+      "version": "3.4.4-1",
+      "files": ["libffi.so.8.1.2"],
+      "sha256": {
+        "amd64": "6d9f6c25c30efccce6d4bceaa48ea86c329a3432abb360a141f76ac223a4c34a",
+        "arm64": "80b5c36177dc0e29d531c7eddbed3cc7355cb490e49f8cfa5959572d161f27b3"
+      }
+    },
+    "libgmp10": {
+      "source": "gmp",
+      "version": "2:6.2.1+dfsg1-1.1",
+      "files": ["libgmp.so.10.4.1"],
+      "sha256": {
+        "amd64": "187aedef2ed763f425c1e523753b9719677633c7eede660401739e9c893482bd",
+        "arm64": "9906387c1dd806518c915bd8616d072c741061d7fa26b222e52763456060b31a"
+      }
+    },
+    "libgnutls30": {
+      "repository": "security",
+      "source": "gnutls28",
+      "version": "3.7.9-2+deb12u7",
+      "files": ["libgnutls.so.30.34.3"],
+      "sha256": {
+        "amd64": "30abec8c824feb1d2d7e9000a34083cccd19d139625e1b21547e3ac53b922f8e",
+        "arm64": "84f7f70084c9179d6670f4a6ebdf32adc36c6e4741a3a118104377e18cfa977f"
+      }
+    },
+    "libhogweed6": {
+      "source": "nettle",
+      "version": "3.8.1-2",
+      "files": ["libhogweed.so.6.6"],
+      "sha256": {
+        "amd64": "ed8185c28b2cb519744a5a462dcd720d3b332c9b88a1d0002eac06dc8550cb94",
+        "arm64": "e653a1a7e5a44be0f7b6443dc6ac865d2504e49149660fc253655245965e157f"
+      }
+    },
+    "libicu72": {
+      "repository": "security",
+      "source": "icu",
+      "version": "72.1-3+deb12u1",
+      "files": ["libicudata.so.72.1", "libicui18n.so.72.1", "libicuuc.so.72.1"],
+      "sha256": {
+        "amd64": "f7f6f99c6d7b025914df2447fc93e11d22c44c0c8bdd8b6f36691c9e7ddcef88",
+        "arm64": "4f5d892fd81110435e45ed0a5f1b12899d7ff989d51db283cbc043f5631646d8"
+      }
+    },
+    "libidn2-0": {
+      "source": "libidn2",
+      "version": "2.3.3-1+b1",
+      "files": ["libidn2.so.0.3.8"],
+      "sha256": {
+        "amd64": "d50716d5824083d667427817d506b45d3f59dc77e1ca52de000f3f62d4918afa",
+        "arm64": "12a3efc056671bf1c1bed4c3444c2559c8d5e0c158a13316fc728f263b83ddc4"
+      }
+    },
+    "libldap-2.5-0": {
+      "source": "openldap",
+      "version": "2.5.13+dfsg-5",
+      "files": ["liblber-2.5.so.0.1.8", "libldap-2.5.so.0.1.8"],
+      "sha256": {
+        "amd64": "4b6c30f6554149c594628d945edc6003f0eea8d0cc1341638c0e71375db147ed",
+        "arm64": "71e6ae4291a20db999c62cd0a4f30a92a799c46b99205d5e787d4acd7c343b91"
+      }
+    },
+    "liblz4-1": {
+      "source": "lz4",
+      "version": "1.9.4-1",
+      "files": ["liblz4.so.1.9.4"],
+      "sha256": {
+        "amd64": "64cde86cef1deaf828bd60297839b59710b5cd8dc50efd4f12643caaee9389d3",
+        "arm64": "f061216ce11aabba8f032dfd6c75c181e782fef7493033b9621a8c3b2953b87e"
+      }
+    },
+    "liblzma5": {
+      "repository": "security",
+      "source": "xz-utils",
+      "version": "5.4.1-1+deb12u2",
+      "files": ["liblzma.so.5.4.1"],
+      "sha256": {
+        "amd64": "3d8c29c8c21ec6007635e1b2591edf98b771c9572a085968f47452b33040f384",
+        "arm64": "36358d245f246234721e6c1c2ee5d11a46c1c877023c63f7570df02cd79964f5"
+      }
+    },
+    "libmd0": {
+      "source": "libmd",
+      "version": "1.0.4-2",
+      "files": ["libmd.so.0.0.5"],
+      "sha256": {
+        "amd64": "03539fd30c509e27101d13a56e52eda9062bdf1aefe337c07ab56def25a13eab",
+        "arm64": "99a8c7dd591fae9fb37d8bf8dfdffa850e207fa405b3198c5b24711a5f972381"
+      }
+    },
+    "libncurses5": {
+      "source": "ncurses",
+      "version": "6.4-4",
+      "files": ["libncurses.so.5.9"],
+      "sha256": {
+        "amd64": "02f4f7f52c4ce2fc4021793a931bfd85f7870554b8e4d56576d73a4ed0bdb390"
+      }
+    },
+    "libncurses6": {
+      "source": "ncurses",
+      "version": "6.4-4",
+      "files": ["libncurses.so.6.4"],
+      "sha256": {
+        "amd64": "72300f09f02669c06c99b641ea795d52300ec7eb65eaccddf7bc3b72934f0ef5",
+        "arm64": "bb5013fc7f24f3ed740d50449bfea3fb4ffce1e33787b6bc7f82ea3d377bc03c"
+      }
+    },
+    "libnettle8": {
+      "source": "nettle",
+      "version": "3.8.1-2",
+      "files": ["libnettle.so.8.6"],
+      "sha256": {
+        "amd64": "45922e6e289ffd92f0f92d2bb9159e84236ff202d552a461bf10e5335b3f0261",
+        "arm64": "c945ff210df69cf7b95e935b8fa936e81c1c1f475355e3d5db83510b174f0cd6"
+      }
+    },
+    "libp11-kit0": {
+      "source": "p11-kit",
+      "version": "0.24.1-2",
+      "files": ["libp11-kit.so.0.3.0"],
+      "sha256": {
+        "amd64": "251330faddbf013f060fcdb41f4b0c037c8a6e89ba7c09b04bfcc4e3f0807b22",
+        "arm64": "d1f1f55023e9fc085b9ebfc9c4113d2d2dab2dc6b81a337f274b75c95ad8dc0a"
+      }
+    },
+    "libpq5": {
+      "source": "postgresql-19",
+      "version": "19.0-2.pgdg12+1",
+      "files": ["libpq.so.5.19"],
+      "sha256": {
+        "amd64": "2cdde71d22599be7a0a37821018b61fd38d4782a5109a0aa5c567087ff1971cf",
+        "arm64": "12e00f3955a82f7947e09b39a28a05b1cfe14293d0b42bb8a59ac7d2bdaf9236"
+      }
+    },
+    "libreadline8": {
+      "source": "readline",
+      "version": "8.2-1.3",
+      "files": ["libreadline.so.8.2"],
+      "sha256": {
+        "amd64": "e02ebbd3701cf468dbf98d6d917fbe0325e881f07fe8b316150c8d2a64486e66",
+        "arm64": "f3b162b7c1e05430607e792ebdbfc417cbd1f1d32cf83664133ae63d811a72d2"
+      }
+    },
+    "libsasl2-2": {
+      "repository": "security",
+      "source": "cyrus-sasl2",
+      "version": "2.1.28+dfsg-10+deb12u1",
+      "files": ["libsasl2.so.2.0.25"],
+      "sha256": {
+        "amd64": "d6f20408e2be92ebd9f5e3b1c1935b075efb3f03abb5f48f7b991a0ad3e2d6a5",
+        "arm64": "b3686e0815d99e5ca6ce9234e486ca0ecd373d491e34457c3b9cba5c6dbba287"
+      }
+    },
+    "libssl3": {
+      "repository": "security",
+      "source": "openssl",
+      "version": "3.0.22-1~deb12u2",
+      "files": ["libcrypto.so.3", "libssl.so.3"],
+      "sha256": {
+        "amd64": "cb4784740daa9b3b0eaea2b444bbefa686794afbbf3d678d238c1fd9875f2efd",
+        "arm64": "3d04ecd8d0f57fed50d205abaeedfcc84c1960073ea085719c00add44b0ccd7f"
+      }
+    },
+    "libtasn1-6": {
+      "repository": "security",
+      "source": "libtasn1-6",
+      "version": "4.19.0-2+deb12u1",
+      "files": ["libtasn1.so.6.6.3"],
+      "sha256": {
+        "amd64": "2c27c613b69be248d09432839ea3d3382f6ee27fabaa65987aa2d884cd00afda",
+        "arm64": "7e80513007e8a71b5e737d3307dedbb06712f9cfed05ec2fad6fc00de460cc5f"
+      }
+    },
+    "libtinfo5": {
+      "source": "ncurses",
+      "version": "6.4-4",
+      "files": ["libtinfo.so.5.9"],
+      "sha256": {
+        "amd64": "dd347f794e651039e7b4c391f86c674fed7f415b3dca6b0937beb0d470f09c1a"
+      }
+    },
+    "libtinfo6": {
+      "source": "ncurses",
+      "version": "6.4-4",
+      "files": ["libtinfo.so.6.4"],
+      "sha256": {
+        "amd64": "072d908f38f51090ca28ca5afa3b46b2957dc61fe35094c0b851426859a49a51",
+        "arm64": "baef0f6776f84c7eed4f1146d6e5774689567dad43216894d41da02e6608e4b3"
+      }
+    },
+    "libunistring2": {
+      "source": "libunistring",
+      "version": "1.0-2",
+      "files": ["libunistring.so.2.2.0"],
+      "sha256": {
+        "amd64": "d466bbfe011d764d793c1d9d777cad9c7cf65b938e11598f27408171ad95a951",
+        "arm64": "05b0b7700bfe269ff7af61f45e92055d7ef4c532c9584e4e2a352cf0bd4de5b1"
+      }
+    },
+    "libxml2": {
+      "repository": "security",
+      "source": "libxml2",
+      "version": "2.9.14+dfsg-1.3~deb12u4",
+      "files": ["libxml2.so.2.9.14"],
+      "sha256": {
+        "amd64": "f3bac32a5f7d32990af06713eef57664a66e98c13750fa8e007c9cbaf49b98c7",
+        "arm64": "e2f98689f3154d2a9c9c16dc20c1b69ca09bc4994e7c9a5353acd92f19ef20c6"
+      }
+    },
+    "libzstd1": {
+      "repository": "security",
+      "source": "libzstd",
+      "version": "1.5.4+dfsg2-5+deb12u1",
+      "files": ["libzstd.so.1.5.4"],
+      "sha256": {
+        "amd64": "67dc1ee693e5c22b1a2be2bb70d8244b040836ce3f5dd79e006f7806bc3d9f1c",
+        "arm64": "2032e10b4dd01ec97d157aa1f6474efd6320bb70c6a7cae003e1b8eba3b566f8"
+      }
+    },
+    "zlib1g": {
+      "repository": "security",
+      "source": "zlib",
+      "version": "1:1.2.13.dfsg-1+deb12u1",
+      "files": ["libz.so.1.2.13"],
+      "sha256": {
+        "amd64": "ad9f1ea0537a32c9eaecc619563a9db596a5dee33afce8393b1083f22d301e1d",
+        "arm64": "61477d8059daf1765683a73099cc17941e1970acb520fd238646dedf99eb16f6"
+      }
+    }
+  },
+  "windows_notices": {
+    "openssl-1.1.1": {
+      "version": "OpenSSL_1_1_1w",
+      "sha256": "c32913b33252e71190af2066f08115c69bc9fddadf3bf29296e20c835389841c"
+    },
+    "winpthreads": {
+      "version": "v12.0.0",
+      "sha256": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177"
+    },
+    "visual-cpp": {
+      "version": "14.44.35211.0",
+      "url": "https://visualstudio.microsoft.com/wp-content/uploads/2026/07/Visual-C-Runtime-2015-2022-License-1-2-1.docx",
+      "sha256": "f1e3d56ceb2ad68aae0711b910375009e651ac5530fa0760f0dea6e81e54fae1"
+    }
+  }
+}

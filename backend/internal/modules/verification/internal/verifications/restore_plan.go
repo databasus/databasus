@@ -22,11 +22,9 @@ const (
 	unplannedGapToDatabaseSizeRatio = 0.5
 )
 
-// RestorePlan is how a verification restores on its agent: with how many parallel jobs, and within
-// how much disk, its disk budget.
 type RestorePlan struct {
-	ParallelJobs int
-	DiskBudgetMb int64
+	ParallelJobs   int
+	DiskEstimateMb int64
 }
 
 // PlanRestore picks the most parallel jobs whose restore peak fits the agent's free disk, which is
@@ -34,26 +32,24 @@ type RestorePlan struct {
 // even one job fits.
 func PlanRestore(
 	capacity AgentCapacity,
-	reservedDiskMb int64,
+	freeDiskMb int64,
 	backup backups.LogicalBackup,
 ) (RestorePlan, bool) {
-	freeDiskMb := int64(capacity.MaxDiskGb)*1024 - reservedDiskMb
-
 	if backup.BackupLargestIndexSizesMb == nil || backup.BackupRawDbSizeMb <= 0 {
-		unplannedPlan := RestorePlan{ParallelJobs: 1, DiskBudgetMb: getUnplannedDiskBudgetMb(backup)}
+		unplannedPlan := RestorePlan{ParallelJobs: 1, DiskEstimateMb: getUnplannedDiskEstimateMb(backup)}
 
-		return unplannedPlan, unplannedPlan.DiskBudgetMb <= freeDiskMb
+		return unplannedPlan, unplannedPlan.DiskEstimateMb <= freeDiskMb
 	}
 
 	maxParallelJobs := pgrestore.GetParallelJobs(getPerJobCPUBudget(capacity), backup.TimescaledbVersion != "")
 	for parallelJobs := maxParallelJobs; parallelJobs >= 1; parallelJobs-- {
 		restorePeakMb := getRestorePeakMb(backup, parallelJobs)
 		if restorePeakMb <= freeDiskMb {
-			return RestorePlan{ParallelJobs: parallelJobs, DiskBudgetMb: restorePeakMb}, true
+			return RestorePlan{ParallelJobs: parallelJobs, DiskEstimateMb: restorePeakMb}, true
 		}
 	}
 
-	return RestorePlan{ParallelJobs: 0, DiskBudgetMb: 0}, false
+	return RestorePlan{ParallelJobs: 0, DiskEstimateMb: 0}, false
 }
 
 func getPerJobCPUBudget(capacity AgentCapacity) int {
@@ -75,7 +71,7 @@ func getRestorePeakMb(backup backups.LogicalBackup, parallelJobs int) int64 {
 	return int64(math.Ceil(restorePeakMb))
 }
 
-func getUnplannedDiskBudgetMb(backup backups.LogicalBackup) int64 {
+func getUnplannedDiskEstimateMb(backup backups.LogicalBackup) int64 {
 	archiveSizeMb := max(backup.BackupSizeMb, 0)
 	databaseSizeMb := max(backup.BackupRawDbSizeMb, 0)
 

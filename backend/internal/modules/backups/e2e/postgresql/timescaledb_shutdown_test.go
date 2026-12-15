@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -118,17 +117,8 @@ func TestTimescaleRestoreForcedShutdown(t *testing.T) {
 			"SELECT file_name FROM backups_logical_copies WHERE backup_id = ? ORDER BY created_at LIMIT 1",
 			backup.Id,
 		)
-		backupPath := tm.App.GetLocalStorageFilePath(backupFileName)
-		require.NoError(t, os.Remove(backupPath))
-		require.NoError(t, syscall.Mkfifo(backupPath, 0o600))
-
-		// A real FIFO keeps the storage read blocked even after the restore context ends.
-		archive, err := os.OpenFile(backupPath, os.O_RDWR, 0o600)
-		require.NoError(t, err)
-		defer func() { _ = archive.Close() }()
-
 		targetName, _ := server.createRestoreDatabase(t, "forced_cleanup_target")
-		process := startTimescaleServer(t, tm.App.GetServerConfig())
+		process := startTimescaleServer(t, tm.App.GetServerConfig(), backupFileName)
 		client := apiclient.New(t, process.URL, apiclient.WithSessionCookie(tm.Owner.Token))
 
 		response, err := client.StartRestoreWithResponse(t.Context(), apiclient.RestoreStart{

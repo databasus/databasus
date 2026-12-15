@@ -21,7 +21,8 @@ import (
 )
 
 const (
-	serverAddress      = ":4005"
+	desktopAnnouncement = "Databasus sends anonymous usage reports, including the app version, operating system and CPU architecture. " +
+		"To disable reporting, set IS_DISABLE_ANONYMOUS_TELEMETRY=true in the .env file next to desktop.json in the selected profile, then restart Databasus."
 	logFlushTimeout    = 5 * time.Second
 	telemetryAnnouncer = "Anonymous telemetry collected (Databasus version, OS/arch, etc.). " +
 		"No DB contents, no user data. To disable, set IS_DISABLE_ANONYMOUS_TELEMETRY=true in your .env"
@@ -53,11 +54,14 @@ func run(ctx context.Context, arguments []string, standardOutput, errorOutput io
 		return 1
 	}
 
-	environment, err := app.LoadEnvironment(ctx, config.LoadSpec{
-		IsDatabaseRequired:       command.kind != commandProbeStorage,
-		RootDirectory:            "",
-		PublishedDatabaseDsnPath: "",
-	})
+	spec, err := config.GetLoadSpec(options.desktopProfile)
+	if err != nil {
+		_, _ = fmt.Fprintln(errorOutput, err)
+		return 1
+	}
+	spec.IsDatabaseRequired = command.kind != commandProbeStorage
+	spec.IsConsole = command.kind != commandServe
+	environment, err := app.LoadEnvironment(ctx, spec)
 	if err != nil {
 		return 1
 	}
@@ -106,14 +110,23 @@ func serve(ctx context.Context, environment *app.Environment, standardOutput io.
 		return 1
 	}
 
-	if !environment.Config.IsDisableAnonymousTelemetry {
-		_, _ = fmt.Fprintln(standardOutput, telemetryAnnouncer)
-	}
+	announceTelemetry(standardOutput, environment.Config)
 
 	stopSignalCtx, stopListening := shutdown.ListenForStopSignal(ctx)
 	defer stopListening()
 
-	return serveUntilStopped(stopSignalCtx, environment, serverAddress)
+	return serveUntilStopped(stopSignalCtx, environment, environment.Config.ServerAddress)
+}
+
+func announceTelemetry(output io.Writer, settings config.Config) {
+	if settings.IsDisableAnonymousTelemetry {
+		return
+	}
+	message := telemetryAnnouncer
+	if settings.IsDesktop() {
+		message = desktopAnnouncement
+	}
+	_, _ = fmt.Fprintln(output, message)
 }
 
 // Closing the application frees the internal database for replacement without a container restart.

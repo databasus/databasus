@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -35,7 +34,9 @@ var (
 // databases it restores into. Every database on it gets a unique name, because the subtests of a
 // test share the server.
 type restoreServer struct {
-	endpoint containers.Endpoint
+	endpoint               containers.Endpoint
+	isSkippingUserMappings bool
+	isTimescaleDB          bool
 }
 
 func startRestoreServer(t *testing.T, image string) restoreServer {
@@ -86,6 +87,10 @@ func (s restoreServer) createSourceDatabase(t *testing.T) string {
 	t.Helper()
 
 	databaseName := s.createDatabase(t, "source")
+	if s.isTimescaleDB {
+		s.exec(t, databaseName, "CREATE EXTENSION IF NOT EXISTS timescaledb")
+	}
+
 	s.exec(t, databaseName, "CREATE TABLE items (id INT PRIMARY KEY, name TEXT NOT NULL)")
 	s.exec(t, databaseName, "INSERT INTO items VALUES (1, 'first'), (2, 'second'), (3, 'third')")
 
@@ -177,7 +182,7 @@ func (s restoreServer) newDatabaseSettings(t *testing.T, databaseName string) ap
 		ExcludeTables:      []string{},
 		ExcludeTableData:   []string{},
 		CpuCount:           1,
-		IsSkipUserMappings: false,
+		IsSkipUserMappings: s.isSkippingUserMappings,
 		Version:            nil,
 	}))
 
@@ -190,7 +195,8 @@ type restoreTargetSpec struct {
 	username     string
 	password     string
 	// cpuCount above 1 makes the restore download the archive into a file first.
-	cpuCount int
+	cpuCount              int
+	isExcludingExtensions bool
 }
 
 // newTargetSpec creates an empty target database reached as the server's superuser.
@@ -243,7 +249,7 @@ func newPostgresRestoreTarget(
 		SslRootCert:         nil,
 		SshTunnel:           newDisabledRestoreSSHTunnel(),
 		CpuCount:            targetSpec.cpuCount,
-		IsExcludeExtensions: false,
+		IsExcludeExtensions: targetSpec.isExcludingExtensions,
 		IsRestoreOwnership:  false,
 		IsRestorePrivileges: false,
 	}))
@@ -552,32 +558,6 @@ func getBackupFilePath(t *testing.T, tm team, backupID uuid.UUID) string {
 	require.Len(t, fileNames, 1)
 
 	return tm.app.GetLocalStorageFilePath(fileNames[0])
-}
-
-// listRestoreToolProcesses lists the running pg_restore processes that restore into the database. The
-// server's own backends for the database are not among them, because their first argument is not
-// pg_restore.
-func listRestoreToolProcesses(t *testing.T, databaseName string) []string {
-	t.Helper()
-
-	processDirs, err := filepath.Glob("/proc/[0-9]*")
-	require.NoError(t, err)
-
-	var restoreToolPIDs []string
-
-	for _, processDir := range processDirs {
-		commandLine, err := os.ReadFile(filepath.Join(processDir, "cmdline"))
-		if err != nil {
-			continue
-		}
-
-		args := strings.Split(strings.TrimRight(string(commandLine), "\x00"), "\x00")
-		if filepath.Base(args[0]) == "pg_restore" && slices.Contains(args, databaseName) {
-			restoreToolPIDs = append(restoreToolPIDs, filepath.Base(processDir))
-		}
-	}
-
-	return restoreToolPIDs
 }
 
 // listRestoreArchiveDirs lists the folders in which restores download their archives.

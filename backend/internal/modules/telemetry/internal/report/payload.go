@@ -1,6 +1,7 @@
 package report
 
 type DatabaseEntry struct {
+	StorageTypes       []string                   `json:"storageTypes"`
 	Type               string                     `json:"type"`
 	Version            string                     `json:"version"`
 	BackupType         string                     `json:"backupType,omitzero"`
@@ -24,14 +25,17 @@ type VerificationAgentEntry struct {
 }
 
 type CollectRequest struct {
-	InstanceID         string                   `json:"instanceID"`
-	AppVersion         string                   `json:"appVersion"`
-	OS                 string                   `json:"os"`
-	Arch               string                   `json:"arch"`
-	InstalledAt        string                   `json:"installedAt,omitempty"`
-	UserCount          int                      `json:"userCount,omitzero"`
-	Databases          []DatabaseEntry          `json:"databases"`
-	Storages           []string                 `json:"storages"`
-	Notifiers          []string                 `json:"notifiers"`
-	VerificationAgents []VerificationAgentEntry `json:"verificationAgents"`
+	InstallationType        string                   `json:"installationType"`
+	IsEmailConfigured       bool                     `json:"isEmailConfigured"`
+	IsInstanceBackupEnabled bool                     `json:"isInstanceBackupEnabled"`
+	InstanceID              string                   `json:"instanceID"`
+	AppVersion              string                   `json:"appVersion"`
+	OS                      string                   `json:"os"`
+	Arch                    string                   `json:"arch"`
+	InstalledAt             string                   `json:"installedAt,omitempty"`
+	UserCount               int                      `json:"userCount,omitzero"`
+	Databases               []DatabaseEntry          `json:"databases"`
+	Storages                []string                 `json:"storages"`
+	Notifiers               []string                 `json:"notifiers"`
+	VerificationAgents      []VerificationAgentEntry `json:"verificationAgents"`
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,6 +19,58 @@ import (
 
 func TestTelemetrySchedule(t *testing.T) {
 	t.Parallel()
+	for _, table := range []string{"backups_config_storages", "storages", "instancebackups_configs", "instancebackups_selected_storages"} {
+		t.Run("rebuilds the whole report after a read failure in "+table, func(t *testing.T) {
+			t.Parallel()
+			receiver, telemetry := newTelemetryReceiver(t)
+			application := apptest.New(t, telemetry)
+			admin := application.CreateAdmin(t)
+			workspace := apptest.CreateWorkspace(t, admin, "private workspace")
+			databaseID := application.InsertSqliteDatabase(t, workspace.Id)
+			localID := application.CreateLocalStorage(t, admin, workspace.Id)
+			s3ID := apptest.CreateStorage(t, admin, workspace.Id, newTelemetryS3(t)).Id
+			apptest.SaveBackupConfigWithStorages(t, admin, databaseID, localID, s3ID)
+			settings, err := admin.Client.GetInstanceBackupSettingsWithResponse(t.Context())
+			require.NoError(t, err)
+			settings.JSON200.SelectedStorageIds = []uuid.UUID{localID}
+			updated, err := admin.Client.UpdateInstanceBackupSettingsWithResponse(t.Context(), *settings.JSON200)
+			require.NoError(t, err)
+			require.NotNil(t, updated.JSON200, string(updated.Body))
+
+			const job = "telemetry_ping"
+			application.RunJobPass(t, job)
+			application.ExecuteSQL(t, "ALTER TABLE "+table+" RENAME TO unavailable_for_report")
+			application.Clock.Advance(time.Minute)
+			require.Error(t, application.RunJobPassWithContext(t.Context(), job))
+			application.Clock.Advance(time.Minute - time.Nanosecond)
+			require.NoError(t, application.RunJobPassWithContext(t.Context(), job))
+			application.Clock.Advance(time.Nanosecond)
+			require.Error(t, application.RunJobPassWithContext(t.Context(), job))
+			application.Clock.Advance(2*time.Minute - time.Nanosecond)
+			require.NoError(t, application.RunJobPassWithContext(t.Context(), job))
+			require.Empty(t, receiver.getReports())
+			application.ExecuteSQL(t, "ALTER TABLE unavailable_for_report RENAME TO "+table)
+			sftpID := apptest.CreateStorage(t, admin, workspace.Id, newTelemetrySFTP(t)).Id
+			apptest.SaveBackupConfigWithStorages(t, admin, databaseID, localID, s3ID, sftpID)
+			application.Clock.Advance(time.Nanosecond)
+			application.RunJobPass(t, job)
+			reports := receiver.getReports()
+			require.Len(t, reports, 1)
+			require.Equal(t, true, reports[0]["isInstanceBackupEnabled"])
+			require.Equal(
+				t,
+				[]any{
+					map[string]any{
+						"type":               "SQLITE",
+						"version":            "",
+						"isSshTunnelEnabled": false,
+						"storageTypes":       []any{"LOCAL", "S3", "SFTP"},
+					},
+				},
+				reports[0]["databases"],
+			)
+		})
+	}
 
 	t.Run("retries after backoff when the receiver redirects to a successful page", func(t *testing.T) {
 		t.Parallel()

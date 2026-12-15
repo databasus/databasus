@@ -43,7 +43,7 @@ func (s *Source) Restore(ctx context.Context, spec RestoreSpec, input io.Reader)
 		SourceDatabaseName:    spec.SourceDatabaseName,
 		ClassifyEngineFailure: classifyGaleraFailure,
 		Logger:                spec.Logger,
-	}, input)
+	}, &noteVerbosityFilter{source: input})
 }
 
 func (s *Source) buildRestoreArgs(spec RestoreSpec) []string {

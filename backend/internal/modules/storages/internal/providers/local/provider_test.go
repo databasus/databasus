@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/lib/testfiles"
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
@@ -84,11 +85,7 @@ func TestDeleteFile(t *testing.T) {
 		directory := filepath.Join(folders.DataFolder, "locked")
 		require.NoError(t, os.MkdirAll(directory, 0o755))
 		require.NoError(t, os.WriteFile(filepath.Join(folders.DataFolder, fileName), []byte("x"), 0o600))
-		require.NoError(t, os.Chmod(directory, 0o500))
-
-		t.Cleanup(func() {
-			_ = os.Chmod(directory, 0o755)
-		})
+		testfiles.RefuseRemoval(t, filepath.Join(folders.DataFolder, fileName))
 
 		err := provider.DeleteFile(t.Context(), newFileAccess(fileName))
 
@@ -213,8 +210,7 @@ func TestTestConnection(t *testing.T) {
 	t.Run("removes both probes when simultaneous checks share a destination", func(t *testing.T) {
 		t.Parallel()
 		provider, folders := newTestProvider(t)
-		require.NoError(t, os.Chmod(folders.TempFolder, 0o500))
-		t.Cleanup(func() { _ = os.Chmod(folders.TempFolder, 0o700) })
+		testfiles.RefuseNewFiles(t, folders.TempFolder)
 		finished := make(chan error, 2)
 		for range 2 {
 			go func() {
@@ -244,11 +240,7 @@ func TestTestConnection(t *testing.T) {
 		}
 
 		provider, folders := newTestProvider(t)
-		require.NoError(t, os.Chmod(folders.TempFolder, 0o500))
-
-		t.Cleanup(func() {
-			_ = os.Chmod(folders.TempFolder, 0o755)
-		})
+		testfiles.RefuseNewFiles(t, folders.TempFolder)
 
 		err := provider.TestConnection(t.Context(), providers.Location{
 			StorageID: uuid.New(), Settings: Settings{SubPath: "team-a"},

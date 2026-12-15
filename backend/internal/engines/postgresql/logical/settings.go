@@ -11,7 +11,8 @@ import (
 // Settings reach one PostgreSQL database. The password, the certificates and the tunnel secrets
 // are in clear text.
 type Settings struct {
-	Host string
+	PrivateTempDir string
+	Host           string
 	// HostAddr is the address the connection goes to when it differs from Host, such as the local
 	// end of an SSH tunnel; TLS and .pgpass still match Host.
 	HostAddr string
@@ -26,10 +27,11 @@ type Settings struct {
 
 func (s Settings) GetCredentialSpec() pgshared.CredentialSpec {
 	return pgshared.CredentialSpec{
-		Host:     s.Host,
-		HostAddr: s.HostAddr,
-		Port:     s.Port,
-		Username: s.Username,
-		TLS:      s.TLS,
+		PrivateTempDir: s.PrivateTempDir,
+		Host:           s.Host,
+		HostAddr:       s.HostAddr,
+		Port:           s.Port,
+		Username:       s.Username,
+		TLS:            s.TLS,
 	}
 }

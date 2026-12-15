@@ -343,3 +343,108 @@ test('retains the profile draft and sidebar when language is selected with the k
     page.getByRole('textbox', { name: DICTIONARIES.ru.users.fields.name, exact: true }),
   ).toHaveValue('Retained narrow draft');
 });
+
+for (const installationType of [
+  'server-x64-docker',
+  'server-arm64-helm',
+  'desktop-x64-windows',
+  'desktop-arm64-deb',
+  'desktop-x64-pacman',
+]) {
+  test.describe(installationType, () => {
+    const fixtures = accountFixtures();
+    fixtures.push(
+      apiResponse({
+        method: 'get',
+        path: '/system/version',
+        status: 200,
+        body: { version: '1.0.0' },
+      }),
+    );
+    const settings = fixtures.find((fixture) => fixture.path === '/instance-settings')!;
+    settings.body = { ...(settings.body as object), installationType };
+    fixtures.find((fixture) => fixture.path.endsWith('/releases/latest'))!.body = {
+      tag_name: 'v2.0.0',
+    };
+    test.use({ httpFixtures: [fixtures, { scope: 'test' }] });
+    for (const theme of installationType === 'desktop-x64-pacman' ? ['light', 'dark'] : ['light']) {
+      test(`keeps the release, installation and update on separate rows in ${theme} mode`, async ({
+        page,
+      }) => {
+        await page.route('/', (route) => route.fulfill({ path: 'dist/release/index.html' }));
+        await page.route('**/logo.svg', (route) => route.continue());
+        let releaseSettings!: () => void;
+        const pending = new Promise<void>((resolve) => {
+          releaseSettings = resolve;
+        });
+        await page.route('**/api/v1/instance-settings', async (route) => {
+          await pending;
+          await route.fallback();
+        });
+        await openAccount({ page, theme });
+        const version = page.getByText('v1.0.0', { exact: true });
+        const label = page.getByText(installationType, { exact: true });
+        const link = page.getByRole('link', {
+          name: DICTIONARIES.en.app.navigation.newVersionAvailable,
+        });
+        const dot = link.locator('span');
+        await expect(link).toBeVisible();
+        await expect(label).toHaveCount(0);
+        const pendingDot = await dot.boundingBox();
+        const pendingVersion = await version.boundingBox();
+        releaseSettings();
+        await expect(label).toBeVisible();
+        expect(await dot.boundingBox()).toEqual(pendingDot);
+        expect(await version.boundingBox()).toEqual(pendingVersion);
+        for (const width of [1280, 768]) {
+          await page.setViewportSize({ width, height: 900 });
+          await expect(version).toHaveCSS('font-size', '12px');
+          await expect(link).toBeVisible();
+          const number = (await version.boundingBox())!;
+          const indicator = (await dot.boundingBox())!;
+          expect(indicator).toMatchObject({ width: 8, height: 8 });
+          const bounds = await label.evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            const rect = element.getBoundingClientRect();
+            return {
+              lines: range.getClientRects().length,
+              left: rect.left,
+              right: rect.right,
+              top: rect.top,
+              bottom: rect.bottom,
+              isClipped: element.scrollWidth > element.clientWidth,
+            };
+          });
+          expect(bounds.lines).toBe(1);
+          expect(bounds.isClipped).toBe(false);
+          expect(bounds.left).toBeGreaterThanOrEqual(0);
+          expect(bounds.right).toBeLessThanOrEqual(width);
+          expect(bounds.left).toBe(number.x);
+          expect(indicator.x).toBe(number.x);
+          expect(bounds.top).toBeGreaterThanOrEqual(number.y + number.height);
+          expect(indicator.y).toBeGreaterThanOrEqual(bounds.bottom);
+          expect(indicator.y + indicator.height).toBeLessThanOrEqual(900);
+          for (const area of [
+            page.getByRole('main').first(),
+            width === 768
+              ? page.getByRole('button', { name: DICTIONARIES.en.app.navigation.menu, exact: true })
+              : page.getByRole('link', {
+                  name: DICTIONARIES.en.app.navigation.profile,
+                  exact: true,
+                }),
+          ]) {
+            const content = (await area.boundingBox())!;
+            expect(number.y).toBeGreaterThanOrEqual(content.y + content.height);
+          }
+        }
+        await label.hover();
+        await expect(page.getByRole('tooltip')).toHaveText(
+          DICTIONARIES.en.app.navigation.installationTypeHint,
+        );
+        await page.setViewportSize({ width: 320, height: 900 });
+        for (const item of [version, label, link]) await expect(item).toBeHidden();
+      });
+    }
+  });
+}

@@ -10,6 +10,7 @@ COPY pnpm-bootstrap/package.json pnpm-bootstrap/package-lock.json /opt/pnpm/
 RUN npm --prefix /opt/pnpm ci --ignore-scripts --no-audit --no-fund \
     && node /opt/pnpm/node_modules/pnpm/install.js
 ENV PATH="/opt/pnpm/node_modules/.bin:${PATH}"
+ENV pnpm_config_store_dir=/opt/pnpm-store
 WORKDIR /opt/dependencies
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --ignore-scripts \

@@ -44,6 +44,7 @@ func (s *ConnectionTestService) TestStorage(
 	ctx context.Context,
 	actor users.Actor,
 	storageID uuid.UUID,
+	revision string,
 ) (TestResult, error) {
 	testedStorage, err := s.storages.getAuthorized(ctx, actor, storageID, workspaces.ActionView, noRowLock)
 	if err != nil {
@@ -53,6 +54,15 @@ func (s *ConnectionTestService) TestStorage(
 	testedStorageWithSettings, err := s.storages.settings.loadOne(ctx, testedStorage)
 	if err != nil {
 		return TestResult{}, err
+	}
+
+	if current := testedStorageWithSettings.GetProbeRevision(); current != "" {
+		if revision == "" {
+			return TestResult{}, ErrRevisionRequired
+		}
+		if revision != current {
+			return TestResult{}, ErrTestChanged
+		}
 	}
 
 	location := providers.Location{StorageID: storageID, Settings: testedStorageWithSettings.Settings}
@@ -126,4 +136,11 @@ func (s *ConnectionTestService) prepareLocation(
 	}
 
 	return providers.Location{StorageID: storedStorage.ID, Settings: mergedSettings}, nil
+}
+
+func (s WithSettings) GetProbeRevision() string {
+	if settings, ok := s.Settings.(interface{ GetProbeRevision(uuid.UUID) string }); ok {
+		return settings.GetProbeRevision(s.ID)
+	}
+	return ""
 }

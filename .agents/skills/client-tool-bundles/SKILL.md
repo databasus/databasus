@@ -7,7 +7,7 @@ description: Add a supported version of a database engine or refresh a vendored 
 
 Every file under `assets/tools/` is a vendored third-party binary that runs in production. "System" in [`docs/architecture.md`](../../../docs/architecture.md#system) explains why they are committed instead of installed at image build time. Two rules follow from that:
 
-- The bytes in the repository are the bytes that ship, so verify a binary in the runtime image, not on a development host.
+- Docker ships the committed bytes. Verify them in the runtime image. For Desktop, verify every affected target using the [refresh and relocation procedure](../../../docs/how-to-upgrade-deps.md#desktop-tool-bundles).
 - A bundle directory name is a label we choose. Nothing holds you to it while you assemble the bundle, so confirm what each binary is yourself.
 
 [`assets/tools/README.md`](../../../assets/tools/README.md) lists the bundles, their patch levels and download sources, the runtime image and the shared libraries it provides. Read it before changing anything here.

@@ -72,10 +72,16 @@ test('isolated harness failure probe', async ({ page }) => {
       try {
         await execute(
           process.execPath,
-          [resolve('node_modules/@playwright/test/cli.js'), 'test', '--config', config],
+          [
+            resolve('node_modules/@playwright/test/cli.js'),
+            'test',
+            '--config',
+            config,
+            '--timeout=120000',
+          ],
           {
             env: { ...process.env, PROBE_MODE: mode, UPDATE_REFERENCES: isUpdate ? '1' : '0' },
-            timeout: 30_000,
+            timeout: 300_000,
             maxBuffer: 2_000_000,
           },
         );

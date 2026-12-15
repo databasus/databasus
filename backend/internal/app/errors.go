@@ -8,7 +8,7 @@ import (
 
 var (
 	ErrUnknownConsoleCommand   = errors.New("unknown console command")
-	ErrFatalClientTools        = errors.New("client tools of a fatal bundle are broken")
+	ErrFatalClientTools        = errors.New("required client tools are broken")
 	ErrDevSeedNotDevelopment   = errors.New("the dev seed runs only in development")
 	ErrDevSeedDatabaseRequired = errors.New("DATABASE_DSN is required for the dev seed")
 )

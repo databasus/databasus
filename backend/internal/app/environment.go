@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"time"
 
 	"golang.org/x/oauth2/github"
@@ -19,14 +20,16 @@ import (
 	"databasus-backend/internal/lib/lifecycle"
 	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/lib/mailer"
+	"databasus-backend/internal/lib/privatefiles"
 	"databasus-backend/internal/modules/backups"
 	"databasus-backend/internal/modules/instancebackups"
 	"databasus-backend/internal/modules/storages"
 )
 
 type Environment struct {
-	Config           config.Config
-	AgentBinariesDir string
+	FrontendDirectory string
+	Config            config.Config
+	AgentBinariesDir  string
 	// SqliteReaderBuildsDir holds the builds of the SQLite reader that Databasus sends over SSH.
 	SqliteReaderBuildsDir string
 	// ClientToolsDir is the client tool bundle root of this architecture. It is empty when
@@ -48,8 +51,10 @@ type Environment struct {
 	NotificationDeliveryTimeout time.Duration
 	// StorageFileTimings are the deadlines of stored files and their cleanup. A test application
 	// shortens them.
-	StorageFileTimings storages.FileTimings
-	WalStreamTimings   backups.WalStreamTimings
+	WrapBackupStorage   func(storages.Module) storages.Module
+	StorageFileTimings  storages.FileTimings
+	S3MaxPartsPerObject int
+	WalStreamTimings    backups.WalStreamTimings
 	// StorageWriteIncidentTimings decide when a storage that refuses writes notifies. A test
 	// application with live physical loops shortens them.
 	StorageWriteIncidentTimings backups.StorageWriteIncidentTimings
@@ -134,6 +139,11 @@ func LoadEnvironment(ctx context.Context, spec config.LoadSpec) (*Environment, e
 // such as the one a test application assembles with a clock it moves, and points sign-in at the
 // public external endpoints.
 func NewEnvironment(ctx context.Context, loadedConfig config.Config, clockSource clock.Source) (*Environment, error) {
+	if err := privatefiles.ValidateTempDirectory(loadedConfig.GetPrivateTempDir()); err != nil {
+		logging.NewStdout().GetLogger().ErrorContext(ctx, "unsafe Desktop profile", slog.Any("error", err))
+		return nil, err
+	}
+
 	loadedLogging, err := logging.New(ctx, loadedConfig)
 	if err != nil {
 		logging.NewStdout().GetLogger().ErrorContext(ctx, "logging could not be configured", slog.Any("error", err))
@@ -141,12 +151,28 @@ func NewEnvironment(ctx context.Context, loadedConfig config.Config, clockSource
 		return nil, fmt.Errorf("configure logging: %w", err)
 	}
 
-	clientToolsDir, clientToolsDirErr := findClientToolsDir()
+	var applicationDir, clientToolsDir string
+	var clientToolsDirErr error
+	if loadedConfig.IsDesktop() {
+		executable, err := os.Executable()
+		if err == nil {
+			executable, err = filepath.EvalSymlinks(executable)
+		}
+
+		if err != nil {
+			return nil, fmt.Errorf("locate desktop executable: %w", err)
+		}
+		applicationDir = filepath.Dir(executable)
+		clientToolsDir, clientToolsDirErr = clienttools.GetDesktopRoot(applicationDir)
+	} else {
+		clientToolsDir, clientToolsDirErr = findClientToolsDir()
+	}
 
 	return &Environment{
 		Config:                loadedConfig,
-		AgentBinariesDir:      "agent-binaries",
-		SqliteReaderBuildsDir: "sqlite-reader-binaries",
+		FrontendDirectory:     filepath.Join(applicationDir, "ui", "build"),
+		AgentBinariesDir:      filepath.Join(applicationDir, "agent-binaries"),
+		SqliteReaderBuildsDir: filepath.Join(applicationDir, "sqlite-reader-binaries"),
 		ClientToolsDir:        clientToolsDir,
 		clientToolsDirErr:     clientToolsDirErr,
 		clientToolsChecker:    nil,
@@ -159,7 +185,9 @@ func NewEnvironment(ctx context.Context, loadedConfig config.Config, clockSource
 		ExternalEndpoints:           GetPublicExternalEndpoints(),
 		NotificationDeliveryTimeout: notificationDeliveryTimeout,
 		FileScanTimeLimit:           fileScanTimeLimit,
+		WrapBackupStorage:           nil,
 		StorageFileTimings:          storages.ProductionFileTimings(),
+		S3MaxPartsPerObject:         0,
 		WalStreamTimings:            backups.ProductionWalStreamTimings(),
 		StorageWriteIncidentTimings: backups.ProductionStorageWriteIncidentTimings(),
 		RebuildRequest:              lifecycle.NewRebuildRequest(),
@@ -183,6 +211,18 @@ func findClientToolsDir() (string, error) {
 }
 
 func logReport(ctx context.Context, reportLogger *slog.Logger, report config.LoadReport) {
+	if report.DesktopProfile != "" {
+		reportLogger.InfoContext(ctx, "using desktop profile", slog.String("path", report.DesktopProfile))
+		if report.TelemetryWarning != "" {
+			reportLogger.WarnContext(
+				ctx,
+				"anonymous telemetry disabled",
+				slog.String("reason", report.TelemetryWarning),
+			)
+		}
+		return
+	}
+
 	if report.IsEnvFileLoaded {
 		reportLogger.InfoContext(ctx, "successfully loaded .env", slog.String("path", report.EnvFilePath))
 	} else {

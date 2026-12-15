@@ -11,7 +11,7 @@ COMPOSE_FILE = Path(__file__).parent / "compose.yaml"
 PROJECT_LABEL = "com.docker.compose.project"
 PROJECT_NAME_PREFIX = "databasus-e2e-"
 POSTGRES_IMAGE = (
-    "postgres:18@sha256:b9f6b8ff03b62f3cfd9d9ba3fe56226a9991c79d3fb46fd46536263bf02be553"
+    "postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 )
 
 
@@ -46,6 +46,7 @@ class ComposeProject:
             "E2E_PLAYWRIGHT_DRIVER": str(PLAYWRIGHT_DRIVER_DIRECTORY),
             "E2E_POSTGRES_ARCHIVE": str(self.get_recovery_archive()),
             "E2E_POSTGRES_IMAGE": self.recovery_image,
+            "E2E_RECOVERY_START_PERIOD": "12m" if os.name == "nt" else "8m",
             "E2E_NETWORK_SUBNET": self.network_subnet,
         }
 

@@ -81,6 +81,8 @@ const (
 )
 
 type Module interface {
+	GetConfiguredStorageIDs(ctx context.Context, databaseIDs []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error)
+
 	RegisterRoutes(routes gin.IRouter, hooks *apierror.Hooks)
 	// Start fails the backups the previous run left in progress and keeps ctx, the application's
 	// context, from which every backup run derives its own. internal/app calls it before the jobs
@@ -142,6 +144,7 @@ type Module interface {
 }
 
 type Deps struct {
+	PrivateTempDir         string
 	ShutdownBudget         *shutdown.Budget
 	DB                     *gorm.DB
 	Transactor             *database.Transactor
@@ -206,6 +209,7 @@ func New(deps Deps) Module {
 	runs := background.New(background.Deps{Logger: deps.Logger})
 
 	backupPipeline := pipeline.New(pipeline.Deps{
+		PrivateTempDir:     deps.PrivateTempDir,
 		ShutdownBudget:     deps.ShutdownBudget,
 		Databases:          deps.Databases,
 		Storages:           deps.Storages,
@@ -280,6 +284,7 @@ func New(deps Deps) Module {
 	}
 
 	physicalService := physical.New(physical.Deps{
+		PrivateTempDir: deps.PrivateTempDir,
 		Usage:          usageService,
 		ExecutionClock: deps.PhysicalExecutionClock,
 		Repository:     catalog.NewRepository(deps.DB),
@@ -388,6 +393,7 @@ type (
 	PhysicalBackup             = catalog.Backup
 	PhysicalRestoreSetSubject  = chains.RestoreSetSubject
 	PhysicalRestoreSetEstimate = chains.RestoreSetEstimate
+	EmbeddedWalSegmentCounts   = chains.EmbeddedWalSegmentCounts
 	PhysicalWalSegmentTarget   = chains.WalSegmentTarget
 	// PhysicalVerificationRestoreSet carries the expected end of WAL replay and the restored moment.
 	PhysicalVerificationRestoreSet = physical.VerificationRestoreSet

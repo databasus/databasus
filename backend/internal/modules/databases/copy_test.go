@@ -12,20 +12,19 @@ import (
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testplatform"
 	"databasus-backend/internal/modules/databases"
 )
 
-//nolint:tparallel // The subtests share one source server.
+//nolint:tparallel // Each child manages its own database fixture.
 func TestCopyDatabase(t *testing.T) {
 	t.Parallel()
-
-	server := containers.StartPostgres(t, "postgres:16")
 
 	t.Run("creates a logical copy with the settings, notifiers and backup config but no backup history",
 		func(t *testing.T) {
 			tm := newTeam(t)
 			attachedNotifier := apptest.CreateNotifier(t, tm.owner, tm.workspace.Id, newWebhookNotifierSettings(t))
-			logical := newLogicalSettings(server)
+			logical := newLogicalSettings(containers.StartPostgres(t, "postgres:16"))
 			logical.ExcludeTables = []string{"audit_tmp"}
 			originalDatabase := createDatabase(t, tm.owner, apiclient.DatabaseCreate{
 				WorkspaceId: tm.workspace.Id,
@@ -87,6 +86,7 @@ func TestCopyDatabase(t *testing.T) {
 		})
 
 	t.Run("creates a physical copy with its own replication slot and no backup config", func(t *testing.T) {
+		testplatform.Require(t, "internal/modules/databases")
 		physicalServer := containers.StartPhysicalPostgres(t, "postgres:17")
 		tm := newTeam(t)
 		originalDatabase := tm.createDatabaseNamed(t, "Cluster",

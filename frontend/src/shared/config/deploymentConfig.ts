@@ -3,7 +3,6 @@ interface RuntimeConfig {
   GOOGLE_CLIENT_ID?: string;
   IS_EMAIL_CONFIGURED?: string;
   CLOUDFLARE_TURNSTILE_SITE_KEY?: string;
-  CONTAINER_ARCH?: string;
 }
 
 declare global {
@@ -38,8 +37,3 @@ export const CLOUDFLARE_TURNSTILE_SITE_KEY =
   runtimeConfig?.CLOUDFLARE_TURNSTILE_SITE_KEY ||
   import.meta.env.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY ||
   '';
-
-// eslint-disable-next-line i18next/no-literal-string -- CPU architecture identifiers
-const archMap: Record<string, string> = { amd64: 'x64', arm64: 'arm64' };
-const rawArch = runtimeConfig?.CONTAINER_ARCH ?? '';
-export const CONTAINER_ARCH = archMap[rawArch] || rawArch;

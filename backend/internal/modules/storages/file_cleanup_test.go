@@ -1,6 +1,7 @@
 package storages_test
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"os"
@@ -16,8 +17,33 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/testfiles"
 	"databasus-backend/internal/modules/storages"
 )
+
+func TestRequestFileDeletions(t *testing.T) {
+	t.Parallel()
+	t.Run("rolls back earlier requests when another stored file appears after inspection", func(t *testing.T) {
+		t.Parallel()
+		tm := newTeam(t)
+		storage := tm.createLocalStorage(t, "Local")
+		store, transactor := tm.app.OpenLocalStorage(t)
+		first := storages.StoredFileReference{StorageID: storage.Id, FileName: "backup"}
+		late := storages.StoredFileReference{StorageID: storage.Id, FileName: "new-copy"}
+		tm.app.PublishStorageFile(t, first, strings.NewReader("first"))
+		checked, err := store.CheckFileDeletions(t.Context(), []storages.StoredFileReference{first})
+		require.NoError(t, err)
+		tm.app.PublishStorageFile(t, late, strings.NewReader("second"))
+
+		err = transactor.Transaction(checked.WithContext(t.Context()), func(ctx context.Context) error {
+			require.NoError(t, store.RequestFileDeletions(ctx, []storages.StoredFileReference{first}))
+			return store.RequestFileDeletions(ctx, []storages.StoredFileReference{late})
+		})
+
+		require.ErrorIs(t, err, storages.ErrDeletionBlocked)
+		require.Zero(t, countPendingDeletions(t, tm.app, storage.Id))
+	})
+}
 
 func TestStorageFileCleanup(t *testing.T) {
 	t.Parallel()
@@ -85,12 +111,13 @@ func TestStorageFileCleanup(t *testing.T) {
 			},
 		)
 		require.NoError(t, os.WriteFile(filepath.Join(tm.app.GetTempFolder(), "old"), nil, 0o600))
-		require.NoError(t, os.Chmod(tm.app.GetDataFolder(), 0o500))
-		t.Cleanup(func() { _ = os.Chmod(tm.app.GetDataFolder(), 0o700) })
+		restorePartial := testfiles.RefuseRemoval(t, tm.app.GetLocalStorageFilePath("partial"))
+		restoreClosed := testfiles.RefuseRemoval(t, tm.app.GetLocalStorageFilePath("closed"))
 		tm.app.RunJobPass(t, "storage_file_deletion")
 		assert.True(t, tm.app.IsLocalStorageFilePresent(t, "partial"))
 		assert.Equal(t, 2, countPendingDeletions(t, tm.app, storage.Id))
-		require.NoError(t, os.Chmod(tm.app.GetDataFolder(), 0o700))
+		restoreClosed()
+		restorePartial()
 		tm.app.RestartModules(t)
 		tm.app.Clock.Advance(time.Minute)
 		tm.app.RunJobPass(t, "storage_file_deletion")

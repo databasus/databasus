@@ -36,8 +36,12 @@ func runObjectStorageFileCycle(reporter testreport.Reporter, run *objectStorageR
 	target := run.target
 	location := target.getLocation(run.prefix)
 
-	if err := target.provider.TestConnection(reporter.Context(), location); err != nil {
+	probeLocation := target.getLocation(run.prefix + "probe/")
+	if err := target.provider.TestConnection(reporter.Context(), probeLocation); err != nil {
 		reporter.Fatalf("connection test of %s failed: %s", target.describe(), target.redactor.redact(err.Error()))
+	}
+	for _, failure := range removeEverythingUnder(reporter.Context(), target, run.prefix+"probe/") {
+		reporter.Errorf("probe cleanup: %s", failure)
 	}
 
 	for _, savedFile := range []struct {

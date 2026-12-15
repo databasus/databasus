@@ -1,7 +1,6 @@
 package s3
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -85,14 +84,12 @@ func (b *bucket) writeManifest(
 
 	manifestKey := manifestObjectKey(baseKey)
 
-	err = b.retryRequest(ctx, logger, s3Request{name: "put_manifest", objectKey: manifestKey, partNumber: 0},
-		func(attemptCtx context.Context) error {
-			_, err := client.PutObject(
-				attemptCtx, b.settings.Bucket, manifestKey, bytes.NewReader(body), int64(len(body)), opts,
-			)
-
-			return err
-		})
+	err = b.putObject(
+		ctx,
+		logger,
+		client,
+		objectUpload{request: s3Request{name: "put_manifest", objectKey: manifestKey}, data: body, options: opts},
+	)
 	if err != nil {
 		return fmt.Errorf("failed to write chunk manifest: %w", err)
 	}

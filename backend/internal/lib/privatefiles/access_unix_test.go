@@ -12,6 +12,31 @@ import (
 
 func TestPrivateFileAccess(t *testing.T) {
 	t.Parallel()
+	t.Run("refuses credentials before writing to an exposed file", func(t *testing.T) {
+		t.Parallel()
+		dir, err := NewTempDirectory(t.TempDir(), "credentials")
+		require.NoError(t, err)
+		file, err := Create(filepath.Join(dir, "empty"))
+		require.NoError(t, err)
+		require.NoError(t, file.Chmod(0o644))
+		require.ErrorIs(t, writeVerified(file, []byte("secret")), os.ErrPermission)
+		info, err := file.Stat()
+		require.NoError(t, err)
+		require.Zero(t, info.Size())
+		require.NoError(t, file.Close())
+		require.Error(t, writeVerified(file, []byte("secret")))
+		require.NoError(t, os.Chmod(dir, 0o755))
+		path := filepath.Join(dir, "refused")
+		require.ErrorIs(t, WriteCredential(path, []byte("secret")), os.ErrPermission)
+		require.NoFileExists(t, path)
+		require.NoError(t, EnsureDirectory(dir))
+		require.NoError(t, WriteCredential(path, []byte("secret")))
+		if os.Geteuid() != 0 {
+			root, err := os.Stat("/")
+			require.NoError(t, err)
+			require.ErrorIs(t, verifyOwnerMode(root, root.Mode()), os.ErrPermission)
+		}
+	})
 	t.Run("restricts the directory and key when staging is reused", func(t *testing.T) {
 		t.Parallel()
 		directory := filepath.Join(t.TempDir(), "operation")

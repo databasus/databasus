@@ -19,7 +19,9 @@ func TestJournalStatus(t *testing.T) {
 
 	t.Run("reads the accepted operation when polling during an update", func(t *testing.T) {
 		t.Parallel()
-		store := NewJournalStore(NewDirectory(t.TempDir()))
+		directory := NewDirectory(t.TempDir())
+		require.NoError(t, directory.Ensure())
+		store := NewJournalStore(directory)
 		service := new(Service)
 		service.journal = store
 		operation := new(Operation)

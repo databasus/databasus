@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -54,7 +53,7 @@ func TestCheck(t *testing.T) {
 		binDir := t.TempDir()
 		require.NoError(
 			t,
-			toolstub.WriteExecutable(filepath.Join(binDir, "mysqldump"), "\x7fELF not a loadable image"),
+			toolstub.WriteExecutable(GetExecutablePath(binDir, "mysqldump"), "\x7fELF not a loadable image"),
 		)
 		checker := NewChecker([]Bundle{fakeBundle(binDir, "8.0", "mysqldump")})
 
@@ -97,13 +96,13 @@ func TestGetHealthError(t *testing.T) {
 		assert.Equal(t, "x", string(startCount))
 	})
 
-	t.Run("reports a fatal bundle whose client was removed after startup", func(t *testing.T) {
+	t.Run("reports a bundle whose client was removed after startup", func(t *testing.T) {
 		t.Parallel()
 		binDir := t.TempDir()
 		writeFakeClient(t, binDir, "pg_dump", "pg_dump (PostgreSQL) 17.10")
 		checker := NewChecker([]Bundle{fakeBundle(binDir, "17", "pg_dump")})
 		checker.Check(t.Context())
-		require.NoError(t, os.Remove(filepath.Join(binDir, "pg_dump")))
+		require.NoError(t, os.Remove(GetExecutablePath(binDir, "pg_dump")))
 
 		healthErr := checker.GetHealthError(t.Context())
 
@@ -111,15 +110,15 @@ func TestGetHealthError(t *testing.T) {
 		assert.Contains(t, healthErr.Error(), "client command not found")
 	})
 
-	t.Run("ignores a broken bundle that is not fatal", func(t *testing.T) {
+	t.Run("fails when the mysql bundle is missing", func(t *testing.T) {
 		t.Parallel()
 		bundle := fakeBundle(filepath.Join(t.TempDir(), "missing"), "8.0", "mysqldump")
-		bundle.IsFatal = false
+
 		checker := NewChecker([]Bundle{bundle})
 
 		healthErr := checker.GetHealthError(t.Context())
 
-		require.NoError(t, healthErr)
+		require.ErrorIs(t, healthErr, ErrClientToolsBroken)
 	})
 }
 
@@ -144,20 +143,19 @@ func fakeBundle(binDir, releaseLine, command string) Bundle {
 		RequiredCommands: []string{command},
 		ReleaseLine:      releaseLine,
 		ParseVersion:     parseLastDottedNumber,
-		IsFatal:          true,
 	}
 }
 
 func writeFakeClient(t *testing.T, dir, name, output string) {
 	t.Helper()
 
-	toolstub.Write(t, filepath.Join(dir, name), toolstub.Spec{Script: "echo " + strconv.Quote(output)})
+	toolstub.Write(t, filepath.Join(dir, name), toolstub.Spec{Output: output + "\n"})
 }
 
 func writeCountingFakeClient(t *testing.T, dir, name, output, startCountFile string) {
 	t.Helper()
 
 	toolstub.Write(t, filepath.Join(dir, name), toolstub.Spec{
-		Script: "printf x >> " + strconv.Quote(startCountFile) + "\necho " + strconv.Quote(output),
+		Output: output + "\n", CountFile: startCountFile, CountRecord: "x",
 	})
 }

@@ -99,9 +99,7 @@ fi
 rm -f "$console_output"
 echo "console command OK"
 
-# A broken non-PostgreSQL bundle only logs a warning and disables that engine,
-# so the container stays healthy. The image ships every bundle, so any such
-# warning here means one of them cannot run in the image.
+# Report the failing client even if a later container restart succeeds.
 echo "Checking that every bundled client tool runs in the image..."
 if docker logs "$container_name" 2>&1 | grep -F "client tools check failed"; then
     echo "a bundled client tool cannot run in the image"

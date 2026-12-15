@@ -9,12 +9,15 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +27,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"databasus-backend/internal/lib/clock"
 	test_utils "databasus-backend/internal/lib/httpclienttest"
 	io_utils "databasus-backend/internal/lib/iox"
 	containers "databasus-backend/internal/lib/testcontainers"
@@ -151,8 +155,320 @@ func TestOpenFile(t *testing.T) {
 	})
 }
 
+func TestCheckDeletion(t *testing.T) {
+	t.Parallel()
+	for _, scenario := range []struct {
+		name    string
+		mode    string
+		hasFile bool
+	}{
+		{"blocks removal when versioning starts after an empty listing", "Enabled", false},
+		{"blocks removal when versioning starts after a nonempty listing", "Enabled", true},
+		{"blocks removal when versioning is unknown after an empty listing", "", false},
+		{"blocks removal when versioning is unknown after a nonempty listing", "", true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+			bucket := &providertest.S3Bucket{Versioning: "Unversioned"}
+			if scenario.hasFile {
+				bucket.Versions = []providertest.S3Object{{Key: "backup", ID: "null"}}
+			}
+			bucket.Before = func(r *http.Request) int {
+				if r.URL.Query().Has("list-type") {
+					bucket.Versioning = scenario.mode
+				}
+				return 0
+			}
+			target := newStubBucket(t, bucket.Start(t))
+			require.Error(t, target.provider.CheckDeletion(t.Context(), target.access("backup")))
+			bucket.WaitForRequests()
+			require.Equal(t, 2, bucket.Requests["versioning"])
+
+			bucket.Versioning = "Enabled"
+			bucket.HasObjectLock = true
+			bucket.Held = "hidden"
+			bucket.Versions = []providertest.S3Object{{Key: "backup", ID: "hidden"}}
+			require.Error(t, target.provider.CheckDeletion(t.Context(), target.access("backup")))
+			bucket.WaitForRequests()
+			require.Positive(t, bucket.Requests["legal-hold"])
+			bucket.Held = ""
+			require.NoError(t, target.provider.CheckDeletion(t.Context(), target.access("backup")))
+			bucket.WaitForRequests()
+			require.Zero(t, bucket.Requests["delete"])
+		})
+	}
+}
+
 func TestDeleteFile(t *testing.T) {
+	t.Parallel()
+	t.Run("removes all pages of versions and markers for one key", func(t *testing.T) {
+		t.Parallel()
+		bucket := &providertest.S3Bucket{
+			Versioning: "Enabled",
+			PageSize:   1,
+			Versions: []providertest.S3Object{
+				{Key: "backup", ID: "new"},
+				{Key: "backup", ID: "old"},
+				{Key: "backup", ID: "null"},
+			},
+			Markers: []providertest.S3Object{{Key: "backup", ID: "hidden"}, {Key: "backup", ID: "older-marker"}},
+		}
+		owned := slices.Concat(bucket.Versions, bucket.Markers)
+		hasVerifiedAbsence := false
+		bucket.Before = func(r *http.Request) int {
+			if r.URL.Query().Has("versions") && len(bucket.Versions)+len(bucket.Markers) == 0 {
+				hasVerifiedAbsence = true
+			}
+			return 0
+		}
+		target := newStubBucket(t, bucket.Start(t))
+		require.NoError(t, target.provider.DeleteFile(t.Context(), target.access("backup")))
+		require.ElementsMatch(t, owned, bucket.Deleted)
+		require.True(t, hasVerifiedAbsence)
+	})
+
+	for _, signal := range []string{"silent", "DeleteMarker", "DeleteMarkerVersionId"} {
+		t.Run("switches to version deletion after ordinary deletion with "+signal, func(t *testing.T) {
+			t.Parallel()
+			foreign := providertest.S3Object{Key: "backup2", ID: "foreign"}
+			neighbor := providertest.S3Object{Key: "backup.metadata", ID: "neighbor"}
+			bucket := &providertest.S3Bucket{Versioning: "Unversioned", PageSize: 999, MarkerSignal: signal}
+			for index := 1; index <= 1001; index++ {
+				bucket.Versions = append(
+					bucket.Versions,
+					providertest.S3Object{Key: fmt.Sprintf("backup.part%06d", index), ID: "null"},
+				)
+			}
+			bucket.Versions = append(bucket.Versions, foreign)
+			bucket.Markers = []providertest.S3Object{neighbor, {Key: "backup", ID: "old"}}
+			if signal == "silent" {
+				bucket.AfterDelete = func() { bucket.Versioning = "Enabled" }
+			}
+			target := newStubBucket(t, bucket.Start(t))
+			remove := func() error { return target.provider.DeleteFile(t.Context(), target.access("backup")) }
+			if signal == "silent" {
+				require.Error(t, remove())
+			}
+			require.NoError(t, remove())
+
+			ordinary := 0
+			for _, object := range bucket.Deleted {
+				if object.ID == "" {
+					ordinary++
+				}
+			}
+			require.Equal(t, 1000, ordinary, "a second key-only batch could hide more data")
+			require.Equal(t, []providertest.S3Object{foreign}, bucket.Versions)
+			require.Equal(t, []providertest.S3Object{neighbor}, bucket.Markers)
+		})
+	}
+	for _, service := range []string{"Neon", "Garage", "unidentified endpoint"} {
+		name := "removes the file without version operations with confirmed unversioned " + service
+		if service == "unidentified endpoint" {
+			name = "keeps cleanup pending with an unidentified service returning the same unsupported response"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var removed atomic.Bool
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				query := r.URL.Query()
+				if service == "unidentified endpoint" && query.Has("versions") {
+					writeXMLResponse(w, 501, "<Error><Code>NotImplemented</Code></Error>")
+					return
+				}
+				assert.False(t, query.Has("versions"))
+				switch {
+				case query.Has("versioning"):
+					if service == "Garage" {
+						w.Header().Set("Server", "Garage/2.4.0")
+						writeXMLResponse(w, 501, "<Error><Code>NotImplemented</Code></Error>")
+						return
+					}
+					writeXMLResponse(w, 501, "<Error><Code>NotImplemented</Code></Error>")
+				case query.Has("uploads"):
+					writeXMLResponse(
+						w,
+						200,
+						"<ListMultipartUploadsResult><Prefix>backup</Prefix><IsTruncated>false</IsTruncated></ListMultipartUploadsResult>",
+					)
+				case query.Has("list-type"):
+					contents := "<Contents><Key>backup</Key></Contents>"
+					if removed.Load() {
+						contents = ""
+					}
+					writeXMLResponse(
+						w,
+						200,
+						"<ListBucketResult><Prefix>backup</Prefix><IsTruncated>false</IsTruncated>"+contents+"</ListBucketResult>",
+					)
+				case query.Has("delete"):
+					body, err := io.ReadAll(r.Body)
+					assert.NoError(t, err)
+					assert.NotContains(t, string(body), "VersionId")
+					removed.Store(true)
+					writeXMLResponse(w, 200, "<DeleteResult><Deleted><Key>backup</Key></Deleted></DeleteResult>")
+				default:
+					w.WriteHeader(400)
+				}
+			}))
+			t.Cleanup(server.Close)
+			target := newStubBucket(t, server)
+			serverTransport, hasTransport := server.Client().Transport.(*http.Transport)
+			require.True(t, hasTransport)
+			transport := serverTransport.Clone()
+			transport.TLSClientConfig.ServerName = "example.com"
+			transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+			}
+			target.provider.transports.verifying = transport
+			t.Cleanup(transport.CloseIdleConnections)
+			if service == "Neon" {
+				target.settings.Endpoint = "https://br-example.storage.c-9.us-east-2.aws.neon.tech"
+			}
+			err := target.provider.DeleteFile(t.Context(), target.access("backup"))
+			if service == "unidentified endpoint" {
+				require.Error(t, err)
+				assert.False(t, removed.Load())
+				return
+			}
+			require.NoError(t, err)
+			assert.True(t, removed.Load())
+		})
+	}
+	for _, failure := range []struct {
+		name  string
+		apply func(*providertest.S3Bucket)
+	}{
+		{"a refusal", func(bucket *providertest.S3Bucket) {
+			bucket.DenyDelete = func(obj providertest.S3Object) bool { return obj.ID == "null" }
+		}},
+		{"a successful response with residual data", func(bucket *providertest.S3Bucket) { bucket.KeepVersion = "null" }},
+	} {
+		t.Run("keeps surviving data hidden after "+failure.name, func(t *testing.T) {
+			t.Parallel()
+			survivor := providertest.S3Object{Key: "backup", ID: "null"}
+			marker := providertest.S3Object{Key: "backup", ID: "hidden"}
+			bucket := &providertest.S3Bucket{
+				Versioning: "Suspended",
+				Versions:   []providertest.S3Object{survivor, {Key: "backup", ID: "old"}},
+				Markers:    []providertest.S3Object{marker},
+			}
+			failure.apply(bucket)
+			hasConfirmedAbsence := false
+			bucket.Before = func(r *http.Request) int {
+				if r.URL.Query().Has("versions") && len(bucket.Versions) == 0 {
+					hasConfirmedAbsence = true
+				}
+				if r.URL.Query().Has("delete") && len(bucket.Versions) == 0 {
+					assert.True(t, hasConfirmedAbsence)
+				}
+				return 0
+			}
+			server := bucket.Start(t)
+			target := newStubBucket(t, server)
+			remove := func() error { return target.provider.DeleteFile(t.Context(), target.access("backup")) }
+
+			require.Error(t, remove())
+			require.Equal(t, []providertest.S3Object{survivor}, bucket.Versions)
+			require.Equal(t, []providertest.S3Object{marker}, bucket.Markers)
+			require.NotContains(t, bucket.Deleted, marker)
+			request, err := http.NewRequestWithContext(
+				t.Context(),
+				http.MethodGet,
+				server.URL+"/"+testBucketName+"/backup",
+				nil,
+			)
+			require.NoError(t, err)
+			response, err := server.Client().Do(request)
+			require.NoError(t, err)
+			require.NoError(t, response.Body.Close())
+			require.Equal(t, http.StatusNotFound, response.StatusCode)
+
+			bucket.KeepVersion = ""
+			bucket.DenyDelete = nil
+			require.NoError(t, remove())
+			require.Empty(t, bucket.Versions)
+			require.Empty(t, bucket.Markers)
+		})
+	}
+	for _, scenario := range []string{"trailing garbage", "leading garbage", "ignored query", "denied lookup", "unsupported inspection", "malformed listing", "versioning changes"} {
+		t.Run("keeps cleanup pending with "+scenario, func(t *testing.T) {
+			t.Parallel()
+			var deletes atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				query := r.URL.Query()
+				switch {
+				case query.Has("delete"):
+					deletes.Add(1)
+					writeXMLResponse(w, 200, "<DeleteResult><Deleted><Key>backup</Key></Deleted></DeleteResult>")
+				case query.Has("uploads"):
+					writeXMLResponse(
+						w,
+						200,
+						"<ListMultipartUploadsResult><Prefix>backup</Prefix><IsTruncated>false</IsTruncated></ListMultipartUploadsResult>",
+					)
+				case scenario == "versioning changes" && query.Has("versioning"):
+					if deletes.Load() == 0 {
+						writeXMLResponse(w, 200, "<VersioningConfiguration/>")
+					} else {
+						writeXMLResponse(
+							w,
+							200,
+							"<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>",
+						)
+					}
+				case scenario == "trailing garbage" && query.Has("versioning"):
+					writeXMLResponse(w, 200, "<VersioningConfiguration/>garbage")
+				case scenario == "leading garbage" && query.Has("versioning"):
+					writeXMLResponse(w, 200, "garbage<VersioningConfiguration/>")
+				case scenario == "denied lookup":
+					w.WriteHeader(403)
+				case scenario == "unsupported inspection":
+					writeXMLResponse(w, 501, "<Error><Code>NotImplemented</Code></Error>")
+				case scenario == "malformed listing":
+					writeXMLResponse(w, 200, "<ListVersionsResult><Prefix>backup</Prefix></ListVersionsResult>")
+				default:
+					entries := ""
+					if deletes.Load() == 0 {
+						entries = "<Contents><Key>backup</Key></Contents>"
+					}
+					writeXMLResponse(
+						w,
+						200,
+						"<ListBucketResult><Prefix>backup</Prefix><IsTruncated>false</IsTruncated>"+entries+"</ListBucketResult>",
+					)
+				}
+			}))
+			t.Cleanup(server.Close)
+			target := newStubBucket(t, server)
+			require.Error(t, target.provider.DeleteFile(t.Context(), target.access("backup")))
+			if scenario == "versioning changes" {
+				assert.Equal(t, int32(1), deletes.Load())
+			} else {
+				assert.Zero(t, deletes.Load())
+			}
+		})
+	}
+	t.Run("removes hidden versions and markers when versioning is enabled", func(t *testing.T) {
+		t.Parallel()
+		client, target := setupChunkedBucket(t)
+		bucketName := target.settings.Bucket
+		key := uuid.NewString()
+		putRawObject(t, client, bucketName, key, []byte("original"))
+		require.NoError(t, client.EnableVersioning(t.Context(), bucketName))
+		putRawObject(t, client, bucketName, key, []byte("replacement"))
+		require.NoError(t, client.RemoveObject(t.Context(), bucketName, key, minio.RemoveObjectOptions{}))
+
+		require.NoError(t, target.provider.DeleteFile(t.Context(), target.access(key)))
+
+		for version := range client.ListObjects(t.Context(), bucketName, minio.ListObjectsOptions{Prefix: key, WithVersions: true, Recursive: true}) {
+			require.NoError(t, version.Err)
+			t.Errorf("residual version %s for %s", version.VersionID, version.Key)
+		}
+	})
+
 	t.Run("removes a file stored as one object without a manifest", func(t *testing.T) {
+		t.Parallel()
 		rawClient, testedBucket := setupChunkedBucket(t)
 
 		fileName := uuid.NewString()
@@ -167,6 +483,7 @@ func TestDeleteFile(t *testing.T) {
 	})
 
 	t.Run("removes every part and the manifest of a chunked file", func(t *testing.T) {
+		t.Parallel()
 		rawClient, testedBucket := setupChunkedBucket(t)
 		persistedBytes := generateBytes(23 * 1024 * 1024)
 
@@ -185,12 +502,14 @@ func TestDeleteFile(t *testing.T) {
 	// Issue #827: Garage before v2.4.0 answers a batch delete of an absent key with NoSuchKey, which
 	// kept every deletion pending forever.
 	t.Run("succeeds when the server reports the keys as missing", func(t *testing.T) {
+		t.Parallel()
 		testedBucket := newStubBucket(t, startS3BatchDeleteServer(t, s3ErrCodeNoSuchKey))
 
 		assert.NoError(t, testedBucket.provider.DeleteFile(t.Context(), testedBucket.access("backup")))
 	})
 
 	t.Run("names the key when the server denies its deletion", func(t *testing.T) {
+		t.Parallel()
 		testedBucket := newStubBucket(t, startS3BatchDeleteServer(t, s3ErrCodeAccessDenied))
 
 		err := testedBucket.provider.DeleteFile(t.Context(), testedBucket.access("backup"))
@@ -201,6 +520,7 @@ func TestDeleteFile(t *testing.T) {
 	})
 
 	t.Run("removes the parts when they have no manifest", func(t *testing.T) {
+		t.Parallel()
 		testedBucket, client, bucketName := startS3CleanupTarget(t)
 		fileName := "orphan-chunks"
 
@@ -217,6 +537,7 @@ func TestDeleteFile(t *testing.T) {
 	})
 
 	t.Run("leaves a file alone when its name only starts with the deleted one", func(t *testing.T) {
+		t.Parallel()
 		testedBucket, client, bucketName := startS3CleanupTarget(t)
 
 		putObject(t, client, bucketName, "backup-1", "one")
@@ -224,17 +545,22 @@ func TestDeleteFile(t *testing.T) {
 		putObject(t, client, bucketName, "backup-10", "ten")
 		putObject(t, client, bucketName, "backup-10.part000001", "ten chunk")
 		putObject(t, client, bucketName, "backup-1.manifest", "manifest")
+		putObject(t, client, bucketName, "backup-1.parts", `{"parts":[{"key":"backup-10"}]}`)
+		putObject(t, client, bucketName, "backup-1.metadata", "legacy")
 
 		require.NoError(t, deleteThroughProvider(t, testedBucket, "backup-1"))
 
 		assert.False(t, objectExists(t, client, bucketName, "backup-1"))
 		assert.False(t, objectExists(t, client, bucketName, "backup-1.part000001"))
+		assert.True(t, objectExists(t, client, bucketName, "backup-1.metadata"))
+		assert.False(t, objectExists(t, client, bucketName, "backup-1.parts"))
 		assert.True(t, objectExists(t, client, bucketName, "backup-10"), "a similarly named object must survive")
 		assert.True(t, objectExists(t, client, bucketName, "backup-10.part000001"))
 		assert.True(t, objectExists(t, client, bucketName, "backup-1.manifest"), "a manifest is its own logical file")
 	})
 
 	t.Run("aborts the multipart upload when the upload was interrupted", func(t *testing.T) {
+		t.Parallel()
 		testedBucket, client, bucketName := startS3CleanupTarget(t)
 		fileName := "interrupted-upload"
 
@@ -258,6 +584,7 @@ func TestDeleteFile(t *testing.T) {
 	})
 
 	t.Run("succeeds when called twice", func(t *testing.T) {
+		t.Parallel()
 		testedBucket, client, bucketName := startS3CleanupTarget(t)
 		fileName := "twice"
 
@@ -268,6 +595,7 @@ func TestDeleteFile(t *testing.T) {
 	})
 
 	t.Run("removes the parts and the manifest of a published chunked file", func(t *testing.T) {
+		t.Parallel()
 		testedBucket, client, bucketName := startS3CleanupTarget(t)
 		fileName := "chunked-" + uuid.New().String()
 
@@ -350,29 +678,42 @@ func TestSaveFile(t *testing.T) {
 		assert.Equal(t, persistedBytes, reassembledBytes)
 	})
 
-	t.Run("leaves no part behind when the upload is cancelled midway", func(t *testing.T) {
+	t.Run("removes all versions and aborts the upload when cancellation follows a committed chunk", func(t *testing.T) {
 		rawClient, testedBucket := setupChunkedBucket(t)
 
 		ctx, cancel := context.WithCancel(t.Context())
 
-		// 5 MiB parts, 2 parts/object => 10 MiB objects. Deliver 30 MiB but trip cancellation after
-		// ~12 MiB: object 1 (parts 1-2) is committed, then cancellation lands while object 2 is in
-		// flight. Object 1 is the orphan that cleanup must remove even though ctx is already cancelled.
+		require.NoError(t, rawClient.EnableVersioning(t.Context(), testedBucket.settings.Bucket))
+		fileName := uuid.NewString()
+		bucketName := testedBucket.settings.Bucket
+		// With 10 MiB objects, cancellation at 17 MiB leaves one committed chunk and a second upload in progress.
 		source := &cancelAfterReader{
 			data:     generateBytes(30 * 1024 * 1024),
-			cancelAt: 12 * 1024 * 1024,
-			cancel:   cancel,
+			cancelAt: 17 * 1024 * 1024,
+			cancel: func() {
+				defer cancel()
+				var committed []string
+				for version := range rawClient.ListObjects(t.Context(), bucketName, minio.ListObjectsOptions{Prefix: fileName, WithVersions: true, Recursive: true}) {
+					require.NoError(t, version.Err)
+					assert.NotEmpty(t, version.VersionID)
+					assert.False(t, version.IsDeleteMarker)
+					committed = append(committed, version.Key)
+				}
+				assert.Equal(t, []string{fileName + ".part000001"}, committed)
+				require.True(t, hasIncompleteUpload(t, rawClient, bucketName, fileName+".part000002"))
+			},
 		}
 
-		fileName := uuid.NewString()
 		err := testedBucket.provider.SaveFile(ctx, testedBucket.access(fileName), source)
-		require.Error(t, err, "a cancelled upload must fail")
+		require.ErrorIs(t, err, context.Canceled)
+		require.ErrorIs(t, ctx.Err(), context.Canceled)
 
-		assert.Empty(
-			t,
-			listObjectKeys(t, rawClient, testedBucket.settings.Bucket, fileName),
-			"cancellation mid-upload must leave no orphan part objects behind",
-		)
+		for version := range rawClient.ListObjects(t.Context(), testedBucket.settings.Bucket, minio.ListObjectsOptions{Prefix: fileName, WithVersions: true, Recursive: true}) {
+			require.NoError(t, version.Err)
+			t.Errorf("residual version %s for %s", version.VersionID, version.Key)
+		}
+		require.False(t, hasIncompleteUpload(t, rawClient, bucketName, fileName+".part000002"))
+		require.NoError(t, testedBucket.provider.DeleteFile(t.Context(), testedBucket.access(fileName)))
 	})
 
 	t.Run("writes, reads and deletes a chunked file under the prefix", func(t *testing.T) {
@@ -406,7 +747,9 @@ func TestSaveFile(t *testing.T) {
 	t.Run("keeps every object within 5 GiB with the production layout", func(t *testing.T) {
 		const smallestCommonObjectCap = 5 * 1024 * 1024 * 1024
 
-		productionLayout := New(Deps{Repositories: Repositories{}, FieldEncryptor: nil}).partLayout
+		productionLayout := New(
+			Deps{MaxPartsPerObject: 0, Clock: clock.NewSystem(), Repositories: Repositories{}, FieldEncryptor: nil},
+		).partLayout
 
 		largestObjectSize := productionLayout.innerPartSize * productionLayout.maxPartsPerObject
 		assert.LessOrEqual(t, largestObjectSize, smallestCommonObjectCap)
@@ -695,14 +1038,164 @@ func TestSaveFile(t *testing.T) {
 
 func TestTestConnection(t *testing.T) {
 	t.Parallel()
+	for _, scenario := range []struct {
+		name, version, status      string
+		canIdentify, refusesDelete bool
+	}{
+		{"succeeds when the delete of the probe is denied", "immutable", "Enabled", true, true},
+		{"rejects a replaced unversioned probe", "", "", false, false},
+		{"rejects a replaced null probe", "null", "Suspended", false, false},
+		{"leaves each replaceable probe when unversioned", "", "", true, false},
+		{"leaves the null probe when suspended", "null", "Suspended", true, false},
+		{"keeps probes when a version ID is missing", "", "Enabled", false, false},
+		{"targets the written probe when versioned", "probe-version", "Enabled", true, false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+			var mutex sync.Mutex
+			written := map[string]bool{}
+			owners := map[string]string{}
+			originalOwners := map[string]bool{}
+			bothWritten := make(chan struct{})
+			replacements := map[string]string{}
+			attempted := map[string]bool{}
+			remaining := map[string]bool{}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == "GET" && !r.URL.Query().Has("versioning") {
+					select {
+					case <-bothWritten:
+					case <-r.Context().Done():
+						return
+					}
+				}
+				mutex.Lock()
+				defer mutex.Unlock()
+				key := r.URL.Path
+				if r.URL.Query().Has("versioning") {
+					status := ""
+					if scenario.status != "" {
+						status = "<Status>" + scenario.status + "</Status>"
+					}
+					writeXMLResponse(w, 200, "<VersioningConfiguration>"+status+"</VersioningConfiguration>")
+					return
+				}
+				assert.True(
+					t,
+					strings.HasPrefix(key, "/"+testBucketName+"/team/nested/"),
+					"unexpected probe path %s",
+					key,
+				)
+				if r.URL.Query().Has("partNumber") {
+					w.Header().Set("ETag", `"part"`)
+					return
+				}
+				if r.Method == "POST" && r.URL.Query().Has("uploadId") {
+					w.Header().Set("X-Amz-Version-Id", scenario.version)
+					writeXMLResponse(
+						w,
+						200,
+						"<CompleteMultipartUploadResult><Bucket>test-bucket</Bucket><ETag>probe</ETag></CompleteMultipartUploadResult>",
+					)
+					return
+				}
+				switch r.Method {
+				case http.MethodPut, http.MethodPost:
+					assert.False(t, written[key])
+					written[key] = true
+					owners[key] = r.Header.Get("X-Amz-Meta-Probe-Owner")
+					assert.NotEmpty(t, owners[key])
+					originalOwners[owners[key]] = true
+					if len(owners) == 2 {
+						close(bothWritten)
+					}
+					assert.Empty(t, r.Header.Get("X-Amz-Object-Lock-Mode"))
+					remaining[key] = true
+					if r.Method == "POST" {
+						writeXMLResponse(
+							w,
+							200,
+							"<InitiateMultipartUploadResult><UploadId>test</UploadId></InitiateMultipartUploadResult>",
+						)
+						return
+					}
+					w.Header().Set("ETag", `"probe"`)
+					if scenario.version != "" {
+						w.Header().Set("X-Amz-Version-Id", scenario.version)
+					}
+				case http.MethodGet:
+					assert.False(t, !scenario.canIdentify && scenario.status == "Enabled")
+					assert.Equal(t, scenario.version, r.URL.Query().Get("versionId"))
+					assert.True(t, remaining[key])
+					for otherOwner := range originalOwners {
+						if otherOwner != owners[key] {
+							replacements[key] = otherOwner
+						}
+					}
+					if scenario.canIdentify {
+						w.Header().Set("X-Amz-Meta-Probe-Owner", owners[key])
+					} else {
+						w.Header().Set("X-Amz-Meta-Probe-Owner", replacements[key])
+					}
+					w.Header().Set("Content-Length", strconv.Itoa(len(connectionTestObjectContent)))
+					w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
+					_, _ = io.WriteString(w, connectionTestObjectContent)
+					owners[key] = replacements[key]
+				case http.MethodDelete:
+					assert.True(t, scenario.canIdentify)
+					assert.True(t, remaining[key])
+					w.Header().Set("X-Amz-Meta-Probe-Owner", owners[key])
+					assert.Equal(t, scenario.version, r.URL.Query().Get("versionId"))
+					attempted[key] = true
+					if scenario.refusesDelete {
+						writeS3ErrorResponse(w, s3ErrCodeAccessDenied)
+						return
+					}
+					delete(remaining, key)
+					w.WriteHeader(204)
+				}
+			}))
+			t.Cleanup(server.Close)
+			target := newStubBucket(t, server)
+			target.settings.Prefix = "team/nested"
+			var probes sync.WaitGroup
+			for range 2 {
+				probes.Go(func() {
+					err := target.provider.TestConnection(t.Context(), target.location())
+					if !scenario.canIdentify {
+						assert.Error(t, err)
+						return
+					}
+					assert.NoError(t, err)
+				})
+			}
+			probes.Wait()
 
-	t.Run("succeeds when the delete of the probe is denied", func(t *testing.T) {
-		t.Parallel()
-
-		testedBucket := newStubBucket(t, startS3ProbeServer(t, s3ProbeStub{deleteErrorCode: s3ErrCodeAccessDenied}))
-
-		assert.NoError(t, testedBucket.provider.TestConnection(t.Context(), testedBucket.location()))
-	})
+			mutex.Lock()
+			defer mutex.Unlock()
+			probeCount := 2
+			if scenario.canIdentify {
+				probeCount = 4
+			}
+			assert.Len(t, written, probeCount)
+			assert.Len(t, originalOwners, probeCount)
+			if scenario.canIdentify {
+				assert.Equal(t, replacements, owners)
+			}
+			if scenario.version == "" || scenario.version == "null" {
+				assert.Empty(t, attempted)
+				assert.Len(t, remaining, probeCount)
+				return
+			}
+			if scenario.canIdentify {
+				assert.Equal(t, written, attempted)
+			}
+			if scenario.canIdentify && !scenario.refusesDelete {
+				assert.Empty(t, remaining)
+			} else {
+				assert.Len(t, remaining, probeCount)
+			}
+		})
+	}
 
 	t.Run("names the missing bucket when the bucket does not exist", func(t *testing.T) {
 		t.Parallel()
@@ -898,7 +1391,14 @@ func newTestBucket(t *testing.T, settings Settings) *testBucket {
 	settings.SecretKey = providertest.Encrypt(t, fieldEncryptor, containers.MinioRootPassword)
 
 	return &testBucket{
-		provider:  New(Deps{Repositories: Repositories{settings: nil}, FieldEncryptor: fieldEncryptor}),
+		provider: New(
+			Deps{
+				MaxPartsPerObject: 0,
+				Clock:             clock.NewSystem(),
+				Repositories:      Repositories{settings: nil},
+				FieldEncryptor:    fieldEncryptor,
+			},
+		),
 		settings:  settings,
 		storageID: uuid.New(),
 	}
@@ -940,10 +1440,9 @@ func createTestBucket(t *testing.T, rawClient *minio.Client) {
 // A real MinIO container cannot express these branches: its root credentials ignore bucket
 // policies, so a denied write, read or delete is not reproducible against it.
 type s3ProbeStub struct {
-	putErrorCode    string
-	getErrorCode    string
-	deleteErrorCode string
-	servedContent   string
+	putErrorCode  string
+	getErrorCode  string
+	servedContent string
 }
 
 func startS3ProbeServer(t *testing.T, stub s3ProbeStub) *httptest.Server {
@@ -959,6 +1458,10 @@ func startS3ProbeServer(t *testing.T, stub s3ProbeStub) *httptest.Server {
 
 			w.Header().Set("ETag", `"probe"`)
 		case http.MethodGet:
+			if r.URL.Query().Has("versioning") {
+				writeXMLResponse(w, 200, "<VersioningConfiguration/>")
+				return
+			}
 			if stub.getErrorCode != "" {
 				writeS3ErrorResponse(w, stub.getErrorCode)
 				return
@@ -973,11 +1476,6 @@ func startS3ProbeServer(t *testing.T, stub s3ProbeStub) *httptest.Server {
 			w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
 			_, _ = w.Write([]byte(content))
 		case http.MethodDelete:
-			if stub.deleteErrorCode != "" {
-				writeS3ErrorResponse(w, stub.deleteErrorCode)
-				return
-			}
-
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}))
@@ -986,26 +1484,37 @@ func startS3ProbeServer(t *testing.T, stub s3ProbeStub) *httptest.Server {
 	return server
 }
 
-// Serves an empty bucket whose batch delete fails every requested key with objectErrorCode, which
-// MinIO cannot reproduce: it reports a missing key as deleted.
+// MinIO reports a missing key as deleted, so it cannot reproduce a per-key NoSuchKey error.
 func startS3BatchDeleteServer(t *testing.T, objectErrorCode string) *httptest.Server {
 	t.Helper()
 
+	var removed atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 
 		switch {
 		case r.Method == http.MethodHead:
 			w.WriteHeader(http.StatusNotFound)
-		case r.Method == http.MethodGet && query.Has("uploads"):
+		case query.Has("versioning"):
+			writeXMLResponse(w, 200, "<VersioningConfiguration/>")
+		case query.Has("uploads"):
 			writeXMLResponse(
 				w,
-				http.StatusOK,
-				`<ListMultipartUploadsResult><IsTruncated>false</IsTruncated></ListMultipartUploadsResult>`,
+				200,
+				"<ListMultipartUploadsResult><Prefix>backup</Prefix><IsTruncated>false</IsTruncated></ListMultipartUploadsResult>",
 			)
 		case r.Method == http.MethodGet:
-			writeXMLResponse(w, http.StatusOK, `<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>`)
+			contents := "<Contents><Key>backup</Key></Contents>"
+			if removed.Load() {
+				contents = ""
+			}
+			writeXMLResponse(
+				w,
+				200,
+				"<ListBucketResult><Prefix>backup</Prefix><IsTruncated>false</IsTruncated>"+contents+"</ListBucketResult>",
+			)
 		case r.Method == http.MethodPost && query.Has("delete"):
+			removed.Store(objectErrorCode == s3ErrCodeNoSuchKey)
 			var request struct {
 				Objects []struct {
 					Key string `xml:"Key"`

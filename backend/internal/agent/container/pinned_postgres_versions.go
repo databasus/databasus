@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// The release workflow and scripts/image_pins.py read this file too, so the
+// The release workflow and scripts/dependencies/image_pins.py read this file too, so the
 // image build, its tags and the test catalog follow the same versions.
 //
 //go:embed postgres_versions.json

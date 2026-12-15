@@ -81,6 +81,7 @@ const openApplication = (
       isAllowMemberInvitations: false,
       isMemberAllowedToCreateWorkspaces: false,
       isEmailConfigured: true,
+      installationType: 'server-x64-docker',
       isPublicUrlConfigured: false,
       twoFactorRequirement: 'OFF',
     }),
@@ -1345,6 +1346,7 @@ describe('Master key onboarding before the application', () => {
       destinations: [],
       incident: null,
       isEmailConfigured: true,
+      installationType: 'server-x64-docker',
       isPublicUrlConfigured: false,
       isRootEmailUsable: true,
       pendingOnboardingSteps: [

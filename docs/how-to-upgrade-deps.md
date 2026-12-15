@@ -29,7 +29,8 @@ Start with the files below. Check every area affected by the requested update, i
 | Browser environment | `frontend/browser/environment.json`, browser Dockerfile and Compose configuration | Node distributions and Microsoft Playwright images |
 | CI installer and actions | `tools/dependencies/mise-bootstrap.json`, workflow action commit pins | Official project releases and repositories |
 | Build/test images | Dockerfiles, Compose files, `backend/internal/lib/testimages/images.json` | The publisher's container registry |
-| Database clients | `assets/tools/README.md`, files under `assets/tools/`, `tools/dependencies/clients.json` | PGDG, Oracle MySQL, MariaDB archives and MongoDB Database Tools |
+| Desktop tool bundles | [Extracted files and SHA256 inventories](../assets/desktop/), [runtime records](../tools/dependencies/desktop.json), shared database client pins below, SQLite reader modules in `backend/go.mod` and `go.sum` | Debian bookworm and security package indices, PGDG, EDB and the client vendors below |
+| Database clients | `assets/tools/README.md`, files under `assets/tools/`, `tools/dependencies/clients.json`, `tools/dependencies/windows-clients.txt` | PGDG, Oracle MySQL, MariaDB archives and MongoDB Database Tools |
 | Verification extensions | Verification Dockerfile and its `vectorchord.sha256` | PGDG apt; VectorChord GitHub releases: the Pigsty fork `pgsty/vchord` for PostgreSQL 15 and newer, the original `tensorchord/VectorChord` for 14 |
 
 This procedure covers dependencies from other projects. Treat these separately:
@@ -85,10 +86,11 @@ If no suitable release has completed the waiting period, report that the update 
 
 Use the tool versions pinned in the repository. Tasks do not install missing tools automatically. Prepare them with the locked installation below.
 
-Refresh a lock file only when the update changes its inputs. For mise, retain the records for both platforms and all referenced files under `.mise/locks/`. These extra lock files are called sidecars.
+Refresh a lock file only when the update changes its inputs. For mise, retain the Linux records for both architectures, the [Windows test tool records](testing.md#native-windows-tools) and all referenced files under `.mise/locks/`. These extra lock files are called sidecars.
 
 ```sh
 mise lock --platform linux-x64,linux-arm64
+mise lock --platform windows-x64 go python uv node pnpm golangci-lint
 mise install --locked --include-task-tools
 go -C backend mod tidy -diff
 pnpm --dir frontend install --frozen-lockfile --ignore-scripts
@@ -133,6 +135,8 @@ Dependency overrides and build-script permissions belong in each project's `pnpm
 
 ### Database clients
 
+For Windows x64, update the vendor archive URLs and SHA-256 digests in [windows-clients.txt](../tools/dependencies/windows-clients.txt) alongside the Linux bundle refresh. Check each release against the publisher. Complete the [Desktop refresh](#desktop-tool-bundles) before testing. If `assets/tools/windows-x64` already exists, move it aside first. The installer verifies existing files in place. From a Windows checkout run `python scripts/windows_clients.py` and then `python scripts/windows_clients.py --check` to verify the installed Desktop commands and their DLLs. Run `go -C backend test -count=1 ./internal/engines/clienttools` on Windows. Only the native test installation stays local.
+
 Read the [client bundle procedure](../.agents/skills/client-tool-bundles/SKILL.md) and [client inventory](../assets/tools/README.md) before refreshing a bundle. In `tools/dependencies/clients.json`, record:
 
 - The exact vendor release and `build_family`.
@@ -150,6 +154,27 @@ Update related tools and both supported architectures together. MySQL 5.7 remain
 For MariaDB, update the exact package and source records before running `tools/refresh-mariadb-bundle.sh <bundle> <arch>`. The refresh verifies recorded package and archive-member hashes. It does not choose versions.
 
 Run refreshed binaries in the runtime image. Follow the database engine's test requirements in the bundle procedure. **Never replace expected hashes automatically after a mismatch.**
+
+### Desktop tool bundles
+
+When supported client lines or commands change, refresh `commands` in [desktop.json](../tools/dependencies/desktop.json) from `go -C backend run ./tools/desktopclients linux amd64`. This snapshot lets `mise run verify-deps` detect missing client lines without invoking Go. The script tests compare it with the exports for all three targets, accounting for Windows executable names and the absence of MySQL 5.7 on Linux arm64. Patch releases with unchanged commands need no snapshot update.
+
+Follow [Check release dates](#check-release-dates) and the [database client procedure](#database-clients) for all three targets. Compare release and security notices with the signed repository indices or vendor downloads. Record the publisher's exact upstream version, including the fourth MySQL component. PostgreSQL package revisions differ by OS. For example, PGDG `17.12-1.pgdg12+1` and EDB `17.12-2` both distribute 17.12.
+
+- For the internal PostgreSQL 17 server, find `postgresql-17` in [clients.json](../tools/dependencies/clients.json). Update the client and the server package containing `pg_waldump` together for x64 and arm. The refresh extracts the server from that package. Update the single Windows EDB ZIP for clients and server in [windows-clients.txt](../tools/dependencies/windows-clients.txt). Recheck the selected modules, shared data, client copyright and EDB notices.
+- For a shared Linux library, update its package in [desktop.json](../tools/dependencies/desktop.json). Record the source package name, exact binary version, library filenames and SHA256 for each architecture. Use `repository: security` for Debian security updates. Other packages use the Debian pool except libpq5, which uses PGDG and follows the newest PostgreSQL clients. Check the generated URLs against the repository index and the copyright and source links in the finished bundle. Review transitive dependencies with `readelf -d` on both architectures. MySQL 26 uses private OpenSSL from its client archive.
+- On Windows check DLL imports and the Visual C++ runtime from the MariaDB 13.0 ZIP, which affects every SQL client. Check the version resources of all three DLLs against the `visual-cpp` record, the [Microsoft runtime terms](https://visualstudio.microsoft.com/vs2022-cruntime/) and the [redistribution list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files). Update the version, terms URL and checksum together in `desktop.json`.
+- Check the OpenSSL versions in all Windows libcrypto and libssl pairs and in MySQL 26's private Linux libraries. Record each OpenSSL 3 release and its tagged LICENSE.txt SHA256 under `openssl3` in [desktop.json](../tools/dependencies/desktop.json). Releases with identical license text share a file. Verify each copyright against the tagged README and check each client’s version, notice and source link in `licenses/SOURCES.txt`. For OpenSSL 1.1.1 check the shared license under `windows_notices` against the vendor terms. The shared Linux OpenSSL package has its own version and copyright file.
+- For each Windows PostgreSQL ZIP, compare the libiconv and gettext DLLs with the versions in `pgsql/include/iconv.h` and `pgsql/include/libintl.h`. Check the matching GNU source archives, update `EDB_LIBRARIES` in [notices.py](../scripts/desktop/notices.py) for new versions and verify each DLL’s source link in `licenses/SOURCES.txt`.
+- Check the vendor license files and source locations selected in [the builder](../scripts/desktop/notices.py). MySQL and MariaDB use the same release notices on every platform. Recheck the Go license texts and module checksums when updating the SQLite reader. Preserve corresponding sources and any required offers alongside distributed binaries.
+
+**Offline Windows distribution.** Keep unmodified release DLLs next to the SQL programs so installation and first launch need no runtime download or elevation. Compare every copy of `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll` byte for byte with the corresponding x64 files from Microsoft's matching Visual C++ release. Verify the Microsoft package against its published SHA256. A version match or the presence of the files in a vendor ZIP alone cannot establish redistribution rights.
+
+Before publishing, confirm that the publisher holds an applicable Visual Studio license. Under [Visual Studio Community 2022](https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/), check eligibility under section 1 and distribution under section 4 separately. The organization provision covers development and testing of applications released under an [OSI-approved license](https://opensource.org/license/apache-2-0). Ship only unmodified, non-preview files covered by the [Microsoft redistribution list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files) as part of the application with substantial functionality of its own. Preserve Microsoft's license and restrictions separately from the project license. Require distributors and external end users to agree to terms at least as protective of the Microsoft code as the applicable agreement. Provide the terms offline and check how acceptance is obtained for interactive, one-click and silent installation. Including a license file alone does not establish acceptance.
+
+After reviewing changes to `clients.json`, `windows-clients.txt` or `desktop.json`, run `python3 scripts/desktop_tools.py all --refresh` on Ubuntu. The refresh checks archive contents and libraries before replacing the extracted files under `assets/desktop/<target>`. Review the changes to binaries, notices and each generated `SHA256SUMS`. All three inventories cover the same input records. Commit them together with the reviewed pins and files. Keep the original Linux clients in `assets/tools` unchanged unless the client update itself requires replacement.
+
+Run `mise run verify-deps` offline to check platform pins, version agreement, URL safety and file hashes. Rebuild with `GOPROXY=off python3 scripts/desktop_tools.py all --out temp/desktop-offline` with the Go modules already cached. Compare each `verify/manifest.json` with the refresh output from the same revision. Then [prepare and relocate](../scripts/desktop/README.md) every affected target. Check the loaded libraries and the PostgreSQL 17 write, restart and read on each. Rebuild the independent verification files whenever an input changes. Run the Windows installer checks above and the affected engine tests on Windows, including the [MySQL row restoration check](testing.md#mysql-row-restoration-on-windows).
 
 ### Images and verification extensions
 

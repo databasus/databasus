@@ -28,14 +28,18 @@ const localStorageOfWorkspace: Storage = {
   settings: { type: 'LOCAL' },
 };
 
-const renderStorage = (onStorageDeleted: () => void = () => {}, locale: Locale = 'en') =>
+const renderStorage = (
+  onStorageDeleted: () => void = () => {},
+  locale: Locale = 'en',
+  canManage = true,
+) =>
   renderScreen(
     <StorageComponent
       storageId={localStorageOfWorkspace.id}
       onStorageChanged={() => {}}
       onStorageDeleted={onStorageDeleted}
       onStorageTransferred={() => {}}
-      isCanManageStorages
+      isCanManageStorages={canManage}
     />,
     { locale },
   );
@@ -452,19 +456,19 @@ describe('StorageComponent', () => {
       const storage: Storage = {
         ...localStorageOfWorkspace,
         settings: {
-          type: 'S3',
-          s3Bucket: 'bucket-a',
-          isVirtualHostedStyle: false,
-          isSkipTlsVerify: false,
+          type: 'AZURE_BLOB',
+          authMethod: 'ACCOUNT_KEY',
+          accountName: 'archive',
+          containerName: 'container-a',
         },
       };
       const changedStorage: Storage = {
         ...storage,
         settings: {
-          type: 'S3',
-          s3Bucket: 'bucket-b',
-          isVirtualHostedStyle: false,
-          isSkipTlsVerify: false,
+          type: 'AZURE_BLOB',
+          authMethod: 'ACCOUNT_KEY',
+          accountName: 'archive',
+          containerName: 'container-b',
         },
       };
 
@@ -496,7 +500,9 @@ describe('StorageComponent', () => {
       );
 
       fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
-      fireEvent.change(screen.getByDisplayValue('bucket-a'), { target: { value: 'bucket-b' } });
+      fireEvent.change(screen.getByDisplayValue('container-a'), {
+        target: { value: 'container-b' },
+      });
       fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
 
@@ -522,7 +528,7 @@ describe('StorageComponent', () => {
       expect(onStorageChanged).toHaveBeenCalledTimes(1);
       expect(view.container.querySelector('[role="alert"]')).toBeNull();
       expect(screen.queryAllByText('Connection test successful!')).toHaveLength(notices);
-      expect(screen.getByDisplayValue('bucket-b')).toBeTruthy();
+      expect(screen.getByDisplayValue('container-b')).toBeTruthy();
     },
   );
 
@@ -926,4 +932,258 @@ describe('StorageComponent usage', () => {
     expect(nameInput).toHaveProperty('value', 'Unsaved archive name');
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
   });
+});
+
+describe('Saved S3 connection tests', () => {
+  it.each([
+    [true, false],
+    [false, false],
+    [true, true],
+    [false, true],
+  ] as const)(
+    'explains lock failures with management access %s and multipart %s',
+    async (canManage, isMultipart) => {
+      const lock = DICTIONARIES.en.storages.lock;
+      mockServer.use(
+        mockApi.get('/storages/{storageId}', 200, {
+          ...localStorageOfWorkspace,
+          probeRevision: 'confirmed',
+          settings: {
+            type: 'S3',
+            s3Bucket: 'protected',
+            objectLockDays: 30,
+            isVirtualHostedStyle: false,
+            isSkipTlsVerify: false,
+          },
+        }),
+        http.post('*/api/v1/storages/:storageId/test', () =>
+          HttpResponse.json({
+            isConnected: false,
+            failureCode: 'OBJECT_LOCK_VERIFICATION_FAILED',
+            multipartStage: isMultipart ? 'READ_BACK' : undefined,
+            error: '<b>raw diagnostic</b>',
+          }),
+        ),
+      );
+      renderStorage(undefined, 'en', canManage);
+      fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
+      fireEvent.click(await screen.findByText(lock.create));
+      expect(
+        (await screen.findByRole('link', { name: lock.requirements })).getAttribute('href'),
+      ).toContain('#s3-object-lock-requirements');
+      expect(screen.getByText(/Could not verify protection.*30/)).toBeTruthy();
+      expect(Boolean(screen.queryByText(lock.clearing))).toBe(canManage);
+      expect(Boolean(screen.queryByText('<b>raw diagnostic</b>'))).toBe(isMultipart);
+      expect(screen.queryByText(DICTIONARIES.en.storages.multipart.read)).toBeNull();
+    },
+  );
+  it.each([
+    { shouldFail: false, isRenaming: false },
+    { shouldFail: true, isRenaming: false },
+    { shouldFail: true, isRenaming: true },
+  ])(
+    'refreshes changed settings without replay (first refresh fails=$shouldFail, renaming=$isRenaming)',
+    async ({ shouldFail, isRenaming }) => {
+      let releaseConflict!: () => void;
+      const conflict = new Promise<void>((resolve) => {
+        releaseConflict = resolve;
+      });
+      let releaseRefresh!: () => void;
+      const refresh = new Promise<void>((resolve) => {
+        releaseRefresh = resolve;
+      });
+      const revisionRequests: string[] = [];
+      const storage: Storage = {
+        ...localStorageOfWorkspace,
+        probeRevision: 'first',
+        settings: {
+          type: 'S3',
+          s3Bucket: 'original',
+          objectLockDays: 30,
+          isVirtualHostedStyle: false,
+          isSkipTlsVerify: false,
+        },
+      };
+      const refreshed: Storage = {
+        ...storage,
+        probeRevision: 'second',
+        settings: {
+          type: 'S3',
+          s3Bucket: 'replacement',
+          objectLockDays: 60,
+          isVirtualHostedStyle: false,
+          isSkipTlsVerify: false,
+        },
+      };
+      mockServer.use(
+        mockApi.get('/storages/{storageId}', 200, storage),
+        http.post('*/api/v1/storages/:storageId/test', async ({ request }) => {
+          revisionRequests.push(new URL(request.url).searchParams.get('probeRevision') ?? '');
+          if (revisionRequests.length === 2) return HttpResponse.json({ isConnected: true });
+          mockServer.use(
+            http.get('*/api/v1/storages/:storageId', async () => {
+              await refresh;
+              return HttpResponse.json(refreshed);
+            }),
+          );
+          if (shouldFail)
+            mockServer.use(
+              http.get(
+                '*/api/v1/storages/:storageId',
+                () => HttpResponse.json(buildProblem('internal', 500), { status: 500 }),
+                { once: true },
+              ),
+            );
+          await conflict;
+          return HttpResponse.json(buildProblem('storage_test_changed', 409), { status: 409 });
+        }),
+      );
+      renderStorage();
+      const testConnection = await screen.findByRole('button', { name: 'Test connection' });
+      const draftName = 'Renamed archive';
+      if (isRenaming) {
+        fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+        fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
+          target: { value: draftName },
+        });
+      }
+      fireEvent.click(testConnection);
+      fireEvent.click(await screen.findByText('Create protected test files'));
+      await waitFor(() => expect(revisionRequests).toEqual(['first']));
+      if (isRenaming) {
+        const save = screen.getByRole('button', { name: 'Save' });
+        expect(save).toHaveProperty('disabled', true);
+        fireEvent.click(save);
+        expect(mockServer.getRequests().some((request) => request.method === 'PUT')).toBe(false);
+      }
+      if (!isRenaming) {
+        const editSettings = screen.getAllByRole('button', { name: 'Edit' })[1];
+        expect(editSettings).toHaveProperty('disabled', true);
+        fireEvent.click(editSettings);
+        expect(screen.queryByRole('region', { name: 'Storage settings' })).toBeNull();
+      }
+      releaseConflict();
+      if (shouldFail) {
+        const retry = await screen.findByRole('button', { name: 'Retry' });
+        expect(screen.getByRole('button', { name: 'Test connection' })).toHaveProperty(
+          'disabled',
+          true,
+        );
+        const editActions = screen.getAllByRole('button', { name: 'Edit' });
+        expect(editActions).toHaveLength(isRenaming ? 1 : 2);
+        for (const action of editActions) expect(action).toHaveProperty('disabled', true);
+        if (isRenaming) {
+          expect(screen.getByDisplayValue(draftName)).toHaveProperty('disabled', true);
+          const save = screen.getByRole('button', { name: 'Save' });
+          expect(save).toHaveProperty('disabled', true);
+          fireEvent.click(save);
+          expect(mockServer.getRequests().some((request) => request.method === 'PUT')).toBe(false);
+        }
+        expect(screen.queryByText(DICTIONARIES.en.errors.storageChanged)).toBeNull();
+        fireEvent.click(retry);
+      }
+      expect(await screen.findByText(DICTIONARIES.en.storages.refreshingSettings)).toHaveProperty(
+        'role',
+        'status',
+      );
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      releaseRefresh();
+      await screen.findByText('replacement');
+      expect(screen.queryByText(DICTIONARIES.en.storages.refreshingSettings)).toBeNull();
+      expect(await screen.findByText(DICTIONARIES.en.errors.storageChanged)).toHaveProperty(
+        'role',
+        'status',
+      );
+      if (isRenaming) {
+        expect(screen.getByDisplayValue(draftName)).toHaveProperty('disabled', false);
+        mockServer.use(
+          mockApi.put('/storages/{storageId}', 200, { ...refreshed, name: draftName }),
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await screen.findByText(draftName);
+        const updates = mockServer.getRequests().filter((request) => request.method === 'PUT');
+        expect(updates).toHaveLength(1);
+        expect(await updates[0].json()).toMatchObject({
+          name: draftName,
+          settings: { s3Bucket: 'replacement', objectLockDays: 60 },
+        });
+      }
+      const editActions = screen.getAllByRole('button', { name: 'Edit' });
+      expect(editActions).toHaveLength(2);
+      for (const action of editActions) expect(action).toHaveProperty('disabled', false);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(revisionRequests).toEqual(['first']);
+      fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+      expect((await screen.findByRole('dialog')).textContent).toContain('60');
+      expect(revisionRequests).toEqual(['first']);
+      fireEvent.click(screen.getByText('Create protected test files'));
+      await waitFor(() => expect(revisionRequests).toEqual(['first', 'second']));
+      expect(screen.queryByText(DICTIONARIES.en.errors.storageChanged)).toBeNull();
+    },
+  );
+});
+
+describe('S3 protection details', () => {
+  it.each([undefined, 30])(
+    'discloses remaining files to a viewer with minimum %s',
+    async (days) => {
+      const lock = DICTIONARIES.en.storages.lock;
+      mockServer.use(
+        mockApi.get('/storages/{storageId}', 200, {
+          ...localStorageOfWorkspace,
+          probeRevision: 'first',
+          settings: {
+            type: 'S3',
+            s3Bucket: 'backups',
+            objectLockDays: days,
+            isVirtualHostedStyle: false,
+            isSkipTlsVerify: false,
+          },
+        }),
+      );
+      renderStorage(undefined, 'en', false);
+      await screen.findByText(lock.probe);
+      if (!days) {
+        expect(screen.getByText(lock.rules)).toBeTruthy();
+        return;
+      }
+      expect(screen.getByText(/Minimum deletion protection in days: 30/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog.textContent).toContain(lock.testWarning);
+      fireEvent.click(within(dialog).getByText('Cancel'));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(mockServer.getRequests().filter((request) => request.method === 'POST')).toHaveLength(
+        0,
+      );
+    },
+  );
+});
+it.each([
+  ['INITIATE', 'initiate'],
+  ['UPLOAD_PART', 'part'],
+  ['COMPLETE', 'complete'],
+  ['READ_BACK', 'read'],
+] as const)('explains a multipart failure during %s', async (multipartStage, key) => {
+  const error = '<b>Provider</b> {{bucket}}';
+  mockServer.use(
+    mockApi.get('/storages/{storageId}', 200, {
+      ...localStorageOfWorkspace,
+      probeRevision: 'confirmed',
+      settings: {
+        type: 'S3',
+        s3Bucket: 'test',
+        isVirtualHostedStyle: false,
+        isSkipTlsVerify: false,
+      },
+    }),
+    mockApi.post('/storages/{storageId}/test', 200, { isConnected: false, multipartStage, error }),
+  );
+  renderStorage();
+  expect(await screen.findByText(DICTIONARIES.en.storages.lock.probe)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+  expect(await screen.findByText(DICTIONARIES.en.storages.multipart[key])).toBeTruthy();
+  expect(screen.getByText(error)).toBeTruthy();
+  expect(screen.queryByText(/could not be reached/)).toBeNull();
 });

@@ -53,7 +53,7 @@ func Dump(ctx context.Context, spec DumpSpec, output io.Writer) error {
 	err := process.Run(ctx, process.Spec{
 		Path:       pgDump,
 		Args:       args,
-		UnsetEnv:   nil,
+		UnsetEnv:   spec.Connection.getConflictingVariables(),
 		Env:        spec.Connection.toEnv(),
 		Dir:        "",
 		Stdin:      nil,

@@ -2,10 +2,19 @@
 // several objects described by a manifest.
 package s3
 
-import "databasus-backend/internal/modules/storages/internal/providers"
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+
+	"github.com/google/uuid"
+
+	"databasus-backend/internal/modules/storages/internal/providers"
+)
 
 type Settings struct {
-	Bucket string
+	ObjectLockDays *int
+	Bucket         string
 	// Region is empty when the client looks the region of the bucket up.
 	Region string
 	// AccessKey is a secret.
@@ -23,4 +32,10 @@ type Settings struct {
 
 func (Settings) GetType() providers.Type {
 	return providers.TypeS3
+}
+
+func (s Settings) GetProbeRevision(id uuid.UUID) string {
+	s.AccessKey, s.SecretKey = "", ""
+	encoded, _ := json.Marshal(s)
+	return fmt.Sprintf("%x", sha256.Sum256(append(id[:], encoded...)))
 }

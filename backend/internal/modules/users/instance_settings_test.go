@@ -1,6 +1,7 @@
 package users_test
 
 import (
+	"bytes"
 	"net/http"
 	"testing"
 
@@ -89,6 +90,40 @@ func TestGetInstanceSettings(t *testing.T) {
 
 func TestUpdateInstanceSettings(t *testing.T) {
 	t.Parallel()
+	for _, installationType := range []string{"desktop-arm64-rpm", "server-x64-docker"} {
+		t.Run("keeps the running installation type on "+installationType, func(t *testing.T) {
+			t.Parallel()
+			application := apptest.New(
+				t,
+				apptest.WithInstallationType(installationType),
+				apptest.WithDefaultInstanceSettings(),
+			)
+			admin := application.CreateAdmin(t)
+			require.Equal(t, installationType, getSignInOptions(t, application).InstallationType)
+			var saved *apiclient.UpdateInstanceSettingsResponse
+			if installationType == "server-x64-docker" {
+				body := bytes.NewBufferString(
+					`{"isAllowExternalRegistrations":true,"isAllowMemberInvitations":true,"isMemberAllowedToCreateWorkspaces":true,"twoFactorRequirement":"OFF","installationType":"desktop-x64-windows"}`,
+				)
+				response, err := admin.Client.UpdateInstanceSettingsWithBodyWithResponse(
+					t.Context(),
+					"application/json",
+					body,
+				)
+				require.NoError(t, err)
+				saved = response
+			} else {
+				saved = updateInstanceSettings(t, admin.Client, openRegistrationSettingsUpdate())
+			}
+
+			require.Equal(t, http.StatusOK, saved.StatusCode(), string(saved.Body))
+			require.Equal(t, installationType, saved.JSON200.InstallationType)
+			require.True(t, saved.JSON200.IsAllowExternalRegistrations)
+			read, err := admin.Client.GetInstanceSettingsWithResponse(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, saved.JSON200, read.JSON200)
+		})
+	}
 
 	t.Run("replaces the settings and reads them back when an admin updates them", func(t *testing.T) {
 		t.Parallel()

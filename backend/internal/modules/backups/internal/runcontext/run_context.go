@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+const ManualDeletionCheckLimit = 30 * time.Second
+
 const LogicalTimeLimit = 23 * time.Hour
 
 type Limits struct {

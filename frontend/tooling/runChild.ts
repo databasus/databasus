@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 
 const waitForProcessGroup = async (processGroupId: number): Promise<void> => {
   const deadline = Date.now() + 12_000;
@@ -28,15 +29,27 @@ export const runChild = (
 ): Promise<number> =>
   new Promise((resolveExit, reject) => {
     const { shouldStopProcessGroup, signal, ...spawnOptions } = options;
-    const child = spawn(command, args, {
-      ...spawnOptions,
-      detached: shouldStopProcessGroup,
-      stdio: 'inherit',
-    });
+    const shouldUseWindowsJob = shouldStopProcessGroup && process.platform === 'win32';
+    const driver = fileURLToPath(
+      new URL('../../scripts/processes/windows_driver.py', import.meta.url),
+    );
+    const child = spawn(
+      shouldUseWindowsJob ? 'python' : command,
+      shouldUseWindowsJob ? [driver, command, ...args] : args,
+      {
+        ...spawnOptions,
+        detached: shouldStopProcessGroup && !shouldUseWindowsJob,
+        stdio: shouldUseWindowsJob ? ['pipe', 'inherit', 'inherit'] : 'inherit',
+      },
+    );
 
     let deadline: ReturnType<typeof setTimeout> | undefined;
     const stop = () => {
       if (!child.pid) return;
+      if (shouldUseWindowsJob) {
+        child.stdin?.end('stop');
+        return;
+      }
       try {
         if (shouldStopProcessGroup) process.kill(-child.pid, 'SIGTERM');
         else child.kill('SIGTERM');
@@ -63,7 +76,7 @@ export const runChild = (
     child.once('exit', (code, exitSignal) => {
       void (async () => {
         try {
-          if (shouldStopProcessGroup && child.pid) {
+          if (shouldStopProcessGroup && !shouldUseWindowsJob && child.pid) {
             if (!deadline) stop();
             await waitForProcessGroup(child.pid);
           }

@@ -552,7 +552,7 @@ describe('SFTP credentials', () => {
   });
 });
 
-function SftpLocaleControl() {
+function LocaleControl() {
   const { setLocale } = useLocale();
   return <button onClick={() => setLocale('ru')}>Russian</button>;
 }
@@ -560,7 +560,7 @@ function SftpLocaleControl() {
 it('translates guidance and validation while preserving the SFTP draft when the locale changes', async () => {
   const { user } = renderScreen(
     <>
-      <SftpLocaleControl />
+      <LocaleControl />
       {savedStorageEditor(savedSftpStorage(['PASSWORD']))}
     </>,
   );
@@ -1425,4 +1425,116 @@ describe('EditStorageComponent local sub-path', () => {
     expect(subPathField).toHaveProperty('disabled', true);
     expect(screen.getByText('/databasus-data/backups/team-a')).toBeTruthy();
   });
+});
+
+describe('S3 deletion protection', () => {
+  it('invalidates an open confirmation when the bucket changes and explains protection failures', async () => {
+    const sent: unknown[] = [];
+    mockServer.use(
+      http.post(`*${API_BASE_PATH}/storage-tests`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({
+          isConnected: false,
+          failureCode: 'OBJECT_LOCK_VERIFICATION_FAILED',
+          multipartStage: 'READ_BACK',
+          error: 'Retention period too short',
+        });
+      }),
+    );
+    renderSavedStorageForm({
+      ...savedS3Storage,
+      settings: {
+        ...savedS3Storage.settings,
+        type: 'S3',
+        s3Bucket: 'original',
+        objectLockDays: 30,
+        isVirtualHostedStyle: false,
+        isSkipTlsVerify: false,
+      },
+    });
+    const duration = screen.getByLabelText(en.storages.lock.label);
+    fireEvent.change(duration, { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    await screen.findByRole('dialog');
+    fireEvent.change(getProviderField('S3 Bucket'), { target: { value: 'replacement' } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sent).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect((await screen.findByRole('dialog')).textContent).toContain('replacement');
+    fireEvent.click(screen.getByText(en.storages.lock.create));
+    expect(await screen.findByText(en.storages.lock.clearing)).toBeTruthy();
+    expect(screen.getByText(/Could not verify protection.*45/)).toBeTruthy();
+    expect(screen.getByText('Retention period too short')).toBeTruthy();
+    expect(screen.queryByText(en.storages.multipart.read)).toBeNull();
+    expect(
+      screen.getByRole('link', { name: en.storages.lock.requirements }).getAttribute('href'),
+    ).toContain('#s3-object-lock-requirements');
+    expect(sent).toEqual([
+      expect.objectContaining({
+        settings: expect.objectContaining({ s3Bucket: 'replacement', objectLockDays: 45 }),
+      }),
+    ]);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+  it('requires fresh confirmation after editing a protected draft', async () => {
+    const sent: unknown[] = [];
+    mockServer.use(
+      http.post(`*${API_BASE_PATH}/storage-tests`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ isConnected: true });
+      }),
+    );
+    renderSavedStorageForm(savedS3Storage);
+    fireEvent.click(screen.getByText('Advanced settings'));
+    const duration = screen.getByLabelText(en.storages.lock.label);
+    const testButton = () => screen.getByRole('button', { name: 'Test connection' });
+    fireEvent.change(duration, { target: { value: '0' } });
+    expect(screen.getByText(en.storages.lock.invalid)).toBeTruthy();
+    fireEvent.change(duration, { target: { value: '30' } });
+    fireEvent.click(testButton());
+    const confirmation = await screen.findByRole('dialog');
+    expect(confirmation.textContent).toContain('databasus-backups');
+    fireEvent.click(within(confirmation).getByText('Cancel'));
+    expect(sent).toHaveLength(0);
+    fireEvent.click(testButton());
+    await screen.findByRole('dialog');
+    fireEvent.change(duration, { target: { value: '45' } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sent).toHaveLength(0);
+    fireEvent.click(testButton());
+    fireEvent.click(await screen.findByText(en.storages.lock.create));
+    await screen.findByRole('button', { name: 'Save' });
+    expect(sent).toEqual([
+      expect.objectContaining({ settings: { ...savedS3Storage.settings, objectLockDays: 45 } }),
+    ]);
+    fireEvent.change(duration, { target: { value: '' } });
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(testButton()).toBeTruthy();
+  });
+});
+it.each([
+  ['INITIATE', 'initiate'],
+  ['UPLOAD_PART', 'part'],
+  ['COMPLETE', 'complete'],
+  ['READ_BACK', 'read'],
+] as const)('explains a multipart failure during %s', async (multipartStage, key) => {
+  const error = '<b>Provider</b> {{bucket}}';
+  mockServer.use(
+    mockApi.post('/storage-tests', 200, { isConnected: false, multipartStage, error }),
+  );
+  renderScreen(
+    <>
+      <LocaleControl />
+      {savedStorageEditor(savedS3Storage)}
+    </>,
+  );
+  fireEvent.change(getProviderField('S3 Bucket'), { target: { value: 'changed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+  expect(await screen.findByText(en.storages.multipart[key])).toBeTruthy();
+  expect(screen.getByText(error)).toBeTruthy();
+  expect(screen.queryByText(/could not be reached/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Russian' }));
+  expect(await screen.findByText(ru.storages.multipart[key])).toBeTruthy();
+  expect(screen.getByText(error)).toBeTruthy();
 });

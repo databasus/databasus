@@ -144,14 +144,15 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	})
 
 	usersModule := users.New(users.Deps{
-		DB:          db,
-		Transactor:  transactor,
-		Clock:       environment.Clock,
-		Logger:      appLogger,
-		MasterKey:   masterKey,
-		Mailer:      environment.Mailer,
-		AuditLog:    auditLog,
-		RateLimiter: rateLimiter,
+		InstallationType: environment.Config.InstallationType,
+		DB:               db,
+		Transactor:       transactor,
+		Clock:            environment.Clock,
+		Logger:           appLogger,
+		MasterKey:        masterKey,
+		Mailer:           environment.Mailer,
+		AuditLog:         auditLog,
+		RateLimiter:      rateLimiter,
 
 		IsPublicURLConfigured: environment.Config.DatabasusURL != "",
 		Turnstile: users.TurnstileSettings{
@@ -203,14 +204,15 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	})
 
 	storagesModule := storages.New(storages.Deps{
-		DB:             db,
-		Transactor:     transactor,
-		Logger:         appLogger,
-		AuditLog:       auditLog,
-		FieldEncryptor: fieldEncryptor,
-		Users:          usersModule,
-		Workspaces:     workspacesModule,
-		Clock:          environment.Clock,
+		S3MaxPartsPerObject: environment.S3MaxPartsPerObject,
+		DB:                  db,
+		Transactor:          transactor,
+		Logger:              appLogger,
+		AuditLog:            auditLog,
+		FieldEncryptor:      fieldEncryptor,
+		Users:               usersModule,
+		Workspaces:          workspacesModule,
+		Clock:               environment.Clock,
 		LocalFolders: storages.LocalFolders{
 			TempFolder:      environment.Config.TempFolder,
 			DataFolder:      environment.Config.DataFolder,
@@ -220,21 +222,28 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	})
 
 	databasesModule := databases.New(databases.Deps{
-		DB:                 db,
-		Transactor:         transactor,
-		Logger:             appLogger,
-		AuditLog:           auditLog,
-		FieldEncryptor:     fieldEncryptor,
-		ClientToolsDir:     environment.ClientToolsDir,
-		SqliteReaderBuilds: sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
-		Clock:              environment.Clock,
-		FileScanTimeLimit:  environment.FileScanTimeLimit,
-		Users:              usersModule,
-		Workspaces:         workspacesModule,
-		Notifiers:          notifiersModule,
+		EmbeddedPostgresPort: environment.Config.EmbeddedPostgresPort,
+		PrivateTempDir:       environment.Config.GetPrivateTempDir(),
+		DB:                   db,
+		Transactor:           transactor,
+		Logger:               appLogger,
+		AuditLog:             auditLog,
+		FieldEncryptor:       fieldEncryptor,
+		ClientToolsDir:       environment.ClientToolsDir,
+		SqliteReaderBuilds:   sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
+		Clock:                environment.Clock,
+		FileScanTimeLimit:    environment.FileScanTimeLimit,
+		Users:                usersModule,
+		Workspaces:           workspacesModule,
+		Notifiers:            notifiersModule,
 	})
 
 	shutdownBudget := shutdown.New(shutdown.Deps{Clock: clock.NewSystem()})
+	backupStorage := storagesModule
+	if environment.WrapBackupStorage != nil {
+		backupStorage = environment.WrapBackupStorage(backupStorage)
+	}
+
 	backupsModule := backups.New(backups.Deps{
 		ShutdownBudget:              shutdownBudget,
 		PhysicalExecutionClock:      clock.NewSystem(),
@@ -246,6 +255,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		MasterKey:                   masterKey,
 		ClientToolsDir:              environment.ClientToolsDir,
 		TempDir:                     environment.Config.TempFolder,
+		PrivateTempDir:              environment.Config.GetPrivateTempDir(),
 		SqliteReaderBuilds:          sqliteengine.ReaderBuilds{Dir: environment.SqliteReaderBuildsDir},
 		WalQueueDir:                 environment.Config.WalQueueFolder,
 		WalStreamTimings:            environment.WalStreamTimings,
@@ -254,7 +264,7 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 		Users:                       usersModule,
 		Workspaces:                  workspacesModule,
 		Notifiers:                   notifiersModule,
-		Storages:                    storagesModule,
+		Storages:                    backupStorage,
 		Databases:                   databasesModule,
 	})
 	verificationModule := verification.New(
@@ -308,18 +318,21 @@ func New(ctx context.Context, environment *Environment) (*App, error) {
 	}
 
 	telemetryModule := telemetry.New(telemetry.Deps{
-		Users:        usersModule,
-		Databases:    databasesModule,
-		Storages:     storagesModule,
-		Notifiers:    notifiersModule,
-		Backups:      backupsModule,
-		Verification: verificationModule,
-		Clock:        environment.Clock,
-		Logger:       appLogger,
-		Version:      environment.Config.AppVersion,
-		ReceiverURL:  environment.ExternalEndpoints.TelemetryReceiverURL,
-		IdentityPath: environment.Config.TelemetryInstancePath,
-		IsDisabled:   environment.Config.IsDisableAnonymousTelemetry,
+		InstallationType:        environment.Config.InstallationType,
+		IsEmailConfigured:       environment.Mailer.IsConfigured,
+		IsInstanceBackupEnabled: instanceBackupsModule.IsInstanceBackupEnabled,
+		Users:                   usersModule,
+		Databases:               databasesModule,
+		Storages:                storagesModule,
+		Notifiers:               notifiersModule,
+		Backups:                 backupsModule,
+		Verification:            verificationModule,
+		Clock:                   environment.Clock,
+		Logger:                  appLogger,
+		Version:                 environment.Config.AppVersion,
+		ReceiverURL:             environment.ExternalEndpoints.TelemetryReceiverURL,
+		IdentityPath:            environment.Config.TelemetryInstancePath,
+		IsDisabled:              environment.Config.IsDisableAnonymousTelemetry,
 	})
 
 	subscribeToWorkspaceDeleting(workspacesModule, databasesModule, notifiersModule, storagesModule)
@@ -453,6 +466,10 @@ func (a *App) PublishStorageFile(ctx context.Context, reference storages.StoredF
 	if err != nil {
 		return err
 	}
+	return a.ConfirmStorageFile(ctx, receipt)
+}
+
+func (a *App) ConfirmStorageFile(ctx context.Context, receipt storages.WriteReceipt) error {
 	return a.transactor.Transaction(ctx, func(txCtx context.Context) error {
 		return a.storagesModule.ConfirmFileWrites(txCtx, []storages.WriteReceipt{receipt})
 	})

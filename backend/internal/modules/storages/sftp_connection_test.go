@@ -241,7 +241,7 @@ func TestSftpConnectionIdentity(t *testing.T) {
 
 			require.True(t, retained.IsConnected, "%v", retained.Error)
 
-			savedTest, err := storageTeam.owner.Client.TestStorageWithResponse(t.Context(), createdStorage.Id)
+			savedTest, err := storageTeam.owner.Client.TestStorageWithResponse(t.Context(), createdStorage.Id, nil)
 			require.NoError(t, err)
 
 			require.Equal(t, http.StatusOK, savedTest.StatusCode(), string(savedTest.Body))

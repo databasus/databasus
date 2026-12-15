@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 )
 
 // CheckBinDir reports a missing binDir as a single error, and otherwise every required command
@@ -18,25 +20,42 @@ func CheckBinDir(binDir string, requiredCommands []string) []error {
 	var commandErrors []error
 
 	for _, command := range requiredCommands {
-		commandPath := filepath.Join(binDir, command)
+		commandPath := GetExecutablePath(binDir, command)
 
 		info, err := os.Stat(commandPath)
 		if errors.Is(err, fs.ErrNotExist) {
-			commandErrors = append(commandErrors, fmt.Errorf("client command not found: %s", commandPath))
+			commandErrors = append(commandErrors, fmt.Errorf("client command not found: %s (%s)", command, commandPath))
 
 			continue
 		}
 
 		if err != nil {
-			commandErrors = append(commandErrors, fmt.Errorf("cannot stat %s: %w", commandPath, err))
+			commandErrors = append(commandErrors, fmt.Errorf("cannot stat %s (%s): %w", command, commandPath, err))
 
 			continue
 		}
 
-		if info.Mode().Perm()&0o111 == 0 {
-			commandErrors = append(commandErrors, fmt.Errorf("client command not executable: %s", commandPath))
+		if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0) {
+			commandErrors = append(
+				commandErrors,
+				fmt.Errorf("client command not executable: %s (%s)", command, commandPath),
+			)
 		}
 	}
 
 	return commandErrors
 }
+
+func GetExecutablePath(binDir, command string) string {
+	return filepath.Join(binDir, GetFileName(runtime.GOOS, command))
+}
+
+func GetFileName(targetOS, command string) string {
+	if targetOS == "windows" {
+		return strings.TrimSuffix(command, ".exe") + ".exe"
+	}
+
+	return command
+}
+
+func GetCommandName(path string) string { return strings.TrimSuffix(filepath.Base(path), ".exe") }

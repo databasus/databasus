@@ -14,6 +14,7 @@ import (
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/testplatform"
 )
 
 func TestTransferDatabase(t *testing.T) {
@@ -431,6 +432,7 @@ func TestTransferDatabase(t *testing.T) {
 
 	t.Run("deletes every physical artifact and requests a full in the target storage when switching",
 		func(t *testing.T) {
+			testplatform.Require(t, "internal/modules/backups")
 			t.Parallel()
 
 			physical := newPhysicalStorageList(t)

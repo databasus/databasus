@@ -28,6 +28,10 @@ jobs:
   # The longest checks come first, with arm64 before amd64, in case runners take queued jobs in the
   # order the workflow declares them.
   test-backend:
+    env:
+      REQUIRED_TESTS: >-
+        ${{ matrix.group == 'logical' && './internal/modules/backups/e2e/postgresql/neon:TestBackupAndRestoreOnNeon/restores_every_backup_of_the_owner_and_a_limited_user_into_a_new_database_and_over_the_source' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestNeonObjectStorage/saves,_reads_and_deletes_files_with_nothing_left_behind_on_Neon' || '' }}
     # 22.04 runs Linux 6.8. ubuntu-24.04 moved to Linux 7.0, where mongod 9.0 exits at startup:
     # its kernel check reads Ubuntu's 7.0.0 release string as an rseq-incompatible kernel
     # (SERVER-121912, SERVER-136848).
@@ -196,12 +200,17 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
           cache: false
-          install_args: 'go golangci-lint jq'
+          install_args: 'go golangci-lint jq python'
+
+      - name: Select required tests before preparation
+        env:
+          DURATIONS_FILE: ${{ runner.temp }}/backend-durations.tsv
+        run: python scripts/run_tests.py --prepare-job ${{ matrix.group }}
 
       # The apt cache lets dozens of parallel jobs install the client libraries without reaching
       # the Ubuntu archive, which times out under that load.
@@ -257,9 +266,6 @@ jobs:
           mkdir -p databasus-data/backups
           mkdir -p databasus-data/temp
 
-      - name: Pull testcontainer images
-        run: mise run backend:pull-testcontainers
-
       - name: Raise inotify limits for k3s
         if: startsWith(matrix.group, 'cnpg-')
         # The kubelet and containerd of each k3s container take inotify instances, which the
@@ -270,7 +276,6 @@ jobs:
 
       - name: Run Go tests
         env:
-          # Ryuk stays disabled to match scripts/test.sh, so CI and local runs share one code path.
           TESTCONTAINERS_RYUK_DISABLED: 'true'
           TEST_GROUP: ${{ matrix.group }}
           TEST_NEON_DATABASE_URL: ${{ matrix.group == 'logical' && secrets.TEST_NEON_DATABASE_URL || '' }}
@@ -281,16 +286,9 @@ jobs:
           TEST_NEON_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_ACCESS_KEY || '' }}
           TEST_NEON_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_SECRET_KEY || '' }}
           TEST_IS_NEON_S3_REQUIRED: ${{ matrix.group == 'storage-providers' && 'true' || '' }}
-          # Groups with several container-heavy binaries bound each binary's concurrency.
-          # The dedicated CNPG branch sets its own limit.
-          TEST_PARALLELISM: '2'
           # The durations of every finished test; backend:refresh-shard-weights reads the arm64 ones.
           DURATIONS_FILE: ${{ runner.temp }}/backend-durations.tsv
         run: |
-          cd backend
-          # Separate assignments let a failing task stop the step instead of running no tests.
-          packages=$(mise run backend:test-group-packages "$TEST_GROUP")
-          run_pattern=$(mise run backend:test-group-tests "$TEST_GROUP")
           report_runner_resources() {
             for resource in /proc/loadavg /proc/pressure/{cpu,memory,io} /sys/fs/cgroup/{cpu.stat,memory.current,memory.peak,memory.events}; do
               if [[ -r "$resource" ]]; then
@@ -302,36 +300,7 @@ jobs:
           }
           report_runner_resources
           trap report_runner_resources EXIT
-          run_reported_go_test() {
-            go test -json "$@" 2>&1 | python3 ../scripts/go_test_report.py "$DURATIONS_FILE"
-          }
-          if [[ "$TEST_GROUP" == storage-providers ]]; then
-            # Bound the real storage fixtures independently of the other backend packages.
-            isolated_package=databasus-backend/internal/modules/storages/internal/providers
-            [[ "$packages" == "$isolated_package" && -z "$run_pattern" ]]
-            run_reported_go_test -race -p=1 -parallel=1 -count=1 -failfast -timeout 35m "$isolated_package"
-            exit
-          fi
-          if [[ "$TEST_GROUP" == cnpg-* ]]; then
-            # Four scenarios at once keep an 8-vCPU runner to about four k3s containers. With one
-            # scenario per vCPU, a shard whose fixture tests start their own k3s beside the pool ran
-            # eight: on arm64 CPU pressure reached 72%, k3s startups passed their limit and a pooled
-            # k3s stopped under its scenarios.
-            # shellcheck disable=SC2086 # one import path per word
-            run_reported_go_test -race -p=8 -parallel=4 -count=1 -failfast -timeout 35m ${run_pattern:+-run "$run_pattern"} $packages
-            exit
-          fi
-          if [[ "$TEST_GROUP" =~ ^physical-[0-9]+-of-[0-9]+$ ]]; then
-            # Each PostgreSQL major has its own package running the same scenarios. Three packages
-            # at once ran six scenarios on an 8 GB arm64 runner, and the OOM killer stopped one
-            # package. Two packages at once keep four scenarios, which that runner holds.
-            # shellcheck disable=SC2086 # one import path per word
-            run_reported_go_test -race -p=2 -parallel="$TEST_PARALLELISM" -count=1 -failfast -timeout 35m ${run_pattern:+-run "$run_pattern"} $packages
-            exit
-          fi
-          # Each leg runs one group on its own runner and allows extra time for CI contention.
-          # shellcheck disable=SC2086 # one import path per word
-          run_reported_go_test -race -p=8 -parallel="$TEST_PARALLELISM" -count=1 -failfast -timeout 35m ${run_pattern:+-run "$run_pattern"} $packages
+          mise run test-group "$TEST_GROUP"
 
       - name: Upload test durations
         if: always()
@@ -358,7 +327,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -398,7 +367,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -430,7 +399,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -456,25 +425,26 @@ jobs:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
       - name: Read locked mise bootstrap
         id: mise-bootstrap
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
           cache: false
           install_args: 'go shellcheck jq node pnpm python uv ruff ty hk'
 
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job scripts
 
-      - name: Test the full test run script
-        run: |
-          uv sync --locked --project e2e/browser
-          python3 -m unittest discover -s scripts -p '*_test.py'
+      - name: Test development scripts
+        run: mise run test-group scripts
 
 
   lint-workflows:
@@ -489,7 +459,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -513,7 +483,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -552,27 +522,24 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
           cache: false
-          install_args: 'node pnpm'
+          install_args: 'node pnpm go python'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job frontend
 
       - name: Set up pnpm cache
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
         with:
           cache: pnpm
 
-      - name: Install dependencies
-        run: |
-          cd frontend
-          pnpm install --frozen-lockfile
-
       - name: Run frontend tests
-        run: |
-          cd frontend
-          pnpm test
+        run: mise run test-group frontend
+
 
   test-frontend-browser-ui:
     name: test-frontend-browser-ui (${{ matrix.arch }}, ${{ matrix.shard }}/3)
@@ -614,18 +581,18 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
           cache: false
-          install_args: 'node pnpm'
+          install_args: 'node pnpm go python'
 
-      - name: Install dependencies
-        run: pnpm --dir frontend install --frozen-lockfile
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job browser-ui-${{ matrix.shard }}-of-3
 
       - name: Verify production browser UI
-        run: pnpm --dir frontend test:browser --project=ui --shard=${{ matrix.shard }}/3
+        run: mise run test-group browser-ui-${{ matrix.shard }}-of-3
 
       - name: Upload synthetic browser failure artifacts
         if: failure()
@@ -659,6 +626,21 @@ jobs:
 
       - name: Check native runner architecture
         run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'python uv go'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job e2e-unit e2e-browser
 
       - &download-artifact-1
         name: Download artifact
@@ -702,25 +684,13 @@ jobs:
           zstd -dc /tmp/databasus-storage-test-${{ matrix.arch }}.tar.zst | docker load
           scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
 
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'python uv'
-
       - name: Check the suite's own code
-        run: mise run e2e:unit
+        run: mise run test-group e2e-unit
 
       - name: Run the browser end-to-end suite
         env:
           DATABASUS_IMAGE: databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-        run: mise run e2e:browser
+        run: mise run test-group e2e-browser
 
   test-e2e-browser-lifecycle:
     needs: [build-storage-image]
@@ -761,6 +731,21 @@ jobs:
       - name: Check native runner architecture
         run: scripts/check_native_architecture.sh ${{ matrix.arch }}
 
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'python uv go'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job lifecycle-${{ matrix.group }}
+
       - *download-artifact-1
 
       - *download-artifact-2
@@ -772,22 +757,10 @@ jobs:
           zstd -dc /tmp/databasus-storage-test-${{ matrix.arch }}.tar.zst | docker load
           scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
 
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'python uv'
-
       - name: Check the suite's cleanup and failure handling
         env:
           DATABASUS_IMAGE: databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-        run: mise run e2e:lifecycle ${{ matrix.group }}
+        run: mise run test-group lifecycle-${{ matrix.group }}
 
   test-verification-agent:
     name: test-verification-agent (${{ matrix.arch }})
@@ -813,12 +786,15 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
           cache: false
-          install_args: 'go ripgrep'
+          install_args: 'go ripgrep python'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job agent-test
 
       - name: Set up Go cache
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
@@ -831,7 +807,7 @@ jobs:
           go mod tidy -diff
 
       - name: Run Go tests
-        run: mise run agent:test
+        run: mise run test-group agent-test
 
   e2e-verification-agent-podman:
     # Namespace runners are containers without systemd whose seccomp profile denies
@@ -859,12 +835,15 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
           cache: false
           install_args: 'go python'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job agent-e2e-podman
 
       - *install-database-clients
 
@@ -888,7 +867,7 @@ jobs:
           sudo podman info --format '{{.Host.OCIRuntime.Name}}'
 
       - name: Run e2e tests on Podman
-        run: mise run agent:e2e-podman
+        run: mise run test-group agent-e2e-podman
 
       - name: Cleanup
         if: always()
@@ -1024,6 +1003,21 @@ jobs:
       - name: Check native runner architecture
         run: scripts/check_native_architecture.sh ${{ matrix.arch }}
 
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'go python'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job filesystem-${{ matrix.group }}
+
       - name: Install network filesystem clients
         if: matrix.group == 'network'
         run: sudo apt-get update && sudo apt-get install -y cifs-utils nfs-common
@@ -1039,23 +1033,11 @@ jobs:
           zstd -dc /tmp/databasus-storage-test-${{ matrix.arch }}.tar.zst | docker load
           scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
 
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install: false
-
       - name: Run filesystem suite
         env:
           DATABASUS_IMAGE: databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
           CASE_GROUP: ${{ matrix.group }}
-        run: mise run test-filesystem
+        run: mise run test-group filesystem-${{ matrix.group }}
 
   test-upgrade:
     needs: [build-storage-image]
@@ -1090,12 +1072,15 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
           cache: false
-          install_args: 'go'
+          install_args: 'go python'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job upgrade
 
       - name: Set up Go cache
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
@@ -1116,7 +1101,7 @@ jobs:
       - name: Run the upgrade test
         env:
           DATABASUS_IMAGE: databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-        run: mise run backend:test-upgrade
+        run: mise run test-group upgrade
 
   build-image:
     runs-on: ${{ matrix.runner }}
@@ -1155,7 +1140,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -1259,7 +1244,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -1600,7 +1585,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
@@ -1723,7 +1708,7 @@ jobs:
         uses: ./.github/actions/read-mise-bootstrap
 
       - name: Install tools from mise.toml
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}

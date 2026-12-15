@@ -1,6 +1,8 @@
 package mysql
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -11,6 +13,24 @@ import (
 func TestParseServerVersion(t *testing.T) {
 	t.Parallel()
 
+	t.Run("refuses 5.7 with an arm bundle root", func(t *testing.T) {
+		t.Parallel()
+		root := filepath.Join(t.TempDir(), "arm")
+		require.NoError(
+			t,
+			os.CopyFS(
+				filepath.Join(root, "mysql", "mysql-8.0"),
+				os.DirFS(filepath.Join(getClientTools(t).Root, "mysql", "mysql-8.0")),
+			),
+		)
+		source := NewSource(Settings{}, ClientTools{Root: root})
+		_, err := source.parseServerVersion("5.7.44")
+		require.ErrorIs(t, err, ErrNoClientForArchitecture)
+		require.ErrorContains(t, err, "arm")
+		version, err := source.parseServerVersion("8.0.46")
+		require.NoError(t, err)
+		assert.Equal(t, Version80, version)
+	})
 	t.Run("returns the release line with every supported server", func(t *testing.T) {
 		t.Parallel()
 		source := NewSource(Settings{}, getClientTools(t))

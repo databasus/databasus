@@ -21,3 +21,7 @@
 # and `git diff` shows only that they changed; `git diff --text` shows their content.
 *.gen.go linguist-generated=true -diff
 *.gen.ts linguist-generated=true -diff
+
+# Preserve vendor bytes, including text resources and licenses with CRLF.
+assets/desktop/** binary linguist-vendored
+assets/desktop/*/SHA256SUMS text eol=lf diff linguist-generated=true

@@ -7,6 +7,14 @@ import (
 )
 
 var (
+	ErrRevisionRequired = apierror.NewInvalidFieldsProblem(
+		[]apierror.FieldError{{Field: "probeRevision", Detail: "is required"}},
+	)
+	ErrTestChanged = &apierror.Problem{
+		Code:   apierror.CodeStorageTestChanged,
+		Detail: "storage settings changed",
+		Errors: nil,
+	}
 	ErrCleanupPending = &apierror.Problem{
 		Code:   apierror.CodeCleanupPending,
 		Detail: "automatic file cleanup is still pending",

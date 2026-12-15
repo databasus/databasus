@@ -181,36 +181,36 @@ func (s *Service) CancelBackup(ctx context.Context, actor users.Actor, backupID 
 	return backup, nil
 }
 
-// DeleteBackup removes the backup's row and requests the deletion of its files in one transaction.
-// The row is locked first, so a restore that starts meanwhile waits on its foreign key check and
-// then finds the backup gone.
 func (s *Service) DeleteBackup(ctx context.Context, actor users.Actor, backupID uuid.UUID) error {
-	_, backupDatabase, err := s.GetAuthorizedBackup(ctx, actor, backupID, workspaces.ActionEditContent)
+	backup, backupDatabase, err := s.getAuthorizedBackupRow(ctx, actor, backupID, workspaces.ActionEditContent)
+	if err != nil {
+		return err
+	}
+	if err = s.checkDeletionEligibility(ctx, backup); err != nil {
+		return err
+	}
+
+	checkCtx, cancel := s.clock.WithTimeout(ctx, runcontext.ManualDeletionCheckLimit)
+	defer cancel()
+	if err = s.repository.loadCopies(checkCtx, &backup); err != nil {
+		return storages.ErrDeletionBlocked
+	}
+	checked, err := s.storages.CheckFileDeletions(checkCtx, backup.getStoredCopyFiles())
 	if err != nil {
 		return err
 	}
 
-	return s.transactor.Transaction(ctx, func(ctx context.Context) error {
+	return s.transactor.Transaction(checked.WithContext(ctx), func(ctx context.Context) error {
+		// A restore may have started while S3 was answering. Its foreign key serializes with this lock.
 		lockedBackup, isFound, err := s.repository.getForUpdate(ctx, backupID)
 		if err != nil {
 			return err
 		}
-
 		if !isFound {
 			return ErrBackupNotFound
 		}
-
-		if lockedBackup.Status == StatusInProgress {
-			return ErrRunningBackupDeletion
-		}
-
-		isReadByRestore, err := s.restores.IsRestoreRunningForBackups(ctx, []uuid.UUID{backupID})
-		if err != nil {
+		if err = s.checkDeletionEligibility(ctx, lockedBackup); err != nil {
 			return err
-		}
-
-		if isReadByRestore {
-			return ErrBackupReadByRestore
 		}
 
 		err = s.deleteBackupsWithFiles(ctx, []uuid.UUID{backupID})
@@ -316,7 +316,35 @@ func (s *Service) GetAuthorizedBackup(
 	backupID uuid.UUID,
 	action workspaces.Action,
 ) (LogicalBackup, databases.Database, error) {
-	backup, isFound, err := s.repository.get(ctx, backupID)
+	backup, backupDatabase, err := s.getAuthorizedBackupRow(ctx, actor, backupID, action)
+	if err != nil {
+		return LogicalBackup{}, databases.Database{}, err
+	}
+	err = s.repository.loadCopies(ctx, &backup)
+	return backup, backupDatabase, err
+}
+
+func (s *Service) checkDeletionEligibility(ctx context.Context, backup LogicalBackup) error {
+	if backup.Status == StatusInProgress {
+		return ErrRunningBackupDeletion
+	}
+	isInUse, err := s.restores.IsRestoreRunningForBackups(ctx, []uuid.UUID{backup.ID})
+	if err != nil {
+		return err
+	}
+	if isInUse {
+		return ErrBackupReadByRestore
+	}
+	return nil
+}
+
+func (s *Service) getAuthorizedBackupRow(
+	ctx context.Context,
+	actor users.Actor,
+	backupID uuid.UUID,
+	action workspaces.Action,
+) (LogicalBackup, databases.Database, error) {
+	backup, isFound, err := s.repository.getWithoutCopies(ctx, backupID)
 	if err != nil {
 		return LogicalBackup{}, databases.Database{}, err
 	}

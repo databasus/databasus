@@ -1,5 +1,5 @@
 # Seconds each top-level test of a sharded backend group took on arm64 in one CI run, read by the
-# backend:test-group-tests task in mise-tasks/. mise run backend:refresh-shard-weights <run id>
+# test-group runner. mise run backend:refresh-shard-weights <run id>
 # rewrites this file from that run's backend-durations-arm64-* artifacts. For a test whose scenarios
 # are subtests, the value is the sum of its direct subtests' durations, which leave out the wait for
 # a -parallel slot; a test that runs in several packages sums them. A sharded group deals its slowest

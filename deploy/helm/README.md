@@ -11,6 +11,8 @@ helm install databasus oci://ghcr.io/databasus/charts/databasus \
 
 The `-n databasus --create-namespace` flags control which namespace the chart is installed into. You can use any namespace name you prefer.
 
+The chart sets `DATABASUS_INSTALLATION_METHOD=helm` so the interface and anonymous reports identify Helm installations. Older charts omit this marker and appear as Docker installations until you upgrade the chart. Both run the same image in Docker mode with all server features.
+
 ## Accessing Databasus
 
 By default, the chart creates a ClusterIP service. Use port-forward to access:
