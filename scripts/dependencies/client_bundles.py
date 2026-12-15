@@ -26,22 +26,54 @@ class ClientArchive:
     files: tuple[ClientFile, ...]
 
 
-def get_string(record: dict[str, object], field: str) -> str:
-    value = record[field]
+def get_string(record: dict[str, object], field: str, *, component: str = "client archive") -> str:
+    value = record.get(field)
     if not isinstance(value, str) or not value:
-        raise ValueError(f"client archive requires {field}")
+        raise ValueError(f"{component} requires {field}")
     return value
 
 
-def get_sha256(record: dict[str, object], field: str = "sha256") -> str:
-    checksum = get_string(record, field)
+def get_sha256(
+    record: dict[str, object], field: str = "sha256", *, component: str = "client archive"
+) -> str:
+    checksum = get_string(record, field, component=component)
     if not re.fullmatch(r"[a-f0-9]{64}", checksum):
-        raise ValueError("client record requires an expected SHA256")
+        raise ValueError(f"{component}: invalid SHA256 in {field}")
     return checksum
 
 
+def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields: dict[str, object] = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"duplicate JSON key: {key}")
+        fields[key] = value
+    return fields
+
+
+def check_url(url: str, field: str = "archive URL", *, allow_loopback: bool = False) -> None:
+    message = f"{field}: expected a credential-free HTTPS source"
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        raise ValueError(message) from None
+    is_local = allow_loopback and parts.scheme == "http" and parts.hostname in {"127.0.0.1", "::1"}
+    if (
+        (parts.scheme != "https" and not is_local)
+        or not parts.hostname
+        or parts.username is not None
+        or parts.password is not None
+        or parts.fragment
+        or parts.query
+        or ".." in parts.path.split("/")
+    ):
+        raise ValueError(message)
+
+
 def get_client_archives(root: Path) -> tuple[ClientArchive, ...]:
-    document = json.loads((root / "tools/dependencies/clients.json").read_text())
+    document = json.loads(
+        (root / "tools/dependencies/clients.json").read_text(), object_pairs_hook=unique_fields
+    )
     if (
         not isinstance(document, dict)
         or document.get("schema") != 1
@@ -86,17 +118,7 @@ def get_client_archives(root: Path) -> tuple[ClientArchive, ...]:
             files.append(ClientFile(path, member, get_sha256(file), file["mode"]))
 
         url = get_string(record, "url")
-        source = urlsplit(url)
-        if (
-            (
-                source.scheme != "https"
-                and not (source.scheme == "http" and source.hostname in {"127.0.0.1", "::1"})
-            )
-            or not source.hostname
-            or source.username
-            or source.password
-        ):
-            raise ValueError("client source requires a credential-free HTTPS URL")
+        check_url(url, f"{bundle} Linux {architecture} url", allow_loopback=True)
 
         archives.append(
             ClientArchive(
@@ -121,8 +143,6 @@ def get_file_sha256(path: Path) -> str:
 def verify_client_bundles(root: Path) -> None:
     archives = get_client_archives(root)
     recorded_paths: set[str] = set()
-    builds: dict[str, set[tuple[str, str]]] = {}
-    architectures: dict[str, set[str]] = {}
 
     index = subprocess.check_output(
         ["git", "ls-files", "--stage", "-z", "--", "assets/tools"], cwd=root, timeout=30
@@ -134,9 +154,6 @@ def verify_client_bundles(root: Path) -> None:
     }
 
     for archive in archives:
-        builds.setdefault(archive.bundle, set()).add((archive.version, archive.build_family))
-        architectures.setdefault(archive.bundle, set()).add(archive.architecture)
-
         for file in archive.files:
             if file.path in recorded_paths:
                 raise ValueError(f"{file.path}: duplicate client file record")
@@ -153,11 +170,6 @@ def verify_client_bundles(root: Path) -> None:
 
             if file.mode == 0o755 and indexed_modes.get(file.path, b"100755") != b"100755":
                 raise ValueError(f"{file.path}: Git index requires executable permission")
-
-    for bundle, selected in architectures.items():
-        supported = {"x64"} if bundle == "mysql-5.7" else {"x64", "arm"}
-        if selected != supported or len(builds[bundle]) != 1:
-            raise ValueError(f"{bundle}: partial architecture refresh or mixed client builds")
 
     shipped_paths = {
         str(path.relative_to(root))

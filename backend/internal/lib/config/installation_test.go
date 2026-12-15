@@ -12,6 +12,7 @@ import (
 func TestInstallationType(t *testing.T) {
 	for _, architecture := range []string{"amd64", "arm64"} {
 		label := map[string]string{"amd64": "x64", "arm64": "arm64"}[architecture]
+		pacmanMethod := map[string]string{"amd64": "pacman", "arm64": "dev"}[architecture]
 		for _, testCase := range []struct {
 			isDesktop                bool
 			platform, marker, method string
@@ -24,7 +25,7 @@ func TestInstallationType(t *testing.T) {
 			{true, "linux", "windows", "dev"},
 			{true, "linux", "deb", "deb"},
 			{true, "linux", "rpm", "rpm"},
-			{true, "linux", "pacman", "pacman"},
+			{true, "linux", "pacman", pacmanMethod},
 		} {
 			mode := "server"
 			if testCase.isDesktop {

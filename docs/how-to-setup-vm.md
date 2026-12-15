@@ -19,7 +19,7 @@ Two words are used throughout this guide:
 
 ## Why a VM
 
-**Databasus needs Linux.** It ships its own database clients, such as `pg_dump` and `mysqldump`, in [`assets/tools`](../assets/tools/README.md). These clients are Linux programs. The backend and its tests therefore cannot run directly on Windows or macOS.
+**The standard development environment runs on Ubuntu.** It uses the Linux database clients in [`assets/tools`](../assets/tools/README.md). For supported tests that run directly on Windows x64, follow [Native Windows tools](testing.md#native-windows-tools).
 
 **Every Linux is different, so the project standardizes on one.** Distributions differ in their system libraries and default settings. A setup that works on one can break on another. The project therefore picks stock Ubuntu, the system CI also runs, and builds its development tooling for it.
 
@@ -387,7 +387,7 @@ The bundled database clients in [`assets/tools`](../assets/tools/README.md) were
 sudo apt-get update
 sudo apt-get install -y postgresql-common
 sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-sudo apt-get install -y dpkg-dev libedit2 libncurses6 libtinfo6 libpq5 libmariadb3 libgnutls30 zstd netcat-openbsd
+sudo apt-get install -y dpkg-dev patchelf libedit2 libncurses6 libtinfo6 libpq5 libmariadb3 libgnutls30 zstd netcat-openbsd
 library_directory="/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
 sudo ln -sf "${library_directory}/libncurses.so.6" "${library_directory}/libncurses.so.5"
 sudo ln -sf "${library_directory}/libtinfo.so.6" "${library_directory}/libtinfo.so.5"

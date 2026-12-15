@@ -408,8 +408,15 @@ At startup the application SHALL determine one `installationType` in the form `<
 
 - **WHEN** the launcher supplies `windows` on Windows x64
 - **THEN** the type is `desktop-x64-windows`
-- **WHEN** it supplies `deb`, `rpm` or `pacman` on Linux x64 or ARM64
-- **THEN** the type includes the matching architecture and package format, such as `desktop-arm64-deb` or `desktop-x64-pacman`
+- **WHEN** it supplies `deb` or `rpm` on Linux x64 or ARM64
+- **THEN** the type includes the matching architecture and package format, such as `desktop-arm64-deb` or `desktop-x64-rpm`
+
+#### Scenario: The pacman marker is valid only on Linux x64
+
+- **WHEN** the launcher supplies `pacman` on Linux x64
+- **THEN** the type is `desktop-x64-pacman`
+- **WHEN** the launcher supplies `pacman` on Linux ARM64
+- **THEN** the type is `desktop-arm64-dev`
 
 #### Scenario: Desktop without a package marker
 

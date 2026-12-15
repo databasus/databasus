@@ -349,7 +349,7 @@ for (const installationType of [
   'server-arm64-helm',
   'desktop-x64-windows',
   'desktop-arm64-deb',
-  'desktop-arm64-pacman',
+  'desktop-x64-pacman',
 ]) {
   test.describe(installationType, () => {
     const fixtures = accountFixtures();
@@ -367,9 +367,7 @@ for (const installationType of [
       tag_name: 'v2.0.0',
     };
     test.use({ httpFixtures: [fixtures, { scope: 'test' }] });
-    for (const theme of installationType === 'desktop-arm64-pacman'
-      ? ['light', 'dark']
-      : ['light']) {
+    for (const theme of installationType === 'desktop-x64-pacman' ? ['light', 'dark'] : ['light']) {
       test(`keeps the release, installation and update on separate rows in ${theme} mode`, async ({
         page,
       }) => {
