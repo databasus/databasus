@@ -9,6 +9,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"databasus-backend/internal/lib/apierror"
+	"databasus-backend/internal/lib/httpserver"
 	"databasus-backend/internal/lib/ratelimit"
 	"databasus-backend/internal/modules/users/internal/accounts"
 	"databasus-backend/internal/modules/users/internal/settings"
@@ -54,7 +55,10 @@ func (s *Service) SignIn(ctx context.Context, request SignInRequest) (SignInOutc
 	}
 
 	if !user.IsActive() {
-		s.logger.WarnContext(ctx, "sign-in refused: the user is deactivated", slog.String("user_id", user.ID.String()))
+		s.logger.WarnContext(ctx, "sign-in refused: the user is deactivated",
+			slog.String("user_id", user.ID.String()),
+			slog.String("client_ip", httpserver.GetClientIP(ctx)),
+		)
 
 		return SignInOutcome{}, ErrUserDeactivated
 	}
@@ -129,6 +133,7 @@ func (s *Service) verifyPassword(ctx context.Context, request SignInRequest) (ac
 			"sign-in refused",
 			slog.String("reason", string(refusal.Code)),
 			slog.String("email", request.Email),
+			slog.String("client_ip", httpserver.GetClientIP(ctx)),
 		)
 
 		return accounts.UserRecord{}, refusal
@@ -136,7 +141,10 @@ func (s *Service) verifyPassword(ctx context.Context, request SignInRequest) (ac
 
 	err = bcrypt.CompareHashAndPassword([]byte(*user.HashedPassword), []byte(request.Password))
 	if err != nil {
-		s.logger.WarnContext(ctx, "sign-in refused: incorrect password", slog.String("user_id", user.ID.String()))
+		s.logger.WarnContext(ctx, "sign-in refused: incorrect password",
+			slog.String("user_id", user.ID.String()),
+			slog.String("client_ip", httpserver.GetClientIP(ctx)),
+		)
 
 		return accounts.UserRecord{}, ErrPasswordIncorrect
 	}
