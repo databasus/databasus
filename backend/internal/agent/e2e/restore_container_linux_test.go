@@ -14,6 +14,7 @@ import (
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 
 	agent_container "databasus-backend/internal/agent/container"
 	"databasus-backend/internal/app/apptest"
@@ -114,11 +115,7 @@ func TestRestoreContainer(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "none", string(restoreContainer.Container.HostConfig.NetworkMode))
 		assert.Empty(t, restoreContainer.Container.HostConfig.PortBindings)
-		assert.Equal(
-			t,
-			[]string{"lo"},
-			strings.Fields(runInContainer(t, engine, restoreContainerID, "ls", "/sys/class/net")),
-		)
+		requireLoopbackOnly(t, engine, restoreContainerID)
 
 		hostPort := listenOnEveryHostAddress(t)
 		for _, address := range []string{
@@ -141,6 +138,32 @@ func TestRestoreContainer(t *testing.T) {
 		requireCompleted(t, waitForVerification(t, team.App, team.Owner, verificationID))
 		requireNoLeftovers(t, engine, credentials.Agent.ID)
 	})
+}
+
+func requireLoopbackOnly(t *testing.T, engine *client.Client, containerID string) {
+	t.Helper()
+
+	// Linux can create disabled fallback tunnels in every network namespace, even with Docker's
+	// network set to none. A tunnel that is up, or any other device, breaks isolation.
+	tunnelTypes := map[string]int{"tunl0": unix.ARPHRD_TUNNEL, "ip6tnl0": unix.ARPHRD_TUNNEL6}
+	interfaces := strings.Fields(runInContainer(t, engine, containerID, "ls", "/sys/class/net"))
+	require.Contains(t, interfaces, "lo")
+	for _, name := range interfaces {
+		if name == "lo" {
+			continue
+		}
+
+		tunnelType, isTunnel := tunnelTypes[name]
+		require.True(t, isTunnel, "unexpected network interface %s", name)
+		path := "/sys/class/net/" + name
+		properties := strings.Fields(runInContainer(t, engine, containerID, "cat", path+"/type", path+"/flags"))
+		require.Len(t, properties, 2)
+		require.Equal(t, strconv.Itoa(tunnelType), properties[0])
+
+		flags, err := strconv.ParseUint(properties[1], 0, 32)
+		require.NoError(t, err)
+		require.Zero(t, flags&unix.IFF_UP, "tunnel %s is up", name)
+	}
 }
 
 type heldRestore struct {

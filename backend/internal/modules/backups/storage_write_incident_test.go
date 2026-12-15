@@ -116,7 +116,7 @@ func TestStorageWriteIncidents(t *testing.T) {
 		retryCopyAfter(t, tm, failedBackup.Id, database.storageBID, 5*time.Minute)
 
 		tm.app.Clock.Set(firstFailedAt.Add(10 * time.Minute))
-		bucketB.MakeAvailable(t, tm.owner)
+		database.storageBProxy.Recover()
 		deliverCopyUntil(t, tm, failedBackup.Id, database.storageBID, apiclient.LogicalBackupCopyStatusSTORED)
 		tm.app.Clock.Set(firstFailedAt.Add(incidentRepeatInterval))
 		checkIncidents(t, tm)
@@ -234,7 +234,7 @@ func TestStorageWriteIncidents(t *testing.T) {
 			tm.app.Clock.Set(firstFailedAt.Add(incidentThreshold))
 			checkIncidents(t, tm)
 
-			bucketB.MakeAvailable(t, tm.owner)
+			database.storageBProxy.Recover()
 			deliverCopyAfterBackoffUntil(t, tm, failedBackup.Id, database.storageBID,
 				apiclient.LogicalBackupCopyStatusSTORED)
 			tm.app.WaitForBackupRuns(t)
@@ -272,7 +272,7 @@ func TestStorageWriteIncidents(t *testing.T) {
 			require.NotNil(t, syncOfB)
 			assert.Equal(t, int64(1), syncOfB.FailingBackupCount)
 
-			bucketB.MakeAvailable(t, tm.owner)
+			database.storageBProxy.Recover()
 			deliverCopyAfterBackoffUntil(t, tm, failedBackup.Id, database.storageBID,
 				apiclient.LogicalBackupCopyStatusSTORED)
 			tm.app.WaitForBackupRuns(t)
@@ -374,7 +374,7 @@ func TestStorageWriteIncidents(t *testing.T) {
 			assert.Zero(t, database.countIncidents(t, tm))
 			assert.Len(t, database.failures.getNotifications(), 1)
 			assert.Empty(t, database.recoveries.getNotifications())
-			bucketB.MakeAvailable(t, tm.owner)
+			database.storageBProxy.Recover()
 			waitUntilPendingDeletionsProcessed(t, tm, database.storageBID)
 			deleted, err := tm.owner.Client.DeleteStorageWithResponse(t.Context(), database.storageBID, nil)
 			require.NoError(t, err)

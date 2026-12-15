@@ -109,6 +109,40 @@ class NeonSecretsTest(unittest.TestCase):
 
                     self.assertEqual("'true'" if is_owning_group else "''", is_required)
 
+    def test_mise_preserves_the_neon_settings_supplied_by_the_job(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = Path(directory)
+            for name in ("mise.toml", "mise.lock", ".env.example"):
+                (checkout / name).write_bytes((ROOT / name).read_bytes())
+            (checkout / ".env").write_bytes((ROOT / ".env.example").read_bytes())
+
+            for group in GROUP_SECRETS:
+                with self.subTest(group=group.group):
+                    variables = (*group.secret_variables, group.required_variable)
+                    result = subprocess.run(
+                        [
+                            "mise",
+                            "exec",
+                            "--",
+                            sys.executable,
+                            "-c",
+                            "import os, sys; sys.exit(any(os.getenv(key) != 'true' for key in sys.argv[1:]))",
+                            *variables,
+                        ],
+                        cwd=checkout,
+                        env={
+                            **get_environment(checkout),
+                            **dict.fromkeys(variables, "true"),
+                            "MISE_TRUSTED_CONFIG_PATHS": directory,
+                            "MISE_AUTO_INSTALL": "false",
+                        },
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_requires_the_service_subtests_on_each_architecture(self) -> None:
         step = next(
             step

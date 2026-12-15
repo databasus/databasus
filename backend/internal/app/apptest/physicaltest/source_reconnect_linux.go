@@ -45,6 +45,15 @@ func RunForeignSourceQueuedRecovery(t *testing.T, image string) {
 	require.NotEqual(t, originalIdentity, sourceSystemIdentifier(t, foreignConnection))
 	team.enableBackups(t, true)
 	chain := team.waitForChain(t, 0)
+	team.streamPostFullSegments(t, source, walArchiveSpec{Chain: chain, Count: 1})
+	queueDirectory := team.App.GetWalQueueFilePath(team.Database.Id, "")
+	testwait.Until(t, "the WAL queue drains before the storage outage", func(context.Context) error {
+		if remaining := len(readQueuedSourceWal(t, queueDirectory)); remaining > 0 {
+			return fmt.Errorf("%d completed segments still queued", remaining)
+		}
+		return nil
+	})
+
 	storageDirectory := team.App.GetLocalStorageFilePath("")
 	require.NoError(t, os.Chmod(storageDirectory, 0o500))
 	t.Cleanup(func() { require.NoError(t, os.Chmod(storageDirectory, 0o755)) })
@@ -54,7 +63,6 @@ func RunForeignSourceQueuedRecovery(t *testing.T, image string) {
 	insertMarker(t, source, markerRow{Phase: "after-target", Payload: "must not be restored"})
 	throughLSN := currentLSN(t, source)
 	forceWalRotation(t, source)
-	queueDirectory := team.App.GetWalQueueFilePath(team.Database.Id, "")
 	var queuedFiles map[string][32]byte
 	testwait.Until(t, "original WAL remains queued while storage refuses writes", func(context.Context) error {
 		queuedFiles = readQueuedSourceWal(t, queueDirectory)
@@ -105,6 +113,7 @@ func RunForeignSourceQueuedRecovery(t *testing.T, image string) {
 	require.True(t, hasForeignIdentity)
 	retainedFiles := readQueuedSourceWal(t, queueDirectory)
 	for name, checksum := range queuedFiles {
+		require.Contains(t, retainedFiles, name)
 		require.Equal(t, checksum, retainedFiles[name], name)
 	}
 	require.Len(t, team.listBackups(t, "FULL"), 1)

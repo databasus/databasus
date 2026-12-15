@@ -17,6 +17,7 @@ import (
 type snapshot struct {
 	file        databaseFile
 	db          *sql.DB
+	connection  *sql.Conn
 	transaction *sql.Tx
 	pageSize    int64
 	pageCount   int64
@@ -28,16 +29,24 @@ func openSnapshot(ctx context.Context, file databaseFile) (*snapshot, error) {
 		return nil, fmt.Errorf("open the SQLite driver: %w", err)
 	}
 
-	db.SetMaxOpenConns(1)
-
-	transaction, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelDefault, ReadOnly: true})
+	connection, err := db.Conn(ctx)
 	if err != nil {
 		_ = db.Close()
 
 		return nil, file.classifySqliteError(err)
 	}
 
-	openedSnapshot := &snapshot{file: file, db: db, transaction: transaction, pageSize: 0, pageCount: 0}
+	transaction, err := connection.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelDefault, ReadOnly: true})
+	if err != nil {
+		_ = connection.Close()
+		_ = db.Close()
+
+		return nil, file.classifySqliteError(err)
+	}
+
+	openedSnapshot := &snapshot{
+		file: file, db: db, connection: connection, transaction: transaction, pageSize: 0, pageCount: 0,
+	}
 
 	// The first read starts the read transaction, so the size and every page come from one moment.
 	if err := transaction.QueryRowContext(ctx, "PRAGMA page_size").Scan(&openedSnapshot.pageSize); err != nil {
@@ -59,10 +68,11 @@ func (s *snapshot) getSizeBytes() int64 {
 	return s.pageSize * s.pageCount
 }
 
-// close ends the read transaction, so a checkpoint in WAL mode or a writer in rollback mode can go
-// on at once.
 func (s *snapshot) close() {
 	_ = s.transaction.Rollback()
+	// Cancellation can start an asynchronous rollback. Closing the dedicated connection waits
+	// for it to release the SQLite lock even if Rollback already returned sql.ErrTxDone.
+	_ = s.connection.Close()
 	_ = s.db.Close()
 }
 

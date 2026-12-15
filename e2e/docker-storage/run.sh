@@ -46,6 +46,8 @@ cleanup() {
     done <<< "$listing"
 
     if ((${#servers[@]})); then
+        # The NFS server stops kernel threads in its TERM handler.
+        docker stop --timeout 60 "${servers[@]}" >/dev/null || failed=1
         docker rm -fv "${servers[@]}" >/dev/null || failed=1
     fi
     listing=$(docker network ls -q "${selector[@]}") || failed=1

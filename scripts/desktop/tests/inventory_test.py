@@ -348,9 +348,9 @@ class InventoryTest(unittest.TestCase):
         shutil.copytree(ROOT / "assets/tools" / key / folder, tools / folder)
         common = tools / "lib"
         common.mkdir()
-        triplet = os.uname().machine + "-linux-gnu"
+        runtime = ROOT / "assets/desktop" / key / "tools/lib"
         for name in ("libssl.so.3", "libcrypto.so.3", "libncurses.so.6", "libtinfo.so.6"):
-            shutil.copy(Path("/usr/lib") / triplet / name, common)
+            shutil.copy(runtime / name, common)
         set_paths(tools)
         for binary in ("mysql", "mysqldump"):
             program = (folder / "bin" / binary).as_posix()
