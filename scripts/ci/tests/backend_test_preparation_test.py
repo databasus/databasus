@@ -63,7 +63,7 @@ class BackendTestPreparationTest(unittest.TestCase):
             binary = workspace / "bin"
             binary.mkdir()
             command_log = workspace / "commands"
-            for command in ("sudo", "go", "docker", "dpkg-architecture", "timeout"):
+            for command in ("sudo", "go", "docker", "dpkg-query", "timeout"):
                 executable = binary / command
                 executable.write_text(
                     "#!/usr/bin/env python3\n"
@@ -74,8 +74,10 @@ class BackendTestPreparationTest(unittest.TestCase):
                     '    calls.write(command + " " + " ".join(sys.argv[1:]) + "\\n")\n'
                     'if command == os.environ["FAILING_COMMAND"]:\n'
                     '    sys.exit(124 if command == "timeout" else 17)\n'
-                    'if command == "dpkg-architecture":\n'
-                    '    print("test-architecture-linux-gnu")\n'
+                    'if command == "dpkg-query":\n'
+                    '    library = sys.argv[2].removesuffix("6")\n'
+                    '    print(f"/usr/lib/test-architecture-linux-gnu/{library}.so.6.4")\n'
+                    '    print(f"/usr/lib/test-architecture-linux-gnu/{library}.so.6")\n'
                     'if command == "go":\n'
                     '    assert Path.cwd().name == "backend"\n'
                     'if command == "timeout":\n'
@@ -148,9 +150,10 @@ class BackendTestPreparationTest(unittest.TestCase):
                         "sudo apt-get update -qq",
                         "sudo apt-get install -y -qq postgresql-common",
                         "sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y",
-                        "sudo apt-get install -y -qq dpkg-dev libedit2 libncurses6 libtinfo6 libpq5 libmariadb3 libgnutls30 zstd netcat-openbsd",
-                        "dpkg-architecture -qDEB_HOST_MULTIARCH",
+                        "sudo apt-get install -y -qq libedit2 libncurses6 libtinfo6 libpq5 libmariadb3 libgnutls30 zstd netcat-openbsd",
+                        "dpkg-query -L libncurses6",
                         "sudo ln -sf /usr/lib/test-architecture-linux-gnu/libncurses.so.6 /usr/lib/test-architecture-linux-gnu/libncurses.so.5",
+                        "dpkg-query -L libtinfo6",
                         "sudo ln -sf /usr/lib/test-architecture-linux-gnu/libtinfo.so.6 /usr/lib/test-architecture-linux-gnu/libtinfo.so.5",
                         "go mod tidy -diff",
                         "docker compose -f docker-compose.yml up -d backend-db-test",

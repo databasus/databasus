@@ -387,10 +387,11 @@ The bundled database clients in [`assets/tools`](../assets/tools/README.md) were
 sudo apt-get update
 sudo apt-get install -y postgresql-common
 sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-sudo apt-get install -y dpkg-dev patchelf libedit2 libncurses6 libtinfo6 libpq5 libmariadb3 libgnutls30 zstd netcat-openbsd
-library_directory="/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
-sudo ln -sf "${library_directory}/libncurses.so.6" "${library_directory}/libncurses.so.5"
-sudo ln -sf "${library_directory}/libtinfo.so.6" "${library_directory}/libtinfo.so.5"
+sudo apt-get install -y patchelf libedit2 libncurses6 libtinfo6 libpq5 libmariadb3 libgnutls30 zstd netcat-openbsd
+for library in libncurses libtinfo; do
+    library_path=$(dpkg-query -L "${library}6" | grep "/${library}[.]so[.]6$")
+    sudo ln -sf "$library_path" "${library_path%.6}.5"
+done
 ```
 
 ### Docker
