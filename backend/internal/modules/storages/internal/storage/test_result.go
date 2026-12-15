@@ -8,17 +8,24 @@ import (
 
 // TestResult is the outcome of a connection test. Error is empty when the storage was reached.
 type TestResult struct {
-	IsLockFailure bool
-	IsConnected   bool
-	Error         string
+	MultipartStage string
+	IsLockFailure  bool
+	IsConnected    bool
+	Error          string
 }
 
 func newTestResult(testErr error) TestResult {
 	if testErr != nil {
+		var stage string
+		if failure, ok := errors.AsType[*providers.MultipartProbeError](testErr); ok {
+			stage = failure.Stage
+		}
+
 		return TestResult{
-			IsLockFailure: errors.Is(testErr, providers.ErrObjectLock),
-			IsConnected:   false,
-			Error:         testErr.Error(),
+			MultipartStage: stage,
+			IsLockFailure:  errors.Is(testErr, providers.ErrObjectLock),
+			IsConnected:    false,
+			Error:          testErr.Error(),
 		}
 	}
 

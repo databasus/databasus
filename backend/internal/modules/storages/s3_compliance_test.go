@@ -373,7 +373,7 @@ func TestS3SettingsRevisions(t *testing.T) {
 				if r.Method == http.MethodDelete {
 					return 403
 				}
-				if r.Method == http.MethodPut {
+				if (r.Method == http.MethodPut && !r.URL.Query().Has("partNumber")) || r.URL.Query().Has("uploads") {
 					writes.Add(1)
 					assert.True(t, strings.HasPrefix(r.URL.Path, "/different/"))
 					mode := r.Header.Get("X-Amz-Object-Lock-Mode")
@@ -406,7 +406,7 @@ func TestS3SettingsRevisions(t *testing.T) {
 			require.NoError(t, probeErr)
 			require.NotNil(t, fresh.JSON200)
 			require.True(t, fresh.JSON200.IsConnected, string(fresh.Body))
-			require.EqualValues(t, 1, writes.Load())
+			require.EqualValues(t, 2, writes.Load())
 			bucket.RequestCount.Store(0)
 		}
 	})
@@ -441,6 +441,12 @@ func TestTestStorageProtection(t *testing.T) {
 					"retention": "<Mode>GOVERNANCE</Mode><RetainUntilDate>2099-01-01T00:00:00Z</RetainUntilDate>",
 				}
 			}
+			var committed s3Object
+			checkVersion := func(r *http.Request) {
+				assert.NotEmpty(t, committed.ID)
+				assert.Equal(t, "/backups/"+committed.Key, r.URL.Path)
+				assert.Equal(t, committed.ID, r.URL.Query().Get("versionId"))
+			}
 			bucket.Before = func(r *http.Request) int {
 				query := r.URL.Query()
 				switch {
@@ -448,7 +454,7 @@ func TestTestStorageProtection(t *testing.T) {
 					if scenario == "unreadable configuration" {
 						return 403
 					}
-				case r.Method == "PUT":
+				case (r.Method == "PUT" && !query.Has("partNumber")) || query.Has("uploads"):
 					writes.Add(1)
 					if scenario == "ordinary" {
 						assert.Empty(t, r.Header.Get("X-Amz-Object-Lock-Mode"))
@@ -456,16 +462,16 @@ func TestTestStorageProtection(t *testing.T) {
 						assert.Equal(t, "COMPLIANCE", r.Header.Get("X-Amz-Object-Lock-Mode"))
 					}
 				case query.Has("retention"):
-					assert.Equal(t, "original", query.Get("versionId"))
+					checkVersion(r)
 					if scenario == "denied lookup" {
 						return 403
 					}
 				case r.Method == "GET":
 					reads.Add(1)
-					assert.Equal(t, "original", query.Get("versionId"))
+					checkVersion(r)
 				case r.Method == "DELETE":
 					deletes.Add(1)
-					assert.Equal(t, "original", query.Get("versionId"))
+					checkVersion(r)
 					return 403
 				}
 				return 0
@@ -488,7 +494,11 @@ func TestTestStorageProtection(t *testing.T) {
 					)
 					return
 				}
-				bucket.Versions = append(bucket.Versions, s3Object{Key: key, ID: "original"})
+				committed = s3Object{Key: key, ID: "original"}
+				if scenario == "ordinary" || scenario == "protected" {
+					committed.ID = fmt.Sprintf("version-%d", len(bucket.Versions)+1)
+				}
+				bucket.Versions = append(bucket.Versions, committed)
 				deadline := tm.app.Clock.Now().AddDate(1, 0, 0)
 				switch scenario {
 				case "lost response":
@@ -502,12 +512,12 @@ func TestTestStorageProtection(t *testing.T) {
 					bucket.Versions = append(bucket.Versions, s3Object{Key: key, ID: "newer"})
 					bucket.Retention["newer"] = deadline
 				case "short retention":
-					bucket.Retention["original"] = tm.app.Clock.Now().Add(time.Hour)
+					bucket.Retention[committed.ID] = tm.app.Clock.Now().Add(time.Hour)
 				case "ignored lock", "ordinary":
 				default:
-					bucket.Retention["original"] = deadline
+					bucket.Retention[committed.ID] = deadline
 				}
-				w.Header().Set("X-Amz-Version-Id", "original")
+				w.Header().Set("X-Amz-Version-Id", committed.ID)
 			}
 			settings := apiclient.S3StorageSettings{
 				S3Bucket:       "backups",
@@ -564,15 +574,18 @@ func TestTestStorageProtection(t *testing.T) {
 				require.Empty(t, bucket.Requests["object-lock"])
 				require.Zero(t, bucket.Requests["retention"])
 			}
-			if strings.HasSuffix(scenario, "default") || scenario == "unreadable configuration" ||
-				scenario == "disabled lock" {
+			switch {
+			case strings.HasSuffix(scenario, "default") || scenario == "unreadable configuration" ||
+				scenario == "disabled lock":
 				require.Zero(t, writes.Load())
-			} else {
+			case scenario == "ordinary" || scenario == "protected":
+				require.EqualValues(t, 4, writes.Load())
+			default:
 				require.EqualValues(t, 2, writes.Load())
 			}
 			if scenario == "ordinary" || scenario == "protected" {
-				require.EqualValues(t, 2, reads.Load())
-				require.EqualValues(t, 2, deletes.Load())
+				require.EqualValues(t, 4, reads.Load())
+				require.EqualValues(t, 4, deletes.Load())
 			} else {
 				require.Zero(t, reads.Load())
 				require.Zero(t, deletes.Load())

@@ -6419,6 +6419,10 @@ components:
       description: The outcome of a connection test
       required: [isConnected]
       properties:
+        multipartStage:
+          type: string
+          enum: [INITIATE, UPLOAD_PART, COMPLETE, READ_BACK]
+          description: The failed stage of the second S3 probe, including verification during readback
         failureCode:
           type: string
           enum: [OBJECT_LOCK_VERIFICATION_FAILED]

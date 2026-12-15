@@ -3435,6 +3435,11 @@ export interface components {
         /** @description The outcome of a connection test */
         StorageTestResult: {
             /**
+             * @description The failed stage of the second S3 probe, including verification during readback
+             * @enum {string}
+             */
+            multipartStage?: "INITIATE" | "UPLOAD_PART" | "COMPLETE" | "READ_BACK";
+            /**
              * @description Set when S3 cannot verify the requested protection
              * @enum {string}
              */

@@ -2809,9 +2809,18 @@ export const fr: typeof en = {
   },
   storages: {
     refreshingSettings: 'Actualisation des paramètres du stockage…',
+    multipart: {
+      details: 'Détails techniques',
+      initiate:
+        'Impossible de lancer le second envoi. Demandez à l’administrateur de vérifier que le bucket accepte les envois en plusieurs parties.',
+      part: 'Une partie du second fichier n’a pas pu être envoyée. Vérifiez la connexion et les droits d’envoi en plusieurs parties.',
+      complete:
+        'Impossible de terminer le second envoi. Demandez à l’administrateur de vérifier que le bucket accepte les envois en plusieurs parties.',
+      read: 'Impossible de vérifier le second fichier de test. Demandez à l’administrateur de vérifier les droits de lecture et si le fichier a changé.',
+    },
     lock: {
       testWarning:
-        'Même les administrateurs ne peuvent pas supprimer ce fichier de test avant la fin de la protection. Annuler les modifications ne le supprime pas.',
+        'Même les administrateurs ne peuvent pas supprimer ces fichiers avant la fin de la protection. Annuler les modifications les laisse dans le bucket.',
       label: 'Protéger les nouvelles sauvegardes contre la suppression (jours)',
       hint: 'Indiquez une durée uniquement si le bucket n’a pas de durée par défaut. Laissez vide pour appliquer ses règles sans vérifier de minimum.',
       invalid: 'Saisissez un nombre entier de jours supérieur à zéro.',
@@ -2819,10 +2828,10 @@ export const fr: typeof en = {
       warning:
         'Même un administrateur ne peut pas supprimer les fichiers avant terme. Vider le champ ou annuler les modifications conserve les protections existantes.',
       probe:
-        'Le fichier de test peut rester dans le bucket. Vous devrez peut-être le supprimer après expiration de la protection.',
-      confirm: 'Créer un fichier de test protégé dans {{bucket}} ?',
+        'Le bucket peut conserver jusqu’à deux fichiers de test. Vous devrez peut-être les supprimer après la fin de la protection.',
+      confirm: 'Créer deux fichiers de test protégés dans {{bucket}} ?',
       minimum: 'Protection minimale contre la suppression en jours : {{days}}',
-      create: 'Créer le fichier de test protégé',
+      create: 'Créer les fichiers de test protégés',
       rules: 'La protection suit les règles du bucket',
       failed:
         'Impossible de vérifier la durée (jours : {{days}}). Demandez à l’administrateur de vérifier la durée par défaut et les autorisations.',

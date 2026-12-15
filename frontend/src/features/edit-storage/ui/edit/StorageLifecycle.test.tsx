@@ -479,7 +479,7 @@ describe('S3 protection', () => {
   const duration = () => screen.getByLabelText('Protect new backups from deletion (days)');
   const changeDays = (value: string) => fireEvent.change(duration(), { target: { value } });
   const test = () => fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
-  const confirm = () => fireEvent.click(screen.getByText('Create protected test file'));
+  const confirm = () => fireEvent.click(screen.getByText('Create protected test files'));
   const save = () => screen.queryByRole('button', { name: 'Save' });
   const warning =
     /Even administrators cannot delete protected files early. Clearing this setting or cancelling edits leaves existing locks in place/;
@@ -518,7 +518,7 @@ describe('S3 protection', () => {
     const view = renderScreen(
       <EditStorageComponent {...props} editingStorage={saved} onChanged={persisted} />,
     );
-    expect(screen.getByText(/The bucket may keep the test file/)).toBeTruthy();
+    expect(screen.getByText(/The bucket may keep up to two test files/)).toBeTruthy();
     fireEvent.click(screen.getByText('Advanced settings'));
     expect(
       screen.getByText(
@@ -530,7 +530,7 @@ describe('S3 protection', () => {
     expect(screen.getByText(/Enter a whole number/)).toBeTruthy();
     changeDays('30');
     test();
-    await screen.findByText(/Cancelling your edits will not remove it/);
+    await screen.findByText(/Cancelling edits will leave them in the bucket/);
     confirm();
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
     await waitFor(() => expect(persisted).toHaveBeenCalledWith(protectedStorage));
@@ -574,7 +574,7 @@ describe('S3 protection', () => {
         />,
       );
       test();
-      await screen.findByText('Create protected test file');
+      await screen.findByText('Create protected test files');
       await act(async () => {
         confirm();
         if (field === 'duration') changeDays('60');
@@ -605,7 +605,7 @@ describe('S3 protection', () => {
     );
     changeDays('40');
     test();
-    await screen.findByText('Create protected test file');
+    await screen.findByText('Create protected test files');
     confirm();
     await waitFor(() => expect(server.getRequests()).toHaveLength(1));
     changeDays('60');

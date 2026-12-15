@@ -2777,9 +2777,18 @@ export const pt: typeof en = {
   },
   storages: {
     refreshingSettings: 'Atualizando as configurações de armazenamento…',
+    multipart: {
+      details: 'Detalhes técnicos',
+      initiate:
+        'Não foi possível iniciar o segundo envio. Peça ao administrador para verificar se o bucket permite envios em partes.',
+      part: 'Falha ao enviar uma parte do segundo arquivo. Verifique a conexão e as permissões de envio em partes.',
+      complete:
+        'Não foi possível concluir o segundo envio. Peça ao administrador para verificar se o bucket permite envios em partes.',
+      read: 'Não foi possível verificar o segundo arquivo de teste. Peça ao administrador para verificar o acesso de leitura e se o arquivo mudou.',
+    },
     lock: {
       testWarning:
-        'Nem os administradores podem excluir este arquivo de teste antes do fim da proteção. Cancelar as alterações não remove o arquivo.',
+        'Nem os administradores podem excluir estes arquivos antes do fim da proteção. Se cancelar as alterações, os arquivos ficarão no bucket.',
       label: 'Proteger novos backups contra exclusão (dias)',
       hint: 'Informe os dias somente se o bucket não tiver prazo padrão. Deixe em branco para usar as regras do bucket sem verificar o mínimo.',
       invalid: 'Digite um número inteiro de dias maior que zero.',
@@ -2787,10 +2796,10 @@ export const pt: typeof en = {
       warning:
         'Nem administradores podem excluir os arquivos antes do prazo. Limpar o campo ou cancelar alterações mantém as proteções existentes.',
       probe:
-        'O arquivo de teste pode ficar no bucket. Talvez seja preciso excluí-lo após o fim da proteção.',
-      confirm: 'Criar arquivo de teste protegido em {{bucket}}?',
+        'Até dois arquivos de teste podem ficar no bucket. Talvez seja preciso excluí-los após o fim da proteção.',
+      confirm: 'Criar dois arquivos de teste protegidos em {{bucket}}?',
       minimum: 'Proteção mínima contra exclusão em dias: {{days}}',
-      create: 'Criar arquivo de teste protegido',
+      create: 'Criar arquivos de teste protegidos',
       rules: 'A proteção segue as regras do bucket',
       failed:
         'Não foi possível verificar a proteção (dias: {{days}}). Peça ao administrador para conferir o prazo padrão e as permissões.',

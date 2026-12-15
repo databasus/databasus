@@ -2016,6 +2016,30 @@ func (e StorageTestResultFailureCode) Valid() bool {
 	}
 }
 
+// Defines values for StorageTestResultMultipartStage.
+const (
+	StorageTestResultMultipartStageCOMPLETE   StorageTestResultMultipartStage = "COMPLETE"
+	StorageTestResultMultipartStageINITIATE   StorageTestResultMultipartStage = "INITIATE"
+	StorageTestResultMultipartStageREADBACK   StorageTestResultMultipartStage = "READ_BACK"
+	StorageTestResultMultipartStageUPLOADPART StorageTestResultMultipartStage = "UPLOAD_PART"
+)
+
+// Valid indicates whether the value is a known member of the StorageTestResultMultipartStage enum.
+func (e StorageTestResultMultipartStage) Valid() bool {
+	switch e {
+	case StorageTestResultMultipartStageCOMPLETE:
+		return true
+	case StorageTestResultMultipartStageINITIATE:
+		return true
+	case StorageTestResultMultipartStageREADBACK:
+		return true
+	case StorageTestResultMultipartStageUPLOADPART:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StorageType.
 const (
 	StorageTypeAZUREBLOB StorageType = "AZURE_BLOB"
@@ -5228,10 +5252,16 @@ type StorageTestResult struct {
 
 	// IsConnected Whether the storage could be reached and written
 	IsConnected bool `json:"isConnected"`
+
+	// MultipartStage The failed stage of the second S3 probe, including verification during readback
+	MultipartStage *StorageTestResultMultipartStage `json:"multipartStage,omitempty"`
 }
 
 // StorageTestResultFailureCode Set when S3 cannot verify the requested protection
 type StorageTestResultFailureCode string
+
+// StorageTestResultMultipartStage The failed stage of the second S3 probe, including verification during readback
+type StorageTestResultMultipartStage string
 
 // StorageTransfer The workspace a storage moves to
 type StorageTransfer struct {

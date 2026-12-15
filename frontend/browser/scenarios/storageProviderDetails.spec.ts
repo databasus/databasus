@@ -35,7 +35,14 @@ for (const context of visualContexts) {
         httpFixtures.length,
         ...applicationFixtures().filter((fixture) => fixture.path !== '/storages'),
       );
+      const diagnostic = 'InvalidArgument: ' + 'x'.repeat(250);
       httpFixtures.push(
+        apiResponse({
+          method: 'post',
+          path: '/storage-tests',
+          status: 200,
+          body: { isConnected: false, multipartStage: 'COMPLETE', error: diagnostic },
+        }),
         apiResponse({ method: 'get', path: '/storages', status: 200, body: { items: [storage] } }),
         apiResponse({ method: 'get', path: '/storages/{storageId}', status: 200, body: storage }),
       );
@@ -120,6 +127,24 @@ for (const context of visualContexts) {
 
       if (context.width === 320) {
         await enlargeText(page.getByRole('main'));
+        if (provider.settings.type === 'S3') {
+          const lock = dictionary.storages.lock;
+          await page.getByLabel(lock.label, { exact: true }).fill('30');
+          await testConnection.click();
+          const dialog = page.getByRole('dialog').filter({ hasText: lock.testWarning });
+          await expect(dialog).toBeVisible();
+          await enlargeText(dialog);
+          await assertAccountReflow(dialog);
+          await dialog
+            .getByRole('button', { name: dictionary.common.actions.cancel, exact: true })
+            .click();
+          await expect(testConnection).toBeFocused();
+          await testConnection.click();
+          await dialog.getByRole('button', { name: lock.create, exact: true }).click();
+          await expect(page.getByText(dictionary.storages.multipart.complete)).toBeVisible();
+          await expect(page.getByText(diagnostic)).toBeVisible();
+          await enlargeText(page.getByRole('alert').filter({ hasText: diagnostic }));
+        }
         if (provider.settings.type === 'AZURE_BLOB') {
           const field =
             provider.settings.authMethod === 'CONNECTION_STRING'

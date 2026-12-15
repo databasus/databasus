@@ -25,3 +25,15 @@ func NewInvalidSettingError(field, detail string) error {
 func NewFixedSettingError(field string) error {
 	return NewInvalidSettingError(field, "is fixed when the storage is created")
 }
+
+type MultipartProbeError struct {
+	Stage         string
+	Diagnostic    string
+	IsLockFailure bool
+}
+
+func (e *MultipartProbeError) Error() string { return e.Diagnostic }
+
+func (e *MultipartProbeError) Is(target error) bool {
+	return e.IsLockFailure && target == ErrObjectLock
+}

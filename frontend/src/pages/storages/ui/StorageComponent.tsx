@@ -5,7 +5,14 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { type Storage, StorageType, storageApi } from '@/entities/storages';
-import { EditStorageComponent, TestStorageButton, LockFailure } from '@/features/edit-storage';
+import {
+  EditStorageComponent,
+  TestStorageButton,
+  LockFailure,
+  MultipartFailure,
+  type StorageTestFailure,
+  getStorageTestFailure,
+} from '@/features/edit-storage';
 import { ShowStorageComponent } from '@/pages/storages/ui/show/ShowStorageComponent';
 import { StorageBackupUsage } from '@/pages/storages/ui/StorageBackupUsage';
 import { StorageTransferDialogComponent } from '@/pages/storages/ui/StorageTransferDialogComponent';
@@ -58,9 +65,7 @@ export const StorageComponent = ({
   const { t } = useTranslation();
   const [hasStaleTest, setHasStaleTest] = useState(false);
   const [actionError, setError] = useState<unknown>();
-  const [connectionFailure, setConnectionFailure] = useState<
-    { kind: 'lock'; days: number } | { kind: 'connection'; diagnostic: string }
-  >();
+  const [connectionFailure, setConnectionFailure] = useState<StorageTestFailure>();
   const [isDeleteBlocked, setIsDeleteBlocked] = useState(false);
   const client = useQueryClient();
   const query = useSessionQuery({
@@ -125,13 +130,7 @@ export const StorageComponent = ({
           position: 'top-right',
         });
       } else {
-        if (
-          testResult.failureCode &&
-          'objectLockDays' in storage.settings &&
-          storage.settings.objectLockDays
-        )
-          setConnectionFailure({ kind: 'lock', days: storage.settings.objectLockDays });
-        else setConnectionFailure({ kind: 'connection', diagnostic: testResult.error ?? '' });
+        setConnectionFailure(getStorageTestFailure(testResult, storage.settings));
       }
     } catch (e) {
       if (!isActive()) return;
@@ -442,8 +441,15 @@ export const StorageComponent = ({
                 )}
                 {connectionFailure?.kind === 'lock' && (
                   <div className="w-full">
-                    <LockFailure days={connectionFailure.days} canEdit={isCanManageStorages} />
+                    <LockFailure
+                      diagnostic={connectionFailure.diagnostic}
+                      days={connectionFailure.days}
+                      canEdit={isCanManageStorages}
+                    />
                   </div>
+                )}
+                {connectionFailure?.kind === 'multipart' && (
+                  <MultipartFailure {...connectionFailure} />
                 )}
                 <TestStorageButton
                   key={storage.probeRevision ?? storage.id}

@@ -552,7 +552,7 @@ describe('SFTP credentials', () => {
   });
 });
 
-function SftpLocaleControl() {
+function LocaleControl() {
   const { setLocale } = useLocale();
   return <button onClick={() => setLocale('ru')}>Russian</button>;
 }
@@ -560,7 +560,7 @@ function SftpLocaleControl() {
 it('translates guidance and validation while preserving the SFTP draft when the locale changes', async () => {
   const { user } = renderScreen(
     <>
-      <SftpLocaleControl />
+      <LocaleControl />
       {savedStorageEditor(savedSftpStorage(['PASSWORD']))}
     </>,
   );
@@ -1436,6 +1436,8 @@ describe('S3 deletion protection', () => {
         return HttpResponse.json({
           isConnected: false,
           failureCode: 'OBJECT_LOCK_VERIFICATION_FAILED',
+          multipartStage: 'READ_BACK',
+          error: 'Retention period too short',
         });
       }),
     );
@@ -1462,6 +1464,8 @@ describe('S3 deletion protection', () => {
     fireEvent.click(screen.getByText(en.storages.lock.create));
     expect(await screen.findByText(en.storages.lock.clearing)).toBeTruthy();
     expect(screen.getByText(/Could not verify protection.*45/)).toBeTruthy();
+    expect(screen.getByText('Retention period too short')).toBeTruthy();
+    expect(screen.queryByText(en.storages.multipart.read)).toBeNull();
     expect(
       screen.getByRole('link', { name: en.storages.lock.requirements }).getAttribute('href'),
     ).toContain('#s3-object-lock-requirements');
@@ -1507,4 +1511,30 @@ describe('S3 deletion protection', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(testButton()).toBeTruthy();
   });
+});
+it.each([
+  ['INITIATE', 'initiate'],
+  ['UPLOAD_PART', 'part'],
+  ['COMPLETE', 'complete'],
+  ['READ_BACK', 'read'],
+] as const)('explains a multipart failure during %s', async (multipartStage, key) => {
+  const error = '<b>Provider</b> {{bucket}}';
+  mockServer.use(
+    mockApi.post('/storage-tests', 200, { isConnected: false, multipartStage, error }),
+  );
+  renderScreen(
+    <>
+      <LocaleControl />
+      {savedStorageEditor(savedS3Storage)}
+    </>,
+  );
+  fireEvent.change(getProviderField('S3 Bucket'), { target: { value: 'changed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+  expect(await screen.findByText(en.storages.multipart[key])).toBeTruthy();
+  expect(screen.getByText(error)).toBeTruthy();
+  expect(screen.queryByText(/could not be reached/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Russian' }));
+  expect(await screen.findByText(ru.storages.multipart[key])).toBeTruthy();
+  expect(screen.getByText(error)).toBeTruthy();
 });
