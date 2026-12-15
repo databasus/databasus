@@ -529,3 +529,22 @@ The simplification reviewer SHALL examine production code and tests across the c
 
 - **WHEN** a blocked review is repeated after the agent fixes or rejects a simplification or test design finding
 - **THEN** review checks the evidence for the resolution and subsequent edits without reopening unrelated parts of the change
+
+### Requirement: Reuse existing scenarios when reviewing unit tests
+
+For each added or changed unit test, the simplification reviewer SHALL check whether an integration or E2E scenario already catches the same regression under the same conditions or could do so with a focused assertion. When a unit test pins an implementation detail, the tests reviewer SHALL also look for such a scenario. Reviewers recommending reuse SHALL name the test and the existing or proposed assertion.
+
+#### Scenario: An existing E2E test can replace a check of private state
+
+- **WHEN** a unit test inspects a private checkpoint to verify recovery and an E2E test already restarts the worker after the same interruption
+- **THEN** the tests reviewer names that E2E test in the `test_design` finding and proposes checking the recovered files there
+
+#### Scenario: A unit test duplicates an integration scenario
+
+- **WHEN** a unit test builds a separate fixture to check a conflict that an existing API test already triggers and verifies under the same conditions
+- **THEN** the reviewer cites the API test and its conflict assertion and recommends removing the duplicate if doing so materially reduces maintenance
+
+#### Scenario: An E2E test can cover only the successful case
+
+- **WHEN** an E2E test exercises a successful restore and cannot reliably trigger the failure a unit test covers
+- **THEN** the reviewer keeps the failure case

@@ -73,7 +73,8 @@ Read the testing skill (`.agents/skills/testing/SKILL.md`) and applicable module
 - Return a blocking `test_design` finding for a concrete regression the planned check would miss. A successful restore request can hide a worker that restores nothing. Check a known record in the restored database after completion.
 - Challenge incidental details. A private checkpoint format may change while recovery still works. Restart the worker and observe the resulting files and outstanding work.
 - Follow setup through helpers. For avoidable SQL, identify the supported operation and validation bypassed. Allow migration rows or other states the API cannot create, data it cannot expose and justified external failure simulations under the testing skill.
-- Name the artifact, scenario, defect, consequence and smallest feasible replacement in each blocker. Accept concise plans with an observable result and justified plans selecting `none`. Never demand fixture internals or another plan section. Recommend reuse of an existing test only when it detects the same regression under the same conditions. Cite that test and keep modest savings `minor`.
+- For each planned unit test, look for integration and E2E scenarios that exercise the same behavior. Prefer to reuse an existing test or extend it with an observable assertion if it would catch the same regression under the same conditions. Name the test and the existing or proposed assertion. Use `simplify` for substantial savings and `minor` for modest ones. Keep unit cases that the scenario cannot cover reliably or would be too slow to enumerate there.
+- Name the artifact, scenario, defect, consequence and smallest feasible replacement in each blocker. Accept concise plans with an observable result and justified plans selecting `none`. Never demand fixture internals or another plan section.
 
 ### Role: interface
 

@@ -310,8 +310,22 @@ The tests reviewer SHALL examine planned setup, action and outcome against the c
 - **WHEN** the artifacts establish the scenario and observable outcome without prescribing helper calls or fixture internals
 - **THEN** the reviewer does not demand implementation details, a new plan section or an additional test for the same evidence
 
+### Requirement: Reuse existing scenarios when planning tests
+
+For each planned unit test, the tests reviewer SHALL check whether an existing integration or E2E scenario already detects the same regression under the same conditions or could do so with a focused assertion. A recommendation to reuse or extend a test SHALL identify the test and the existing or proposed assertion. Substantial maintenance savings with equivalent coverage warrant `simplify`. Modest savings warrant at most `minor`.
+
 #### Scenario: A planned test duplicates existing coverage
 
 - **WHEN** an existing test already exercises the same conditions, action and regression at the required boundary
 - **THEN** the reviewer may recommend reusing it and names the existing evidence
 - **AND** a modest saving is advisory and required coverage stays in the plan
+
+#### Scenario: An existing restore scenario can check the result
+
+- **WHEN** a planned unit test needs a separate fixture to verify that a record survives restore and an existing E2E test already restores the same database with that record
+- **THEN** the reviewer proposes checking the record in the restored database within that E2E test and explains which setup this avoids
+
+#### Scenario: A unit test covers a range of inputs
+
+- **WHEN** an integration test exercises one retention cutoff and checking the full range of boundary cases through the API would be too slow
+- **THEN** the reviewer retains the distinct unit cases

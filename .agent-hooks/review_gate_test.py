@@ -1881,6 +1881,7 @@ class ImplementationGateReviewTest(FullReviewAssertions, SummaryAssertions, unit
             ("preserves", "isolation", "regression coverage"),
             ("duplicate policies", "verify", "both paths", "shared operation"),
             ("fixture reuse", "reproduce", "each", "state", "failure"),
+            ("unit test", "integration", "E2E", "extend", "same regression"),
             ("remove", "test", "only if", "remaining tests", "same regressions"),
             ("small savings", "minor"),
             ("weaker guarantees", "scope"),
@@ -2031,6 +2032,7 @@ class ImplementationGateReviewTest(FullReviewAssertions, SummaryAssertions, unit
             ("SQL", "helper", "Exec", "unreachable"),
             ("missing_test", "copies", "independent"),
             ("internal mock", "blocking", "test_design", "real integration"),
+            ("unit test", "integration", "E2E", "observable", "assertion"),
             ("allow", "external failure"),
             ("test_design", "helper", "contract", "refactor", "bypass"),
             ("test_design", "consequence", "alternative", "coverage"),
@@ -3151,6 +3153,7 @@ class ProposalGateReviewTest(FullReviewAssertions, SummaryAssertions, unittest.T
             ("accept", "concise", "observable"),
             ("never", "demand", "fixture"),
             ("reuse", "existing test", "same regression", "same conditions"),
+            ("unit test", "integration", "E2E", "extend", "assertion"),
         ):
             self.assert_review_rule(criteria, *rule)
 
