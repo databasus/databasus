@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/stretchr/testify/require"
 
+	contract "databasus-backend/api"
 	apiclient "databasus-backend/internal/lib/apiclient"
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/testdb"
@@ -110,6 +112,27 @@ func TestInstallationType(t *testing.T) {
 			for _, output := range []string{string(options.Body), string(settings.Body), string(diagnostics)} {
 				require.NotContains(t, output, invalid)
 			}
+		})
+	}
+}
+
+func TestInstallationTypeContract(t *testing.T) {
+	t.Parallel()
+	document, err := openapi3.NewLoader().LoadFromData(contract.OpenAPI)
+	require.NoError(t, err)
+
+	for _, response := range []string{"SignInOptions", "InstanceSettings"} {
+		t.Run("accepts supported package labels and rejects arm64 pacman in "+response, func(t *testing.T) {
+			t.Parallel()
+			schema := document.Components.Schemas[response].Value.Properties["installationType"].Value
+			for _, label := range []string{
+				"desktop-x64-windows", "desktop-x64-pacman",
+				"desktop-x64-deb", "desktop-arm64-deb",
+				"desktop-x64-rpm", "desktop-arm64-rpm",
+			} {
+				require.NoError(t, schema.VisitJSON(label), label)
+			}
+			require.Error(t, schema.VisitJSON("desktop-arm64-pacman"))
 		})
 	}
 }

@@ -67,7 +67,7 @@ const seed = () => {
 describe('Application startup', () => {
   it('explains the running installation on hover and keyboard focus in the current language', async () => {
     seed();
-    const installationType = 'desktop-arm64-pacman';
+    const installationType = 'desktop-x64-pacman';
     server.use(mockApi.get('/instance-settings', 200, { ...settings, installationType }));
     function SwitchLanguage() {
       const { setLocale } = useLocale();

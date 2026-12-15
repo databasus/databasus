@@ -207,9 +207,9 @@ At widths where the main interface displays the version, it SHALL show the full 
 
 #### Scenario: Installation type tooltip
 
-- **WHEN** a user hovers over `desktop-arm64-pacman` or focuses it with the keyboard
+- **WHEN** a user hovers over `desktop-x64-pacman` or focuses it with the keyboard
 - **THEN** a localized tooltip explains the mode, processor architecture and installation method in order
-- **AND** changing language translates the open tooltip while preserving `desktop-arm64-pacman`
+- **AND** changing language translates the open tooltip while preserving `desktop-x64-pacman`
 
 #### Scenario: Server on a different architecture
 

@@ -45,8 +45,7 @@ func (i installation) getType() string {
 			method = i.method
 		}
 	case "linux":
-		switch i.method {
-		case "deb", "rpm", "pacman":
+		if i.method == "deb" || i.method == "rpm" || (i.method == "pacman" && i.architecture == "amd64") {
 			method = i.method
 		}
 	}

@@ -16,6 +16,33 @@ class WindowsClientsTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 clients.get_archive(folder, "https://example.invalid/postgresql.zip", "0" * 64)
 
+    def test_runtime_provider_wins_across_case_insensitive_zip_destinations(self) -> None:
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            commands = {
+                "mariadb/mariadb-13.0/bin": ["mariadb.exe"],
+                "postgresql/postgresql-17/bin": ["psql.exe"],
+            }
+            for folder, programs in commands.items():
+                archive = root / (programs[0] + ".zip")
+                with ZipFile(archive, "w") as source:
+                    source.writestr("vendor/bin/" + programs[0], b"client")
+                    if programs == ["mariadb.exe"]:
+                        for name in ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+                            source.writestr("vendor/bin/" + name, b"provider")
+                    else:
+                        source.writestr("vendor/bin/MSVCP140.dll", b"other")
+                clients.copy_bundle(archive, root / folder, programs)
+            clients.install_runtime(root, commands)
+            folder_path = root / "postgresql/postgresql-17/bin"
+            names = [
+                path.name
+                for path in folder_path.iterdir()
+                if path.name.casefold() == "msvcp140.dll"
+            ]
+            self.assertEqual(names, ["msvcp140.dll"])
+            self.assertEqual((folder_path / names[0]).read_bytes(), b"provider")
+
     def test_installs_only_desktop_commands_and_checks_local_dependencies(self) -> None:
         with TemporaryDirectory() as work:
             root = Path(work)

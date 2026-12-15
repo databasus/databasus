@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -10,18 +12,55 @@ import (
 )
 
 func main() {
-	commands := make(map[string][]string)
-	for _, bundle := range bundles.GetRequirements("windows-x64", true) {
-		directory, err := filepath.Rel("windows-x64", bundle.BinDir)
+	if len(os.Args) == 3 && os.Args[1] == "--check" {
+		root, err := clienttools.GetDesktopRoot(os.Args[2])
+		if err == nil {
+			ctx := context.Background() //nolint:forbidigo // This standalone command owns the root context.
+			err = clienttools.NewChecker(bundles.GetRequirements(root, true)).GetHealthError(ctx)
+		}
 		if err != nil {
-			panic(err)
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
 		}
+		return
+	}
+
+	commands, err := getCommands(os.Args[1:])
+	if err == nil {
+		err = json.NewEncoder(os.Stdout).Encode(commands)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func getCommands(args []string) (map[string][]string, error) {
+	if len(args) == 0 {
+		args = []string{"windows", "amd64"}
+	}
+
+	if len(args) != 2 {
+		return nil, fmt.Errorf("usage: desktopclients [OS ARCH] or --check DIR")
+	}
+
+	root, err := clienttools.GetPlatformDirectory(args[0], args[1])
+	if err != nil {
+		return nil, err
+	}
+
+	commands := make(map[string][]string)
+	for _, bundle := range bundles.GetRequirements(root, true) {
+		directory, err := filepath.Rel(root, bundle.BinDir)
+		if err != nil {
+			return nil, err
+		}
+
+		key := filepath.ToSlash(directory)
 		for _, command := range bundle.RequiredCommands {
-			key := filepath.ToSlash(directory)
-			commands[key] = append(commands[key], clienttools.GetFileName("windows", command))
+			commands[key] = append(commands[key], clienttools.GetFileName(args[0], command))
 		}
 	}
-	if err := json.NewEncoder(os.Stdout).Encode(commands); err != nil {
-		panic(err)
-	}
+
+	return commands, nil
 }

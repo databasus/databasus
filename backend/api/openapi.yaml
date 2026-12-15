@@ -5422,7 +5422,7 @@ components:
     InstallationType:
       type: string
       description: Running installation mode, processor architecture and installation method.
-      pattern: '^(server-(x64|arm64)-(docker|helm)|desktop-(x64|arm64)-(windows|deb|rpm|pacman|dev))$'
+      pattern: '^(server-(x64|arm64)-(docker|helm)|desktop-(x64|arm64)-(windows|deb|rpm|dev)|desktop-x64-pacman)$'
       example: server-x64-docker
     SignInOptions:
       type: object

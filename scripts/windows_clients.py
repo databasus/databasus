@@ -1,52 +1,70 @@
 """Install or verify the pinned Windows Desktop clients without consulting PATH for DLLs."""
 
 import argparse
-import hashlib
 import json
 import shutil
+import stat
 import subprocess
 import sys
 import urllib.request
+from http.client import HTTPMessage
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from typing import IO
+from urllib.error import HTTPError
+from zipfile import ZipFile, ZipInfo
+
+from dependencies.client_bundles import check_url, get_file_sha256
+from dependencies.desktop import VISUAL_CPP_BIN, get_bundle_name, get_member, get_required_commands
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = ROOT / "tools/dependencies/windows-clients.txt"
 RUNTIME = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 
 
-def get_requirements() -> dict[str, list[str]]:
+class ArchiveRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        check_url(newurl, "archive redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def get_requirements(*platform: str) -> dict[str, list[str]]:
     data: object = json.loads(
-        subprocess.check_output(["go", "-C", "backend", "run", "./tools/desktopclients"], cwd=ROOT)
+        subprocess.check_output(
+            ["go", "-C", "backend", "run", "./tools/desktopclients", *platform], cwd=ROOT
+        )
     )
-    if not isinstance(data, dict) or not data:
-        raise ValueError("empty Desktop client inventory")
-    result: dict[str, list[str]] = {}
-    for folder, commands in data.items():
-        if (
-            not isinstance(folder, str)
-            or not isinstance(commands, list)
-            or not all(isinstance(item, str) for item in commands)
-        ):
-            raise ValueError("invalid Desktop client inventory")
-        result[folder] = commands
-    return result
+    return get_required_commands(data, windows=not platform or platform[0] == "windows")
 
 
-def get_archive(cache: Path, url: str, checksum: str) -> Path:
-    if not url.startswith("https://"):
-        raise ValueError("expected HTTPS archive URL")
-    archive = cache / url.rsplit("/", 1)[1]
+def get_archive(cache: Path, url: str, checksum: str, *, by_hash: bool = False) -> Path:
+    check_url(url)
+    archive = cache / (checksum if by_hash else get_member(url.rsplit("/", 1)[1]))
+    if archive.is_symlink():
+        raise ValueError(f"unsafe cache link {archive}")
     if not archive.exists():
         with TemporaryDirectory(dir=cache) as work:
             download = Path(work) / archive.name
-            with (
-                # The repository pins each URL and SHA-256. The HTTPS check above rejects file URLs.
-                # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-                urllib.request.urlopen(url, timeout=120) as response,
-                download.open("xb") as target,
-            ):
+            opener = urllib.request.build_opener(ArchiveRedirectHandler())
+            try:
+                response = opener.open(url, timeout=120)
+            except HTTPError as error:
+                # urllib can include the raw Location header in errors raised before redirect_request.
+                error.close()
+                reason = "redirect rejected" if 300 <= error.code < 400 else "download failed"
+                raise ValueError(f"{archive.name}: {reason} (HTTP {error.code})") from None
+            except ValueError:
+                raise ValueError(f"{archive.name}: invalid archive redirect") from None
+            with response, download.open("xb") as target:
+                check_url(response.geturl())
                 shutil.copyfileobj(response, target)
             verify_checksum(download, checksum)
             download.replace(archive)
@@ -56,34 +74,41 @@ def get_archive(cache: Path, url: str, checksum: str) -> Path:
 
 
 def verify_checksum(archive: Path, checksum: str) -> None:
-    with archive.open("rb") as source:
-        if hashlib.file_digest(source, "sha256").hexdigest() != checksum:
-            raise ValueError(f"{archive.name}: SHA-256 mismatch")
+    if get_file_sha256(archive) != checksum:
+        raise ValueError(f"{archive.name}: SHA-256 mismatch")
 
 
-def get_folder(archive: Path, requirements: dict[str, list[str]]) -> str:
-    engine, version, *_ = archive.name.split("-")
-    if engine == "mongodb":
-        return "mongodb/bin"
-    matches = [
-        folder
-        for folder in requirements
-        if folder.startswith(engine + "/")
-        and version.startswith(PurePosixPath(folder).parent.name.removeprefix(engine + "-") + ".")
-    ]
-    return max(matches, key=len)
+def get_folders(requirements: dict[str, list[str]]) -> dict[str, str]:
+    return {PurePosixPath(folder).parent.name: folder for folder in requirements}
+
+
+def get_zip_members(source: ZipFile) -> list[ZipInfo]:
+    entries = []
+    seen: set[str] = set()
+    for member in source.infolist():
+        path = PurePosixPath(get_member(member.filename))
+        if stat.S_ISLNK(member.external_attr >> 16):
+            raise ValueError(f"unsafe link {path}")
+        if member.is_dir():
+            continue
+        key = "/".join(part.rstrip(" .").casefold() for part in path.parts[1:])
+        if not key or key in seen or any(part != part.rstrip(" .") for part in path.parts):
+            raise ValueError(f"unsafe or duplicate destination: {path}")
+        seen.add(key)
+        entries.append(member)
+    return entries
 
 
 def copy_bundle(archive: Path, directory: Path, commands: list[str]) -> None:
     with ZipFile(archive) as source:
-        for member in source.infolist():
-            if member.is_dir():
-                continue
+        for member in get_zip_members(source):
             path = PurePosixPath(member.filename)
             relative = path.parts[1:]
-            if any(part in (".", "..") or ":" in part or "\\" in part for part in relative):
-                raise ValueError(f"unsafe path in {archive.name}")
             if len(relative) == 2 and relative[0] == "bin":
+                if path.name.casefold() in RUNTIME:
+                    if not directory.match(str(VISUAL_CPP_BIN)):
+                        continue
+                    relative = ("bin", path.name.casefold())
                 if path.name not in commands and not (
                     path.suffix.lower() == ".dll"
                     and "-debug" not in path.name
@@ -103,15 +128,21 @@ def copy_bundle(archive: Path, directory: Path, commands: list[str]) -> None:
 
 def assemble(cache: Path, target: Path) -> None:
     requirements = get_requirements()
+    folders = get_folders(requirements)
     cache.mkdir(parents=True, exist_ok=True)
     for line in PINS.read_text(encoding="utf-8").splitlines():
         if not line or line.startswith("#"):
             continue
         checksum, url = line.split()
         archive = get_archive(cache, url, checksum)
-        folder = get_folder(archive, requirements)
+        engine, version, *_ = archive.name.split("-")
+        folder = folders[get_bundle_name(engine, version, folders)]
         copy_bundle(archive, target / folder, requirements[folder])
-    runtime = target / "mariadb/mariadb-13.0/bin"
+    install_runtime(target, requirements)
+
+
+def install_runtime(target: Path, requirements: dict[str, list[str]]) -> None:
+    runtime = target / VISUAL_CPP_BIN
     for folder, commands in requirements.items():
         directory = target / folder
         for command in commands:
@@ -128,12 +159,8 @@ def verify_bundle(reference: Path, installed: Path) -> None:
             path = installed / source.relative_to(reference)
             if not path.is_file() or path.is_symlink():
                 raise ValueError(f"missing client dependency: {path}")
-            with source.open("rb") as original, path.open("rb") as actual:
-                if (
-                    hashlib.file_digest(original, "sha256").digest()
-                    != hashlib.file_digest(actual, "sha256").digest()
-                ):
-                    raise ValueError(f"client dependency differs: {path}")
+            if get_file_sha256(source) != get_file_sha256(path):
+                raise ValueError(f"client dependency differs: {path}")
 
 
 def main() -> int:

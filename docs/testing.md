@@ -449,6 +449,20 @@ Run the tests as an ordinary user. For tests that create symbolic links, enable 
 
 Browser tests exercise the Linux application image. The Python controller runs on Windows and uses Docker Compose, a local engine that supports `docker image save --platform` and an isolated privileged Docker daemon for recovery checks. Browser tests do not exercise the native Desktop executable. Run `mise exec go -- go -C backend test -count=1 -timeout 60m ./cmd/databasus -run '^TestDesktopProfile$'` for that.
 
+#### MySQL row restoration on Windows
+
+After the Windows setup above, run these commands from the checkout root in PowerShell with Go on PATH. The test application uses a Desktop profile and looks for `assets/tools/windows-x64` beside its executable. A regular `go test` run puts the executable in a temporary directory. Build it in the checkout root so the test uses the installed clients.
+
+```powershell
+go -C backend test -c -o ..\mysql.test.exe ./internal/modules/backups/e2e/mysql
+if ($LASTEXITCODE) { throw "MySQL test build failed" }
+.\mysql.test.exe '-test.count=1' '-test.v' '-test.timeout=10m' '-test.run' '^TestBackupAndRestoreMysql$/^MySQL_(5[.]7|8[.]0|8[.]4|9|26)$/^restores_the_rows$'
+if ($LASTEXITCODE) { throw "MySQL restore test failed" }
+Remove-Item -LiteralPath .\mysql.test.exe
+```
+
+Confirm that `restores_the_rows` passes for each refreshed line. A skipped or unmatched test leaves that line unverified.
+
 ### Test plans
 
 Every OpenSpec change carries a test plan, `tests.md`, written after its task list. The plan has three parts:

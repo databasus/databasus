@@ -6,9 +6,14 @@ resolves them at runtime via `runtime.GOOS`+`runtime.GOARCH` →
 The checklist for adding a version and for refreshing a patch level is the
 `client-tool-bundles` skill in `.agents/skills/client-tool-bundles/SKILL.md`.
 
-Databasus checks every listed client at startup, even for engines with no configured databases. Docker requires the full list below. Desktop requires all logical clients and omits the four physical PostgreSQL tools. Linux arm64 omits MySQL 5.7 in both modes. Linux uses the `x64` and `arm` directories. Future Windows Desktop packages must place clients in `windows-x64` with the `.exe` suffix. The backend exposes its inventory through `bundles.GetRequirements` for a future package builder.
+Databasus checks every listed client at startup, even for engines with no configured databases. Docker requires the full list below. Desktop requires all logical clients and omits the four physical PostgreSQL tools. Linux arm64 omits MySQL 5.7 in both modes. Linux uses the `x64` and `arm` directories. Windows Desktop places clients in `windows-x64` with the `.exe` suffix. The [Desktop builder](../../scripts/desktop/README.md) reads the inventory through `bundles.GetRequirements` and creates a separate directory outside the tracked assets.
 
-Layout by platform
+## Desktop runtime requirements
+
+- Linux x64 and arm64 need the system glibc loader, glibc, libgcc, libstdc++ with GLIBCXX_3.4.30, Kerberos GSSAPI, PAM, libsystemd and system time zone data. Debian 12 provides a baseline. The glibc version alone does not determine compatibility. The Desktop tool bundle includes the other libraries from [pinned packages](../../tools/dependencies/desktop.json). MongoDB uses system GSSAPI. MySQL 26 keeps its private OpenSSL. Only x64 includes the ncurses 5 libraries for MySQL 5.7.
+- Windows x64 needs the Windows system DLLs and Universal CRT. Desktop places the Visual C++ libraries from MariaDB 13.0 beside the SQL commands. It extracts the PostgreSQL 17 server, modules and shared data from the same EDB ZIP as the 17 clients. [Windows archive pins](../../tools/dependencies/windows-clients.txt) track the upstream releases in the tables below, including four-part MySQL versions. Windows test setup installs the clients separately.
+
+## Layout by platform
 
 ```
 assets/tools/<arch>/
@@ -124,8 +129,8 @@ lower, and the PostgreSQL and MariaDB clients and the MongoDB tools need 2.34):
 | `libz.so.1`, `libzstd.so.1`, `liblz4.so.1` | MariaDB clients, `libpq`               |
 | `libncurses.so.6`, `libtinfo.so.6`  | MySQL 8.0+ and MariaDB interactive clients    |
 | `libncurses.so.5`, `libtinfo.so.5`  | the MySQL 5.7 interactive client only         |
-| `libreadline.so.8`                  | `psql` for PostgreSQL 13 and later            |
-| `libedit.so.2`                      | every `mariadb` interactive client, and `psql` for PostgreSQL 12 |
+| `libreadline.so.8`                  | `psql` for PostgreSQL 13 and later, plus 12 on arm64            |
+| `libedit.so.2`                      | every `mariadb` interactive client, and `psql` for PostgreSQL 12 on x64 |
 | `libpq.so.5`                        | the PostgreSQL clients; at least as new as the newest bundled major |
 | `libgssapi_krb5.so.2`               | the MongoDB tools                             |
 
