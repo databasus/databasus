@@ -64,6 +64,7 @@ CITATION.cff
 # never copied into the Docker image — see Dockerfile)
 assets/*.svg
 assets/tools/windows-x64
+assets/desktop
 
 # Python cache
 **/__pycache__

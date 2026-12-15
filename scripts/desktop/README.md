@@ -1,15 +1,25 @@
 # Desktop tool bundles
 
-Prepare the bundles from the checkout root on Ubuntu with the project's pinned Go and Python, binutils (`readelf` and `objdump`), `dpkg-deb` and `patchelf` (tested with 0.18.0). Allow space for several gigabytes of archives. Only the SQLite readers and the verification command are compiled. The builder never runs a package installer or builds an external database tool.
+Run from the checkout root on Ubuntu with the pinned Go and Python, binutils (`readelf` and `objdump` with x64 PE support) and `patchelf` (tested with 0.18.0). The checkout contains the database programs, runtime files and notices. Only the SQLite readers and the verification command are compiled. For a disconnected build, install the toolchain and populate the locked Go module cache first.
 
 ```sh
 mise run verify-deps
-python3 scripts/desktop_tools.py all
+GOPROXY=off python3 scripts/desktop_tools.py all
 ```
 
-Replace `all` with `x64`, `arm` or `windows-x64` for one target. The defaults are `--cache temp/desktop-cache` and `--out temp/desktop-tools`. Each cache key is the SHA256 in the [dependency records](../../tools/dependencies/). Remove a corrupted entry before downloading again. Keep the cache private and outside every published target directory. A missing input requires access to the named vendor. In particular, both Linux builds use the release license texts from the MySQL and MariaDB ZIPs. Windows uses the matching PGDG copyright files for EDB 12 and 13.
+Replace `all` with `x64`, `arm` or `windows-x64` for one target. The output defaults to `temp/desktop-tools`. Use `--out` for a second build. The builder checks the files in [assets/desktop](../../assets/desktop/) and the shared Linux clients in [assets/tools](../../assets/tools/README.md). Missing, changed or unexpected files stop preparation. Restore damaged files from the same commit. Ordinary builds never consult the vendor archive cache. To check individual file hashes manually, run `sha256sum -c SHA256SUMS` from the target directory under `assets/desktop`. The offline verifier also checks the target, pins and unexpected files.
 
-The builder stages every requested target before replacing any output. A preparation failure leaves all previous targets in place. If a replacement fails, the builder restores all previous directories. Once every replacement succeeds, a failure writing the completion message has no effect on the bundles or exit status. This covers errors handled by the process. Keep a separate backup for power loss during publication.
+## Refreshing third-party files
+
+Follow [the upgrade guide](../../docs/how-to-upgrade-deps.md#desktop-tool-bundles) before updating pins. From a clean checkout run the following command with `dpkg-deb` available. It replaces tracked inputs and prepares the outputs. Keep the output and checkout on the same filesystem for the directory renames.
+
+```sh
+python3 scripts/desktop_tools.py all --refresh
+```
+
+Only `--refresh` downloads missing archives, verifies their SHA256 values and extracts the selected files. Its private cache defaults to `temp/desktop-cache`. Use `--cache` to change it. Keep the cache outside published targets and tracked assets. Allow several gigabytes for upstream archives. Investigate checksum mismatches before removing a bad cache entry. Both Linux targets use notices from the MySQL and MariaDB ZIPs. Windows uses the matching PGDG copyright files for EDB 12 and 13.
+
+The builder stages all requested targets before replacing any directory. If preparation or a rename fails, it keeps or restores the previous outputs and tracked files. A reporting error after publication leaves the completed outputs in place. Keep a separate backup for power loss during publication.
 
 ## What to copy
 

@@ -10,6 +10,7 @@ from tempfile import TemporaryFile
 from zipfile import ZipFile
 
 from dependencies.desktop import Archive, get_member
+from dependencies.desktop_files import MANIFEST
 from windows_clients import get_archive, get_zip_members
 
 
@@ -20,7 +21,7 @@ class Inputs:
 
     def fetch(self, component: str, archive: Archive) -> Path:
         try:
-            return get_archive(self.cache, archive.url, archive.sha256, by_hash=True)
+            return get_archive(self.cache, archive.url, archive.sha256)
         except HTTPException as error:
             raise ValueError(
                 f"{self.target} {component}: download failed ({type(error).__name__})"
@@ -70,24 +71,24 @@ def extract_zip(archive: Path, select: Select) -> None:
                     shutil.copyfileobj(stream, output)
 
 
-def publish(staging: Path, output: Path, targets: list[str]) -> None:
-    for target in targets:
-        destination = output / target
-        if (
-            destination.is_symlink()
-            or destination.exists()
-            and not (destination / "verify/manifest.json").is_file()
-        ):
-            raise ValueError(f"refusing to replace unrelated directory {destination}")
-
+def publish(staging: Path, output: Path, targets: list[str], *, vendor: Path | None = None) -> None:
+    destinations = [(staging, output, "verify/manifest.json")]
+    if vendor is not None:
+        destinations.append((staging / "vendor", vendor, MANIFEST))
     with ExitStack() as rollback:
-        for target in targets:
-            destination = output / target
-            old = staging / ("previous-" + target)
-            if destination.exists():
-                destination.rename(old)
-                rollback.callback(old.rename, destination)
-            staged = staging / target
-            staged.rename(destination)
-            rollback.callback(destination.rename, staged)
+        for source, parent, marker in destinations:
+            parent.mkdir(exist_ok=True)
+            for target in targets:
+                destination = parent / target
+                if destination.is_symlink() or (
+                    destination.exists() and not (destination / marker).is_file()
+                ):
+                    raise ValueError(f"refusing to replace unrelated directory {destination}")
+                if destination.exists():
+                    old = source / ("previous-" + target)
+                    destination.rename(old)
+                    rollback.callback(old.rename, destination)
+                staged = source / target
+                staged.rename(destination)
+                rollback.callback(destination.rename, staged)
         rollback.pop_all()

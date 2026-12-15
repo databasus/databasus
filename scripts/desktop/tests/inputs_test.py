@@ -136,6 +136,7 @@ class PreparationTest(unittest.TestCase):
         target: str,
         *,
         cache: Path | None = None,
+        refresh: bool = True,
         stdout: int = subprocess.PIPE,
     ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -154,8 +155,7 @@ class PreparationTest(unittest.TestCase):
                 target,
                 "--out",
                 self.root,
-                "--cache",
-                cache or self.root,
+                *(["--refresh", "--cache", cache or self.root] if refresh else []),
             ],
             cwd=checkout,
             env={
@@ -170,6 +170,37 @@ class PreparationTest(unittest.TestCase):
             text=True,
             check=False,
         )
+
+    @unittest.skipUnless(
+        shutil.which("patchelf") and os.uname().machine == "x86_64",
+        "cross-platform build requires patchelf and x64 PE binutils",
+    )
+    def test_build_uses_only_checkout_files_on_every_target(self) -> None:
+        checkout = self.root / "offline"
+        subprocess.run(["git", "init", "-q", checkout], check=True)
+        for name in ("backend", "tools"):
+            (checkout / name).symlink_to(ROOT / name, target_is_directory=True)
+        for directory in ("assets/desktop", "assets/tools"):
+            shutil.copytree(ROOT / directory, checkout / directory)
+        shutil.copytree(ROOT / "scripts", checkout / "scripts")
+        execution = self.run_builder(checkout, "all", refresh=False)
+        self.assertEqual(execution.returncode, 0, execution.stderr)
+        self.assertFalse((self.root / "requested").exists())
+        for target in ("arm", "x64", "windows-x64"):
+            root = self.root / target
+            self.assertTrue((root / "bundle/licenses/SOURCES.txt").is_file())
+            self.assertTrue((root / "verify/manifest.json").is_file())
+
+        manifest = self.root / "windows-x64/verify/manifest.json"
+        previous = manifest.read_bytes()
+        client = checkout / "assets/desktop/windows-x64/tools/postgresql/postgresql-17/bin/psql.exe"
+        client.write_bytes(b"corrupt")
+        failure = self.run_builder(checkout, "windows-x64", refresh=False)
+        self.assertNotEqual(failure.returncode, 0)
+        self.assertIn("psql.exe", failure.stderr)
+        self.assertFalse((self.root / "requested").exists())
+        self.assertEqual(manifest.read_bytes(), previous)
+        self.assertEqual(client.read_bytes(), b"corrupt")
 
     def test_cache_cannot_write_into_published_targets(self) -> None:
         manifest = self.previous("x64")
@@ -405,7 +436,7 @@ class PreparationTest(unittest.TestCase):
         self.previous("arm")
         self.previous("windows-x64")
         outputs = [self.root / target for target in desktop_tools.PLATFORMS]
-        previous = snapshot(*outputs)
+        previous = snapshot(*outputs, checkout / "assets/desktop")
         previous_root = self.root / "x64"
         mongo = Path("assets/tools/x64/mongodb/bin")
         for program in ("mongodump", "mongorestore"):
@@ -443,7 +474,7 @@ class PreparationTest(unittest.TestCase):
             self.assertNotEqual(execution.returncode, 0)
             for detail in details:
                 self.assertIn(detail, execution.stderr)
-            self.assertEqual(snapshot(*outputs), previous)
+            self.assertEqual(snapshot(*outputs, checkout / "assets/desktop"), previous)
             self.assertEqual(snapshot(assets), original)
             return execution.stderr
 

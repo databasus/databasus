@@ -12,9 +12,24 @@ class WindowsClientsTest(unittest.TestCase):
     def test_bad_archive_is_rejected_before_extraction(self) -> None:
         with TemporaryDirectory() as work:
             folder = Path(work)
-            (folder / "postgresql.zip").write_bytes(b"corrupt")
+            (folder / ("0" * 64)).write_bytes(b"corrupt")
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 clients.get_archive(folder, "https://example.invalid/postgresql.zip", "0" * 64)
+
+    def test_installs_windows_clients_offline_with_their_private_files(self) -> None:
+        with TemporaryDirectory() as work:
+            target = Path(work) / "windows-x64"
+            with patch(
+                "urllib.request.HTTPSHandler.https_open",
+                side_effect=AssertionError("unexpected download"),
+            ):
+                clients.assemble(target)
+            self.assertTrue((target / "postgresql/postgresql-17/bin/psql.exe").is_file())
+            self.assertFalse((target / "postgresql/postgresql-17/bin/postgres.exe").exists())
+            self.assertTrue((target / "mysql/mysql-26/bin/msvcp140.dll").is_file())
+            reference = clients.ROOT / "assets/desktop/windows-x64/tools"
+            for private in reference.glob("*/*/lib/private"):
+                clients.verify_bundle(private, target / private.relative_to(reference))
 
     def test_runtime_provider_wins_across_case_insensitive_zip_destinations(self) -> None:
         with TemporaryDirectory() as work:

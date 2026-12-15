@@ -9,6 +9,8 @@ import tomllib
 import unittest
 from pathlib import Path
 
+from dependencies.desktop_files import record_files
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -85,12 +87,40 @@ class DependencyVerificationTest(unittest.TestCase):
         self.windows = self.manifest.with_name("windows-clients.txt")
         self.desktop = self.manifest.with_name("desktop.json")
 
+        for target in ("arm", "x64", "windows-x64"):
+            directory = self.root / "assets/desktop" / target
+            (directory / "licenses").mkdir(parents=True)
+            (directory / "licenses/SOURCES.txt").write_text("sources")
+            (directory / "tools").mkdir()
+            (directory / "tools/server").write_text("server")
+        self.record_desktop_inputs()
+
         go = self.root / "go"
         go.write_text('#!/bin/sh\ntouch "$0.invoked"\nexit 1\n')
         go.chmod(0o755)
         (self.root / "mise.local.toml").write_text('[env]\n_.path = ["."]\n')
         subprocess.run(["git", "init", "--quiet", str(self.root)], check=True)
         subprocess.run(["git", "add", "."], cwd=self.root, check=True)
+
+    def record_desktop_inputs(self) -> None:
+        for directory in (self.root / "assets/desktop").iterdir():
+            record_files(self.root, directory)
+
+    def test_rejects_missing_or_changed_desktop_inputs(self) -> None:
+        directory = self.root / "assets/desktop/arm"
+        for path in (directory / "tools/server", directory / "licenses/SOURCES.txt"):
+            content = path.read_bytes()
+            for replacement in (None, b"tampered"):
+                with self.subTest(path=path, replacement=replacement):
+                    if replacement is None:
+                        path.unlink()
+                    else:
+                        path.write_bytes(replacement)
+                    execution = self.run_check()
+                    self.assertNotEqual(execution.returncode, 0)
+                    self.assertIn("arm", execution.stdout)
+                    self.assertIn(path.name, execution.stdout)
+                    path.write_bytes(content)
 
     def run_check(self, directory: str = ".") -> subprocess.CompletedProcess[str]:
         execution = subprocess.run(
@@ -208,6 +238,7 @@ class DependencyVerificationTest(unittest.TestCase):
         version = record["version"]
         record["version"] = re.sub(r"\+b\d+$", "", version) + "+b999"
         self.desktop.write_text(json.dumps(document))
+        self.record_desktop_inputs()
         execution = self.run_check()
         self.assertEqual(execution.returncode, 0, execution.stdout)
 
@@ -223,6 +254,10 @@ class DependencyVerificationTest(unittest.TestCase):
         ):
             self.assertIn(release, contents)
             pin.write_text(contents.replace(release, updated))
+        stale = self.run_check()
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertIn("refresh", stale.stdout)
+        self.record_desktop_inputs()
         execution = self.run_check()
         self.assertEqual(execution.returncode, 0, execution.stdout)
 
@@ -347,6 +382,7 @@ class DependencyVerificationTest(unittest.TestCase):
         second = {**archive, "files": [archive["files"].pop()]}
         archives.append(second)
         self.manifest.write_text(json.dumps(document))
+        self.record_desktop_inputs()
         execution = self.run_check()
         self.assertEqual(execution.returncode, 0, execution.stdout)
         references = (
