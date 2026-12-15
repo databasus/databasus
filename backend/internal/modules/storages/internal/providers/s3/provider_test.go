@@ -262,13 +262,20 @@ func TestDeleteFile(t *testing.T) {
 			require.Equal(t, []providertest.S3Object{neighbor}, bucket.Markers)
 		})
 	}
-	for _, service := range []string{"Neon", "Garage", "unidentified endpoint"} {
-		name := "removes the file without version operations with confirmed unversioned " + service
-		if service == "unidentified endpoint" {
-			name = "keeps cleanup pending with an unidentified service returning the same unsupported response"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, listing := range []struct {
+		name, service, uploadFields string
+		canDelete                   bool
+	}{
+		{"accepts a missing multipart prefix from Neon", "Neon", "", true},
+		{"rejects a conflicting multipart prefix from Neon", "Neon", "<Prefix>another</Prefix>", false},
+		{"rejects a foreign upload from Neon", "Neon", "<Upload><Key>another</Key><UploadId>id</UploadId></Upload>", false},
+		{"requires a multipart prefix from Garage", "Garage", "", false},
+		{"removes the file without version operations on Garage", "Garage", "<Prefix>backup</Prefix>", true},
+		{"keeps cleanup pending on an unidentified endpoint", "unidentified endpoint", "<Prefix>backup</Prefix>", false},
+	} {
+		t.Run(listing.name, func(t *testing.T) {
 			t.Parallel()
+			service := listing.service
 			var removed atomic.Bool
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				query := r.URL.Query()
@@ -289,7 +296,7 @@ func TestDeleteFile(t *testing.T) {
 					writeXMLResponse(
 						w,
 						200,
-						"<ListMultipartUploadsResult><Prefix>backup</Prefix><IsTruncated>false</IsTruncated></ListMultipartUploadsResult>",
+						"<ListMultipartUploadsResult>"+listing.uploadFields+"<IsTruncated>false</IsTruncated></ListMultipartUploadsResult>",
 					)
 				case query.Has("list-type"):
 					contents := "<Contents><Key>backup</Key></Contents>"
@@ -326,7 +333,7 @@ func TestDeleteFile(t *testing.T) {
 				target.settings.Endpoint = "https://br-example.storage.c-9.us-east-2.aws.neon.tech"
 			}
 			err := target.provider.DeleteFile(t.Context(), target.access("backup"))
-			if service == "unidentified endpoint" {
+			if !listing.canDelete {
 				require.Error(t, err)
 				assert.False(t, removed.Load())
 				return

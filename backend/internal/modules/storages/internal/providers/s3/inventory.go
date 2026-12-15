@@ -89,13 +89,18 @@ func (b *bucket) inspectVersioning(ctx context.Context, client *minio.Client) ve
 	if errors.Is(err, errInspectionRefused) {
 		return inspectionRefused
 	}
-	host := client.EndpointURL().Hostname()
 	if errors.Is(err, errGarageVersioningUnsupported) ||
-		(errors.Is(err, errUnsupportedInspection) && client.EndpointURL().Scheme == "https" &&
-			!b.settings.IsSkipTLSVerify && strings.Contains(host, ".storage.") && strings.HasSuffix(host, ".neon.tech")) {
+		(errors.Is(err, errUnsupportedInspection) && b.isVerifiedNeonEndpoint(client)) {
 		return neverVersioned
 	}
 	return versioningUnknown
+}
+
+func (b *bucket) isVerifiedNeonEndpoint(client *minio.Client) bool {
+	endpoint := client.EndpointURL()
+	host := endpoint.Hostname()
+	return endpoint.Scheme == "https" && !b.settings.IsSkipTLSVerify &&
+		strings.Contains(host, ".storage.") && strings.HasSuffix(host, ".neon.tech")
 }
 
 func (d *fileDeletion) listPage(ctx context.Context, state *deletionInventory) error {
@@ -128,7 +133,9 @@ func (d *fileDeletion) listPage(ctx context.Context, state *deletionInventory) e
 	if err := d.bucket.readInspection(ctx, d.client, s3Inspection{query: query, output: &page}); err != nil {
 		return err
 	}
-	if page.XMLName.Local != root || page.Prefix.value != d.base {
+	// Neon omits Prefix from multipart listings. Each upload key still has to match below.
+	isOmittedNeonPrefix := state.IsMultipart && !page.Prefix.isPresent && d.bucket.isVerifiedNeonEndpoint(d.client)
+	if page.XMLName.Local != root || (page.Prefix.value != d.base && !isOmittedNeonPrefix) {
 		return errors.New("unconfirmed S3 inventory")
 	}
 
