@@ -135,7 +135,13 @@ func TestPhysicalBackupFailures(t *testing.T) {
 			require.NoError(t, err)
 		}
 
-		testwait.Until(t, "the source loses the backup slot", func(ctx context.Context) error {
+		// The slot can be lost before PostgreSQL recycles the WAL that pg_basebackup fetches at the end.
+		var requiredSegment string
+		require.NoError(t, source.QueryRow(t.Context(),
+			"SELECT pg_walfile_name(pg_current_wal_insert_lsn()) FROM pg_stat_progress_basebackup",
+		).Scan(&requiredSegment))
+
+		testwait.Until(t, "the source loses the slot and recycles the required WAL", func(ctx context.Context) error {
 			for _, statement := range []string{
 				"INSERT INTO lost_slot_payload SELECT repeat('x',1024) FROM generate_series(1,16000)",
 				"SELECT pg_switch_wal()",
@@ -147,13 +153,22 @@ func TestPhysicalBackupFailures(t *testing.T) {
 			}
 
 			var walStatus string
-			if err := source.QueryRow(ctx, "SELECT COALESCE(wal_status,'') FROM pg_replication_slots WHERE slot_name=$1", slotName).
-				Scan(&walStatus); err != nil {
+			var hasSegment bool
+			if err := source.QueryRow(ctx, `SELECT COALESCE(wal_status,''),
+				EXISTS (SELECT 1 FROM pg_ls_waldir() WHERE name=$2)
+				FROM pg_replication_slots WHERE slot_name=$1`, slotName, requiredSegment).
+				Scan(&walStatus, &hasSegment); err != nil {
 				return err
 			}
+
 			if walStatus != "lost" {
 				return fmt.Errorf("the backup slot is %q", walStatus)
 			}
+
+			if hasSegment {
+				return fmt.Errorf("required segment %s is still retained", requiredSegment)
+			}
+
 			return nil
 		})
 

@@ -65,9 +65,11 @@ func TestPhysicalTimelineHistory(t *testing.T) {
 				team := newWalTeam(t, walTeamSpec{SourceEndpoint: &sourceEndpoint, LogSink: observer})
 				team.Source = standby
 				var namespace *apptest.StorageNamespace
+				var storageProxy *apptest.TruncatingS3
 				if failure == "storage" {
 					storage := apptest.CreateStorageNamespace(t, team.Owner, team.Workspace.Id)
 					namespace = &storage
+					storageProxy = storage.RouteThroughTruncatingS3(t, team.Owner)
 					team.StorageID = storage.StorageID
 				}
 
@@ -109,7 +111,7 @@ func TestPhysicalTimelineHistory(t *testing.T) {
 				}
 
 				if failure == "storage" {
-					namespace.MakeUnavailable(t, team.Owner)
+					storageProxy.DenyRequests()
 				}
 
 				if failure == "catalog" {
@@ -167,7 +169,7 @@ func TestPhysicalTimelineHistory(t *testing.T) {
 				}
 
 				if failure == "storage" {
-					namespace.MakeAvailable(t, team.Owner)
+					storageProxy.Recover()
 				}
 
 				if failure == "cluster" {

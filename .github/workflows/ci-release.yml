@@ -413,7 +413,8 @@ jobs:
   test-scripts:
     name: test-scripts (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    # A cold run cross-compiles Desktop tools for three targets before the native runner tests.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -443,6 +444,11 @@ jobs:
 
       - name: Select required tests before preparation
         run: python scripts/run_tests.py --prepare-job scripts
+
+      - name: Set up Go cache
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
+        with:
+          cache: go
 
       - name: Test development scripts
         run: mise run test-group scripts

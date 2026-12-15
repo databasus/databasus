@@ -50,6 +50,13 @@ func (s *TruncatingS3) Recover() {
 	s.isDenying = false
 }
 
+func (s *TruncatingS3) DenyRequests() {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	s.isDenying = true
+}
+
 func StartTruncatingS3(t *testing.T, upstreamURL string) *TruncatingS3 {
 	t.Helper()
 

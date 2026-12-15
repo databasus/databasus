@@ -271,7 +271,7 @@ Each test also runs against a container, PostgreSQL or MinIO, so its own logic i
 
 Both use a dedicated Neon project that holds no production data. Each run marks what it creates and removes it at the end. It also sweeps what killed runs left behind, so parallel runs share one project.
 
-Without the Neon settings, a test skips locally. In CI its group requires the settings, so a missing secret fails the check. The settings to fill locally are the `# tests` entries of [`.env.example`](../.env.example). [`scripts/ci/tests/neon_secret_test.py`](../scripts/ci/tests/neon_secret_test.py) lists which CI group receives which secret.
+Without the Neon settings, a test skips locally. In CI its group requires the settings, so a missing secret fails the check. For local runs, uncomment the relevant Neon entries from [`.env.example`](../.env.example) in `.env` and fill them in. Keep them commented in the example because mise would overwrite CI values with empty strings. [`scripts/ci/tests/neon_secret_test.py`](../scripts/ci/tests/neon_secret_test.py) lists which CI group receives which secret.
 
 ## Databasus recovery-cycle tests
 

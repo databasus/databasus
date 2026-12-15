@@ -85,7 +85,7 @@ func (source *VerificationSource) DamageMiddleWalSegment(t *testing.T) {
 		t,
 		&segmentIDs,
 		`SELECT id FROM backups_physical_wal_segments
-		WHERE database_id = ? AND timeline_id = ? AND start_lsn >= ?::pg_lsn
+		WHERE database_id = ? AND timeline_id = ? AND start_lsn >= ?::pg_lsn AND committed_at IS NOT NULL
 		ORDER BY start_lsn`,
 		source.Database.Id,
 		tip.TimelineID,

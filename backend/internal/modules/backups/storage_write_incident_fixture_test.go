@@ -74,13 +74,14 @@ func (inbox *notificationInbox) getNotifications() []receivedNotification {
 // incidentDatabase backs up into the storages A and B in list order. Every notification of the
 // failed category reaches failures, every one of the success category reaches recoveries.
 type incidentDatabase struct {
-	databaseID   uuid.UUID
-	databaseName string
-	sourceName   string
-	storageAID   uuid.UUID
-	storageBID   uuid.UUID
-	failures     *notificationInbox
-	recoveries   *notificationInbox
+	databaseID    uuid.UUID
+	databaseName  string
+	sourceName    string
+	storageAID    uuid.UUID
+	storageBID    uuid.UUID
+	storageBProxy *apptest.TruncatingS3
+	failures      *notificationInbox
+	recoveries    *notificationInbox
 }
 
 type incidentStorages struct {
@@ -112,13 +113,14 @@ func newIncidentDatabaseWith(
 	databaseSettings := server.newDatabaseSettings(t, sourceName)
 	createdDatabase := apptest.CreateDatabase(t, tm.owner, tm.workspace.Id, databaseSettings)
 	database := incidentDatabase{
-		databaseID:   createdDatabase.Id,
-		databaseName: createdDatabase.Name,
-		sourceName:   sourceName,
-		storageAID:   listedStorages.storageAID,
-		storageBID:   listedStorages.storageBID,
-		failures:     &notificationInbox{mutex: sync.Mutex{}, notifications: nil},
-		recoveries:   &notificationInbox{mutex: sync.Mutex{}, notifications: nil},
+		databaseID:    createdDatabase.Id,
+		databaseName:  createdDatabase.Name,
+		sourceName:    sourceName,
+		storageAID:    listedStorages.storageAID,
+		storageBID:    listedStorages.storageBID,
+		storageBProxy: nil,
+		failures:      &notificationInbox{mutex: sync.Mutex{}, notifications: nil},
+		recoveries:    &notificationInbox{mutex: sync.Mutex{}, notifications: nil},
 	}
 
 	notifierIDs := []uuid.UUID{
@@ -182,7 +184,7 @@ func (d incidentDatabase) saveList(t *testing.T, tm team, isNotifyingOnFailure b
 
 // failCopyIntoB completes a backup in A and lets its copy fail once in the unavailable B. It
 // returns the backup and the first failure the incident counts from.
-func (d incidentDatabase) failCopyIntoB(
+func (d *incidentDatabase) failCopyIntoB(
 	t *testing.T,
 	tm team,
 	bucketB apptest.StorageNamespace,
@@ -190,7 +192,11 @@ func (d incidentDatabase) failCopyIntoB(
 	t.Helper()
 
 	completedBackup := completeRestorableBackup(t, tm.owner, d.databaseID)
-	bucketB.MakeUnavailable(t, tm.owner)
+	if d.storageBProxy == nil {
+		d.storageBProxy = bucketB.RouteThroughTruncatingS3(t, tm.owner)
+	}
+
+	d.storageBProxy.DenyRequests()
 	deliverCopyUntil(t, tm, completedBackup.Id, d.storageBID, apiclient.LogicalBackupCopyStatusFAILING)
 
 	firstFailedAt, isOpen := d.getFirstFailedAt(t, tm, d.storageBID)
