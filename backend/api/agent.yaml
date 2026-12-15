@@ -284,14 +284,14 @@ components:
           format: double
         maxContainerDiskMb:
           description: >-
-            The disk budget of the verification in megabytes: the restore peak planned for
-            parallelJobs. The agent stops the restore when the container's disk reaches it.
+            The disk reserved for this verification in MiB. It can exceed the restore
+            estimate. The agent stops the restore when usage reaches this limit.
           type: number
           format: double
         parallelJobs:
           description: >-
-            How many parallel jobs the restore runs with. The server picks the most that the
-            agent's per-job CPU budget allows and whose restore peak fits the agent's free disk.
+            The number of parallel restore jobs. The server selects logical parallelism
+            using CPU and estimated disk usage. Physical restores use one job.
           type: integer
           minimum: 1
         database:

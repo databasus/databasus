@@ -60,10 +60,10 @@ type manualStart struct {
 }
 
 type claimBatch struct {
-	Verifications  []*Verification
-	Databases      map[uuid.UUID]databases.Database
-	Capacity       AgentCapacity
-	ReservedDiskMb int64
+	Verifications []*Verification
+	Databases     map[uuid.UUID]databases.Database
+	Capacity      AgentCapacity
+	FreeDiskMb    int64
 	// CanVerifyPhysicalBackups is what the claiming agent says it can run.
 	CanVerifyPhysicalBackups bool
 }
@@ -76,8 +76,8 @@ type claimPlans struct {
 
 // claimPlan is how a verification runs on the claiming agent.
 type claimPlan struct {
-	DiskBudgetMb int64
-	Assignment   VerificationAssignment
+	DiskEstimateMb int64
+	Assignment     VerificationAssignment
 	// PhysicalSourceClusterID pins a physical verification to the source cluster its set came from.
 	PhysicalSourceClusterID *uuid.UUID
 }

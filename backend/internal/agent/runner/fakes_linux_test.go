@@ -90,6 +90,7 @@ type fakeContainer struct {
 	inContainerConn dbconn.Conn
 	terminated      bool
 	diskUsageBytes  atomic.Int64
+	hasMeasuredDisk atomic.Bool
 	diskUsageErr    error
 }
 
@@ -106,6 +107,7 @@ func (c *fakeContainer) Exec(
 func (c *fakeContainer) GetInContainerConn() dbconn.Conn { return c.inContainerConn }
 
 func (c *fakeContainer) GetDiskUsageBytes(context.Context) (int64, error) {
+	c.hasMeasuredDisk.Store(true)
 	return c.diskUsageBytes.Load(), c.diskUsageErr
 }
 

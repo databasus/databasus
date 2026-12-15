@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -372,6 +373,54 @@ func TestPhysicalVerification(t *testing.T) {
 		assert.Nil(t, report.FailureKind)
 		require.NotNil(t, report.FailMessage)
 		assert.Contains(t, *report.FailMessage, "No such container")
+	})
+
+	for _, budgetMb := range []int{10240, 24576} {
+		t.Run(
+			fmt.Sprintf("continues when usage exceeds the estimate but fits the %d MiB budget", budgetMb),
+			func(t *testing.T) {
+				t.Parallel()
+				synctest.Test(t, func(t *testing.T) {
+					cluster := newHealthyClusterContainer()
+					cluster.diskUsageBytes.Store(6513015267)
+					cluster.onReadinessPoll = func(int32) { synctest.Wait() }
+					job := physicalJob()
+					job.MaxContainerDiskMb = float64(budgetMb)
+
+					run := runPhysicalJob(t.Context(), t, cluster, job)
+
+					require.True(t, cluster.hasMeasuredDisk.Load())
+					assert.Equal(
+						t,
+						agentclient.VerificationReportStatusCOMPLETED,
+						requireOnlyReport(t, run.apiClient).Status,
+					)
+				})
+			},
+		)
+	}
+
+	t.Run("cancels the recovery script when chain assembly exceeds the disk budget", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			cluster := newHealthyClusterContainer()
+			var scriptErr error
+			cluster.runScript = func(ctx context.Context) error {
+				synctest.Wait()
+				cluster.diskUsageBytes.Store(physicalDiskBudgetMb*1024*1024 + 1)
+				<-ctx.Done()
+				scriptErr = ctx.Err()
+				return scriptErr
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+
+			run := runPhysicalJob(ctx, t, cluster, physicalJob())
+
+			require.NoError(t, ctx.Err())
+			require.ErrorIs(t, scriptErr, context.Canceled)
+			requirePhysicalDiskBudgetReport(t, requireOnlyReport(t, run.apiClient))
+		})
 	})
 
 	t.Run("reports an agent-side failure with the budget when the disk watcher reaches it", func(t *testing.T) {

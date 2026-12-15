@@ -169,7 +169,6 @@ func (m *physicalMethod) planClaims(ctx context.Context, batch claimBatch) (clai
 		return claimPlans{}, err
 	}
 
-	freeDiskMb := int64(batch.Capacity.MaxDiskGb)*1024 - batch.ReservedDiskMb
 	for index, verification := range batch.Verifications {
 		database, isDatabaseFound := batch.Databases[verification.DatabaseID]
 		databaseSettings, hasSettings := settings[verification.DatabaseID]
@@ -183,18 +182,18 @@ func (m *physicalMethod) planClaims(ctx context.Context, batch claimBatch) (clai
 			continue
 		}
 
-		budgetMb, isFit := PlanPhysicalRestore(freeDiskMb, *estimate, estimate.WalSegmentSizeBytes)
+		estimateMb, isFit := PlanPhysicalRestore(batch.FreeDiskMb, *estimate, estimate.WalSegmentSizeBytes)
 		if !isFit {
 			continue
 		}
 
 		plans.Plans[verification.ID] = claimPlan{
-			DiskBudgetMb: budgetMb,
+			DiskEstimateMb: estimateMb,
 			Assignment: VerificationAssignment{
 				VerificationID:     verification.ID,
 				BackupID:           verification.Physical.BackupID,
 				BackupSizeMb:       estimate.BackupsSizeMb + estimate.WalSegmentsSizeMb,
-				MaxContainerDiskMb: float64(budgetMb),
+				MaxContainerDiskMb: 0,
 				ParallelJobs:       1,
 				TargetTime:         verification.Physical.TargetTime,
 				Database: AssignedDatabase{

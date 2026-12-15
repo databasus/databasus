@@ -86,7 +86,11 @@ func okSpawner() *fakeSpawner {
 }
 
 func TestExecuteJob(t *testing.T) {
+	t.Parallel()
+
 	t.Run("reports failed without exit code when the PostgreSQL major version is unsupported", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{}
 		r := newTestRunner(t, apiClient, okSpawner(), &fakeRestorer{}, &fakeStats{}, newFakeRegistrar())
 
@@ -126,12 +130,18 @@ func TestExecuteJob(t *testing.T) {
 		)
 	}
 	t.Run("reports failed without a restore when the release names no image for the major", func(t *testing.T) {
+		t.Parallel()
+
 		checkUnsupportedMajor(t, "")
 	})
 	t.Run("reports failed without a restore when a timescaledb backup has an unsupported major", func(t *testing.T) {
+		t.Parallel()
+
 		checkUnsupportedMajor(t, "2.32.0")
 	})
 	t.Run("reports failed without exit code when container creation fails", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{}
 		spawner := &fakeSpawner{err: errors.New("image pull failed with agent-secret")}
 		r := newTestRunner(t, apiClient, spawner, &fakeRestorer{}, &fakeStats{}, newFakeRegistrar())
@@ -149,6 +159,8 @@ func TestExecuteJob(t *testing.T) {
 		assert.NotContains(t, *report.FailMessage, "agent-secret")
 	})
 	t.Run("sends no report when the backup stream returns 410", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadErr: &api.ResponseError{Op: "backup stream", StatusCode: 410}}
 		r := newTestRunner(t, apiClient, okSpawner(), &fakeRestorer{}, &fakeStats{}, newFakeRegistrar())
 
@@ -157,6 +169,8 @@ func TestExecuteJob(t *testing.T) {
 		assert.Equal(t, 0, apiClient.reportCalled, "a 410 on the stream is an abort — no report")
 	})
 	t.Run("reports failed without exit code when the backup stream exhausts retries", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadErr: errors.New("connection refused")}
 		r := newTestRunner(t, apiClient, okSpawner(), &fakeRestorer{}, &fakeStats{}, newFakeRegistrar())
 
@@ -168,6 +182,8 @@ func TestExecuteJob(t *testing.T) {
 		assert.Nil(t, report.PgRestoreExitCode)
 	})
 	t.Run("reports failed without exit code when the restore exhausts disk space", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		restorer := &fakeRestorer{
 			runErr:    fmt.Errorf("restore: %w", restore.ErrRestoreFailed),
@@ -181,12 +197,14 @@ func TestExecuteJob(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, agentclient.VerificationReportStatusFAILED, report.Status)
 		assert.Nil(t, report.PgRestoreExitCode,
-			"hitting the estimate-derived disk ceiling is agent infra, not BackupRejected")
+			"hitting the disk limit is agent infra, not BackupRejected")
 	})
 	t.Run("reports terminal disk limit exceeded when disk usage reaches its ceiling", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		jobContainer := fakeContainerWith(testConn())
-		jobContainer.diskUsageBytes.Store(1 << 40)
+		jobContainer.diskUsageBytes.Store(200 * 1024 * 1024)
 		restorer := &fakeRestorer{runBlocks: true}
 
 		r := newTestRunner(t,
@@ -210,6 +228,8 @@ func TestExecuteJob(t *testing.T) {
 	t.Run(
 		"reports terminal disk limit exceeded when disk usage reaches its ceiling during owner role creation",
 		func(t *testing.T) {
+			t.Parallel()
+
 			apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 			jobContainer := fakeContainerWith(testConn())
 			restorer := &fakeRestorer{
@@ -233,6 +253,8 @@ func TestExecuteJob(t *testing.T) {
 		},
 	)
 	t.Run("does not falsely trip when the server sends no disk budget", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		jobContainer := fakeContainerWith(testConn())
 		jobContainer.diskUsageBytes.Store(1 << 40)
@@ -252,6 +274,8 @@ func TestExecuteJob(t *testing.T) {
 		assert.Nil(t, report.FailureKind)
 	})
 	t.Run("reports failed with exit code when pg_restore fails", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		restorer := &fakeRestorer{
 			runErr:    fmt.Errorf("restore: %w", restore.ErrRestoreFailed),
@@ -268,6 +292,8 @@ func TestExecuteJob(t *testing.T) {
 		assert.Equal(t, 1, *report.PgRestoreExitCode)
 	})
 	t.Run("reports completed when the only restore errors concern missing extensions", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		restorer := &fakeRestorer{
 			runErr: fmt.Errorf("restore: %w", restore.ErrRestoreFailed),
@@ -296,6 +322,8 @@ func TestExecuteJob(t *testing.T) {
 		assert.Equal(t, int64(9_000_000), *report.DBSizeBytesAfterRestore)
 	})
 	t.Run("reports completed when the only restore error concerns the existing public schema", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		restorer := &fakeRestorer{
 			runErr:    fmt.Errorf("restore: %w", restore.ErrRestoreFailed),
@@ -313,6 +341,8 @@ func TestExecuteJob(t *testing.T) {
 			"an archive dumped with -n public collides with the target's own public schema; the data restored")
 	})
 	t.Run("reports failed without exit code when the restore command cannot execute", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		restorer := &fakeRestorer{
 			runErr: errors.New("exec create failed"),
@@ -338,6 +368,8 @@ func TestExecuteJob(t *testing.T) {
 	t.Run(
 		"reports failed without exit code when verification fails and the restored database does not answer",
 		func(t *testing.T) {
+			t.Parallel()
+
 			apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 			restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
 			stats := &fakeStats{err: errors.New("tier 1 failed")}
@@ -355,6 +387,8 @@ func TestExecuteJob(t *testing.T) {
 	t.Run(
 		"reports failed with exit code zero when verification fails and the restored database answers",
 		func(t *testing.T) {
+			t.Parallel()
+
 			apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 			restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
 			stats := &fakeStats{err: errors.New("tier 1 impossible result " + testConn().Password)}
@@ -381,6 +415,8 @@ func TestExecuteJob(t *testing.T) {
 		},
 	)
 	t.Run("reports completed with stats when every stage succeeds", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0, DurationMs: 1234}}
 		stats := &fakeStats{stats: verifier.Stats{
@@ -405,6 +441,8 @@ func TestExecuteJob(t *testing.T) {
 		assert.Equal(t, "public", report.TableStats[0].SchemaName)
 	})
 	t.Run("runs pre restore then restore then post restore when a TimescaleDB job succeeds", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
 		stats := &fakeStats{stats: verifier.Stats{TableCount: 1}}
@@ -424,6 +462,8 @@ func TestExecuteJob(t *testing.T) {
 			"the restorer decides on --clean from this flag")
 	})
 	t.Run("does not run timescale hooks when the job uses plain PostgreSQL", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
 		stats := &fakeStats{stats: verifier.Stats{TableCount: 1}}
@@ -437,7 +477,46 @@ func TestExecuteJob(t *testing.T) {
 		assert.False(t, restorer.runIsTimescaledb,
 			"the restorer decides on --clean from this flag")
 	})
+	t.Run(
+		"uses two assigned jobs when eight CPUs are available and disk usage exceeds the estimate",
+		func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
+				container := &archiveContainer{fakeContainer: fakeContainerWith(testConn()), onRestore: synctest.Wait}
+				container.diskUsageBytes.Store(6513015267)
+				restorer := restore.NewRestorer(slog.New(slog.DiscardHandler))
+				verificationRunner := newTestRunner(
+					t,
+					apiClient,
+					&fakeSpawner{container: container},
+					restorer,
+					&fakeStats{stats: verifier.Stats{TableCount: 1}},
+					newFakeRegistrar(),
+				)
+				verificationRunner.capacity.CPUPerJob = 8
+				verificationRunner.capacity.MaxCPU = 8
+				verificationRunner.capacity.MaxConcurrentJobs = 1
+				verificationRunner.capacity.MaxDiskGb = 24
+				verificationRunner.isRestoredDatabaseAlive = func(context.Context, containerexec.Runner, dbconn.Conn) bool { return true }
+				job := postgresJob()
+				job.MaxContainerDiskMb = 24576
+				job.ParallelJobs = 2
+
+				verificationRunner.executeJob(t.Context(), job)
+
+				require.True(t, container.hasMeasuredDisk.Load())
+				require.NotEmpty(t, container.restoreCommand)
+				assert.Equal(t, "pg_restore", container.restoreCommand[0])
+				assert.Equal(t, "2", getFlagValue(container.restoreCommand, "-j"))
+				assert.Equal(t, agentclient.VerificationReportStatusCOMPLETED, requireOnlyReport(t, apiClient).Status)
+			})
+		},
+	)
 	t.Run("restores with the assigned parallel jobs instead of the per-job CPU budget", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		restorer := &fakeRestorer{runResult: restore.Result{PgRestoreExitCode: 0}}
 		r := newTestRunner(t, apiClient, okSpawner(), restorer, &fakeStats{stats: verifier.Stats{TableCount: 1}},
@@ -451,6 +530,8 @@ func TestExecuteJob(t *testing.T) {
 		assert.Equal(t, 3, restorer.runParallelJobs, "the per-job CPU budget of the test agent is 2")
 	})
 	t.Run("reports failed without restoring when owner role creation fails", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 		restorer := &fakeRestorer{ensureRolesErr: errors.New("connect restore target: refused")}
 		r := newTestRunner(t, apiClient, okSpawner(), restorer, &fakeStats{}, newFakeRegistrar())
@@ -465,6 +546,8 @@ func TestExecuteJob(t *testing.T) {
 		assert.Equal(t, []string{"roles"}, restorer.calls)
 	})
 	t.Run("sends no report when the job is aborted before its failure report", func(t *testing.T) {
+		t.Parallel()
+
 		apiClient := &fakeAPI{}
 		spawner := &fakeSpawner{err: errors.New("spawn failed")}
 		reg := newFakeRegistrar()

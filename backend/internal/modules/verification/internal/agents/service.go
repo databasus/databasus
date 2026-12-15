@@ -205,6 +205,10 @@ func (s *Service) AuthenticateAgent(ctx context.Context, credentials AgentCreden
 	return agent, nil
 }
 
+func (s *Service) LockForClaim(ctx context.Context, id uuid.UUID) (Agent, bool, error) {
+	return s.repository.lockActive(ctx, id)
+}
+
 func (s *Service) RecordHeartbeat(ctx context.Context, id uuid.UUID, capacity AgentCapacity) (time.Time, error) {
 	if capacity.MaxCPU < 0 || capacity.MaxDiskGb < 0 || capacity.MaxConcurrentJobs < 0 || capacity.MaxRAMMb < 0 {
 		return time.Time{}, apierror.NewInvalidFieldsProblem(

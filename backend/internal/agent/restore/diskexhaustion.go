@@ -2,9 +2,7 @@ package restore
 
 import "strings"
 
-// The runner uses this to reclassify a non-zero pg_restore exit away from
-// BackupRejected: exceeding an estimate-derived bound is agent infra, not
-// proof the backup is corrupt.
+// Running out of space can interrupt a valid restore before the disk watcher fires.
 func IsDiskExhausted(stderrTail string) bool {
 	lowered := strings.ToLower(stderrTail)
 

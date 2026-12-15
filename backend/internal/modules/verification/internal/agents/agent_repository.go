@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"databasus-backend/internal/lib/database"
 )
@@ -28,6 +29,14 @@ func (r *agentRepository) get(ctx context.Context, id uuid.UUID) (Agent, bool, e
 		return Agent{}, false, r.wrap(err)
 	}
 	return agents[0], true, nil
+}
+
+func (r *agentRepository) lockActive(ctx context.Context, id uuid.UUID) (Agent, bool, error) {
+	var agent Agent
+	result := database.Conn(ctx, r.db).Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).
+		Where("id = ? AND deleted_at IS NULL", id).Limit(1).Find(&agent)
+
+	return agent, result.RowsAffected > 0, r.wrap(result.Error)
 }
 
 func (r *agentRepository) list(ctx context.Context) ([]Agent, error) {

@@ -69,10 +69,6 @@ func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAs
 		}
 	}()
 
-	// The server plans the parallel jobs and the disk budget together, as the restore peak of that
-	// many jobs. The agent enforces the budget by watching the container's written bytes and
-	// aborting the instant it is reached — uniform on every storage driver, unlike a Docker
-	// --storage-opt cap.
 	isPhysical := job.Database.Type == physicalDatabaseType
 	diskBudgetMb := int64(job.MaxContainerDiskMb)
 	parallelJobs := getAssignedParallelJobs(job)
@@ -370,7 +366,7 @@ func (r *Runner) restoreVerificationBackup(ctx context.Context, spec verificatio
 		}
 
 		if restore.IsDiskExhausted(restoreResult.StderrTail) {
-			// Hitting the estimate-derived ceiling is agent infra, not proof the
+			// Hitting the disk limit is agent infra, not proof the
 			// backup is corrupt — omit the exit code so the backend retries
 			// (AgentSetupFailed), never BackupRejected.
 			r.reportFailure(

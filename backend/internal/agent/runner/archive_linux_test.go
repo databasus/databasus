@@ -27,6 +27,7 @@ type archiveContainer struct {
 	listCommand     []string
 	selection       string
 	restoreCommand  []string
+	onRestore       func()
 }
 
 func (c *archiveContainer) Exec(
@@ -48,6 +49,9 @@ func (c *archiveContainer) Exec(
 		c.ownerCommand = cmd
 	case cmd[0] == "pg_restore":
 		c.restoreCommand = cmd
+		if c.onRestore != nil {
+			c.onRestore()
+		}
 		if c.restoreExitCode != 0 {
 			return containerexec.Result{
 				ExitCode: c.restoreExitCode,

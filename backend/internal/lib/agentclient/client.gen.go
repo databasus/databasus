@@ -193,10 +193,10 @@ type VerificationAssignment struct {
 	// Database AssignedDatabase
 	Database AssignedDatabase `json:"database"`
 
-	// MaxContainerDiskMb The disk budget of the verification in megabytes: the restore peak planned for parallelJobs. The agent stops the restore when the container's disk reaches it.
+	// MaxContainerDiskMb The disk reserved for this verification in MiB. It can exceed the restore estimate. The agent stops the restore when usage reaches this limit.
 	MaxContainerDiskMb float64 `json:"maxContainerDiskMb"`
 
-	// ParallelJobs How many parallel jobs the restore runs with. The server picks the most that the agent's per-job CPU budget allows and whose restore peak fits the agent's free disk.
+	// ParallelJobs The number of parallel restore jobs. The server selects logical parallelism using CPU and estimated disk usage. Physical restores use one job.
 	ParallelJobs int `json:"parallelJobs"`
 
 	// TargetTime The moment a physical verification of a WAL range restores to. The agent passes it to the recovery script
