@@ -17,6 +17,7 @@ case "$*" in
    "image ls "*) if [ ! -f "$CALLS.cleaned" ]; then echo fixture; fi ;;
    "image rm "*) touch "$CALLS.cleaned" ;;
    "rm -fv c") if [ "$FAILURE" = remove ]; then exit 1; fi ;;
+   "stop --timeout 60 s") if [ "$FAILURE" = stop ]; then exit 1; fi ;;
    "ps -aq "*) if [ "$FAILURE" = leftover ]; then echo leftover; fi ;;
 esac
 """
@@ -24,7 +25,7 @@ esac
 
 class FilesystemCleanupTest(unittest.TestCase):
     def test_orders_owned_resources_and_reports_failed_removals_or_leftovers(self) -> None:
-        for failure in ("", "remove", "leftover"):
+        for failure in ("", "remove", "stop", "leftover"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as work:
                 directory = Path(work)
                 docker = directory / "docker"
@@ -58,10 +59,11 @@ class FilesystemCleanupTest(unittest.TestCase):
                             "--filter label=com.databasus.storage-test=" + run_id, command
                         )
                 self.assertEqual(
-                    [line for line in history if "rm " in line],
+                    [line for line in history if "rm " in line or line.startswith("stop ")],
                     [
                         "rm -fv c",
                         "volume rm -f share",
+                        "stop --timeout 60 s",
                         "rm -fv s",
                         "network rm net",
                         "volume rm -f local",
