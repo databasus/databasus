@@ -153,3 +153,17 @@ func (m *Module) WriteSelectedFile(
 ) (files.WriteReceipt, error) {
 	return m.files.WriteSelectedFile(ctx, target, file)
 }
+
+func (m *Module) CheckFileDeletions(
+	ctx context.Context,
+	references []files.StoredFileReference,
+) (files.CheckedDeletions, error) {
+	return m.files.CheckFileDeletions(ctx, references)
+}
+
+func (m *Module) GetDeletableFiles(
+	ctx context.Context,
+	references []files.StoredFileReference,
+) map[files.StoredFileReference]bool {
+	return m.files.GetDeletableFiles(ctx, references)
+}

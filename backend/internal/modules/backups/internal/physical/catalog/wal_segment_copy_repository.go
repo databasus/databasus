@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"databasus-backend/internal/lib/database"
+	"databasus-backend/internal/modules/storages"
 )
 
 const walSegmentCopyColumns = "backups_physical_wal_segment_copies.id, " +
@@ -162,4 +163,17 @@ func (r *WalSegmentCopyRepository) DeleteInRemovedStorages(
 	}
 
 	return deletedCopies, nil
+}
+
+func (r *WalSegmentCopyRepository) FindStoredFilesInSpan(
+	ctx context.Context,
+	clusterID uuid.UUID,
+	span TimelineSpan,
+) ([]storages.StoredFileReference, error) {
+	var files []storages.StoredFileReference
+	err := containedWal(database.Conn(ctx, r.db), clusterID, span).
+		Select("c.storage_id, c.file_name").
+		Joins("JOIN backups_physical_wal_segment_copies c ON c.wal_segment_id = backups_physical_wal_segments.id").
+		Where("c.status = 'STORED'").Scan(&files).Error
+	return files, err
 }

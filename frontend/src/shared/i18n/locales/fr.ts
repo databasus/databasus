@@ -136,6 +136,8 @@ export const fr: typeof en = {
       "Databasus n'a pas pu définir la limite. Exécutez ces commandes en tant que superutilisateur, puis utilisez Vérifier à nouveau.",
     inUse:
       "Il est encore utilisé par une base de données ou par une sauvegarde ou une restauration en cours. Réessayez quand plus rien ne l'utilise.",
+    backupDeletionBlocked:
+      'Impossible de supprimer la sauvegarde. Réessayez. Si le problème persiste, vérifiez la protection contre la suppression et les droits d’accès au stockage.',
     backupNotCompleted: 'Seule une sauvegarde terminée peut être vérifiée.',
     alreadyRunning: "C'est déjà en cours. Attendez la fin et réessayez.",
     noExtendableChain: 'Effectuez un backup complet avant de lancer un backup incrémental.',

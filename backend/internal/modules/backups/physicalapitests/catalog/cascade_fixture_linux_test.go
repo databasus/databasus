@@ -150,7 +150,7 @@ func (catalog *catalogFixture) assertHistoryPresent(t *testing.T, historyID uuid
 	assert.Equal(t, isPresent, count == 1)
 }
 
-func (catalog *catalogFixture) keepFullPass(t *testing.T) {
+func (catalog *catalogFixture) keepFullPass(t *testing.T, storageIDs []uuid.UUID) {
 	t.Helper()
 	config := apptest.GetBackupConfig(t, catalog.Owner, catalog.DatabaseID)
 	settings, err := config.Settings.AsPhysicalBackupSettings()
@@ -161,7 +161,7 @@ func (catalog *catalogFixture) keepFullPass(t *testing.T) {
 		Count:  20,
 	}
 
-	cleaner := cleanerCatalog{catalogFixture: catalog, Config: settings}
+	cleaner := cleanerCatalog{catalogFixture: catalog, Config: settings, listedStorageIDs: storageIDs}
 	cleaner.clean(t, apiclient.PhysicalRetentionPolicyFULLBACKUPS)
 }
 

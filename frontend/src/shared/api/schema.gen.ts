@@ -1485,7 +1485,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a physical backup and its descendants
-         * @description Needs WORKSPACE_MEMBER. Stops a running backup before deleting it. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
+         * @description Needs WORKSPACE_MEMBER. Stops a running backup after removal. Returns 409 backup_deletion_blocked if S3 protection prevents deletion or cannot be checked. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
          */
         delete: operations["deletePhysicalBackup"];
         options?: never;
@@ -1665,7 +1665,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a logical backup and its file
-         * @description Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+         * @description Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`. If S3 protection prevents deletion or cannot be checked, returns 409 `backup_deletion_blocked`. Each refusal leaves the backup intact.
          */
         delete: operations["deleteLogicalBackup"];
         options?: never;
@@ -4520,7 +4520,7 @@ export interface components {
          * @description The cause of the error for programs; a value never changes its meaning
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "user_not_found" | "invitation_not_found" | "public_url_not_configured" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "storage_test_changed" | "database_connection_failed" | "slot_wal_limit_missing" | "slot_wal_limit_not_settable" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
+        ProblemCode: "invalid_request" | "unauthenticated" | "permission_denied" | "not_found" | "rate_limited" | "human_verification_failed" | "email_not_found" | "password_incorrect" | "password_not_set" | "password_not_set_google" | "password_not_set_github" | "password_not_set_google_github" | "user_deactivated" | "registration_closed" | "email_taken" | "invalid_reset_code" | "oauth_not_configured" | "oauth_failed" | "pending_sign_in_not_usable" | "sign_in_code_not_sent" | "too_many_sign_in_codes" | "sign_in_code_resent_too_soon" | "sign_in_code_incorrect" | "pending_sign_in_not_resendable" | "second_factor_invalid" | "too_many_wrong_codes" | "authenticator_app_required" | "authenticator_setup_not_usable" | "email_not_configured" | "admin_email_missing" | "already_member" | "user_not_found" | "invitation_not_found" | "public_url_not_configured" | "cannot_change_own_role" | "owner_requires_transfer" | "workspace_not_empty" | "in_use" | "cleanup_pending" | "storage_test_changed" | "database_connection_failed" | "slot_wal_limit_missing" | "slot_wal_limit_not_settable" | "backup_deletion_blocked" | "backup_not_completed" | "already_running" | "not_running" | "no_extendable_chain" | "no_restorable_backup" | "target_time_unreachable" | "insufficient_disk_space" | "instance_unhealthy" | "databasus_backup_in_use" | "storage_unavailable" | "recovery_incompatible" | "recovery_not_ready" | "identity_proof_invalid" | "identity_proof_unavailable" | "archive_too_large" | "onboarding_step_out_of_order" | "internal";
         /** @description A field of the request that breaks the contract or a validation rule */
         FieldError: {
             /** @description The path of the field in the request, such as `name` or `settings.bucket` */

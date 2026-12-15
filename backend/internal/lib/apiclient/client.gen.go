@@ -1478,6 +1478,7 @@ const (
 	ProblemCodeArchiveTooLarge             ProblemCode = "archive_too_large"
 	ProblemCodeAuthenticatorAppRequired    ProblemCode = "authenticator_app_required"
 	ProblemCodeAuthenticatorSetupNotUsable ProblemCode = "authenticator_setup_not_usable"
+	ProblemCodeBackupDeletionBlocked       ProblemCode = "backup_deletion_blocked"
 	ProblemCodeBackupNotCompleted          ProblemCode = "backup_not_completed"
 	ProblemCodeCannotChangeOwnRole         ProblemCode = "cannot_change_own_role"
 	ProblemCodeCleanupPending              ProblemCode = "cleanup_pending"
@@ -1548,6 +1549,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeAuthenticatorAppRequired:
 		return true
 	case ProblemCodeAuthenticatorSetupNotUsable:
+		return true
+	case ProblemCodeBackupDeletionBlocked:
 		return true
 	case ProblemCodeBackupNotCompleted:
 		return true
@@ -8611,7 +8614,7 @@ type ClientInterface interface {
 
 	// DeleteLogicalBackup Delete a logical backup and its file
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`. If S3 protection prevents deletion or cannot be checked, returns 409 `backup_deletion_blocked`. Each refusal leaves the backup intact.
 	//
 	// Corresponds with DELETE /logical-backups/{backupId} (the `DeleteLogicalBackup` operationId).
 	DeleteLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -8904,7 +8907,7 @@ type ClientInterface interface {
 
 	// DeletePhysicalBackup Delete a physical backup and its descendants
 	//
-	// Needs WORKSPACE_MEMBER. Stops a running backup before deleting it. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
+	// Needs WORKSPACE_MEMBER. Stops a running backup after removal. Returns 409 backup_deletion_blocked if S3 protection prevents deletion or cannot be checked. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
 	//
 	// Corresponds with DELETE /physical-backups/{backupId} (the `DeletePhysicalBackup` operationId).
 	DeletePhysicalBackup(ctx context.Context, backupId PhysicalBackupId, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10766,7 +10769,7 @@ func (c *Client) StartLogicalBackup(ctx context.Context, body StartLogicalBackup
 
 // DeleteLogicalBackup Delete a logical backup and its file
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`. If S3 protection prevents deletion or cannot be checked, returns 409 `backup_deletion_blocked`. Each refusal leaves the backup intact.
 //
 // Corresponds with DELETE /logical-backups/{backupId} (the `DeleteLogicalBackup` operationId).
 func (c *Client) DeleteLogicalBackup(ctx context.Context, backupId BackupId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11409,7 +11412,7 @@ func (c *Client) StartPhysicalBackup(ctx context.Context, body StartPhysicalBack
 
 // DeletePhysicalBackup Delete a physical backup and its descendants
 //
-// Needs WORKSPACE_MEMBER. Stops a running backup before deleting it. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
+// Needs WORKSPACE_MEMBER. Stops a running backup after removal. Returns 409 backup_deletion_blocked if S3 protection prevents deletion or cannot be checked. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
 //
 // Corresponds with DELETE /physical-backups/{backupId} (the `DeletePhysicalBackup` operationId).
 func (c *Client) DeletePhysicalBackup(ctx context.Context, backupId PhysicalBackupId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -19772,7 +19775,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteLogicalBackupWithResponse Delete a logical backup and its file
 	//
-	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+	// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`. If S3 protection prevents deletion or cannot be checked, returns 409 `backup_deletion_blocked`. Each refusal leaves the backup intact.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20087,7 +20090,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeletePhysicalBackupWithResponse Delete a physical backup and its descendants
 	//
-	// Needs WORKSPACE_MEMBER. Stops a running backup before deleting it. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
+	// Needs WORKSPACE_MEMBER. Stops a running backup after removal. Returns 409 backup_deletion_blocked if S3 protection prevents deletion or cannot be checked. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -31792,7 +31795,7 @@ func (c *ClientWithResponses) StartLogicalBackupWithResponse(ctx context.Context
 
 // DeleteLogicalBackupWithResponse Delete a logical backup and its file
 //
-// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`; neither changes anything.
+// Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of the file of each of its copies in one step, and stops a copy that is being written. A running backup gets 409 `already_running`, and a backup a running restore reads gets 409 `in_use`. If S3 protection prevents deletion or cannot be checked, returns 409 `backup_deletion_blocked`. Each refusal leaves the backup intact.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -32317,7 +32320,7 @@ func (c *ClientWithResponses) StartPhysicalBackupWithResponse(ctx context.Contex
 
 // DeletePhysicalBackupWithResponse Delete a physical backup and its descendants
 //
-// Needs WORKSPACE_MEMBER. Stops a running backup before deleting it. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
+// Needs WORKSPACE_MEMBER. Stops a running backup after removal. Returns 409 backup_deletion_blocked if S3 protection prevents deletion or cannot be checked. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing.
 //
 // Returns a wrapper object for the known response body format(s).
 //

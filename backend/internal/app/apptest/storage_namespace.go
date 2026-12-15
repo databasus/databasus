@@ -28,7 +28,16 @@ type StorageNamespace struct {
 // App, because the endpoint changes wait for the writes that application runs.
 func CreateStorageNamespace(t *testing.T, owner Session, workspaceID uuid.UUID) StorageNamespace {
 	t.Helper()
+	return createStorageNamespace(t, owner, workspaceID, false)
+}
 
+func CreateLockedStorageNamespace(t *testing.T, owner Session, workspaceID uuid.UUID) StorageNamespace {
+	t.Helper()
+	return createStorageNamespace(t, owner, workspaceID, true)
+}
+
+func createStorageNamespace(t *testing.T, owner Session, workspaceID uuid.UUID, hasObjectLock bool) StorageNamespace {
+	t.Helper()
 	if owner.app == nil {
 		t.Fatalf("create a storage namespace: the owner session was not signed up through an App")
 	}
@@ -42,7 +51,14 @@ func CreateStorageNamespace(t *testing.T, owner Session, workspaceID uuid.UUID) 
 	})
 	require.NoError(t, err)
 	bucket := "switch-" + uuid.NewString()
-	require.NoError(t, client.MakeBucket(t.Context(), bucket, minio.MakeBucketOptions{Region: containers.MinioRegion}))
+	require.NoError(
+		t,
+		client.MakeBucket(
+			t.Context(),
+			bucket,
+			minio.MakeBucketOptions{Region: containers.MinioRegion, ObjectLocking: hasObjectLock},
+		),
+	)
 
 	var settings apiclient.StorageSettings
 	require.NoError(t, settings.FromS3StorageSettings(apiclient.S3StorageSettings{
@@ -117,4 +133,17 @@ func (namespace StorageNamespace) SetEndpoint(t *testing.T, owner Session, endpo
 	})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, updated.StatusCode(), "%s", updated.Body)
+}
+
+func (namespace StorageNamespace) SetLegalHold(t *testing.T, name string, status minio.LegalHoldStatus) {
+	t.Helper()
+	require.NoError(
+		t,
+		namespace.Client.PutObjectLegalHold(
+			t.Context(),
+			namespace.Bucket,
+			name,
+			minio.PutObjectLegalHoldOptions{Status: &status},
+		),
+	)
 }

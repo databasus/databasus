@@ -310,6 +310,26 @@ func (r *backupRepository) lockAndListBackupIDsOfDatabase(
 }
 
 func (r *backupRepository) getOne(ctx context.Context, query string, values ...any) (LogicalBackup, bool, error) {
+	backup, found, err := r.getRow(ctx, query, values...)
+	if err != nil || !found {
+		return backup, found, err
+	}
+
+	err = r.loadCopies(ctx, &backup)
+	return backup, err == nil, err
+}
+
+func (r *backupRepository) loadCopies(ctx context.Context, backup *LogicalBackup) error {
+	copies, err := r.copies.listByBackupIDs(ctx, []uuid.UUID{backup.ID})
+	backup.Copies = copies[backup.ID]
+	return err
+}
+
+func (r *backupRepository) getWithoutCopies(ctx context.Context, id uuid.UUID) (LogicalBackup, bool, error) {
+	return r.getRow(ctx, "SELECT "+backupColumns+" FROM backups_logical WHERE id = ?", id)
+}
+
+func (r *backupRepository) getRow(ctx context.Context, query string, values ...any) (LogicalBackup, bool, error) {
 	var foundBackups []LogicalBackup
 
 	err := database.Conn(ctx, r.db).Raw(query, values...).Scan(&foundBackups).Error
@@ -319,11 +339,6 @@ func (r *backupRepository) getOne(ctx context.Context, query string, values ...a
 
 	if len(foundBackups) == 0 {
 		return LogicalBackup{}, false, nil
-	}
-
-	foundBackups, err = r.attachCopies(ctx, foundBackups)
-	if err != nil {
-		return LogicalBackup{}, false, err
 	}
 
 	return foundBackups[0], true, nil

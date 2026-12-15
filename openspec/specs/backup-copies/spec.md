@@ -188,17 +188,18 @@ Restore, download and restore verification SHALL read a backup from its first st
 
 ### Requirement: Deleting a backup deletes all its copies
 
-Retention, manual backup deletion and database deletion SHALL delete a backup together with all its copies and queue the file of each copy for deletion in its storage in one transaction. Deleting a backup that is being copied SHALL be allowed: the copying SHALL stop, and its partly written file SHALL be deleted.
+Manual deletion and retention SHALL first satisfy `backup-deletion-protection`. Database deletion remains independent of that check. Successful removal SHALL delete the backup and its copy records and queue cleanup of their files in one transaction. It SHALL stop active copying. Any registered unfinished file SHALL remain queued until confirmed absent or cleanup is explicitly abandoned under `storage-file-cleanup`.
 
 #### Scenario: Retention deletes a backup with three copies
 
-- **WHEN** retention deletes a backup stored in A, B and C
+- **WHEN** retention clears a backup stored in A, B and C for removal
 - **THEN** the backup disappears from the list, and the files in A, B and C are queued for deletion
 
 #### Scenario: Deletion during copying
 
-- **WHEN** the user deletes a backup while its copy is being written to B
-- **THEN** the response is 204, the backup disappears, and no storage keeps its file
+- **WHEN** a user deletes a backup whose stored copies pass the check while another copy is being written to B
+- **THEN** the response is 204, the backup disappears and copying stops
+- **AND** cleanup removes the unfinished file once protection permits deletion
 
 ### Requirement: The backup list shows the copies of each backup
 

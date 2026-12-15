@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -32,6 +33,33 @@ func TestStartRestore(t *testing.T) {
 
 	server := startRestoreServer(t, restoreServerImage)
 
+	t.Run("restores every record after storage refused deletion", func(t *testing.T) {
+		tm := newTeam(t)
+		source := server.createSourceDatabase(t)
+		database := apptest.CreateDatabase(t, tm.owner, tm.workspace.Id, server.newDatabaseSettings(t, source))
+		namespace := apptest.CreateLockedStorageNamespace(t, tm.owner, tm.workspace.Id)
+		checks := namespace.ObserveInspections(t, tm.owner)
+		saveLogicalBackupConfig(t, tm.owner, database.Id, namespace.StorageID)
+		backup := completeRestorableBackup(t, tm.owner, database.Id)
+		name := getBackupFileName(t, tm, backup.Id)
+		namespace.SetLegalHold(t, name, minio.LegalHoldEnabled)
+		refused := requestLogicalBackupDeletion(t, tm.owner, backup.Id)
+		require.Equal(t, 409, refused.StatusCode())
+		require.Equal(t, "backup_deletion_blocked", string(refused.ApplicationproblemJSON409.Code))
+		target := server.newTargetSpec(t)
+		restore := requireStartedRestore(t, tm.owner, backup.Id, server.newRestoreTarget(t, target))
+		waitForRestoreStatus(t, tm.owner, restore.Id, apiclient.RestoreStatusCOMPLETED)
+		require.Equal(t, 3, server.countItems(t, target.databaseName))
+
+		namespace.SetLegalHold(t, name, minio.LegalHoldDisabled)
+		checks.IsRefused.Store(true)
+		blocked := requestLogicalBackupDeletion(t, tm.owner, backup.Id)
+		require.Equal(t, 409, blocked.StatusCode())
+		require.Equal(t, refused.ApplicationproblemJSON409, blocked.ApplicationproblemJSON409)
+		require.Empty(t, listPendingDeletionFileNames(t, tm, namespace.StorageID))
+		checks.IsRefused.Store(false)
+		require.Equal(t, 204, requestLogicalBackupDeletion(t, tm.owner, backup.Id).StatusCode())
+	})
 	t.Run("returns 202 and completes the restore with a reachable target of the same version", func(t *testing.T) {
 		tm := newTeam(t)
 		database := newBackedUpDatabase(t, tm, server)

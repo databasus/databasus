@@ -48,9 +48,11 @@ The system SHALL commit the removal or terminal failure of catalog records toget
 
 The explicit lost-server recovery procedure in `databasus-recovery` is an exception for copied source-instance obligations and interrupted-operation normalization. It SHALL not replay those stale obligations against surviving storages and SHALL explain the resulting manual-cleanup limitation. This exception SHALL NOT apply to an ordinary restart, upgrade or failed live operation; their cleanup obligations remain durable and retryable.
 
+For retention and manual backup deletion, `backup-deletion-protection` SHALL apply before removal. An outage after this check SHALL NOT cancel the cleanup obligation.
+
 #### Scenario: Backup is removed while storage is unavailable
 
-- **WHEN** retention or a user removes a backup while its storage provider is unavailable
+- **WHEN** retention or a user removes a backup while a non-S3 storage provider is unavailable
 - **THEN** the catalog removal and its deletion requests commit together
 - **AND** the system retries the remote deletion after storage becomes available
 
@@ -78,6 +80,11 @@ The explicit lost-server recovery procedure in `databasus-recovery` is an except
 - **WHEN** deletion of a file with the same storage identifier and file name is requested repeatedly
 - **THEN** the system retains one cleanup obligation
 - **AND** each request succeeds without creating competing deletions
+
+#### Scenario: S3 cannot confirm protection
+
+- **WHEN** the original S3 destination cannot be reached during a backup deletion check
+- **THEN** the backup stays listed and no deletion request is created
 
 ### Requirement: A deletion request is always accepted
 

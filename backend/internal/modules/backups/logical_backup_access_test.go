@@ -1,15 +1,21 @@
 package backups_test
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/app/apptest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	"databasus-backend/internal/lib/testwait"
 )
 
 //nolint:tparallel // The subtests share one source server.
@@ -17,6 +23,52 @@ func TestLogicalBackupAccess(t *testing.T) {
 	t.Parallel()
 
 	server := startRestoreServer(t, restoreServerImage)
+
+	t.Run(
+		"returns 404 without inspecting S3 when a nonmember's backup lookup exceeds the inspection timeout",
+		func(t *testing.T) {
+			tm := newTeam(t)
+			source := newBackupSourceDatabase(t, tm, server)
+			namespace := apptest.CreateLockedStorageNamespace(t, tm.owner, tm.workspace.Id)
+			checks := namespace.ObserveInspections(t, tm.owner)
+			saveLogicalBackupConfig(t, tm.owner, source.databaseID, namespace.StorageID)
+			backup := completeRestorableBackup(t, tm.owner, source.databaseID)
+			namespace.SetLegalHold(t, getBackupFileName(t, tm, backup.Id), minio.LegalHoldEnabled)
+			stranger := tm.app.SignUp(t, apptest.NewTestEmail("stranger"))
+			checks.Requests.Store(0)
+
+			barrier := tm.app.BeginSQLTransaction(t)
+			barrier.ExecuteSQL(t, "LOCK TABLE backups_logical IN ACCESS EXCLUSIVE MODE")
+			var deletion *apiclient.DeleteLogicalBackupResponse
+			var deleteErr error
+			var request sync.WaitGroup
+			request.Go(func() {
+				deletion, deleteErr = stranger.Client.DeleteLogicalBackupWithResponse(t.Context(), backup.Id)
+			})
+			testwait.Until(t, "the backup lookup waits for the table lock", func(context.Context) error {
+				var isBlocked bool
+				barrier.QuerySQL(t, &isBlocked, `SELECT EXISTS (
+					SELECT 1 FROM pg_locks WHERE relation = 'backups_logical'::regclass
+					AND NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+				)`)
+				if !isBlocked {
+					return errors.New("waiting for the backup lookup")
+				}
+				return nil
+			})
+			tm.app.Clock.Advance(31 * time.Second)
+			barrier.Commit(t)
+			request.Wait()
+
+			require.NoError(t, deleteErr)
+			requireProblem(t, deletion.StatusCode(), deletion.Body, http.StatusNotFound, apiclient.ProblemCodeNotFound)
+			require.Zero(t, checks.Requests.Load())
+
+			response := requestLogicalBackupDeletion(t, tm.admin, backup.Id)
+			requireProblem(t, response.StatusCode(), response.Body, 409, apiclient.ProblemCodeBackupDeletionBlocked)
+			require.Positive(t, checks.Requests.Load())
+		},
+	)
 
 	t.Run("lets a member cancel a running backup and delete a completed one", func(t *testing.T) {
 		tm := newTeam(t)

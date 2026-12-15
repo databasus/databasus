@@ -81,9 +81,17 @@ type (
 
 var (
 	ErrStoredFileNotFound = providers.ErrFileNotFound
+	ErrDeletionBlocked    = files.ErrDeletionBlocked
 	// ErrNoStoredFileReference is what OpenFirstStoredFile answers when it gets no reference to try.
 	ErrNoStoredFileReference = files.ErrNoStoredFileReference
 )
+
+type CheckedDeletions = files.CheckedDeletions
+
+// A budgeted deletion may commit before it reaches a newly published file.
+func RequireCheckedDeletions(ctx context.Context, references []StoredFileReference) error {
+	return files.RequireCheckedDeletions(ctx, references)
+}
 
 // OpenFirstStoredFile opens the first of the ordered references whose storage and file open, so every
 // reader of a file kept in several storages falls back to the next copy the same way. Its error names
@@ -116,6 +124,9 @@ type Module interface {
 	// WriteFile records the obligation to delete the file before the first byte leaves.
 	WriteFile(ctx context.Context, reference StoredFileReference, file io.Reader) (WriteReceipt, error)
 	StartBackgroundWrite(ctx context.Context, spec BackgroundWriteSpec) BackgroundWrite
+	GetDeletableFiles(ctx context.Context, references []StoredFileReference) map[StoredFileReference]bool
+	// Apply the checked set to the catalog transaction context so a newly published copy cannot bypass the check.
+	CheckFileDeletions(ctx context.Context, references []StoredFileReference) (CheckedDeletions, error)
 	// ConfirmFileWrites and RequestFileDeletions refuse to run outside a transaction in ctx.
 	ConfirmFileWrites(ctx context.Context, receipts []WriteReceipt) error
 	RequestFileDeletions(ctx context.Context, references []StoredFileReference) error

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -28,6 +29,33 @@ func TestLogicalBackupRetention(t *testing.T) {
 	t.Parallel()
 
 	server := startRestoreServer(t, restoreServerImage)
+
+	for _, policy := range []apiclient.LogicalRetention{keepingOneDayRetention(), {Policy: apiclient.LogicalRetentionPolicyCOUNT, Count: 1, Period: apiclient.RetentionPeriodFOREVER}} {
+		t.Run("keeps the newest and a held backup with "+string(policy.Policy), func(t *testing.T) {
+			tm := newTeam(t)
+			databaseID := newBackupSourceDatabase(t, tm, server).databaseID
+			remote := apptest.CreateLockedStorageNamespace(t, tm.owner, tm.workspace.Id)
+			saveRetainedStorageList(t, tm, databaseID, policy, apptest.ToStorageInputs(remote.StorageID))
+			oldest := completeRestorableBackup(t, tm.owner, databaseID).Id
+			tm.app.Clock.Advance(time.Hour)
+			held := completeRestorableBackup(t, tm.owner, databaseID).Id
+			name := getBackupFileName(t, tm, held)
+			remote.SetLegalHold(t, name, minio.LegalHoldEnabled)
+			tm.app.Clock.Advance(2 * 24 * time.Hour)
+			newest := completeRestorableBackup(t, tm.owner, databaseID).Id
+			tm.app.Clock.Advance(2 * time.Hour)
+			files := listCopyFiles(t, tm, oldest, held, newest)
+			expired := listCopyFiles(t, tm, oldest)
+
+			tm.app.RunJobPass(t, logicalBackupRetentionJobName)
+			require.ElementsMatch(t, []uuid.UUID{newest, held}, listLogicalBackupIDs(t, tm.owner, databaseID))
+			require.ElementsMatch(t, expired, listPendingDeletionsOfCopyFiles(t, tm, files))
+
+			remote.SetLegalHold(t, name, minio.LegalHoldDisabled)
+			tm.app.RunJobPass(t, logicalBackupRetentionJobName)
+			require.Equal(t, []uuid.UUID{newest}, listLogicalBackupIDs(t, tm.owner, databaseID))
+		})
+	}
 
 	t.Run("keeps historical GFS points and their files after daily cleanup across months", func(t *testing.T) {
 		tm := newTeam(t)

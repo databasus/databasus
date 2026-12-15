@@ -84,6 +84,7 @@ func New(deps Deps) *Service {
 	})
 	chainsService := chains.New(
 		chains.Deps{
+			Configs:        deps.Configs,
 			Repository:     deps.Repository,
 			Backups:        deps.Backups,
 			WalSegments:    deps.WalSegments,

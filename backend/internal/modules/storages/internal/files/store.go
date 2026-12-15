@@ -250,6 +250,12 @@ func (s *Store) RequestFileDeletions(ctx context.Context, references []StoredFil
 		return ErrTransactionRequired
 	}
 
+	if ctx.Value(checkedFilesKey{}) != nil {
+		if err := RequireCheckedDeletions(ctx, references); err != nil {
+			return err
+		}
+	}
+
 	// A reference with no name cannot become an obligation, and a caller deriving names from a row
 	// should not have to know which of them the row carries.
 	namedReferences := make([]StoredFileReference, 0, len(references))

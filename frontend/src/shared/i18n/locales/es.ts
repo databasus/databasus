@@ -136,6 +136,8 @@ export const es: typeof en = {
       'Databasus no pudo establecer el límite. Ejecuta estos comandos como superusuario y luego usa Comprobar de nuevo.',
     inUse:
       'Todavía lo usa una base de datos o una copia de seguridad o restauración en curso. Inténtelo de nuevo cuando nada lo use.',
+    backupDeletionBlocked:
+      'No se pudo eliminar la copia de seguridad. Inténtelo de nuevo. Si el problema continúa, revise la protección contra eliminación y los permisos de almacenamiento.',
     backupNotCompleted: 'Solo se puede verificar una copia de seguridad completada.',
     alreadyRunning: 'Esto ya está en curso. Espere a que termine e inténtelo de nuevo.',
     noExtendableChain: 'Realiza un backup completo antes de iniciar uno incremental.',

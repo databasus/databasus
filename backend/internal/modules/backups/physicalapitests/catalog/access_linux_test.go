@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +16,40 @@ import (
 
 func TestPhysicalBackupAccess(t *testing.T) {
 	t.Parallel()
+
+	t.Run(
+		"checks protection only for the instance admin when neither user belongs to the workspace",
+		func(t *testing.T) {
+			t.Parallel()
+			catalog := newCatalog(t)
+			namespace := apptest.CreateLockedStorageNamespace(t, catalog.Owner, catalog.WorkspaceID)
+			checks := namespace.ObserveInspections(t, catalog.Owner)
+			catalog.saveStorageList(t, namespace.StorageID)
+			full := catalog.seedStoredFull(
+				t,
+				storedFullSpec{StorageIDs: []uuid.UUID{namespace.StorageID}, Content: []byte("stored artifact")},
+			)
+			id := full.Copies.ArtifactID
+			namespace.SetLegalHold(t, full.FileNames[0], minio.LegalHoldEnabled)
+			outsider := catalog.App.SignUp(t, apptest.NewTestEmail("outsider"))
+			checks.Requests.Store(0)
+			catalog.call(
+				t,
+				catalogCall{
+					Request:      apptest.PhysicalDeleteRequest(id),
+					SessionToken: outsider.Token,
+					StatusCode:   http.StatusNotFound,
+				},
+			)
+			require.Zero(t, checks.Requests.Load())
+
+			response, err := catalog.Admin.Client.DeletePhysicalBackupWithResponse(t.Context(), id)
+			require.NoError(t, err)
+			require.Equal(t, 409, response.StatusCode(), string(response.Body))
+			require.Equal(t, apiclient.ProblemCodeBackupDeletionBlocked, response.ApplicationproblemJSON409.Code)
+			require.Positive(t, checks.Requests.Load())
+		},
+	)
 
 	for _, scenario := range []struct {
 		name          string

@@ -155,6 +155,50 @@ func TestOpenFile(t *testing.T) {
 	})
 }
 
+func TestCheckDeletion(t *testing.T) {
+	t.Parallel()
+	for _, scenario := range []struct {
+		name    string
+		mode    string
+		hasFile bool
+	}{
+		{"blocks removal when versioning starts after an empty listing", "Enabled", false},
+		{"blocks removal when versioning starts after a nonempty listing", "Enabled", true},
+		{"blocks removal when versioning is unknown after an empty listing", "", false},
+		{"blocks removal when versioning is unknown after a nonempty listing", "", true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+			bucket := &providertest.S3Bucket{Versioning: "Unversioned"}
+			if scenario.hasFile {
+				bucket.Versions = []providertest.S3Object{{Key: "backup", ID: "null"}}
+			}
+			bucket.Before = func(r *http.Request) int {
+				if r.URL.Query().Has("list-type") {
+					bucket.Versioning = scenario.mode
+				}
+				return 0
+			}
+			target := newStubBucket(t, bucket.Start(t))
+			require.Error(t, target.provider.CheckDeletion(t.Context(), target.access("backup")))
+			bucket.WaitForRequests()
+			require.Equal(t, 2, bucket.Requests["versioning"])
+
+			bucket.Versioning = "Enabled"
+			bucket.HasObjectLock = true
+			bucket.Held = "hidden"
+			bucket.Versions = []providertest.S3Object{{Key: "backup", ID: "hidden"}}
+			require.Error(t, target.provider.CheckDeletion(t.Context(), target.access("backup")))
+			bucket.WaitForRequests()
+			require.Positive(t, bucket.Requests["legal-hold"])
+			bucket.Held = ""
+			require.NoError(t, target.provider.CheckDeletion(t.Context(), target.access("backup")))
+			bucket.WaitForRequests()
+			require.Zero(t, bucket.Requests["delete"])
+		})
+	}
+}
+
 func TestDeleteFile(t *testing.T) {
 	t.Parallel()
 	t.Run("removes all pages of versions and markers for one key", func(t *testing.T) {

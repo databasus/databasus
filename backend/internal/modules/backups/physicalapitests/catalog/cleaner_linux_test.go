@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +15,38 @@ import (
 
 func TestCleanPhysicalBackups(t *testing.T) {
 	t.Parallel()
+
+	t.Run("sweeps only eligible orphan WAL until the hold and outage end", func(t *testing.T) {
+		t.Parallel()
+		catalog := newCleanerCatalog(t)
+		locked := apptest.CreateLockedStorageNamespace(t, catalog.Owner, catalog.WorkspaceID)
+		offline := apptest.CreateStorageNamespace(t, catalog.Owner, catalog.WorkspaceID)
+		checks := offline.ObserveInspections(t, catalog.Owner)
+		catalog.listedStorageIDs = []uuid.UUID{catalog.StorageID, locked.StorageID, offline.StorageID}
+		catalog.saveStorageList(t, catalog.listedStorageIDs...)
+		catalog.seedChainFull(t, chainFullSpec{StartSegment: 6})
+		seed := func(index int, storageID uuid.UUID) storedArtifact {
+			return catalog.seedStoredWal(t, storedWalSpec{StorageIDs: []uuid.UUID{storageID}, SegmentNo: index})
+		}
+		held, unknown, eligible := seed(1, locked.StorageID), seed(2, offline.StorageID), seed(3, catalog.StorageID)
+		locked.SetLegalHold(t, held.FileNames[0], minio.LegalHoldEnabled)
+		checks.Requests.Store(0)
+		checks.IsRefused.Store(true)
+		catalog.clean(t, "CHAINS")
+		require.Positive(t, checks.Requests.Load())
+		require.True(t, catalog.walExists(t, held.Copies.ArtifactID))
+		require.True(t, catalog.walExists(t, unknown.Copies.ArtifactID))
+		require.False(t, catalog.walExists(t, eligible.Copies.ArtifactID))
+		require.Empty(t, catalog.listPendingDeletionFileNames(t, locked.StorageID))
+		require.Empty(t, catalog.listPendingDeletionFileNames(t, offline.StorageID))
+		require.ElementsMatch(t, eligible.FileNames, catalog.listPendingDeletionFileNames(t, catalog.StorageID))
+		locked.SetLegalHold(t, held.FileNames[0], minio.LegalHoldDisabled)
+		checks.IsRefused.Store(false)
+		catalog.App.Clock.Advance(time.Hour)
+		catalog.App.RunJobPass(t, "backups_physical_cleaner")
+		require.False(t, catalog.walExists(t, held.Copies.ArtifactID))
+		require.False(t, catalog.walExists(t, unknown.Copies.ArtifactID))
+	})
 
 	for _, policy := range []apiclient.PhysicalRetentionPolicy{apiclient.PhysicalRetentionPolicyFULLBACKUPS, apiclient.PhysicalRetentionPolicyCHAINSANDFULLBACKUPS} {
 		t.Run("keeps completed GFS points after repeated cleanup with "+string(policy), func(t *testing.T) {

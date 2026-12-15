@@ -2970,7 +2970,7 @@ paths:
       tags:
         - "backups"
       summary: "Delete a physical backup and its descendants"
-      description: "Needs WORKSPACE_MEMBER. Stops a running backup before deleting it. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing."
+      description: "Needs WORKSPACE_MEMBER. Stops a running backup after removal. Returns 409 backup_deletion_blocked if S3 protection prevents deletion or cannot be checked. A full backup removes its incremental chain; an incremental removes its descendants. A WAL segment ID gets 404 not_found and deletes nothing."
       responses:
         "204":
           description: "Delete a physical backup and its descendants"
@@ -3279,7 +3279,8 @@ paths:
         Needs the role `WORKSPACE_MEMBER` or higher. Removes the backup and requests the deletion of
         the file of each of its copies in one step, and stops a copy that is being written. A running
         backup gets 409 `already_running`, and
-        a backup a running restore reads gets 409 `in_use`; neither changes anything.
+        a backup a running restore reads gets 409 `in_use`. If S3 protection prevents deletion or cannot
+        be checked, returns 409 `backup_deletion_blocked`. Each refusal leaves the backup intact.
       responses:
         "204":
           description: The backup is deleted
@@ -8182,6 +8183,7 @@ components:
         - database_connection_failed
         - slot_wal_limit_missing
         - slot_wal_limit_not_settable
+        - backup_deletion_blocked
         - backup_not_completed
         - already_running
         - not_running

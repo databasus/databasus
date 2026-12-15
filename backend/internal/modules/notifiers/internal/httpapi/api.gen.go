@@ -121,6 +121,7 @@ const (
 	ProblemCodeArchiveTooLarge             ProblemCode = "archive_too_large"
 	ProblemCodeAuthenticatorAppRequired    ProblemCode = "authenticator_app_required"
 	ProblemCodeAuthenticatorSetupNotUsable ProblemCode = "authenticator_setup_not_usable"
+	ProblemCodeBackupDeletionBlocked       ProblemCode = "backup_deletion_blocked"
 	ProblemCodeBackupNotCompleted          ProblemCode = "backup_not_completed"
 	ProblemCodeCannotChangeOwnRole         ProblemCode = "cannot_change_own_role"
 	ProblemCodeCleanupPending              ProblemCode = "cleanup_pending"
@@ -191,6 +192,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeAuthenticatorAppRequired:
 		return true
 	case ProblemCodeAuthenticatorSetupNotUsable:
+		return true
+	case ProblemCodeBackupDeletionBlocked:
 		return true
 	case ProblemCodeBackupNotCompleted:
 		return true

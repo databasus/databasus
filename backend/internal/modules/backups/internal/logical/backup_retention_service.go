@@ -51,7 +51,7 @@ func (s *Service) applyRetention(ctx context.Context, enabledConfig config.Logic
 			continue
 		}
 
-		isRemoved, err := s.removeExpiredBackup(ctx, expiredBackup.ID)
+		isRemoved, err := s.removeExpiredBackup(ctx, expiredBackup)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -78,10 +78,16 @@ func (s *Service) applyRetention(ctx context.Context, enabledConfig config.Logic
 
 // removeExpiredBackup takes the lock a single-backup delete takes, so a restore that starts meanwhile
 // either commits first and keeps the backup or finds it gone.
-func (s *Service) removeExpiredBackup(ctx context.Context, backupID uuid.UUID) (bool, error) {
+func (s *Service) removeExpiredBackup(ctx context.Context, backup LogicalBackup) (bool, error) {
+	checked, err := s.storages.CheckFileDeletions(ctx, backup.getStoredCopyFiles())
+	if err != nil {
+		return false, err
+	}
+
+	backupID := backup.ID
 	isRemoved := false
 
-	err := s.transactor.Transaction(ctx, func(ctx context.Context) error {
+	err = s.transactor.Transaction(checked.WithContext(ctx), func(ctx context.Context) error {
 		lockedBackup, isFound, err := s.repository.getForUpdate(ctx, backupID)
 		if err != nil || !isFound || lockedBackup.Status == StatusInProgress {
 			return err

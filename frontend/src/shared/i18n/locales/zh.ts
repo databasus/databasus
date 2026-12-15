@@ -131,6 +131,7 @@ export const zh: typeof en = {
     slotWalLimitNotSettable:
       'Databasus 无法设置限制。请以超级用户身份运行这些命令，然后使用“重新检查”。',
     inUse: '它仍被数据库或正在进行的备份或恢复使用。请在不再被使用后重试。',
+    backupDeletionBlocked: '无法删除备份，请重试。如果问题仍然存在，请检查删除保护和存储访问权限。',
     backupNotCompleted: '只能验证已完成的备份。',
     alreadyRunning: '该操作已在进行中。请等待其完成后重试。',
     noExtendableChain: '请先执行全量备份，再启动增量备份。',
