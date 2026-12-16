@@ -12,12 +12,12 @@ description = "Run all Docker-based tests, browser checks and test-runner checks
 run = "python scripts/run_tests.py"
 
 [tasks.lint]
-description = "Check every module without changing files"
-run = "mise run --continue-on-error backend:lint ::: frontend:lint ::: python:lint ::: lint-shell ::: lint-workflows"
+description = "Lint the entire project without changing files"
+run = "mise run --continue-on-error backend:lint ::: frontend:lint ::: desktop:lint ::: website:lint ::: python:lint ::: lint-shell ::: lint-workflows"
 
 [tasks.format]
-description = "Format every module"
-depends = ["backend:format", "frontend:format", "python:format"]
+description = "Format the entire project"
+depends = ["backend:format", "frontend:format", "desktop:format", "website:format", "python:format"]
 
 [tasks.doctor]
 description = "Check the review tools and Codex project hooks, then the development environment the commands and tests need"
@@ -52,11 +52,26 @@ usage = 'arg "<group>" help="A named test group or shard"'
 run = "python scripts/run_tests.py --mise-group"
 hide = true
 
+[hooks.postinstall]
+# CI jobs and native Windows checks install only the tools they need.
+run = 'if [ -z "${CI:-}" ] && [ "${MISE_TASK_NAME:-}" != dev:prepare ]; then mise run dev:dependencies; fi'
+run_windows = "exit 0"
+
 [tasks."dev:prepare"]
-description = "Install the pinned tools a worktree's commit names and the host lacks"
-# Tasks do not install tools on their own, so CI jobs install only what they need; the local app
-# installs them here, and run sees them because mise resolves its tools after its dependencies.
-run = "mise install --locked --include-task-tools"
+description = "Install pinned tools and application dependencies"
+# mise treats a failed postinstall hook as a warning. A failed install must stop startup.
+run = "mise install --locked --include-task-tools && mise run dev:dependencies"
+hide = true
+
+[tasks."dev:dependencies"]
+description = "Install JavaScript dependencies from lockfiles"
+run = '''
+pnpm --dir frontend install --frozen-lockfile --ignore-scripts
+pnpm --dir website install --frozen-lockfile --ignore-scripts
+if [ -f desktop/package.json ]; then
+    pnpm --dir desktop install --frozen-lockfile --ignore-scripts
+fi
+'''
 hide = true
 
 [tasks."python:lint"]
@@ -157,6 +172,28 @@ hide = true
 [tasks."frontend:format"]
 description = "Format the frontend"
 dir = "frontend"
+run = "pnpm format"
+hide = true
+
+[tasks."desktop:lint"]
+description = "Check Desktop types and formatting"
+run = "if [ -f desktop/package.json ]; then pnpm --dir desktop lint; fi"
+hide = true
+
+[tasks."desktop:format"]
+description = "Format Desktop"
+run = "if [ -f desktop/package.json ]; then pnpm --dir desktop format; fi"
+hide = true
+
+[tasks."website:lint"]
+description = "Lint the website"
+dir = "website"
+run = "pnpm lint"
+hide = true
+
+[tasks."website:format"]
+description = "Format the website"
+dir = "website"
 run = "pnpm format"
 hide = true
 
