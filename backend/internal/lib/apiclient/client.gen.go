@@ -1148,10 +1148,11 @@ func (e NotificationTrigger) Valid() bool {
 
 // Defines values for OnboardingStep.
 const (
-	OnboardingStepCLOUDLOSS  OnboardingStep = "CLOUD_LOSS"
-	OnboardingStepLANGUAGE   OnboardingStep = "LANGUAGE"
-	OnboardingStepMASTERKEY  OnboardingStep = "MASTER_KEY"
-	OnboardingStepSERVERLOSS OnboardingStep = "SERVER_LOSS"
+	OnboardingStepCLOUDLOSS   OnboardingStep = "CLOUD_LOSS"
+	OnboardingStepLANGUAGE    OnboardingStep = "LANGUAGE"
+	OnboardingStepMASTERKEY   OnboardingStep = "MASTER_KEY"
+	OnboardingStepSERVERLOSS  OnboardingStep = "SERVER_LOSS"
+	OnboardingStepSETUPCHOICE OnboardingStep = "SETUP_CHOICE"
 )
 
 // Valid indicates whether the value is a known member of the OnboardingStep enum.
@@ -1164,6 +1165,8 @@ func (e OnboardingStep) Valid() bool {
 	case OnboardingStepMASTERKEY:
 		return true
 	case OnboardingStepSERVERLOSS:
+		return true
+	case OnboardingStepSETUPCHOICE:
 		return true
 	default:
 		return false
@@ -4287,7 +4290,7 @@ type OAuthSignInRequest struct {
 	RedirectUri string `json:"redirectUri"`
 }
 
-// OnboardingStep A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+// OnboardingStep A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `SETUP_CHOICE` completes only on continuing setup. Opening recovery leaves it pending. Completing a pending key before a pending choice returns 409. `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
 type OnboardingStep string
 
 // OnboardingStepCompletion Whether root admin completed an onboarding step

@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -27,7 +29,7 @@ const (
 	historicalMigration = "20200101000000"
 	// notifierHeaderBytes makes the encrypted notifier secret large enough that the Databasus backup
 	// spans several encrypted chunks, which an exact chunk-boundary cut needs.
-	notifierHeaderBytes = 2 << 20
+	notifierHeaderBytes = 18 << 20
 )
 
 // lostInstallation is what remains of the source installation once its server is gone: the two
@@ -86,6 +88,7 @@ func loseSourceInstallation(t *testing.T, cycle *recoveryCycle) lostInstallation
 		"INSERT INTO goose_db_version (version_id, is_applied) VALUES ("+historicalMigration+", true)")
 
 	root.completeOnboardingStep(t, apiclient.OnboardingStepLANGUAGE)
+	root.completeOnboardingStep(t, apiclient.OnboardingStepSETUPCHOICE)
 	root.completeOnboardingStep(t, apiclient.OnboardingStepMASTERKEY)
 	root.completeOnboardingStep(t, apiclient.OnboardingStepSERVERLOSS)
 
@@ -294,7 +297,29 @@ func saveDatabasusBackup(
 	require.Equal(t, http.StatusOK, downloadResponse.StatusCode())
 	require.NotEmpty(t, downloadResponse.Body)
 
-	return downloadResponse.Body, savedBackup.SourceRelease
+	require.Greater(t, len(downloadResponse.Body), 16<<20)
+
+	var keys []string
+	for object := range instance.cycle.storageClient.ListObjects(t.Context(), backupBucket, minio.ListObjectsOptions{Recursive: true}) {
+		require.NoError(t, object.Err)
+
+		if strings.Contains(object.Key, savedBackup.Id.String()) {
+			keys = append(keys, object.Key)
+		}
+	}
+
+	require.Len(t, keys, 1)
+	require.True(t, strings.HasSuffix(keys[0], ".dbbackup"))
+
+	object, err := instance.cycle.storageClient.GetObject(t.Context(), backupBucket, keys[0], minio.GetObjectOptions{})
+	require.NoError(t, err)
+	defer func() { _ = object.Close() }()
+
+	direct, err := io.ReadAll(object)
+	require.NoError(t, err)
+	require.Equal(t, downloadResponse.Body, direct)
+
+	return direct, savedBackup.SourceRelease
 }
 
 // getPartialCopy accepts the backup once its copy in the remote storage is stored and the copy in

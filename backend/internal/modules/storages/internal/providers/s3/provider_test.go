@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/google/uuid"
@@ -621,6 +622,116 @@ func TestDeleteFile(t *testing.T) {
 }
 
 func TestSaveFile(t *testing.T) {
+	t.Run("selects a single object through five GiB when the encrypted size is known", func(t *testing.T) {
+		for _, size := range []int64{16 << 20, 16<<20 + 1, 100 << 20, 4800<<20 + 1, 5 << 30} {
+			require.True(t, (partLayout{}).fitsPreparedObject(&size))
+		}
+
+		require.False(t, (partLayout{}).fitsPreparedObject(new(int64(5<<30+1))))
+		require.False(t, (partLayout{}).fitsPreparedObject(nil))
+	})
+
+	t.Run("rejects an interrupted stream after one full block", func(t *testing.T) {
+		client, target := setupChunkedBucket(t)
+		name := uuid.NewString()
+		source := io.MultiReader(
+			bytes.NewReader(generateBytes(testInnerPartSize)),
+			iotest.ErrReader(io.ErrUnexpectedEOF),
+		)
+
+		err := target.provider.SaveFile(t.Context(), target.access(name), source)
+
+		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		require.Empty(t, listObjectKeys(t, client, target.settings.Bucket, name))
+	})
+
+	t.Run("rejects unexpected EOF before the declared size", func(t *testing.T) {
+		client, target := setupChunkedBucket(t)
+
+		for _, size := range []int{32, testInnerPartSize + 37} {
+			name := uuid.NewString()
+			access := target.access(name)
+			access.PreparedSizeBytes = new(int64(size + 1))
+			source := io.MultiReader(bytes.NewReader(generateBytes(size)), iotest.ErrReader(io.ErrUnexpectedEOF))
+
+			require.ErrorIs(t, target.provider.SaveFile(t.Context(), access, source), errPreparedSize)
+			require.Empty(t, listObjectKeys(t, client, target.settings.Bucket, name))
+		}
+	})
+
+	t.Run("splits oversized prepared archives and records exact spans", func(t *testing.T) {
+		client, target := setupChunkedBucket(t)
+		limit := 2 * testInnerPartSize
+		target.provider.partLayout.maxPreparedSize = int64(limit)
+		content := generateBytes(limit + 2)
+
+		for _, offset := range []int{-1, 1} {
+			name := uuid.NewString() + ".dbbackup"
+			access := target.access(name)
+			access.PreparedSizeBytes = new(int64(len(content) + offset))
+
+			err := target.provider.SaveFile(t.Context(), access, bytes.NewReader(content))
+
+			require.ErrorIs(t, err, errPreparedSize)
+			require.Empty(t, listObjectKeys(t, client, target.settings.Bucket, name))
+		}
+
+		name := uuid.NewString() + ".dbbackup"
+		access := target.access(name)
+		access.PreparedSizeBytes = new(int64(len(content)))
+
+		require.NoError(t, target.provider.SaveFile(t.Context(), access, bytes.NewReader(content)))
+
+		first, second := name+".part000001", name+".part000002"
+		require.ElementsMatch(
+			t,
+			[]string{first, second, name + ".parts"},
+			listObjectKeys(t, client, target.settings.Bucket, name),
+		)
+
+		manifest, found, err := (&bucket{settings: target.settings}).readManifest(t.Context(), client, name)
+		require.NoError(t, err)
+		require.True(t, found)
+		require.Equal(t, int64(len(content)), manifest.TotalSize)
+		require.Equal(
+			t,
+			objectSpansOf(map[string][]byte{first: content[:limit], second: content[limit:]}, first, second),
+			manifest.Parts,
+		)
+
+		require.Equal(t, content, readWholeFile(t, target, name))
+	})
+
+	t.Run("stores one prepared object across normal rollover and rejects length mismatches", func(t *testing.T) {
+		client, target := setupChunkedBucket(t)
+		content := generateBytes(3 * testInnerPartSize)
+
+		for _, offset := range []int64{-1, 1, 0} {
+			name := uuid.NewString() + ".dbbackup"
+			access := target.access(name)
+			access.PreparedSizeBytes = new(int64(len(content)) + offset)
+			if offset == 0 {
+				target.provider.partLayout.maxPreparedSize = int64(len(content))
+			}
+
+			err := target.provider.SaveFile(t.Context(), access, bytes.NewReader(content))
+			keys := listObjectKeys(t, client, target.settings.Bucket, name)
+
+			if offset != 0 {
+				require.Error(t, err)
+				require.Empty(t, keys)
+				continue
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, []string{name}, keys)
+			require.Equal(t, content, readWholeFile(t, target, name))
+
+			require.NoError(t, target.provider.DeleteFile(t.Context(), access))
+			require.Empty(t, listObjectKeys(t, client, target.settings.Bucket, name))
+		}
+	})
+
 	t.Run("writes one object without a manifest when the stream fits one part", func(t *testing.T) {
 		rawClient, testedBucket := setupChunkedBucket(t)
 		persistedBytes := generateBytes(1024)

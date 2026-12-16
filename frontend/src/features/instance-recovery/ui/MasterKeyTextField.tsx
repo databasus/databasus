@@ -5,15 +5,13 @@ import { useTranslation } from 'react-i18next';
 interface Props {
   id: string;
   value: string;
-  error?: string;
   isDisabled: boolean;
   onChange: (value: string) => void;
 }
 
 // The server compares the key byte for byte, but a single-line input drops line breaks from its
-// value. A paste is therefore stored from the clipboard text itself, so the uploaded key keeps the
-// exact whitespace and line endings it was saved with, while the field shows one masked line.
-export function MasterKeyTextField({ id, value, error, isDisabled, onChange }: Props) {
+// value.
+export function MasterKeyTextField({ id, value, isDisabled, onChange }: Props) {
   const { t } = useTranslation();
 
   const insertPastedText = (event: ClipboardEvent<HTMLInputElement>) => {
@@ -32,9 +30,13 @@ export function MasterKeyTextField({ id, value, error, isDisabled, onChange }: P
     <PasswordInput
       id={id}
       label={t('instanceRecovery.form.masterKey')}
-      description={t('instanceRecovery.form.masterKeyDescription')}
+      description={
+        <>
+          {!value && <span>{t('instanceRecovery.form.masterKeyMissing')}</span>}{' '}
+          <span>{t('instanceRecovery.form.masterKeyDescription')}</span>
+        </>
+      }
       inputWrapperOrder={['label', 'input', 'description', 'error']}
-      error={error}
       value={value}
       disabled={isDisabled}
       autoComplete="off"

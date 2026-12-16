@@ -4428,10 +4428,10 @@ export interface components {
             expiresAt: string;
         };
         /**
-         * @description A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+         * @description A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `SETUP_CHOICE` completes only on continuing setup. Opening recovery leaves it pending. Completing a pending key before a pending choice returns 409. `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
          * @enum {string}
          */
-        OnboardingStep: "LANGUAGE" | "MASTER_KEY" | "SERVER_LOSS" | "CLOUD_LOSS";
+        OnboardingStep: "LANGUAGE" | "SETUP_CHOICE" | "MASTER_KEY" | "SERVER_LOSS" | "CLOUD_LOSS";
         /** @description Whether root admin completed an onboarding step */
         OnboardingStepCompletion: {
             /** @description `true` records the step as completed; `false` is refused */

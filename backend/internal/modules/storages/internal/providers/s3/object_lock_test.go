@@ -200,7 +200,7 @@ func TestTestConnectionCompliance(t *testing.T) {
 
 func TestSaveFileMultipartProtection(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"protected", "ordinary", "lost completion", "lost manifest", "missing completion ID", "null completion ID", "missing manifest ID", "null manifest ID", "default before chunk", "default before retry", "default before manifest", "retry manifest"} {
+	for _, scenario := range []string{"prepared", "prepared short retention", "protected", "ordinary", "lost completion", "lost manifest", "missing completion ID", "null completion ID", "missing manifest ID", "null manifest ID", "default before chunk", "default before retry", "default before manifest", "retry manifest"} {
 		t.Run("checks each creation across midnight with "+scenario, func(t *testing.T) {
 			t.Parallel()
 			source := clock.NewManual(time.Date(2030, 1, 1, 23, 59, 59, 0, time.UTC))
@@ -287,15 +287,34 @@ func TestSaveFileMultipartProtection(t *testing.T) {
 					w.Header().Set("X-Amz-Version-Id", version)
 				}
 				bucket.Retention[version] = time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+				if scenario == "prepared short retention" {
+					bucket.Retention[version] = source.Now().Add(time.Hour)
+				}
 			}
 			target.provider.clock = source
 			target.provider.partLayout = partLayout{innerPartSize: 4, maxPartsPerObject: 1}
 			if scenario != "ordinary" {
 				target.settings.ObjectLockDays = new(30)
 			}
-			err := target.provider.SaveFile(t.Context(), target.access("backup"), strings.NewReader("123456"))
+
+			access := target.access("backup")
+			if strings.HasPrefix(scenario, "prepared") {
+				access.PreparedSizeBytes = new(int64(6))
+			}
+
+			err := target.provider.SaveFile(t.Context(), access, strings.NewReader("123456"))
 			bucket.WaitForRequests()
+
 			switch scenario {
+			case "prepared", "prepared short retention":
+				if scenario == "prepared" {
+					require.NoError(t, err)
+				} else {
+					require.ErrorIs(t, err, providers.ErrObjectLock)
+				}
+
+				require.EqualValues(t, 1, verified.Load())
+				require.Zero(t, manifests.Load())
 			case "ordinary":
 				require.Zero(t, bucket.Requests["legal-hold"])
 				require.NoError(t, err)

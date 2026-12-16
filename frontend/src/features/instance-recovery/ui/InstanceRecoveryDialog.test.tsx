@@ -4,21 +4,25 @@ import { HttpResponse, http } from 'msw';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { instanceRecoveryApi, isRestoredSignInExpected } from '@/entities/instance-backups';
-import { buildRecovery } from '@/pages/instance-settings/ui/instance-backups/instanceBackups.fixture';
-import { InstanceRecoveryDialog } from '@/pages/instance-settings/ui/instance-backups/recovery/InstanceRecoveryDialog';
+import {
+  instanceRecoveryApi,
+  isRestoredSignInExpected,
+  buildRecovery,
+} from '@/entities/instance-backups';
+import { InstanceRecoveryDialog } from '@/features/instance-recovery/ui/InstanceRecoveryDialog';
 import { API_BASE_PATH } from '@/shared/api';
 import { activateSession } from '@/shared/auth';
-import { DICTIONARIES } from '@/shared/i18n';
+import { DICTIONARIES, formatDateTime } from '@/shared/i18n';
 import { advanceFakeClock } from '@/shared/lib/test/advanceFakeClock';
 import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
 import { mockSignedInAccount } from '@/shared/lib/test/mockSignedInAccount';
 import { releaseAndSettle } from '@/shared/lib/test/releaseAndSettle';
 import { renderScreen } from '@/shared/lib/test/renderScreen';
+import { getUserClockFormat } from '@/shared/time';
 
 const server = setUpMockApi();
 const text = DICTIONARIES.en.instanceRecovery;
-const archiveFile = new File(['encrypted archive'], 'databasus.dbsbackup', {
+const archiveFile = new File(['encrypted archive'], 'databasus.dbbackup', {
   type: 'application/octet-stream',
 });
 
@@ -86,13 +90,24 @@ afterEach(() => {
 });
 
 describe('InstanceRecoveryDialog', () => {
-  it('names the missing archive and the empty key without uploading', async () => {
+  it.each(['neither', 'archive', 'key'])('requires both inputs when given %s', async (input) => {
     const { user } = renderImport();
 
-    await user.click(screen.getByRole('button', { name: text.form.upload }));
+    if (input === 'archive') await chooseArchive(user);
+    if (input === 'key') pasteKey('source-key');
 
-    expect(screen.getByText(text.form.archiveMissing)).toBeTruthy();
-    expect(screen.getByText(text.form.masterKeyMissing)).toBeTruthy();
+    const upload = screen.getByRole('button', { name: text.form.upload });
+    expect(upload.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByLabelText(text.form.masterKey).getAttribute('aria-invalid')).not.toBe(
+      'true',
+    );
+    if (input !== 'archive') {
+      const picker = screen.getByRole('button', { description: text.form.archiveMissing });
+      expect(picker.getAttribute('aria-invalid')).not.toBe('true');
+    }
+    if (input !== 'key') expect(screen.getByText(text.form.masterKeyMissing)).toBeTruthy();
+
+    await user.click(upload);
     expect(uploads()).toHaveLength(0);
   });
 
@@ -137,13 +152,13 @@ describe('InstanceRecoveryDialog', () => {
     expect(screen.getByText(/Databasus 3\.1\.0/)).toBeTruthy();
   });
 
-  it('keeps the inputs for correction when the key does not open the archive', async () => {
+  it.each([
+    ['MASTER_KEY_INVALID', text.failures.masterKeyInvalid],
+    ['ARCHIVE_INVALID', text.failures.archiveInvalid],
+    ['ARCHIVE_INCOMPLETE', text.failures.archiveIncomplete],
+  ] as const)('allows correction after %s', async (failure, message) => {
     server.use(
-      mockApi.post(
-        '/instance-recoveries',
-        202,
-        buildRecovery({ status: 'FAILED', failure: 'MASTER_KEY_INVALID' }),
-      ),
+      mockApi.post('/instance-recoveries', 202, buildRecovery({ status: 'FAILED', failure })),
     );
     const { user } = renderImport();
 
@@ -151,9 +166,12 @@ describe('InstanceRecoveryDialog', () => {
     pasteKey('wrong-key');
     await user.click(screen.getByRole('button', { name: text.form.upload }));
 
-    expect(await screen.findByText(text.failures.masterKeyInvalid)).toBeTruthy();
+    expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.getByText(text.form.correctAndRetry)).toBeTruthy();
-    expect(screen.getByRole('button', { name: text.form.upload })).toBeTruthy();
+
+    server.use(mockApi.post('/instance-recoveries', 202, readyRecovery));
+    await user.click(screen.getByRole('button', { name: text.form.upload }));
+    expect(await screen.findByText(text.form.ready)).toBeTruthy();
   });
 
   it('names the release the archive needs when versions differ', async () => {
@@ -171,6 +189,27 @@ describe('InstanceRecoveryDialog', () => {
     await user.click(screen.getByRole('button', { name: text.form.upload }));
 
     expect(await screen.findByText(/Recover it with Databasus 3\.0\.4/)).toBeTruthy();
+    expect(screen.queryByText(text.form.correctAndRetry)).toBeNull();
+  });
+
+  it.each(['upload', 'preparation'])('explains insufficient space during %s', async (stage) => {
+    server.use(
+      stage === 'upload'
+        ? mockApi.post('/instance-recoveries', 409, buildProblem('insufficient_disk_space', 409))
+        : mockApi.post(
+            '/instance-recoveries',
+            202,
+            buildRecovery({ status: 'FAILED', failure: 'INSUFFICIENT_DISK_SPACE' }),
+          ),
+    );
+    const { user } = renderImport();
+
+    await chooseArchive(user);
+    pasteKey('source-key');
+    await user.click(screen.getByRole('button', { name: text.form.upload }));
+
+    expect(await screen.findByText(text.failures.insufficientDiskSpace)).toBeTruthy();
+    expect(screen.queryByText(text.form.correctAndRetry)).toBeNull();
   });
 
   it('shows the upload limit refusal', async () => {
@@ -185,20 +224,33 @@ describe('InstanceRecoveryDialog', () => {
   });
 
   it('cancels a prepared recovery and starts empty when reopened', async () => {
-    server.use(
-      mockApi.post('/instance-recoveries', 202, readyRecovery),
-      mockApi.post('/instance-recoveries/{instanceRecoveryId}/cancel', 200, {
-        ...readyRecovery,
-        status: 'CANCELLED',
-      }),
-    );
+    const cancellation = mockApi.delayed({
+      method: 'post',
+      path: '/instance-recoveries/{instanceRecoveryId}/cancel',
+      status: 200,
+      body: { ...readyRecovery, status: 'CANCELLED' },
+    });
+    const cancel = vi.spyOn(instanceRecoveryApi, 'cancelRecovery');
+    const apply = vi.spyOn(instanceRecoveryApi, 'applyRecovery');
+    server.use(mockApi.post('/instance-recoveries', 202, readyRecovery), cancellation.handler);
     const { user } = renderImport();
 
     await chooseArchive(user);
     pasteKey('source-key');
     await user.click(screen.getByRole('button', { name: text.form.upload }));
+
     const dialog = within(await screen.findByRole('dialog', { name: text.apply.title }));
+    await user.click(dialog.getByRole('checkbox', { name: text.apply.confirmReplacement }));
+    const replace = dialog.getByRole('button', { name: text.apply.submit });
+    expect(replace.hasAttribute('disabled')).toBe(false);
+
     await user.click(dialog.getByRole('button', { name: DICTIONARIES.en.common.actions.cancel }));
+    await waitFor(() => expect(cancellations()).toHaveLength(1));
+    expect(replace.hasAttribute('disabled')).toBe(true);
+    await user.click(replace);
+    expect(apply).not.toHaveBeenCalled();
+
+    await releaseAndSettle(cancel, cancellation.release);
     await reopen(user);
 
     expect(cancellations()).toHaveLength(1);
@@ -264,9 +316,13 @@ describe('InstanceRecoveryDialog', () => {
     );
     const { user } = renderImport();
 
-    await chooseArchive(user);
+    fireEvent.drop(screen.getByText(text.form.archivePlaceholder), {
+      dataTransfer: { files: [archiveFile] },
+    });
     pasteKey('source-key');
     await user.click(screen.getByRole('button', { name: text.form.upload }));
+
+    expect(await screen.findByText(text.form.uploading)).toBeTruthy();
     await waitFor(() => expect(uploadSignal).toBeDefined());
     await user.click(screen.getByRole('button', { name: DICTIONARIES.en.common.actions.close }));
 
@@ -291,7 +347,20 @@ describe('InstanceRecoveryDialog', () => {
     pasteKey('source-key');
     await user.click(screen.getByRole('button', { name: text.form.upload }));
     const dialog = within(await screen.findByRole('dialog', { name: text.apply.title }));
-    expect(dialog.getByText(/Databasus 3\.1\.0/)).toBeTruthy();
+    const time = formatDateTime(
+      readyRecovery.snapshotAt!,
+      'en-GB',
+      getUserClockFormat().use12Hours,
+    );
+    expect(
+      dialog.getByText(
+        text.form.snapshot
+          .replace('{{time}}', time)
+          .replace('{{version}}', readyRecovery.sourceRelease!),
+      ),
+    ).toBeTruthy();
+    expect(dialog.getByText(text.apply.description)).toBeTruthy();
+    expect(dialog.getByText(DICTIONARIES.en.setupChoice.saveKey)).toBeTruthy();
     const submit = dialog.getByRole('button', { name: text.apply.submit });
 
     expect(submit.hasAttribute('disabled')).toBe(true);

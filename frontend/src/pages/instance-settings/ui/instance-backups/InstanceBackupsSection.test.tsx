@@ -13,7 +13,7 @@ import {
   buildStatus,
   localChoice,
   s3Choice,
-} from '@/pages/instance-settings/ui/instance-backups/instanceBackups.fixture';
+} from '@/entities/instance-backups';
 import { InstanceBackupsSection } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupsSection';
 import { InstanceSettingsPage } from '@/pages/instance-settings/ui/InstanceSettingsPage';
 import { API_BASE_PATH } from '@/shared/api';

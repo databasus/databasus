@@ -3,22 +3,22 @@ import { FileArchive, Upload, X } from 'lucide-react';
 import { type DragEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useLocale } from '@/shared/i18n';
+import { getWebsitePageUrl, useLocale } from '@/shared/i18n';
 import { formatBytes } from '@/shared/lib';
 
 interface Props {
+  isOnboarding: boolean;
   archive: File | null;
-  error?: string;
   isDisabled: boolean;
   onChange: (archive: File | null) => void;
 }
 
-export function RecoveryArchivePicker({ archive, error, isDisabled, onChange }: Props) {
+export function RecoveryArchivePicker({ isOnboarding, archive, isDisabled, onChange }: Props) {
   const { t } = useTranslation();
-  const { formatNumber } = useLocale();
+  const { locale, formatNumber } = useLocale();
   const labelId = useId();
   const contentId = useId();
-  const errorId = useId();
+  const hintId = useId();
   const resetRef = useRef<() => void>(null);
   const [isDraggedOver, setIsDraggedOver] = useState(false);
 
@@ -47,9 +47,9 @@ export function RecoveryArchivePicker({ archive, error, isDisabled, onChange }: 
               {...props}
               disabled={isDisabled}
               aria-labelledby={`${labelId} ${contentId}`}
-              aria-describedby={error ? errorId : undefined}
+              aria-describedby={!archive ? hintId : undefined}
               className={`flex w-full items-center gap-3 rounded-md border border-dashed px-4 py-3 pe-12 text-start text-sm transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60 ${
-                error ? 'border-danger' : isDraggedOver ? 'border-accent bg-hover' : 'border-border'
+                isDraggedOver ? 'border-accent bg-hover' : 'border-border'
               }`}
               onDragOver={(event) => {
                 event.preventDefault();
@@ -68,7 +68,9 @@ export function RecoveryArchivePicker({ archive, error, isDisabled, onChange }: 
                 <span className="block text-xs text-muted">
                   {archive
                     ? formatBytes(archive.size, formatNumber)
-                    : t('instanceRecovery.form.archiveHint')}
+                    : isOnboarding
+                      ? t('setupChoice.fileHint')
+                      : t('instanceRecovery.form.archiveHint')}
                 </span>
               </span>
             </UnstyledButton>
@@ -86,9 +88,19 @@ export function RecoveryArchivePicker({ archive, error, isDisabled, onChange }: 
           </ActionIcon>
         )}
       </div>
-      {error && (
-        <p id={errorId} className="mt-1 text-xs text-danger">
-          {error}
+      {!archive && isOnboarding && (
+        <a
+          className="mt-1 inline-block text-xs text-accent underline"
+          href={getWebsitePageUrl('faqRecovery', locale)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t('setupChoice.combine')}
+        </a>
+      )}
+      {!archive && (
+        <p id={hintId} className="mt-1 text-xs text-muted">
+          {t('instanceRecovery.form.archiveMissing')}
         </p>
       )}
     </div>

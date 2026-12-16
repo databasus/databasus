@@ -2615,6 +2615,16 @@ export const es: typeof en = {
       deleted: 'eliminada',
     },
   },
+  setupChoice: {
+    title: '¿Cómo quiere empezar?',
+    continueSetup: 'Continuar la configuración de Databasus',
+    recover: 'Recuperar Databasus desde una copia de seguridad',
+    later: 'También puede recuperar una copia más tarde en la configuración de Databasus.',
+    fileHint: 'Elija el archivo .dbbackup de su almacenamiento de copias de seguridad.',
+    combine: 'Cómo unir las partes de una copia',
+    saveKey:
+      'También se sustituirá la clave maestra actual. Guárdela antes si necesita abrir copias de esta instalación.',
+  },
   instanceRecovery: {
     open: 'Recuperar desde una copia de seguridad',
     form: {
@@ -2634,7 +2644,8 @@ export const es: typeof en = {
       upload: 'Subir y comprobar',
       uploading: 'Subiendo el archivo...',
       preparing: 'Comprobando y preparando la copia de seguridad de Databasus...',
-      ready: 'La copia de seguridad de Databasus está lista para sustituir esta instalación.',
+      ready:
+        'Detenga el servidor anterior de Databasus antes de continuar. De lo contrario, ambos servidores harán las mismas copias.',
       snapshot: 'Instantánea del {{time}}, creada con Databasus {{version}}.',
       releaseMismatch:
         'Este archivo se creó con Databasus {{sourceRelease}} y esta instalación ejecuta {{runningRelease}}. Recupérelo con Databasus {{sourceRelease}}.',
@@ -2650,7 +2661,7 @@ export const es: typeof en = {
       description:
         'Las cuentas, la configuración y el historial de copias de seguridad actuales se sustituyen por la instantánea. Su sesión actual termina y deberá entrar con una cuenta de la copia de seguridad de Databasus.',
       confirmReplacement: 'Entiendo que el estado actual de esta instalación se sustituirá',
-      submit: 'Sustituir',
+      submit: 'Sustituir esta instalación',
     },
     discardedCleanup:
       'Las escrituras y eliminaciones de archivos sin terminar de la instancia anterior se descartaron en lugar de repetirse: {{count}}. Puede que tenga que limpiar esos archivos manualmente.',
@@ -2663,14 +2674,13 @@ export const es: typeof en = {
       masterKeyInvalid:
         'La clave maestra no descifra este archivo de copia de seguridad de Databasus.',
       releaseMismatch: 'La copia de seguridad de Databasus se creó con otra versión de Databasus.',
-      schemaIncompatible:
-        'La copia de seguridad de Databasus no coincide con el esquema de base de datos de esta versión.',
-      insufficientDiskSpace:
-        'El servidor no tiene suficiente espacio libre en disco para preparar la recuperación.',
-      importFailed: 'No se pudo importar la copia de seguridad de Databasus.',
-      expired: 'La recuperación preparada caducó antes de aplicarse.',
-      quiescenceFailed: 'Databasus no pudo detener su trabajo para aplicar la recuperación.',
-      interrupted: 'La recuperación se interrumpió.',
+      schemaIncompatible: 'Use la compilación de Databasus que creó esta copia o elija otra copia.',
+      insufficientDiskSpace: 'Libere espacio en el servidor de Databasus y vuelva a intentarlo.',
+      importFailed: 'Databasus no pudo importar esta copia. Vuelva a subirla o elija otra.',
+      expired: 'La recuperación ha caducado. Vuelva a subir la copia.',
+      quiescenceFailed:
+        'Databasus no pudo detener todas las tareas. La instalación sigue intacta. Espere a que terminen y vuelva a subir la copia.',
+      interrupted: 'Se interrumpió la recuperación. Vuelva a subir la copia.',
     },
   },
   authenticatorApp: {

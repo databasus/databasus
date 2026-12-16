@@ -162,6 +162,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Databasus backup incident | One unresolved protection problem, such as a failed, partially saved, overdue or stopped Databasus backup. It carries the state of its system-mail delivery and reminders. It differs from notifications about user databases, which go through workspace notifiers. |
 | Databasus recovery | An operation that replaces the instance's internal state and master key with a Databasus backup and its separately saved key. The instance then runs its work at once. A recovery starts either from mounted files at startup or from an archive file uploaded by root admin. It restores no user database and copies no backup files. |
 | Schema identity | The digest of a release's migration bundle, together with the migration versions applied in a database. A Databasus backup records it, and recovery compares it with the running release. |
+| Setup choice | After language selection, root admin can continue Databasus setup or start recovery. Opening recovery leaves this step pending. |
 | Download token | A single-use token that lets the browser download one logical backup. |
 | Restore target | The database a restore writes into, given with its connection settings and restore options. |
 | Connection draft | The connection settings being entered in the interface, before they are sent. They can belong to a new database, a saved database or a restore target. |

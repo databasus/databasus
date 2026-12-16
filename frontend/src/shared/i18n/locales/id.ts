@@ -2455,6 +2455,16 @@ export const id: typeof en = {
       deleted: 'dihapus',
     },
   },
+  setupChoice: {
+    title: 'Bagaimana ingin memulai?',
+    continueSetup: 'Lanjutkan penyiapan Databasus',
+    recover: 'Pulihkan Databasus dari backup',
+    later: 'Anda juga dapat memulihkan backup nanti di pengaturan Databasus.',
+    fileHint: 'Pilih file .dbbackup dari penyimpanan backup.',
+    combine: 'Cara menggabungkan bagian backup',
+    saveKey:
+      'Kunci master saat ini juga akan diganti. Simpan dahulu jika perlu membuka backup dari instalasi ini.',
+  },
   instanceRecovery: {
     open: 'Pulihkan dari backup',
     form: {
@@ -2472,7 +2482,8 @@ export const id: typeof en = {
       upload: 'Unggah dan periksa',
       uploading: 'Mengunggah file...',
       preparing: 'Memeriksa dan menyiapkan backup Databasus...',
-      ready: 'Backup Databasus siap menggantikan instalasi ini.',
+      ready:
+        'Hentikan server Databasus lama sebelum melanjutkan. Jika tidak, kedua server akan menjalankan backup yang sama.',
       snapshot: 'Snapshot {{time}}, dibuat oleh Databasus {{version}}.',
       releaseMismatch:
         'File ini dibuat oleh Databasus {{sourceRelease}}, sedangkan instalasi ini menjalankan {{runningRelease}}. Pulihkan dengan Databasus {{sourceRelease}}.',
@@ -2488,7 +2499,7 @@ export const id: typeof en = {
       description:
         'Akun, pengaturan, dan riwayat backup saat ini diganti dengan isi snapshot. Sesi saat ini berakhir, lalu masuk kembali dengan akun dari backup Databasus.',
       confirmReplacement: 'Saya paham bahwa kondisi instalasi ini saat ini akan diganti',
-      submit: 'Ganti',
+      submit: 'Ganti instalasi ini',
     },
     discardedCleanup:
       'Penulisan dan penghapusan file yang belum selesai dari instance lama dibuang, bukan diulang: {{count}}. File-file tersebut mungkin perlu dibersihkan secara manual.',
@@ -2499,14 +2510,15 @@ export const id: typeof en = {
       archiveIncomplete: 'File backup Databasus tidak lengkap.',
       masterKeyInvalid: 'Kunci master tidak dapat mendekripsi file backup Databasus ini.',
       releaseMismatch: 'Backup Databasus dibuat oleh rilis Databasus yang lain.',
-      schemaIncompatible: 'Backup Databasus tidak cocok dengan skema database rilis ini.',
-      insufficientDiskSpace:
-        'Server tidak memiliki cukup ruang disk kosong untuk menyiapkan pemulihan.',
-      importFailed: 'Backup Databasus tidak dapat diimpor.',
-      expired: 'Pemulihan yang sudah disiapkan kedaluwarsa sebelum diterapkan.',
+      schemaIncompatible:
+        'Gunakan versi build Databasus yang membuat backup ini atau pilih backup lain.',
+      insufficientDiskSpace: 'Kosongkan ruang di server Databasus lalu coba lagi.',
+      importFailed:
+        'Databasus tidak dapat mengimpor backup ini. Unggah kembali atau pilih backup lain.',
+      expired: 'Pemulihan telah kedaluwarsa. Unggah kembali backup.',
       quiescenceFailed:
-        'Databasus tidak dapat menghentikan pekerjaannya untuk menerapkan pemulihan.',
-      interrupted: 'Pemulihan terhenti.',
+        'Databasus tidak dapat menghentikan semua tugas. Instalasi tetap utuh. Tunggu hingga tugas selesai lalu unggah kembali backup.',
+      interrupted: 'Pemulihan terhenti. Unggah kembali backup.',
     },
   },
   authenticatorApp: {

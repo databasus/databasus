@@ -5,11 +5,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/app/apptest"
+	"databasus-backend/internal/app/apptest/enginetest"
 	apiclient "databasus-backend/internal/lib/apiclient"
+	containers "databasus-backend/internal/lib/testcontainers"
 )
 
 func TestCompleteOnboardingStep(t *testing.T) {
@@ -23,6 +26,7 @@ func TestCompleteOnboardingStep(t *testing.T) {
 
 		assert.Equal(t, []apiclient.OnboardingStep{
 			apiclient.OnboardingStepLANGUAGE,
+			apiclient.OnboardingStepSETUPCHOICE,
 			apiclient.OnboardingStepMASTERKEY,
 			apiclient.OnboardingStepSERVERLOSS,
 			apiclient.OnboardingStepCLOUDLOSS,
@@ -33,14 +37,22 @@ func TestCompleteOnboardingStep(t *testing.T) {
 		t.Parallel()
 		owner := newInstanceOwner(t)
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepLANGUAGE)
+		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepSETUPCHOICE)
+
+		assert.Equal(t, []apiclient.OnboardingStep{
+			apiclient.OnboardingStepMASTERKEY,
+			apiclient.OnboardingStepSERVERLOSS,
+			apiclient.OnboardingStepCLOUDLOSS,
+		}, getStatus(t, owner.RootAdmin).PendingOnboardingSteps)
+
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepMASTERKEY)
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepSERVERLOSS)
 		otherSession := signInAgain(t, owner.App, owner.RootAdmin.Email)
 
-		stepsAfterTwo := getStatus(t, otherSession).PendingOnboardingSteps
+		remainingSteps := getStatus(t, otherSession).PendingOnboardingSteps
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepCLOUDLOSS)
 
-		assert.Equal(t, []apiclient.OnboardingStep{apiclient.OnboardingStepCLOUDLOSS}, stepsAfterTwo)
+		assert.Equal(t, []apiclient.OnboardingStep{apiclient.OnboardingStepCLOUDLOSS}, remainingSteps)
 		assert.Empty(t, getStatus(t, otherSession).PendingOnboardingSteps)
 	})
 
@@ -55,6 +67,7 @@ func TestCompleteOnboardingStep(t *testing.T) {
 
 			stepsAfterDownload := getStatus(t, owner.RootAdmin).PendingOnboardingSteps
 			completeStep(t, owner.RootAdmin, apiclient.OnboardingStepLANGUAGE)
+			completeStep(t, owner.RootAdmin, apiclient.OnboardingStepSETUPCHOICE)
 			completeStep(t, owner.RootAdmin, apiclient.OnboardingStepMASTERKEY)
 
 			assert.Contains(t, stepsAfterDownload, apiclient.OnboardingStepMASTERKEY)
@@ -70,6 +83,7 @@ func TestCompleteOnboardingStep(t *testing.T) {
 		t.Parallel()
 		owner := newInstanceOwner(t)
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepLANGUAGE)
+		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepSETUPCHOICE)
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepMASTERKEY)
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepSERVERLOSS)
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepCLOUDLOSS)
@@ -82,29 +96,79 @@ func TestCompleteOnboardingStep(t *testing.T) {
 			getStatus(t, owner.RootAdmin).PendingOnboardingSteps)
 	})
 
-	t.Run(
-		"lists every step except the key step after an upgrade of an installation with an acknowledged key",
-		func(t *testing.T) {
+	for _, hasDatabase := range []bool{false, true} {
+		name := "lists pending steps after upgrade with an acknowledged key"
+		if hasDatabase {
+			name += " and a database"
+		}
+
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			owner := newInstanceOwner(t)
 			completeStep(t, owner.RootAdmin, apiclient.OnboardingStepLANGUAGE)
+			completeStep(t, owner.RootAdmin, apiclient.OnboardingStepSETUPCHOICE)
 			completeStep(t, owner.RootAdmin, apiclient.OnboardingStepMASTERKEY)
 
-			// Releases before the onboarding steps stored only the key acknowledgment, so the table is empty.
-			owner.App.ExecuteSQL(t, "DELETE FROM instancebackups_onboarding_steps")
+			steps := []apiclient.OnboardingStep{apiclient.OnboardingStepLANGUAGE}
+			workspace := apptest.CreateWorkspace(t, owner.RootAdmin, "Existing")
+			var databaseID uuid.UUID
+			if hasDatabase {
+				databaseID = owner.App.InsertDatabase(t, workspace.Id)
+				owner.App.ExecuteSQL(t, "DELETE FROM instancebackups_onboarding_steps WHERE step = 'LANGUAGE'")
+			} else {
+				owner.App.ExecuteSQL(t, "DELETE FROM instancebackups_onboarding_steps")
+				steps = append(steps, apiclient.OnboardingStepSETUPCHOICE)
+			}
 
-			assert.Equal(t, []apiclient.OnboardingStep{
-				apiclient.OnboardingStepLANGUAGE,
-				apiclient.OnboardingStepSERVERLOSS,
-				apiclient.OnboardingStepCLOUDLOSS,
-			}, getStatus(t, owner.RootAdmin).PendingOnboardingSteps)
-		},
-	)
+			steps = append(steps, apiclient.OnboardingStepSERVERLOSS, apiclient.OnboardingStepCLOUDLOSS)
+			assert.Equal(t, steps, getStatus(t, owner.RootAdmin).PendingOnboardingSteps)
+
+			if hasDatabase {
+				deleteDatabase(t, owner.RootAdmin, databaseID)
+			} else {
+				server := containers.StartPostgres(t, "postgres:16")
+				settings := enginetest.NewDatabaseSettings(t, apiclient.PostgresqlLogicalSettings{
+					Host:             server.Host,
+					Port:             server.Port,
+					Username:         containers.PostgresUsername,
+					Password:         new(containers.PostgresPassword),
+					Database:         new(containers.PostgresDatabase),
+					SslMode:          apiclient.PostgresqlSslModeDisable,
+					IncludeSchemas:   []string{},
+					ExcludeTables:    []string{},
+					ExcludeTableData: []string{},
+					CpuCount:         1,
+				})
+				apptest.CreateDatabase(t, owner.RootAdmin, workspace.Id, settings)
+			}
+
+			assert.Equal(t, steps, getStatus(t, owner.RootAdmin).PendingOnboardingSteps)
+		})
+	}
+
+	t.Run("refuses key acknowledgment when setup choice is pending", func(t *testing.T) {
+		t.Parallel()
+		owner := newInstanceOwner(t)
+		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepLANGUAGE)
+		pending := getStatus(t, owner.RootAdmin).PendingOnboardingSteps
+
+		response := requestStepCompletion(t, owner.RootAdmin, apiclient.OnboardingStepMASTERKEY, true)
+
+		requireProblemCode(
+			t,
+			response.StatusCode(),
+			response.Body,
+			http.StatusConflict,
+			apiclient.ProblemCodeOnboardingStepOutOfOrder,
+		)
+		assert.Equal(t, pending, getStatus(t, owner.RootAdmin).PendingOnboardingSteps)
+	})
 
 	t.Run("returns 409 onboarding_step_out_of_order while an earlier step is pending", func(t *testing.T) {
 		t.Parallel()
 		owner := newInstanceOwner(t)
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepLANGUAGE)
+		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepSETUPCHOICE)
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepMASTERKEY)
 
 		response := requestStepCompletion(t, owner.RootAdmin, apiclient.OnboardingStepCLOUDLOSS, true)
@@ -121,6 +185,7 @@ func TestCompleteOnboardingStep(t *testing.T) {
 		t.Parallel()
 		owner := newInstanceOwner(t)
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepLANGUAGE)
+		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepSETUPCHOICE)
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepMASTERKEY)
 		completeStep(t, owner.RootAdmin, apiclient.OnboardingStepSERVERLOSS)
 

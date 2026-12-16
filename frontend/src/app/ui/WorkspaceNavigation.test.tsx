@@ -12,6 +12,7 @@ import {
   DatabaseType,
   type Database,
 } from '@/entities/databases';
+import { buildStatus } from '@/entities/instance-backups';
 import { notifierApi } from '@/entities/notifiers';
 import { storageApi } from '@/entities/storages';
 import {
@@ -1335,6 +1336,52 @@ describe('Databasus backup destination deletion refusal', () => {
 });
 
 describe('Master key onboarding before the application', () => {
+  it('opens the existing storage after completing the only pending choice', async () => {
+    const user = openApplicationAsRootAdmin(
+      `/workspaces/${firstWorkspace.id}/storages`,
+      [firstWorkspace],
+      firstWorkspace.id,
+    );
+    const storage = { ...inlineStorage, workspaceId: firstWorkspace.id };
+    server.use(
+      mockApi.get('/storages', 200, { items: [storage] }),
+      mockApi.get('/storages/{storageId}', 200, storage),
+      mockApi.get(
+        '/instance-backup-statuses',
+        200,
+        buildStatus({ pendingOnboardingSteps: ['SETUP_CHOICE'] }),
+      ),
+      http.put(`*${API_BASE_PATH}/onboarding-steps/SETUP_CHOICE`, () => {
+        server.use(mockApi.get('/instance-backup-statuses', 200, buildStatus()));
+        return HttpResponse.json({ isCompleted: true });
+      }),
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Open Databasus' }));
+
+    expect((await screen.findAllByText(storage.name)).length).toBeGreaterThan(0);
+    expect(
+      server.getRequests().some((request) => request.url.endsWith('/master-key-exports')),
+    ).toBe(false);
+  });
+
+  it('opens the application without setup or backup status for another admin', async () => {
+    window.history.replaceState(null, '', '/');
+    const statusRead = vi.fn();
+    server.use(
+      http.get(`*${API_BASE_PATH}/instance-backup-statuses`, () => {
+        statusRead();
+        return HttpResponse.error();
+      }),
+    );
+
+    openApplication([firstWorkspace]);
+    await screen.findByRole('button', { name: 'Add database' });
+
+    expect(screen.queryByText('How would you like to start?')).toBeNull();
+    expect(statusRead).not.toHaveBeenCalled();
+  });
+
   it('shows the onboarding instead of the application until root admin completes every pending step', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     onTestFinished(() => {
@@ -1351,6 +1398,7 @@ describe('Master key onboarding before the application', () => {
       isRootEmailUsable: true,
       pendingOnboardingSteps: [
         'LANGUAGE' as const,
+        'SETUP_CHOICE' as const,
         'MASTER_KEY' as const,
         'SERVER_LOSS' as const,
         'CLOUD_LOSS' as const,
@@ -1390,6 +1438,7 @@ describe('Master key onboarding before the application', () => {
     ).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
+    await user.click(await screen.findByRole('button', { name: 'Continue Databasus setup' }));
     expect(
       await screen.findByRole('heading', { name: 'Save the master key', level: 1 }),
     ).toBeTruthy();
@@ -1419,6 +1468,12 @@ describe('Master key onboarding before the application', () => {
     await user.click(screen.getByRole('button', { name: 'Open Databasus' }));
 
     expect(await screen.findByRole('heading', { name: 'Databasus backups' })).toBeTruthy();
-    expect(completedSteps).toEqual(['LANGUAGE', 'MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS']);
+    expect(completedSteps).toEqual([
+      'LANGUAGE',
+      'SETUP_CHOICE',
+      'MASTER_KEY',
+      'SERVER_LOSS',
+      'CLOUD_LOSS',
+    ]);
   });
 });

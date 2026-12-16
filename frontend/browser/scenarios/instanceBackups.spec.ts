@@ -128,7 +128,7 @@ test.describe('Databasus backups section', () => {
 test.describe('Master key onboarding', () => {
   const installedKey = 'k3Jd-installed-master-key-9fQa';
   const pendingStatus = buildInstanceBackupStatus({
-    pendingOnboardingSteps: ['LANGUAGE', 'MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS'],
+    pendingOnboardingSteps: ['LANGUAGE', 'SETUP_CHOICE', 'MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS'],
   });
 
   test.use({
@@ -197,7 +197,7 @@ test.describe('Master key onboarding', () => {
         page.getByRole('heading', { name: onboardingText.language.title, exact: true, level: 1 }),
       ).toBeVisible();
       await expect(
-        page.getByText(onboardingText.stepOf.replace('{{step}}', '1').replace('{{total}}', '4')),
+        page.getByText(onboardingText.stepOf.replace('{{step}}', '1').replace('{{total}}', '5')),
       ).toBeVisible();
       await expect(
         page.getByRole('button', { name: dictionary.language.nativeName, exact: true }),
@@ -224,6 +224,22 @@ test.describe('Master key onboarding', () => {
       ).toBe(true);
       await page.getByRole('button', { name: onboardingText.next, exact: true }).click();
 
+      const recover = page.getByRole('button', { name: dictionary.setupChoice.recover });
+      await expect(page.getByText(dictionary.setupChoice.later)).toBeVisible();
+      await expect(
+        page.getByText(onboardingText.stepOf.replace('{{step}}', '2').replace('{{total}}', '5')),
+      ).toBeVisible();
+      await assertEnlargedTextReflow(page);
+      await recover.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByText(dictionary.setupChoice.fileHint)).toBeVisible();
+      const prefix = context.locale === 'en' ? '' : '/ru';
+      await expect(
+        page.getByRole('link', { name: dictionary.setupChoice.combine }),
+      ).toHaveAttribute('href', 'https://databasus.com' + prefix + '/faq/#recover-databasus');
+      await page.keyboard.press('Escape');
+      await expect(recover).toBeFocused();
+      await page.getByRole('button', { name: dictionary.setupChoice.continueSetup }).click();
       const onboarding = page.getByRole('heading', {
         name: dictionary.masterKey.onboarding.title,
         exact: true,
@@ -250,7 +266,7 @@ test.describe('Master key onboarding', () => {
       ).toEqual([installedKey]);
 
       await expect(
-        page.getByText(onboardingText.stepOf.replace('{{step}}', '2').replace('{{total}}', '4')),
+        page.getByText(onboardingText.stepOf.replace('{{step}}', '3').replace('{{total}}', '5')),
       ).toBeVisible();
       await closeButton.click();
 
@@ -267,7 +283,7 @@ test.describe('Master key onboarding', () => {
         await expect(heading).toBeVisible();
         await expect(
           page.getByText(
-            onboardingText.stepOf.replace('{{step}}', String(index + 3)).replace('{{total}}', '4'),
+            onboardingText.stepOf.replace('{{step}}', String(index + 4)).replace('{{total}}', '5'),
           ),
         ).toBeVisible();
         await expect(action).toBeDisabled();
@@ -302,7 +318,7 @@ test.describe('Master key onboarding', () => {
       expect(
         boundary.requests.filter((request) => request.path.startsWith('/onboarding-steps/')),
       ).toEqual(
-        ['LANGUAGE', 'MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS'].map((step) => ({
+        ['LANGUAGE', 'SETUP_CHOICE', 'MASTER_KEY', 'SERVER_LOSS', 'CLOUD_LOSS'].map((step) => ({
           method: 'PUT',
           path: `/onboarding-steps/${step}`,
           body: { isCompleted: true },
@@ -555,14 +571,16 @@ test.describe('Recovery import form', () => {
 
       await page.getByRole('button', { name: text.open, exact: true }).click();
       const importDialog = page.getByRole('dialog', { name: text.form.title, exact: true });
-      await importDialog.getByRole('button', { name: text.form.upload, exact: true }).click();
+      await expect(
+        importDialog.getByRole('button', { name: text.form.upload, exact: true }),
+      ).toBeDisabled();
       await expect(importDialog.getByText(text.form.archiveMissing, { exact: true })).toBeVisible();
       await expect(
         importDialog.getByText(text.form.masterKeyMissing, { exact: true }),
       ).toBeVisible();
 
       await page.locator('input[type="file"]').setInputFiles({
-        name: 'databasus.dbsbackup',
+        name: 'databasus.dbbackup',
         mimeType: 'application/octet-stream',
         buffer: Buffer.from('encrypted archive'),
       });
@@ -636,7 +654,7 @@ test.describe('Recovery key paste and restored sign-in', () => {
 
     await page.getByRole('button', { name: text.open, exact: true }).click();
     await page.locator('input[type="file"]').setInputFiles({
-      name: 'databasus.dbsbackup',
+      name: 'databasus.dbbackup',
       mimeType: 'application/octet-stream',
       buffer: Buffer.from('encrypted archive'),
     });

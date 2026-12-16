@@ -11,6 +11,7 @@ ADMINISTERS_NOTICE = "This is the first account on this instance, so it will adm
 
 ONBOARDING_STEP_TITLES = {
     "LANGUAGE": "Choose the interface language",
+    "SETUP_CHOICE": "How would you like to start?",
     "MASTER_KEY": "Save the master key",
     "SERVER_LOSS": "Databasus backs itself up, so you can restore it on another server",
     "CLOUD_LOSS": "You can back up to 2 or more storages at once, so you don't depend on one cloud or region",
@@ -44,7 +45,7 @@ def application_banner(page: Page) -> Locator:
     return page.get_by_role("banner").first
 
 
-def register_first_account(page: Page, account: Account) -> None:
+def register_first_account(page: Page, account: Account, *, stop_at_choice: bool = False) -> None:
     notice = page.get_by_text(ADMINISTERS_NOTICE)
     expect(notice).to_be_visible()
 
@@ -55,15 +56,21 @@ def register_first_account(page: Page, account: Account) -> None:
     page.get_by_role("button", name="Sign up", exact=True).click()
 
     expect(application_banner(page).or_(_onboarding(page))).to_be_visible()
+    if stop_at_choice:
+        page.get_by_role("button", name="Next", exact=True).click()
+        expect(
+            page.get_by_role("heading", name=ONBOARDING_STEP_TITLES["SETUP_CHOICE"])
+        ).to_be_visible()
+        return
     complete_onboarding(page)
 
 
-def sign_in(page: Page, account: Account) -> None:
+def sign_in(page: Page, account: Account, *, should_complete_onboarding: bool = True) -> None:
     page.get_by_placeholder("your@email.com").fill(account.email)
     page.get_by_placeholder("********", exact=True).fill(account.password)
     page.get_by_role("button", name="Sign in", exact=True).click()
 
-    if not account.is_root_admin:
+    if not account.is_root_admin or not should_complete_onboarding:
         expect(application_banner(page)).to_be_visible()
         return
 
@@ -113,9 +120,16 @@ def complete_onboarding(page: Page) -> None:
             action_name = "I've saved it in a safe place"
         elif index == len(pending_steps) - 1:
             action_name = "Open Databasus"
+        elif step == "SETUP_CHOICE":
+            action_name = "Continue Databasus setup"
         else:
             action_name = "Next"
         action = page.get_by_role("button", name=re.compile(f"^{re.escape(action_name)}"))
+
+        if step == "SETUP_CHOICE":
+            action.click()
+            expect(heading).to_be_hidden()
+            continue
 
         if step == "LANGUAGE":
             english_tile = page.get_by_role("button", name="English", exact=True)

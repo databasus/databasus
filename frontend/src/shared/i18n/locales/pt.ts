@@ -2599,6 +2599,16 @@ export const pt: typeof en = {
       deleted: 'excluída',
     },
   },
+  setupChoice: {
+    title: 'Como você quer começar?',
+    continueSetup: 'Continuar a configuração do Databasus',
+    recover: 'Restaurar o Databasus de um backup',
+    later: 'Você também pode restaurar um backup mais tarde nas configurações do Databasus.',
+    fileHint: 'Escolha o arquivo .dbbackup no armazenamento de backups.',
+    combine: 'Como juntar as partes de um backup',
+    saveKey:
+      'A chave mestra atual também será substituída. Salve-a antes se precisar abrir backups desta instalação.',
+  },
   instanceRecovery: {
     open: 'Recuperar a partir de um backup',
     form: {
@@ -2616,7 +2626,8 @@ export const pt: typeof en = {
       upload: 'Enviar e verificar',
       uploading: 'Enviando o arquivo...',
       preparing: 'Verificando e preparando o backup do Databasus...',
-      ready: 'O backup do Databasus está pronto para substituir esta instalação.',
+      ready:
+        'Pare o servidor antigo do Databasus antes de continuar. Caso contrário, os dois servidores farão os mesmos backups.',
       snapshot: 'Snapshot de {{time}}, criado pelo Databasus {{version}}.',
       releaseMismatch:
         'Este arquivo foi criado pelo Databasus {{sourceRelease}}, e esta instalação executa a versão {{runningRelease}}. Recupere-o com o Databasus {{sourceRelease}}.',
@@ -2632,7 +2643,7 @@ export const pt: typeof en = {
       description:
         'As contas, as configurações e o histórico de backups atuais são substituídos pelo snapshot. Sua sessão atual termina, e você entra com uma conta do backup do Databasus.',
       confirmReplacement: 'Entendo que o estado atual desta instalação será substituído',
-      submit: 'Substituir',
+      submit: 'Substituir esta instalação',
     },
     discardedCleanup:
       'Gravações e exclusões de arquivos inacabadas da instância antiga foram descartadas em vez de repetidas: {{count}}. Esses arquivos podem precisar de limpeza manual.',
@@ -2645,13 +2656,14 @@ export const pt: typeof en = {
       masterKeyInvalid: 'A chave mestra não descriptografa este arquivo de backup do Databasus.',
       releaseMismatch: 'O backup do Databasus foi criado por outra versão do Databasus.',
       schemaIncompatible:
-        'O backup do Databasus não corresponde ao esquema do banco de dados desta versão.',
-      insufficientDiskSpace:
-        'O servidor não tem espaço livre em disco suficiente para preparar a recuperação.',
-      importFailed: 'Não foi possível importar o backup do Databasus.',
-      expired: 'A recuperação preparada expirou antes de ser aplicada.',
-      quiescenceFailed: 'O Databasus não conseguiu pausar o trabalho para aplicar a recuperação.',
-      interrupted: 'A recuperação foi interrompida.',
+        'Use a compilação do Databasus que criou este backup ou escolha outro backup.',
+      insufficientDiskSpace: 'Libere espaço no servidor do Databasus e tente novamente.',
+      importFailed:
+        'O Databasus não conseguiu importar este backup. Envie-o novamente ou escolha outro.',
+      expired: 'A recuperação expirou. Envie o backup novamente.',
+      quiescenceFailed:
+        'O Databasus não conseguiu parar todas as tarefas. A instalação continua intacta. Aguarde o fim das tarefas e envie o backup novamente.',
+      interrupted: 'A recuperação foi interrompida. Envie o backup novamente.',
     },
   },
   authenticatorApp: {

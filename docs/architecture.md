@@ -483,6 +483,7 @@ The specs `databasus-backups`, `databasus-recovery`, `databasus-backup-alerts` a
 - **Produce once, deliver independently.** One dump is encrypted into a single file on the data volume. Each destination then receives that file with its own retries and outcome.
   - A broken storage therefore cannot fail the dump or the other copies, and a retry does not rerun the dump.
   - This is the one exception to disk-free backup streaming. The staged file holds encrypted bytes only.
+  - S3 receives the known encrypted size so it can store archives up to 5 GiB as one directly downloadable object. Larger archives use numbered objects and a manifest.
 - **Destinations reference storages.** A destination is an existing workspace storage, not a copy of its settings, so workspace editors keep their ordinary rights over it.
   - Every-storage mode, the default, makes every storage of every workspace a destination except the excluded ones. Manual mode uses the selection instead. Destinations are computed, so a storage anyone creates is backed up without a step by root admin.
   - Each destination keeps a delivery state, created when Databasus first sees it as a destination. The state carries the deadline and the generation that rejects a late upload after the storage left the destinations and came back.

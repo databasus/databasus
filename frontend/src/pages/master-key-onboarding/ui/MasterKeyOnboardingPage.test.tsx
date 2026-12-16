@@ -3,7 +3,11 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { InstanceBackupStatus } from '@/entities/instance-backups';
+import {
+  buildRecovery,
+  type InstanceBackupStatus,
+  buildStatus as buildBackupStatus,
+} from '@/entities/instance-backups';
 import { MasterKeyOnboardingPage } from '@/pages/master-key-onboarding/ui/MasterKeyOnboardingPage';
 import { API_BASE_PATH } from '@/shared/api';
 import { activateSession } from '@/shared/auth';
@@ -11,6 +15,7 @@ import { DICTIONARIES, SUPPORTED_LOCALES } from '@/shared/i18n';
 import { BrowserClipboard } from '@/shared/lib/BrowserClipboard';
 import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
 import { mockSignedInAccount } from '@/shared/lib/test/mockSignedInAccount';
+import { releaseAndSettle } from '@/shared/lib/test/releaseAndSettle';
 import { renderScreen } from '@/shared/lib/test/renderScreen';
 
 const server = setUpMockApi();
@@ -18,18 +23,8 @@ const text = DICTIONARIES.en.masterKey;
 const installedKey = 'k3Jd-installed-master-key-9fQa\n';
 const keyPreview = 'k3Jd••••••••••••9fQa';
 
-const buildStatus = (status: Partial<InstanceBackupStatus> = {}): InstanceBackupStatus => ({
-  health: 'NOT_CONFIGURED',
-  destinations: [],
-  incident: null,
-  isEmailConfigured: true,
-  isRootEmailUsable: true,
-  pendingOnboardingSteps: ['MASTER_KEY'],
-  isConfirmationCodeRequired: false,
-  reminder: { isEligible: false },
-  recovery: null,
-  ...status,
-});
+const buildStatus = (status: Partial<InstanceBackupStatus> = {}): InstanceBackupStatus =>
+  buildBackupStatus({ pendingOnboardingSteps: ['MASTER_KEY'], ...status });
 
 const renderPage = (
   status: InstanceBackupStatus = buildStatus(),
@@ -130,6 +125,141 @@ const getStepIndicator = (step: number, total: number) =>
 const findTitle = () => screen.findByRole('heading', { name: text.onboarding.title, level: 1 });
 
 describe('Master key onboarding page', () => {
+  it('returns to the pending choice without exporting the key after closing recovery', async () => {
+    const exports = useKeyExport();
+    const completed = useStepCompletions();
+    const { user } = renderPage(
+      buildStatus({ pendingOnboardingSteps: ['SETUP_CHOICE', 'MASTER_KEY'] }),
+    );
+    const choice = DICTIONARIES.en.setupChoice;
+
+    expect(screen.getByText(choice.later)).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: choice.recover }));
+    expect(screen.getByText(choice.fileHint)).toBeTruthy();
+    expect(screen.getByRole('link', { name: choice.combine }).getAttribute('href')).toBe(
+      'https://databasus.com/faq/#recover-databasus',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(completed).toHaveLength(0);
+    expect(exports).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: choice.continueSetup }));
+    await findTitle();
+    expect(completed.map((item) => item.step)).toEqual(['SETUP_CHOICE']);
+  });
+
+  it('requires an app code for recovery during setup when two-factor sign-in is enabled', async () => {
+    const recovery = DICTIONARIES.en.instanceRecovery;
+    server.use(mockApi.post('/instance-recoveries', 202, buildRecovery({ status: 'READY' })));
+    const { user } = renderPage(
+      buildStatus({ pendingOnboardingSteps: ['SETUP_CHOICE'], isConfirmationCodeRequired: true }),
+      undefined,
+      true,
+    );
+
+    await user.click(screen.getByRole('button', { name: DICTIONARIES.en.setupChoice.recover }));
+    await user.upload(
+      document.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(['archive'], 'test.dbbackup'),
+    );
+    await user.type(screen.getByLabelText(recovery.form.masterKey), 'source-key');
+    await user.click(screen.getByRole('button', { name: recovery.form.upload }));
+    await user.click(
+      await screen.findByRole('checkbox', { name: recovery.apply.confirmReplacement }),
+    );
+
+    const replace = screen.getByRole('button', { name: recovery.apply.submit });
+    expect(replace.hasAttribute('disabled')).toBe(true);
+    await user.type(
+      await screen.findByLabelText(DICTIONARIES.en.authenticatorApp.code.appCode),
+      '123456',
+    );
+    expect(replace.hasAttribute('disabled')).toBe(false);
+
+    server.use(
+      mockApi.post(
+        '/instance-recoveries/{instanceRecoveryId}/apply',
+        202,
+        buildRecovery({ status: 'APPLYING' }),
+      ),
+      mockApi.get(
+        '/instance-recoveries/{instanceRecoveryId}',
+        200,
+        buildRecovery({ status: 'FAILED', failure: 'QUIESCENCE_FAILED' }),
+      ),
+    );
+    await user.click(replace);
+    await screen.findByText(recovery.form.applying);
+    act(() => vi.advanceTimersByTime(2_000));
+
+    expect(await screen.findByText(recovery.failures.quiescenceFailed)).toBeTruthy();
+    expect(screen.getByText(recovery.form.archiveMissing)).toBeTruthy();
+    expect(screen.getByText(recovery.form.masterKeyMissing)).toBeTruthy();
+    expect(screen.getByRole('link', { name: DICTIONARIES.en.setupChoice.combine })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: recovery.form.upload }).hasAttribute('disabled'),
+    ).toBe(true);
+  });
+
+  it('locks both actions during completion and restores them on refusal', async () => {
+    const refusal = mockApi.delayed({
+      method: 'put',
+      path: '/onboarding-steps/{onboardingStep}',
+      status: 500,
+      body: buildProblem('internal', 500),
+    });
+    server.use(refusal.handler);
+    const submissions = () =>
+      server
+        .getRequests()
+        .filter((request) => request.url.endsWith('/onboarding-steps/SETUP_CHOICE'));
+
+    const exports = useKeyExport();
+    let finishRefresh = () => {};
+    const refresh = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+
+    const { user } = renderPage(buildStatus({ pendingOnboardingSteps: ['SETUP_CHOICE'] }), refresh);
+    expect(screen.queryByText(getStepIndicator(1, 1))).toBeNull();
+    const open = screen.getByRole('button', { name: text.onboarding.open });
+    const recover = screen.getByRole('button', { name: DICTIONARIES.en.setupChoice.recover });
+
+    await user.click(open);
+    await waitFor(() => expect(submissions()).toHaveLength(1));
+    expect(open.hasAttribute('disabled')).toBe(true);
+    expect(recover.hasAttribute('disabled')).toBe(true);
+
+    await user.click(open);
+    await user.click(recover);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    refusal.release();
+    await screen.findByRole('alert');
+    expect(submissions()).toHaveLength(1);
+    expect(open.hasAttribute('disabled')).toBe(false);
+    expect(recover.hasAttribute('disabled')).toBe(false);
+
+    const completions = useStepCompletions();
+    await user.click(open);
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(open.hasAttribute('disabled')).toBe(true);
+    expect(recover.hasAttribute('disabled')).toBe(true);
+
+    await user.click(open);
+    await user.click(recover);
+    expect(completions).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(exports).toHaveLength(0);
+
+    await releaseAndSettle(refresh, finishRefresh);
+  });
+
   it('offers the browser languages first, switches the language at once and then shows the key step', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['ru-RU', 'de', 'en-US']);
     useKeyExport();

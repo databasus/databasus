@@ -18,7 +18,7 @@ import { RecoverySceneView } from '@/pages/master-key-onboarding/ui/RecoveryScen
 // Long enough to watch the story at least once, then think about it.
 const RECOVERY_STEP_WAIT_MILLISECONDS = 30_000;
 
-export type RecoveryStory = Exclude<OnboardingStep, 'LANGUAGE' | 'MASTER_KEY'>;
+export type RecoveryStory = Extract<OnboardingStep, 'SERVER_LOSS' | 'CLOUD_LOSS'>;
 
 interface StoryCopy {
   title: string;

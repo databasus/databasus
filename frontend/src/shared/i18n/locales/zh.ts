@@ -2423,6 +2423,15 @@ export const zh: typeof en = {
       deleted: '已删除',
     },
   },
+  setupChoice: {
+    title: '你想如何开始？',
+    continueSetup: '继续设置 Databasus',
+    recover: '从备份恢复 Databasus',
+    later: '你也可以稍后在 Databasus 设置中从备份恢复。',
+    fileHint: '请从备份存储中选择 .dbbackup 文件。',
+    combine: '如何合并分卷备份',
+    saveKey: '当前主密钥也将被替换。如果还需要打开此实例的备份，请先保存主密钥。',
+  },
   instanceRecovery: {
     open: '从备份恢复',
     form: {
@@ -2439,7 +2448,7 @@ export const zh: typeof en = {
       upload: '上传并检查',
       uploading: '正在上传文件…',
       preparing: '正在检查并准备 Databasus 备份…',
-      ready: 'Databasus 备份已准备好替换当前安装。',
+      ready: '请先停止旧的 Databasus 服务器，否则两台服务器都会运行相同的备份任务。',
       snapshot: '快照时间 {{time}}，由 Databasus {{version}} 生成。',
       releaseMismatch:
         '此文件由 Databasus {{sourceRelease}} 生成，而当前安装运行的是 {{runningRelease}}。请使用 Databasus {{sourceRelease}} 恢复它。',
@@ -2452,7 +2461,7 @@ export const zh: typeof en = {
       description:
         '当前的账户、设置和备份历史将被快照替换。你当前的会话会结束，之后需要用 Databasus 备份中的账户登录。',
       confirmReplacement: '我了解当前安装的状态将被替换',
-      submit: '替换',
+      submit: '替换此实例',
     },
     discardedCleanup:
       '旧实例未完成的文件写入和删除已被丢弃，没有重做：{{count}}。这些文件可能需要手动清理。',
@@ -2462,12 +2471,13 @@ export const zh: typeof en = {
       archiveIncomplete: 'Databasus 备份文件不完整。',
       masterKeyInvalid: '主密钥无法解密此 Databasus 备份文件。',
       releaseMismatch: '该 Databasus 备份由其他 Databasus 版本生成。',
-      schemaIncompatible: '该 Databasus 备份与此版本的数据库架构不匹配。',
-      insufficientDiskSpace: '服务器没有足够的可用磁盘空间来准备恢复。',
-      importFailed: '无法导入 Databasus 备份。',
-      expired: '准备好的恢复在应用前已过期。',
-      quiescenceFailed: 'Databasus 无法暂停其工作以应用恢复。',
-      interrupted: '恢复已中断。',
+      schemaIncompatible: '请使用创建此备份时的 Databasus 构建版本，或选择其他备份。',
+      insufficientDiskSpace: '请释放 Databasus 服务器上的空间后重试。',
+      importFailed: 'Databasus 无法导入此备份。请重新上传或选择其他备份。',
+      expired: '恢复操作已过期。请重新上传备份。',
+      quiescenceFailed:
+        'Databasus 无法停止所有任务。当前实例未发生变化。请等任务结束后重新上传备份。',
+      interrupted: '恢复操作已中断。请重新上传备份。',
     },
   },
   authenticatorApp: {

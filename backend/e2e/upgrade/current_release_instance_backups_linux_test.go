@@ -3,6 +3,7 @@ package upgrade
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -22,7 +23,8 @@ type currentInstanceBackupSettings struct {
 }
 
 type currentInstanceBackupStatus struct {
-	Recovery *struct {
+	PendingOnboardingSteps []string `json:"pendingOnboardingSteps"`
+	Recovery               *struct {
 		ID string `json:"id"`
 	} `json:"recovery"`
 }
@@ -52,6 +54,10 @@ func checkInstanceNotRecovered(ctx context.Context, api *apiClient) error {
 	var status currentInstanceBackupStatus
 	if err := api.get(ctx, "/instance-backup-statuses", &status); err != nil {
 		return fmt.Errorf("read the Databasus backup status after the upgrade: %w", err)
+	}
+
+	if status.PendingOnboardingSteps == nil || slices.Contains(status.PendingOnboardingSteps, "SETUP_CHOICE") {
+		return fmt.Errorf("unexpected onboarding steps after upgrade: %v", status.PendingOnboardingSteps)
 	}
 
 	if status.Recovery != nil {

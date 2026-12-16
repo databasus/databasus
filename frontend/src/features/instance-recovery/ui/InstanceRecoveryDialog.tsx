@@ -7,13 +7,14 @@ import {
   INSTANCE_RECOVERY_FAILURE_LABEL_KEYS,
   type InstanceRecovery,
   InstanceRecoveryStatus,
+  clearRestoredSignInExpectation,
   expectRestoredSignIn,
   instanceRecoveryApi,
 } from '@/entities/instance-backups';
-import { MasterKeyTextField } from '@/pages/instance-settings/ui/instance-backups/recovery/MasterKeyTextField';
-import { RecoveryArchivePicker } from '@/pages/instance-settings/ui/instance-backups/recovery/RecoveryArchivePicker';
-import { RecoveryReplacementStep } from '@/pages/instance-settings/ui/instance-backups/recovery/RecoveryReplacementStep';
-import { useSessionMutation } from '@/shared/api';
+import { MasterKeyTextField } from '@/features/instance-recovery/ui/MasterKeyTextField';
+import { RecoveryArchivePicker } from '@/features/instance-recovery/ui/RecoveryArchivePicker';
+import { RecoveryReplacementStep } from '@/features/instance-recovery/ui/RecoveryReplacementStep';
+import { ApiError, useSessionMutation } from '@/shared/api';
 import { useSessionGuard } from '@/shared/auth';
 import { translateApiError } from '@/shared/i18n';
 import { Dialog } from '@/shared/ui';
@@ -21,21 +22,18 @@ import { Dialog } from '@/shared/ui';
 const RECOVERY_POLL_INTERVAL_MS = 2_000;
 
 interface Props {
+  isOnboarding?: boolean;
   isCodeRequired: boolean;
   onClose: () => void;
 }
 
-// The archive handle and the entered key live only in this dialog's state. Its owner mounts it only
-// while it is open and remounts it on a session change, so neither outlives the dialog or the
-// account that entered them. Closing before apply cancels the server-side recovery as well, because
-// a pending one would block the next import until it expires.
-export function InstanceRecoveryDialog({ isCodeRequired, onClose }: Props) {
+// Remount per session to discard secrets. A known preparation blocks another upload until cancellation or expiry.
+export function InstanceRecoveryDialog({ isOnboarding = false, isCodeRequired, onClose }: Props) {
   const { t } = useTranslation();
   const isCurrent = useSessionGuard();
   const keyId = useId();
   const [archive, setArchive] = useState<File | null>(null);
   const [masterKey, setMasterKey] = useState('');
-  const [isSubmitted, setIsSubmitted] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [recovery, setRecovery] = useState<InstanceRecovery>();
   const [error, setError] = useState<unknown>();
@@ -48,8 +46,8 @@ export function InstanceRecoveryDialog({ isCodeRequired, onClose }: Props) {
       instanceRecoveryApi.applyRecovery(recoveryId, code),
   });
 
-  const isArchiveMissing = isSubmitted && !archive;
-  const isKeyMissing = isSubmitted && masterKey.length === 0;
+  const isArchiveMissing = !archive;
+  const isKeyMissing = masterKey.length === 0;
   const isPreparing = recovery?.status === InstanceRecoveryStatus.VALIDATING;
   const isReady = recovery?.status === InstanceRecoveryStatus.READY;
   const isRestoring =
@@ -58,7 +56,6 @@ export function InstanceRecoveryDialog({ isCodeRequired, onClose }: Props) {
   const isClosingBlocked = isRestoring || applyMutation.isPending || isCancelling;
 
   const upload = async () => {
-    setIsSubmitted(true);
     if (!archive || masterKey.length === 0 || isUploading) return;
 
     const controller = new AbortController();
@@ -112,7 +109,7 @@ export function InstanceRecoveryDialog({ isCodeRequired, onClose }: Props) {
   };
 
   const apply = async (code?: string) => {
-    if (!recovery || applyMutation.isPending) return;
+    if (!recovery || isCancelling || applyMutation.isPending) return;
 
     setApplyError(undefined);
 
@@ -136,7 +133,11 @@ export function InstanceRecoveryDialog({ isCodeRequired, onClose }: Props) {
 
     try {
       const refreshedRecovery = await instanceRecoveryApi.getRecovery(recovery.id, { signal });
-      if (isCurrent() && !signal.aborted) setRecovery(refreshedRecovery);
+      if (!isCurrent() || signal.aborted) return;
+
+      if (refreshedRecovery.status === InstanceRecoveryStatus.FAILED)
+        clearRestoredSignInExpectation();
+      setRecovery(refreshedRecovery);
     } catch {
       // Applying restarts the application, so an unreachable server is expected until sign-in.
     }
@@ -167,6 +168,10 @@ export function InstanceRecoveryDialog({ isCodeRequired, onClose }: Props) {
     [],
   );
 
+  const canCorrectInput =
+    recovery?.failure === 'ARCHIVE_INVALID' ||
+    recovery?.failure === 'ARCHIVE_INCOMPLETE' ||
+    recovery?.failure === 'MASTER_KEY_INVALID';
   const failureText =
     recovery?.failure &&
     (recovery.failure === 'RELEASE_MISMATCH' && recovery.sourceRelease
@@ -203,20 +208,30 @@ export function InstanceRecoveryDialog({ isCodeRequired, onClose }: Props) {
         />
       ) : (
         <div className="text-sm">
-          <p className="text-muted">{t('instanceRecovery.form.description')}</p>
+          {failureText && (
+            <Alert
+              className="mt-3"
+              color="danger"
+              icon={<CircleAlert aria-hidden size={16} />}
+              title={failureText}
+            >
+              {canCorrectInput && t('instanceRecovery.form.correctAndRetry')}
+            </Alert>
+          )}
+
+          {!failureText && <p className="text-muted">{t('instanceRecovery.form.description')}</p>}
 
           <div className="mt-4 space-y-4">
             <RecoveryArchivePicker
+              isOnboarding={isOnboarding}
               archive={archive}
               isDisabled={isUploading || isPreparing}
-              error={isArchiveMissing ? t('instanceRecovery.form.archiveMissing') : undefined}
               onChange={setArchive}
             />
             <MasterKeyTextField
               id={keyId}
               value={masterKey}
               isDisabled={isUploading || isPreparing}
-              error={isKeyMissing ? t('instanceRecovery.form.masterKeyMissing') : undefined}
               onChange={setMasterKey}
             />
           </div>
@@ -232,23 +247,16 @@ export function InstanceRecoveryDialog({ isCodeRequired, onClose }: Props) {
             </div>
           )}
 
-          {failureText && (
-            <Alert
-              className="mt-3"
-              color="danger"
-              icon={<CircleAlert aria-hidden size={16} />}
-              title={failureText}
-            >
-              {t('instanceRecovery.form.correctAndRetry')}
-            </Alert>
-          )}
-
           <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
             <Button loading={isCancelling} onClick={() => void close()}>
               {t('common.actions.cancel')}
             </Button>
             {!isUploading && !isPreparing && (
-              <Button variant="filled" onClick={() => void upload()}>
+              <Button
+                variant="filled"
+                disabled={isArchiveMissing || isKeyMissing}
+                onClick={() => void upload()}
+              >
                 {t('instanceRecovery.form.upload')}
               </Button>
             )}
@@ -261,7 +269,11 @@ export function InstanceRecoveryDialog({ isCodeRequired, onClose }: Props) {
           className="mt-3"
           color="danger"
           icon={<CircleAlert aria-hidden size={16} />}
-          title={translateApiError(error, t)}
+          title={
+            error instanceof ApiError && error.code === 'insufficient_disk_space'
+              ? t('instanceRecovery.failures.insufficientDiskSpace')
+              : translateApiError(error, t)
+          }
         />
       )}
     </Dialog>

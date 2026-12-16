@@ -1,10 +1,8 @@
-import type {
-  InstanceBackup,
-  InstanceBackupDestinationChoice,
-  InstanceBackupSettings,
-  InstanceBackupStatus,
-  InstanceRecovery,
-} from '@/entities/instance-backups';
+import type { InstanceBackup } from '@/entities/instance-backups/model/InstanceBackup';
+import type { InstanceBackupDestinationChoice } from '@/entities/instance-backups/model/InstanceBackupDestinationChoice';
+import type { InstanceBackupSettings } from '@/entities/instance-backups/model/InstanceBackupSettings';
+import type { InstanceBackupStatus } from '@/entities/instance-backups/model/InstanceBackupStatus';
+import type { InstanceRecovery } from '@/entities/instance-backups/model/InstanceRecovery';
 
 export const s3Choice: InstanceBackupDestinationChoice = {
   storageId: '11111111-1111-4111-8111-111111111111',

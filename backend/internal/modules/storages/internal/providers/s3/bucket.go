@@ -67,6 +67,7 @@ const (
 
 func (b *bucket) saveFile(ctx context.Context, access providers.FileAccess, file io.Reader) error {
 	logger, fileName := access.Logger, access.FileName
+
 	select {
 	case <-ctx.Done():
 		return fmt.Errorf("upload cancelled before start: %w", ctx.Err())
@@ -93,17 +94,25 @@ func (b *bucket) saveFile(ctx context.Context, access providers.FileAccess, file
 	logger.DebugContext(ctx, "saving file to s3", slog.Any("file_name", fileName),
 		slog.Any("bucket", b.settings.Bucket), slog.Any("object_key", baseKey))
 
-	// Look ahead by one inner part to choose the layout. A stream that fits in a single inner part
-	// (WAL segments, .manifest files, small dumps, empty files) is written as one
-	// plain object {fileName} with no manifest, exactly as legacy backups are. Anything larger is
-	// split across {fileName}.partNNNNNN objects described by a {fileName}.parts manifest.
-	firstPart := make([]byte, innerPartSize)
-	firstPartLen, readErr := io.ReadFull(file, firstPart)
+	// One extra byte distinguishes a full single PUT from a multipart upload.
+	firstPart := make([]byte, innerPartSize+1)
+	firstPartLen, readErr := io.ReadFull(file, firstPart[:innerPartSize])
 	if readErr != nil && readErr != io.EOF && readErr != io.ErrUnexpectedEOF {
 		return fmt.Errorf("read error: %w", readErr)
 	}
 
-	if readErr == io.EOF || readErr == io.ErrUnexpectedEOF {
+	if readErr == nil {
+		_, readErr = io.ReadFull(file, firstPart[innerPartSize:])
+		if readErr != nil && readErr != io.EOF {
+			return fmt.Errorf("read error: %w", readErr)
+		}
+	}
+
+	if readErr != nil {
+		if access.PreparedSizeBytes != nil && int64(firstPartLen) != *access.PreparedSizeBytes {
+			return errPreparedSize
+		}
+
 		if err := b.uploadSingleObject(ctx, logger, client, baseKey, firstPart[:firstPartLen]); err != nil {
 			logger.ErrorContext(ctx, "failed to save file to s3", slog.Any("file_name", fileName),
 				slog.Any("object_key", baseKey), slog.Any("error", err))
@@ -120,47 +129,20 @@ func (b *bucket) saveFile(ctx context.Context, access providers.FileAccess, file
 		return nil
 	}
 
-	// The first part filled exactly: peek one more byte to tell "stream is exactly one inner part"
-	// (still single object, e.g. a 16 MiB WAL segment) from "stream is larger" (chunked).
-	peek := make([]byte, 1)
-	peekLen, peekErr := io.ReadFull(file, peek)
-	if peekErr != nil && peekErr != io.EOF {
-		return fmt.Errorf("read error: %w", peekErr)
-	}
+	source := io.MultiReader(bytes.NewReader(firstPart), file)
 
-	if peekLen == 0 {
-		if err := b.uploadSingleObject(ctx, logger, client, baseKey, firstPart); err != nil {
-			logger.ErrorContext(ctx, "failed to save file to s3", slog.Any("file_name", fileName),
-				slog.Any("object_key", baseKey), slog.Any("error", err))
-
-			return err
-		}
-
-		reportSaveToS3(
-			ctx,
-			logger,
-			savedObject{FileName: fileName, ObjectKey: baseKey, SizeBytes: int64(len(firstPart)), StartedAt: startedAt},
-		)
-
-		return nil
-	}
-
-	coreClient := &minio.Core{Client: client}
-
-	source := io.MultiReader(bytes.NewReader(firstPart), bytes.NewReader(peek[:peekLen]), file)
-
-	logger.DebugContext(ctx, "stream exceeds one part, saving to s3 as a chunked object",
+	logger.DebugContext(ctx, "stream exceeds one part, using multipart upload",
 		slog.Any("file_name", fileName), slog.Any("object_key", baseKey))
 
-	if err := b.uploadChunked(ctx, logger, coreClient, client, baseKey, source); err != nil {
+	if err := b.uploadMultipart(ctx, access, client, baseKey, source); err != nil {
 		_ = b.deleteFile(context.WithoutCancel(ctx), access)
-		logger.ErrorContext(ctx, "failed to save chunked file to s3", slog.Any("file_name", fileName),
+		logger.ErrorContext(ctx, "failed to save multipart file to s3", slog.Any("file_name", fileName),
 			slog.Any("object_key", baseKey), slog.Any("error", err))
 
 		return err
 	}
 
-	logger.DebugContext(ctx, "saved chunked file to s3",
+	logger.DebugContext(ctx, "saved multipart file to s3",
 		slog.String("file_name", fileName),
 		slog.String("object_key", baseKey),
 		slog.Duration("duration", time.Since(startedAt)))
@@ -259,16 +241,23 @@ func (b *bucket) uploadSingleObject(
 	return nil
 }
 
-func (b *bucket) uploadChunked(
+func (b *bucket) uploadMultipart(
 	ctx context.Context,
-	logger *slog.Logger,
-	coreClient *minio.Core,
+	access providers.FileAccess,
 	client *minio.Client,
 	baseKey string,
 	source io.Reader,
 ) error {
 	innerPartSize := b.provider.partLayout.innerPartSize
+	coreClient := &minio.Core{Client: client}
+	logger := access.Logger
+
 	maxParts := b.provider.partLayout.maxPartsPerObject
+	isSingle := b.provider.partLayout.fitsPreparedObject(access.PreparedSizeBytes)
+	if isSingle {
+		maxParts = int(*access.PreparedSizeBytes/int64(innerPartSize)) + 1
+	}
+
 	buf := make([]byte, innerPartSize)
 
 	var objectSpans []objectSpan
@@ -279,6 +268,9 @@ func (b *bucket) uploadChunked(
 
 	for !sourceEnded {
 		objectKey := partObjectKey(baseKey, objectIndex)
+		if isSingle {
+			objectKey = baseKey
+		}
 
 		upload := multipartUpload{bucket: b, core: coreClient, key: objectKey}
 		err := b.retryRequest(ctx, logger, s3Request{name: "new_multipart_upload", objectKey: objectKey}, upload.start)
@@ -315,7 +307,11 @@ func (b *bucket) uploadChunked(
 				upload.abort(ctx)
 				return err
 			}
-			objectHasher.Write(data)
+
+			if !isSingle {
+				objectHasher.Write(data)
+			}
+
 			parts = append(parts, minio.CompletePart{PartNumber: partNumber, ETag: part.ETag})
 
 			objectSize += int64(partLen)
@@ -332,6 +328,11 @@ func (b *bucket) uploadChunked(
 			break
 		}
 
+		if isSingle && objectSize != *access.PreparedSizeBytes {
+			upload.abort(ctx)
+			return errPreparedSize
+		}
+
 		completed, err := upload.complete(ctx, parts)
 		if err != nil {
 			upload.abort(ctx)
@@ -346,6 +347,10 @@ func (b *bucket) uploadChunked(
 			return err
 		}
 
+		if isSingle {
+			return nil
+		}
+
 		objectSpans = append(objectSpans, objectSpan{
 			Key:    objectKey,
 			Size:   objectSize,
@@ -353,6 +358,10 @@ func (b *bucket) uploadChunked(
 		})
 		totalSize += objectSize
 		objectIndex++
+	}
+
+	if access.PreparedSizeBytes != nil && totalSize != *access.PreparedSizeBytes {
+		return errPreparedSize
 	}
 
 	manifest := chunkedManifest{
@@ -539,4 +548,13 @@ func (b *bucket) putObject(ctx context.Context, logger *slog.Logger, client *min
 			committedObject{key: request.objectKey, version: uploaded.VersionID, minimum: opts.RetainUntilDate},
 		)
 	})
+}
+
+func (layout partLayout) fitsPreparedObject(size *int64) bool {
+	limit := layout.maxPreparedSize
+	if limit == 0 {
+		limit = 5 << 30
+	}
+
+	return size != nil && *size <= limit
 }

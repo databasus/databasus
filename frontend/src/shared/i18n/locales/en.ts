@@ -2545,6 +2545,16 @@ export const en = {
       deleted: 'deleted',
     },
   },
+  setupChoice: {
+    title: 'How would you like to start?',
+    continueSetup: 'Continue Databasus setup',
+    recover: 'Recover Databasus from backup',
+    later: 'You can also recover from a backup later in Databasus settings.',
+    fileHint: 'Choose the .dbbackup file from your backup storage.',
+    combine: 'How to combine a split backup',
+    saveKey:
+      'This also replaces your current master key. Save it first if you need to open backups from this installation.',
+  },
   instanceRecovery: {
     open: 'Recover from backup',
     form: {
@@ -2562,7 +2572,8 @@ export const en = {
       upload: 'Upload and check',
       uploading: 'Uploading the file...',
       preparing: 'Checking and preparing the Databasus backup...',
-      ready: 'The Databasus backup is ready to replace this installation.',
+      ready:
+        'Stop the old Databasus server before continuing. Otherwise both servers will run the same backups.',
       snapshot: 'Snapshot of {{time}}, made by Databasus {{version}}.',
       releaseMismatch:
         'This file was made by Databasus {{sourceRelease}}, and this installation runs {{runningRelease}}. Recover it with Databasus {{sourceRelease}}.',
@@ -2578,7 +2589,7 @@ export const en = {
       description:
         'Current accounts, settings and backup history are replaced by the snapshot. Your current session ends, and you sign in with an account from the Databasus backup.',
       confirmReplacement: 'I understand that the current state of this installation is replaced',
-      submit: 'Replace',
+      submit: 'Replace this installation',
     },
     discardedCleanup:
       'Unfinished file writes and deletions of the old instance were discarded instead of repeated: {{count}}. Their files may need manual cleanup.',
@@ -2591,13 +2602,14 @@ export const en = {
       masterKeyInvalid: 'The master key does not decrypt this Databasus backup file.',
       releaseMismatch: 'The Databasus backup was made by another Databasus release.',
       schemaIncompatible:
-        'The Databasus backup does not match the database schema of this release.',
-      insufficientDiskSpace:
-        'The server does not have enough free disk space to prepare the recovery.',
-      importFailed: 'The Databasus backup could not be imported.',
-      expired: 'The prepared recovery expired before it was applied.',
-      quiescenceFailed: 'Databasus could not stop its work to publish the recovery.',
-      interrupted: 'The recovery was interrupted.',
+        'This backup requires the Databasus build that created it. Use that build or choose another backup.',
+      insufficientDiskSpace: 'Free up space on the Databasus server and try again.',
+      importFailed:
+        'Databasus could not import this backup. Upload it again or choose another backup.',
+      expired: 'The recovery expired. Upload the backup again.',
+      quiescenceFailed:
+        'Databasus could not stop all running tasks. Your installation is unchanged. Wait for the tasks to finish, then upload the backup again.',
+      interrupted: 'Recovery was interrupted. Upload the backup again.',
     },
   },
   authenticatorApp: {

@@ -1202,3 +1202,17 @@ Both S3 test actions SHALL start the test without a warning about test files or 
 
 - **WHEN** an editor starts a test for bucket A and changes the bucket or the duration before dispatch
 - **THEN** the stale request is cancelled and the editor must test the new draft before saving
+
+### Requirement: Downloadable Databasus backups in S3
+
+S3 and compatible destinations SHALL store new encrypted Databasus backups up to and including 5 GiB as a single .dbbackup object. The stored size must match the prepared archive.
+
+#### Scenario: Multipart upload
+
+- **WHEN** a Databasus archive exceeds 16 MiB and fits the limit
+- **THEN** downloading the object directly yields the same archive as downloading from history
+
+#### Scenario: Larger archives
+
+- **WHEN** a Databasus backup exceeds 5 GiB
+- **THEN** keep numbered parts and the .parts manifest, with existing read and deletion behavior

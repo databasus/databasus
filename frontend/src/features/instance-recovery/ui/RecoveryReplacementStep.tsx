@@ -32,7 +32,7 @@ export function RecoveryReplacementStep({
   onCancel,
 }: Props) {
   const { t } = useTranslation();
-  const { formatDateTimeWithRelativeTime } = useLocale();
+  const { formatDateTime } = useLocale();
   const isCurrent = useSessionGuard();
   const [isReplacementConfirmed, setIsReplacementConfirmed] = useState(false);
   const [code, setCode] = useState('');
@@ -73,7 +73,7 @@ export function RecoveryReplacementStep({
   };
 
   const apply = () => {
-    if (isApplying || !isReplacementConfirmed) return;
+    if (isApplying || isCancelling || !isReplacementConfirmed) return;
 
     setCodeError(undefined);
 
@@ -91,12 +91,13 @@ export function RecoveryReplacementStep({
       {recovery.snapshotAt && recovery.sourceRelease && (
         <p className="mt-1">
           {t('instanceRecovery.form.snapshot', {
-            time: formatDateTimeWithRelativeTime(recovery.snapshotAt),
+            time: formatDateTime(recovery.snapshotAt),
             version: recovery.sourceRelease,
           })}
         </p>
       )}
       <p className="mt-3">{t('instanceRecovery.apply.description')}</p>
+      <p className="mt-2 font-medium">{t('setupChoice.saveKey')}</p>
 
       <Checkbox
         className="mt-3"
@@ -179,7 +180,14 @@ export function RecoveryReplacementStep({
           variant="filled"
           color="danger"
           loading={isApplying}
-          disabled={!isReplacementConfirmed || isApplying || (isCodeRequired && !code)}
+          disabled={
+            !isReplacementConfirmed || isApplying || isCancelling || (isCodeRequired && !code)
+          }
+          styles={{
+            root: { height: 'auto', maxWidth: '100%', paddingBlock: '0.5rem' },
+            inner: { height: 'auto' },
+            label: { whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.4 },
+          }}
           onClick={apply}
         >
           {t('instanceRecovery.apply.submit')}

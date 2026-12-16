@@ -34,3 +34,4 @@ var (
 	errProbeContent        = errors.New("storage returned different content than was written")
 	errProbeOwnership      = errors.New("S3 probe ownership could not be verified")
 )
+var errPreparedSize = errors.New("prepared stream length does not match its declared size")

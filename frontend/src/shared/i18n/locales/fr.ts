@@ -2627,6 +2627,16 @@ export const fr: typeof en = {
       deleted: 'supprimée',
     },
   },
+  setupChoice: {
+    title: 'Comment souhaitez-vous commencer ?',
+    continueSetup: 'Continuer la configuration de Databasus',
+    recover: 'Restaurer Databasus à partir d’une sauvegarde',
+    later: 'Vous pouvez aussi restaurer une sauvegarde plus tard dans les paramètres de Databasus.',
+    fileHint: 'Choisissez le fichier .dbbackup dans votre stockage de sauvegardes.',
+    combine: 'Comment réunir les parties d’une sauvegarde',
+    saveKey:
+      'Cette opération remplace aussi votre clé maîtresse actuelle. Enregistrez-la au préalable si vous devez ouvrir des sauvegardes de cette installation.',
+  },
   instanceRecovery: {
     open: "Restaurer à partir d'une sauvegarde",
     form: {
@@ -2646,7 +2656,8 @@ export const fr: typeof en = {
       upload: 'Envoyer et vérifier',
       uploading: 'Envoi du fichier...',
       preparing: 'Vérification et préparation de la sauvegarde Databasus...',
-      ready: 'La sauvegarde Databasus est prête à remplacer cette installation.',
+      ready:
+        'Arrêtez l’ancien serveur Databasus avant de continuer. Sinon, les deux serveurs lanceront les mêmes sauvegardes.',
       snapshot: 'Instantané du {{time}}, créé par Databasus {{version}}.',
       releaseMismatch:
         'Ce fichier a été créé par Databasus {{sourceRelease}}, alors que cette installation exécute {{runningRelease}}. Restaurez-le avec Databasus {{sourceRelease}}.',
@@ -2662,7 +2673,7 @@ export const fr: typeof en = {
       description:
         "Les comptes, les paramètres et l'historique des sauvegardes actuels sont remplacés par l'instantané. Votre session actuelle se termine, et vous vous connectez ensuite avec un compte de la sauvegarde Databasus.",
       confirmReplacement: "Je comprends que l'état actuel de cette installation sera remplacé",
-      submit: 'Remplacer',
+      submit: 'Remplacer cette installation',
     },
     discardedCleanup:
       "Les écritures et suppressions de fichiers inachevées de l'ancienne instance ont été abandonnées au lieu d'être rejouées : {{count}}. Ces fichiers devront peut-être être nettoyés manuellement.",
@@ -2675,14 +2686,14 @@ export const fr: typeof en = {
       masterKeyInvalid: 'La clé maîtresse ne déchiffre pas ce fichier de sauvegarde Databasus.',
       releaseMismatch: 'La sauvegarde Databasus a été créée par une autre version de Databasus.',
       schemaIncompatible:
-        'La sauvegarde Databasus ne correspond pas au schéma de base de données de cette version.',
-      insufficientDiskSpace:
-        "Le serveur n'a pas assez d'espace disque libre pour préparer la restauration.",
-      importFailed: "Impossible d'importer la sauvegarde Databasus.",
-      expired: "La restauration préparée a expiré avant d'être appliquée.",
+        'Utilisez la version exacte de Databasus qui a créé cette sauvegarde ou choisissez-en une autre.',
+      insufficientDiskSpace: 'Libérez de l’espace sur le serveur Databasus et réessayez.',
+      importFailed:
+        'Databasus n’a pas pu importer cette sauvegarde. Envoyez-la à nouveau ou choisissez-en une autre.',
+      expired: 'La restauration a expiré. Envoyez à nouveau la sauvegarde.',
       quiescenceFailed:
-        "Databasus n'a pas pu suspendre son activité pour appliquer la restauration.",
-      interrupted: 'La restauration a été interrompue.',
+        'Databasus n’a pas pu arrêter toutes les tâches. Votre installation reste intacte. Attendez la fin des tâches et renvoyez la sauvegarde.',
+      interrupted: 'La restauration a été interrompue. Envoyez à nouveau la sauvegarde.',
     },
   },
   authenticatorApp: {

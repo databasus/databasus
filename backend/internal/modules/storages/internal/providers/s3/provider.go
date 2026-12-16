@@ -31,6 +31,7 @@ type Provider struct {
 // partLayout is how a file is split into objects. Tests shrink it, because rolling at the production
 // 4800 MiB object boundary would need about 5 GiB per case.
 type partLayout struct {
+	maxPreparedSize   int64
 	innerPartSize     int
 	maxPartsPerObject int
 }
