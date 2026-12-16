@@ -63,9 +63,9 @@ The repository's skills live in `.agents/skills/`, which Codex reads directly. C
 | `mise run run` | Start the app locally: dev database, test fixtures, WAL backup source with its load generator, backend, frontend and website. Seeds a dev account with databases and restarts the backend when its code changes |
 | `mise run test-change <change>` | Check an OpenSpec change: run the tests its test plan, `tests.md`, selects |
 | `mise run test` | Run all tests for the usual Docker development environment; only a person starts it. [testing.md](docs/testing.md#checking-work) lists the included suites and the Podman/filesystem exceptions |
-| `mise run lint` | Check every module without changing files; `backend:lint`, `frontend:lint` and `python:lint` check one area |
+| `mise run lint` | Lint the entire project without changing files |
 | `mise run verify-deps` | Check known dependency pins, coordinated versions and local client hashes without changing the checkout |
-| `mise run format` | Format every module; `backend:format`, `frontend:format` and `python:format` format one area |
+| `mise run format` | Format the entire project |
 | `mise run doctor` | Check review tools and whether Codex project hooks are enabled and trusted, then whether the machine meets the prerequisites of the development environment |
 | `mise run review [<change>]` | Manually rerun parallel AI reviews of a finished OpenSpec change when hooks did not run or another review is needed |
 | `goose -dir backend/migrations create <name> sql` | Create a migration |

@@ -91,10 +91,8 @@ Refresh a lock file only when the update changes its inputs. For mise, retain th
 ```sh
 mise lock --platform linux-x64,linux-arm64
 mise lock --platform windows-x64 go python uv node pnpm golangci-lint
-mise install --locked --include-task-tools
+mise run dev:prepare
 go -C backend mod tidy -diff
-pnpm --dir frontend install --frozen-lockfile --ignore-scripts
-pnpm --dir website install --frozen-lockfile --ignore-scripts
 uv sync --locked --project e2e/browser
 ```
 
