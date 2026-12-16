@@ -63,7 +63,7 @@ Before starting reviewers the hook SHALL check the format of the change's test p
 - **THEN** OpenSpec reports the planning as incomplete, and the full proposal review does not start
 
 ### Requirement: What the full proposal review checks
-The full proposal review SHALL run several read-only reviewers in parallel, on the same models as the full implementation review: one per delta spec of the change, and one each for necessity, architecture, names, consistency of the proposal and design, the task list and test design, plus one for the interface when the change touches it. Each reviewer SHALL check only its own role, so that one reviewer's findings do not crowd out another's.
+The full proposal review SHALL run several read-only reviewers in parallel, on the same models as the full implementation review: one per delta spec of the change, and one each for necessity, architecture, names, consistency of the proposal and design, the task list, test design and test simplification, plus one for the interface when the change touches it. Each reviewer SHALL check only its own role, so that one reviewer's findings do not crowd out another's.
 
 The delta spec reviewer SHALL check that requirements are complete and testable, do not contradict the main specs, the proposal or the design, and that claims about existing code are true.
 
@@ -77,13 +77,21 @@ The consistency reviewer SHALL check that the decisions agree with each other an
 
 The task reviewer SHALL check that a task with a test covers every scenario, that every task has a verification, and that the task order is feasible. The task reviewer SHALL also check the test plan against the proposal, the design and the tasks: every area the change touches appears in the impact map, every test package, frontend test file and suite the tasks add or change tests in is selected, each exclusion gives a reason that holds, engine versions follow the version rule of the `change-test-plans` capability, and a change to end-to-end code selects the suites that capability names. It SHALL also check that no task verification runs `mise run test` or the Go test command over the whole backend module.
 
+Each reviewer SHALL receive common instructions and only its assigned role. A partial retry SHALL include repeat guidance for a previously completed role. The test simplification reviewer SHALL look for deletions, combinations and cheaper fixtures that preserve the agreed checks. It SHALL leave coverage gaps to other reviewers. Test volume alone MUST NOT block acceptance.
+
+#### Scenario: Focused review of test cost
+
+- **WHEN** the hook starts the tests and test simplification reviewers
+- **THEN** only test simplification receives the instructions to reduce test maintenance
+- **AND** only tests receives the instructions to check test design
+
 #### Scenario: A change with two delta specs
 - **WHEN** the full proposal review starts for a change with two delta specs whose test plan selects no frontend test and not the browser UI suite
-- **THEN** the hook starts eight reviewers concurrently: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, tasks and tests
+- **THEN** the hook starts nine reviewers concurrently: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, tasks, tests and test simplification
 
 #### Scenario: A large change runs in one wave
 - **WHEN** the full proposal review starts for a change with three delta specs whose test plan selects a frontend test file
-- **THEN** the hook starts all ten reviewers at once: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, tasks, tests and the interface
+- **THEN** the hook starts all eleven reviewers at once: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, tasks, tests, test simplification and the interface
 
 #### Scenario: A design that bypasses a module boundary
 - **WHEN** the design lets one module read another module's table directly and leaves `docs/architecture.md` unchanged
@@ -152,7 +160,7 @@ The task reviewer SHALL check that a task with a test covers every scenario, tha
 #### Scenario: All reviewers can start together
 
 - **WHEN** a proposal with four delta specs needs interface review and the time budget permits review
-- **THEN** all eleven reviewers run concurrently
+- **THEN** all twelve reviewers run concurrently
 
 ### Requirement: The agent resolves findings itself, except cutting the feature
 A reviewer SHALL return findings, each with a category, a path and a description. The categories are `gap` (a requirement is incomplete, a case is missing, or a new domain term is missing from the glossary), `mismatch` (artifacts contradict each other, the main specs, the code, the architecture rules or the naming rules), `tasks` (a scenario without a task with a test, a task without verification, an infeasible order), `test_design` (a planned test misses the promised outcome, unnecessarily depends on implementation details or bypasses an available contract), `simplify` (the same result for the user, noticeably simpler), `scope` (an option that changes the agreed scope) and `minor`. The hook SHALL block the turn when there is a `gap`, `mismatch`, `tasks`, `test_design` or `simplify` finding, and require the agent to resolve each one without asking the user. `scope` and `minor` findings MUST NOT block the turn. The agent MUST NOT apply a `scope` finding itself: changing the task's scope is the user's decision.
@@ -312,7 +320,7 @@ The tests reviewer SHALL examine planned setup, action and outcome against the c
 
 ### Requirement: Reuse existing scenarios when planning tests
 
-For each planned unit test, the tests reviewer SHALL check whether an existing integration or E2E scenario already detects the same regression under the same conditions or could do so with a focused assertion. A recommendation to reuse or extend a test SHALL identify the test and the existing or proposed assertion. Substantial maintenance savings with equivalent coverage warrant `simplify`. Modest savings warrant at most `minor`.
+For each planned unit test, the test simplification reviewer SHALL check whether an existing integration or E2E scenario already detects the same regression under the same conditions or could do so with a focused assertion. A recommendation to reuse or extend a test SHALL identify the test and the existing or proposed assertion. Substantial maintenance savings with equivalent coverage warrant `simplify`. Modest savings warrant at most `minor`.
 
 #### Scenario: A planned test duplicates existing coverage
 
@@ -329,3 +337,8 @@ For each planned unit test, the tests reviewer SHALL check whether an existing i
 
 - **WHEN** an integration test exercises one retention cutoff and checking the full range of boundary cases through the API would be too slow
 - **THEN** the reviewer retains the distinct unit cases
+
+#### Scenario: The cost of a speculative failure is uncertain
+
+- **WHEN** a rare low-impact failure permits a safe retry and the value of an expensive permanent fixture is unclear
+- **THEN** the test simplification reviewer reports `scope` with the cost and lost evidence for the user to decide during planning

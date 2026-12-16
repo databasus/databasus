@@ -172,7 +172,7 @@ Before finishing an implementation, the agent runs the relevant formatters, lint
 What the agent does with findings:
 
 - **A blocking finding** names an agreed requirement or applicable rule, a concrete scenario and the consequence attributable to the change. The agent resolves it without asking the user. Then the agent finishes the turn again. It fixes the code, the documentation or the change's artifacts. When the implementation is right, it fixes the delta spec. A false finding is rejected with the reason in the response.
-- **A `minor` finding** is optional, as are standalone code-shape findings and `comment` findings in full implementation review.
+- **The `code-shape` check blocks completion** when changed code violates the rules for logical units, blank lines, naming or comments. The `minor` and `comment` categories in full review are optional.
 - **A `baseline` finding** is a pre-existing issue outside the change's impact. Report it separately.
 - **A `scope` finding** proposes changing the agreed scope. Report the trade-off in the summary and leave the decision to the user.
 - **After a full review blocks the turn**, whether a reviewer found problems or a check before the reviewers failed, the agent finishes the turn again. Its reply is one short line about its fixes that names every rejected finding with the reason. The repeat review reads that reply. The summary for the user waits until the review accepts the result.
@@ -259,7 +259,7 @@ The module docs add the other conventions of their stack.
 
 ## Blank lines separate logical steps
 
-Use a single blank line to separate logically distinct steps inside a function or other code block: setup, validation, main work and return. Separate independent branches and guards from the surrounding steps. Keep statements that form one step together, including a call and its immediate error check. This applies to all code, including tests, where setup, execution and assertions form distinct steps.
+Use a single blank line to separate logically distinct steps in functions, top-level scripts and other code blocks. Typical steps include setup, validation, main work and return. Separate independent branches and guards from the surrounding steps. Keep statements that form one step together, including a call and its immediate error check. This applies to all code, including tests, where setup, execution and assertions form distinct steps.
 
 Do not put a blank line:
 

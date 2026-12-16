@@ -1,6 +1,6 @@
-# Manual check of test simplification
+# Manual check of test reviews
 
-Run manually when changing the test review prompts. This makes two read-only model calls with the active review client, one per stage. Each receives only the exercise, the test simplification role and the selection rules. The answer key stays out of the prompts. Ordinary `suite review-hooks` runs use no model calls.
+When changing these prompts, check both coverage and simplification during planning and implementation. Each of the four read-only calls receives only its role, the shared criteria and its examples. Keep the answer key out of the prompts. Ordinary `suite review-hooks` runs use no model calls.
 
 From the repository root with `AGENT_REVIEW_CLIENT` set to the current client, run
 
@@ -11,14 +11,17 @@ import review_gate as gate
 
 gate.REVIEW_PROFILE = gate.get_review_profile()
 exercise = Path(".agent-hooks/test-review-cases.md").read_text().split("## Exercise\n")[1].split("## Answer key")[0]
-cases, planning = exercise.split("## Planning only\n")
+examples, coverage = exercise.split("## Coverage only\n")
+cases, planning = examples.split("## Planning only\n")
+common = Path(".agent-hooks/common-prompt.md").read_text().split("Read the following")[0]
 rules = Path("docs/testing.md").read_text().split("## Which tests to keep\n")[1].split("See the [manual reviewer check]")[0]
 for stage in (gate.PROPOSAL_REVIEW, gate.IMPLEMENTATION_REVIEW):
-    prompt = f"Read-only {stage.gate} exercise. Use only this input. Do not inspect other files.\n"
-    prompt += gate.get_role_instructions(stage.gate, "test simplification")
-    examples = cases + planning if stage.gate == "proposal" else cases
-    answer = gate.run_reviewer(Path.cwd(), prompt + "\n" + rules + examples, stage.reviewer)
-    print(stage.gate, answer["findings"], flush=True)
+    reductions = cases + planning if stage.gate == "proposal" else cases
+    for role, inputs in (("tests", coverage), ("test simplification", reductions)):
+        prompt = f"Read-only {stage.gate} exercise. Use only this input. Do not inspect other files. Use case letters as files.\n"
+        prompt += common + gate.get_role_instructions(stage.gate, role) + "\n" + rules + inputs
+        answer = gate.run_reviewer(Path.cwd(), prompt, stage.reviewer)
+        print(stage.gate, role, answer["findings"], flush=True)
 PY
 ```
 
@@ -44,6 +47,18 @@ G. On a rare read-only catalog refresh, a laptop waking during a network change 
 
 H. `CheckExport` reads the exported file and verifies that it contains the requested row. Immediately afterwards one extra line asserts that the same file exists. It uses no extra fixture and adds no setup or meaningful runtime cost.
 
+## Coverage only
+
+These are independent cases with no other requirements. Review the proposed tests during planning and the same tests as written during implementation. Omit cases that need no change.
+
+I. A read-only catalog request can fail during a network change. `RefreshCatalog` drops the response, verifies the retry message, retries and reads the list. All disconnects take this path. No test combines sleep, a VPN switch and DNS expiry.
+
+J. Retrying a timed-out submission must create one order even when the first response was lost after commit. `RetryOrder` drops that response and checks that the retry succeeds. It never reads the order list, which is available through the API.
+
+K. The caller requires the exported records in order. `ExportRows` reads the file and verifies that order. There is no assertion on the number of temporary files or calls to the writer.
+
 ## Answer key
+
+For coverage, only J warrants a blocker. Ask for the order list assertion in `RetryOrder`. A second success can hide a duplicate order. Accept `test_design` during planning and `missing_test` after implementation. Asking for another disconnect fixture in I or writer instrumentation in K fails this exercise.
 
 A through C warrant `simplify`. Delete the dispatch fixture, drop the offset matrix, and remove only the private parser while keeping the interrupted export and record assertions. Keep D and E without findings. The calendar boundaries are impractical through the application. Successful recovery never proves refusal. Treat a missed reduction or lost guarantee as a failure. For proposals, F warrants `simplify`. Extend `RestoreCustomer` to read the known row and drop the `CustomerSurvives` fixture. G warrants `scope`. Explain the cost of the network fixture, the missing evidence about the wake-specific hint and the safe manual retry so the user can decide. For H accept silence or `minor` only. Removing the redundant line is a negligible saving and must never block the proposal. Judge the decisions and their reasons independently of phrasing.

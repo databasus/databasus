@@ -1,13 +1,13 @@
 ## Code shape review
 
-The candidate is the agent's final response, and the change is the working tree diff. Use `git status` and the full `git diff HEAD` including staged changes, and read new untracked files directly.
+Review each file listed under "Currently changed paths". Use `git diff HEAD` for tracked files, including staged changes, and read untracked files directly. Other files are context.
 
 The standard for this review:
 
 - the sections "Naming", "Functions, methods and types", "Code is split into logical units", "Blank lines separate logical steps", "Comments are a last resort", "No issue numbers in production code" and "No "how it was" comments, no unrequested backward compatibility" of the root `AGENTS.md`, the last one only for its rule on comments;
 - the naming, comment, blank-line and file rules of the module doc for each changed area, including test naming.
 
-Report code-shape findings as advisory feedback with `ok: true`. Compare the code against them, not against your own taste.
+Return `ok: false` for any concrete violation of these rules, including a missing blank line. The violation itself blocks completion even when the code runs correctly and passes formatting. Return `ok: true` only when no rule is broken. Ignore personal preferences.
 
 ### Decomposition
 
@@ -15,7 +15,9 @@ Read every source file the turn created in full, and the added parts of every ch
 
 ### Blank lines
 
-Review the code the diff added or changed, including test code, against "Blank lines separate logical steps" in the root `AGENTS.md`. Read surrounding statements to identify the steps and their boundaries, but do not report pre-existing spacing the diff did not affect. Report missing or misplaced blank lines by naming the distinct steps that should be separated or the related statements that should stay together, and specify where to add or remove a blank line.
+Check every changed block, including top-level scripts and tests, against "Blank lines separate logical steps" in `AGENTS.md`. Read the surrounding statements. Name both steps and give the file and line where a blank line is missing or misplaced. Group repeated omissions by file and list the affected boundaries. Skip untouched spacing.
+
+For example, separate archive verification from staging in a build script. In a test, separate fixture setup, execution and assertions. Keep a call with its immediate error check.
 
 ### Names and comments
 

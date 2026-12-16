@@ -214,15 +214,24 @@ The quick architecture check SHALL check a plan that adds or changes an HTTP ope
 - **THEN** the quick architecture check judges the turn against `docs/architecture.md` and the module docs only
 
 ### Requirement: The quick code-shape check reviews how new code is split
-When a finished turn changes a Go or TypeScript source file of the backend, the verification agent, the frontend or the website, the quick code-shape check SHALL review the code the turn added or changed on two counts. First, the split: each new file and each new function holds one concept, and a turn that adds a second, unrelated concept to an existing file moves it into a file of its own. Second, the names and comments that the rules of the repository govern. For each broken rule the check SHALL return an advisory finding, name the file or the unit and the rule, and suggest the split or the name that follows the rule. The check SHALL NOT judge where code belongs across packages, modules and layers, which the quick architecture check judges. It SHALL NOT flag an addition to a file whose content the architecture document or a module doc fixes, such as the public contract file of a module or the errors file of a package. It SHALL NOT flag concepts that were already mixed in a file before the turn.
+The separate `code-shape` check SHALL block completion for violations of the rules on logical units, blank lines, names or comments in changed source, scripts and tests. It covers Go, TypeScript, TSX, CJS and MJS files in the backend, verification agent, Desktop, frontend and website. It SHALL identify the location, rule and correction. It SHALL respect prescribed file contents and ignore personal preferences and unrelated existing code.
+
+#### Scenario: Manual review finds a code-shape violation
+- **WHEN** the full implementation review accepts a change but `code-shape` rejects it
+- **THEN** `mise run review` reports the violation and exits with code 1
+
+#### Scenario: A build script runs two steps together
+- **WHEN** a new Desktop build script places staging immediately after archive verification without a blank line
+- **THEN** the check blocks the turn and identifies where to separate the two steps
+- **AND** after the agent fixes the spacing the check reviews the correction
 
 #### Scenario: A new file holds two concepts
 - **WHEN** a turn adds a source file that holds a token store and an unrelated mail template renderer
-- **THEN** the quick code-shape check reports an advisory finding, names the file and the rule, and suggests a file for each concept
+- **THEN** the quick code-shape check blocks the turn, names the file and the rule, and suggests a file for each concept
 
 #### Scenario: A new function does two things
 - **WHEN** a turn adds a function that validates a request and also sends the notification mail
-- **THEN** the quick code-shape check reports an advisory finding, names the function and the rule, and suggests a function for each concept
+- **THEN** the quick code-shape check blocks the turn, names the function and the rule, and suggests a function for each concept
 
 #### Scenario: An event added to the public contract of a module
 - **WHEN** a turn adds an event to the file that holds a module's whole public contract, as the architecture document requires
@@ -230,7 +239,7 @@ When a finished turn changes a Go or TypeScript source file of the backend, the 
 
 #### Scenario: A new concept appended to an existing file
 - **WHEN** a turn adds a rate limiter to an existing file that holds only a request ID middleware
-- **THEN** the quick code-shape check reports an advisory finding and suggests moving the rate limiter into a file of its own
+- **THEN** the quick code-shape check blocks the turn and suggests moving the rate limiter into a file of its own
 
 #### Scenario: An edit inside a file that was already mixed
 - **WHEN** a turn changes one function in a file that already held two concepts before the turn, and adds no new concept to it
@@ -242,7 +251,7 @@ When a finished turn changes a Go or TypeScript source file of the backend, the 
 
 #### Scenario: A comment that restates the code
 - **WHEN** a turn adds a comment above a function that only says what the function does
-- **THEN** the quick code-shape check reports an advisory finding and suggests a name for the function that makes the comment redundant
+- **THEN** the quick code-shape check blocks the turn and suggests a name for the function that makes the comment redundant
 
 ### Requirement: Every agent reads the module rules of the code it changes
 Before the agent changes a file under a folder that holds its own `AGENTS.md`, it SHALL read that `AGENTS.md`, unless the file is already in its context. A folder whose rules extend another module's rules SHALL name that module's `AGENTS.md`, and the agent SHALL read both. The rule SHALL hold for every client, including one that loads only the `AGENTS.md` files on the path from the repository root to the directory it was started in.

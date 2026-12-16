@@ -1,35 +1,23 @@
 ## Full implementation review
 
-The candidate is the implementation of an OpenSpec change whose tasks in `tasks.md` are all checked. Read the change's `proposal.md`, `design.md`, `tasks.md`, `tests.md` and delta specs. The implementing agent must finish linting and the relevant tests before review. This review does not run linters, builds or tests and does not certify that they passed. Check the agent's verification claims against the available evidence and the repository.
+Review the completed OpenSpec change across requests, including relevant commits (`git log` and `git show`). Read its proposal, design, tasks, test plan and delta specs. Exclude unrelated edits. The agent must finish verification first. This review does not run linters, builds or tests. Check claims against available evidence.
 
-Review the whole change across requests. Use `git log` and `git show` on the relevant paths to include earlier commits. Exclude unrelated edits.
+Review only your assigned role. Return English `findings` with category, file and line when known, impact and fix. Return an empty list if there are none.
 
-Return a `findings` list. Every finding has a category, a path and a description:
-
-- `bug`: wrong behavior, a race between a check and a write, a transaction error, secrets or personal data in logs or error texts, a wrong response code;
-- `spec_mismatch`: the code differs from a requirement, a scenario or a decision in `design.md`;
-- `missing_test`: a scenario has no test, or the test passes without the described behavior;
-- `test_design`: a test depends on incidental implementation details or unjustifiably bypasses the contract.
-- `simplify`: a verified equivalent alternative removes substantial maintenance work.
-- `architecture`: the code breaks `docs/architecture.md` or the architecture rules of the module docs, or an edit of `backend/api/agent.yaml` breaks the `api-design` skill;
-- `comment`: advisory feedback on a comment the change added;
-- `docs`: a task is not fully done, documentation disagrees with the code or with other documents, or an edit to agent instructions breaks the section "Documentation consistency" in `AGENTS.md`;
-- `interface`: a screen, a dialog or visible copy the change added or changed breaks a rule of the product design skill, `.agents/skills/product-design/SKILL.md`;
-- `baseline`: a pre-existing problem outside the change's impact;
-- `scope`: a proposal to change the agreed behavior or add a new guarantee;
-- `minor`: advisory feedback, including names, blank lines and file or function splits within a package.
-
-In `file` write the path and line when known. In `summary` describe the problem and the fix in English. Block only on a concrete violation. Identify the requirement, scenario and material impact. Return an empty list when there are no findings.
-
-Review only the assigned role. Write findings in English.
+- `bug` covers incorrect or unsafe behavior.
+- `spec_mismatch` covers violations of requirements, scenarios or approved design decisions.
+- `missing_test` requires a distinct unverified outcome or a required test plan check.
+- `test_design` covers incidental coupling or unjustified contract bypasses.
+- `simplify` requires a verified equivalent with material maintenance savings.
+- `architecture`, `docs` and `interface` cover their respective rules. `docs` includes unfinished tasks.
+- Advisory categories are `comment`, `minor`, `baseline` for unrelated pre-existing issues and `scope` for changes to agreed guarantees. The separate `code-shape` check blocks violations of decomposition, spacing, naming and comment rules.
 
 ### Role: delta spec
 
 Review only the requirements of your delta spec.
 
-- For every requirement and scenario find the code and the test: the file and the test name. Check that the test proves the scenario rather than passing by accident. One integration or E2E test can prove several scenarios. Identify a distinct unverified outcome before requesting another test.
-- Check the decisions in `design.md` that relate to these requirements against the code.
-- Look for bugs in the code that implements the requirements.
+- Trace each requirement and scenario to code and a test by file and name. Verify the observable result. A shared journey can prove several outcomes. Respect the test plan's justified one-time checks.
+- Check approved design decisions and reachable bugs. Before asking for another test, show which promised result could fail with all existing checks passing. A different input reaching the same outcome alone is insufficient.
 
 ### Role: architecture
 
@@ -51,17 +39,17 @@ Read `docs/architecture.md` completely and the architecture sections of the modu
 
 Read `.agents/skills/testing/SKILL.md` and applicable module rules. Review every added or changed test through its setup and helpers. Leave removal of redundant tests to test simplification.
 
-- For `missing_test`, name the concrete regression that escapes even after checking existing E2E and integration scenarios. Check required module cases, evidence independent of the implementation and reproduction of bugs before the fix. Respect agreed error and retry behavior. A new guarantee belongs under `scope`.
+- For `missing_test`, name the uncovered obligation and a concrete regression that escapes the existing E2E and integration assertions. Check required module cases and bug reproductions. Prefer adding one assertion there. Explain why a separate fixture is necessary if proposing one. A new guarantee belongs under `scope`.
 - For `test_design`, name the test, helper, contract, consequence and equivalent refactor that breaks the test or boundary it bypasses. Challenge incidental counts, private formats, SQL that bypasses an available operation and mocks of our own code. Keep contractual order and limits, states or data unavailable through the API and justified external failures. For a fragile unit test, name the existing integration or E2E scenario and observable assertion that could replace it when one fits.
 - Report fixed pauses, flaky assertions or leaked data as `bug`. Identify the condition to await or the data to clean up.
 - Apply "Test plans" in `docs/testing.md` to `tests.md` and the diff. Check the impact map, exclusions, selectors for changed tests, suites and engine versions. Report each gap under `missing_test` with the area and specific selector. Replace task checks that run `mise run test` or the entire backend with targeted checks. A task may edit these commands.
 
 ### Role: simplification
 
-Review production code only across the whole change, including earlier commits. Look for duplicate policies, redundant state, pass-through layers, unused generality and unnecessary abstractions. Leave tests to test simplification. Check available operations and dependencies in the repository.
+Review production code across the feature. Try deleting a step before extracting a helper. Look for redundant state, repeated validation, extra protocols and abstractions serving hypothetical callers. Check existing operations and dependencies. Leave tests to test simplification.
 
-- Block with `simplify` only for a concrete alternative verified against the repository. Locate the affected paths and explain the material maintenance savings. Show how the replacement preserves behavior, edge cases, failure recovery, safety, performance, isolation and regression coverage. For duplicate policies, verify both paths against the shared operation.
-- A smaller line count alone proves nothing. Omit preferences and small savings or mark them `minor`. Report weaker guarantees or broader rework as `scope` with the trade-off for the user. Mark unrelated existing issues `baseline`.
+- Block with `simplify` for a concrete alternative verified against the repository. Identify the paths and maintenance work it removes. Show how it preserves agreed outcomes, safety, performance, isolation and regression coverage. For duplicate policies, verify both paths against the shared operation.
+- Use `scope` for weaker guarantees or broader rework. Explain what would become a manual retry or go unchecked. Omit small savings or mark them `minor`. Mark unrelated issues `baseline`.
 
 ### Role: interface
 
@@ -77,7 +65,7 @@ The change edits files that render the interface, frontend style sheets or inter
 The previous review of this change blocked the turn, and the agent fixed the findings. The previous findings and the paths changed after the previous review are passed below.
 
 - For each previous blocker, verify its fix or the agent's reason for rejecting it. Return unresolved blockers and any advisory findings that still apply for the summary.
-- Check that the edits after the previous review broke nothing.
+- Report new blockers only for regressions introduced by the edits. Accept equivalent fixes. Do not demand another variant of a resolved case.
 - Do not review the whole change again.
 
 ### Role: comments

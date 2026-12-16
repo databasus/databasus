@@ -46,7 +46,7 @@ Actions:
   architecture   Checks a plan or a change against docs/architecture.md and the architecture rules of the module docs.
   code-shape     Checks how code the request changed is split into files, functions and steps separated
                  by blank lines, and its names and comments, against AGENTS.md and the module docs.
-                 Includes test code. Runs on the source paths selected by is_code_path.
+                 Blocks violations in source, scripts and tests selected by is_code_path.
   documentation Checks changed documentation for information ownership, duplication and clarity.
                  Runs only for Markdown in docs/, repository-owned skills, hook prompts, READMEs
                  and AGENTS.md; OpenSpec and generated directories are excluded.
@@ -205,7 +205,7 @@ GATES_YIELDING_TO_PROPOSAL_REVIEW = ("necessity", "diff", "architecture", "code-
 # context without anything for it to judge, so no AI review receives or reads them.
 UNREVIEWED_FILE_PATTERNS = ("*.gen.*",)
 UNREVIEWED_PATHS = ("backend/api/openapi.yaml",)
-CODE_DIRS = ("backend/", "desktop/", "frontend/src/", "website/")
+CODE_DIRS = ("backend/", "desktop/", "frontend/src/", "frontend/browser/", "website/")
 CODE_SUFFIXES = (".go", ".ts", ".tsx", ".cjs", ".mjs")
 TASK_PATTERN = re.compile(r"^\s*[-*] \[([ xX])\]", re.MULTILINE)
 
@@ -555,7 +555,7 @@ def build_review_prompt(
     session: Session, gate: str, subject: str, candidate: str, paths: Sequence[str]
 ) -> str:
     request = session.load_request()
-    if gate in REQUEST_SCOPED_GATES:
+    if gate in CONTENT_GATE_PATH_PREDICATES:
         current_files = get_file_hashes(session.root, paths)
         is_gate_path = CONTENT_GATE_PATH_PREDICATES[gate]
         paths = [
@@ -716,13 +716,13 @@ def describe_reviewer_error(error: object) -> str:
     return f"{REVIEWER_ERROR_PREFIX}{REVIEW_PROFILE.client}) could not run: {message}"
 
 
-def review(root: Path, prompt: str, gate: str) -> tuple[bool, str]:
+def review(root: Path, prompt: str) -> tuple[bool, str]:
     try:
         result = parse_review_result(run_reviewer(root, prompt, QUICK_REVIEWER))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         return False, describe_reviewer_error(error)
 
-    if result["ok"] or gate == "code-shape":
+    if result["ok"]:
         return True, result["reason"].strip()
     return False, result["reason"].strip() or "The reviewer rejected the result without a reason."
 
@@ -733,7 +733,7 @@ def gate_plan_tool(session: Session, gate: str) -> None:
     plan = read_plan(get_field(session.payload, "tool_input", "toolInput") or {})
     if plan:
         prompt = build_review_prompt(session, gate, "plan", plan, get_changed_paths(session.root))
-        is_accepted, reason = review(session.root, prompt, gate)
+        is_accepted, reason = review(session.root, prompt)
     else:
         is_accepted, reason = (
             False,
@@ -864,7 +864,7 @@ def gate_stop(session: Session, gate: str) -> None:
         or "(not available)"
     )
     prompt = build_review_prompt(session, gate, subject, candidate, get_changed_paths(session.root))
-    is_accepted, reason = review(session.root, prompt, gate)
+    is_accepted, reason = review(session.root, prompt)
 
     is_unavailable = reason.startswith(REVIEWER_ERROR_PREFIX)
     if is_accepted:
@@ -890,7 +890,7 @@ def gate_stop(session: Session, gate: str) -> None:
         instruction = "Revise the plan and show it again; the review will repeat."
     else:
         instruction = (
-            f"Fix the {subject}, then finish the turn again with a new reply written for the user: "
+            f"Fix only verified blockers in the {subject}. Leave advice optional. Then give the user "
             "a summary of the final state, without retelling this review, its findings or your fixes. "
             "The review will repeat."
         )
@@ -986,8 +986,6 @@ CONTENT_GATE_PATH_PREDICATES: dict[str, Callable[[str], bool]] = {
     "documentation": is_documentation_path,
     "interface": is_interface_path,
 }
-# These gates also review only the matching files the request changed, never earlier edits.
-REQUEST_SCOPED_GATES = ("documentation", "interface")
 
 
 def is_reviewed_path(path: str) -> bool:
@@ -1273,12 +1271,13 @@ def build_review_jobs(
                 "findings": partial_findings.get(role, []),
                 "reviewed_files": reviewed_files_by_role[role],
             }
-            details = (
+            repeat = (
                 "Repeat only this role's review using the repeat review instructions.\n\n"
                 + get_role_instructions(full_review.gate, "repeat review")
                 + "\n\n"
                 + format_repeat_details(full_review, previous_review, target.files)
             )
+            details = f"{repeat}\n\n{details}" if role == "comments" else repeat
 
         prompt = build_full_review_prompt(session, full_review, change_dir, role, details)
         return ReviewJob(change_dir.name, role, prompt)
@@ -1297,6 +1296,12 @@ def build_review_jobs(
         code_paths = [path for path in sorted(target.files) if is_code_path(path)]
         comments = list_added_comments(session.root, code_paths)
         if comments:
+            if "comments" in reviewed_files_by_role:
+                changed = set(
+                    get_paths_changed_since(reviewed_files_by_role["comments"], target.files)
+                )
+                comments = [comment for comment in comments if comment.path in changed]
+
             comments_details = f"Comments the change added:\n\n{format_added_comments(comments)}"
             jobs.append(build_role_job("comments", comments_details))
     return jobs
@@ -1673,14 +1678,14 @@ IMPLEMENTATION_REVIEW = FullReview(
     files_title="Paths changed relative to HEAD",
     select_targets=select_implementation_targets,
     get_checks=None,
-    block_instruction="Resolve every in-scope blocking finding yourself, without asking the user. Fix a bug in the code. "
+    block_instruction="Resolve each verified blocker without asking the user. Fix the cause once for all variants. "
     "On a spec mismatch, pick the right side and fix the other one, including the change's delta spec. "
     "On an architecture finding, move the code to follow docs/architecture.md, "
     "or change docs/architecture.md in the same change when the rule itself is wrong. "
     "On an interface finding, simplify the interface as the finding says, and update the delta spec "
     "and the screen sketch that describe the old interface. "
     "For test_design and simplify, fix the problem while preserving agreed behavior and regression coverage. "
-    "Reject a false finding. Leave scope decisions to the user and report pre-existing issues separately. "
+    "Reject unsupported demands with evidence. Leave new guarantees to the user. Report pre-existing issues separately. "
     "Retry an unavailable review without treating its error as a finding. "
     + FULL_REVIEW_REPLY_INSTRUCTION,
     optional_findings_title="Optional findings",
@@ -1717,7 +1722,7 @@ PROPOSAL_REVIEW = FullReview(
     select_targets=select_proposal_targets,
     get_checks=get_proposal_checks,
     block_instruction="Resolve every gap, mismatch, tasks, test_design and simplify finding yourself, without asking the user: "
-    "fix the change's artifacts, and reject a false finding. Revise flawed tests while preserving the scenario. "
+    "fix the artifacts once per cause. Reject unsupported demands with evidence. Preserve the scenario when revising a test. "
     "Do not apply scope findings. Changes to agreed scope need the user's consent and belong in the summary. "
     "Minor findings are optional. If a reviewer could not run, find the cause of the failure. "
     + FULL_REVIEW_REPLY_INSTRUCTION,
@@ -1800,7 +1805,7 @@ def run_manual_quick_gate(
     prompt = build_review_prompt(
         session, gate, "finished change", MANUAL_REVIEW_CANDIDATE, changed_paths
     )
-    return gate, review(session.root, prompt, gate)
+    return gate, review(session.root, prompt)
 
 
 def report_progress(message: str) -> None:

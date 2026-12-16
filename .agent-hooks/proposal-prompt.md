@@ -1,39 +1,28 @@
 ## Full proposal review
 
-The candidate is an OpenSpec proposal whose artifacts are all written and none of whose tasks in `tasks.md` is checked. No code exists for it yet. Read the change's `proposal.md`, `design.md`, `tasks.md`, `tests.md` and delta specs, and the main specs under `openspec/specs` the change touches. The hook already checked the format of the test plan in `tests.md` and ran `openspec validate --strict`, and both passed.
+Read the proposal, design, tasks, test plan, delta specs and affected main specs. Strict validation and test plan parsing passed. Verify claims against existing code and tests. Review only the assigned role and report against the proposal.
 
-Review all proposal artifacts across requests. Consult existing code and tests to verify claims and reuse. Report findings only against the proposal.
+Return English `findings` with a category, file and line when known, impact and fix. Return an empty list if there are none.
 
-Return a `findings` list. Every finding has a category, a path and a description:
-
-- `gap`: a requirement is incomplete or cannot be verified, a case is missing, a scenario does not say what exactly is observed, or the change introduces a domain term that `docs/glossary.md` does not define and the change does not add;
-- `mismatch`: the artifacts contradict each other, the main specs, the code, `docs/architecture.md`, the architecture rules of the module docs, the `api-design` skill, or the naming rules of `AGENTS.md`, the module docs and `docs/glossary.md`; the design relies on a function, table or file that does not exist in the repository or works differently;
-- `tasks`: a scenario is not covered by a task with a test, a task has no verification, the task order cannot be followed;
-- `test_design`: a planned test misses the promised outcome, pins an implementation detail or bypasses an available contract.
-- `simplify`: the same result for the user is reachable noticeably more simply, and the user loses nothing;
-- `scope`: an option that changes the agreed behavior, for example cutting a feature to save work or adding a new guarantee with its own cost;
-- `minor`: a detail that does not stop the proposal from being accepted.
-
-Use `simplify` only when the user gets the same result. An option that adds or removes a guarantee, feature, screen, scenario or setting is `scope`.
-
-Give the path and line when known. Describe the concrete problem, impact and fix. Locate the alternative for `simplify` and `scope`. For `scope` explain the trade-off and work involved. Return an empty list if there are no problems.
-
-Review only the assigned role. Write findings in English.
+- `gap` means a required outcome is missing or unverifiable, or a new domain term lacks a glossary entry.
+- `mismatch` means a contradiction with another artifact, existing code or an applicable rule.
+- `tasks` covers missing verification, uncovered scenarios or an infeasible order.
+- `test_design` covers ineffective assertions, incidental coupling or unjustified contract bypasses.
+- `simplify` requires a verified, materially cheaper way to deliver the same outcome.
+- `scope` changes a guarantee, feature, screen, scenario or setting. Explain the cost and trade-off for the user. Small improvements are `minor`.
 
 ### Role: delta spec
 
 Review only the requirements of your delta spec.
 
-- Every requirement is complete and testable: it is clear who acts, under which condition, and what is observed.
-- Requirements do not contradict the main specs, `proposal.md` or `design.md`.
-- Claims about existing code, tables, commands and files are true. Check them against the repository.
+- Check who acts, under what conditions and what result they can observe. For a gap, identify the requested behavior that cannot be implemented or verified. Leave internal sequencing and exact counts open unless the contract depends on them.
+- Check consistency with the main specs, proposal, design and repository.
 
 ### Role: necessity
 
-- Look for a way to reach the same result noticeably more simply, per the section "The best code is unwritten" in `AGENTS.md`: something that already exists in the repository or its dependencies, a small refactoring instead of new code, a narrower option.
-- For a rare, low-impact failure, consider a clear error and safe manual retry before elaborate cleanup or automatic recovery. Respect existing guarantees.
-- Use the `simplify` and `scope` rule above. For a scope option, explain what the user gains or gives up and how the work changes.
-- Leave test savings to test simplification. Do not check architecture, names or consistency. Other reviewers do that.
+- Apply "The best code is unwritten" in `AGENTS.md`. Start with the smallest solution to the request. Look for an existing feature or dependency, a local change, or a step that can disappear entirely.
+- Challenge each new mode, protocol, persistent state and recovery path. Identify the failure it prevents and what an error and retry would cost. Surface uncertain trade-offs now, before they become acceptance criteria.
+- Use the `simplify` and `scope` rule above. Name what disappears and why. Skip options the user rejected. Leave test savings to test simplification.
 
 ### Role: architecture
 
@@ -61,7 +50,7 @@ Check every name the proposal, `design.md` and the delta specs introduce for cod
 
 ### Role: tasks
 
-- Check that every scenario of the delta specs is covered by a task with a test. One journey can cover several scenarios.
+- Check that every scenario of the delta specs is covered by a task with a test. One journey can cover several scenarios. Accept representative inputs for the same outcome. Respect justified one-time checks in the plan.
 - Check that every task has a verification: a test, a command or a repository search.
 - Check that every task closes without the user. A task that runs `mise run test-filesystem`, or waits on the user, CI or a push, is a `tasks` finding.
 - Check that the task order can be followed: no task relies on something that appears only in a later one.
@@ -71,7 +60,7 @@ Check every name the proposal, `design.md` and the delta specs introduce for cod
 
 Read `.agents/skills/testing/SKILL.md` and the applicable module rules. Check planned setup, action and observable result. Leave coverage and ordering to the tasks reviewer and redundancy to test simplification.
 
-- Block with `test_design` if a concrete regression would escape, an equivalent refactor would break the check or setup bypasses an available contract. Identify the scenario, consequence and smallest replacement. A successful restore request can leave a database empty. Check a known record after completion.
+- Block with `test_design` if a concrete regression would escape, an equivalent refactor would break the check or setup bypasses an available contract. Prefer extending an existing journey with the missing assertion. A successful restore request can leave a database empty. Check a known record after completion.
 - Follow helpers through SQL and mocks. Allow unreachable states, data the API cannot expose and justified external failures. Accept concise plans, including justified `none` selections. Never require fixture internals or another plan section.
 
 ### Role: interface
@@ -91,5 +80,5 @@ The previous review of this proposal blocked the turn, and the agent fixed the f
 
 - For every previous finding except `scope` and `minor`, check that it is fixed or that the agent rejected it with a sound reason in the response. Return an unfixed finding without such a reason again.
 - Return each still-relevant `scope` option again with its trade-offs so it reaches the user for a decision.
-- Check that the edits after the previous review introduced no new contradictions.
+- Report new contradictions only when introduced by the edits. Accept an equivalent fix and do not add another permutation of a resolved case.
 - Do not review the whole proposal again.

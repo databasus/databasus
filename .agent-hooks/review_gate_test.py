@@ -543,6 +543,7 @@ class FullReviewAssertions(unittest.TestCase):
             prompt = call["prompt"]
             role = prompt.split("\nRole: ")[1].splitlines()[0].split(" `")[0]
             self.assertNotIn("In quick reviews of finished work", prompt)
+            self.assert_review_rule(prompt, "safe retry", "low impact", "data loss")
             self.assertEqual(reduction in prompt, role == "test simplification")
             self.assertEqual(
                 [line for line in prompt.splitlines() if line.startswith("### Role:")],
@@ -1287,6 +1288,7 @@ class PlanGateTest(unittest.TestCase):
         [call] = repository.reviewer_calls()
         self.assertIn("## Plan review", call["prompt"])
         self.assertIn("Add widgets.", call["prompt"])
+        self.assertIn("safe retry", call["prompt"])
 
     def test_returns_plan_for_disclosure_of_a_simpler_option_with_a_tradeoff(self) -> None:
         repository = HookRepository(self)
@@ -1367,6 +1369,7 @@ class DiffGateTest(unittest.TestCase):
 
         [call] = repository.reviewer_calls()
         self.assertIn("Check edits to agent instructions per the same section.", call["prompt"])
+        self.assertIn("safe retry", call["prompt"])
 
     def test_reviewer_prompt_leaves_out_generated_files_and_user_api_contract(self) -> None:
         repository = HookRepository(self)
@@ -1520,6 +1523,14 @@ class CodeShapeGateTest(unittest.TestCase):
 
         self.assertEqual(len(repository.reviewer_calls()), 1)
 
+    def test_blocks_browser_test_changes_when_code_shape_fails(self) -> None:
+        repository = HookRepository(self)
+        repository.submit_prompt("Add a browser fixture")
+        repository.write("frontend/browser/HttpFixture.ts", "export class HttpFixture {}\n")
+        repository.set_reviewer_result({"ok": False, "reason": "Split the fixture."})
+
+        self.assertEqual(repository.stop("code-shape").get("decision"), "block")
+
     def test_runs_reviewer_when_turn_changes_website_tsx_file(self) -> None:
         repository = HookRepository(self)
         repository.submit_prompt("Add a page")
@@ -1529,18 +1540,30 @@ class CodeShapeGateTest(unittest.TestCase):
 
         self.assertEqual(len(repository.reviewer_calls()), 1)
 
-    def test_reports_naming_feedback_without_blocking(self) -> None:
+    def test_blocks_missing_blank_line_until_the_script_is_fixed(self) -> None:
         repository = HookRepository(self)
-        repository.set_reviewer_result(
-            {"ok": False, "reason": "Active() is a getter, name it GetRunningVerificationIDs()."}
-        )
-        repository.submit_prompt("Add a widget")
-        repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
+        path = "desktop/scripts/prepare.mjs"
+        reason = f"{path}:2: Separate archive verification from staging with a blank line."
+        repository.write("backend/other.go", "package other\n")
+        repository.submit_prompt("Prepare the Desktop distribution")
+        repository.write("desktop/README.md", "# Packaging\n")
+        repository.write(path, "verifyArchive()\ncreateStage()\n")
+        repository.set_reviewer_result({"ok": False, "reason": reason})
 
         response = repository.stop("code-shape")
 
-        self.assertNotIn("decision", response)
-        self.assertIn("GetRunningVerificationIDs", response["systemMessage"])
+        self.assertEqual(response.get("decision"), "block")
+        self.assertIn(reason, response["reason"])
+        [call] = repository.reviewer_calls()
+        self.assertIn("`ok: false`", call["prompt"].split("## Code shape review")[1])
+        changed_paths = call["prompt"].split("Currently changed paths:\n", 1)[1]
+        self.assertEqual(changed_paths.strip(), f"- {path}")
+
+        repository.write(path, "verifyArchive()\n\ncreateStage()\n")
+        repository.set_reviewer_result({"ok": True, "reason": ""})
+
+        self.assertEqual(repository.stop("code-shape"), {})
+        self.assertEqual(len(repository.reviewer_calls()), 2)
 
     def test_skips_turn_that_changes_only_markdown(self) -> None:
         repository = HookRepository(self)
@@ -2192,6 +2215,9 @@ class ImplementationGateRepeatTest(SummaryAssertions, unittest.TestCase):
         repository.submit_prompt("Continue")
         repository.complete_tasks()
         repository.write("src/widgets.py", "WIDGETS = []\n")
+        repository.write(
+            "desktop/src/tools.ts", "// The shell supplies the path.\nconst tool = path\n"
+        )
         findings = [finding("bug", f"Unresolved issue {issue}") for issue in range(4)]
         architecture_review = {"full_result": {"findings": findings}}
         unavailable = {"exit_code": 1, "output": "Model unavailable"}
@@ -2204,6 +2230,7 @@ class ImplementationGateRepeatTest(SummaryAssertions, unittest.TestCase):
         self.assertIn("Model unavailable", partial_review["reason"])
 
         repository.write("src/gadgets.py", "GADGETS = []\n")
+        repository.write("desktop/src/ports.ts", "// Zero selects a free port.\nconst port = 0\n")
         repository.set_stub(repository.review_client, {"by_role": {"architecture": unavailable}})
         for attempt in range(2):
             repository.clear_calls()
@@ -2212,6 +2239,19 @@ class ImplementationGateRepeatTest(SummaryAssertions, unittest.TestCase):
             self.assertIn("Model unavailable", outage["reason"])
             self.assertIn("Confirmed blockers pending recheck", outage["reason"])
             self.assertIn("Unresolved issue 3", outage["reason"])
+            if attempt == 0:
+                [comments] = [
+                    call["prompt"]
+                    for call in repository.reviewer_calls()
+                    if "\nRole: comments\n" in call["prompt"]
+                ]
+                self.assertIn("### Role: repeat review", comments)
+                self.assertIn(
+                    "desktop/src/ports.ts:1\n// Zero selects a free port.\n> const port = 0",
+                    comments,
+                )
+                self.assertNotIn("The shell supplies the path.", comments)
+
             [architecture_prompt] = [
                 call["prompt"]
                 for call in repository.reviewer_calls()
@@ -2421,10 +2461,6 @@ class ManualReviewTest(unittest.TestCase):
         self,
     ) -> None:
         repository = HookRepository(self)
-        advice = "Consider splitting token storage and mail rendering."
-        repository.set_stub(
-            repository.review_client, {"code_shape_result": {"ok": False, "reason": advice}}
-        )
         repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
         repository.complete_tasks()
 
@@ -2450,11 +2486,26 @@ class ManualReviewTest(unittest.TestCase):
         )
 
         self.assertEqual(repository.check_calls(), [])
-        self.assertIn(f"Quick check `code-shape`: accepted.\n{advice}", process.stdout)
+        self.assertIn("Quick check `code-shape`: accepted.", process.stdout)
         self.assertIn("Full implementation review accepted the change.", process.stdout)
         self.assertIn(
             "Result: the review accepted the change in its current state.", process.stdout
         )
+
+    def test_code_shape_rejection_fails_manual_review_even_when_full_review_accepts(self) -> None:
+        repository = HookRepository(self)
+        reason = "HttpFixture.ts mixes token storage and mail rendering. Split the two units."
+        repository.set_stub(
+            repository.review_client, {"code_shape_result": {"ok": False, "reason": reason}}
+        )
+        repository.write("frontend/browser/HttpFixture.ts", "export class HttpFixture {}\n")
+        repository.complete_tasks()
+
+        process = self.run_review(repository)
+
+        self.assertEqual(process.returncode, 1)
+        self.assertIn(f"Quick check `code-shape`: not accepted.\n{reason}", process.stdout)
+        self.assertIn("Full implementation review accepted the change.", process.stdout)
 
     def test_skips_code_shape_when_no_code_file_changed(self) -> None:
         repository = HookRepository(self)
