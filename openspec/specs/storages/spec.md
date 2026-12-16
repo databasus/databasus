@@ -128,7 +128,7 @@ For saved S3 tests the client SHALL supply the `probeRevision` returned with the
 
 - **WHEN** an editor changes the bucket, enables protection or increases the minimum after a viewer loads the settings
 - **THEN** testing the stale view returns 409 without a provider call
-- **AND** the interface reloads the storage and requires a fresh action and any applicable confirmation before a new test
+- **AND** the interface reloads the storage and requires a fresh action before a new test
 
 #### Scenario: A client omits the revision
 
@@ -1099,7 +1099,7 @@ Saved and unsaved results SHALL identify the failed stage and preserve the provi
 
 ### Requirement: An S3 connection test verifies the requested protection
 
-Saved and unsaved tests SHALL verify each distinct probe by returned version ID when available. Without an ID they SHALL read by unique key only on confirmed unversioned storage without requested protection. Unverifiable requested protection SHALL fail the test. A refused removal alone SHALL NOT fail a test. Tests SHALL NOT create markers or remove probes without verified ownership.
+Each upload in a saved or unsaved test SHALL use a fresh `connection-test-{uuid}` under the configured prefix. Tests SHALL verify each probe by its returned version ID. Without an ID they SHALL read by key only on confirmed unversioned storage without requested protection. Unverifiable protection SHALL fail the test. Refused removal alone SHALL NOT fail it. Tests SHALL NOT create markers or remove probes without verified ownership.
 
 #### Scenario: An unversioned service returns no version ID
 
@@ -1121,7 +1121,7 @@ Saved and unsaved tests SHALL verify each distinct probe by returned version ID 
 #### Scenario: A protected test object
 
 - **WHEN** a test verifies a protected probe but cannot remove it
-- **THEN** the refusal alone does not fail the test, no bypass is used and the interface explains that the object may need later cleanup
+- **THEN** the refusal alone does not fail the test, no bypass is used and the test reports no cleanup warning
 
 #### Scenario: The service lacks Object Lock
 
@@ -1157,52 +1157,48 @@ For both saved and unsaved tests, failure to establish the requested protection 
 
 ### Requirement: Replaceable probes require independent ownership checks
 
-A literal `null` version ID and an unversioned key SHALL be treated as replaceable. Ordinary tests SHALL check a unique per-write ownership value independent of the content. They SHALL skip deletion if ownership cannot be established or the provider cannot condition removal on the verified object. Identical bytes alone SHALL NOT establish ownership.
+A literal `null` version ID and an unversioned key SHALL be treated as replaceable. Ordinary tests SHALL check a unique per-write ownership value independent of the content. They SHALL skip deletion if ownership cannot be established. After verification they SHALL attempt removal as specified in `storage-file-cleanup`. Identical bytes alone SHALL NOT establish ownership.
 
 #### Scenario: A suspended bucket replaces the probe
 
 - **WHEN** another writer replaces the null version with identical bytes but different ownership metadata before verification
 - **THEN** verification fails and the replacement remains untouched
 
-#### Scenario: Safe removal is unavailable
+#### Scenario: The bucket rejects cleanup
 
-- **WHEN** an ordinary replaceable probe verifies successfully but the service cannot enforce the removal condition
-- **THEN** the test succeeds and leaves the probe in place without an unconditional delete
+- **WHEN** a verified probe on unversioned storage cannot be removed
+- **THEN** the test still succeeds and does not retry the upload
 
-### Requirement: The test action discloses persistent files
+### Requirement: S3 tests run directly from the displayed settings
 
-Both S3 test actions SHALL warn that up to two test files may remain even without a minimum. Protected probes SHALL require one confirmation covering both files and naming the bucket and minimum days. Both views SHALL translate lock failures by code. The editor SHALL show them by the test action. Unsaved probes SHALL send only the confirmed draft. Edits SHALL revoke confirmation and prior approval.
+Both S3 test actions SHALL start the test without a warning about test files or a confirmation dialog, regardless of the minimum. Both views SHALL translate lock failures by code. The editor SHALL show them by the test action. Unsaved probes SHALL use the current draft. Editing the settings SHALL invalidate an earlier successful test.
+
+#### Scenario: Enter a protection period
+
+- **WHEN** an editor types `23d` into the optional days field in Advanced settings
+- **THEN** the field shows `23` and aligns with the other settings
+- **AND** the field accepts only digits and can be cleared to use bucket rules
 
 #### Scenario: Invalid protection period
 
 - **WHEN** an editor tries to collapse Advanced settings while the duration is invalid
 - **THEN** the disclosure is disabled and the field and validation error remain visible
 
-#### Scenario: Refresh a stale confirmation
+#### Scenario: Refresh stale settings
 
 - **WHEN** a saved probe is rejected because the settings changed
-- **THEN** a neutral status explains that settings are refreshing, then the refreshed settings show a neutral notice and the user can confirm them again
+- **THEN** a neutral status explains that settings are refreshing, then the refreshed settings show a neutral notice and the user can test them again
 - **AND** a failed refresh offers Retry and prevents testing and editing until the settings load
 - **AND** during a retry the refresh status replaces the previous error and Retry button
 - **AND** the settings editor cannot open during a saved S3 test
 - **AND** an open rename cannot be saved while the S3 test is pending, keeps its draft name through a conflict and saves it with the refreshed settings
 
-#### Scenario: A viewer cancels the saved test
+#### Scenario: A viewer tests a protected storage
 
-- **WHEN** a viewer cancels confirmation of a protected probe
-- **THEN** no request is sent and no file is created
-
-#### Scenario: An editor tests an unsaved duration
-
-- **WHEN** an editor opens the confirmation for an unsaved test with a 30-day minimum
-- **THEN** the primary action names the protected test files and the dialog explains that both files can remain protected for at least 30 days even if the editor later cancels editing
+- **WHEN** a viewer tests a saved storage with a 30-day minimum
+- **THEN** one click starts the test using the displayed settings revision
 
 #### Scenario: The draft changes before submission
 
-- **WHEN** an editor confirms 30 days for bucket A and changes the bucket to B or changes the duration before dispatch
-- **THEN** the stale confirmation sends nothing and the editor must test the new draft with fresh confirmation before saving
-
-#### Scenario: Testing without a requested minimum
-
-- **WHEN** a member views either S3 test action without an explicit minimum
-- **THEN** the warning explains that up to two files may remain and no protected-write confirmation is required
+- **WHEN** an editor starts a test for bucket A and changes the bucket or the duration before dispatch
+- **THEN** the stale request is cancelled and the editor must test the new draft before saving

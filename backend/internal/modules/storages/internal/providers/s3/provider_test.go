@@ -1052,8 +1052,8 @@ func TestTestConnection(t *testing.T) {
 		{"succeeds when the delete of the probe is denied", "immutable", "Enabled", true, true},
 		{"rejects a replaced unversioned probe", "", "", false, false},
 		{"rejects a replaced null probe", "null", "Suspended", false, false},
-		{"leaves each replaceable probe when unversioned", "", "", true, false},
-		{"leaves the null probe when suspended", "null", "Suspended", true, false},
+		{"preserves replacements after unversioned readback", "", "", true, false},
+		{"preserves replacements after suspended readback", "null", "Suspended", true, false},
 		{"keeps probes when a version ID is missing", "", "Enabled", false, false},
 		{"targets the written probe when versioned", "probe-version", "Enabled", true, false},
 	} {
@@ -1086,12 +1086,9 @@ func TestTestConnection(t *testing.T) {
 					writeXMLResponse(w, 200, "<VersioningConfiguration>"+status+"</VersioningConfiguration>")
 					return
 				}
-				assert.True(
-					t,
-					strings.HasPrefix(key, "/"+testBucketName+"/team/nested/"),
-					"unexpected probe path %s",
-					key,
-				)
+				id, hasPrefix := strings.CutPrefix(key, "/"+testBucketName+"/team/nested/connection-test-")
+				assert.True(t, hasPrefix, "unexpected probe path %s", key)
+				assert.NoError(t, uuid.Validate(id))
 				if r.URL.Query().Has("partNumber") {
 					w.Header().Set("ETag", `"part"`)
 					return

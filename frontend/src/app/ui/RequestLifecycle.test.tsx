@@ -340,14 +340,11 @@ describe('Request lifecycle', () => {
     );
     const view = renderScreen(<StorageScreen />);
     await view.user.click(await screen.findByRole('button', { name: 'Test connection' }));
-    await view.user.click(await screen.findByText('Create protected test files'));
     await screen.findByText('replacement');
     await processEvent(window, 'offline');
     await processEvent(window, 'online');
-    await view.user.click(screen.getByRole('button', { name: 'Test connection' }));
-    const confirmation = await screen.findByRole('dialog');
-    expect(confirmation.textContent).toContain('replacement');
-    expect(confirmation.textContent).toContain('60');
+    expect(screen.getByText('replacement')).toBeTruthy();
+    expect(screen.getByText(/Minimum deletion protection in days: 60/)).toBeTruthy();
     expect(server.getRequests().filter((request) => request.method === 'POST')).toHaveLength(1);
   });
 

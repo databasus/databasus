@@ -54,11 +54,15 @@ type committedObject struct {
 	minimum time.Time
 }
 
+func (object committedObject) hasImmutableVersion() bool {
+	return object.version != "" && object.version != "null"
+}
+
 func (b *bucket) verifyCommit(ctx context.Context, client *minio.Client, object committedObject) error {
 	if object.minimum.IsZero() {
 		return nil
 	}
-	if object.version == "" || object.version == "null" {
+	if !object.hasImmutableVersion() {
 		return providers.ErrObjectLock
 	}
 	var retention struct {

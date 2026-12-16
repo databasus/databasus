@@ -105,16 +105,25 @@ func TestTestConnectionReplay(t *testing.T) {
 
 func TestTestConnectionMultipartFailure(t *testing.T) {
 	t.Parallel()
-	for _, failure := range []string{"timeout", "replacement", "refusal"} {
+	for _, failure := range []string{"timeout", "replacement", "refusal", "missing version ID"} {
 		t.Run("rejects the second file after "+failure, func(t *testing.T) {
 			t.Parallel()
-			var aborts atomic.Int32
+			var aborts, deletions atomic.Int32
+			var firstKey string
 			var owner string
 			var mutex sync.Mutex
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				query := r.URL.Query()
 				switch {
 				case query.Has("versioning"):
+					if failure == "missing version ID" {
+						writeXMLResponse(
+							w,
+							200,
+							"<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>",
+						)
+						return
+					}
 					writeXMLResponse(w, 200, "<VersioningConfiguration/>")
 				case query.Has("uploads"):
 					writeXMLResponse(
@@ -122,6 +131,13 @@ func TestTestConnectionMultipartFailure(t *testing.T) {
 						200,
 						"<InitiateMultipartUploadResult><UploadId>second</UploadId></InitiateMultipartUploadResult>",
 					)
+				case r.Method == "DELETE" && !query.Has("uploadId"):
+					mutex.Lock()
+					assert.Equal(t, firstKey, r.URL.Path)
+					assert.Equal(t, "first", query.Get("versionId"))
+					mutex.Unlock()
+					deletions.Add(1)
+					w.WriteHeader(204)
 				case r.Method == "DELETE":
 					assert.Equal(t, "second", query.Get("uploadId"))
 					aborts.Add(1)
@@ -149,11 +165,17 @@ func TestTestConnectionMultipartFailure(t *testing.T) {
 					)
 				case r.Method == "PUT":
 					mutex.Lock()
+					w.Header().Set("X-Amz-Version-Id", "first")
+					firstKey = r.URL.Path
 					owner = r.Header.Get("X-Amz-Meta-Probe-Owner")
 					mutex.Unlock()
 					w.Header().Set("ETag", `"probe"`)
 				case r.Method == "GET":
 					mutex.Lock()
+					if failure == "missing version ID" {
+						assert.Equal(t, firstKey, r.URL.Path)
+						assert.Equal(t, "first", query.Get("versionId"))
+					}
 					w.Header().Set("X-Amz-Meta-Probe-Owner", owner)
 					mutex.Unlock()
 					w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
@@ -167,6 +189,15 @@ func TestTestConnectionMultipartFailure(t *testing.T) {
 
 			var failureDetail *providers.MultipartProbeError
 			require.ErrorAs(t, err, &failureDetail)
+			if failure == "missing version ID" {
+				assert.Equal(t, "READ_BACK", failureDetail.Stage)
+				assert.Contains(t, failureDetail.Diagnostic, "version ID")
+				assert.Zero(t, deletions.Load())
+				assert.Zero(t, aborts.Load())
+				return
+			}
+
+			assert.EqualValues(t, 1, deletions.Load())
 			switch failure {
 			case "timeout":
 				assert.Equal(t, "UPLOAD_PART", failureDetail.Stage)

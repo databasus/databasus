@@ -2642,19 +2642,14 @@ export const id: typeof en = {
       read: 'File uji kedua gagal diverifikasi. Minta administrator memeriksa izin baca dan apakah file berubah.',
     },
     lock: {
-      testWarning:
-        'Administrator pun tidak dapat menghapus file ini sebelum perlindungan berakhir. Jika perubahan dibatalkan, file tetap berada di bucket.',
-      label: 'Lindungi backup baru dari penghapusan (hari)',
-      hint: 'Isi hanya jika bucket tidak memiliki durasi bawaan. Kosongkan untuk mengikuti aturan bucket tanpa memeriksa durasi minimum.',
+      label: 'Kunci backup',
+      days: 'hari',
+      hint: 'Isi jumlah hari hanya jika bucket tidak memiliki masa perlindungan bawaan. Kosongkan untuk mengikuti aturan bucket tanpa memeriksa durasi minimum.',
       invalid: 'Masukkan jumlah hari berupa bilangan bulat positif.',
       tooLong: 'Durasi terlalu lama. Kurangi jumlah hari.',
       warning:
         'Bahkan administrator tidak dapat menghapus file lebih awal. Mengosongkan kolom atau membatalkan perubahan tidak mencabut perlindungan yang ada.',
-      probe:
-        'Hingga dua file uji mungkin tersisa di bucket. Anda mungkin perlu menghapusnya setelah perlindungan berakhir.',
-      confirm: 'Buat dua file uji terlindungi di {{bucket}}?',
       minimum: 'Perlindungan minimum dari penghapusan dalam hari: {{days}}',
-      create: 'Buat file uji terlindungi',
       rules: 'Perlindungan mengikuti aturan bucket',
       failed:
         'Tidak dapat memverifikasi durasi perlindungan (hari: {{days}}). Minta administrator memeriksa durasi bawaan dan izin.',

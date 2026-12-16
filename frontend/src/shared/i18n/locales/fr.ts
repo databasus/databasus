@@ -2819,19 +2819,14 @@ export const fr: typeof en = {
       read: 'Impossible de vérifier le second fichier de test. Demandez à l’administrateur de vérifier les droits de lecture et si le fichier a changé.',
     },
     lock: {
-      testWarning:
-        'Même les administrateurs ne peuvent pas supprimer ces fichiers avant la fin de la protection. Annuler les modifications les laisse dans le bucket.',
-      label: 'Protéger les nouvelles sauvegardes contre la suppression (jours)',
-      hint: 'Indiquez une durée uniquement si le bucket n’a pas de durée par défaut. Laissez vide pour appliquer ses règles sans vérifier de minimum.',
+      label: 'Verrouillage des sauvegardes',
+      days: 'jours',
+      hint: 'Indiquez une durée uniquement si le bucket n’a pas de durée de protection par défaut. Laissez vide pour appliquer les règles du bucket sans vérifier de minimum.',
       invalid: 'Saisissez un nombre entier de jours supérieur à zéro.',
       tooLong: 'Durée trop longue. Réduisez le nombre de jours.',
       warning:
         'Même un administrateur ne peut pas supprimer les fichiers avant terme. Vider le champ ou annuler les modifications conserve les protections existantes.',
-      probe:
-        'Le bucket peut conserver jusqu’à deux fichiers de test. Vous devrez peut-être les supprimer après la fin de la protection.',
-      confirm: 'Créer deux fichiers de test protégés dans {{bucket}} ?',
       minimum: 'Protection minimale contre la suppression en jours : {{days}}',
-      create: 'Créer les fichiers de test protégés',
       rules: 'La protection suit les règles du bucket',
       failed:
         'Impossible de vérifier la durée (jours : {{days}}). Demandez à l’administrateur de vérifier la durée par défaut et les autorisations.',

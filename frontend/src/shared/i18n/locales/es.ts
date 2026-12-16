@@ -2810,19 +2810,14 @@ export const es: typeof en = {
       read: 'No se pudo verificar el segundo archivo de prueba. Pida al administrador que revise los permisos de lectura y compruebe si el archivo ha cambiado.',
     },
     lock: {
-      testWarning:
-        'Ni los administradores pueden borrar estos archivos hasta que venza la protección. Si cancela los cambios, seguirán en el bucket.',
-      label: 'Proteger las nuevas copias contra el borrado (días)',
-      hint: 'Indique los días solo si el bucket no tiene un plazo predeterminado. Deje el campo vacío para usar sus reglas sin verificar un mínimo.',
+      label: 'Bloqueo de copias',
+      days: 'días',
+      hint: 'Indique los días solo si el bucket no tiene un periodo de protección predeterminado. Deje el campo vacío para usar las reglas del bucket sin verificar un mínimo.',
       invalid: 'Introduzca un número entero de días mayor que cero.',
       tooLong: 'El plazo es demasiado largo. Reduzca el número de días.',
       warning:
         'Ni los administradores pueden borrar los archivos antes de tiempo. Vaciar el campo o cancelar los cambios conserva los bloqueos existentes.',
-      probe:
-        'En el bucket pueden quedar hasta dos archivos de prueba. Quizá deba borrarlos cuando venza la protección.',
-      confirm: '¿Crear dos archivos de prueba protegidos en {{bucket}}?',
       minimum: 'Protección mínima contra el borrado en días: {{days}}',
-      create: 'Crear archivos de prueba protegidos',
       rules: 'El bucket determina la protección contra el borrado',
       failed:
         'No se pudo verificar el plazo (días: {{days}}). Pida al administrador que revise el plazo predeterminado y los permisos.',

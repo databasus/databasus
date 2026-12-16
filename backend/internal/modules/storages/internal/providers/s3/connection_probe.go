@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/minio/minio-go/v7"
@@ -27,13 +28,53 @@ func (b *bucket) testConnection(ctx context.Context) error {
 		return err
 	}
 
-	if err = b.checkProbe(ctx, client, false); err != nil {
+	first, err := b.writeProbe(ctx, client, false)
+	if err != nil {
 		return err
 	}
-	return b.checkProbe(ctx, client, true)
+	if err = b.verifyProbe(ctx, client, first); err != nil {
+		return b.probeReadFailure(first.object.key, err)
+	}
+
+	second, err := b.writeProbe(ctx, client, true)
+	if err != nil {
+		b.removeProbe(ctx, client, first.object)
+		return err
+	}
+
+	// A missing version on potentially versioned storage makes cleanup unsafe for both probes.
+	err = b.verifyProbe(ctx, client, second)
+	if errors.Is(err, errMissingProbeVersion) ||
+		(errors.Is(err, providers.ErrObjectLock) && !second.object.hasImmutableVersion()) {
+		return b.probeFailure("READ_BACK", err)
+	}
+
+	b.removeProbe(ctx, client, first.object)
+	if err != nil {
+		return b.probeFailure("READ_BACK", err)
+	}
+	b.removeProbe(ctx, client, second.object)
+	return nil
 }
 
-func (b *bucket) checkProbe(ctx context.Context, client *minio.Client, isMultipart bool) error {
+func (b *bucket) removeProbe(ctx context.Context, client *minio.Client, object committedObject) {
+	// Neither the key nor a null version can distinguish a replacement after readback.
+	if !object.hasImmutableVersion() {
+		return
+	}
+
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+
+	_ = client.RemoveObject(
+		cleanup,
+		b.settings.Bucket,
+		object.key,
+		minio.RemoveObjectOptions{VersionID: object.version},
+	)
+}
+
+func (b *bucket) writeProbe(ctx context.Context, client *minio.Client, isMultipart bool) (probeObject, error) {
 	key := b.buildObjectKey(connectionTestObjectName + "-" + uuid.NewString())
 	content := []byte(connectionTestObjectContent)
 	ownership := uuid.NewString()
@@ -45,7 +86,7 @@ func (b *bucket) checkProbe(ctx context.Context, client *minio.Client, isMultipa
 		upload := multipartUpload{bucket: b, core: &minio.Core{Client: client}, key: key, owner: ownership}
 		uploaded, err = upload.probe(ctx, content)
 		if err != nil {
-			return err
+			return probeObject{}, err
 		}
 		options = upload.options
 	} else {
@@ -53,7 +94,7 @@ func (b *bucket) checkProbe(ctx context.Context, client *minio.Client, isMultipa
 		options.SendContentMd5 = true
 		options.UserMetadata = map[string]string{"Probe-Owner": ownership}
 		if err = b.prepareCreation(ctx, client, &options); err != nil {
-			return err
+			return probeObject{}, err
 		}
 
 		uploaded, err = client.PutObject(
@@ -66,40 +107,43 @@ func (b *bucket) checkProbe(ctx context.Context, client *minio.Client, isMultipa
 		)
 		if err != nil {
 			if b.settings.ObjectLockDays != nil && isLockProbeFailure(err) {
-				return providers.ErrObjectLock
+				return probeObject{}, providers.ErrObjectLock
 			}
 			if errors.Is(err, context.DeadlineExceeded) {
-				return fmt.Errorf("failed to connect to the bucket. Please check params: %w", context.DeadlineExceeded)
+				return probeObject{}, fmt.Errorf(
+					"failed to connect to the bucket. Please check params: %w",
+					context.DeadlineExceeded,
+				)
 			}
 			switch minio.ToErrorResponse(err).Code {
 			case s3ErrCodeNoSuchBucket:
-				return fmt.Errorf("bucket '%s' does not exist", b.settings.Bucket)
+				return probeObject{}, fmt.Errorf("bucket '%s' does not exist", b.settings.Bucket)
 			case s3ErrCodeAccessDenied:
-				return fmt.Errorf("credentials cannot write to '%s' in bucket '%s'", key, b.settings.Bucket)
+				return probeObject{}, fmt.Errorf(
+					"credentials cannot write to '%s' in bucket '%s'",
+					key,
+					b.settings.Bucket,
+				)
 			}
 			if cause, ok := errors.AsType[syscall.Errno](err); ok {
-				return fmt.Errorf("failed to upload test file to S3: %w", cause)
+				return probeObject{}, fmt.Errorf("failed to upload test file to S3: %w", cause)
 			}
-			return fmt.Errorf("failed to upload test file to S3: %s", b.probeDiagnostic(err))
+			return probeObject{}, fmt.Errorf("failed to upload test file to S3: %s", b.probeDiagnostic(err))
 		}
 	}
 
-	err = b.verifyProbe(
-		ctx,
-		client,
-		probeObject{
-			object: committedObject{key: key, version: uploaded.VersionID, minimum: options.RetainUntilDate},
-			owner:  ownership,
-		},
-	)
-	if err == nil {
-		return nil
-	}
-	if isMultipart {
-		return b.probeFailure("READ_BACK", err)
-	}
+	return probeObject{
+		object: committedObject{key: key, version: uploaded.VersionID, minimum: options.RetainUntilDate},
+		owner:  ownership,
+	}, nil
+}
+
+func (b *bucket) probeReadFailure(key string, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("failed to connect to the bucket. Please check params: %w", context.DeadlineExceeded)
+		return fmt.Errorf(
+			"failed to connect to the bucket. Please check params: %w",
+			context.DeadlineExceeded,
+		)
 	}
 	if response, ok := errors.AsType[minio.ErrorResponse](err); ok && response.Code == s3ErrCodeAccessDenied {
 		return fmt.Errorf("%w from '%s', so restores would fail", errProbeReadDenied, key)
@@ -142,14 +186,10 @@ func (b *bucket) verifyProbe(ctx context.Context, client *minio.Client, probe pr
 	if !bytes.Equal(stored, content) {
 		return errProbeContent
 	}
-	if version == "" || version == "null" {
-		if headers.Get("X-Amz-Meta-Probe-Owner") != ownership {
-			return errProbeOwnership
-		}
-		// An ETag cannot distinguish a replacement with identical bytes.
-		return nil
+	if !probe.object.hasImmutableVersion() && headers.Get("X-Amz-Meta-Probe-Owner") != ownership {
+		return errProbeOwnership
 	}
-	_ = client.RemoveObject(ctx, b.settings.Bucket, key, minio.RemoveObjectOptions{VersionID: version})
+
 	return nil
 }
 

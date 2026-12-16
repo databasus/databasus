@@ -1,4 +1,11 @@
-import { Autocomplete, Checkbox, PasswordInput, TextInput, Tooltip } from '@mantine/core';
+import {
+  Autocomplete,
+  Checkbox,
+  NumberInput,
+  PasswordInput,
+  TextInput,
+  Tooltip,
+} from '@mantine/core';
 import { Info } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -41,7 +48,8 @@ export function EditS3StorageComponent({
   const secretKeyNoticeId = useId();
   const isAccessKeyRequiredAgain = isAddressChanged && !settings.s3AccessKey;
   const isSecretKeyRequiredAgain = isAddressChanged && !settings.s3SecretKey;
-  const [invalidDaysText, setInvalidDaysText] = useState('');
+  const lockDaysId = useId();
+  const lockDaysUnitId = useId();
   const lockError = getLockDaysError(settings.objectLockDays);
   const hasAdvancedValues =
     settings.objectLockDays !== undefined ||
@@ -229,28 +237,64 @@ export function EditS3StorageComponent({
 
       {isShowAdvanced && (
         <div id={advancedRegionId}>
-          <TextInput
-            className="mb-2"
-            size="xs"
-            inputMode="numeric"
-            label={t('storages.lock.label')}
-            description={t('storages.lock.hint')}
-            error={lockError && t(lockError)}
-            value={
-              Number.isNaN(settings.objectLockDays)
-                ? invalidDaysText
-                : (settings.objectLockDays ?? '')
-            }
-            onChange={(event) => {
-              const text = event.currentTarget.value;
-              const days = /^\d+$/.test(text) ? Number(text) : Number.NaN;
-              if (!Number.isFinite(days)) setInvalidDaysText(text);
-              onChange({
-                ...settings,
-                objectLockDays: text === '' ? undefined : Number.isFinite(days) ? days : Number.NaN,
-              });
-            }}
-          />
+          <div className="mb-1 flex w-full flex-col items-start sm:flex-row sm:items-center">
+            <label
+              htmlFor={lockDaysId}
+              className="mb-1 min-w-0 wrap-anywhere sm:mb-0 sm:w-[110px] sm:shrink-0 sm:pr-2"
+            >
+              {t('storages.lock.label')}
+            </label>
+            <div className="flex w-full min-w-0 items-center">
+              <NumberInput
+                id={lockDaysId}
+                attributes={
+                  lockError ? undefined : { input: { 'aria-describedby': lockDaysUnitId } }
+                }
+                size="xs"
+                className="w-full max-w-[250px]"
+                inputMode="numeric"
+                rightSection={
+                  <span id={lockDaysUnitId} className="text-xs text-muted">
+                    {t('storages.lock.days')}
+                  </span>
+                }
+                rightSectionWidth="3.5em"
+                rightSectionPointerEvents="none"
+                min={1}
+                clampBehavior="none"
+                allowDecimal={false}
+                allowNegative={false}
+                allowLeadingZeros={false}
+                error={lockError && t(lockError)}
+                value={settings.objectLockDays ?? ''}
+                onChange={(value) =>
+                  onChange({
+                    ...settings,
+                    objectLockDays: value === '' ? undefined : Number(value),
+                  })
+                }
+              />
+              <Tooltip
+                label={
+                  <>
+                    <p>{t('storages.lock.hint')}</p>
+                    <p className="mt-2">{t('storages.lock.warning')}</p>
+                  </>
+                }
+                multiline
+                w={288}
+                events={{ hover: true, focus: true, touch: true }}
+              >
+                <button
+                  type="button"
+                  className="ml-4 shrink-0 cursor-pointer"
+                  aria-label={t('storages.lock.hint')}
+                >
+                  <Info size="1em" />
+                </button>
+              </Tooltip>
+            </div>
+          </div>
           <div className="mb-1 flex w-full flex-col items-start sm:flex-row sm:items-center">
             <div className="mb-1 min-w-0 wrap-anywhere sm:mb-0 sm:w-[110px] sm:shrink-0 sm:pr-2">
               {t('storages.fields.folderPrefix')}

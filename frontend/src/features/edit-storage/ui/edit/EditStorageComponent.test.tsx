@@ -1428,7 +1428,7 @@ describe('EditStorageComponent local sub-path', () => {
 });
 
 describe('S3 deletion protection', () => {
-  it('invalidates an open confirmation when the bucket changes and explains protection failures', async () => {
+  it('explains protection failures when testing a changed bucket', async () => {
     const sent: unknown[] = [];
     mockServer.use(
       http.post(`*${API_BASE_PATH}/storage-tests`, async ({ request }) => {
@@ -1454,14 +1454,9 @@ describe('S3 deletion protection', () => {
     });
     const duration = screen.getByLabelText(en.storages.lock.label);
     fireEvent.change(duration, { target: { value: '45' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
-    await screen.findByRole('dialog');
     fireEvent.change(getProviderField('S3 Bucket'), { target: { value: 'replacement' } });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(sent).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
-    expect((await screen.findByRole('dialog')).textContent).toContain('replacement');
-    fireEvent.click(screen.getByText(en.storages.lock.create));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByText(en.storages.lock.clearing)).toBeTruthy();
     expect(screen.getByText(/Could not verify protection.*45/)).toBeTruthy();
     expect(screen.getByText('Retention period too short')).toBeTruthy();
@@ -1476,7 +1471,7 @@ describe('S3 deletion protection', () => {
     ]);
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
-  it('requires fresh confirmation after editing a protected draft', async () => {
+  it('tests the current duration directly after editing a protected draft', async () => {
     const sent: unknown[] = [];
     mockServer.use(
       http.post(`*${API_BASE_PATH}/storage-tests`, async ({ request }) => {
@@ -1491,18 +1486,10 @@ describe('S3 deletion protection', () => {
     fireEvent.change(duration, { target: { value: '0' } });
     expect(screen.getByText(en.storages.lock.invalid)).toBeTruthy();
     fireEvent.change(duration, { target: { value: '30' } });
-    fireEvent.click(testButton());
-    const confirmation = await screen.findByRole('dialog');
-    expect(confirmation.textContent).toContain('databasus-backups');
-    fireEvent.click(within(confirmation).getByText('Cancel'));
-    expect(sent).toHaveLength(0);
-    fireEvent.click(testButton());
-    await screen.findByRole('dialog');
     fireEvent.change(duration, { target: { value: '45' } });
-    expect(screen.queryByRole('dialog')).toBeNull();
     expect(sent).toHaveLength(0);
     fireEvent.click(testButton());
-    fireEvent.click(await screen.findByText(en.storages.lock.create));
+    expect(screen.queryByRole('dialog')).toBeNull();
     await screen.findByRole('button', { name: 'Save' });
     expect(sent).toEqual([
       expect.objectContaining({ settings: { ...savedS3Storage.settings, objectLockDays: 45 } }),

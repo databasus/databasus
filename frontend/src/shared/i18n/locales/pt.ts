@@ -2787,19 +2787,14 @@ export const pt: typeof en = {
       read: 'Não foi possível verificar o segundo arquivo de teste. Peça ao administrador para verificar o acesso de leitura e se o arquivo mudou.',
     },
     lock: {
-      testWarning:
-        'Nem os administradores podem excluir estes arquivos antes do fim da proteção. Se cancelar as alterações, os arquivos ficarão no bucket.',
-      label: 'Proteger novos backups contra exclusão (dias)',
-      hint: 'Informe os dias somente se o bucket não tiver prazo padrão. Deixe em branco para usar as regras do bucket sem verificar o mínimo.',
+      label: 'Bloqueio de backups',
+      days: 'dias',
+      hint: 'Informe o número de dias somente se o bucket não tiver um período de proteção padrão. Deixe em branco para usar as regras do bucket sem verificar o mínimo.',
       invalid: 'Digite um número inteiro de dias maior que zero.',
       tooLong: 'Prazo muito longo. Reduza o número de dias.',
       warning:
         'Nem administradores podem excluir os arquivos antes do prazo. Limpar o campo ou cancelar alterações mantém as proteções existentes.',
-      probe:
-        'Até dois arquivos de teste podem ficar no bucket. Talvez seja preciso excluí-los após o fim da proteção.',
-      confirm: 'Criar dois arquivos de teste protegidos em {{bucket}}?',
       minimum: 'Proteção mínima contra exclusão em dias: {{days}}',
-      create: 'Criar arquivos de teste protegidos',
       rules: 'A proteção segue as regras do bucket',
       failed:
         'Não foi possível verificar a proteção (dias: {{days}}). Peça ao administrador para conferir o prazo padrão e as permissões.',

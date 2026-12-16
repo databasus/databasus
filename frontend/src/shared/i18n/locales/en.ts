@@ -2732,19 +2732,14 @@ export const en = {
       read: 'The second test file could not be verified. Ask your storage administrator to check read access and whether the file changed.',
     },
     lock: {
-      testWarning:
-        'Even administrators cannot delete these files until protection ends. Cancelling edits will leave them in the bucket.',
-      label: 'Protect new backups from deletion (days)',
-      hint: 'Set days only if the bucket has no default period. Leave empty to use bucket rules without checking a minimum.',
+      label: 'Backup lock',
+      days: 'days',
+      hint: 'Set days only if the bucket has no default protection period. Leave empty to use bucket rules without checking a minimum.',
       invalid: 'Enter a whole number of days greater than zero.',
       tooLong: 'This period is too long. Enter fewer days.',
       warning:
         'Even administrators cannot delete protected files early. Clearing this setting or cancelling edits leaves existing locks in place.',
-      probe:
-        'The bucket may keep up to two test files. You may need to remove them after protection ends.',
-      confirm: 'Create two protected test files in {{bucket}}?',
       minimum: 'Minimum deletion protection in days: {{days}}',
-      create: 'Create protected test files',
       rules: 'Deletion protection follows bucket rules',
       failed:
         'Could not verify protection for the requested period (days: {{days}}). Ask your storage administrator to check bucket defaults and permissions.',

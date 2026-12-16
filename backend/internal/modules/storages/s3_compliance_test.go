@@ -441,11 +441,11 @@ func TestTestStorageProtection(t *testing.T) {
 					"retention": "<Mode>GOVERNANCE</Mode><RetainUntilDate>2099-01-01T00:00:00Z</RetainUntilDate>",
 				}
 			}
-			var committed s3Object
+			versionsByPath := make(map[string]string)
 			checkVersion := func(r *http.Request) {
-				assert.NotEmpty(t, committed.ID)
-				assert.Equal(t, "/backups/"+committed.Key, r.URL.Path)
-				assert.Equal(t, committed.ID, r.URL.Query().Get("versionId"))
+				version := versionsByPath[r.URL.Path]
+				assert.NotEmpty(t, version)
+				assert.Equal(t, version, r.URL.Query().Get("versionId"))
 			}
 			bucket.Before = func(r *http.Request) int {
 				query := r.URL.Query()
@@ -472,6 +472,7 @@ func TestTestStorageProtection(t *testing.T) {
 				case r.Method == "DELETE":
 					deletes.Add(1)
 					checkVersion(r)
+					delete(versionsByPath, r.URL.Path)
 					return 403
 				}
 				return 0
@@ -494,10 +495,12 @@ func TestTestStorageProtection(t *testing.T) {
 					)
 					return
 				}
-				committed = s3Object{Key: key, ID: "original"}
+				committed := s3Object{Key: key, ID: "original"}
 				if scenario == "ordinary" || scenario == "protected" {
 					committed.ID = fmt.Sprintf("version-%d", len(bucket.Versions)+1)
 				}
+				assert.NotContains(t, versionsByPath, "/backups/"+key)
+				versionsByPath["/backups/"+key] = committed.ID
 				bucket.Versions = append(bucket.Versions, committed)
 				deadline := tm.app.Clock.Now().AddDate(1, 0, 0)
 				switch scenario {

@@ -36,7 +36,7 @@ const (
 
 	s3ConnectionTestTimeout = 10 * time.Second
 
-	connectionTestObjectName    = "databasus-connection-test"
+	connectionTestObjectName    = "connection-test"
 	connectionTestObjectContent = "databasus connection test"
 
 	// defaultInnerPartSize is the multipart part we feed S3 for one object. 16 MiB balances

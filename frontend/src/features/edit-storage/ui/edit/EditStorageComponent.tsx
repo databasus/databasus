@@ -268,12 +268,6 @@ export function EditStorageComponent({
         )}
       </div>
 
-      {settings.type === StorageType.S3 &&
-        (settings.objectLockDays !== undefined ||
-          (savedSettings?.type === StorageType.S3 &&
-            savedSettings.objectLockDays !== undefined)) && (
-          <p className="mt-2 text-sm">{t('storages.lock.warning')}</p>
-        )}
       {form.error?.kind === 'lock' && (
         <LockFailure days={form.error.days} diagnostic={form.error.diagnostic} canEdit />
       )}
@@ -281,7 +275,6 @@ export function EditStorageComponent({
       <div className="mt-3 flex flex-wrap gap-2">
         {!isTestConnectionSuccess && (
           <TestStorageButton
-            settings={settings}
             isDisabled={!isAllDataFilled}
             isTesting={isTestingConnection}
             onTest={testConnection}

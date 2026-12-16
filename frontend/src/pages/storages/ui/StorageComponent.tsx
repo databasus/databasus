@@ -452,8 +452,6 @@ export const StorageComponent = ({
                   <MultipartFailure {...connectionFailure} />
                 )}
                 <TestStorageButton
-                  key={storage.probeRevision ?? storage.id}
-                  settings={storage.settings}
                   isDisabled={isRefreshingTestSettings}
                   isTesting={isTestingConnection}
                   onTest={testConnection}
