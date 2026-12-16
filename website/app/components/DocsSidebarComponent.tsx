@@ -68,10 +68,6 @@ const navItems: NavItem[] = [
     ],
   },
   {
-    title: "Manual recovery from backup without Databasus",
-    href: "/how-to-recover-without-databasus",
-  },
-  {
     title: "Advanced config",
     href: "/advanced-config",
   },
@@ -96,7 +92,6 @@ const SIDEBAR_TITLES: Record<Locale, Record<string, string>> = {
     "How to add notifier": "Cara menambahkan kanal notifikasi",
     Comparisons: "Perbandingan",
     "pg_dump alternative": "Alternatif pg_dump",
-    "Manual recovery from backup without Databasus": "Restore manual dari backup tanpa Databasus",
     "Advanced config": "Konfigurasi lanjutan",
   },
   ru: {
@@ -113,8 +108,6 @@ const SIDEBAR_TITLES: Record<Locale, Record<string, string>> = {
     "How to backup Neon": "Как бекапить Neon",
     Comparisons: "Сравнения",
     "pg_dump alternative": "Альтернатива pg_dump",
-    "Manual recovery from backup without Databasus":
-      "Ручное восстановление из бекапа без Databasus",
     "Advanced config": "Расширенная настройка",
   },
   es: {
@@ -131,8 +124,6 @@ const SIDEBAR_TITLES: Record<Locale, Record<string, string>> = {
     "How to backup Neon": "Cómo respaldar Neon",
     Comparisons: "Comparaciones",
     "pg_dump alternative": "Alternativa a pg_dump",
-    "Manual recovery from backup without Databasus":
-      "Recuperación manual desde un respaldo sin Databasus",
     "Advanced config": "Configuración avanzada",
   },
   pt: {
@@ -149,7 +140,6 @@ const SIDEBAR_TITLES: Record<Locale, Record<string, string>> = {
     "How to backup Neon": "Como fazer backup do Neon",
     Comparisons: "Comparações",
     "pg_dump alternative": "Alternativa ao pg_dump",
-    "Manual recovery from backup without Databasus": "Recuperação manual do backup sem Databasus",
     "Advanced config": "Configuração avançada",
   },
   zh: {
@@ -166,7 +156,6 @@ const SIDEBAR_TITLES: Record<Locale, Record<string, string>> = {
     "How to backup Neon": "如何备份 Neon",
     Comparisons: "对比",
     "pg_dump alternative": "pg_dump 替代方案",
-    "Manual recovery from backup without Databasus": "不使用 Databasus 手动恢复备份",
     "Advanced config": "高级配置",
   },
   fr: {
@@ -183,8 +172,6 @@ const SIDEBAR_TITLES: Record<Locale, Record<string, string>> = {
     "How to backup Neon": "Sauvegarder Neon",
     Comparisons: "Comparaisons",
     "pg_dump alternative": "Alternative à pg_dump",
-    "Manual recovery from backup without Databasus":
-      "Restauration manuelle d'une sauvegarde sans Databasus",
     "Advanced config": "Configuration avancée",
   },
 };
