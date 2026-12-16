@@ -17,6 +17,32 @@ This document describes the kinds of tests, what they share and how runs are org
 - A test never takes a shared resource under a fixed name.
 - Every check runs locally. CI repeats every suite on a clean machine, except the review hook tests and the interruption test of the browser end-to-end suite. `mise run test` includes both locally.
 
+## Which tests to keep
+
+**What observable regression would escape if we deleted this test?** Try removing a duplicate, extending an existing scenario, then simplifying setup. Name the surviving check for each distinct risk. State which outcomes become manual checks and which lose coverage.
+
+Plan user journeys in `tests.md` first. Use E2E for workflows across components and integration tests for individual contracts and failure paths. Map each outcome to a scenario. For a unit test, explain which pure decision or boundary the real application cannot exercise reliably, safely or at reasonable cost.
+
+Weigh likelihood, harm and maintenance cost during planning. For a speculative failure with little harm and a safe retry, give an actionable error. Skip elaborate recovery, cleanup and dedicated fixtures. Consider a one-time experiment if permanent automation adds little. **When in doubt, ask the user during planning** what to keep. Explain the cost, impact, retry safety and lost coverage.
+
+Preserve agreed guarantees, required API and platform checks, known regressions, access boundaries, data integrity and protection against duplicate effects. Keep counts and ordering when the contract requires them.
+
+| Candidate | Decision |
+|---|---|
+| A restore E2E checks the recovered rows. A unit test checks that restore was called. | Delete the unit test. |
+| Fifteen invalid ports reach the same rejection path. | Keep representatives of distinct failures and meaningful boundaries. |
+| A test expects three calls to a private helper. | Check the visible result. Keep an explicit retry limit if required. |
+| A rare list read failure needs a separate network simulator. | Use the shared error scenario and show how to retry. |
+| Checking month boundaries through a live scheduler would take weeks. | Keep a focused unit test of the calculation. |
+| Recovery could reset the wrong cluster. | Keep the refusal check. A successful restart cannot establish it. |
+| A backup test checks only HTTP success. | Restore a known row and verify it. |
+| A test assumes a temporary password filename. | Check access and cleanup using the file supplied to the tool. |
+| A query rewrite breaks a test with no observable change. | Verify the response or persisted data through the public operation. |
+
+Use roughly **1:1** handwritten test to implementation lines to spot costly fixtures across a feature. Count new files, drivers, helpers and scripts with tests, and shipping and build code with implementation. Exclude generated files, dependencies, lockfiles, binaries and documentation. Skip the ratio for test-only repairs. Never enforce a quota, compress code or delete unique coverage to reach it.
+
+See the [manual reviewer check](../.agent-hooks/test-review-cases.md) for examples to run when changing review prompts.
+
 ## Layers
 
 Paths under `internal/` are inside `backend/`. The table distinguishes the test surfaces and the real systems each needs.
@@ -465,7 +491,7 @@ Confirm that `restores_the_rows` passes for each refreshed line. A skipped or un
 
 ### Test plans
 
-Every OpenSpec change carries a test plan, `tests.md`, written after its task list. The plan has three parts:
+Every OpenSpec change carries a test plan, `tests.md`, written after its task list. Apply [Which tests to keep](#which-tests-to-keep) when choosing the checks for each task and recording them in the plan. The plan has three parts:
 
 - **Impact**: what the change touches and which tests that can break, with the reason. Follow callers across module boundaries. The import graph alone is too coarse, because module tests build the whole application, and it does not see migrations, the API contract, client tool bundles or the frontend.
 - **Not selected**: every affected area or engine version the selection leaves out, with the reason it cannot break.

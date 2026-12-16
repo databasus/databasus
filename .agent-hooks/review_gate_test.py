@@ -502,8 +502,22 @@ def wait_until_process_gone(pid: int, timeout_seconds: float = 5) -> bool:
 
 
 FIXED_ROLES = {
-    "proposal": ("necessity", "architecture", "names", "proposal and design", "tasks", "tests"),
-    "implementation": ("architecture", "documentation and tasks", "tests", "simplification"),
+    "proposal": (
+        "necessity",
+        "architecture",
+        "names",
+        "proposal and design",
+        "tasks",
+        "tests",
+        "test simplification",
+    ),
+    "implementation": (
+        "architecture",
+        "documentation and tasks",
+        "tests",
+        "test simplification",
+        "simplification",
+    ),
 }
 
 
@@ -522,9 +536,18 @@ class FullReviewAssertions(unittest.TestCase):
     def assert_full_review_roles(self, repository: HookRepository, roles: list[str]) -> None:
         calls = repository.reviewer_calls()
         self.assertEqual(len(calls), len(roles))
+        reduction = (HOOK_PATH.parent / "test-simplification-prompt.md").read_text().strip()
         for call in calls:
             self.assertEqual(call["name"], repository.review_client)
             self.assertEqual(call["effort_env"], repository.full_effort)
+            prompt = call["prompt"]
+            role = prompt.split("\nRole: ")[1].splitlines()[0].split(" `")[0]
+            self.assertNotIn("In quick reviews of finished work", prompt)
+            self.assertEqual(reduction in prompt, role == "test simplification")
+            self.assertEqual(
+                [line for line in prompt.splitlines() if line.startswith("### Role:")],
+                [f"### Role: {role}"],
+            )
         self.assertCountEqual(
             [
                 line
@@ -1831,7 +1854,7 @@ class ImplementationGateReviewTest(FullReviewAssertions, SummaryAssertions, unit
             ),
             ("tests", "missing_test", "Missing restart coverage.", "Added a restart case."),
             (
-                "simplification",
+                "test simplification",
                 "simplify",
                 "Reuse the shared fixture.",
                 "Rejected reuse because the fixture cannot simulate disconnects.",
@@ -1875,19 +1898,25 @@ class ImplementationGateReviewTest(FullReviewAssertions, SummaryAssertions, unit
             ],
         )
 
-        criteria = repository.role_instructions("simplification")
-        for rule in (
-            ("simplify", "concrete alternative", "verified", "maintenance"),
-            ("preserves", "isolation", "regression coverage"),
-            ("duplicate policies", "verify", "both paths", "shared operation"),
-            ("fixture reuse", "reproduce", "each", "state", "failure"),
-            ("unit test", "integration", "E2E", "extend", "same regression"),
-            ("remove", "test", "only if", "remaining tests", "same regressions"),
-            ("small savings", "minor"),
-            ("weaker guarantees", "scope"),
-            ("unrelated", "baseline"),
-        ):
-            self.assert_review_rule(criteria, *rule)
+        with self.subTest(role="tests"):
+            tests_role = repository.role_instructions("tests")
+            for contract in ("testing/SKILL.md", "Test plans", "missing_test", "test_design"):
+                self.assertIn(contract, tests_role)
+            self.assert_review_rule(
+                tests_role, "unit test", "integration", "E2E", "observable assertion"
+            )
+
+        with self.subTest(role="simplification"):
+            criteria = repository.role_instructions("simplification")
+            for rule in (
+                ("simplify", "concrete alternative", "verified", "maintenance"),
+                ("preserves", "isolation", "regression coverage"),
+                ("duplicate policies", "verify", "both paths", "shared operation"),
+                ("small savings", "minor"),
+                ("weaker guarantees", "scope"),
+                ("unrelated", "baseline"),
+            ):
+                self.assert_review_rule(criteria, *rule)
 
     def test_implementation_reviewer_prompts_leave_out_generated_files_and_user_api_contract(
         self,
@@ -1909,55 +1938,30 @@ class ImplementationGateReviewTest(FullReviewAssertions, SummaryAssertions, unit
                 "Files outside this review: `*.gen.*`, `backend/api/openapi.yaml`.", call["prompt"]
             )
 
-    def test_implementation_architecture_reviewer_prompt_checks_all_backend_files_and_contract(
-        self,
-    ) -> None:
+    def test_implementation_architecture_and_documentation_prompts(self) -> None:
         repository = HookRepository(self)
         repository.submit_prompt("Continue")
         repository.complete_tasks()
-
         repository.stop("implementation")
 
-        [call] = [
-            call
-            for call in repository.reviewer_calls()
-            if "\nRole: architecture\n" in call["prompt"]
-        ]
-        prompt = call["prompt"]
-        architecture_role = prompt[
-            prompt.index("### Role: architecture") : prompt.index(
-                "### Role: documentation and tasks"
+        with self.subTest(role="architecture"):
+            architecture_role = repository.role_instructions("architecture")
+            self.assertIn("Read `docs/architecture.md` completely", architecture_role)
+            self.assertIn(
+                "including parts committed or written in earlier requests", architecture_role
             )
-        ]
+            self.assertIn(
+                "When the change edits `backend/api/agent.yaml`, read `.agents/skills/api-design/SKILL.md`",
+                architecture_role,
+            )
+            self.assertIn("Check all backend files belonging to the change", architecture_role)
+            self.assertIn("including every command", architecture_role)
+            self.assertIn("Frontend architecture rules remain applicable.", architecture_role)
+            self.assertNotIn("keeps its existing structure", architecture_role)
 
-        self.assertIn("Read `docs/architecture.md` completely", architecture_role)
-        self.assertIn("including parts committed or written in earlier requests", architecture_role)
-        self.assertIn(
-            "When the change edits `backend/api/agent.yaml`, read `.agents/skills/api-design/SKILL.md`",
-            architecture_role,
-        )
-        self.assertIn("Check all backend files belonging to the change", architecture_role)
-        self.assertIn("including every command", architecture_role)
-        self.assertIn("Frontend architecture rules remain applicable.", architecture_role)
-        self.assertNotIn("keeps its existing structure", architecture_role)
-
-    def test_implementation_docs_reviewer_prompt_checks_agent_instructions(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        repository.stop("implementation")
-
-        [call] = [
-            call
-            for call in repository.reviewer_calls()
-            if "\nRole: documentation and tasks\n" in call["prompt"]
-        ]
-        prompt = call["prompt"]
-        docs_role = prompt[
-            prompt.index("### Role: documentation and tasks") : prompt.index("### Role: tests")
-        ]
-        self.assertIn("Check the edits to agent instructions the change made", docs_role)
+        with self.subTest(role="documentation and tasks"):
+            docs_role = repository.role_instructions("documentation and tasks")
+            self.assertIn("Check the edits to agent instructions the change made", docs_role)
 
     def test_comments_reviewer_receives_only_the_comments_the_change_added(self) -> None:
         repository = HookRepository(self)
@@ -1976,6 +1980,13 @@ class ImplementationGateReviewTest(FullReviewAssertions, SummaryAssertions, unit
             "frontend/src/listStorages.ts",
             "/**\n * Lists the storages.\n */\nexport const listStorages = () => [];\n",
         )
+        desktop_paths = (
+            "desktop/src/profile.ts",
+            "desktop/tests/driver.cjs",
+            "desktop/scripts/prepare.mjs",
+        )
+        for path in desktop_paths:
+            repository.write(path, "// Port zero asks the OS for a free port.\nconst port = 0;\n")
         repository.submit_prompt("Continue")
         repository.complete_tasks()
 
@@ -1994,6 +2005,8 @@ class ImplementationGateReviewTest(FullReviewAssertions, SummaryAssertions, unit
             "> export const listStorages = () => [];",
             prompt,
         )
+        for path in desktop_paths:
+            self.assertIn(f"{path}:1\n// Port zero asks the OS for a free port.", prompt)
         self.assertNotIn("Kept is an old comment", prompt)
         self.assertIn("### Role: comments", prompt)
 
@@ -2013,45 +2026,6 @@ class ImplementationGateReviewTest(FullReviewAssertions, SummaryAssertions, unit
         ]
         self.assertNotIn("Role: comments", roles)
         self.assertIn("Role: tests", roles)
-
-    def test_tests_reviewer_prompt_requires_failing_tests_reproduced_bugs_waits_and_covered_packages(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        repository.write_change(spec_names=("widgets", "gadgets"), tasks="- [x] 1.1 Build\n")
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        repository.stop("implementation")
-
-        tests_role = repository.role_instructions("tests")
-        self.assertIn(".agents/skills/testing/SKILL.md", tests_role)
-        for rule in (
-            ("incidental", "call count", "interruption"),
-            ("keep", "protocol", "order", "required"),
-            ("SQL", "helper", "Exec", "unreachable"),
-            ("missing_test", "copies", "independent"),
-            ("internal mock", "blocking", "test_design", "real integration"),
-            ("unit test", "integration", "E2E", "observable", "assertion"),
-            ("allow", "external failure"),
-            ("test_design", "helper", "contract", "refactor", "bypass"),
-            ("test_design", "consequence", "alternative", "coverage"),
-            ("missing_test", "without", "behavior"),
-            ("bug fix", "reproduce", "before", "missing_test"),
-            ("wait", "condition", "fixed pause"),
-            ("tests.md", "docs/testing.md", "diff"),
-            ("backend package", "frontend test", "suite", "selected"),
-            ("oldest", "newest", "version"),
-            ("browser", "suite e2e-browser"),
-            ("verification agent", "backend ./internal/agent/e2e/..."),
-            (".agent-hooks/", "suite review-hooks"),
-            ("missing_test", "area", "package", "selector"),
-            ("mise run test", "whole backend", "missing_test", "specific tests"),
-            ("mise run test", "another command", "never"),
-        ):
-            self.assert_review_rule(tests_role, *rule)
-        for removed in ("Change verification", "test-full", "scope rule"):
-            self.assertNotIn(removed, tests_role)
 
     def test_reports_insufficient_time_before_starting_reviewers(self) -> None:
         repository = HookRepository(self)
@@ -2244,6 +2218,9 @@ class ImplementationGateRepeatTest(SummaryAssertions, unittest.TestCase):
                 if "\nRole: architecture\n" in call["prompt"]
             ]
             self.assertIn("Unresolved issue 3", architecture_prompt)
+            self.assertIn("### Role: repeat review", architecture_prompt)
+            self.assertIn("### Role: architecture", architecture_prompt)
+            self.assertNotIn("### Role: tests", architecture_prompt)
             changed_paths = architecture_prompt.split("Paths changed after the previous review:")[1]
             self.assertIn("- src/gadgets.py", changed_paths)
             self.assertNotIn("src/widgets.py", changed_paths)
@@ -2520,7 +2497,11 @@ class ManualReviewTest(unittest.TestCase):
         repository = HookRepository(self)
         repository.set_role_findings(
             tests=[finding("test_design", "Pins the exact call count.", "tests/retry.py:5")],
-            simplification=[finding("simplify", "Reuse the shared fixture.", "tests/setup.py:7")],
+            **{
+                "test simplification": [
+                    finding("simplify", "Reuse the shared fixture.", "tests/setup.py:7")
+                ]
+            },
         )
         repository.complete_tasks()
 
@@ -3105,7 +3086,7 @@ class ProposalGateReviewTest(FullReviewAssertions, SummaryAssertions, unittest.T
         )
 
     def test_runs_all_proposal_reviewers_concurrently(self) -> None:
-        for specs, has_interface, total in ((2, False, 8), (3, True, 10), (4, True, 11)):
+        for specs, has_interface, total in ((2, False, 9), (3, True, 11), (4, True, 12)):
             with self.subTest(specs=specs):
                 repository = HookRepository(self)
                 repository.set_stub(repository.review_client, {"wait_for_reviewers": total})
@@ -3144,18 +3125,8 @@ class ProposalGateReviewTest(FullReviewAssertions, SummaryAssertions, unittest.T
         self.assert_asks_for_short_reply(response["reason"])
         criteria = repository.role_instructions("tests")
         self.assert_review_rule(response["reason"], "preserv", "scenario")
-        for rule in (
-            ("blocking", "test_design", "regression"),
-            ("restore", "record", "after", "completion"),
-            ("checkpoint", "restart", "files", "outstanding work"),
-            ("SQL", "operation", "validation", "bypass"),
-            ("allow", "migration", "cannot create"),
-            ("accept", "concise", "observable"),
-            ("never", "demand", "fixture"),
-            ("reuse", "existing test", "same regression", "same conditions"),
-            ("unit test", "integration", "E2E", "extend", "assertion"),
-        ):
-            self.assert_review_rule(criteria, *rule)
+        self.assertIn("test_design", criteria)
+        self.assertIn("testing/SKILL.md", criteria)
 
         repository.clear_calls()
         repository.write_proposal(
@@ -3170,98 +3141,55 @@ class ProposalGateReviewTest(FullReviewAssertions, SummaryAssertions, unittest.T
         self.assertIn(defect["summary"], repeat["prompt"])
         self.assertIn("cannot create legacy rows", repeat["prompt"])
 
-    def test_necessity_reviewer_prompt_returns_simplify_or_scope(self) -> None:
+    def test_proposal_role_prompts(self) -> None:
         repository = HookRepository(self)
         repository.submit_prompt("Write a spec")
         repository.write_proposal()
-
         repository.stop("proposal")
 
-        necessity_role = repository.role_instructions("necessity")
-        self.assertIn('"The best code is unwritten"', necessity_role)
-        self.assertIn("Use the `simplify` and `scope` rule above.", necessity_role)
+        with self.subTest(role="necessity"):
+            necessity_role = repository.role_instructions("necessity")
+            self.assertIn('"The best code is unwritten"', necessity_role)
+            self.assertIn("Use the `simplify` and `scope` rule above.", necessity_role)
 
-    def test_architecture_reviewer_prompt_checks_design_and_operations_and_exempts_old_code(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
+        with self.subTest(role="architecture"):
+            architecture_role = repository.role_instructions("architecture")
+            self.assertIn("Read `docs/architecture.md` completely", architecture_role)
+            self.assertIn(
+                "When the change adds or changes an HTTP operation, read `.agents/skills/api-design/SKILL.md`",
+                architecture_role,
+            )
+            self.assertIn("Check all backend files belonging to the change", architecture_role)
+            self.assertIn("including every command", architecture_role)
+            self.assertIn("Frontend architecture rules remain applicable.", architecture_role)
+            self.assertNotIn("keeps its existing structure", architecture_role)
 
-        repository.stop("proposal")
+        with self.subTest(role="names"):
+            names_role = repository.role_instructions("names")
+            self.assertIn(
+                'the sections "Naming" and "Functions, methods and types" of `AGENTS.md`',
+                names_role,
+            )
+            self.assertIn(
+                'the table naming rules in the "Data" section of `docs/architecture.md`', names_role
+            )
+            self.assertIn(
+                "is a `mismatch` finding that names the rule and suggests a name", names_role
+            )
+            self.assertIn(
+                "`docs/glossary.md` does not define, while the change does not add it, is a `gap` finding",
+                names_role,
+            )
 
-        architecture_role = repository.role_instructions("architecture")
-        self.assertIn("Read `docs/architecture.md` completely", architecture_role)
-        self.assertIn(
-            "When the change adds or changes an HTTP operation, read `.agents/skills/api-design/SKILL.md`",
-            architecture_role,
-        )
-        self.assertIn("Check all backend files belonging to the change", architecture_role)
-        self.assertIn("including every command", architecture_role)
-        self.assertIn("Frontend architecture rules remain applicable.", architecture_role)
-        self.assertNotIn("keeps its existing structure", architecture_role)
-
-    def test_names_reviewer_prompt_checks_naming_rules_data_section_and_glossary(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        repository.stop("proposal")
-
-        names_role = repository.role_instructions("names")
-        self.assertIn(
-            'the sections "Naming" and "Functions, methods and types" of `AGENTS.md`', names_role
-        )
-        self.assertIn(
-            'the table naming rules in the "Data" section of `docs/architecture.md`', names_role
-        )
-        self.assertIn("is a `mismatch` finding that names the rule and suggests a name", names_role)
-        self.assertIn(
-            "`docs/glossary.md` does not define, while the change does not add it, is a `gap` finding",
-            names_role,
-        )
-
-    def test_tasks_reviewer_prompt_requires_every_scenario_covered_by_task_with_test(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        repository.stop("proposal")
-
-        [call] = [
-            call for call in repository.reviewer_calls() if "\nRole: tasks\n" in call["prompt"]
-        ]
-        self.assertIn(
-            "every scenario of the delta specs is covered by a task with a test", call["prompt"]
-        )
-        self.assertIn("the task order can be followed", call["prompt"])
-
-    def test_tasks_reviewer_prompt_checks_the_test_plan_against_the_design_and_tasks(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        repository.stop("proposal")
-
-        tasks_role = repository.role_instructions("tasks")
-
-        for sentence in (
-            "Check the test plan in `tests.md` against",
-            'by the rules of the "Test plans" section of `docs/testing.md`.',
-            "Every backend package, frontend test file and suite the",
-            "otherwise the oldest and the newest supported version.",
-            "A change to browser end-to-end scenarios selects `suite e2e-browser`",
-            "A change to the verification agent selects `backend ./internal/agent/e2e/...`",
-            "a change to `.agent-hooks/` `suite review-hooks`",
-            "Each gap is a `tasks` finding that names the area, package or selector.",
-            "A task verification that runs `mise run test`, which only a person runs, or the Go test command over the whole backend module is a `tasks` finding that asks for the specific tests instead.",
-            "Naming `mise run test` as something a task adds or edits, with a verification that runs another command, is never a finding.",
-        ):
-            self.assertIn(sentence, tasks_role)
-        for removed in ("Change verification", "test-full", "scope rule"):
-            self.assertNotIn(removed, tasks_role)
+        with self.subTest(role="tasks"):
+            tasks_role = repository.role_instructions("tasks")
+            self.assertIn(
+                "every scenario of the delta specs is covered by a task with a test", tasks_role
+            )
+            self.assertIn("the task order can be followed", tasks_role)
+            self.assertIn("Test plans", tasks_role)
+            self.assertIn("docs/testing.md", tasks_role)
+            self.assertIn("`tasks`", tasks_role)
 
     def test_reports_insufficient_time_before_starting_reviewers(self) -> None:
         repository = HookRepository(self)
@@ -3280,14 +3208,10 @@ class ProposalGateReviewTest(FullReviewAssertions, SummaryAssertions, unittest.T
         self,
     ) -> None:
         repository = HookRepository(self)
-        repository.set_reviewer_result(
-            {
-                "findings": [
-                    finding(
-                        "simplify",
-                        "A field in an existing table replaces the new table.",
-                        file="design.md:12",
-                    )
+        repository.set_role_findings(
+            **{
+                "test simplification": [
+                    finding("simplify", "Reuse the restore scenario.", "tests.md:12")
                 ]
             }
         )
@@ -3298,7 +3222,7 @@ class ProposalGateReviewTest(FullReviewAssertions, SummaryAssertions, unittest.T
 
         self.assertEqual(response["decision"], "block")
         self.assertIn(
-            "[simplify] design.md:12: A field in an existing table replaces the new table.",
+            "[simplify] tests.md:12: Reuse the restore scenario.",
             response["reason"],
         )
         self.assertIn("without asking the user", response["reason"])

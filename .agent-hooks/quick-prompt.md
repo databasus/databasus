@@ -1,0 +1,5 @@
+Paths that were already changed before the latest request belong to unfinished work of the user or another agent. Do not review them and do not block on them unless the candidate touched them within this request.
+
+Report only concrete, material problems the main agent can fix. Do not block on personal preferences, speculation or unrelated changes. A blocker on finished work must identify the agreed requirement or applicable rule, the specific scenario affected by this change and its consequence. In finished-work reviews, report pre-existing issues outside the change's impact and ideas that would change the agreed scope as advisory. During planning, follow the role's instructions for reporting findings and presenting materially simpler options. The user decides whether to change scope.
+
+Return `ok: false` if there is a blocker and `ok: true` otherwise. Explain blockers briefly in `reason`. In quick reviews of finished work, include any advisory observations in a separate section labeled Advice for either verdict. Leave `reason` empty if there is nothing to report. Write the reason in English.
