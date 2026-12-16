@@ -1,0 +1,27 @@
+# Proposal
+
+## Why
+
+Ordinary replay can fail when power loss destroys a required log record.
+
+## What Changes
+
+- Recover automatically from confirmed internal checkpoint or REDO loss. Keep a protected copy and a persistent warning about possible data loss.
+- Apply after `desktop-08-restore`. Use the numbered series in order. All baseline references use `21bf0ccd`.
+
+## Capabilities
+
+### New Capabilities
+- `desktop-wal-recovery` — Emergency recovery of the private database.
+
+### Modified Capabilities
+None.
+
+## Impact
+
+Launcher recovery branch, shutdown, warning, Go verification of the recovered installation and real damaged-cluster journey. Follow root `AGENTS.md` and `backend/AGENTS.md`.
+
+Budget 205 implementation + 125 test lines. Cap at 500 additions against the preceding step, including replacements, new files, build code, config and fixtures. Deletions are unlimited and give no credit. Exclude prose, generated lockfiles and vendored binaries. Split before exceeding the cap.
+
+**Out of scope**
+- User databases, resetting on generic errors, repeated repair attempts or deleting saved copies.
