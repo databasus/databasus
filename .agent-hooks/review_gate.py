@@ -151,6 +151,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
+from functools import cached_property
 from pathlib import Path
 
 from change_budget import USER_API_CONTRACT, check_change_budget, get_change_scope, get_tree
@@ -403,6 +404,35 @@ class Session:
     def load_request(self) -> HookState:
         return load_state(self.request_path)
 
+    def block(self, gate: str, reason: str) -> None:
+        feedback = f"{AUTOMATIC_REVIEW_PREFIX} {gate}\n{reason}"
+        path = self.gate_path(gate)
+        state = load_state(path)
+        state["feedback"] = hashlib.sha256(feedback.encode()).hexdigest()
+        save_state(path, state)
+        emit({"decision": "block", "reason": feedback})
+
+    def consume_feedback(self, prompt: str) -> bool:
+        gate = prompt.partition("\n")[0].removeprefix(AUTOMATIC_REVIEW_PREFIX).strip()
+        if gate not in GATES:
+            return False
+
+        path = self.gate_path(gate)
+        state = load_state(path)
+        if state.pop("feedback", None) != hashlib.sha256(prompt.encode()).hexdigest():
+            return False
+
+        save_state(path, state)
+        return True
+
+    @cached_property
+    def revisions(self) -> tuple[str, str]:
+        def resolve(ref: str) -> str:
+            return run_git(self.root, "rev-parse", "--revs-only", ref).decode().strip()
+
+        head, develop = resolve("HEAD"), resolve("refs/heads/develop")
+        return head, f"HEAD={head or 'unavailable'} develop={develop or 'unavailable'}"
+
 
 def start_session() -> None:
     emit(
@@ -417,10 +447,29 @@ def start_session() -> None:
 
 def snapshot(session: Session) -> None:
     prompt = str(get_field(session.payload, "prompt", "userPrompt") or "")
-    if prompt.startswith(AUTOMATIC_REVIEW_PREFIX) and session.load_request():
+    request = session.load_request()
+    session_id = get_field(session.payload, "session_id", "sessionId")
+    turn = get_field(session.payload, "turn_id", "turnId")
+    has_session = isinstance(session_id, str) and bool(session_id.strip())
+    if not has_session or not isinstance(turn, str) or not turn.strip():
+        turn = ""
+
+    is_same_turn = has_session and request.get("turn_id") == turn
+    if is_same_turn and session.consume_feedback(prompt):
         return
 
-    revision = run_git(session.root, "rev-parse", "HEAD").decode().strip()
+    revision, tips = session.revisions
+    if is_same_turn and turn and "prompt" in request:
+        request["prompt"] += f"\n\n{tips}\n{prompt}"
+        save_state(session.request_path, request)
+        return
+
+    if not turn:
+        prompt = f"Turn identity unavailable. Request context may be incomplete.\n{prompt}"
+
+    if not revision:
+        revision = run_git(session.root, "hash-object", "-t", "tree", os.devnull).decode().strip()
+
     pending = get_changed_paths(session.root, revision)
     save_state(
         session.request_path,
@@ -428,7 +477,8 @@ def snapshot(session: Session) -> None:
             "revision": revision,
             "tree": get_tree(session.root, revision, pending) if pending else revision,
             "baseline_files": get_file_hashes(session.root, pending),
-            "prompt": prompt,
+            "turn_id": turn,
+            "prompt": f"{tips}\n{prompt}",
         },
     )
 
@@ -497,10 +547,11 @@ def build_review_prompt(
 Under review: {"plan" if plan else "scoped patch" if revision else "request edits"}
 Repository root: {session.root}
 
-Latest user request:
+User submissions in order:
 <user_request>
 {request.get("prompt") or "(not captured)"}
 </user_request>
+At review: {session.revisions[1]}
 
 Candidate:
 <candidate>
@@ -757,7 +808,9 @@ def gate_stop(session: Session, gate: str) -> None:
     predicate = CONTENT_GATE_PATH_PREDICATES.get(gate, is_reviewed_path)
     selected = sorted(path for path in paths if is_reviewed_path(path) and predicate(path))
     gate_path = session.gate_path(gate)
-    digest = fingerprint(get_file_hashes(session.root, selected))
+    file_digest = fingerprint(get_file_hashes(session.root, selected))
+    tips = session.revisions[1] if selected and gate == "diff" else ""
+    digest = fingerprint({"files": file_digest, "request": request.get("prompt", ""), "tips": tips})
     if not selected or load_state(gate_path).get("accepted") == digest:
         emit({})
         return
@@ -792,12 +845,7 @@ def gate_stop(session: Session, gate: str) -> None:
             "a summary of the final state, without retelling this review, its findings or your fixes. "
             "The review will repeat."
         )
-    emit(
-        {
-            "decision": "block",
-            "reason": f"{AUTOMATIC_REVIEW_PREFIX} {gate}\n{reason}\n{instruction}",
-        }
-    )
+    session.block(gate, f"{reason}\n{instruction}")
 
 
 def get_task_marks(change_dir: Path) -> list[str]:
@@ -1084,10 +1132,11 @@ Repository root: {session.root}
 
 {get_unreviewed_files_note()}
 
-Latest user request:
+User submissions in order:
 <user_request>
 {request.get("prompt") or "(not captured)"}
 </user_request>
+At review: {session.revisions[1]}
 
 Agent response:
 <candidate>
@@ -1212,12 +1261,7 @@ def block_full_review(
         )
         return
 
-    emit(
-        {
-            "decision": "block",
-            "reason": f"{AUTOMATIC_REVIEW_PREFIX} {full_review.gate}\n{outcome.report}\n\n{outcome.block_instruction}",
-        }
-    )
+    session.block(full_review.gate, f"{outcome.report}\n\n{outcome.block_instruction}")
 
 
 def run_full_review(
@@ -1440,12 +1484,9 @@ def gate_full_review(session: Session, full_review: FullReview, deadline: float)
             if outcome.report
             else ""
         )
-        emit(
-            {
-                "decision": "block",
-                "reason": f"{AUTOMATIC_REVIEW_PREFIX} {full_review.gate}\n"
-                f"{full_review.title} accepted the {full_review.subject}.{optional_findings}\n\n{full_review.summary_instruction}",
-            }
+        session.block(
+            full_review.gate,
+            f"{full_review.title} accepted the {full_review.subject}.{optional_findings}\n\n{full_review.summary_instruction}",
         )
         return
 
