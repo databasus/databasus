@@ -19,6 +19,10 @@ None.
 
 ## Impact
 
+Change baseline: b930f75998c90cd7e67ee7c4133088c5bf08c1d4
+Owned paths:
+- openspec/config.yaml
+
 Estimate 8 lines of planning guidance in openspec/config.yaml. Follow root AGENTS.md.
 
 **Out of scope** — Word counters, new review gates, language rules and code size limits.
