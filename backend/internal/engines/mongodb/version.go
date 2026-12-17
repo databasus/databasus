@@ -58,9 +58,7 @@ func detectVersion(ctx context.Context, client *mongo.Client) (Version, error) {
 	return mapVersion(reportedVersion)
 }
 
-// mapVersion validates a reported server version against the supported range. The bundled MongoDB
-// Database Tools drop wire-protocol v7, so the minimum supported server version is 4.2; see
-// assets/tools/README.md for the bundled release.
+// The bundled MongoDB Database Tools do not support wire protocol version 7 used by MongoDB 4.0.
 func mapVersion(reportedVersion string) (Version, error) {
 	matches := majorMinorPattern.FindStringSubmatch(reportedVersion)
 	if len(matches) < 3 {

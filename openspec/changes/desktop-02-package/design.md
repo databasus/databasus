@@ -2,7 +2,7 @@
 
 ## Context
 
-scripts/desktop_tools.py:73 prepares tools and docs/architecture.md:546 locates resources beside the backend.
+`mise run desktop:build` prepares all tool bundles. The backend resolves resources beside its executable.
 
 ## Goals / Non-Goals
 
@@ -10,7 +10,7 @@ Build a relocatable distribution without depending on window behavior.
 
 ## Decisions
 
-Use pinned Electron archives with verified hashes. Stage the backend, UI, tools, readers, notices, icon and supplied entry. Reuse Python machine and inventory checks instead of another parser or per-launch hashing. Build Linux x64 and arm64 plus Windows x64 on Linux. Use a disposable test entry until the real window lands. Never publish a placeholder.
+Verify downloaded and cached Electron archives before extraction. Trust prepared tools without hashing them. Stage the backend, UI, tools, readers, icon and supplied entry. Check the runtime and backend format and architecture. The packager stages the contents of `temp/desktop-tools/<target>/bundle/` beside the backend automatically, preserving paths and executable bits. Only `assets/tools/<target>/` contains the trusted database tools. Exclude only that subtree from the prohibited command check. Build Linux x64 and arm64 plus Windows x64 on Linux. Use a disposable test entry until the real window lands. Use these packages only for development and testing. Distribution awaits a separate change for licenses and notices.
 
 ## Risks / Trade-offs
 

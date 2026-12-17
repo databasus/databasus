@@ -30,7 +30,7 @@ usage = 'arg "[change]" help="The OpenSpec change to review; every active change
 run = '.agent-hooks/run.sh review "${usage_change:-}" ${usage_client:+--client "$usage_client"}'
 
 [tasks.verify-deps]
-description = "Check known dependency pins, coordinated versions and local client hashes"
+description = "Check known dependency pins and coordinated versions"
 run = "scripts/verify-deps.sh"
 
 [tasks.generate-api]
@@ -173,6 +173,11 @@ hide = true
 description = "Format the frontend"
 dir = "frontend"
 run = "pnpm format"
+hide = true
+
+[tasks."desktop:build"]
+description = "Build Desktop tool bundles for Linux x64, Linux arm64 and Windows x64"
+run = "python3 scripts/desktop_tools.py"
 hide = true
 
 [tasks."desktop:lint"]

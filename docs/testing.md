@@ -463,13 +463,12 @@ Run the following commands from the checkout root before direct backend integrat
 ```powershell
 mise exec python go -- python scripts/windows_services.py
 mise exec python go -- python scripts/windows_clients.py
-mise exec python go -- python scripts/windows_clients.py --check
 mise exec go -- go -C backend test -count=1 ./internal/lib/testdb ./internal/engines/clienttools
 ```
 
 The first command starts the shared database, checks SQL through the published port, reads a file from a read-only bind mount and makes a signed MinIO request. If the mount fails, check Docker file sharing for the checkout. For an unreachable address check loopback port forwarding. For a rejected signature check the host and Docker clocks and any proxy that rewrites the request.
 
-The client installer checks the [Windows files](../assets/desktop/windows-x64/) against the committed SHA256 inventory, then copies the required commands, DLLs and private resources into `assets/tools/windows-x64`. It needs no vendor downloads. Existing installations are verified in place. If an installed file differs, move that directory aside and rerun the installer. If the checkout fails verification, restore the committed inputs or follow the [upgrade procedure](how-to-upgrade-deps.md#desktop-tool-bundles). A system copy cannot satisfy this check.
+The client installer copies required commands, DLLs and private resources from the [Windows files](../assets/desktop/windows-x64/) to `assets/tools/windows-x64` without vendor downloads. It leaves an existing installation untouched. Move the installation aside and rerun the installer after refreshing inputs or if a file is missing or damaged. Follow the [upgrade procedure](how-to-upgrade-deps.md#desktop-tool-bundles) to refresh the checkout.
 
 Run the tests as an ordinary user. For tests that create symbolic links, enable Developer Mode or use an account with the Create symbolic links right. The cross-volume storage check needs a second writable fixed drive. Accept the elevation prompt for `TestPrivateFileAccess`. Its supervisor creates a temporary local account, checks the worker with a separate user token and confirms account deletion even if the worker dies. Refusing elevation or failing to confirm removal fails the check.
 
