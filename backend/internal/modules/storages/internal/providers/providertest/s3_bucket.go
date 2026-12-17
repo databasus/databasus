@@ -42,7 +42,9 @@ type S3Bucket struct {
 	ReadContent     string
 	DenyDelete      func(S3Object) bool
 	KeepVersion     string
+	MissingVersion  string
 	MarkerSignal    string
+	HasInternalIDs  bool
 	Deleted         []S3Object
 	Aborted         []string
 	Requests        map[string]int
@@ -100,6 +102,8 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 			default:
 				writeResult(w, "VersioningConfiguration", struct{ Status string }{b.Versioning})
 			}
+		case query.Has("versions") && b.HasInternalIDs:
+			w.WriteHeader(501)
 		case query.Has("delete"):
 			b.remove(t, w, r)
 		case query.Has("uploadId") && r.Method == http.MethodDelete:
@@ -111,6 +115,39 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 				return
 			}
 			b.Uploads = withoutObject(b.Uploads, upload)
+			w.WriteHeader(204)
+		case r.Method == http.MethodDelete:
+			assert.False(t, query.Has("versionId"))
+			obj := S3Object{Key: objectKey(r)}
+			b.Deleted = append(b.Deleted, obj)
+
+			if b.DenyDelete != nil && b.DenyDelete(obj) {
+				w.WriteHeader(403)
+				return
+			}
+
+			if b.MarkerSignal == "" || b.MarkerSignal == "false" {
+				b.Versions = slices.DeleteFunc(b.Versions, func(v S3Object) bool { return v.Key == obj.Key })
+			} else {
+				b.Markers = append(b.Markers, S3Object{Key: obj.Key, ID: "hidden"})
+			}
+
+			switch b.MarkerSignal {
+			case "DeleteMarkerVersionId":
+				w.Header().Set("X-Amz-Version-Id", "hidden")
+			case "DeleteMarker":
+				w.Header().Set("X-Amz-Delete-Marker", "true")
+			case "conflicting":
+				w.Header().Add("X-Amz-Delete-Marker", "false")
+				w.Header().Add("X-Amz-Delete-Marker", "true")
+			case "false", "malformed":
+				w.Header().Set("X-Amz-Delete-Marker", b.MarkerSignal)
+			}
+
+			if b.AfterDelete != nil {
+				b.AfterDelete()
+			}
+
 			w.WriteHeader(204)
 		case r.Method == http.MethodPost || r.Method == http.MethodPut:
 			b.writeChunk(w, r)
@@ -327,19 +364,19 @@ func (b *S3Bucket) remove(t *testing.T, w http.ResponseWriter, r *http.Request) 
 	assert.NotEmpty(t, batch.Objects)
 	assert.LessOrEqual(t, len(batch.Objects), 1000)
 	type outcome struct {
-		XMLName      xml.Name
-		Key          string
-		VersionID    string `xml:"VersionId,omitempty"`
-		Code         string `xml:",omitempty"`
-		Message      string `xml:",omitempty"`
-		DeleteMarker bool   `xml:",omitempty"`
-		MarkerID     string `xml:"DeleteMarkerVersionId,omitempty"`
+		XMLName   xml.Name
+		Key       string
+		VersionID string `xml:"VersionId,omitempty"`
+		Code      string `xml:",omitempty"`
+		Message   string `xml:",omitempty"`
+		MarkerID  string `xml:"DeleteMarkerVersionId,omitempty"`
 	}
 	var reply struct{ Results []outcome }
 	for _, obj := range batch.Objects {
 		b.Deleted = append(b.Deleted, obj)
 		result := outcome{Key: obj.Key, VersionID: obj.ID}
 		result.XMLName.Local = "Deleted"
+
 		if b.DenyDelete != nil && b.DenyDelete(obj) {
 			result.XMLName.Local = "Error"
 			result.Code = "AccessDenied"
@@ -347,21 +384,24 @@ func (b *S3Bucket) remove(t *testing.T, w http.ResponseWriter, r *http.Request) 
 			reply.Results = append(reply.Results, result)
 			continue
 		}
+
 		switch {
-		case obj.ID == "" && b.MarkerSignal != "":
-			b.Markers = append(b.Markers, S3Object{Key: obj.Key, ID: "hidden"})
-			switch b.MarkerSignal {
-			case "DeleteMarker":
-				result.DeleteMarker = true
-			case "DeleteMarkerVersionId":
-				result.MarkerID = "hidden"
-			}
 		case obj.ID == "":
+			if b.HasInternalIDs {
+				result.VersionID, result.MarkerID = "internal", "hidden"
+			}
+
 			b.Versions = slices.DeleteFunc(b.Versions, func(v S3Object) bool { return v.Key == obj.Key })
 		case obj.ID != b.KeepVersion:
+			if obj.ID == b.MissingVersion {
+				result.XMLName.Local = "Error"
+				result.Code = "NoSuchKey"
+			}
+
 			b.Versions = withoutObject(b.Versions, obj)
 			b.Markers = withoutObject(b.Markers, obj)
 		}
+
 		reply.Results = append(reply.Results, result)
 	}
 	if b.AfterDelete != nil {

@@ -584,9 +584,47 @@ Before deleting any committed object, cleanup SHALL check all owned data version
 - **WHEN** unrelated keys consume more than one attempt during discovery and final verification
 - **THEN** subsequent attempts resume scanning, leave unrelated keys untouched and finish only after complete verified absence
 
+### Requirement: Ordinary S3 cleanup works without multi-object delete
+
+After confirming an unversioned bucket and clearing the entire file, Databasus SHALL delete each owned key individually, without requiring batch support. It SHALL preserve progress across attempts, repeat discovery before resuming, and confirm absence of data and unfinished uploads before completion. Versioned and suspended buckets retain version-specific cleanup.
+
+#### Scenario: An unfamiliar service rejects batches
+
+- **WHEN** a confirmed unversioned service accepts individual deletes but rejects batches or reports internal version IDs in batch results
+- **THEN** a small file and a multipart file including its manifest are removed without any batch request
+- **AND** cancellation leaves no owned upload or chunk and adjacent names remain intact
+
+#### Scenario: A delete creates a marker or loses its reply
+
+- **WHEN** a key-only delete reports a marker, a version identifier or an uncertain outcome
+- **THEN** further deletion and completion require fresh version discovery even after restart
+
+#### Scenario: A large backup spans several cleanup attempts
+
+- **WHEN** a worker deletes individual parts after completing discovery
+- **THEN** the recovery record for each in-flight delete SHALL stay bounded independently of the number of parts
+- **AND** after interruption between requests the worker lists remaining objects again and skips already removed parts
+
+#### Scenario: An upgrade resumes an older request
+
+- **WHEN** an earlier batch left a durable requirement to check versions
+- **THEN** the worker keeps that requirement even if ordinary listings are empty
+- **AND** requests without such evidence can finish after fresh clearance and verification
+
+#### Scenario: The service refuses one key
+
+- **WHEN** an explicit refusal interrupts an ordinary file after an acknowledged delete
+- **THEN** the next attempt checks remaining keys from scratch and can finish once permission returns
+
+#### Scenario: An offline service reproduces the Garage response
+
+- **WHEN** bucket versioning is empty, version listing returns 501 and batch deletion would return both a version ID and a marker ID
+- **THEN** the worker removes the file without batch or version requests and releases the obligation
+- **AND** another pass performs no further deletion for that file
+
 ### Requirement: Only the current S3 inventory authorizes removal
 
-If a continuation becomes invalid, the inventory changes or the deletion mode changes, cleanup SHALL discard saved progress and prior clearance. It SHALL scan from the beginning and check the replacement inventory before any further committed deletion.
+If a continuation becomes invalid, the inventory changes or the deletion mode changes, cleanup SHALL discard saved progress and prior clearance. It SHALL scan from the beginning and check the replacement inventory before any further committed deletion. An ordinary batch denotes the keys cleared together and deleted in separate requests. Older pending batches may contain outcomes from one multi-object response.
 
 #### Scenario: A previously checked chunk acquires a hold
 
@@ -621,12 +659,12 @@ If a continuation becomes invalid, the inventory changes or the deletion mode ch
 
 #### Scenario: Permission returns on unversioned storage
 
-- **WHEN** S3 explicitly refuses an ordinary batch and delete permission is later restored
+- **WHEN** S3 explicitly refuses an ordinary delete and delete permission is later restored
 - **THEN** a fresh scan on confirmed unversioned storage permits retry without version operations
 
 #### Scenario: A worker restarts after acknowledging a batch
 
-- **WHEN** cleanup stops after acknowledging a batch but before the next batch or verification
+- **WHEN** cleanup stops after acknowledging a deletion but before the next request or verification
 - **THEN** the next worker rediscovers remaining entries before deleting and never replays removed entries from the old scan
 
 #### Scenario: An abort fails or its response is lost
@@ -668,7 +706,7 @@ If a continuation becomes invalid, the inventory changes or the deletion mode ch
 
 #### Scenario: A key-only batch partially succeeds
 
-- **WHEN** S3 confirms deletion of one key and denies another in the same batch
+- **WHEN** S3 confirms deletion of one key and denies the next individual delete, or a legacy checkpoint records both outcomes together
 - **THEN** the request retains both the acknowledgement and the refusal until retry
 - **AND** if bucket inspection is denied after restart, fresh empty version and multipart listings can complete the request without repeating the delete
 
@@ -694,6 +732,17 @@ If a continuation becomes invalid, the inventory changes or the deletion mode ch
 
 - **WHEN** a retry encounters an invalid continuation or a changed inventory and the new first page contains a protected version
 - **THEN** cleanup starts at the first page and makes no committed deletion until the new inventory is complete and all versions are cleared
+
+#### Scenario: A legacy batch recorded an acknowledgement and a definitive refusal without marker evidence
+
+- **WHEN** the worker restarts with confirmed unversioned storage, restored delete permission and version listing unavailable
+- **THEN** it rediscovers and deletes only the remaining key, confirms absence and releases the request without version calls
+
+#### Scenario: A worker inherits a legacy batch checkpoint
+
+- **WHEN** a due request after restart carries unresolved marker evidence from an earlier batch and version listing returns 501
+- **THEN** the worker attempts version discovery and records the inspection failure on the pending request
+- **AND** no ordinary delete follows and adjacent keys survive
 
 ### Requirement: A connection check owns only its probe version
 
