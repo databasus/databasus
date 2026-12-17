@@ -1,88 +1,38 @@
 # Databasus — Agent Rules and Guidelines
 
-This document contains project-wide coding standards and best practices for Databasus.
-This is NOT a strict set of rules. It is a set of recommendations to help write better, more consistent code.
+Apply these rules throughout the repository. Before editing, read each applicable module guide once. Its rules supplement this file.
 
-How the system is built is described in `docs/`:
+- [Backend and verification agent](backend/AGENTS.md)
+- [Frontend](frontend/AGENTS.md)
+- [Website](website/AGENTS.md)
+- [README translations](assets/readme/AGENTS.md)
 
-- [`docs/architecture.md`](docs/architecture.md) — the layout, the module boundaries, data, the API contract, long-running work and the reasons behind each rule
-- [`docs/testing.md`](docs/testing.md) — the kinds of tests, isolation, test selection and runs
-- [`docs/how-to-upgrade-deps.md`](docs/how-to-upgrade-deps.md) — dependency inventory, eligibility, locked installation and verification
-- [`docs/glossary.md`](docs/glossary.md) — one term per concept, in prose and in code
-- [`docs/how-to-setup-vm.md`](docs/how-to-setup-vm.md) — requirements for the development VM and how to set it up on a Fedora, Ubuntu, macOS or Windows host
-- [`docs/frontend-design.md`](docs/frontend-design.md) — frontend design conventions and their code owners
-- [`docs/frontend-localization.md`](docs/frontend-localization.md) — dictionaries, safe interpolation and regional formats
-
-Product behavior is specified in `openspec/specs`.
-
-Per-folder rules live next to the code they govern:
-
-- [`backend/AGENTS.md`](backend/AGENTS.md) — backend and verification agent code rules, Go + Gin + GORM + PostgreSQL
-- [`frontend/AGENTS.md`](frontend/AGENTS.md) — frontend code rules, React + TypeScript + Vite + Mantine + Tailwind
-- [`website/AGENTS.md`](website/AGENTS.md) — marketing site rules and its translations, Next.js
-- [`assets/readme/AGENTS.md`](assets/readme/AGENTS.md) — translated copies of the root `README.md`
-
-This root file holds the rules for every module.
-
-Before changing a file under a folder with its own `AGENTS.md`, read that file unless it is already in context.
-
----
+See [architecture](docs/architecture.md) for boundaries, data and API contracts, the [glossary](docs/glossary.md) for terms and `openspec/specs` for product behavior. Follow the guides for [dependency upgrades](docs/how-to-upgrade-deps.md), [frontend design](docs/frontend-design.md) and [localization](docs/frontend-localization.md).
 
 ## Mandatory communication skill
 
-Read the [how-to-communicate skill](.agents/skills/humanizer/SKILL.md) completely once per context, before the first message or action:
+Every agent, including each subagent, must read the entire [how-to-communicate skill](.agents/skills/humanizer/SKILL.md) before the first message or action in each context, including after compaction. Load it explicitly once per context regardless of automatic selection.
 
-- at the start of a session
-- after the context is compacted
-- at the start of each subagent
-
-Load it explicitly regardless of automatic skill selection. The skill then stays in context, so it is not reread on later turns. This applies to all agents working in this repository, including Claude Code, Codex and their subagents.
-
-Apply the skill in embedded mode to all agent-authored prose. That includes chat responses, progress updates, plans, documentation, OpenSpec artifacts, review findings, commit messages and pull request text.
-
-- Prioritize the reader's understanding, factual accuracy and necessary context before style and brevity.
-- Run its draft, audit and final pass internally, then emit only the final text.
-- Preserve exact code, commands, paths, identifiers, schemas, required templates, quotations and user-provided text unless the user asks to edit them.
-- For original answers, select relevant information without hiding material limitations.
-- When editing supplied text, preserve substantive claims unless summarization is requested. Editing must not change facts, behavior, scope or technical meaning.
-
-Reply to the user in the language they write in. Keep everything committed to the repository in English, with only the exceptions [Language in code](#language-in-code) lists. Build sentences a reader parses on the first pass. Match an answer's size to the question's: a one-line question needs neither headings nor a list.
-
----
+Apply embedded mode to all prose, including plans, reviews, commits and OpenSpec artifacts. Draft and audit privately. Preserve facts, limitations, technical meaning, required formats and exact identifiers. Reply in the user's language at the depth the question needs. Commit only English content except where [Language in code](#language-in-code) permits translations.
 
 ## Development environment
 
-Work happens in an Ubuntu VM or on a remote Ubuntu server. The editor and the browser run on the host: Fedora, Ubuntu, macOS or Windows with WSL 2. Any other guest distro is on its own. [`docs/how-to-setup-vm.md`](docs/how-to-setup-vm.md) lists the VM's requirements and sets it up, from the VM itself to the locked tool installation, the commit hook and the settings.
-
-Tool versions are pinned in [`mise.toml`](mise.toml). The `mise run` commands below are tasks from that file and from `mise-tasks/`, and they run from any directory of the repository.
-
-The repository's skills live in `.agents/skills/`, which Codex reads directly. Claude Code reads them through `.claude/skills`, a symlink to that directory, so each skill has one source file.
+Work in an [Ubuntu VM](docs/how-to-setup-vm.md) or on a remote Ubuntu server. Run [pinned mise tasks](mise.toml) from any repository directory. Edit skills in `.agents/skills/`.
 
 | Command | Purpose |
 |---|---|
-| `mise run run` | Start the app locally: dev database, test fixtures, WAL backup source with its load generator, backend, frontend and website. Seeds a dev account with databases and restarts the backend when its code changes |
-| `mise run test-change <change>` | Check an OpenSpec change: run the tests its test plan, `tests.md`, selects |
-| `mise run test` | Run all tests for the usual Docker development environment; only a person starts it. [testing.md](docs/testing.md#checking-work) lists the included suites and the Podman/filesystem exceptions |
+| `mise run run` | Start the local stack with fixtures and a seeded account |
 | `mise run lint` | Lint the entire project without changing files |
 | `mise run verify-deps` | Check known dependency pins, coordinated versions and local client hashes without changing the checkout |
 | `mise run format` | Format the entire project |
-| `mise run doctor` | Check review tools and whether Codex project hooks are enabled and trusted, then whether the machine meets the prerequisites of the development environment |
-| `mise run review [<change>]` | Manually rerun parallel AI reviews of a finished OpenSpec change when hooks did not run or another review is needed |
+| `mise run doctor` | Check the review client, hooks and machine prerequisites |
 | `goose -dir backend/migrations create <name> sql` | Create a migration |
 | `goose -dir backend/migrations up` (or `down`), from a shell with mise activated | Apply or roll back migrations on the dev database. goose reads `GOOSE_DRIVER` and `GOOSE_DBSTRING` from the environment. The server also applies migrations itself at startup |
 | `mise run generate-api` | Regenerate the servers, the test clients and the frontend types from `backend/api/*.yaml` |
 
 ### Code search and navigation
 
-Search text with `rg`. For definitions, references, callers, implementations and type errors, use the LSP tool. It answers "who calls this" and "what breaks if I rename this" more reliably than a text search, and it reports compile errors right after an edit.
-
-- The project enables the gopls and typescript-language-server plugins in `.claude/settings.json`.
-- `tools/go/gopls/go.mod` pins gopls, and `mise.toml` pins typescript-language-server.
-- The TypeScript server takes TypeScript from `frontend/node_modules`, so it needs `pnpm install` in `frontend/`.
-
-Check shell scripts with `shellcheck`.
-
-For a client without the LSP tool, such as Codex, use the `gopls` command line for Go navigation and diagnostics. Use `pnpm --dir frontend typecheck` to check TypeScript types.
+Search text with `rg`. Use LSP for definitions, references, callers and diagnostics. Without an LSP tool, use the `gopls` CLI for Go and `pnpm --dir frontend typecheck` for TypeScript. Install frontend dependencies with `pnpm install` in `frontend/`. Check shell scripts with `shellcheck`.
 
 ### Running commands
 
@@ -92,39 +42,21 @@ A backend, frontend or other long-lived process the agent started to check its w
 
 ### Several agents, one machine
 
-Several agents may work on this repo at once, in different worktrees. They share one Docker daemon and one test PostgreSQL server. Every test takes its own database and gives its containers unique names, as [`docs/testing.md`](docs/testing.md) describes. Runs from different worktrees therefore do not disturb each other.
+Stay in the starting checkout. The main agent needs an explicit user request to create a worktree. A background agent may create one when needed or asked.
 
-- The main agent is the one the user talks to. It works in the checkout or worktree its session starts in. It creates a new git worktree only when the user explicitly asks for one, and it uses a worktree the user created as it is.
-- A background agent is one the main agent starts. It may create a worktree of its own when its work needs one or when the main agent asks it to.
-- Lint and format whenever you want: they touch nothing shared.
-- [`docs/testing.md`](docs/testing.md#checking-work) says which test run a change owes. `mise run test-change`, `mise run test-group` and `mise run test` hold the same machine-wide lock through cleanup, so one may wait for another. Repeating one failing test directly takes no lock.
-- Never stop the shared test PostgreSQL server or prune Docker, because other runs use them. The one exception is the recovery of that server after a crash while no test run is active. [`docs/testing.md`](docs/testing.md#isolation) describes it.
-
----
+Never prune Docker. Stop the shared test PostgreSQL server only for [crash recovery](docs/testing.md#isolation) with no active run.
 
 ## Tests
 
-An agent runs only the tests a change can affect:
+Load the [testing skill](.agents/skills/testing/SKILL.md) before writing, changing, running or reviewing tests. Follow [Checking work](docs/testing.md#checking-work) for selection and verification.
 
-- An OpenSpec change is checked with `mise run test-change <change>`, which runs the selection of its test plan, `tests.md`. The agent keeps the plan matching the diff while implementing.
-- Work outside an OpenSpec change runs the tests relevant to the affected code and behavior directly.
-- Documentation-only changes need no test run.
+- Keep `tests.md` aligned with the OpenSpec diff and run `mise run test-change <change>`.
+- Outside OpenSpec, run affected tests directly. Documentation alone needs no test run.
+- Only a person may start `mise run test`.
 
-[`docs/testing.md`](docs/testing.md#checking-work) describes how a plan selects tests, including engine versions and end-to-end suites.
-
-An agent never runs `mise run test`, which runs every suite. Only a person starts it. See [CI coverage](docs/testing.md#checking-work) for the suites CI runs before release.
-
-When you write, change, run or review tests, load the [testing skill](.agents/skills/testing/SKILL.md) first. It says how to write a test. [`docs/testing.md`](docs/testing.md) says which kinds of tests exist and how they are isolated.
-
-Fix a defect during verification when the change caused it or it prevents the agreed behavior from working. Report unrelated defects separately. The fix includes the code changes needed to repair the defect and updates to the OpenSpec artifacts. No separate approval is needed.
-
-- Fix the cause rather than weakening assertions, bypassing checks or hiding failures with retries.
-- Increase a timeout when the operation legitimately needs more time.
-- Explain the repair and its verification in the final report.
+Fix defects caused by the change or preventing agreed behavior without asking. Update the implementation and change artifacts as needed. Fix the cause without weakening assertions, bypassing checks or hiding failures with retries. Increase timeouts only for operations that need longer. Report repairs and verification, and list unrelated defects separately.
 
 When you design or change an HTTP operation, load the [api-design skill](.agents/skills/api-design/SKILL.md) first.
-
----
 
 ## Checking the app in a browser
 
@@ -132,11 +64,9 @@ When you start the app or look at its pages, load the [run-app skill](.agents/sk
 
 Check your own work through the `chrome-devtools` MCP server. Use `host-browser`, the user's own browser, only when the user asks.
 
----
-
 ## Language in code
 
-**English only in code, comments, identifiers, log messages, API strings, test assertions and commit messages.** No other language inside `backend/` at all. Inside `frontend/src/`, none outside the interface dictionaries named below, not even for user-facing fallback copy or error messages.
+**English only in code, comments, identifiers, log messages, API strings, test assertions and commit messages.** No other language inside `backend/` at all.
 
 Translated end-user content is allowed in six places and nowhere else:
 
@@ -153,59 +83,28 @@ The dictionaries are the only target-language text anywhere under `frontend/`, `
 
 A temporary working document the agent writes for the user outside code, such as a plan, an analysis or draft notes, may be in the language the user speaks while it stays uncommitted. It is translated to English before it is committed.
 
----
-
 ## Review hooks
 
-Every change answers to this document **and** the module doc for each area it touches. The module docs add stack-specific rules on top of this one and never replace it. So a change under `backend/` answers to both.
+Before finishing, run the formatter and linter for each affected directory and the relevant [tests](#tests). End the turn to trigger [automatic review](.agent-hooks/review_gate.py). Run `mise run review [<change>]` in the background only for missed hooks or a needed repeat. Apply the same rules to manual review.
 
-Three sources describe which review hooks exist, when they run and which model reviews:
-
-- the docstring and comments of [`.agent-hooks/review_gate.py`](.agent-hooks/review_gate.py)
-- the reviewer prompts in `.agent-hooks/*-prompt.md`
-- the specs `openspec/specs/proposal-review` and `openspec/specs/implementation-review`
-
-Before finishing an implementation, the agent runs the relevant formatters, linters and tests itself. Then it finishes the turn, so the review hooks run. Implementation review runs only AI reviewers and does not rerun linting, tests or builds.
-
-`mise run review` is a manual fallback when the hooks did not run or a review needs repeating. It is not a routine step after implementation.
-
-What the agent does with findings:
-
-- **A blocking finding** names an agreed requirement or applicable rule, a concrete scenario and the consequence attributable to the change. The agent resolves it without asking the user. Then the agent finishes the turn again. It fixes the code, the documentation or the change's artifacts. When the implementation is right, it fixes the delta spec. A false finding is rejected with the reason in the response.
+- A blocker must identify a requirement or rule, a scenario and a consequence attributable to the change. Fix verified blockers without asking. Correct the delta spec when the implementation is right. Explain each rejection.
 - **The `code-shape` check blocks completion** when changed code violates the rules for logical units, blank lines, naming or comments. The `minor` and `comment` categories in full review are optional.
 - **A `baseline` finding** is a pre-existing issue outside the change's impact. Report it separately.
 - **A `scope` finding** proposes changing the agreed scope. Report the trade-off in the summary and leave the decision to the user.
-- **After a full review blocks the turn**, whether a reviewer found problems or a check before the reviewers failed, the agent finishes the turn again. Its reply is one short line about its fixes that names every rejected finding with the reason. The repeat review reads that reply. The summary for the user waits until the review accepts the result.
-- **After a quick check blocks the turn**, the next step depends on what it blocked. For a finished change, the next reply is that summary. For a plan, the agent revises the plan and shows it again.
-- **The summary for the user** describes the final state: what was done, which decisions were made, which checks passed, what remains and the next step. It does not retell the review rounds. `openspec/config.yaml` adds what the summary of an OpenSpec change says about its review.
-- **`mise run review`** runs as a background command, because it can outlast a foreground one. Resolve its blockers as in automatic review and follow the advisory rules above for its other findings.
-- Run the linter and formatter for each directory the diff touches before finishing.
+- After a full review blocks, including a failed preliminary check, finish again with one short line naming fixes and each rejection with its reason. Wait for acceptance before summarizing.
+- After a quick check blocks, revise and show the plan again or give the summary for a finished change.
+
+Summarize the result, decisions, checks, remaining work and next step. Skip the review history. Follow `openspec/config.yaml` for OpenSpec review reporting.
 
 ## The best code is unwritten
 
-Verify the facts behind your reasoning with reliable online sources instead of relying on memory.
-When they fit the task, follow established practices and naming conventions used in similar projects and across the industry.
-
-Before doing a task, check whether it is needed in this form. If the feature can be skipped or done much more simply, offer that to the user before implementing. Say what they lose and what they save.
-
-- Product:
-  - an existing feature, a manual process or an external service already covers the need
-  - a narrower option covers the same need
-  - a setting, screen or scenario is rarely needed and costs more than it gives
-- Code:
-  - what is needed already exists in the repository or its dependencies
-  - a small refactoring lets existing code be reused instead of writing new code
-  - the standard library or a ready tool is enough
-
-The user decides, and the task is never cut without their consent. Simplify code within the task yourself. Agree a large rework first per [Refactoring within a feature](#refactoring-within-a-feature).
+Start with the outcome and guarantees the user needs. Verify external facts against reliable online sources. Check existing features, manual workflows and external services before proposing new code. If a smaller scope would suffice, explain the savings and what the user would lose before implementing. Only the user can cut scope.
 
 ## Refactoring within a feature
 
-The system improves gradually, along with ordinary tasks. Code the task touches may stand in the way of the task or break the rules of the module docs or `docs/architecture.md`. Then the refactoring is part of the same task, not a separate task for later.
+Simplify within the agreed scope without asking. First remove unnecessary steps or state. Reuse nearby code that implements the same rule for the same inputs. Check the standard library and existing dependencies before adding code. Follow established project and industry practices where they fit. Extract an abstraction only when it simplifies existing callers.
 
-- The refactoring is limited to the code the task works with. It does not touch other agents' changes in the working tree.
-- The agent refactors the touched code while implementing, without asking the user. It lists no refactoring suggestions for that code.
-- The summary names only a refactoring that goes beyond the change, together with its cost. Such a rework needs the user's agreement first.
+Make the local changes needed for the requested behavior and applicable rules, including module and architecture rules. Finish that cleanup in the change without leaving suggestions for later. Leave unrelated defects alone even in the same file. Describe the scope and cost of a wider redesign and get the user's agreement before starting it.
 
 ## Other agents' changes in the working tree
 
@@ -241,54 +140,23 @@ Python named functions and methods declare parameter and return types, including
 
 ## Code is split into logical units
 
-Code is split into units that each hold one concept: a type with its methods, a function with its private helpers or a few types and functions that only make sense together. What changes together sits together. What changes for a different reason lives apart. A file holds one such unit, so the file tree of a package tells what the package does without opening a file.
+Keep one concept per file, together with its private helpers. Split independently reusable, testable or changeable parts into their own files. Split a file or function whose accurate name needs "and", regardless of length.
 
-- A part that can be reused, tested or changed on its own is a unit of its own and gets its own file. A private helper serving one unit stays with it.
-- If the honest name of a file or a function needs "and", it holds two units and is split.
-- Split by concept, not by length: one long concept stays whole, two short unrelated concepts are split.
-- A file is named after its unit in domain words, never `utils`, `helpers`, `common`, `types` or `misc`. A test file mirrors the file it tests.
-
-[`docs/architecture.md`](docs/architecture.md) decides where a unit belongs across packages, modules and layers. A file whose content `docs/architecture.md` or a module doc fixes follows that rule instead:
-
-- `module.go` holds the whole public contract of a module
-- `errors.go` holds every error of its package
-- an enum sits next to the entity whose field it types
-- a role file holds its role
-
-The module docs add the other conventions of their stack.
+Name files in domain terms, never `utils`, `helpers`, `common`, `types` or `misc`. Mirror the source file in its test. Follow [architecture](docs/architecture.md) for placement and respect prescribed groupings in architecture and module guides. These groupings take precedence. Keep the public contract in `module.go`, package errors in `errors.go`, enums beside their entities and each role in its role file.
 
 ## Blank lines separate logical steps
 
 Use a single blank line to separate logically distinct steps in functions, top-level scripts and other code blocks. Typical steps include setup, validation, main work and return. Separate independent branches and guards from the surrounding steps. Keep statements that form one step together, including a call and its immediate error check. This applies to all code, including tests, where setup, execution and assertions form distinct steps.
 
-Do not put a blank line:
-
-- after every statement
-- at the start or end of a body
-- inside a single statement split across lines
-
-Never stack two blank lines. Keep a short (≤ 5-line) function together. If blank lines are not enough to make a body easy to follow, extract a function rather than adding comments to label its steps.
+Avoid blank lines after every statement, at body boundaries or within a statement. Never stack blank lines. Keep functions of five lines or fewer together. If spacing cannot clarify a body, extract a function instead of labeling steps with comments.
 
 ## Comments are a last resort
 
-The default is **no comment**. Before writing one, reach for a clearer name or a smaller function first. Self-explanatory code beats commented code every time.
-
-A comment is justified only when it carries something the code cannot, a *why*:
-
-- a business rule
-- a hidden cross-system constraint
-- a non-obvious algorithm or optimisation
-- a reference to `docs/architecture.md` or a spec
-
-Never write a comment that restates *what* the code does or narrates the obvious. A `// Foo does X` comment above the code is a naming bug: rename until the comment is redundant, then delete it.
-
-This applies everywhere, tests included. A well-named test needs no header comment explaining what it checks.
+Prefer clear names and smaller functions. Comment only to explain a reason the code cannot express, such as a business rule, cross-system constraint, algorithm, optimization or relevant architecture or spec reference. Never narrate steps or restate names, including in tests.
 
 ## No issue numbers in production code
 
-Fixing an issue does not put its number in the code. Production files, comments and error messages state the constraint itself. An issue number points to a discussion the reader has to leave the code to follow, and it rots the moment the tracker moves.
-
-The one exception is a test written specifically to pin that issue's behaviour. There the number belongs next to the test, because it says *why this case exists* and where the reproduction came from.
+Keep issue numbers out of code, comments and errors. Only a test pinning a specific issue's behavior may cite it.
 
 ## No "how it was" comments, no unrequested backward compatibility
 
@@ -300,8 +168,6 @@ When planning a change that would break existing callers, schemas, configs or AP
 
 ## Security
 
-Databasus handles sensitive data, so security is a layered defence. When working in the repo:
-
 - Don't disable or weaken security checks to make a build pass. For genuine false positives, suppress explicitly with a documented reason (e.g. `.trivyignore`) and explain why in the PR.
 - Pin every new GitHub Action to a full commit SHA with a `# vX.Y.Z` tag comment. No floating tags like `@v4` or `@main`.
 - Workflows default to top-level `permissions: contents: read`. Elevate per-job only when justified.
@@ -310,62 +176,23 @@ Databasus handles sensitive data, so security is a layered defence. When working
 
 The README's `🛡️ Security & reliability engineering` section is the public-facing version of these practices. Keep both consistent if substance changes. That section, like the rest of `README.md`, exists in 7 languages. A substantive edit lands in the English file and in all six `assets/readme/README.<locale>.md` copies.
 
----
-
 ## Documentation consistency
 
-All project documentation agrees with itself and with the code. That covers every `AGENTS.md`, `docs/`, the repository's own skills, the READMEs and code comments. OpenSpec specs and changes are outside this rule, because the OpenSpec process keeps them consistent.
+Keep agent instructions, `docs/`, READMEs and code comments consistent with the code and each other. Search for every affected reference and update it in the same task. Report unrelated contradictions separately. OpenSpec manages its own consistency.
 
-When an edit in one place affects others, update every affected place in the same task. Examples are a renamed command, a changed rule, a new path or a different order of steps. Before handing the work over, search the repository for every mention of what changed and bring them in line.
+State each rule once and link to it elsewhere. Keep lasting agent behavior in tracked `AGENTS.md` files and repository-owned skills. Ordinary features rarely change instructions. Generated `openspec-*` skills follow [OpenSpec](#openspec).
 
-Agent instructions are the git-tracked `AGENTS.md` files and the repository's own skills under `.agents/skills`. The own skills are every skill except the generated `openspec-*`. Instructions hold principles and conventions that change how the agent behaves and outlive the next feature, not the implementation. An instruction changes when a rule changes, not when the code it points to changes. It may hold:
-
-- a table of documents with the topic of each
-- a table of commands with the purpose of each
-- the stack of a part
-- a link to a file as an example or a source of values
-- one sentence saying that a linter enforces a rule
-
-Shared documents in `docs/` explain lasting concepts: system boundaries, ownership, cross-cutting invariants, architectural reasons, domain vocabulary and procedures readers need to perform. Update them when those concepts or procedures change. An internal rename or a new implementation mechanism alone is not a reason to add or revise a shared explanation.
-
-Do not duplicate helper catalogs, signatures, fixture algorithms, dependency selections or reports of individual verification runs in shared documents. Keep a concrete name, path, command or configuration example when it does one of these:
-
-- identifies an architectural boundary
-- prevents ambiguity
-- locates an authoritative source
-- makes a procedure actionable
-
-A glossary defines concepts rather than indexing internal identifiers.
-
-Remove redundant prose rather than moving it wholesale. Necessary implementation-only instructions belong with the owning code or tool. When shortening a document, preserve:
-
-- architectural rules and reasons
-- security and access constraints
-- recovery limitations
-- the limits of claimed support or verification
-
-Keep security exceptions traceable. Stability never excuses a stale command or a broken reference.
-
-Information lives with its authoritative owner:
-
-| What | Where |
+| Information | Owner |
 |---|---|
-| Inventories of what exists: features, endpoints, checks, tools | the code, the generated API description, the program's README |
-| Internal code structure, helper signatures, algorithms and implementation usage | the owning source and, when necessary, its local README |
-| Lasting concepts, boundaries, invariants and domain vocabulary | `docs/` |
-| Procedures readers need to run, configure or maintain the system | the relevant guide in `docs/` or the owning program's README |
-| Dependency selections and version pins | manifests, lock files and the owning bundle's records |
+| Inventories, internal structure, algorithms and usage | Source, generated API or local README |
+| Boundaries, invariants and reasons | [Architecture](docs/architecture.md) |
+| Terms and shared procedures | [Glossary](docs/glossary.md), relevant guide in `docs/` or program README |
+| Dependency selections | Manifests, locks and bundle records |
 | Product behavior and acceptance criteria | OpenSpec specs |
-| Decisions and verification evidence for one change | that OpenSpec change's artifacts |
-| Why an architectural choice was made | `docs/architecture.md`, next to the rule it explains |
-| How the review hooks work | the docstring and comments of `.agent-hooks/review_gate.py`, the prompts `.agent-hooks/*-prompt.md`, the specs `openspec/specs/implementation-review` and `openspec/specs/proposal-review` |
-| The sections of a document | the document itself |
+| Decisions and verification for one change | Change artifacts |
+| Review hooks | [Review gate](.agent-hooks/review_gate.py), `.agent-hooks/*-prompt.md`, `openspec/specs/proposal-review` and `openspec/specs/implementation-review` |
 
-An ordinary feature does not change agent instructions. If a feature needs to, first check that what you add does not belong in the table above.
-
-One rule is written in one place. Other documents link to it instead of retelling it. If you find a contradiction between documents that is unrelated to the task, do not fix it silently: report it in the response.
-
----
+Keep implementation details with their owner. Use concrete names or commands in shared guides when they clarify a boundary, identify a source or make a procedure actionable. Preserve reasons, security exceptions, access rules, recovery limits and the bounds of support and verification when shortening.
 
 ## OpenSpec
 
@@ -391,38 +218,28 @@ In a linked worktree, the pack also merges the commit into the local `develop` b
 
 ### Environment check before a change
 
-Before writing or editing the artifacts of a change, and before applying one, the agent running the workflow runs `mise run doctor` without `--client`. This way it checks that agent's own client. The command then checks whether the machine meets the prerequisites the project's commands and tests rely on, such as the kernel settings, Docker and the machine's size. It runs the check once for each such request, before any other step of the workflow. A broken agent, broken hooks or a missing prerequisite then show up before the work starts, not at the review or the test run that follows it.
+Run `mise run doctor` once before any other workflow step for each request to write or edit change artifacts or apply a change. Omit `--client` to check your own client. In Codex request execution outside the sandbox so the check can read hook state.
 
-In Codex the agent asks to run the command outside the sandbox, because the check cannot read the hook state from inside it.
-
-If the command exits with a non-zero code, or the agent cannot run it, the agent stops without creating or changing anything. It shows the user the output and waits. It does not switch clients or work around the failure. It continues only after the check passes or the user tells it to go on.
+If it cannot run or exits nonzero, stop without making changes. Show the output and wait until it passes or the user says to proceed. Never switch clients or bypass the failure.
 
 ### Decisions during apply
 
-The standing repair authorization in [Tests](#tests) applies even when a repair requires updating the change's artifacts.
-
-During `/opsx:apply` or the `openspec-apply-change` skill, the agent resolves questions within the agreed change using its own judgment and continues working. It investigates uncertainty and fixes routine problems itself.
+Investigate and decide routine questions within scope, including [repairs](#tests). Check the conversation and repository before asking. Ask only when progress requires information, authorization or a decision only the user can supply.
 
 When a decision is both difficult and consequential, the agent seeks advice through a separate read-only instance of its active review client. That instance uses the client's review profile for full reviews and the [native invocation and child restrictions](.agent-hooks/review_gate.py) documented with the review hooks. The agent considers the advice and makes the decision. If consultation fails, it decides from available evidence, reports that no advice was received and never switches clients.
 
-The agent asks the user only when it cannot proceed without a decision, information or authorization that only the user can provide. It first checks whether the existing conversation and repository already supply what it needs. Human intervention during apply is exceptional. Uncertainty alone is not a reason to stop and ask.
-
 ### Discussing a task in explore
 
-As soon as the agent sees that the task can be done without an OpenSpec change or its artifacts, it tells the user why and recommends implementing it directly after leaving explore mode. The user decides whether to proceed.
+If the task needs no OpenSpec change, explain why as soon as that becomes clear. Recommend direct implementation after leaving explore and let the user decide.
 
-When the agent works through a task with the user in `/opsx:explore` or the `openspec-explore` skill, it builds the answer from the essence to the mechanics:
+1. Explain the problem, who benefits and the scope in plain language.
+2. Describe current behavior. Introduce terms before using them and explain any quoted code.
+3. Show the proposed behavior with an ASCII diagram and a short walkthrough.
+4. Settle technical choices with a clear best answer. Explain each decision and what the alternative would break.
+5. Give observable acceptance criteria and tests.
+6. Name the documents that will change.
 
-1. What needs to be done, without technical details: what problem exists now, what changes for the Databasus user or for the team, what is out of scope.
-2. How it works now. The agent explains the parts of the system the task touches in plain words. It introduces a feature, a service, a migration and other terms before their first use, following the [how-to-communicate skill](.agents/skills/humanizer/SKILL.md). It quotes no code without explaining it.
-3. How it will work: an ASCII diagram and a short step-by-step story.
-4. Decisions: each as a separate point with its reason and with what breaks under the other choice.
-5. How to tell the task is done: tests and observable signs.
-6. Which documents will change.
-
-The agent itself settles technical questions that have an optimal answer, and it explains the choice in point 4. It asks the user only about what the user decides: the size of the feature, product rules, cutting the task per [The best code is unwritten](#the-best-code-is-unwritten). The question goes at the end of the answer, one at a time.
-
----
+End with one question at a time about user decisions such as product rules or [scope](#the-best-code-is-unwritten).
 
 ## Committing
 

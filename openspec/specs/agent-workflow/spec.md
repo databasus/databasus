@@ -6,15 +6,16 @@ Defines how an agent finishes work in this repository: it refactors the code it 
 ## Requirements
 
 ### Requirement: The agent refactors touched code within the change
-When code the change touches stands in the way of the change or breaks the rules of the module docs or `docs/architecture.md`, the agent SHALL refactor it while implementing the change, without asking the user and without a separate task for later. The agent's summary MUST NOT list refactoring suggestions for code inside the change. The summary SHALL name only a refactoring that goes beyond the change, together with what it would cost, because such a refactoring needs the user's agreement first.
+
+The agent SHALL prefer deletion and reuse, and make the local changes needed for the requested behavior and applicable rules. It SHALL extract an abstraction only when existing callers become simpler. Unrelated repairs stay outside the change. Wider refactoring requires the user's agreement on scope and cost. The summary MUST NOT defer necessary local cleanup as suggestions.
 
 #### Scenario: Duplicated code in a touched function
-- **WHEN** the agent edits a function and finds that it duplicates a helper next to it
-- **THEN** the agent replaces the duplicate with the helper in the same change, and its summary lists no refactoring suggestion about it
+- **WHEN** a nearby helper already implements the same rule for the same inputs
+- **THEN** the agent uses it in the change without leaving that cleanup for later
 
 #### Scenario: A rework beyond the change
-- **WHEN** the agent finds that a module the change does not touch needs a larger rework
-- **THEN** the agent does not do the rework, and its summary names it with its cost for the user to decide
+- **WHEN** a broader redesign would also change unrelated callers
+- **THEN** the agent leaves it out and describes its cost for the user to decide
 
 ### Requirement: The user summary describes the result, not the review
 After a review hook blocked the turn and the agent fixed or rejected the findings, the summary the user reads SHALL describe the final state of the result: what was done, which decisions were made, which checks passed, what remains and the next step. The summary MUST NOT retell review rounds, the findings or the fixes made for them. After a quick check blocks a finished change, the agent's next reply SHALL be such a summary. After a quick check blocks a plan, the agent SHALL revise the plan and show it again. After a full review blocks the turn, whether a reviewer found problems or a check before the reviewers failed, the agent's next reply SHALL be one short line about its fixes that names every rejected finding with the reason, because the repeat review reads that reply; the summary comes once the full review accepts the result.
