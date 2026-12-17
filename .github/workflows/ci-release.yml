@@ -450,6 +450,13 @@ jobs:
         with:
           cache: go
 
+      - name: Build Desktop tool bundles
+        if: matrix.arch == 'amd64'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf
+          mise run desktop:build
+
       - name: Test development scripts
         run: mise run test-group scripts
 

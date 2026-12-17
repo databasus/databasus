@@ -10,13 +10,13 @@ Desktop SHALL initialize PostgreSQL 17 only in a fresh profile with a random pas
 
 ### Requirement: Refuse uncertain process ownership
 
-Desktop MUST restrict shutdown to the verified process for its data directory. It MUST refuse a database port change unless it can confirm that no PostgreSQL process is using that directory.
+Desktop MUST restrict shutdown to the verified process for its data directory. Before every new server start or database port change, it MUST confirm that no PostgreSQL process is using that directory.
 
 #### Scenario: Conflicting ownership evidence
 - **WHEN** a process has a mismatched executable, data directory or port
 - **THEN** report the conflict, preserve settings and neither reuse nor stop that process or start a second writer
 
-#### Scenario: The saved port is busy and the process record is missing
+#### Scenario: The PID file is missing and the saved port is free or occupied
 - **WHEN** a PostgreSQL process still uses the data directory or its status is uncertain
 - **THEN** leave the settings unchanged, start no second writer and report how to retry
 

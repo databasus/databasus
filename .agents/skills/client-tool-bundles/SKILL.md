@@ -7,10 +7,10 @@ description: Add a supported version of a database engine or refresh a vendored 
 
 Every file under `assets/tools/` is a vendored third-party binary that runs in production. "System" in [`docs/architecture.md`](../../../docs/architecture.md#system) explains why they are committed instead of installed at image build time. Two rules follow from that:
 
-- Docker ships the committed bytes. Verify them in the runtime image. For Desktop, verify every affected target using the [refresh and relocation procedure](../../../docs/how-to-upgrade-deps.md#desktop-tool-bundles).
+- Docker ships the committed bytes. Verify them in the runtime image. For Desktop, follow the [refresh and build procedure](../../../docs/how-to-upgrade-deps.md#desktop-tool-bundles).
 - A bundle directory name is a label we choose. Nothing holds you to it while you assemble the bundle, so confirm what each binary is yourself.
 
-[`assets/tools/README.md`](../../../assets/tools/README.md) lists the bundles, their patch levels and download sources, the runtime image and the shared libraries it provides. Read it before changing anything here.
+Read the [bundle layout and runtime requirements](../../../assets/tools/README.md) before changing any clients.
 
 ## Before adding a version
 
@@ -28,20 +28,17 @@ Adding an engine version is mostly about the binary, not about the code that rea
 - [ ] **An identity names a line, so its digits do not name the patch in the bundle.** A bundle holding a release from a different line is a mistake.
 - [ ] **Add the identity constant on both sides**: in the backend and in `frontend/src/entities/databases/model/<engine>/`.
 - [ ] **Add the version to the test matrices** that boot a real server of each version, such as the engine tests in `backend/internal/engines/<engine>/` and `backend/internal/modules/backups/e2e/<engine>/engine_<engine>_test.go`. A unit test of the version mapping proves nothing about a dump.
-- [ ] **Update the supported-version lists** in the root `README.md`, in all six copies under `assets/readme/`, and the tables in `assets/tools/README.md`.
+- [ ] **Update the supported-version lists** in the root `README.md` and all six copies under `assets/readme/`. Keep the [bundle layout](../../../assets/tools/README.md#layout-by-platform) current when adding a bundle.
 
 ## Refreshing a patch level
 
-A refresh changes the client for every server already using that bundle, so it is never a silent operation. For MariaDB, `tools/refresh-mariadb-bundle.sh <bundle> <arch>` does the work; edit its pinned source records in `tools/dependencies/clients.json` instead of passing a version in.
+The person or agent updating the tools downloads the archives and verifies them, including any cached copies, before extraction. Follow the [manual verification procedure](../../../docs/how-to-upgrade-deps.md#database-clients).
 
 - [ ] Keep every binary within one bundle on the same upstream build. A tool older than its sibling can emit wrong data unnoticed.
-- [ ] Pin the exact upstream package version in the source records consumed by the refresh script. "The newest patch of this line" makes the result depend on the day it ran, and two architectures refreshed a week apart then disagree.
 - [ ] Refresh both architectures from the same upstream source in the same change. Otherwise one directory name comes to mean two different builds.
 - [ ] Before committing, run the refreshed binary's `--version` for each architecture in a container of the runtime base image the `Dockerfile` names, with `assets/tools` mounted read-only and the shared libraries from the README table installed.
-
 - [ ] Confirm the executable bit is recorded in the index: `git ls-files -s` must show `100755`. A binary committed as `100644` fails at run time, not at build time.
 - [ ] Run the engine's whole test matrix, not only the refreshed version.
-- [ ] Record the new patch and its download source in the tables in `assets/tools/README.md` in the same change.
 
 ## What not to do
 

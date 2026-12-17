@@ -205,7 +205,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Engine source | An engine's handle on one user database, built from plain connection settings with the secrets in clear text. |
 | Ignorable error | A `pg_restore` error that a restore or verification still counts as success, under a rule the caller chooses. |
 | Client tool bundle | The vendored client tools of one engine version: their directory and the commands they must hold. |
-| Desktop tool bundle | All logical backup and restore clients for one Desktop platform, the internal PostgreSQL server, both remote SQLite readers, runtime libraries, server resources and redistribution materials. |
+| Desktop tool bundle | All logical backup and restore clients for one Desktop platform, the internal PostgreSQL server, both remote SQLite readers, runtime libraries and server resources. |
 | API contract | The user API contract (`backend/api/openapi.yaml`) describes the SPA and script operations. The agent API contract (`backend/api/agent.yaml`) describes the verification agent operations. Each generates its servers and clients, and the user contract also generates frontend types. |
 | Problem | The RFC 9457 error body that every operation of the contract answers with. |
 | Error code | The machine-readable cause in a `Problem`, such as `not_found`. The frontend uses it to choose the text it shows. |
@@ -244,7 +244,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 
 | Term | Meaning |
 | --- | --- |
-| Dependency verification | Checks of known local pins, related declarations and committed client hashes. Native package managers verify their own locked graphs and downloaded content. The updater reviews release age, upstream changes and compatibility. |
+| Dependency verification | Checks of known local pins and related declarations. Native package managers verify their own locked graphs and downloaded content. The updater reviews release age, upstream changes and compatibility. |
 | Release hold | The normal waiting period used when selecting a dependency update. The upgrade guide defines its duration. It also defines how the updater reports missing age information or a departure from that period. |
 
 The [dependency upgrade guide](how-to-upgrade-deps.md) describes the procedure, sources and verification limits.

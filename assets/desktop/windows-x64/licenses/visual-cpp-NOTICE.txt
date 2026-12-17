@@ -1,5 +1,0 @@
-Microsoft Visual C++ 2015-2022 Runtime 14.44.35211.0 (x64)
-Copyright (c) Microsoft Corporation. All rights reserved.
-Files from the mariadb-13.0 Windows archive: msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll.
-Microsoft runtime terms: visual-cpp-LICENSE.docx (https://visualstudio.microsoft.com/vs2022-cruntime/).
-Redistribution requires an applicable Visual Studio license. Check the Visual C++ Runtime Files section of https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files and the Distributable Code terms for the licensed edition before distribution.
