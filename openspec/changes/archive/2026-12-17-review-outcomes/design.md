@@ -14,7 +14,7 @@ Separate review obligations from the number of workers. Keep the manual command 
 - Judge necessity against the original outcome and the work proposed to reach it. A useful intermediate step can belong to a wholly unnecessary series.
 - Check the entire affected boundary. Compare old and new behavior before attributing a violation. Cite the applicable rule when a local repair is required now. File membership alone proves no such obligation.
 - Require evidence of applicable checks and handling of violations. Do not prescribe worker totals, exact sentences or another comment process. The automatic shape gate covers current-request edits (.agent-hooks/review_gate.py:839–857,1015–1019). Keep the advisory full comment obligation for earlier edits. Move to mandatory whole-patch coverage in review-routing before retiring that fallback. Preserve concurrency, interface reference access, deadlines, failure handling and category effects.
-- Retain the original scenario inventory where the outcomes still apply. Rephrase topology examples instead of replacing all review requirements with a new capability. Accept a pre-existing test that reproduces a bug.
+- Replace broad reviewer inventories with decision-specific requirements. Merge equivalent examples and keep contrasting cases where the verdict changes. Use `change-test-plans` for selection rules. Credit existing reproductions.
 
 ## Risks / Trade-offs
 
