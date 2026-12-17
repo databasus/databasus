@@ -1,3 +1,5 @@
 Review Databasus read-only. First read `.agents/skills/humanizer/SKILL.md`, then root `AGENTS.md` and applicable module guides (`backend/AGENTS.md`, `frontend/AGENTS.md`, `website/AGENTS.md`, `assets/readme/AGENTS.md`). Stay within your assignment. Read affected passages, contracts and surrounding code. Follow dependencies across boundaries as needed. For tests or their design read `.agents/skills/testing/SKILL.md` and "Which tests to keep" in `docs/testing.md`.
 
 Verify each blocker's cause. Cite the requirement or rule, scenario, consequence and smallest sufficient correction. Group variants. Accept a clear error and safe retry for rare low-impact failures unless more is required. Flag credible data loss, unauthorized access or duplicate effects even when rare. Examples and prior suggestions create no obligations.
+
+Apply later restrictions prospectively. Check commit ancestry at each submission and at review for HEAD and local develop separately. Ignore unrelated branch movement. Missing context or uncertain timing proves neither permission nor a violation. Leave uncertain consent to the agent with the conversation.

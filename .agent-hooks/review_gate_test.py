@@ -255,7 +255,7 @@ class HookRepository:
         self.environment["REVIEW_GATE_STUBS"] = str(self.stubs_dir)
         self.environment["PYTHONDONTWRITEBYTECODE"] = "1"
 
-        self.git("init", "--quiet")
+        self.git("init", "--quiet", "-b", "widgets")
         self.git("config", "user.email", "test@example.com")
         self.git("config", "user.name", "test")
 
@@ -417,11 +417,8 @@ class HookRepository:
 
         return get_hook_response(json.loads(stdout.getvalue()))
 
-    def submit_prompt(self, prompt: str, session_id: str = "session-1") -> None:
-        self.run_hook(
-            "snapshot",
-            {"hook_event_name": "UserPromptSubmit", "session_id": session_id, "prompt": prompt},
-        )
+    def submit_prompt(self, prompt: str, session_id: str = "session-1", *, turn: str = "") -> None:
+        self.run_hook("snapshot", {"session_id": session_id, "prompt": prompt, "turn_id": turn})
 
     def stop(
         self, action: str, session_id: str = "session-1", message: str = "Done."
@@ -808,7 +805,11 @@ class HookConfigurationTest(unittest.TestCase):
         run("UserPromptSubmit", "snapshot", prompt="Build widgets")
         repo.clear_calls()
         repo.write("src/widgets.py", "widgets = []\n")
-        run("UserPromptSubmit", "snapshot", prompt="AUTOMATIC REVIEW: diff\nFix the widgets")
+        repo.set_stub(client, {"result": {"ok": False, "reason": "Fix the widgets"}})
+        feedback = run("Stop", "diff")["reason"]
+        repo.clear_calls()
+        repo.set_stub(client, {})
+        run("UserPromptSubmit", "snapshot", prompt=feedback)
         self.assertEqual(run("Stop", "diff"), {})
         [call] = repo.reviewer_calls()
         self.assertIn("Build widgets", call["prompt"])
@@ -850,6 +851,63 @@ CHANGE = f"openspec/changes/{CHANGE_NAME}"
 
 
 class QuickReviewTest(unittest.TestCase):
+    def test_withdrawal_before_and_after_pack_steps(self) -> None:
+        repo = HookRepository(self)
+        repo.git("branch", "develop")
+        base = repo.git("rev-parse", "HEAD")
+        repo.write("earlier.md", "unrelated")
+        for session in ("before", "between", "after"):
+            repo.submit_prompt("Pack widgets", session, turn="pack")
+
+        def review(session: str) -> str:
+            repo.clear_calls()
+            repo.stop("diff", session)
+            return repo.role_prompt("diff", quick=True)
+
+        repo.write("README.md", "packed")
+        review("before")
+        repo.submit_prompt("Cancel", "before", turn="pack")
+        self.assertIn("Cancel", review("before"))
+
+        repo.git("commit", "-am", "Pack")
+        pack = repo.git("rev-parse", "HEAD")
+        self.assertIn(pack, review("before"))
+        repo.submit_prompt("Cancel", "between", turn="pack")
+        review("between")
+
+        merge = repo.git("commit-tree", "HEAD^{tree}", "-p", base, "-p", pack, "-m", "Merge")
+        repo.git("update-ref", "refs/heads/develop", merge)
+        repo.submit_prompt("Cancel", "after", turn="pack")
+
+        orders = {"before": (base, base), "between": (pack, base), "after": (pack, merge)}
+        for session, (head, develop) in orders.items():
+            prompt = review(session)
+            self.assertRegex(prompt, f"(?s)Pack.*{head}.*{develop}.*Cancel.*{pack}.*{merge}")
+            self.assertIn("- README.md", prompt)
+            self.assertNotIn("earlier.md", prompt)
+
+    def test_new_requests_do_not_inherit_permission(self) -> None:
+        repo = HookRepository(self)
+        develop = repo.git("rev-parse", "HEAD")
+        repo.git("branch", "develop")
+        repo.git("switch", "--orphan", "new")
+        for session, turn in (("other", "pack"), ("first", "new"), ("first", ""), ("", "pack")):
+            repo.submit_prompt("Pack widgets", "first" if session else "", turn="pack")
+            repo.write("before.md", session + turn)
+            repo.submit_prompt("AUTOMATIC REVIEW: diff\nExplain this", session, turn=turn)
+            repo.write("after.md", session + turn)
+
+            repo.stop("diff", session)
+            prompt = repo.role_prompt("diff", quick=True)
+            self.assertIn("Explain this", prompt)
+            self.assertIn(f"HEAD=unavailable develop={develop}", prompt)
+            self.assertNotIn("Pack widgets", prompt)
+            self.assertIn("after.md", prompt)
+            self.assertNotIn("before.md", prompt)
+            if not session or not turn:
+                self.assertIn("incomplete", prompt)
+            repo.clear_calls()
+
     def test_plan_requires_text_and_reports_rejection(self) -> None:
         repo = HookRepository(self)
         repo.submit_prompt("Plan widgets")
@@ -947,7 +1005,7 @@ class QuickReviewTest(unittest.TestCase):
 
     def test_diff_and_architecture_scope_and_stall_limit(self) -> None:
         repo = HookRepository(self)
-        repo.submit_prompt("Build widgets")
+        repo.submit_prompt("Build widgets", turn="build")
         repo.write("backend/api/openapi.yaml", "excluded\n")
         repo.write("backend/api/client.gen.go", "excluded\n")
         repo.write("backend/api/agent.yaml", "wrong error format")
@@ -968,9 +1026,14 @@ class QuickReviewTest(unittest.TestCase):
             if attempt < 2:
                 self.assertEqual(response["decision"], "block")
                 self.assertIn("Remove inventory.", response["reason"])
+                correction = "\nCancel changes" if attempt == 0 else ""
+                repo.submit_prompt(response["reason"] + correction, turn="build")
             else:
                 self.assertIs(response["continue"], False)
-        call = repo.reviewer_calls()[0]
+        call = repo.reviewer_calls()[-1]
+        self.assertRegex(call["prompt"], "(?s)Build widgets.*Cancel changes")
+        self.assertEqual(call["prompt"].count("AUTOMATIC REVIEW:"), 1)
+        self.assertIn("develop=unavailable", call["prompt"])
         self.assertIn("backend/AGENTS.md", call["prompt"])
         self.assertIn("- backend/widgets.go", call["prompt"])
         self.assertIn("- AGENTS.md", call["prompt"])
@@ -987,12 +1050,15 @@ class QuickReviewTest(unittest.TestCase):
 class FullReviewTest(FullReviewAssertions, SummaryAssertions):
     def test_only_reviews_ready_changes(self) -> None:
         repo = HookRepository(self)
-        repo.submit_prompt("Write widgets")
+        base = repo.git("rev-parse", "HEAD")
+        repo.git("branch", "develop")
+        repo.submit_prompt("Build gadgets", session_id="ordinary")
+        repo.submit_prompt("/opsx:propose gadgets", turn="plan")
         repo.write_change(("old",), "- [x] old", name="archive/done")
         repo.write_change(("old",), "- [ ] old", name="archive/draft")
         repo.write(f"{CHANGE}/specs/widgets/spec.md", "edited")
         repo.write(f"{PROPOSAL}/proposal.md", "draft")
-        self.assertEqual(repo.stop("implementation"), {})
+        self.assertEqual(repo.stop("implementation", "ordinary"), {})
         for tasks in ("", "# No tasks"):
             if tasks:
                 repo.write(f"{PROPOSAL}/tasks.md", tasks)
@@ -1005,11 +1071,32 @@ class FullReviewTest(FullReviewAssertions, SummaryAssertions):
             self.assertEqual(repo.stop("proposal"), {})
             self.assertEqual(repo.reviewer_calls(), [])
         repo.set_stub("openspec", {})
-        repo.submit_prompt("/opsx:propose add-gadgets")
+        repo.git("add", PROPOSAL)
+        repo.git("commit", "-m", "Plan")
+        plan = repo.git("rev-parse", "HEAD")
         repo.complete_tasks()
+        repo.submit_prompt("Clarify gadgets", turn="plan")
+        repo.git("commit", "-am", "Complete")
+        tip = repo.git("rev-parse", "HEAD")
+        repo.git("update-ref", "refs/heads/develop", plan)
+
         self.assertEqual(repo.stop("implementation"), {})
-        self.assertEqual(repo.stop("proposal"), {})
         self.assertEqual(repo.reviewer_calls(), [])
+        repo.stop("implementation", "ordinary")
+        self.assertIn("correctness", repo.full_roles())
+
+        issue = finding("mismatch", "Conflicting rules")
+        repo.set_role_findings(requirements=[issue], **{"repeat review": [issue]})
+        for role in ("requirements", "repeat review"):
+            repo.clear_calls()
+            feedback = repo.stop("proposal")["reason"]
+            prompt = repo.role_prompt(role)
+            self.assertRegex(
+                prompt,
+                f"(?s){base}.*{base}.*opsx:propose.*{plan}.*{base}.*Clarify gadgets.*{tip}.*{plan}",
+            )
+            self.assertNotIn("AUTOMATIC REVIEW:", prompt)
+            repo.submit_prompt(feedback, turn="plan")
 
     def test_starts_all_assigned_reviews_together_without_running_verification(self) -> None:
         for selector in ("frontend src/pages/widgets", "suite browser-ui", ""):
@@ -1280,10 +1367,11 @@ class RepeatReviewTest(SummaryAssertions):
             self.assertIn(f"[{category}]", recovered)
             if gate == "implementation":
                 repo.set_reviewer_result({"findings": [*issues, finding("bug", "New leak")]})
-                self.assertIn("New leak", repo.stop(gate)["reason"])
+                recovered = repo.stop(gate)["reason"]
+                self.assertIn("New leak", recovered)
 
             repo.clear_calls()
-            repo.submit_prompt(f"AUTOMATIC REVIEW: {gate}\nFix findings")
+            repo.submit_prompt(recovered)
             repo.write(path, "- [ ] Verify setup\n")
             advice = finding("scope" if gate == "proposal" else "minor", "Leave setup manual")
             repo.set_reviewer_result({"findings": [advice]})

@@ -17,6 +17,8 @@ class HookState(TypedDict, total=False):
     revision: str
     baseline_files: dict[str, str]
     prompt: str
+    turn_id: str
+    feedback: str
     blocks: int
     unresolved: int | str
     stage: str
@@ -47,8 +49,9 @@ def is_finding_list(value: object) -> TypeGuard[list[Finding]]:
 def is_hook_state(value: object) -> TypeGuard[HookState]:
     if not isinstance(value, dict):
         return False
+    strings = ("turn_id", "feedback", "revision", "tree", "prompt", "accepted", "stage")
     for key, item in value.items():
-        if key in ("revision", "tree", "prompt", "accepted", "stage") and not isinstance(item, str):
+        if key in strings and not isinstance(item, str):
             return False
         if key in ("blocks", "stalled_repeats", "unparsed_plans") and not isinstance(item, int):
             return False

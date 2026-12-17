@@ -15,6 +15,8 @@ Work in an [Ubuntu VM](docs/how-to-setup-vm.md) or remote Ubuntu server. Run [pi
 
 ## Working together
 
+Before each action requiring consent, check the current conversation, including corrections and withdrawals. If permission is unclear, pause and ask before acting. A later cancellation stops remaining steps and does not authorize undoing completed work.
+
 Stay in the starting checkout. Only an explicit user request lets the main agent create a worktree. Background agents may create one when needed or asked.
 
 Treat edits outside your current request as others' work. Never delete, revert, format, stage or commit them. Ask before stashing them for a commit. Follow [Git commits](.agents/skills/git-commits/SKILL.md) for branch names and messages.
@@ -49,6 +51,8 @@ Before finishing, run the formatter and linter for each affected directory and t
 - After a quick check blocks, revise and show the plan again or give the summary for a finished change.
 
 Summarize the result, decisions, checks, remaining work and next step. Skip the review history. Follow `openspec/config.yaml` for OpenSpec review reporting.
+
+At the end of a numbered series and before claiming savings, compare the combined result with the original revision for the same scope. Show before and after line counts for implementation and test support separately. Include moves and pending work, exclude unrelated edits and keep individual budgets separate. Name removed mechanisms, surviving checks, deliberate losses, commands run and platforms verified. Explain comparison limits and omit unsupported savings.
 
 ## The best code is unwritten
 
