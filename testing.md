@@ -22,11 +22,11 @@ Sum numeric additions for Go, Python, JS, TS, TSX, MJS, CJS, MTS, shell (`.sh`),
 
 Start with one coherent result that can be verified on its own. Keep the implementation and the evidence it needs together. A 15-line restore fix is complete once it works and its regression is covered. An unrelated 20-line scheduling fix belongs in a separate change.
 
-Apply the budget to each result. Prefer **up to 100 added or changed lines**. Smaller is welcome. Up to 300 is acceptable. From 301 through 500, explain what would break or become harder to verify if split. Above 500, find smaller independently verifiable steps and estimate each again. Never split at an arbitrary line count. Only a behavior-preserving refactor with explicit advance user approval may exceed 500. Approval for a feature does not cover an oversized refactor.
+Follow the [OpenSpec sizing rules and exclusions](openspec/config.yaml) for each outcome. Above 300 lines, simplify and measure again. Justify only a remaining 301–500 lines. If more than 500 remain, split by outcome unless the user explicitly approved a behavior-preserving refactor in advance.
 
 Count Git additions from the start of this change through its final state, including intermediate commits, staged and unstaged work and new files. A replaced line counts once. Deletions are unlimited and give no credit. Rewriting 450 lines and deleting 2,000 costs 450. Keep blank lines and readable names.
 
-Count tests, helpers, fixtures, comments, translations, documentation, prompts, scripts, migrations, configuration and handwritten API contracts. Exclude only OpenSpec change artifacts and main specs, generated output and dependency lockfiles. OpenSpec configuration and schema templates still count. Report binary changes separately. Record the starting revision and owned paths in the change. Submit only a comparison that isolates those edits. The agent checks explicit prior refactor consent in conversation. No separate local record is required.
+Include test support and handwritten configuration such as OpenSpec schema templates. The user API contract in `backend/api/openapi.yaml` is excluded. Report binary changes separately.
 
 Prefer one capability and a few distinct observable outcomes. A second delta needs a reason the contracts must change together. Use no delta for a test-only cleanup with unchanged behavior. Avoid creating a requirement per input, internal method or reviewer process.
 

@@ -49,6 +49,10 @@ context: |
 
 rules:
   proposal:
+    - Simplify the whole request before estimating. Plan one independently verifiable outcome per change, preferably one capability and up to 100 added or replaced lines, with no minimum. Keep fixes with their evidence. Separate unrelated fixes.
+    - In Impact, estimate all handwritten additions including tests, translations and guidance. Exclude OpenSpec changes and specs, generated output, dependency locks and backend/api/openapi.yaml. Explain coupled deltas.
+    - >-
+      Above 300 lines, remove unnecessary work and estimate again. Only if 301–500 remain, use "Size rationale: <reason>" in Impact to explain what you tried to cut and which guarantee or check further cuts would lose. Above 500 split by outcome without losing distinct checks. Number parts 01-, 02- and so on in dependency order. Relate each to the goal and list its build and verification prerequisites. Only a preapproved behavior-preserving refactor may exceed 500. Declare it in Impact with "Behavior-preserving refactor: yes" on its own line.
     - Humanize all prose in embedded mode before writing the artifact.
     - Name the module AGENTS.md files the change answers to.
     - Include an explicit out-of-scope list; scope creep is the main failure mode here.
@@ -84,6 +88,9 @@ rules:
 operations:
   apply:
     guidance:
+      - >-
+        Before implementation run git rev-parse HEAD and record "Change baseline: <full hash>" under Impact in proposal.md. Keep it fixed across commits and retries. Follow "Owned paths:" with one plain "- path" per repository-relative file. Keep additions, deletions and both sides of moves current. Isolate unrelated edits in shared files before measuring. Never subtract them by hand.
+      - Run python3 .agent-hooks/change_budget.py <change> during implementation and before review. Above 300 lines, simplify the actual patch and remeasure even if the estimate was justified. Reuse existing code and checks before adding more. Apply the proposal sizing rules to what remains. Verify explicit advance refactor approval in chat yourself or split, even if review passes.
       - Follow the implementation verification and review order in the Review hooks section of AGENTS.md.
       - Resolve every blocking review hook finding before finishing; never apply a scope finding without the user's consent.
       - Keep tests.md matching the diff - add an affected area the plan missed, drop one the change no longer affects - and finish with mise run test-change <change>, never mise run test.

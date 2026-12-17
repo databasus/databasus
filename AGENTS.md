@@ -98,7 +98,7 @@ Summarize the result, decisions, checks, remaining work and next step. Skip the 
 
 ## The best code is unwritten
 
-Start with the outcome and guarantees the user needs. Verify external facts against reliable online sources. Check existing features, manual workflows and external services before proposing new code. If a smaller scope would suffice, explain the savings and what the user would lose before implementing. Only the user can cut scope.
+Start with the outcome and guarantees the user needs. Verify external facts against reliable online sources. Before proposing or splitting work, check existing features, tests, manual workflows and external services. If they meet every guarantee, show how and stop. If a smaller scope would suffice, explain the savings and what the user would lose before implementing. Only the user can cut scope.
 
 ## Refactoring within a feature
 

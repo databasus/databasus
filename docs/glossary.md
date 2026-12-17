@@ -188,6 +188,9 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Smoke check | One start-and-probe check of a running image. |
 | CodeQL alert | A result of the static analysis, which can be dismissed on GitHub. |
 | Secret scan finding | A gitleaks result, which can only be allowlisted in `.gitleaksignore`. |
+| Change budget | The allowance for added or replaced lines across one OpenSpec change. Review time has a separate limit. |
+| Change baseline | The Git revision before implementation, fixed across requests, commits and review retries. |
+| Owned paths | Repository-relative files assigned to one change, including additions, deletions and both sides of renames. Other edits stay outside the comparison. |
 | Review client | The CLI that runs AI reviews and apply consultations: `codex` or `claude`. It is selected explicitly or by the active agent environment. |
 | Review profile | The model selection, reasoning effort, review contract and execution policy of a review. Together they identify which full-review findings and acceptance can be reused. |
 | Screen sketch | A plain ASCII drawing of one new or changed screen or dialog in the `## Screens` section of an OpenSpec change's design. It shows the elements in order, the primary action and the visible English texts, so the interface can be judged before code exists. |
