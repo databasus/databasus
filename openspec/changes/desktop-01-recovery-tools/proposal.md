@@ -2,11 +2,11 @@
 
 ## Why
 
-A damaged internal database can require two PostgreSQL utilities missing from the offline kit.
+The offline kit lacks pg_resetwal for emergency recovery of the internal database.
 
 ## What Changes
 
-- Supply matching inspection and emergency reset programs only for the bundled PostgreSQL 17 server. Preserve the existing client inventory.
+- Ship pg_resetwal only with the matching PostgreSQL 17 server. Preserve the existing client inventory.
 - Start from the committed tool builder. Use the numbered series in order. All baseline references use `21bf0ccd`.
 
 ## Capabilities
@@ -15,7 +15,7 @@ A damaged internal database can require two PostgreSQL utilities missing from th
 None.
 
 ### Modified Capabilities
-- `client-tool-bundles` — Internal server utilities and exclusions.
+- `client-tool-bundles` — Allow the internal server's WAL reset utility.
 
 ## Impact
 
@@ -32,7 +32,7 @@ Start from the committed repository and implement one numbered change at a time.
 
 | Step | Deliverable | Implementation | Tests |
 |---|---|---:|---:|
-| 01 | Recovery programs in the offline kit | 125 | 85 |
+| 01 | pg_resetwal in the offline kit | 125 | 85 |
 | 02 | Verified application package | 190 | 50 |
 | 03 | Private profile and port selection | 170 | 80 |
 | 04 | Local PostgreSQL process | 240 | 110 |
@@ -46,4 +46,4 @@ Start from the committed repository and implement one numbered change at a time.
 
 These are planning estimates, not quotas. Count additions including untracked source when reviewing each step. Extend the same disposable installation and packaged journeys as features land. Delete transitional fixtures when a real journey covers their distinct outcomes.
 
-Run executable checks on Linux x64 only. Building and inspecting other targets does not establish that they run.
+Run application journeys on Linux x64 only unless separately authorized. Step 01 requires native tool relocation checks on all three targets under the [upgrade guide](../../../docs/how-to-upgrade-deps.md#desktop-tool-bundles). Record any unavailable or unauthorized target as pending. Cross-builds cannot establish runtime support.

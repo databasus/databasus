@@ -5,13 +5,15 @@
 | Changed | Tests it can break | Why |
 |---|---|---|
 | Archive extraction, checked-in server inputs, checksums and notices | suite scripts | Existing offline and vendor fixtures exercise wrong paths, unwanted utilities and a failed replacement |
-| Relocation and guide | Linux x64 relocation | An extra utility can depend on an unavailable library |
+| Relocation and guide | Native relocation on all three targets | The utility can depend on an unavailable library or load a system copy |
 
-Use the existing target matrix for file selection. On Linux x64 copy the prepared bundle and independent verify directory to different temporary paths and run `python3 <verify>/relocate.py <bundle>`. Check each utility’s version without running a reset. Extend the existing relocation fixture with a failed probe and a wrong major, expecting rejection for either utility. Retain the successful restart with the row intact.
+For each target compare `verify/manifest.json` byte for byte between the refreshed and offline builds of the same revision. In the existing relocation fixture reject a missing utility, a failed probe and a wrong major.
+
+Follow the [relocation procedure](../../../scripts/desktop/README.md#relocation-check) on each target. Move the offline bundle and independent refresh reference to separate paths. Run `python3 <verify>/relocate.py <bundle>` on Linux x64 and arm64 and `python <verify>/relocate.py <bundle>` on Windows x64. Check loaded library paths, require `pg_resetwal --version` to report PostgreSQL 17 without resetting and verify the saved row survives restart. Keep verification pending until all three runs pass.
 
 ## Not selected
 
-Docker and logical engine tests use unchanged programs. Do not execute arm64 or Windows binaries.
+Docker and logical engine tests use unchanged programs. Native relocation runs separately from the script suite.
 
 ## Selection
 

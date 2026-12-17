@@ -2,7 +2,7 @@
 
 ### Requirement: The builder prepares a complete Desktop tool bundle for each target
 
-The builder SHALL produce a separate relocatable Desktop tool bundle for Windows x64, Linux x64 and Linux arm64. Each bundle includes all Desktop logical backup and restore clients, PostgreSQL 17 with initialization, control, server, control-data inspection and emergency WAL reset commands, and both Linux SQLite readers for use over SSH. Only the internal PostgreSQL 17 server may include its matching reset utility. All other physical backup and WAL programs are excluded throughout the distribution. Separately distributed programs and libraries must be prebuilt. Databasus binaries may be compiled with their pinned Go dependencies.
+The builder SHALL produce a relocatable Desktop bundle per target (Windows x64, Linux x64 and Linux arm64). Include all Desktop logical backup and restore clients, PostgreSQL 17 with initialization, control and server commands, and both Linux SQLite readers for SSH. Of physical backup and WAL tools, include only the internal server's matching pg_resetwal. Separately distributed programs and libraries must be prebuilt. Databasus binaries may be compiled with their pinned Go dependencies.
 
 #### Scenario: Desktop tool bundle for x64
 
@@ -40,7 +40,8 @@ The builder SHALL produce a separate relocatable Desktop tool bundle for Windows
 #### Scenario: An offline input contains a forbidden executable
 - **WHEN** a local input contains a physical backup utility or an extra WAL program even with matching checksums
 - **THEN** exclude it from publication or refuse the build while preserving the previous bundle.
-#### Scenario: Check relocated emergency utilities
+
+#### Scenario: Check the relocated WAL reset utility
 - **WHEN** verifying the relocated internal server
-- **THEN** both packaged inspection and reset utilities must run and report PostgreSQL 17 without resetting the cluster
-- **AND** reject either missing, unexecutable or wrong-major program even when client probes and ordinary restart pass
+- **THEN** the packaged pg_resetwal must run and report PostgreSQL 17 without resetting the cluster
+- **AND** reject a missing, unexecutable or wrong-major pg_resetwal even when client probes and ordinary restart pass

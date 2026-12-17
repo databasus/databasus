@@ -6,7 +6,7 @@ Ordinary replay can fail when power loss destroys a required log record.
 
 ## What Changes
 
-- Recover automatically from confirmed internal checkpoint or REDO loss. Keep a protected copy and a persistent warning about possible data loss.
+- Attempt one automatic WAL reset only when the current PostgreSQL startup log explicitly reports a missing or invalid checkpoint or required REDO record. Keep a protected copy and a persistent warning about possible data loss.
 - Apply after `desktop-08-restore`. Use the numbered series in order. All baseline references use `21bf0ccd`.
 
 ## Capabilities
