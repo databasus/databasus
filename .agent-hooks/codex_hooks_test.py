@@ -1,212 +1,69 @@
 import json
 import unittest
-from pathlib import Path
 
 from review_gate_test import HookRepository
 
 
 class CodexHooksDoctorTest(unittest.TestCase):
-    def create_repository(
-        self, trust_status: str = "trusted", is_enabled: bool = True
-    ) -> HookRepository:
-        repository = HookRepository(self)
-        repository.environment["AGENT_REVIEW_CLIENT"] = "codex"
-        command = (
+    def setUp(self) -> None:
+        self.repo = HookRepository(self)
+        self.repo.environment["AGENT_REVIEW_CLIENT"] = "codex"
+        self.command = (
             '"$(git rev-parse --show-toplevel)/.agent-hooks/run.sh" implementation --client codex'
         )
-        repository.write(
-            ".codex/hooks.json",
-            json.dumps(
-                {
-                    "hooks": {
-                        "Stop": [
-                            {
-                                "hooks": [
-                                    {"type": "command", "command": command},
-                                ]
-                            }
-                        ]
-                    }
-                }
-            ),
-        )
+        hook = {"type": "command", "command": self.command}
+        self.repo.write(".codex/hooks.json", json.dumps({"hooks": {"Stop": [{"hooks": [hook]}]}}))
+        self.main = self.repo.root
 
-        repository.set_stub(
-            "codex",
-            {
-                "hooks_response": {
-                    "data": [
-                        {
-                            "cwd": str(repository.root),
-                            "warnings": [],
-                            "errors": [],
-                            "hooks": [
-                                {
-                                    "sourcePath": str(repository.root / ".codex/hooks.json"),
-                                    "eventName": "stop",
-                                    "command": command,
-                                    "enabled": is_enabled,
-                                    "trustStatus": trust_status,
-                                }
-                            ],
-                        }
-                    ]
-                }
-            },
-        )
+    def assert_doctor(self, config: dict[str, object], error: str = "") -> None:
+        self.repo.set_stub("codex", config)
+        process = self.repo.run_doctor()
 
-        return repository
+        self.assertEqual(process.returncode, int(bool(error)), process.stdout + process.stderr)
+        self.assertIn(error or "1 trusted and enabled", process.stdout)
+        self.assertEqual(self.repo.reviewer_calls(), [])
+        if error == "stop: modified":
+            self.assertIn("/hooks", process.stdout)
+        if "app_server_error" in config:
+            self.assertIn("outside the sandbox", process.stdout)
 
-    def create_linked_worktree(self, repository: HookRepository) -> None:
-        repository.git("add", ".codex/hooks.json")
-        repository.git("commit", "--quiet", "-m", "add project hooks")
-        worktree = repository.root.parent / "linked worktree"
-        repository.git("worktree", "add", "--quiet", "--detach", str(worktree))
-        repository.root = worktree
+    def test_only_trusts_the_exact_enabled_hook_in_this_checkout_or_its_main_checkout(self) -> None:
+        repo = self.repo
+        hook: dict[str, object] = {
+            "sourcePath": str(self.main / ".codex/hooks.json"),
+            "eventName": "stop",
+            "command": self.command,
+            "enabled": True,
+            "trustStatus": "trusted",
+        }
+        entry = {"cwd": str(self.main), "warnings": [], "errors": [], "hooks": [hook]}
+        config: dict[str, object] = {"hooks_response": {"data": [entry]}}
+        self.assert_doctor(config)
+        self.assert_doctor({**config, "features": {"hooks": False}}, "features.hooks is disabled")
 
-        configuration = json.loads((repository.stubs_dir / "codex.json").read_text())
-        configuration["hooks_response"]["data"][0]["cwd"] = str(worktree)
-        repository.set_stub("codex", configuration)
+        repo.git("add", ".codex/hooks.json")
+        repo.git("commit", "-qm", "register hooks")
+        linked = self.main.parent / "linked checkout"
+        sibling = self.main.parent / "sibling"
+        for worktree in (linked, sibling):
+            repo.git("worktree", "add", "--quiet", "--detach", str(worktree))
+        repo.root = linked
+        entry["cwd"] = str(linked)
+        self.assert_doctor(config)
 
-    def set_hook_source(self, repository: HookRepository, source_path: Path) -> None:
-        configuration = json.loads((repository.stubs_dir / "codex.json").read_text())
-        configuration["hooks_response"]["data"][0]["hooks"][0]["sourcePath"] = str(source_path)
-        repository.set_stub("codex", configuration)
-
-    def test_reports_unapproved_hooks_instead_of_a_healthy_environment(self) -> None:
-        repository = self.create_repository(trust_status="modified")
-
-        process = repository.run_doctor()
-
-        self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
-        self.assertIn("modified", process.stdout)
-        self.assertIn("/hooks", process.stdout)
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_accepts_trusted_enabled_hooks_without_starting_a_model(self) -> None:
-        repository = self.create_repository()
-
-        process = repository.run_doctor()
-
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assertIn("1 trusted and enabled", process.stdout)
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_accepts_main_checkout_hooks_when_running_in_a_linked_worktree(self) -> None:
-        repository = self.create_repository()
-        self.create_linked_worktree(repository)
-
-        process = repository.run_doctor()
-
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assertIn("1 trusted and enabled", process.stdout)
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_accepts_worktree_hooks_when_running_in_a_linked_worktree(self) -> None:
-        repository = self.create_repository()
-        self.create_linked_worktree(repository)
-        self.set_hook_source(repository, repository.root / ".codex/hooks.json")
-
-        process = repository.run_doctor()
-
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assertIn("1 trusted and enabled", process.stdout)
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_refuses_different_main_checkout_commands_when_running_in_a_linked_worktree(
-        self,
-    ) -> None:
-        repository = self.create_repository()
-        self.create_linked_worktree(repository)
-        configuration = json.loads((repository.stubs_dir / "codex.json").read_text())
-        configuration["hooks_response"]["data"][0]["hooks"][0]["command"] += " --different-command"
-        repository.set_stub("codex", configuration)
-
-        process = repository.run_doctor()
-
-        self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
-        self.assertIn("stop: not loaded", process.stdout)
-
-    def test_refuses_unrelated_checkout_hooks_when_running_in_a_linked_worktree(self) -> None:
-        repository = self.create_repository()
-        self.create_linked_worktree(repository)
-        unrelated_repository = HookRepository(self)
-        self.set_hook_source(repository, unrelated_repository.root / ".codex/hooks.json")
-
-        process = repository.run_doctor()
-
-        self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
-        self.assertIn("stop: not loaded", process.stdout)
-
-    def test_refuses_other_worktree_hooks_when_running_in_a_linked_worktree(self) -> None:
-        repository = self.create_repository()
-        self.create_linked_worktree(repository)
-        other_worktree = repository.root.parent / "other worktree"
-        repository.git("worktree", "add", "--quiet", "--detach", str(other_worktree))
-        self.set_hook_source(repository, other_worktree / ".codex/hooks.json")
-
-        process = repository.run_doctor()
-
-        self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
-        self.assertIn("stop: not loaded", process.stdout)
-
-    def test_refuses_disabled_or_unapproved_main_checkout_hooks_in_a_linked_worktree(self) -> None:
-        for trust_status, is_enabled, failure in (
-            ("modified", True, "modified"),
-            ("trusted", False, "disabled"),
+        for override, error in (
+            ({"command": self.command + " --other"}, "not loaded"),
+            ({"trustStatus": "modified"}, "modified"),
+            ({"enabled": False}, "disabled"),
+            ({"sourcePath": str(sibling / ".codex/hooks.json")}, "not loaded"),
+            ({"sourcePath": str(HookRepository(self).root / ".codex/hooks.json")}, "not loaded"),
+            ({"sourcePath": str(linked / ".codex/hooks.json")}, ""),
         ):
-            with self.subTest(trust_status=trust_status, is_enabled=is_enabled):
-                repository = self.create_repository(
-                    trust_status=trust_status, is_enabled=is_enabled
-                )
-                self.create_linked_worktree(repository)
+            with self.subTest(override=override):
+                entry["hooks"] = [{**hook, **override}]
+                self.assert_doctor(config, f"stop: {error}" if error else "")
 
-                process = repository.run_doctor()
-
-                self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
-                self.assertIn(f"stop: {failure}", process.stdout)
-                self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_refuses_disabled_or_unloaded_hooks(self) -> None:
-        for is_loaded in (True, False):
-            with self.subTest(is_loaded=is_loaded):
-                repository = self.create_repository(is_enabled=False)
-                if not is_loaded:
-                    repository.set_stub("codex", {"hooks_response": {"data": []}})
-
-                process = repository.run_doctor()
-
-                self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
-                self.assertIn("Codex project hooks:", process.stdout)
-
-    def test_reports_a_protocol_failure_without_accepting_hooks(self) -> None:
-        repository = self.create_repository()
-        repository.set_stub("codex", {"hooks_response": {"invalid": True}})
-
-        process = repository.run_doctor()
-
-        self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
-        self.assertIn("could not inspect", process.stdout)
-
-    def test_reports_why_app_server_failed_and_how_to_rerun_outside_the_sandbox(self) -> None:
-        repository = self.create_repository()
-        repository.set_stub(
-            "codex", {"app_server_error": "Error: Read-only file system (os error 30)"}
-        )
-
-        process = repository.run_doctor()
-
-        self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
-        self.assertIn("Error: Read-only file system (os error 30)", process.stdout)
-        self.assertIn("outside the sandbox", process.stdout)
-
-    def test_refuses_trusted_hooks_when_the_feature_is_disabled(self) -> None:
-        repository = self.create_repository()
-        configuration = json.loads((repository.stubs_dir / "codex.json").read_text())
-        configuration["features"] = {"hooks": False}
-        repository.set_stub("codex", configuration)
-
-        process = repository.run_doctor()
-
-        self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
-        self.assertIn("features.hooks is disabled", process.stdout)
+    def test_refuses_missing_hooks_and_failed_inspection(self) -> None:
+        self.assert_doctor({"hooks_response": {"data": []}}, "not loaded")
+        self.assert_doctor({"hooks_response": {"invalid": True}}, "could not inspect")
+        self.assert_doctor({"app_server_error": "Read-only file system"}, "Read-only file system")

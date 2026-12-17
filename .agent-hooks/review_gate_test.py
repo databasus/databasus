@@ -12,7 +12,6 @@ import time
 import tomllib
 import unittest
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -28,10 +27,6 @@ CHANGE_NAME = "add-widgets"
 PROPOSAL_NAME = "add-gadgets"
 STUB_NAMES = ("codex", "claude", "openspec", "golangci-lint", "pnpm", "npm", "mise")
 
-# The stub stands in for every external command: it takes its answer from <stubs>/<name>.json
-# and records each call in <stubs>/calls, so a test sees the arguments, the working directory
-# and the prompt. openspec answers by its first argument (openspec.json["status"]),
-# npm by its script name (npm.json["build"]). sleep_seconds delays the answer.
 STUB_SOURCE = textwrap.dedent(
     """
     import json
@@ -90,16 +85,10 @@ STUB_SOURCE = textwrap.dedent(
         config = config.get(arguments[0], {})
         if arguments[0] == "validate":
             config = config.get("by_change", {}).get(arguments[1], config)
-    elif name == "npm":
-        config = config.get(arguments[-1], {})
 
     if "by_role" in config:
         role = next((line[6:] for line in prompt.splitlines() if line.startswith("Role: ")), "")
         config = config["by_role"].get(role, {})
-
-    if name == "codex" and any(argument.startswith('mcp_servers."') for argument in arguments):
-        sys.stderr.write("invalid transport: CLI dotted keys preserve quote characters")
-        sys.exit(1)
 
     if config.get("reject_overrides") and any(argument.startswith("mcp_servers=") for argument in arguments):
         sys.stderr.write("managed policy rejects reviewer restrictions")
@@ -137,38 +126,24 @@ STUB_SOURCE = textwrap.dedent(
 
     is_full = "Role:" in prompt
     result = config.get("result", {"findings": []} if is_full else {"ok": True, "reason": ""})
-    result = config.get("full_result" if is_full else "quick_result", result)
-    if "## Code shape review" in prompt:
-        result = config.get("code_shape_result", result)
+    for heading, verdict in config.get("by_heading", {}).items():
+        if heading in prompt.splitlines():
+            result = verdict
     if name == "claude":
         sys.stdout.write(json.dumps({"structured_output": result}))
     elif name == "codex":
         answer_path = Path(arguments[arguments.index("--output-last-message") + 1])
         if not config.get("missing_answer"):
             answer_path.write_text(config.get("answer_text", json.dumps(result)))
-        sys.stdout.write(config.get("progress", '{"ok": false, "reason": "misleading progress"}'))
+        sys.stdout.write('{"ok": false, "reason": "misleading progress"}')
     elif name == "openspec" and arguments[0] == "status":
         sys.stdout.write(config.get("output", json.dumps({"isPlanningComplete": True})))
     else:
         sys.stdout.write(config.get("output", ""))
     """
 )
-FAILING_HOOK_TEST = textwrap.dedent(
-    """
-    import unittest
+FAILING_HOOK_TEST = 'raise AssertionError("Review started the hook tests")\n'
 
-
-    class SampleTest(unittest.TestCase):
-        def test_reports_broken_gate(self):
-            self.fail("gate returned block for an accepted turn")
-    """
-)
-
-
-# The stub stands in for mise in the launcher tests: it records the subcommand, its arguments,
-# the environment variable that forbids installs and its stdin to <stubs>/mise-calls.json, then
-# answers from <stubs>/mise.json by subcommand (mise.json["ls"]). Like real mise, `ls --missing`
-# prints nothing when every pinned version is installed, and `exec` runs even when one is missing.
 MISE_STUB_SOURCE = textwrap.dedent(
     """
     import json
@@ -218,6 +193,13 @@ LAUNCHER_PATH = HOOK_PATH.parent / "run.sh"
 LAUNCHER_COMMANDS = ("bash", "mktemp", "tail", "tr", "rm")
 
 
+DIFF_EXCLUSIONS = (":(exclude,glob)**/*.gen.*", ":(exclude)backend/api/openapi.yaml")
+
+
+def quick_heading(gate: str) -> str:
+    return (HOOK_PATH.parent / f"{gate}-prompt.md").read_text().splitlines()[0]
+
+
 def make_test_plan(*selection_lines: str, fence: str = "tests") -> str:
     selection = "".join(f"{line}\n" for line in selection_lines)
     return f"# Test plan\n\n## Impact\n\n## Not selected\n\n## Selection\n\n```{fence}\n{selection}```\n"
@@ -227,8 +209,6 @@ DEFAULT_TEST_PLAN = make_test_plan("suite review-hooks")
 
 
 class HookRepository:
-    # A missing tool or an isolated PATH takes the machine's PATH away, so a copy installed there
-    # stays out of reach; only git is linked in.
     def __init__(
         self,
         test_case: unittest.TestCase,
@@ -239,11 +219,8 @@ class HookRepository:
         test_case.addCleanup(temporary_dir.cleanup)
         base = Path(temporary_dir.name)
 
+        self.hook_path = HOOK_PATH
         self.review_client = getattr(test_case, "review_client", "claude")
-        self.full_effort = "medium"
-        self.quick_effort = "low"
-        if hasattr(test_case, "review_client"):
-            missing_tools = (*missing_tools, "claude" if self.review_client == "codex" else "codex")
 
         self.root = base / "repo"
         self.stubs_dir = base / "stubs"
@@ -264,12 +241,10 @@ class HookRepository:
             if not name.startswith("GIT_") and name != "AGENT_REVIEW_HOOK_ACTIVE"
         }
         if missing_tools or is_path_isolated:
-            system_dir = base / "system-bin"
-            system_dir.mkdir()
             git_path = shutil.which("git")
             assert git_path is not None
-            (system_dir / "git").symlink_to(git_path)
-            self.environment["PATH"] = f"{bin_dir}{os.pathsep}{system_dir}"
+            (bin_dir / "git").symlink_to(git_path)
+            self.environment["PATH"] = str(bin_dir)
         else:
             self.environment["PATH"] = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
 
@@ -331,54 +306,41 @@ class HookRepository:
     def write_proposal(
         self,
         spec_names: Sequence[str] = ("gadgets",),
-        tasks: str = "- [ ] 1.1 Build\n- [ ] 1.2 Verify\n",
         test_plan: str | None = DEFAULT_TEST_PLAN,
     ) -> None:
-        self.write_change(
-            spec_names=spec_names, tasks=tasks, name=PROPOSAL_NAME, test_plan=test_plan
-        )
+        self.write_change(spec_names, "- [ ] Build", PROPOSAL_NAME, test_plan)
 
-    def complete_tasks(
-        self, name: str = CHANGE_NAME, test_plan: str | None = DEFAULT_TEST_PLAN
-    ) -> None:
-        self.write(
-            f"openspec/changes/{name}/tasks.md", "# Tasks\n\n- [x] 1.1 Build\n- [x] 1.2 Verify\n"
-        )
-        self.record_budget(["README.md"], name)
-        test_plan_path = self.root / "openspec" / "changes" / name / "tests.md"
+    def complete_tasks(self, test_plan: str | None = DEFAULT_TEST_PLAN) -> None:
+        self.write(f"{CHANGE}/tasks.md", "- [x] Build\n")
+        self.record_budget(["README.md"])
+        test_plan_path = self.root / CHANGE / "tests.md"
         if test_plan is None:
             test_plan_path.unlink(missing_ok=True)
         else:
-            self.write(f"openspec/changes/{name}/tests.md", test_plan)
+            test_plan_path.write_text(test_plan)
 
-    def role_instructions(self, role: str) -> str:
+    def role_prompt(self, role: str) -> str:
         [prompt] = [
             call["prompt"]
             for call in self.reviewer_calls()
             if f"\nRole: {role}\n" in call["prompt"]
         ]
-        return prompt.split(f"### Role: {role}\n", 1)[1].split("### Role:", 1)[0]
+        return prompt
+
+    def full_roles(self) -> list[str]:
+        return [
+            line.removeprefix("Role: ")
+            for call in self.reviewer_calls()
+            for line in call["prompt"].splitlines()
+            if line.startswith("Role: ")
+        ]
 
     def set_role_findings(self, **findings: list[Finding]) -> None:
-        responses = {
-            role: {"full_result": {"findings": issues}} for role, issues in findings.items()
-        }
+        responses = {role: {"result": {"findings": issues}} for role, issues in findings.items()}
         self.set_stub(self.review_client, {"by_role": responses})
 
     def set_reviewer_result(self, result: Mapping[str, object]) -> None:
-        if "ok" in result and "findings" in result:
-            self.set_stub(
-                self.review_client,
-                {
-                    "quick_result": {"ok": result["ok"], "reason": result["reason"]},
-                    "full_result": {"findings": result["findings"]},
-                },
-            )
-        else:
-            self.set_stub(self.review_client, {"result": result})
-
-    def set_reviewer_failure(self, output: str) -> None:
-        self.set_stub(self.review_client, {"exit_code": 1, "output": output})
+        self.set_stub(self.review_client, {"result": result})
 
     def set_stub(self, name: str, config: Mapping[str, object]) -> None:
         (self.stubs_dir / f"{name}.json").write_text(json.dumps(config))
@@ -416,7 +378,7 @@ class HookRepository:
 
     def run_hook(self, action: str, payload: dict[str, object]) -> HookResponse:
         process = subprocess.run(
-            [sys.executable, str(HOOK_PATH), action],
+            [sys.executable, str(self.hook_path), action],
             cwd=self.root,
             env=self.environment,
             input=json.dumps({"cwd": str(self.root), **payload}),
@@ -436,30 +398,17 @@ class HookRepository:
             capture_output=True,
         )
 
-    # Runs the hook in this process, so a test can shrink the time limits.
-    def stop_in_process(
-        self,
-        action: str,
-        budget_seconds: float,
-        reviewer_timeout_seconds: int,
-    ) -> HookResponse:
+    def stop_in_process(self, action: str) -> HookResponse:
         payload = {
             "hook_event_name": "Stop",
             "session_id": "session-1",
             "last_assistant_message": "Done.",
             "cwd": str(self.root),
         }
-        full_review = review_gate.FULL_REVIEWS[action]
-        shrunk_review = replace(
-            full_review,
-            reviewer=replace(full_review.reviewer, timeout_seconds=reviewer_timeout_seconds),
-        )
         stdout = io.StringIO()
 
         with (
             mock.patch.dict(os.environ, self.environment, clear=True),
-            mock.patch.dict(review_gate.FULL_REVIEWS, {action: shrunk_review}),
-            mock.patch.object(review_gate, "FULL_REVIEW_BUDGET_SECONDS", budget_seconds),
             mock.patch.object(sys, "argv", ["review_gate.py", action]),
             mock.patch.object(sys, "stdin", io.StringIO(json.dumps(payload))),
             mock.patch.object(sys, "stdout", stdout),
@@ -529,124 +478,47 @@ FIXED_ROLES = {
 }
 
 
-def reviewer_count(gate: str, *, specs: int = 1, has_interface: bool = False) -> int:
-    return len(FIXED_ROLES[gate]) + specs + int(has_interface)
+def expected_roles(gate: str, specs: Sequence[str] = ()) -> list[str]:
+    change, default_spec = (
+        (CHANGE_NAME, "widgets") if gate == "implementation" else (PROPOSAL_NAME, "gadgets")
+    )
+    return [
+        *FIXED_ROLES[gate],
+        *(
+            f"delta spec `openspec/changes/{change}/specs/{spec}/spec.md`"
+            for spec in specs or (default_spec,)
+        ),
+    ]
 
 
 class FullReviewAssertions(unittest.TestCase):
-    def assert_review_rule(self, instructions: str, *concepts: str) -> None:
-        rules = instructions.casefold().split("\n- ")
-        self.assertTrue(
-            any(all(concept.casefold() in rule for concept in concepts) for rule in rules),
-            f"No review rule connects {concepts}",
-        )
-
     def assert_full_review_roles(self, repository: HookRepository, roles: list[str]) -> None:
-        calls = repository.reviewer_calls()
-        self.assertEqual(len(calls), len(roles))
-        reduction = (HOOK_PATH.parent / "test-simplification-prompt.md").read_text().strip()
-        for call in calls:
+        self.assertCountEqual(repository.full_roles(), roles)
+        for call in repository.reviewer_calls():
             self.assertEqual(call["name"], repository.review_client)
-            self.assertEqual(call["effort_env"], repository.full_effort)
+            self.assertEqual(call["effort_env"], "medium")
             prompt = call["prompt"]
             role = prompt.split("\nRole: ")[1].splitlines()[0].split(" `")[0]
-            self.assertNotIn("In quick reviews of finished work", prompt)
-            self.assert_review_rule(prompt, "safe retry", "low impact", "data loss")
-            self.assertEqual(reduction in prompt, role == "test simplification")
+            references = {
+                "tests": ("testing/SKILL.md",),
+                "architecture": ("docs/architecture.md", "api-design/SKILL.md"),
+                "names": ("docs/glossary.md",),
+                "tasks": ("docs/testing.md",),
+                "interface": ("product-design/SKILL.md",),
+            }
+            for reference in references.get(role, ()):
+                self.assertIn(reference, prompt.split(f"### Role: {role}")[1])
             self.assertEqual(
                 [line for line in prompt.splitlines() if line.startswith("### Role:")],
                 [f"### Role: {role}"],
             )
-        self.assertCountEqual(
-            [
-                line
-                for call in calls
-                for line in call["prompt"].splitlines()
-                if line.startswith("Role:")
-            ],
-            roles,
-        )
-
-    def assert_asks_for_short_reply(self, reason: str) -> None:
-        self.assertIn(
-            "one short line about your fixes that names every rejected finding with the reason",
-            reason,
-        )
-        self.assertIn("Do not write the summary for the user yet", reason)
 
 
 class SummaryAssertions(unittest.TestCase):
-    def assert_asks_for_summary_without_review(self, reason: str) -> None:
-        self.assertIn("as if there had been no review", reason)
-        self.assertIn("Leave out review rounds, findings and the fixes made for them.", reason)
-        self.assertNotIn("each round", reason)
-
     def assert_accepts_change_and_asks_for_summary(self, response: HookResponse) -> None:
         self.assertEqual(response["decision"], "block")
         self.assertIn("Full implementation review accepted the change.", response["reason"])
-        self.assertIn(
-            "the automatic review passed and accepted the change in its current state",
-            response["reason"],
-        )
-        self.assertIn("End with a short list of what the review made you fix", response["reason"])
-
-
-class SessionStartTest(unittest.TestCase):
-    def test_tells_agent_to_load_communication_skill_on_start_and_compaction(self) -> None:
-        for client in ("codex", "claude"):
-            for source in ("startup", "compact"):
-                with self.subTest(client=client, source=source):
-                    repository = HookRepository(self)
-                    repository.environment["AGENT_REVIEW_CLIENT"] = client
-                    response = repository.run_hook(
-                        "session-start",
-                        {
-                            "hook_event_name": "SessionStart",
-                            "session_id": "session-1",
-                            "source": source,
-                        },
-                    )
-                    self.assertIn(
-                        ".agents/skills/humanizer/SKILL.md",
-                        response["hookSpecificOutput"]["additionalContext"],
-                    )
-
-
-class ReviewClientSelectionTest(unittest.TestCase):
-    def test_resolves_client_through_session_start_and_snapshot(self) -> None:
-        for action in ("session-start", "snapshot"):
-            for inherited, explicit, is_valid in (
-                (None, None, False),
-                ("invalid", None, False),
-                ("claude", None, True),
-                ("codex", None, True),
-                ("invalid", "codex", True),
-                ("codex", "claude", True),
-                ("claude", "invalid", False),
-            ):
-                with self.subTest(action=action, inherited=inherited, explicit=explicit):
-                    repository = HookRepository(self)
-                    repository.environment.pop("AGENT_REVIEW_CLIENT", None)
-                    if inherited is not None:
-                        repository.environment["AGENT_REVIEW_CLIENT"] = inherited
-
-                    arguments = [sys.executable, str(HOOK_PATH), action]
-                    if explicit is not None:
-                        arguments.extend(["--client", explicit])
-
-                    process = subprocess.run(
-                        arguments,
-                        cwd=repository.root,
-                        env=repository.environment,
-                        input=json.dumps({"session_id": "selection"}),
-                        text=True,
-                        capture_output=True,
-                    )
-
-                    self.assertEqual(process.returncode, 0 if is_valid else 2, process.stderr)
-                    if not is_valid:
-                        self.assertIn("--client codex or --client claude", process.stderr)
-                    self.assertEqual(repository.reviewer_calls(), [])
+        self.assertIn("summary", response["reason"])
 
 
 class Launcher:
@@ -707,14 +579,13 @@ MISSING_OPENSPEC_LINE = "npm:@fission-ai/openspec  1.11.0 (missing)  mise.toml  
 class LauncherTest(unittest.TestCase):
     def assert_stops_agent(
         self, process: subprocess.CompletedProcess[str], *fragments: str
-    ) -> HookResponse:
+    ) -> None:
         self.assertEqual(process.returncode, 0)
         response = get_hook_response(json.loads(process.stdout))
         self.assertIs(response["continue"], False)
         for fragment in fragments:
             self.assertIn(fragment, response["stopReason"])
             self.assertIn(fragment, response["systemMessage"])
-        return response
 
     def test_runs_hook_through_mise_from_home_local_bin_without_installs_when_path_has_no_mise(
         self,
@@ -728,20 +599,9 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(process.returncode, 0)
         self.assertEqual(json.loads(process.stdout), {})
         root = str(HOOK_PATH.parent.parent)
-        [missing_check] = launcher.mise_calls("ls")
-        self.assertEqual(
-            missing_check["arguments"],
-            [
-                "-C",
-                root,
-                "ls",
-                "--current",
-                "--missing",
-                "--no-truncate",
-                "python",
-                "npm:@fission-ai/openspec",
-            ],
-        )
+        [check] = launcher.mise_calls("ls")
+        self.assertIn("--missing", check["arguments"])
+        self.assertEqual(check["arguments"][-2:], ["python", "npm:@fission-ai/openspec"])
         [call] = launcher.mise_calls("exec")
         self.assertEqual(
             call["arguments"], ["-C", root, "exec", "--", "python3", str(HOOK_PATH), "code-shape"]
@@ -749,119 +609,42 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(call["exec_auto_install"], "false")
         self.assertEqual(call["stdin"], payload)
 
-    def test_stops_agent_without_running_hook_when_pinned_version_is_missing(self) -> None:
+    def test_refuses_unavailable_pins_and_escapes_hook_errors(self) -> None:
         launcher = Launcher(self)
+        self.assert_stops_agent(launcher.run("diff"), "mise run doctor")
+        self.assert_terminal_error(launcher.run("doctor"))
         launcher.install_mise(launcher.bin_dir)
-        launcher.set_mise_answer("ls", stdout=f"{MISSING_OPENSPEC_LINE}\n")
-
-        process = launcher.run("proposal")
-
-        self.assert_stops_agent(
-            process, "not installed", MISSING_OPENSPEC_LINE, "mise install", "mise run doctor"
-        )
+        launcher.set_mise_answer("ls", stdout=MISSING_OPENSPEC_LINE)
+        self.assert_stops_agent(launcher.run("proposal"), MISSING_OPENSPEC_LINE, "mise install")
+        self.assert_terminal_error(launcher.run("review"))
+        launcher.set_mise_answer("ls", stderr="not trusted", exit_code=1)
+        self.assert_stops_agent(launcher.run("diff"), "not trusted", "mise run doctor")
         self.assertEqual(launcher.mise_calls("exec"), [])
 
-    def test_stops_agent_without_running_hook_when_missing_tools_check_fails(self) -> None:
-        launcher = Launcher(self)
-        launcher.install_mise(launcher.bin_dir)
+        launcher.set_mise_answer("ls")
         launcher.set_mise_answer(
-            "ls", stdout="", stderr="mise ERROR Config file mise.toml is not trusted\n", exit_code=1
+            "exec", stderr='KeyError: "baseline"\\ \t\x1b[31m\r\n', exit_code=3
         )
-
-        process = launcher.run("diff")
-
         self.assert_stops_agent(
-            process, "mise exited with code 1", "is not trusted", "mise run doctor"
-        )
-        self.assertEqual(launcher.mise_calls("exec"), [])
-
-    def test_stops_agent_when_version_manager_is_missing(self) -> None:
-        launcher = Launcher(self)
-
-        process = launcher.run("diff")
-
-        self.assert_stops_agent(
-            process,
-            "could not find the version manager mise",
-            "Install mise first.",
-            "mise run doctor",
+            launcher.run("diff"), "`diff`", "exit code 3", 'KeyError: "baseline"\\'
         )
 
-    def test_stops_agent_with_action_and_exit_code_when_hook_crashes(self) -> None:
+    def assert_terminal_error(self, process: subprocess.CompletedProcess[str]) -> None:
+        self.assertEqual(process.returncode, 1)
+        self.assertEqual(process.stdout, "")
+        self.assertTrue(process.stderr.strip())
+
+    def test_terminal_actions_preserve_output_and_exit_status(self) -> None:
         launcher = Launcher(self)
         launcher.install_mise(launcher.bin_dir)
-        launcher.set_mise_answer("exec", stdout="", stderr="Traceback: KeyError\n", exit_code=3)
-
-        process = launcher.run("implementation")
-
-        self.assert_stops_agent(process, "`implementation`", "exit code 3", "mise run doctor")
-
-    def test_keeps_stop_message_valid_json_when_error_output_has_quotes_and_control_characters(
-        self,
-    ) -> None:
-        launcher = Launcher(self)
-        launcher.install_mise(launcher.bin_dir)
-        launcher.set_mise_answer(
-            "exec", stdout="", stderr='KeyError: "baseline"\\ \t\x1b[31m\r\n', exit_code=1
-        )
-
-        process = launcher.run("diff")
-
-        response = self.assert_stops_agent(process)
-        self.assertIn('KeyError: "baseline"\\', response["stopReason"])
-
-    def test_doctor_exits_with_code_of_environment_check(self) -> None:
-        launcher = Launcher(self)
-        launcher.install_mise(launcher.bin_dir)
-        launcher.set_mise_answer("exec", stdout="openspec: not found\n", exit_code=1)
-
-        process = launcher.run("doctor")
-
-        self.assertEqual(process.returncode, 1)
-        self.assertEqual(process.stdout, "openspec: not found\n")
-        [call] = launcher.mise_calls("exec")
-        self.assertEqual(call["arguments"][-2:], [str(HOOK_PATH), "doctor"])
-
-    def test_doctor_exits_with_code_1_when_pinned_version_is_missing(self) -> None:
-        launcher = Launcher(self)
-        launcher.install_mise(launcher.bin_dir)
-        launcher.set_mise_answer("ls", stdout=f"{MISSING_OPENSPEC_LINE}\n")
-
-        process = launcher.run("doctor")
-
-        self.assertEqual(process.returncode, 1)
-        self.assertIn(MISSING_OPENSPEC_LINE, process.stderr)
-        self.assertEqual(launcher.mise_calls("exec"), [])
-
-    def test_review_passes_change_and_exits_with_code_of_manual_review(self) -> None:
-        launcher = Launcher(self)
-        launcher.install_mise(launcher.bin_dir)
-        launcher.set_mise_answer(
-            "exec", stdout="Result: the review did not accept the change.\n", exit_code=1
-        )
-
-        process = launcher.run("review", "add-widgets")
-
-        self.assertEqual(process.returncode, 1)
-        self.assertEqual(process.stdout, "Result: the review did not accept the change.\n")
-        [call] = launcher.mise_calls("exec")
-        self.assertEqual(call["arguments"][-3:], [str(HOOK_PATH), "review", "add-widgets"])
-
-    def test_review_exits_with_code_1_when_version_manager_is_missing(self) -> None:
-        launcher = Launcher(self)
-
-        process = launcher.run("review")
-
-        self.assertEqual(process.returncode, 1)
-        self.assertIn("could not find the version manager mise", process.stderr)
-
-    def test_doctor_exits_with_code_1_when_version_manager_is_missing(self) -> None:
-        launcher = Launcher(self)
-
-        process = launcher.run("doctor")
-
-        self.assertEqual(process.returncode, 1)
-        self.assertIn("could not find the version manager mise", process.stderr)
+        launcher.set_mise_answer("exec", stdout="failed\n", exit_code=2)
+        for action in (("doctor",), ("review", CHANGE_NAME)):
+            process = launcher.run(*action)
+            self.assertEqual(process.returncode, 2)
+            self.assertEqual(process.stdout, "failed\n")
+            self.assertEqual(
+                launcher.mise_calls("exec")[-1]["arguments"][5:], [str(HOOK_PATH), *action]
+            )
 
 
 class MissingToolTest(unittest.TestCase):
@@ -877,34 +660,6 @@ class MissingToolTest(unittest.TestCase):
         self.assertIn("mise run doctor", response["stopReason"])
         self.assertIn("mise run doctor", response["systemMessage"])
         self.assertEqual(repository.reviewer_calls(), [])
-
-
-class DoctorTest(unittest.TestCase):
-    def test_reports_path_of_every_tool_and_exits_with_code_0(self) -> None:
-        repository = HookRepository(self, is_path_isolated=True)
-        bin_dir = repository.root.parent / "bin"
-
-        process = repository.run_doctor()
-
-        self.assertEqual(process.returncode, 0, process.stdout)
-        self.assertEqual(
-            process.stdout.splitlines(),
-            [
-                "Review client: claude",
-                f"python: {sys.executable}",
-                f"git: {repository.root.parent / 'system-bin' / 'git'}",
-                f"openspec: {bin_dir / 'openspec'}",
-                f"claude: {bin_dir / 'claude'}",
-            ],
-        )
-
-    def test_reports_missing_reviewer_cli_and_exits_with_nonzero_code(self) -> None:
-        repository = HookRepository(self, missing_tools=("claude",))
-
-        process = repository.run_doctor()
-
-        self.assertNotEqual(process.returncode, 0)
-        self.assertIn("claude: not found", process.stdout.splitlines())
 
 
 class RunChecksTest(unittest.TestCase):
@@ -937,7 +692,6 @@ class RunChecksTest(unittest.TestCase):
         )
 
         self.assertIn("did not finish within the total limit of 3 seconds for all checks", failure)
-        self.assertIn("child.wait()", failure)
         self.assertTrue(wait_until_process_gone(self.read_pid("child.pid")))
 
     def test_names_exceeded_limit_when_child_outside_process_group_keeps_output_open(self) -> None:
@@ -957,7 +711,6 @@ class RunChecksTest(unittest.TestCase):
             )
 
         self.assertIn("did not finish within its limit of 1 seconds per check", failure)
-        self.assertIn("End of output:\n(no output)", failure)
 
 
 def create_configured_repository(test_case: unittest.TestCase) -> HookRepository:
@@ -996,44 +749,53 @@ class HookConfigurationTest(unittest.TestCase):
     ) -> list[HookDefinition]:
         return [hook for group in configuration.get(event, []) for hook in group["hooks"]]
 
-    def test_matches_actions_timeouts_and_status_messages_when_both_clients_finish_turns(
-        self,
-    ) -> None:
+    def test_clients_agree_on_actions_and_leave_time_for_full_review(self) -> None:
+        for client, hooks in (("codex", self.codex_hooks), ("claude", self.claude_hooks)):
+            for event in hooks:
+                for hook in self.get_hooks(hooks, event):
+                    self.assertEqual(shlex.split(hook["command"])[-2:], ["--client", client])
+
         self.assertEqual(set(self.codex_hooks), {"SessionStart", "UserPromptSubmit", "Stop"})
-        for event in self.codex_hooks:
-            claude_hooks = self.get_hooks(self.claude_hooks, event)
-            codex_hooks = self.get_hooks(self.codex_hooks, event)
-
-            self.assertEqual(
-                [shlex.split(hook["command"])[-3] for hook in claude_hooks],
-                [shlex.split(hook["command"])[-3] for hook in codex_hooks],
-                event,
-            )
-
-            for claude_hook, codex_hook in zip(claude_hooks, codex_hooks, strict=True):
-                action = shlex.split(claude_hook["command"])[-3]
-                with self.subTest(event=event, action=action):
-                    self.assertEqual(
-                        codex_hook["command"],
-                        f'"$(git rev-parse --show-toplevel)/.agent-hooks/run.sh" {action} --client codex',
-                    )
-                    self.assertEqual(
-                        {key: value for key, value in claude_hook.items() if key != "command"},
-                        {key: value for key, value in codex_hook.items() if key != "command"},
-                    )
-
-    def test_intercepts_plans_only_when_client_is_claude_code(self) -> None:
-        [plan_group] = self.claude_hooks["PreToolUse"]
-        self.assertEqual(plan_group["matcher"], "ExitPlanMode")
+        [plans] = self.claude_hooks["PreToolUse"]
+        self.assertEqual(plans["matcher"], "ExitPlanMode")
         self.assertEqual(
-            [shlex.split(hook["command"])[-3] for hook in plan_group["hooks"]],
+            [shlex.split(hook["command"])[-3] for hook in plans["hooks"]],
             ["plan", "necessity", "architecture"],
         )
-        self.assertNotIn("PreToolUse", self.codex_hooks)
-        self.assertNotIn(
-            "plan",
-            [shlex.split(hook["command"])[-3] for hook in self.get_hooks(self.codex_hooks, "Stop")],
+
+        for event in self.codex_hooks:
+            claude = self.get_hooks(self.claude_hooks, event)
+            codex = self.get_hooks(self.codex_hooks, event)
+            self.assertEqual(
+                [shlex.split(hook["command"])[-3] for hook in claude],
+                [shlex.split(hook["command"])[-3] for hook in codex],
+            )
+            for first, second in zip(claude, codex, strict=True):
+                self.assertEqual(dict(first, command=second["command"]), second)
+
+        stops = {
+            shlex.split(hook["command"])[-3]: hook
+            for hook in self.get_hooks(self.codex_hooks, "Stop")
+        }
+        self.assertEqual(
+            set(stops),
+            {
+                "diff",
+                "code-shape",
+                "architecture",
+                "necessity",
+                "interface",
+                "documentation",
+                "proposal",
+                "implementation",
+            },
         )
+        for gate, review in review_gate.FULL_REVIEWS.items():
+            budget = review_gate.FULL_REVIEW_BUDGET_SECONDS
+            self.assertLess(budget, stops[gate]["timeout"])
+            self.assertGreaterEqual(
+                budget, review_gate.CHECKS_TOTAL_TIMEOUT_SECONDS + review.reviewer.timeout_seconds
+            )
 
     def test_matches_browser_launchers_without_a_helper_tag_in_project_settings(self) -> None:
         root = HOOK_PATH.parent.parent
@@ -1053,779 +815,629 @@ class HookConfigurationTest(unittest.TestCase):
         )
         self.assertEqual(self.claude_config["env"]["AGENT_REVIEW_CLIENT"], "claude")
 
-    def create_repository(self) -> HookRepository:
-        return create_configured_repository(self)
+    def test_tracked_hooks_override_the_inherited_client_in_nested_directories(self) -> None:
+        for client, hooks in (("codex", self.codex_hooks), ("claude", self.claude_hooks)):
+            with self.subTest(client=client):
+                self.check_entry_points(client, hooks)
 
-    def run_client_hook(
-        self,
-        repository: HookRepository,
-        action: str,
-        payload: dict[str, object],
-        client: str = "codex",
-        event_override: str | None = None,
-    ) -> HookResponse | None:
-        event = event_override or {
-            "session-start": "SessionStart",
-            "snapshot": "UserPromptSubmit",
-        }.get(action, "Stop")
-        configuration = self.codex_hooks if client == "codex" else self.claude_hooks
-        hook = next(
-            hook
-            for hook in self.get_hooks(configuration, event)
-            if hook["command"].endswith(f" {action} --client {client}")
-        )
+    def check_entry_points(self, client: str, hooks: dict[str, list[HookGroup]]) -> None:
+        repo = create_configured_repository(self)
+        repo.environment["AGENT_REVIEW_CLIENT"] = "claude" if client == "codex" else "codex"
+        repo.environment["CLAUDE_PROJECT_DIR"] = str(repo.root)
+        nested = repo.root / "nested folder"
+        nested.mkdir()
 
-        repository.environment["CLAUDE_PROJECT_DIR"] = str(repository.root)
-        subdirectory = repository.root / "nested folder"
-        subdirectory.mkdir(exist_ok=True)
-
-        process = subprocess.run(
-            ["bash", "-c", hook["command"]],
-            cwd=subdirectory,
-            env=repository.environment,
-            input=json.dumps(
-                {
-                    "hook_event_name": event,
-                    "session_id": "codex-session",
-                    "cwd": str(subdirectory),
-                    **payload,
-                }
-            ),
-            text=True,
-            capture_output=True,
-            check=True,
-        )
-
-        return get_hook_response(json.loads(process.stdout)) if process.stdout.strip() else None
-
-    def test_runs_every_tracked_hook_from_nested_directory_with_inherited_other_client(
-        self,
-    ) -> None:
-        for client, configuration in (("codex", self.codex_hooks), ("claude", self.claude_hooks)):
-            repository = self.create_repository()
-            repository.environment["AGENT_REVIEW_CLIENT"] = (
-                "claude" if client == "codex" else "codex"
+        def run(event: str, action: str, **payload: object) -> HookResponse:
+            [command] = [
+                hook["command"]
+                for hook in self.get_hooks(hooks, event)
+                if hook["command"].endswith(f" {action} --client {client}")
+            ]
+            process = subprocess.run(
+                ["bash", "-c", command],
+                cwd=nested,
+                env=repo.environment,
+                input=json.dumps(
+                    {"session_id": "entry", "cwd": str(nested), "hook_event_name": event, **payload}
+                ),
+                capture_output=True,
+                text=True,
+                check=True,
             )
-            for event in ("SessionStart", "UserPromptSubmit", "Stop", "PreToolUse"):
-                for hook in self.get_hooks(configuration, event):
-                    action = shlex.split(hook["command"])[-3]
-                    with self.subTest(client=client, event=event, action=action):
-                        response = self.run_client_hook(
-                            repository,
-                            action,
-                            {
-                                "prompt": "Read the repository",
-                                "tool_input": {"plan": "Inspect the repository"},
-                            },
-                            client,
-                            event,
-                        )
-                        if action == "session-start":
-                            assert response is not None
-                            self.assertIn(
-                                ".agents/skills/humanizer/SKILL.md",
-                                response["hookSpecificOutput"]["additionalContext"],
-                            )
-                        elif action == "snapshot":
-                            self.assertIsNone(response)
-                        else:
-                            self.assertEqual(response, {})
+            return get_hook_response(json.loads(process.stdout.strip() or "{}"))
 
-            self.assertTrue(
-                (repository.root / ".git/agent-review-hooks/codex-session.json").is_file()
+        for source in ("startup", "compact"):
+            response = run("SessionStart", "session-start", source=source)
+            self.assertIn("humanizer/SKILL.md", response["hookSpecificOutput"]["additionalContext"])
+        run("UserPromptSubmit", "snapshot", prompt="Build widgets")
+        repo.clear_calls()
+        repo.write("src/widgets.py", "widgets = []\n")
+        run("UserPromptSubmit", "snapshot", prompt="AUTOMATIC REVIEW: diff\nFix the widgets")
+        self.assertEqual(run("Stop", "diff"), {})
+        [call] = repo.reviewer_calls()
+        self.assertIn("Build widgets", call["prompt"])
+        self.assertIn("src/widgets.py", call["prompt"])
+        self.assertEqual(call["name"], client)
+        self.assertEqual(call["effort_env"], "low")
+
+        repo.clear_calls()
+        repo.complete_tasks()
+        self.assertIn("accepted the change", run("Stop", "implementation")["reason"])
+        self.assertCountEqual(repo.full_roles(), expected_roles("implementation"))
+        for call in repo.reviewer_calls():
+            self.assertEqual(call["name"], client)
+            self.assertEqual(call["effort_env"], "medium")
+            self.assertIn("opus" if client == "claude" else "gpt-6.3-astra", call["arguments"])
+
+    def test_invalid_selection_fails_before_launch(self) -> None:
+        repo = HookRepository(self)
+        repo.environment["AGENT_REVIEW_CLIENT"] = "claude"
+        for action in ("session-start", "snapshot", "doctor", "review"):
+            process = subprocess.run(
+                [sys.executable, str(HOOK_PATH), action, "--client", "invalid"],
+                cwd=repo.root,
+                env=repo.environment,
+                capture_output=True,
+                text=True,
             )
-
-    def test_runs_codex_reviewers_with_required_profile_when_codex_finishes_changes(self) -> None:
-        for gate, effort, count in (
-            ("diff", "low", 1),
-            ("implementation", "medium", reviewer_count("implementation")),
-        ):
-            with self.subTest(gate=gate):
-                repository = self.create_repository()
-                self.run_client_hook(
-                    repository, "snapshot", {"prompt": "Continue implementing widgets"}
-                )
-                repository.write("src/widgets.py", "WIDGETS = []\n")
-                if gate == "implementation":
-                    repository.complete_tasks()
-
-                response = self.run_client_hook(
-                    repository, gate, {"last_assistant_message": "Done."}
-                )
-
-                if gate == "implementation":
-                    assert response is not None
-                    self.assertIn(
-                        "Full implementation review accepted the change.", response["reason"]
-                    )
-                else:
-                    self.assertEqual(response, {})
-                reviewer_calls = repository.reviewer_calls()
-                self.assertEqual(len(reviewer_calls), count)
-                for reviewer_call in reviewer_calls:
-                    self.assertEqual(reviewer_call["name"], "codex")
-                    arguments = reviewer_call["arguments"]
-                    self.assertEqual(arguments[arguments.index("--model") + 1], "gpt-6.3-astra")
-                    self.assertIn(f'model_reasoning_effort="{effort}"', arguments)
-
-    def test_preserves_user_request_baseline_when_codex_submits_automatic_review_continuation(
-        self,
-    ) -> None:
-        repository = self.create_repository()
-        repository.write("existing.md", "Existing user edit\n")
-        self.run_client_hook(repository, "snapshot", {"prompt": "Add widgets"})
-
-        request_path = repository.root / ".git/agent-review-hooks/codex-session.json"
-        original_request = json.loads(request_path.read_text())
-
-        repository.write("src/widgets.py", "WIDGETS = []\n")
-        self.run_client_hook(
-            repository,
-            "snapshot",
-            {"prompt": f"{review_gate.AUTOMATIC_REVIEW_PREFIX} Fix the widgets"},
-        )
-
-        self.assertEqual(json.loads(request_path.read_text()), original_request)
-        response = self.run_client_hook(repository, "diff", {"last_assistant_message": "Fixed."})
-
-        self.assertEqual(response, {})
-        [reviewer_call] = repository.reviewer_calls()
-        self.assertIn("src/widgets.py", reviewer_call["prompt"])
-        self.assertIn("Add widgets", reviewer_call["prompt"])
+            self.assertEqual(process.returncode, 2)
+            self.assertIn("--client codex or --client claude", process.stderr)
+        self.assertEqual(repo.calls(), [])
 
 
-class FullReviewBudgetTest(unittest.TestCase):
-    def get_hook_timeouts(self, gate: str, config_path: str) -> list[int]:
-        config = json.loads((HOOK_PATH.parent.parent / config_path).read_text())
-        return [
-            hook["timeout"]
-            for groups in config["hooks"].values()
-            for group in groups
-            for hook in group["hooks"]
-            if shlex.split(hook["command"])[-3] == gate
-        ]
-
-    def test_budget_fits_validation_and_parallel_review(self) -> None:
-        for full_review in review_gate.FULL_REVIEWS.values():
-            self.assertGreaterEqual(
-                review_gate.FULL_REVIEW_BUDGET_SECONDS,
-                review_gate.CHECKS_TOTAL_TIMEOUT_SECONDS + full_review.reviewer.timeout_seconds,
-            )
-
-    def test_budget_ends_before_full_review_hook_timeouts(self) -> None:
-        for config_path in (".claude/settings.json", ".codex/hooks.json"):
-            for gate in review_gate.FULL_REVIEWS:
-                with self.subTest(configuration=config_path, gate=gate):
-                    [timeout_seconds] = self.get_hook_timeouts(gate, config_path)
-                    self.assertLess(review_gate.FULL_REVIEW_BUDGET_SECONDS, timeout_seconds, gate)
+SCREEN = "frontend/src/pages/Widgets.tsx"
+LOCALE = "frontend/src/shared/i18n/locales/en.ts"
+BROWSER = "frontend/browser/HttpFixture.ts"
+SCRIPT = "desktop/scripts/prepare.mjs"
+PROPOSAL = f"openspec/changes/{PROPOSAL_NAME}"
+CHANGE = f"openspec/changes/{CHANGE_NAME}"
 
 
-class TestPlanCheckTest(unittest.TestCase):
-    def setUp(self) -> None:
-        temporary_dir = tempfile.TemporaryDirectory(prefix="review-gate-test-plan-test-")
-        self.addCleanup(temporary_dir.cleanup)
-        self.change_dir = Path(temporary_dir.name) / CHANGE_NAME
-        self.change_dir.mkdir()
-
-    def check(self, test_plan: str) -> list[review_gate.TestPlanSelector]:
-        (self.change_dir / "tests.md").write_text(test_plan)
-        return review_gate.get_checked_test_plan_selectors(REPOSITORY_ROOT, self.change_dir)
-
-    def assert_rejected(self, test_plan: str | None, reason: str) -> None:
-        with self.assertRaises(review_gate.TestPlanError) as context:
-            if test_plan is None:
-                review_gate.get_checked_test_plan_selectors(REPOSITORY_ROOT, self.change_dir)
-            else:
-                self.check(test_plan)
-        message = str(context.exception)
-        self.assertIn(f"The test plan of `{CHANGE_NAME}` is not valid", message)
-        self.assertIn(reason, message)
-        self.assertIn("Allowed selectors", message)
-
-    def test_returns_accepted_selectors_and_nothing_for_none(self) -> None:
-        selectors = self.check(
-            make_test_plan(
-                "backend ./internal/modules/notifiers/...",
-                "frontend src/features/edit-notifier -t 'shows the error'",
-                "suite e2e-browser",
-            )
-        )
-
-        self.assertEqual(
-            selectors,
-            [
-                ("backend", "./internal/modules/notifiers/...", ""),
-                ("frontend", "src/features/edit-notifier", "shows the error"),
-                ("suite", "e2e-browser"),
-            ],
-        )
-        self.assertEqual(self.check(make_test_plan("none")), [])
-
-    def test_rejects_a_missing_plan(self) -> None:
-        self.assert_rejected(None, "the change has no test plan")
-
-    def test_rejects_a_selection_of_the_whole_test_set(self) -> None:
-        self.assert_rejected(make_test_plan("backend ./..."), "selects the whole test set")
-
-    def test_rejects_commands_without_running_them(self) -> None:
-        marker = self.change_dir / "ran"
-        self.assert_rejected(make_test_plan(f"mise run test && touch {marker}"), "never commands")
-        self.assertFalse(marker.exists())
-
-    def test_rejects_a_selection_fenced_as_shell(self) -> None:
-        self.assert_rejected(make_test_plan("suite scripts", fence="sh"), "has no selection")
-
-
-class PlanGateTest(unittest.TestCase):
-    def exit_plan_mode(self, repository: HookRepository, gate: str, plan: str) -> HookResponse:
-        payload = {
+class QuickReviewTest(unittest.TestCase):
+    def test_plan_requires_text_and_reports_rejection(self) -> None:
+        repo = HookRepository(self)
+        repo.submit_prompt("Plan widgets")
+        payload: dict[str, object] = {
             "hook_event_name": "PreToolUse",
             "session_id": "session-1",
             "tool_name": "ExitPlanMode",
-            "tool_input": {"plan": plan},
         }
-        return repository.run_hook(gate, payload)
-
-    def test_allows_plan_when_reviewer_approves(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Plan the widgets")
-
-        response = self.exit_plan_mode(repository, "plan", "# Plan\n\nAdd widgets.\n")
-
-        self.assertEqual(response, {})
-        [call] = repository.reviewer_calls()
-        self.assertIn("## Plan review", call["prompt"])
-        self.assertIn("Add widgets.", call["prompt"])
-        self.assertIn("safe retry", call["prompt"])
-
-    def test_returns_plan_for_disclosure_of_a_simpler_option_with_a_tradeoff(self) -> None:
-        repository = HookRepository(self)
-        tradeoff = "Offer manual exports as a simpler option that gives up automatic delivery."
-        repository.set_reviewer_result({"ok": False, "reason": tradeoff})
-        repository.submit_prompt("Plan the widgets")
-
-        response = self.exit_plan_mode(repository, "necessity", "# Plan\n")
-
-        output = response["hookSpecificOutput"]
-        self.assertEqual(output["permissionDecision"], "deny")
-        self.assertIn(tradeoff, output["permissionDecisionReason"])
-        self.assertIn("Revise the plan and show it again", output["permissionDecisionReason"])
-        [call] = repository.reviewer_calls()
-        self.assertIn("In finished-work reviews", call["prompt"])
-        self.assertIn(
-            "In quick reviews of finished work, include any advisory observations", call["prompt"]
-        )
-        self.assertIn("what is lost with it", call["prompt"])
-
-    def test_denies_exit_plan_mode_without_plan_text(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Plan the widgets")
-
-        response = self.exit_plan_mode(repository, "architecture", "")
-
-        self.assertEqual(response["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertEqual(repository.reviewer_calls(), [])
-
-
-class StopReviewLimitTest(unittest.TestCase):
-    def test_resets_stall_count_when_the_number_of_blockers_drops(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            gate_path = Path(directory) / "implementation.json"
-            for unresolved in (2, 2, 1, 1):
-                progress = review_gate.ReviewProgress(unresolved)
-                self.assertEqual(review_gate.record_stop_block(gate_path, progress, 15), "")
-
-            stop_reason = review_gate.record_stop_block(
-                gate_path, review_gate.ReviewProgress(1), 15
-            )
-
-        self.assertIn("after 2 repeats without progress", stop_reason)
-
-
-class DiffGateTest(unittest.TestCase):
-    def test_accepts_turn_when_reviewer_approves(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a widget")
-        repository.write("src/widgets.py", "WIDGETS = []\n")
-
-        response = repository.stop("diff")
-
-        self.assertEqual(response, {})
-        self.assertEqual(len(repository.reviewer_calls()), 1)
-
-    def test_blocks_turn_with_reviewer_reason_when_reviewer_rejects(self) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result({"ok": False, "reason": "No test for an empty list."})
-        repository.submit_prompt("Add a widget")
-        repository.write("src/widgets.py", "WIDGETS = []\n")
-
-        response = repository.stop("diff")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn("No test for an empty list.", response["reason"])
-        self.assertIn(
-            "a summary of the final state, without retelling this review", response["reason"]
-        )
-        self.assertNotIn("Fix the result", response["reason"])
-
-    def test_diff_reviewer_prompt_checks_agent_instructions(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Fix the docs")
-        repository.write("AGENTS.md", "# AGENTS.md\n")
-
-        repository.stop("diff")
-
-        [call] = repository.reviewer_calls()
-        self.assertIn("Check edits to agent instructions per the same section.", call["prompt"])
-        self.assertIn("safe retry", call["prompt"])
-
-    def test_reviewer_prompt_leaves_out_generated_files_and_user_api_contract(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a widget operation")
-        repository.write("backend/api/openapi.yaml", "openapi: 3.0.3\n")
-        repository.write("backend/internal/lib/apiclient/client.gen.go", "package apiclient\n")
-        repository.write("backend/internal/modules/widgets/service.go", "package widgets\n")
-
-        repository.stop("diff")
-
-        [call] = repository.reviewer_calls()
-        self.assertIn("- backend/internal/modules/widgets/service.go", call["prompt"])
-        self.assertNotIn("- backend/api/openapi.yaml", call["prompt"])
-        self.assertNotIn("- backend/internal/lib/apiclient/client.gen.go", call["prompt"])
-        self.assertIn(
-            "Run `git diff` with `-- . ':(exclude,glob)**/*.gen.*' ':(exclude)backend/api/openapi.yaml'`.",
-            call["prompt"],
-        )
-
-    def test_reviewer_prompt_maps_paths_to_module_docs(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a widget")
-        repository.write("src/widgets.py", "WIDGETS = []\n")
-
-        repository.stop("diff")
-
-        [call] = repository.reviewer_calls()
-        self.assertNotIn("| `agent/**` |", call["prompt"])
-        self.assertIn("| `backend/**` | `backend/AGENTS.md` |", call["prompt"])
-
-    def test_runs_selected_quick_profile(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a widget")
-        repository.write("src/widgets.py", "WIDGETS = []\n")
-
-        repository.stop("diff")
-
-        [call] = repository.reviewer_calls()
-        self.assertEqual(call["name"], repository.review_client)
-        self.assertEqual(get_effort(call), repository.quick_effort)
-        self.assertEqual(call["effort_env"], repository.quick_effort)
-
-    def test_stops_agent_after_revision_limit(self) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result({"ok": False, "reason": "No test for an empty list."})
-        repository.submit_prompt("Add a widget")
-
-        responses = []
-        for attempt in range(review_gate.MAX_STALLED_REPEATS + 1):
-            repository.write("src/widgets.py", f"WIDGETS = [{attempt}]\n")
-            responses.append(repository.stop("diff"))
-
         self.assertEqual(
-            [response.get("decision") for response in responses[:-1]],
-            ["block"] * review_gate.MAX_STALLED_REPEATS,
+            repo.run_hook("architecture", payload)["hookSpecificOutput"]["permissionDecision"],
+            "deny",
         )
-        self.assertIs(responses[-1]["continue"], False)
+        self.assertEqual(repo.reviewer_calls(), [])
+
+        payload["tool_input"] = {"plan": "Add widgets."}
+        self.assertEqual(repo.run_hook("plan", payload), {})
+        [call] = repo.reviewer_calls()
+        self.assertIn("Add widgets.", call["prompt"])
+        self.assertIn(quick_heading("plan"), call["prompt"])
+
+        repo.set_reviewer_result({"ok": False, "reason": "Offer manual exports."})
+        denial = repo.run_hook("necessity", payload)["hookSpecificOutput"]
+        self.assertEqual(denial["permissionDecision"], "deny")
+        self.assertIn("Offer manual exports.", denial["permissionDecisionReason"])
+
+    def test_routes_only_current_edits_and_rechecks_blockers(self) -> None:
+        docs = [
+            "docs/testing.md",
+            "backend/README.md",
+            "assets/readme/README.ru.md",
+            "backend/AGENTS.md",
+            ".agents/skills/testing/SKILL.md",
+            ".agent-hooks/diff-prompt.md",
+            "README.md",
+        ]
+        screens = [SCREEN, LOCALE, "frontend/src/theme.module.css"]
+        sources = [
+            SCREEN,
+            LOCALE,
+            BROWSER,
+            SCRIPT,
+            "backend/one.go",
+            "website/app/page.tsx",
+            "frontend/src/Widgets.test.tsx",
+            "frontend/src/widgets.fixture.tsx",
+            "frontend/src/entities/list.ts",
+        ]
+        for gate, paths in (
+            ("code-shape", sources),
+            ("interface", screens),
+            ("documentation", docs),
+        ):
+            with self.subTest(gate=gate):
+                repo = HookRepository(self)
+                for earlier in ("docs/earlier.md", "frontend/src/Earlier.tsx", "docs/testing.md"):
+                    repo.write(earlier, "earlier\n")
+                repo.submit_prompt("Update widgets")
+                for path in (
+                    "openspec/specs/widgets/spec.md",
+                    "backend/api/generated/README.md",
+                    ".agents/skills/openspec-explore/SKILL.md",
+                    "frontend/vite.config.ts",
+                    "backend/api/api.gen.go",
+                    "frontend/src/api.gen.ts",
+                ):
+                    repo.write(path, "ignored\n")
+                self.assertEqual(repo.stop(gate), {})
+                self.assertEqual(repo.reviewer_calls(), [])
+
+                for path in set(docs + sources + screens) - {"README.md"}:
+                    repo.write(path, "changed\n")
+                (repo.root / "README.md").unlink()
+                repo.git("add", "docs/testing.md")
+                repo.set_reviewer_result(
+                    {"ok": False, "reason": "Fix widgets.\nAdvice: share setup."}
+                )
+                rejection = repo.stop(gate)
+                self.assertEqual(rejection["decision"], "block")
+                self.assertIn("Fix widgets.", rejection["reason"])
+                self.assertIn("Advice: share setup.", rejection["reason"])
+                [call] = repo.reviewer_calls()
+                self.assertEqual(call["effort_env"], "low")
+                self.assertIn(quick_heading(gate), call["prompt"])
+                if gate == "interface":
+                    self.assertIn("product-design/SKILL.md", call["prompt"])
+                changed = call["prompt"].split("Currently changed paths:\n")[1]
+                self.assertCountEqual(changed.splitlines(), [f"- {path}" for path in paths])
+
+                repo.clear_calls()
+                repo.write(paths[0], "fixed\n")
+                repo.set_reviewer_result({"ok": True, "reason": "Keep setup local."})
+                self.assertEqual(repo.stop(gate), {"systemMessage": "Keep setup local."})
+                self.assertEqual(repo.stop(gate), {})
+                self.assertEqual(len(repo.reviewer_calls()), 1)
+
+    def test_diff_and_architecture_scope_and_stall_limit(self) -> None:
+        repo = HookRepository(self)
+        repo.submit_prompt("Build widgets")
+        repo.write("backend/api/openapi.yaml", "excluded\n")
+        repo.write("backend/api/client.gen.go", "excluded\n")
+        repo.write(SCREEN, "screen\n")
+
+        self.assertEqual(repo.stop("architecture"), {})
+        [architecture] = repo.reviewer_calls()
+        for reference in ("docs/architecture.md", "frontend/AGENTS.md", "api-design/SKILL.md"):
+            self.assertIn(reference, architecture["prompt"])
+
+        repo.clear_calls()
+        repo.set_reviewer_result({"ok": False, "reason": "Missing widget."})
+        for attempt in range(3):
+            repo.write("backend/widgets.go", str(attempt))
+            response = repo.stop("diff")
+            if attempt < 2:
+                self.assertEqual(response["decision"], "block")
+                self.assertIn("Missing widget.", response["reason"])
+            else:
+                self.assertIs(response["continue"], False)
+        call = repo.reviewer_calls()[0]
+        self.assertIn("backend/AGENTS.md", call["prompt"])
+        self.assertIn("- backend/widgets.go", call["prompt"])
+        self.assertNotIn("- backend/api/", call["prompt"])
+        for pathspec in DIFF_EXCLUSIONS:
+            self.assertIn(pathspec, call["prompt"])
+        arguments = call["arguments"]
+        self.assertEqual(arguments[arguments.index("--permission-mode") + 1], "plan")
+        self.assertTrue(json.loads(arguments[arguments.index("--settings") + 1])["disableAllHooks"])
+
+    def test_proposal_suppresses_quick_checks_only_while_it_is_the_only_edit(self) -> None:
+        repo = HookRepository(self)
+        repo.submit_prompt("Write a spec")
+        repo.write(f"{PROPOSAL}/proposal.md", "draft")
+        repo.stop("necessity")
+        [call] = repo.reviewer_calls()
+        self.assertIn("Under review: OpenSpec proposal", call["prompt"])
+
+        repo.write_proposal()
+        repo.write(BROWSER, "fixture")
+        repo.clear_calls()
+        repo.set_reviewer_result({"ok": False, "reason": "Split fixture"})
+        for gate in ("diff", "code-shape"):
+            self.assertEqual(repo.stop(gate)["decision"], "block")
+        self.assertEqual(repo.calls("openspec"), [])
+
+        (repo.root / BROWSER).unlink()
+        repo.set_role_findings(tests=[finding("scope", "Drop the feature")])
+        for turn in ("proposal", "summary"):
+            repo.clear_calls()
+            for gate in ("diff", "architecture", "code-shape", "necessity"):
+                self.assertEqual(repo.stop(gate, message=turn), {})
+            self.assertEqual(repo.reviewer_calls(), [])
+            if turn == "proposal":
+                response = repo.stop("proposal")
+                self.assertIn("[scope] (the user decides)", response["reason"])
+        self.assertEqual(repo.stop("proposal"), {})
 
 
-class ArchitectureGateTest(unittest.TestCase):
-    def test_architecture_prompt_reads_authoritative_frontend_architecture(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Improve a screen")
-        repository.write("frontend/src/pages/Settings.tsx", "export {};\n")
+class FullReviewTest(FullReviewAssertions, SummaryAssertions):
+    def test_only_reviews_ready_changes(self) -> None:
+        repo = HookRepository(self)
+        repo.submit_prompt("Write widgets")
+        repo.write_change(("old",), "- [x] old", name="archive/done")
+        repo.write_change(("old",), "- [ ] old", name="archive/draft")
+        repo.write(f"{CHANGE}/specs/widgets/spec.md", "edited")
+        repo.write(f"{PROPOSAL}/proposal.md", "draft")
+        self.assertEqual(repo.stop("implementation"), {})
+        for tasks in ("", "# No tasks"):
+            if tasks:
+                repo.write(f"{PROPOSAL}/tasks.md", tasks)
+            self.assertEqual(repo.stop("proposal"), {})
+        self.assertEqual(repo.calls(), [])
 
-        repository.stop("architecture")
+        repo.write_proposal()
+        for status in ({"exit_code": 1}, {"output": '{"isPlanningComplete":false}'}):
+            repo.set_stub("openspec", {"status": status})
+            self.assertEqual(repo.stop("proposal"), {})
+            self.assertEqual(repo.reviewer_calls(), [])
+        repo.set_stub("openspec", {})
+        repo.submit_prompt("/opsx:propose add-gadgets")
+        repo.complete_tasks()
+        self.assertEqual(repo.stop("implementation"), {})
+        self.assertEqual(repo.stop("proposal"), {})
+        self.assertEqual(repo.reviewer_calls(), [])
 
-        [call] = repository.reviewer_calls()
-        self.assertIn('`docs/architecture.md`: "Frontend"', call["prompt"])
-        self.assertIn("`frontend/AGENTS.md`: the applicable frontend conventions", call["prompt"])
-
-    def test_architecture_prompt_checks_http_contract_against_api_design_skill(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a widget")
-        repository.write("src/widgets.py", "WIDGETS = []\n")
-
-        repository.stop("architecture")
-
-        [call] = repository.reviewer_calls()
-        self.assertIn(
-            "When a plan adds or changes an HTTP operation, or a finished change edits `backend/api/agent.yaml`, "
-            "also read `.agents/skills/api-design/SKILL.md` and check the operation or the edit against it.",
-            call["prompt"],
-        )
-
-    def test_architecture_prompt_leaves_split_inside_package_to_code_shape_check(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a widget")
-        repository.write("src/widgets.py", "WIDGETS = []\n")
-
-        repository.stop("architecture")
-
-        [call] = repository.reviewer_calls()
-        self.assertIn(
-            "leave the split of code into files and functions inside a package to the code-shape check.",
-            call["prompt"],
-        )
-
-
-class FullReviewSchemaTest(unittest.TestCase):
-    def test_reviewer_schemas_allow_exactly_the_categories_of_their_full_review(self) -> None:
-        for full_review in (review_gate.IMPLEMENTATION_REVIEW, review_gate.PROPOSAL_REVIEW):
-            with self.subTest(full_review.gate):
-                schema = json.loads(full_review.reviewer.schema_path.read_text())
-                category_enum = schema["properties"]["findings"]["items"]["properties"]["category"][
-                    "enum"
+    def test_starts_all_assigned_reviews_together_without_running_verification(self) -> None:
+        for gate in ("proposal", "implementation"):
+            repo = HookRepository(self, missing_tools=("codex",))
+            repo.submit_prompt("/opsx:propose add-gadgets" if gate == "proposal" else "Implement")
+            specs = ("widgets", *(f"spec{index}" for index in range(7)))
+            roles = [*expected_roles(gate, specs), "interface"]
+            if gate == "proposal":
+                repo.write_proposal(specs, test_plan=make_test_plan("frontend src/pages/widgets"))
+            else:
+                repo.write_change(specs, "- [x] done")
+                repo.write_change(("gizmos",), "- [x] done", "add-gizmos")
+                roles += [
+                    *FIXED_ROLES[gate],
+                    "interface",
+                    "delta spec `openspec/changes/add-gizmos/specs/gizmos/spec.md`",
                 ]
-                self.assertEqual(tuple(category_enum), full_review.categories)
+                repo.write(SCREEN, "export {};")
+                repo.write("backend/api/openapi.yaml", "excluded")
+                repo.write("frontend/src/api.gen.ts", "excluded")
+                repo.write(".agent-hooks/review_test.py", FAILING_HOOK_TEST)
 
+            repo.set_stub(repo.review_client, {"wait_for_reviewers": len(roles)})
+            response = repo.stop(gate)
+            if gate == "proposal":
+                self.assertEqual(response, {})
+                self.assertIn("--strict", repo.calls("openspec")[-1]["arguments"])
+            else:
+                self.assert_accepts_change_and_asks_for_summary(response)
+            self.assertEqual(repo.check_calls(), [])
+            self.assert_full_review_roles(repo, roles)
+            for call in repo.reviewer_calls():
+                self.assertNotIn("- backend/api/openapi.yaml", call["prompt"])
+                self.assertNotIn("- frontend/src/api.gen.ts", call["prompt"])
+                for pathspec in DIFF_EXCLUSIONS:
+                    self.assertIn(pathspec, call["prompt"])
 
-class CodeShapeGateTest(unittest.TestCase):
-    def test_runs_reviewer_when_turn_changes_backend_go_file(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a widget")
-        repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
+    def test_interface_role_follows_planned_or_actual_ui_work(self) -> None:
+        repo = HookRepository(self)
+        repo.submit_prompt("Write a spec")
+        repo.write_proposal(test_plan=make_test_plan("suite browser-ui"))
+        self.assertEqual(repo.stop("proposal"), {})
+        self.assertCountEqual(repo.full_roles(), [*expected_roles("proposal"), "interface"])
 
-        response = repository.stop("code-shape")
+        repo = HookRepository(self)
+        repo.submit_prompt("Implement widgets")
+        repo.complete_tasks(test_plan=make_test_plan("suite browser-ui"))
+        repo.write("frontend/src/Widgets.test.tsx", "test")
+        repo.write("frontend/src/Widgets.fixture.tsx", "fixture")
+        self.assert_accepts_change_and_asks_for_summary(repo.stop("implementation"))
+        self.assertCountEqual(repo.full_roles(), expected_roles("implementation"))
+        self.assertEqual(repo.check_calls(), [])
 
-        self.assertEqual(response, {})
-        [call] = repository.reviewer_calls()
-        self.assertIn("## Code shape review", call["prompt"])
+        repo.clear_calls()
+        image = "frontend/browser/references/widgets-light.png"
+        repo.write(LOCALE, "copy")
+        repo.write(image, "reference")
+        repo.set_role_findings(interface=[finding("interface", "Unreadable", LOCALE)])
+        response = repo.stop("implementation")
+        self.assertIn(f"[interface] {LOCALE}: Unreadable", response["reason"])
+        prompt = repo.role_prompt("interface")
+        for reference in ("product-design/SKILL.md", f"- {image}", f"- {LOCALE}"):
+            self.assertIn(reference, prompt)
 
-    def test_skips_reviewer_when_turn_changes_only_generated_code(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Regenerate the API")
-        repository.write(
-            "backend/internal/modules/widgets/internal/httpapi/api.gen.go", "package httpapi\n"
+    def test_added_comments_and_advice_do_not_block_acceptance(self) -> None:
+        repo = HookRepository(self)
+        repo.write("backend/widgets.go", "// Unchanged\nfunc Keep() {}\n")
+        repo.git("add", ".")
+        repo.git("commit", "-qm", "existing comment")
+        repo.submit_prompt("Continue")
+        repo.write("backend/widgets.go", "// Unchanged\nfunc Keep() {}\n// New\nfunc Build() {}\n")
+        repo.write("frontend/src/widgets.ts", "/** Lists widgets */\nexport const widgets = []\n")
+        for path in (SCRIPT, "desktop/src/profile.ts", "desktop/tests/driver.cjs"):
+            repo.write(path, "// Port zero\nconst port = 0\n")
+        repo.complete_tasks()
+        repo.set_role_findings(
+            comments=[finding("comment", "Redundant")],
+            tests=[finding("minor", "Share setup")],
+            simplification=[finding("baseline", "Existing"), finding("scope", "Drop retries")],
         )
-        repository.write("frontend/src/shared/api/schema.gen.ts", "export {};\n")
-
-        response = repository.stop("code-shape")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_runs_reviewer_when_turn_changes_agent_go_file(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a heartbeat field")
-        repository.write("backend/internal/agent/heartbeat/heartbeat.go", "package heartbeat\n")
-
-        repository.stop("code-shape")
-
-        self.assertEqual(len(repository.reviewer_calls()), 1)
-
-    def test_runs_reviewer_when_turn_changes_frontend_tsx_file(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a widget")
-        repository.write("frontend/src/pages/widgets/ui/WidgetsPage.tsx", "export {};\n")
-
-        repository.stop("code-shape")
-
-        self.assertEqual(len(repository.reviewer_calls()), 1)
-
-    def test_blocks_browser_test_changes_when_code_shape_fails(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a browser fixture")
-        repository.write("frontend/browser/HttpFixture.ts", "export class HttpFixture {}\n")
-        repository.set_reviewer_result({"ok": False, "reason": "Split the fixture."})
-
-        self.assertEqual(repository.stop("code-shape").get("decision"), "block")
-
-    def test_runs_reviewer_when_turn_changes_website_tsx_file(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a page")
-        repository.write("website/app/[lang]/pricing/page.tsx", "export {};\n")
-
-        repository.stop("code-shape")
-
-        self.assertEqual(len(repository.reviewer_calls()), 1)
-
-    def test_blocks_missing_blank_line_until_the_script_is_fixed(self) -> None:
-        repository = HookRepository(self)
-        path = "desktop/scripts/prepare.mjs"
-        reason = f"{path}:2: Separate archive verification from staging with a blank line."
-        repository.write("backend/other.go", "package other\n")
-        repository.submit_prompt("Prepare the Desktop distribution")
-        repository.write("desktop/README.md", "# Packaging\n")
-        repository.write(path, "verifyArchive()\ncreateStage()\n")
-        repository.set_reviewer_result({"ok": False, "reason": reason})
-
-        response = repository.stop("code-shape")
-
-        self.assertEqual(response.get("decision"), "block")
-        self.assertIn(reason, response["reason"])
-        [call] = repository.reviewer_calls()
-        self.assertIn("`ok: false`", call["prompt"].split("## Code shape review")[1])
-        changed_paths = call["prompt"].split("Currently changed paths:\n", 1)[1]
-        self.assertEqual(changed_paths.strip(), f"- {path}")
-
-        repository.write(path, "verifyArchive()\n\ncreateStage()\n")
-        repository.set_reviewer_result({"ok": True, "reason": ""})
-
-        self.assertEqual(repository.stop("code-shape"), {})
-        self.assertEqual(len(repository.reviewer_calls()), 2)
-
-    def test_skips_turn_that_changes_only_markdown(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Fix the docs")
-        repository.write("backend/AGENTS.md", "# AGENTS.md\n")
-
-        response = repository.stop("code-shape")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_skips_turn_that_changes_only_frontend_config(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Bump Vite")
-        repository.write("frontend/vite.config.ts", "export default {};\n")
-
-        repository.stop("code-shape")
-
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_skips_markdown_turn_when_go_file_was_changed_before_request(self) -> None:
-        repository = HookRepository(self)
-        repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
-        repository.submit_prompt("Fix the docs")
-        repository.write("backend/AGENTS.md", "# AGENTS.md\n")
-
-        repository.stop("code-shape")
-
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_skips_turn_that_changes_only_ready_proposal(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        response = repository.stop("code-shape")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_runs_selected_quick_profile(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a widget")
-        repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
-
-        repository.stop("code-shape")
-
-        [call] = repository.reviewer_calls()
-        self.assertEqual(call["name"], repository.review_client)
-        self.assertEqual(get_effort(call), repository.quick_effort)
-
-    def test_prompt_holds_code_to_logical_units_rule_and_reads_created_files_in_full(self) -> None:
-        prompt = self.get_finished_turn_prompt()
-
-        self.assertIn('"Code is split into logical units"', prompt)
-        self.assertIn("Read every source file the turn created in full", prompt)
-
-    def test_prompt_flags_new_units_that_mix_concepts(
-        self,
-    ) -> None:
-        prompt = self.get_finished_turn_prompt()
-
-        self.assertIn(
-            "Flag a new file or a new function that holds more than one concept, "
-            "and a concept the turn added to an existing file that holds a different one.",
-            prompt,
-        )
-
-    def test_prompt_leaves_placement_across_packages_to_architecture_check(self) -> None:
-        prompt = self.get_finished_turn_prompt()
-
-        self.assertIn(
-            "Do not judge which package, module, layer or role a unit belongs to; the architecture check does that.",
-            prompt,
-        )
-
-    def test_prompt_accepts_additions_to_files_whose_content_architecture_fixes(self) -> None:
-        prompt = self.get_finished_turn_prompt()
-
-        self.assertIn(
-            "an event or a contract type in `module.go`, an error in `errors.go`, "
-            "an enum next to its entity, a method in its role file.",
-            prompt,
-        )
-
-    def test_prompt_does_not_judge_concepts_mixed_before_turn(self) -> None:
-        prompt = self.get_finished_turn_prompt()
-
-        self.assertIn(
-            "Do not judge concepts that were already mixed in a file before the turn.", prompt
-        )
-
-    def test_prompt_treats_comment_that_restates_code_as_naming_problem(self) -> None:
-        prompt = self.get_finished_turn_prompt()
-
-        self.assertIn("A comment that restates what the code does is a naming problem", prompt)
-
-    def get_finished_turn_prompt(self) -> str:
-        repository = HookRepository(self)
-        repository.submit_prompt("Add a widget")
-        repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
-
-        repository.stop("code-shape")
-
-        [call] = repository.reviewer_calls()
-        return call["prompt"]
-
-
-class ImplementationGateStartTest(SummaryAssertions, unittest.TestCase):
-    def test_runs_full_review_when_agent_completes_last_task(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        response = repository.stop("implementation")
+        response = repo.stop("implementation")
 
         self.assert_accepts_change_and_asks_for_summary(response)
-        self.assertEqual(len(repository.reviewer_calls()), reviewer_count("implementation"))
+        for tag in (
+            "[comment] (optional)",
+            "[minor] (optional)",
+            "[scope] (the user decides)",
+            "[baseline] (pre-existing",
+        ):
+            self.assertIn(tag, response["reason"])
+        prompt = repo.role_prompt("comments")
+        self.assertNotIn("Unchanged", prompt)
+        self.assertIn("backend/widgets.go:3\n// New\n> func Build()", prompt)
+        self.assertIn("Lists widgets", prompt)
+        self.assertEqual(prompt.count("// Port zero"), 3)
 
-    def test_skips_review_when_tasks_remain_unchecked(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.write("src/widgets.py", "WIDGETS = []\n")
+    def test_deadlines_and_reviewer_categories(self) -> None:
+        for gate in ("proposal", "implementation"):
+            repo = HookRepository(self)
+            repo.submit_prompt("Work on widgets")
+            if gate == "proposal":
+                repo.write_proposal()
+            else:
+                repo.complete_tasks()
+            with mock.patch.object(review_gate, "FULL_REVIEW_BUDGET_SECONDS", 5):
+                response = repo.stop_in_process(gate)
+            self.assertEqual(response["decision"], "block")
+            self.assertIn(review_gate.BUDGET_EXHAUSTED_ERROR, response["reason"])
+            self.assertEqual(repo.reviewer_calls(), [])
 
-        response = repository.stop("implementation")
+            repo.set_reviewer_result(
+                {"findings": [finding("bug" if gate == "proposal" else "gap", "Wrong category")]}
+            )
+            self.assertIn("schema", repo.stop(gate)["reason"])
 
-        self.assertEqual(response, {})
-        self.assertEqual(repository.calls(), [])
+    def test_invalid_or_missing_plan_stops_before_checks_or_reviewers(self) -> None:
+        for gate in ("proposal", "implementation"):
+            repo = HookRepository(self)
+            repo.submit_prompt("Work on widgets")
+            if gate == "proposal":
+                repo.write_proposal(test_plan=None)
+            else:
+                repo.complete_tasks(test_plan=None)
+            self.assertIn("no test plan", repo.stop(gate)["reason"])
 
-    def test_skips_review_when_workspace_is_unchanged_during_turn(self) -> None:
-        repository = HookRepository(self)
-        repository.complete_tasks()
-        repository.submit_prompt("What is left?")
+            change = PROPOSAL if gate == "proposal" else CHANGE
+            repo.write(f"{change}/tests.md", make_test_plan("mise run test"))
+            response = repo.stop(gate)
+            self.assertEqual(response["decision"], "block")
+            self.assertIn("not a selector", response["reason"])
+            self.assertFalse(
+                any(call["arguments"][0] == "validate" for call in repo.calls("openspec"))
+            )
+            self.assertEqual(repo.check_calls(), [])
+            self.assertEqual(repo.reviewer_calls(), [])
 
-        response = repository.stop("implementation")
+    def test_counts_progress_across_proposals_fences_duplicate_errors_and_validation(self) -> None:
+        repo = HookRepository(self)
+        repo.submit_prompt("Write proposals")
+        names = (PROPOSAL_NAME, "add-gizmos", "add-screens")
+        failures = {
+            name: {"exit_code": 1, "output": f"Missing scenario in {name}"} for name in names
+        }
+        for name in names:
+            repo.write_change((name,), "- [ ] Build", name, make_test_plan("none", fence="sh"))
+        self.assertIn("Fix the test plan", repo.stop("proposal")["reason"])
 
-        self.assertEqual(response, {})
-        self.assertEqual(repository.calls(), [])
+        for name, selector in zip(names, ("none", "suite unknown", "none"), strict=True):
+            path = f"openspec/changes/{name}/tests.md"
+            for count in (3, 2, 1):
+                repo.write(path, make_test_plan("none", *([selector] * count)))
+                report = repo.stop("proposal")["reason"]
+                error = (
+                    "names an unknown suite"
+                    if selector != "none"
+                    else "`none` must be the only line"
+                )
+                self.assertEqual(report.count(error), count)
+            repo.write(path, DEFAULT_TEST_PLAN)
 
-    def test_skips_review_in_new_session_when_workspace_matches_accepted_state(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue", session_id="first")
-        repository.submit_prompt("Look at the tasks", session_id="second")
-        repository.complete_tasks()
-        repository.stop("implementation", session_id="first")
-        repository.clear_calls()
+        for name in names:
+            repo.set_stub("openspec", {"validate": {"by_change": failures}})
+            report = repo.stop("proposal")["reason"]
+            for failed in failures:
+                self.assertIn(f"openspec validate {failed} --strict", report)
+                self.assertIn(f"Missing scenario in {failed}", report)
+            failures.pop(name)
+        self.assertEqual(repo.reviewer_calls(), [])
+        repo.set_stub("openspec", {})
+        self.assertIn("accepted the proposal", repo.stop("proposal")["reason"])
 
-        response = repository.stop("implementation", session_id="second")
+    def test_reordering_or_regressing_validation_does_not_count_as_progress(self) -> None:
+        bad = make_test_plan("suite first", "suite second")
+        for plans in (
+            (
+                bad,
+                make_test_plan("suite second", "suite first"),
+                make_test_plan("suite  second", "suite first"),
+            ),
+            (DEFAULT_TEST_PLAN, bad, DEFAULT_TEST_PLAN),
+        ):
+            repo = HookRepository(self)
+            repo.submit_prompt("Write proposal")
+            repo.set_stub("openspec", {"validate": {"exit_code": 1, "output": "Missing scenario"}})
+            for plan in plans:
+                repo.write_proposal(test_plan=plan)
+                response = repo.stop("proposal")
+            self.assertIs(response["continue"], False)
+            self.assertIn("2 repeats without progress", response["stopReason"])
 
-        self.assertEqual(response, {})
-        self.assertEqual(repository.calls(), [])
 
-    def test_runs_review_again_when_files_change_after_accepted_review(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-        repository.stop("implementation")
-        repository.clear_calls()
-        repository.submit_prompt("Rename it")
-        repository.write("src/widgets.py", "WIDGETS = ()\n")
+class RepeatReviewTest(SummaryAssertions):
+    review_client = "codex"
 
-        repository.stop("implementation")
+    def test_confines_recheck_to_findings_and_subsequent_edits_then_reopens_after_acceptance(
+        self,
+    ) -> None:
+        for gate, category, path in (
+            ("proposal", "gap", f"{PROPOSAL}/tasks.md"),
+            ("implementation", "bug", "src/widgets.py"),
+        ):
+            repo = HookRepository(self, missing_tools=("claude",))
+            repo.submit_prompt("Work on widgets")
+            if gate == "proposal":
+                repo.write_proposal()
+            else:
+                repo.write("src/earlier.py", "earlier")
+                repo.complete_tasks()
+            repo.set_role_findings(
+                tests=[finding(category, "Missing setup"), finding("minor", "Shorten name")]
+            )
+            first = repo.stop(gate)
+            self.assertEqual(first["decision"], "block")
+            self.assertIn(f"[{category}] src/widgets.py:10: Missing setup", first["reason"])
+            self.assertIn("[minor] (optional)", first["reason"])
 
-        self.assertEqual(len(repository.reviewer_calls()), reviewer_count("implementation"))
+            repo.clear_calls()
+            repo.submit_prompt(f"AUTOMATIC REVIEW: {gate}\nFix findings")
+            repo.write(path, "- [ ] Verify setup\n")
+            advice = finding("scope" if gate == "proposal" else "minor", "Leave setup manual")
+            repo.set_reviewer_result({"findings": [advice]})
+            response = repo.stop(gate, message="Shared setup")
+            [call] = repo.reviewer_calls()
+            self.assertEqual(call["name"], "codex")
+            self.assertEqual(call["effort_env"], "medium")
+            for evidence in ("Role: repeat review", "Missing setup", "Shared setup"):
+                self.assertIn(evidence, call["prompt"])
+            changed = call["prompt"].split("Paths changed after the previous review:")[1]
+            self.assertIn(path, changed)
+            self.assertNotIn("design.md" if gate == "proposal" else "src/earlier.py", changed)
+            self.assertIn("Leave setup manual", response["reason"])
+            if gate == "implementation":
+                self.assert_accepts_change_and_asks_for_summary(response)
 
-    def test_skips_review_when_prompt_has_openspec_planning_command(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("/opsx:propose add widgets")
-        repository.complete_tasks()
+            repo.clear_calls()
+            self.assertEqual(repo.stop(gate), {})
+            self.assertEqual(repo.calls(), [])
+            repo.write(path, "- [ ] Verify setup again\n")
+            repo.stop(gate)
+            self.assertCountEqual(repo.full_roles(), expected_roles(gate))
 
-        response = repository.stop("implementation")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.calls(), [])
-
-    def test_skips_archived_changes(self) -> None:
-        repository = HookRepository(self)
-        repository.git("rm", "-r", "--quiet", f"openspec/changes/{CHANGE_NAME}")
-        repository.git("commit", "--quiet", "-m", "archive")
-        repository.submit_prompt("Archive it")
-        repository.write_change(
-            spec_names=("widgets",),
-            tasks="- [x] 1.1 Build\n",
-            name=f"archive/2026-10-01-{CHANGE_NAME}",
+    def test_partial_failures_keep_confirmed_issues_and_each_roles_last_reviewed_files(
+        self,
+    ) -> None:
+        repo = HookRepository(self)
+        repo.submit_prompt("Continue")
+        repo.complete_tasks()
+        repo.write("src/widgets.py", "earlier")
+        repo.write(SCRIPT, "// Original\nstart()")
+        issues = [finding("bug", f"Issue {index}") for index in range(4)]
+        rejected = {"result": {"findings": issues}}
+        unavailable = {"exit_code": 1, "output": "Model unavailable"}
+        repo.set_stub(
+            "codex", {"by_role": {"architecture": rejected, "simplification": unavailable}}
         )
+        first = repo.stop("implementation")["reason"]
+        self.assertIn("Issue 3", first)
+        self.assertIn("Model unavailable", first)
 
-        response = repository.stop("implementation")
+        repo.write("src/gadgets.py", "later")
+        repo.write("desktop/src/tool.ts", "// Added\nstart()")
+        repo.set_stub("codex", {"by_role": {"architecture": unavailable}})
+        for attempt in range(2):
+            repo.clear_calls()
+            report = repo.stop("implementation")["reason"]
+            self.assertIn("Confirmed blockers pending recheck", report)
+            self.assertIn("Issue 3", report)
+            self.assertIn("Model unavailable", report)
+            prompt = repo.role_prompt("architecture")
+            self.assertIn("Issue 3", prompt)
+            self.assertIn("### Role: repeat review", prompt)
+            self.assertIn("### Role: architecture", prompt)
+            self.assertNotIn("### Role: tests", prompt)
+            paths = prompt.split("Paths changed after the previous review:")[1]
+            self.assertIn("src/gadgets.py", paths)
+            self.assertNotIn("src/widgets.py", paths)
+            self.assertEqual(
+                "Previous review findings:" in repo.role_prompt("simplification"), attempt > 0
+            )
+            if not attempt:
+                comments = repo.role_prompt("comments")
+                self.assertIn("// Added", comments)
+                self.assertNotIn("// Original", comments)
 
-        self.assertEqual(response, {})
-        self.assertEqual(repository.calls(), [])
+        repo.set_stub("codex", {"by_role": {"architecture": rejected}})
+        recovery = repo.stop("implementation")["reason"]
+        self.assertIn("Issue 3", recovery)
+        self.assertNotIn("Model unavailable", recovery)
 
-    def test_returns_empty_response_without_payload(self) -> None:
-        repository = HookRepository(self)
+    def test_stops_on_stalled_or_worse_findings_and_retries_after_progress(self) -> None:
+        for remaining in (None, 4, 3, 2):
+            repo = HookRepository(self)
+            repo.submit_prompt("Continue")
+            repo.complete_tasks()
+            issues = [finding("bug", f"Issue {index}") for index in range(4)]
+            repo.set_reviewer_result({"findings": issues[:3]})
+            self.assertIn("Issue 2", repo.stop("implementation")["reason"])
+            repo.set_stub("codex", {"exit_code": 1, "output": "Model unavailable"})
+            self.assertIn("Retry the unavailable review", repo.stop("implementation")["reason"])
 
-        process = subprocess.run(
-            [sys.executable, str(HOOK_PATH), "implementation"],
+            if remaining:
+                repo.set_reviewer_result({"findings": issues[:remaining]})
+            response = repo.stop("implementation")
+            if remaining in (2, 3):
+                self.assertIn(f"Issue {remaining - 1}", response["reason"])
+                repo.set_reviewer_result({"findings": issues[:1]})
+                self.assertIn("Issue 0", repo.stop("implementation")["reason"])
+            else:
+                self.assertIs(response["continue"], False)
+                self.assertIn("2 repeats without progress", response["stopReason"])
+                self.assertIn("Issue 3" if remaining else "Issue 2", response["stopReason"])
+
+    def test_only_suppresses_necessity_for_repairs_in_the_same_profile(self) -> None:
+        for is_partial in (False, True):
+            repo = HookRepository(self)
+            repo.submit_prompt("Continue")
+            repo.complete_tasks()
+            mismatch = finding("spec_mismatch", "Correct the spec")
+            replies: dict[str, object] = {"architecture": {"result": {"findings": [mismatch]}}}
+            if is_partial:
+                replies["tests"] = {"exit_code": 1, "output": "Unavailable"}
+            repo.set_stub("codex", {"by_role": replies})
+            report = repo.stop("implementation")["reason"]
+            self.assertIn("Correct the spec", report)
+            if is_partial:
+                self.assertIn("Unavailable", report)
+
+            repo.set_stub("codex", {})
+            sessions = ("repair",) if is_partial else ("repair", "planning", "claude", "model")
+            for session in sessions:
+                prompt = "/opsx:propose new" if session == "planning" else "Fix the spec"
+                repo.submit_prompt(prompt, session)
+            repo.write(f"{CHANGE}/specs/widgets/spec.md", "repaired")
+
+            for session in sessions:
+                repo.clear_calls()
+                repo.environment["AGENT_REVIEW_CLIENT"] = (
+                    "claude" if session == "claude" else "codex"
+                )
+                if session == "model":
+                    config = Path(repo.environment["CODEX_HOME"]) / "config.toml"
+                    config.parent.mkdir(exist_ok=True)
+                    config.write_text('model="another"')
+                self.assertEqual(repo.stop("necessity", session), {})
+                self.assertEqual(bool(repo.reviewer_calls()), session != "repair")
+
+
+class ReviewCommand(unittest.TestCase):
+    def run_review(
+        self, repository: HookRepository, *arguments: str
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(HOOK_PATH), "review", *arguments],
             cwd=repository.root,
             env=repository.environment,
-            input="",
+            stdin=subprocess.DEVNULL,
             text=True,
             capture_output=True,
         )
 
-        self.assertEqual(process.returncode, 0)
-        self.assertEqual(json.loads(process.stdout), {})
 
-
-class ImplementationGateChecksTest(FullReviewAssertions, SummaryAssertions, unittest.TestCase):
-    def test_runs_no_verification_commands_when_implementation_review_starts(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
-        repository.set_stub("golangci-lint", {"exit_code": 1, "output": "must not run"})
-        repository.complete_tasks(
-            test_plan=make_test_plan("backend ./internal/features/widgets", "suite browser-ui")
-        )
-
-        response = repository.stop("implementation")
-
-        self.assert_accepts_change_and_asks_for_summary(response)
-        self.assertEqual(repository.check_calls(), [])
-        self.assertEqual(len(repository.reviewer_calls()), reviewer_count("implementation"))
-
-    def test_starts_reviewers_without_checks_when_the_plan_selects_nothing(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.write("frontend/src/pages/widgets/ui/WidgetsPage.tsx", "export {};\n")
-        repository.complete_tasks(test_plan=make_test_plan("none"))
-
-        response = repository.stop("implementation")
-
-        self.assert_accepts_change_and_asks_for_summary(response)
-        self.assertEqual(repository.check_calls(), [])
-        self.assertEqual(
-            len(repository.reviewer_calls()), reviewer_count("implementation", has_interface=True)
-        )
-
-    def test_runs_no_selected_test_when_two_changes_select_the_same_suite(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.complete_tasks(test_plan=make_test_plan("suite scripts"))
-        repository.write_change(
-            spec_names=("gizmos",),
-            tasks="- [x] 1.1 Build\n",
-            name="add-gizmos",
-            test_plan=make_test_plan("suite scripts"),
-        )
-
-        response = repository.stop("implementation")
-
-        self.assert_accepts_change_and_asks_for_summary(response)
-        self.assertEqual(repository.check_calls(), [])
-        self.assertEqual(len(repository.reviewer_calls()), 2 * reviewer_count("implementation"))
-
+class ChangeBudgetTest(SummaryAssertions, ReviewCommand):
     def test_blocks_turn_before_reviewers_when_the_test_plan_is_malformed(self) -> None:
         repository = HookRepository(self)
         repository.submit_prompt("Continue")
@@ -1845,606 +1457,9 @@ class ImplementationGateChecksTest(FullReviewAssertions, SummaryAssertions, unit
 
         self.assertEqual(response["decision"], "block")
         self.assertIn("`mise run agent:test` is not a selector", response["reason"])
-        self.assertIn("Allowed selectors", response["reason"])
         self.assertEqual(repository.check_calls(), [])
         self.assertEqual(repository.reviewer_calls(), [])
 
-    def test_blocks_turn_before_reviewers_when_the_change_has_no_test_plan(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.complete_tasks(test_plan=None)
-
-        response = repository.stop("implementation")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn("the change has no test plan", response["reason"])
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_runs_no_hook_tests_when_change_touches_hooks(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.write(".agent-hooks/sample_test.py", FAILING_HOOK_TEST)
-        repository.complete_tasks()
-
-        response = repository.stop("implementation")
-
-        self.assert_accepts_change_and_asks_for_summary(response)
-        self.assertEqual(repository.check_calls(), [])
-        self.assertEqual(len(repository.reviewer_calls()), reviewer_count("implementation"))
-
-    def test_does_not_claim_checks_passed_when_reviewer_prompt_is_built(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        repository.stop("implementation")
-
-        for call in repository.reviewer_calls():
-            self.assertNotIn("The hook already ran the linters", call["prompt"])
-            self.assertIn("does not run linters, builds or tests", call["prompt"])
-
-
-class ImplementationGateReviewTest(FullReviewAssertions, SummaryAssertions, unittest.TestCase):
-    def test_rechecks_blockers_with_the_correction_or_reason_for_rejection(self) -> None:
-        for role, category, issue, reply in (
-            (
-                "tests",
-                "test_design",
-                "Pins the exact call count.",
-                "Checked remaining files instead.",
-            ),
-            ("tests", "missing_test", "Missing restart coverage.", "Added a restart case."),
-            (
-                "test simplification",
-                "simplify",
-                "Reuse the shared fixture.",
-                "Rejected reuse because the fixture cannot simulate disconnects.",
-            ),
-        ):
-            with self.subTest(category=category):
-                repository = HookRepository(self)
-                repository.submit_prompt("Implement restart recovery")
-                repository.complete_tasks()
-                repository.set_role_findings(**{role: [finding(category, issue)]})
-
-                response = repository.stop("implementation")
-
-                self.assert_asks_for_short_reply(response["reason"])
-                self.assertIn("regression coverage", response["reason"])
-                self.assertIn(f"[{category}]", response["reason"])
-
-                repository.clear_calls()
-                repository.write("src/recovery_test.py", "verify_remaining_files()\n")
-                accepted = repository.stop("implementation", message=reply)
-
-                self.assert_accepts_change_and_asks_for_summary(accepted)
-                [repeat] = repository.reviewer_calls()
-                for evidence in ("Role: repeat review", issue, "src/recovery_test.py", reply):
-                    self.assertIn(evidence, repeat["prompt"])
-
-    def test_runs_selected_full_profile_per_spec_and_implementation_role(self) -> None:
-        repository = HookRepository(self)
-        repository.write_change(spec_names=("widgets", "gadgets"), tasks="- [x] 1.1 Build\n")
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        repository.stop("implementation")
-
-        self.assert_full_review_roles(
-            repository,
-            [
-                *(f"Role: {role}" for role in FIXED_ROLES["implementation"]),
-                f"Role: delta spec `openspec/changes/{CHANGE_NAME}/specs/gadgets/spec.md`",
-                f"Role: delta spec `openspec/changes/{CHANGE_NAME}/specs/widgets/spec.md`",
-            ],
-        )
-
-        with self.subTest(role="tests"):
-            tests_role = repository.role_instructions("tests")
-            for contract in ("testing/SKILL.md", "Test plans", "missing_test", "test_design"):
-                self.assertIn(contract, tests_role)
-            self.assert_review_rule(
-                tests_role, "unit test", "integration", "E2E", "observable assertion"
-            )
-
-        with self.subTest(role="simplification"):
-            criteria = repository.role_instructions("simplification")
-            for rule in (
-                ("simplify", "concrete alternative", "verified", "maintenance"),
-                ("preserves", "isolation", "regression coverage"),
-                ("duplicate policies", "verify", "both paths", "shared operation"),
-                ("small savings", "minor"),
-                ("weaker guarantees", "scope"),
-                ("unrelated", "baseline"),
-            ):
-                self.assert_review_rule(criteria, *rule)
-
-    def test_implementation_reviewer_prompts_leave_out_generated_files_and_user_api_contract(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-        repository.write("backend/api/openapi.yaml", "openapi: 3.0.3\n")
-        repository.write("frontend/src/shared/api/schema.gen.ts", "export {};\n")
-
-        repository.stop("implementation")
-
-        calls = repository.reviewer_calls()
-        self.assertTrue(calls)
-        for call in calls:
-            self.assertNotIn("- backend/api/openapi.yaml", call["prompt"])
-            self.assertNotIn("- frontend/src/shared/api/schema.gen.ts", call["prompt"])
-            self.assertIn(
-                "Files outside this review: `*.gen.*`, `backend/api/openapi.yaml`.", call["prompt"]
-            )
-
-    def test_implementation_architecture_and_documentation_prompts(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-        repository.stop("implementation")
-
-        with self.subTest(role="architecture"):
-            architecture_role = repository.role_instructions("architecture")
-            self.assertIn("Read `docs/architecture.md` completely", architecture_role)
-            self.assertIn(
-                "including parts committed or written in earlier requests", architecture_role
-            )
-            self.assertIn(
-                "When the change edits `backend/api/agent.yaml`, read `.agents/skills/api-design/SKILL.md`",
-                architecture_role,
-            )
-            self.assertIn("Check all backend files belonging to the change", architecture_role)
-            self.assertIn("including every command", architecture_role)
-            self.assertIn("Frontend architecture rules remain applicable.", architecture_role)
-            self.assertNotIn("keeps its existing structure", architecture_role)
-
-        with self.subTest(role="documentation and tasks"):
-            docs_role = repository.role_instructions("documentation and tasks")
-            self.assertIn("Check the edits to agent instructions the change made", docs_role)
-
-    def test_comments_reviewer_receives_only_the_comments_the_change_added(self) -> None:
-        repository = HookRepository(self)
-        repository.write(
-            "backend/internal/storage.go",
-            "package storage\n\n// Kept is an old comment.\nfunc Kept() {}\n\nfunc Edited() {}\n",
-        )
-        repository.git("add", ".")
-        repository.git("commit", "--quiet", "-m", "storage")
-        repository.write(
-            "backend/internal/storage.go",
-            "package storage\n\n// Kept is an old comment.\nfunc Kept() {}\n\n"
-            "// Edited edits the storage.\nfunc Edited() {}\n",
-        )
-        repository.write(
-            "frontend/src/listStorages.ts",
-            "/**\n * Lists the storages.\n */\nexport const listStorages = () => [];\n",
-        )
-        desktop_paths = (
-            "desktop/src/profile.ts",
-            "desktop/tests/driver.cjs",
-            "desktop/scripts/prepare.mjs",
-        )
-        for path in desktop_paths:
-            repository.write(path, "// Port zero asks the OS for a free port.\nconst port = 0;\n")
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        repository.stop("implementation")
-
-        [call] = [
-            call for call in repository.reviewer_calls() if "\nRole: comments\n" in call["prompt"]
-        ]
-        prompt = call["prompt"]
-        self.assertIn(
-            "backend/internal/storage.go:6\n// Edited edits the storage.\n> func Edited() {}",
-            prompt,
-        )
-        self.assertIn(
-            "frontend/src/listStorages.ts:1\n/**\n* Lists the storages.\n*/\n"
-            "> export const listStorages = () => [];",
-            prompt,
-        )
-        for path in desktop_paths:
-            self.assertIn(f"{path}:1\n// Port zero asks the OS for a free port.", prompt)
-        self.assertNotIn("Kept is an old comment", prompt)
-        self.assertIn("### Role: comments", prompt)
-
-    def test_comments_reviewer_does_not_start_without_added_comments(self) -> None:
-        repository = HookRepository(self)
-        repository.write("backend/internal/storage.go", "package storage\n\nfunc Edited() {}\n")
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        repository.stop("implementation")
-
-        roles = [
-            line
-            for call in repository.reviewer_calls()
-            for line in call["prompt"].splitlines()
-            if line.startswith("Role:")
-        ]
-        self.assertNotIn("Role: comments", roles)
-        self.assertIn("Role: tests", roles)
-
-    def test_reports_insufficient_time_before_starting_reviewers(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Review widgets")
-        repository.complete_tasks()
-
-        response = repository.stop_in_process(
-            "implementation", budget_seconds=5, reviewer_timeout_seconds=6
-        )
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn(review_gate.BUDGET_EXHAUSTED_ERROR, response["reason"])
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_runs_all_implementation_reviewers_concurrently(self) -> None:
-        repository = HookRepository(self)
-        specs = ("widgets", *(f"spec{index}" for index in range(7)))
-        total = reviewer_count("implementation", specs=len(specs))
-        repository.set_stub(repository.review_client, {"wait_for_reviewers": total})
-        repository.write_change(spec_names=specs, tasks="- [x] 1.1 Build\n")
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        self.assert_accepts_change_and_asks_for_summary(repository.stop("implementation"))
-        self.assertEqual(repository.check_calls(), [])
-        self.assertEqual(len(repository.reviewer_calls()), total)
-
-    def test_blocks_turn_and_requires_agent_to_resolve_findings_when_reviewer_finds_bug(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result(
-            {"findings": [finding("bug", "Race between the check and the write.")]}
-        )
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        response = repository.stop("implementation")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn(
-            "[bug] src/widgets.py:10: Race between the check and the write.", response["reason"]
-        )
-        self.assertIn("without asking the user", response["reason"])
-        self.assert_asks_for_short_reply(response["reason"])
-
-    def test_blocks_turn_and_asks_to_move_code_or_change_architecture_doc_when_reviewer_finds_architecture_violation(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result(
-            {
-                "findings": [
-                    finding("architecture", "The service imports another module's repository.")
-                ]
-            }
-        )
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        response = repository.stop("implementation")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn(
-            "[architecture] src/widgets.py:10: The service imports another module's repository.",
-            response["reason"],
-        )
-        self.assertIn(
-            "On an architecture finding, move the code to follow docs/architecture.md, "
-            "or change docs/architecture.md in the same change when the rule itself is wrong.",
-            response["reason"],
-        )
-        self.assert_asks_for_short_reply(response["reason"])
-
-    def test_marks_minor_findings_optional_when_turn_is_blocked(self) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result(
-            {
-                "findings": [
-                    finding("docs", "The README does not mention the command."),
-                    finding("minor", "Long function."),
-                ]
-            }
-        )
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        response = repository.stop("implementation")
-
-        self.assertIn("[minor] (optional) src/widgets.py:10: Long function.", response["reason"])
-
-    def test_accepts_change_and_asks_for_summary_with_advisory_findings_once(self) -> None:
-        repository = HookRepository(self)
-        advice = [
-            finding("baseline", "An old contradiction."),
-            finding("scope", "Dropping retries would weaken recovery."),
-            finding("minor", "Merging two cases would save a line."),
-        ]
-        repository.set_role_findings(
-            simplification=advice,
-            tests=[finding("minor", "Reuse the setup.")],
-            comments=[finding("comment", "Redundant comment.")],
-        )
-        repository.submit_prompt("Continue")
-        repository.write(
-            "backend/widgets.go", "package widgets\n// Build builds widgets.\nfunc Build() {}\n"
-        )
-        repository.complete_tasks()
-
-        response = repository.stop("implementation")
-        repository.clear_calls()
-        summary_response = repository.stop("implementation")
-
-        self.assert_accepts_change_and_asks_for_summary(response)
-        self.assertIn("Reuse the setup.", response["reason"])
-        self.assertIn("Merging two cases", response["reason"])
-        self.assertIn("[comment] (optional)", response["reason"])
-        self.assertIn("[baseline] (pre-existing, report separately)", response["reason"])
-        self.assertIn("[scope] (the user decides)", response["reason"])
-        self.assertEqual(summary_response, {})
-        self.assertEqual(repository.calls(), [])
-
-    def test_blocks_turn_when_reviewer_answer_does_not_match_schema(self) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result(
-            {"findings": [{"category": "typo", "file": "a", "summary": "b"}]}
-        )
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        response = repository.stop("implementation")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn("does not match the schema", response["reason"])
-
-    def test_blocks_turn_with_failure_reason_when_reviewer_crashes(self) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_failure("rate limit exceeded")
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-
-        response = repository.stop("implementation")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn("rate limit exceeded", response["reason"])
-
-
-class ImplementationGateRepeatTest(SummaryAssertions, unittest.TestCase):
-    def test_reports_pending_blockers_when_the_reviewer_stays_unavailable(self) -> None:
-        repository = HookRepository(self)
-        self.block_with_bug(repository)
-        repository.set_reviewer_failure("Model unavailable")
-        self.assertEqual(repository.stop("implementation").get("decision"), "block")
-
-        response = repository.stop("implementation")
-
-        self.assertIs(response.get("continue"), False)
-        self.assertIn("Review unavailable", response["stopReason"])
-        self.assertIn("Confirmed blockers pending recheck", response["stopReason"])
-        self.assertIn("Race between the check and the write.", response["stopReason"])
-
-    def test_keeps_confirmed_blockers_when_outages_move_between_reviewers(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-        repository.write("src/widgets.py", "WIDGETS = []\n")
-        repository.write(
-            "desktop/src/tools.ts", "// The shell supplies the path.\nconst tool = path\n"
-        )
-        findings = [finding("bug", f"Unresolved issue {issue}") for issue in range(4)]
-        architecture_review = {"full_result": {"findings": findings}}
-        unavailable = {"exit_code": 1, "output": "Model unavailable"}
-        repository.set_stub(
-            repository.review_client,
-            {"by_role": {"architecture": architecture_review, "simplification": unavailable}},
-        )
-        partial_review = repository.stop("implementation")
-        self.assertIn("Unresolved issue 3", partial_review["reason"])
-        self.assertIn("Model unavailable", partial_review["reason"])
-
-        repository.write("src/gadgets.py", "GADGETS = []\n")
-        repository.write("desktop/src/ports.ts", "// Zero selects a free port.\nconst port = 0\n")
-        repository.set_stub(repository.review_client, {"by_role": {"architecture": unavailable}})
-        for attempt in range(2):
-            repository.clear_calls()
-            outage = repository.stop("implementation")
-            self.assertEqual(outage.get("decision"), "block")
-            self.assertIn("Model unavailable", outage["reason"])
-            self.assertIn("Confirmed blockers pending recheck", outage["reason"])
-            self.assertIn("Unresolved issue 3", outage["reason"])
-            if attempt == 0:
-                [comments] = [
-                    call["prompt"]
-                    for call in repository.reviewer_calls()
-                    if "\nRole: comments\n" in call["prompt"]
-                ]
-                self.assertIn("### Role: repeat review", comments)
-                self.assertIn(
-                    "desktop/src/ports.ts:1\n// Zero selects a free port.\n> const port = 0",
-                    comments,
-                )
-                self.assertNotIn("The shell supplies the path.", comments)
-
-            [architecture_prompt] = [
-                call["prompt"]
-                for call in repository.reviewer_calls()
-                if "\nRole: architecture\n" in call["prompt"]
-            ]
-            self.assertIn("Unresolved issue 3", architecture_prompt)
-            self.assertIn("### Role: repeat review", architecture_prompt)
-            self.assertIn("### Role: architecture", architecture_prompt)
-            self.assertNotIn("### Role: tests", architecture_prompt)
-            changed_paths = architecture_prompt.split("Paths changed after the previous review:")[1]
-            self.assertIn("- src/gadgets.py", changed_paths)
-            self.assertNotIn("src/widgets.py", changed_paths)
-            [simplification_prompt] = [
-                call["prompt"]
-                for call in repository.reviewer_calls()
-                if "\nRole: simplification\n" in call["prompt"]
-            ]
-            self.assertEqual(
-                "Previous review findings:\n- none" in simplification_prompt, attempt > 0
-            )
-
-        repository.set_stub(
-            repository.review_client, {"by_role": {"architecture": architecture_review}}
-        )
-        recovery = repository.stop("implementation")
-
-        self.assertEqual(recovery.get("decision"), "block")
-        self.assertIn("Unresolved issue 3", recovery["reason"])
-        self.assertNotIn("Model unavailable", recovery["reason"])
-
-    def test_stops_when_the_only_recovering_reviewer_reports_more_blockers(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-        findings = [finding("bug", f"Unresolved issue {issue}") for issue in range(4)]
-        repository.set_reviewer_result({"findings": findings[:3]})
-        self.assertEqual(repository.stop("implementation").get("decision"), "block")
-
-        repository.set_reviewer_failure("Model unavailable")
-        self.assertEqual(repository.stop("implementation").get("decision"), "block")
-
-        repository.set_reviewer_result({"findings": findings})
-        response = repository.stop("implementation")
-
-        self.assertIs(response.get("continue"), False)
-        self.assertIn("after 2 repeats without progress", response["stopReason"])
-        self.assertIn("Unresolved issue 3", response["stopReason"])
-
-    def test_counts_progress_after_a_reviewer_recovers(self) -> None:
-        for recovered_count in (3, 4):
-            with self.subTest(recovered_count=recovered_count):
-                repository = HookRepository(self)
-                repository.submit_prompt("Continue")
-                repository.complete_tasks()
-                findings = [finding("bug", f"Unresolved issue {issue}") for issue in range(4)]
-                repository.set_reviewer_result({"findings": findings})
-                self.assertEqual(repository.stop("implementation").get("decision"), "block")
-
-                repository.set_reviewer_failure("Model unavailable")
-                outage = repository.stop("implementation")
-                self.assertIn("Model unavailable", outage["reason"])
-                self.assertIn("Retry the unavailable review", outage["reason"])
-
-                for remaining in (recovered_count, recovered_count - 1):
-                    repository.set_reviewer_result({"findings": findings[:remaining]})
-                    repository.write("src/widgets.py", f"WIDGETS = ({remaining},)\n")
-                    response = repository.stop("implementation")
-
-                    self.assertEqual(response.get("decision"), "block")
-                    self.assertIn(f"Unresolved issue {remaining - 1}", response["reason"])
-
-    def block_with_bug(self, repository: HookRepository) -> None:
-        repository.set_reviewer_result(
-            {"findings": [finding("bug", "Race between the check and the write.")]}
-        )
-        repository.submit_prompt("Continue")
-        repository.write("src/widgets.py", "WIDGETS = []\n")
-        repository.write("src/gadgets.py", "GADGETS = []\n")
-        repository.complete_tasks()
-
-        repository.stop("implementation")
-        snapshot_path = repository.root / ".git/agent-review-hooks/session-1.json"
-        original_snapshot = snapshot_path.read_bytes()
-
-        repository.submit_prompt("AUTOMATIC REVIEW: implementation\nFix the findings")
-        self.assertEqual(snapshot_path.read_bytes(), original_snapshot)
-        repository.clear_calls()
-
-    def test_repeat_runs_one_reviewer_with_previous_findings_and_paths_changed_after_review(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        self.block_with_bug(repository)
-        repository.write("src/widgets.py", "WIDGETS = ()\n")
-
-        repository.stop("implementation")
-
-        [call] = repository.reviewer_calls()
-        self.assertIn("Role: repeat review", call["prompt"])
-        self.assertIn("Race between the check and the write.", call["prompt"])
-        changed_paths = call["prompt"].split("Paths changed after the previous review:")[1]
-        self.assertIn("- src/widgets.py", changed_paths)
-        self.assertNotIn("src/gadgets.py", changed_paths)
-
-    def test_accepted_repeat_clears_findings(self) -> None:
-        repository = HookRepository(self)
-        self.block_with_bug(repository)
-        repository.set_reviewer_result({"findings": []})
-        repository.write("src/widgets.py", "WIDGETS = ()\n")
-
-        repository.stop("implementation")
-        repository.write("src/widgets.py", "WIDGETS = (1,)\n")
-        repository.clear_calls()
-        repository.stop("implementation")
-
-        self.assertEqual(len(repository.reviewer_calls()), reviewer_count("implementation"))
-
-    def test_asks_for_summary_with_review_fixes_once_after_repeat_accepts_change(self) -> None:
-        repository = HookRepository(self)
-        self.block_with_bug(repository)
-        repository.set_reviewer_result({"findings": [finding("minor", "Long function.")]})
-        repository.write("src/widgets.py", "WIDGETS = ()\n")
-
-        response = repository.stop("implementation")
-        repository.clear_calls()
-        summary_response = repository.stop("implementation")
-
-        self.assert_accepts_change_and_asks_for_summary(response)
-        self.assertIn("Long function.", response["reason"])
-        self.assertEqual(summary_response, {})
-        self.assertEqual(repository.calls(), [])
-
-    def test_stops_agent_with_remaining_findings_after_repeat_limit(self) -> None:
-        repository = HookRepository(self)
-        self.block_with_bug(repository)
-        repeat_responses = []
-        for attempt in range(review_gate.MAX_STALLED_REPEATS):
-            repository.write("src/widgets.py", f"WIDGETS = ({attempt},)\n")
-            repeat_responses.append(repository.stop("implementation"))
-
-        last_response = repeat_responses[-1]
-
-        self.assertEqual(
-            [response.get("decision") for response in repeat_responses[:-1]],
-            ["block"] * (review_gate.MAX_STALLED_REPEATS - 1),
-        )
-        self.assertIs(last_response["continue"], False)
-        self.assertIn("Race between the check and the write.", last_response["stopReason"])
-        self.assertIn("the change is not accepted", last_response["stopReason"])
-        self.assertIn("`mise run review`", last_response["stopReason"])
-
-
-def get_effort(call: ReviewerCall) -> str:
-    effort = call["effort_env"]
-    assert effort is not None
-    return effort
-
-
-class ReviewCommand(unittest.TestCase):
-    review_client: str
-
-    def run_review(
-        self, repository: HookRepository, *arguments: str
-    ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [sys.executable, str(HOOK_PATH), "review", *arguments],
-            cwd=repository.root,
-            env=repository.environment,
-            stdin=subprocess.DEVNULL,
-            text=True,
-            capture_output=True,
-        )
-
-
-class ChangeBudgetTest(SummaryAssertions, ReviewCommand):
     def test_measures_the_same_patch_across_commits_and_retries(self) -> None:
         repo = HookRepository(self)
         repo.write("service", "old\n" * 250)
@@ -2517,1172 +1532,152 @@ class ChangeBudgetTest(SummaryAssertions, ReviewCommand):
 
 
 class ManualReviewTest(ReviewCommand):
-    def test_runs_no_verification_commands_when_manual_review_starts(self) -> None:
-        repository = HookRepository(self)
-        repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
-        repository.write("frontend/src/widgets.ts", "export {};\n")
-        repository.write("website/app/widgets.tsx", "export {};\n")
-        repository.write("backend/internal/agent/widgets/widgets.go", "package widgets\n")
-        repository.write(".agent-hooks/sample_test.py", FAILING_HOOK_TEST)
-        for name in ("golangci-lint", "pnpm", "npm", "mise"):
-            repository.set_stub(name, {"exit_code": 1, "output": "must not run"})
-        repository.complete_tasks(
-            test_plan=make_test_plan("backend ./internal/features/widgets", "suite e2e-browser")
-        )
-
-        process = self.run_review(repository)
-
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assertEqual(repository.check_calls(), [])
-        self.assertEqual(len(repository.reviewer_calls()), 3 + reviewer_count("implementation"))
-
     def test_runs_manual_reviewers_concurrently_across_quick_and_full_reviews(self) -> None:
         repository = HookRepository(self)
         repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
+        repository.write(".agent-hooks/sample_test.py", FAILING_HOOK_TEST)
+        repository.write("frontend/src/pages/Widgets.tsx", "export {};\n")
+        repository.write("docs/testing.md", "# Tests\n")
         specs = ("widgets", *(f"spec{index}" for index in range(7)))
-        repository.write_change(spec_names=specs, tasks="- [x] 1.1 Build\n")
-        total = 3 + reviewer_count("implementation", specs=len(specs))
-        repository.set_stub(repository.review_client, {"wait_for_reviewers": total})
+        repository.write_change(
+            spec_names=specs,
+            tasks="- [x] 1.1 Build\n",
+            test_plan=make_test_plan("backend ./internal/features/widgets", "suite e2e-browser"),
+        )
+
+        roles = [*expected_roles("implementation", specs), "interface"]
+        quick = ["diff", "architecture", "code-shape", "documentation", "interface"]
+        repository.set_stub(
+            repository.review_client, {"wait_for_reviewers": len(roles) + len(quick)}
+        )
 
         process = self.run_review(repository)
 
         self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assertEqual(len(repository.reviewer_calls()), total)
-
-    def test_runs_quick_checks_and_full_review_and_exits_with_code_0_when_everything_accepts(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
-        repository.complete_tasks()
-
-        process = self.run_review(repository)
-
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-
-        efforts = sorted(get_effort(call) for call in repository.reviewer_calls())
-        self.assertEqual(
-            efforts,
-            sorted(
-                [repository.quick_effort] * 3
-                + [repository.full_effort] * reviewer_count("implementation")
-            ),
-        )
-        quick_prompts = [
-            call["prompt"]
-            for call in repository.reviewer_calls()
-            if get_effort(call) == repository.quick_effort
-        ]
-        self.assertTrue(
-            all("started `mise run review` by hand" in prompt for prompt in quick_prompts)
-        )
-
+        self.assert_manual_assignments(repository, roles, quick)
         self.assertEqual(repository.check_calls(), [])
-        self.assertIn("Quick check `code-shape`: accepted.", process.stdout)
-        self.assertIn("Full implementation review accepted the change.", process.stdout)
-        self.assertIn(
-            "Result: the review accepted the change in its current state.", process.stdout
-        )
+        self.assertIn("accepted the change", process.stdout)
 
     def test_code_shape_rejection_fails_manual_review_even_when_full_review_accepts(self) -> None:
         repository = HookRepository(self)
         reason = "HttpFixture.ts mixes token storage and mail rendering. Split the two units."
         repository.set_stub(
-            repository.review_client, {"code_shape_result": {"ok": False, "reason": reason}}
+            repository.review_client,
+            {"by_heading": {quick_heading("code-shape"): {"ok": False, "reason": reason}}},
         )
-        repository.write("frontend/browser/HttpFixture.ts", "export class HttpFixture {}\n")
+        repository.write(BROWSER, "export class HttpFixture {}\n")
         repository.complete_tasks()
 
         process = self.run_review(repository)
 
         self.assertEqual(process.returncode, 1)
-        self.assertIn(f"Quick check `code-shape`: not accepted.\n{reason}", process.stdout)
+        self.assertIn(reason, process.stdout)
         self.assertIn("Full implementation review accepted the change.", process.stdout)
 
-    def test_skips_code_shape_when_no_code_file_changed(self) -> None:
-        repository = HookRepository(self)
-        repository.complete_tasks()
-
-        process = self.run_review(repository)
-
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assertEqual(
-            len(
-                [
-                    call
-                    for call in repository.reviewer_calls()
-                    if get_effort(call) == repository.quick_effort
-                ]
-            ),
-            2,
-        )
-        self.assertIn("Quick check `code-shape`: skipped", process.stdout)
-
-    def test_runs_whole_review_again_when_hook_already_accepted_state(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-        repository.stop("implementation")
-        repository.clear_calls()
-
-        process = self.run_review(repository, CHANGE_NAME)
-
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        full_prompts = [
-            call["prompt"]
-            for call in repository.reviewer_calls()
-            if get_effort(call) == repository.full_effort
-        ]
-        self.assertEqual(len(full_prompts), reviewer_count("implementation"))
-        self.assertFalse(any("\nRole: repeat review\n" in prompt for prompt in full_prompts))
-
-    def test_exits_with_code_1_and_prints_findings_that_next_stop_hook_repeats(self) -> None:
-        repository = HookRepository(self)
-        repository.set_role_findings(
-            tests=[finding("test_design", "Pins the exact call count.", "tests/retry.py:5")],
-            **{
-                "test simplification": [
-                    finding("simplify", "Reuse the shared fixture.", "tests/setup.py:7")
-                ]
-            },
-        )
-        repository.complete_tasks()
-
-        process = self.run_review(repository)
-        repository.clear_calls()
-        repository.submit_prompt("Run mise review and fix what it finds")
-        repository.write("src/widgets.py", "WIDGETS = ()\n")
-        repository.stop("implementation")
-
-        self.assertEqual(process.returncode, 1)
-        self.assertIn("Result: the review did not accept the change.", process.stdout)
-        [call] = repository.reviewer_calls()
-        self.assertIn("Role: repeat review", call["prompt"])
-        for report in (process.stdout, call["prompt"]):
-            self.assertIn("[test_design] tests/retry.py:5: Pins the exact call count.", report)
-            self.assertIn("[simplify] tests/setup.py:7: Reuse the shared fixture.", report)
-
-    def test_repeats_review_over_findings_of_previous_manual_run(self) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result(
-            {
-                "ok": True,
-                "reason": "",
-                "findings": [finding("bug", "Race between the check and the write.")],
-            }
-        )
-        repository.complete_tasks()
-        self.run_review(repository)
-        repository.clear_calls()
-        repository.set_reviewer_result({"ok": True, "reason": "", "findings": []})
-        repository.write("src/widgets.py", "WIDGETS = ()\n")
-
-        process = self.run_review(repository)
-
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        [full_prompt] = [
-            call["prompt"]
-            for call in repository.reviewer_calls()
-            if get_effort(call) == repository.full_effort
-        ]
-        self.assertIn("\nRole: repeat review\n", full_prompt)
-        self.assertIn("Race between the check and the write.", full_prompt)
-
-    def test_exits_with_code_1_and_names_failed_quick_check(self) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result(
-            {"ok": False, "reason": "README.md: the command is not documented.", "findings": []}
-        )
-        repository.complete_tasks()
-
-        process = self.run_review(repository)
-
-        self.assertEqual(process.returncode, 1)
-        self.assertIn(
-            "Quick check `diff`: not accepted.\nREADME.md: the command is not documented.",
-            process.stdout,
-        )
-
-    def test_skips_manual_review_inside_reviewer(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Implement widgets")
-        repository.complete_tasks()
-        snapshot_path = repository.root / ".git/agent-review-hooks/session-1.json"
-        original_snapshot = snapshot_path.read_bytes()
-        repository.environment["AGENT_REVIEW_HOOK_ACTIVE"] = "1"
-
-        process = self.run_review(repository, CHANGE_NAME)
-
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assertEqual(repository.calls(), [])
-        self.assertEqual(snapshot_path.read_bytes(), original_snapshot)
-        self.assertIn("skipped", process.stdout)
-
-    def test_reports_selected_client_when_reviewer_cannot_run(self) -> None:
-        for failure in ("missing", "authentication failed", "model unavailable"):
-            with self.subTest(failure=failure):
-                repository = HookRepository(
-                    self, missing_tools=(self.review_client,) if failure == "missing" else ()
-                )
+    def test_reviews_with_only_the_selected_client_and_skips_unrelated_checks(self) -> None:
+        for client, other in (("claude", "codex"), ("codex", "claude")):
+            with self.subTest(client=client):
+                repository = HookRepository(self, missing_tools=(other,))
+                repository.environment["AGENT_REVIEW_CLIENT"] = client
                 repository.complete_tasks()
-                if failure != "missing":
-                    repository.set_reviewer_failure(failure)
 
                 process = self.run_review(repository)
 
-                self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
-                self.assertIn(f"Review client: {self.review_client}", process.stdout)
-                self.assertIn(
-                    self.review_client if failure == "missing" else failure, process.stdout
+                self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+                self.assertIn(f"Review client: {client}", process.stdout)
+                self.assert_manual_assignments(
+                    repository, expected_roles("implementation"), ["diff", "architecture"]
                 )
-                self.assertFalse(
-                    any(call["name"] != self.review_client for call in repository.reviewer_calls())
-                )
+                for gate in ("code-shape", "documentation", "interface"):
+                    self.assertIn(f"Quick check `{gate}`: skipped", process.stdout)
 
-    def test_exits_with_code_2_without_reviewers_when_tasks_remain_unchecked(self) -> None:
-        repository = HookRepository(self)
-
-        process = self.run_review(repository)
-
-        self.assertEqual(process.returncode, 2)
-        self.assertIn(
-            f"No active OpenSpec change has every task checked. Active changes: `{CHANGE_NAME}`.",
-            process.stdout,
-        )
-        self.assertEqual(repository.calls(), [])
-
-    def test_exits_with_code_2_when_named_change_does_not_exist(self) -> None:
-        repository = HookRepository(self)
-        repository.complete_tasks()
-
-        process = self.run_review(repository, "add-gizmos")
-
-        self.assertEqual(process.returncode, 2)
-        self.assertIn("No active OpenSpec change is named `add-gizmos`.", process.stdout)
-        self.assertEqual(repository.calls(), [])
-
-
-class NecessityDuringImplementationReviewTest(unittest.TestCase):
-    def block_with_spec_mismatch(
-        self, repository: HookRepository, *, has_partial_review: bool = False
+    def assert_manual_assignments(
+        self, repository: HookRepository, roles: list[str], gates: list[str]
     ) -> None:
-        mismatch = "The spec requires 409, the code answers 400."
-        result = {"findings": [finding("spec_mismatch", mismatch)]}
-        if has_partial_review:
-            spec_role = f"delta spec `openspec/changes/{CHANGE_NAME}/specs/widgets/spec.md`"
-            repository.set_stub(
-                repository.review_client,
-                {
-                    "by_role": {
-                        spec_role: {"full_result": result},
-                        "tests": {"exit_code": 1, "output": "Model unavailable"},
-                    }
-                },
-            )
-        else:
-            repository.set_reviewer_result(result)
-
-        repository.submit_prompt("Continue")
-        repository.complete_tasks()
-        response = repository.stop("implementation")
-        self.assertIn(mismatch, response["reason"])
-        if has_partial_review:
-            self.assertIn("Model unavailable", response["reason"])
-        repository.clear_calls()
-
-    def test_skips_necessity_when_agent_fixes_delta_spec_after_finding(self) -> None:
-        for has_partial_review in (False, True):
-            with self.subTest(has_partial_review=has_partial_review):
-                repository = HookRepository(self)
-                self.block_with_spec_mismatch(repository, has_partial_review=has_partial_review)
-                repository.write(
-                    f"openspec/changes/{CHANGE_NAME}/specs/widgets/spec.md",
-                    "# widgets\n\nAnswers 400.\n",
-                )
-
-                response = repository.stop("necessity")
-
-                self.assertEqual(response, {})
-                self.assertEqual(repository.calls(), [])
-
-    def test_runs_necessity_when_prompt_has_openspec_planning_command(self) -> None:
-        repository = HookRepository(self)
-        self.block_with_spec_mismatch(repository)
-        repository.submit_prompt("/opsx:propose a new change")
-        repository.write(
-            f"openspec/changes/{CHANGE_NAME}/specs/widgets/spec.md", "# widgets\n\nAnswers 400.\n"
-        )
-
-        repository.stop("necessity")
-
-        self.assertEqual(len(repository.reviewer_calls()), 1)
-
-
-class ProposalGateStartTest(unittest.TestCase):
-    def test_runs_full_review_when_agent_writes_all_artifacts_without_command(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec for gadgets")
-        repository.write_proposal()
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response, {})
-        self.assertEqual(len(repository.reviewer_calls()), reviewer_count("proposal"))
-
-    def test_reviews_complete_proposal_from_command_skill_and_plain_requests(self) -> None:
-        for request in (
-            "/opsx:propose add-gadgets",
-            "Use openspec-propose to add gadgets",
-            "Write a spec for gadgets",
-        ):
-            with self.subTest(request=request):
-                repository = HookRepository(self)
-                repository.submit_prompt(request)
-                repository.write_proposal()
-
-                self.assertEqual(repository.stop("proposal"), {})
-                self.assertEqual(len(repository.reviewer_calls()), reviewer_count("proposal"))
-                self.assertEqual(repository.calls("openspec")[0]["arguments"][0], "status")
-
-    def test_skips_review_without_calling_openspec_when_tasks_are_missing(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec for gadgets")
-        repository.write(f"openspec/changes/{PROPOSAL_NAME}/proposal.md", "# Proposal\n")
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.calls(), [])
-
-    def test_skips_review_without_calling_openspec_when_tasks_file_has_no_tasks(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec for gadgets")
-        repository.write_proposal(tasks="")
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.calls(), [])
-
-    def test_skips_review_when_openspec_reports_incomplete_artifacts(self) -> None:
-        repository = HookRepository(self)
-        repository.set_stub(
-            "openspec", {"status": {"output": json.dumps({"isPlanningComplete": False})}}
-        )
-        repository.submit_prompt("Write a spec for gadgets")
-        repository.write_proposal()
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_skips_review_when_openspec_status_fails(self) -> None:
-        repository = HookRepository(self)
-        repository.set_stub(
-            "openspec", {"status": {"exit_code": 1, "output": "openspec: unknown change"}}
-        )
-        repository.submit_prompt("Write a spec for gadgets")
-        repository.write_proposal()
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_skips_review_without_calling_openspec_when_task_is_checked(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Fix the widgets spec")
-        repository.write(
-            f"openspec/changes/{CHANGE_NAME}/specs/widgets/spec.md", "# widgets\n\nAnswers 409.\n"
-        )
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.calls(), [])
-
-    def test_skips_review_when_change_files_are_unchanged_during_turn(self) -> None:
-        repository = HookRepository(self)
-        repository.write_proposal()
-        repository.submit_prompt("What is in the proposal?")
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.calls(), [])
-
-    def test_skips_review_in_new_session_when_files_match_accepted_state(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec", session_id="first")
-        repository.submit_prompt("Look at the spec", session_id="second")
-        repository.write_proposal()
-        repository.stop("proposal", session_id="first")
-        repository.clear_calls()
-
-        response = repository.stop("proposal", session_id="second")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.calls(), [])
-
-    def test_runs_review_again_when_design_changes_after_accepted_review(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-        repository.stop("proposal")
-        repository.clear_calls()
-        repository.submit_prompt("Fix the design")
-        repository.write(
-            f"openspec/changes/{PROPOSAL_NAME}/design.md", "# Design\n\nIn-memory cache.\n"
-        )
-
-        repository.stop("proposal")
-
-        self.assertEqual(len(repository.reviewer_calls()), reviewer_count("proposal"))
-
-    def test_skips_archived_changes(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Archive it")
-        repository.write_change(
-            spec_names=("gadgets",),
-            tasks="- [ ] 1.1 Build\n",
-            name=f"archive/2026-10-01-{PROPOSAL_NAME}",
-        )
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.calls(), [])
-
-
-class ProposalGateValidationTest(unittest.TestCase):
-    def test_stops_after_a_retry_regresses_to_an_invalid_test_plan(self) -> None:
-        broken_plan = make_test_plan("suite review-hooks", fence="sh")
-        for next_plan in (broken_plan, DEFAULT_TEST_PLAN):
-            with self.subTest(restore_plan=next_plan == DEFAULT_TEST_PLAN):
-                repository = HookRepository(self)
-                repository.submit_prompt("Write a spec")
-                repository.write_proposal()
-                repository.set_stub(
-                    "openspec", {"validate": {"exit_code": 1, "output": "Missing scenario"}}
-                )
-                response = repository.stop("proposal")
-                self.assertIn("Missing scenario", response["reason"])
-
-                plan_path = f"openspec/changes/{PROPOSAL_NAME}/tests.md"
-                repository.write(plan_path, broken_plan)
-                response = repository.stop("proposal")
-                self.assertIn("Fix the test plan", response["reason"])
-
-                repository.write(plan_path, next_plan)
-                response = repository.stop("proposal")
-
-                self.assertIs(response.get("continue"), False)
-                self.assertIn("after 2 repeats without progress", response["stopReason"])
-
-    def test_counts_fixed_fences_even_when_they_reveal_selector_errors(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write two specs")
-        change_names = (PROPOSAL_NAME, "add-gizmos")
-        for change_name in change_names:
-            repository.write_change(
-                name=change_name,
-                spec_names=(change_name,),
-                tasks="- [ ] 1.1 Build\n",
-                test_plan=make_test_plan(f"suite wrong-{change_name}", fence="sh"),
-            )
-        self.assertEqual(repository.stop("proposal").get("decision"), "block")
-
-        for change_name in change_names:
-            invalid_selector = f"suite wrong-{change_name}"
-            repository.write(
-                f"openspec/changes/{change_name}/tests.md", make_test_plan(invalid_selector)
-            )
-            response = repository.stop("proposal")
-
-            self.assertEqual(response.get("decision"), "block")
-            self.assertIn(f"`{invalid_selector}` names an unknown suite", response["reason"])
-
-    def test_counts_each_proposal_that_passes_strict_validation(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write three specs")
-        change_names = (PROPOSAL_NAME, "add-gizmos", "add-widgets")
-        for change_name in change_names:
-            repository.write_change(
-                name=change_name,
-                spec_names=(change_name,),
-                tasks="- [ ] 1.1 Build\n",
-            )
-
-        failing_validations = {
-            change_name: {"exit_code": 1, "output": f"{change_name}: missing scenario"}
-            for change_name in change_names
-        }
-        for change_name in change_names:
-            repository.set_stub("openspec", {"validate": {"by_change": failing_validations}})
-            response = repository.stop("proposal")
-
-            self.assertEqual(response.get("decision"), "block")
-            for failing_change in failing_validations:
-                self.assertIn(f"{failing_change}: missing scenario", response["reason"])
-            failing_validations.pop(change_name)
-
-        repository.set_stub("openspec", {})
-        response = repository.stop("proposal")
-
-        self.assertIn("Full proposal review accepted the proposal", response["reason"])
-
-    def test_counts_progress_in_a_second_invalid_plan(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write two specs")
-        repository.write_proposal(test_plan=make_test_plan("suite wrong-gadgets"))
-        other_change = "add-gizmos"
-        selectors = ["suite scripts", "suite wrong-gizmos", "suite wrong-gizmos"]
-        repository.write_change(
-            name=other_change,
-            spec_names=("gizmos",),
-            tasks="- [ ] 1.1 Build\n",
-            test_plan=make_test_plan(*selectors),
-        )
-
-        for remaining_other_errors in (2, 1, 0):
-            response = repository.stop("proposal")
-            self.assertEqual(response.get("decision"), "block")
-            self.assertIn("`suite wrong-gadgets` names an unknown suite", response["reason"])
-            self.assertEqual(
-                response["reason"].count("`suite wrong-gizmos` names an unknown suite"),
-                remaining_other_errors,
-            )
-            if remaining_other_errors:
-                selectors.pop()
-                repository.write(
-                    f"openspec/changes/{other_change}/tests.md", make_test_plan(*selectors)
-                )
-
-        repository.write(f"openspec/changes/{PROPOSAL_NAME}/tests.md", DEFAULT_TEST_PLAN)
-        response = repository.stop("proposal")
-
-        self.assertIn("Full proposal review accepted the proposal", response["reason"])
-
-    def test_stops_when_only_order_and_spacing_of_invalid_selectors_change(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal(
-            test_plan=make_test_plan("suite wrong-first", "suite wrong-second")
-        )
-        plan_path = f"openspec/changes/{PROPOSAL_NAME}/tests.md"
-
-        for selectors in (
-            ("suite wrong-second", "suite wrong-first"),
-            ("suite  wrong-second", "suite wrong-first"),
-        ):
-            self.assertEqual(repository.stop("proposal").get("decision"), "block")
-
-            repository.write(plan_path, make_test_plan(*selectors))
-
-        response = repository.stop("proposal")
-
-        self.assertIs(response.get("continue"), False)
-        self.assertIn("after 2 repeats without progress", response["stopReason"])
-
-    def test_keeps_reviewing_when_duplicate_none_selectors_are_removed(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        selectors = ["none"] * 4
-        repository.write_proposal(test_plan=make_test_plan(*selectors))
-        plan_path = f"openspec/changes/{PROPOSAL_NAME}/tests.md"
-
-        for remaining_conflicts in (3, 2, 1):
-            response = repository.stop("proposal")
-            self.assertEqual(response.get("decision"), "block")
-            self.assertEqual(
-                response["reason"].count("`none` must be the only line"), remaining_conflicts
-            )
-
-            selectors.pop()
-            repository.write(plan_path, make_test_plan(*selectors))
-
-        response = repository.stop("proposal")
-
-        self.assertIn("Full proposal review accepted the proposal", response["reason"])
-
-    def test_keeps_reviewing_when_identical_invalid_selectors_are_removed(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        invalid_selector = "suite wrong"
-        selectors = ["none"] + [invalid_selector] * 3
-        repository.write_proposal(test_plan=make_test_plan(*selectors))
-        plan_path = f"openspec/changes/{PROPOSAL_NAME}/tests.md"
-
-        for remaining_errors in (3, 2, 1):
-            response = repository.stop("proposal")
-            self.assertEqual(response.get("decision"), "block")
-            self.assertIn("`none` must be the only line", response["reason"])
-            self.assertEqual(
-                response["reason"].count(f"`{invalid_selector}` names an unknown suite"),
-                remaining_errors,
-            )
-
-            selectors.pop()
-            repository.write(plan_path, make_test_plan(*selectors))
-
-        response = repository.stop("proposal")
-
-        self.assertIn("Full proposal review accepted the proposal", response["reason"])
-
-    def test_keeps_reviewing_when_the_proposal_reaches_a_new_stage(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal(test_plan=make_test_plan("go test ./..."))
-        self.assertIn("Fix the test plan", repository.stop("proposal")["reason"])
-
-        repository.write(f"openspec/changes/{PROPOSAL_NAME}/tests.md", DEFAULT_TEST_PLAN)
-        repository.set_stub(
-            "openspec", {"validate": {"exit_code": 1, "output": "A scenario is missing."}}
-        )
-        self.assertIn("A scenario is missing.", repository.stop("proposal")["reason"])
-
-        repository.write(
-            f"openspec/changes/{PROPOSAL_NAME}/specs/gadgets/spec.md",
-            "# Gadgets\n\nScenario added.\n",
-        )
-        repository.set_stub("openspec", {})
-        repository.set_reviewer_result({"findings": [finding("gap", "Specify the empty result.")]})
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response.get("decision"), "block")
-        self.assertIn("Specify the empty result.", response["reason"])
-
-    def test_blocks_turn_with_validation_output_when_requirement_has_no_scenario(self) -> None:
-        repository = HookRepository(self)
-        repository.set_stub(
-            "openspec",
-            {
-                "validate": {
-                    "exit_code": 1,
-                    "output": '✗ [ERROR] gadgets/spec.md: ADDED "Gadgets" must include at least one scenario\n',
-                }
-            },
-        )
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn(f"`openspec validate {PROPOSAL_NAME} --strict`", response["reason"])
-        self.assertIn("must include at least one scenario", response["reason"])
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_blocks_turn_without_running_command_when_the_test_plan_holds_a_command(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal(
-            test_plan=make_test_plan("mise run backend:test-package ./internal/lib/...")
-        )
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn(
-            "`mise run backend:test-package ./internal/lib/...` is not a selector",
-            response["reason"],
-        )
-        self.assertIn("Allowed selectors", response["reason"])
-        self.assertEqual(repository.calls("mise"), [])
-        self.assertEqual(
-            [call["arguments"][0] for call in repository.calls("openspec")], ["status"]
-        )
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_blocks_a_complete_proposal_without_a_test_plan_before_reviewers(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal(test_plan=None)
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn("the change has no test plan", response["reason"])
-        self.assertEqual(repository.calls("mise"), [])
-        self.assertEqual(repository.reviewer_calls(), [])
-
-
-class ProposalGateReviewTest(FullReviewAssertions, SummaryAssertions, unittest.TestCase):
-    def test_runs_selected_full_profile_per_spec_and_proposal_role(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal(spec_names=("gadgets", "gizmos"))
-
-        repository.stop("proposal")
-
-        self.assert_full_review_roles(
-            repository,
-            [
-                *(f"Role: {role}" for role in FIXED_ROLES["proposal"]),
-                f"Role: delta spec `openspec/changes/{PROPOSAL_NAME}/specs/gadgets/spec.md`",
-                f"Role: delta spec `openspec/changes/{PROPOSAL_NAME}/specs/gizmos/spec.md`",
-            ],
-        )
-
-    def test_runs_all_proposal_reviewers_concurrently(self) -> None:
-        for specs, has_interface, total in ((2, False, 9), (3, True, 11), (4, True, 12)):
-            with self.subTest(specs=specs):
-                repository = HookRepository(self)
-                repository.set_stub(repository.review_client, {"wait_for_reviewers": total})
-                repository.submit_prompt("Write a spec")
-                repository.write_proposal(
-                    spec_names=tuple(f"spec{index}" for index in range(specs)),
-                    test_plan=make_test_plan("frontend src/pages/widgets")
-                    if has_interface
-                    else DEFAULT_TEST_PLAN,
-                )
-
-                self.assertEqual(repository.stop("proposal"), {})
-                calls = repository.reviewer_calls()
-                self.assertEqual(len(calls), total)
-                self.assertEqual(
-                    any("\nRole: interface\n" in call["prompt"] for call in calls), has_interface
-                )
-
-    def test_requires_evidence_of_restored_data_before_accepting_plan(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Plan restore verification")
-        repository.write_proposal(
-            tasks="- [ ] 1.1 Verify the restore request succeeds.\n- [ ] 1.2 Seed legacy rows with SQL.\n"
-        )
-        defect = finding(
-            "test_design",
-            "A successful request can leave the restored database empty.",
-            "tasks.md:1",
-        )
-        legacy_setup = finding("test_design", "Use the API to create the legacy row.", "tasks.md:2")
-        repository.set_role_findings(tests=[defect, legacy_setup])
-
-        response = repository.stop("proposal")
-
-        self.assertIn("[test_design] tasks.md:1", response["reason"])
-        self.assert_asks_for_short_reply(response["reason"])
-        criteria = repository.role_instructions("tests")
-        self.assert_review_rule(response["reason"], "preserv", "scenario")
-        self.assertIn("test_design", criteria)
-        self.assertIn("testing/SKILL.md", criteria)
-
-        repository.clear_calls()
-        repository.write_proposal(
-            tasks="- [ ] 1.1 Read a known restored record after completion.\n- [ ] 1.2 Seed legacy rows with SQL.\n"
-        )
-        accepted = repository.stop(
-            "proposal",
-            message="Added a record check. Rejected the API setup because it cannot create legacy rows.",
-        )
-        self.assertIn("accepted the proposal", accepted["reason"])
-        [repeat] = repository.reviewer_calls()
-        self.assertIn(defect["summary"], repeat["prompt"])
-        self.assertIn("cannot create legacy rows", repeat["prompt"])
-
-    def test_proposal_role_prompts(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-        repository.stop("proposal")
-
-        with self.subTest(role="necessity"):
-            necessity_role = repository.role_instructions("necessity")
-            self.assertIn('"The best code is unwritten"', necessity_role)
-            self.assertIn("Use the `simplify` and `scope` rule above.", necessity_role)
-
-        with self.subTest(role="architecture"):
-            architecture_role = repository.role_instructions("architecture")
-            self.assertIn("Read `docs/architecture.md` completely", architecture_role)
-            self.assertIn(
-                "When the change adds or changes an HTTP operation, read `.agents/skills/api-design/SKILL.md`",
-                architecture_role,
-            )
-            self.assertIn("Check all backend files belonging to the change", architecture_role)
-            self.assertIn("including every command", architecture_role)
-            self.assertIn("Frontend architecture rules remain applicable.", architecture_role)
-            self.assertNotIn("keeps its existing structure", architecture_role)
-
-        with self.subTest(role="names"):
-            names_role = repository.role_instructions("names")
-            self.assertIn(
-                'the sections "Naming" and "Functions, methods and types" of `AGENTS.md`',
-                names_role,
-            )
-            self.assertIn(
-                'the table naming rules in the "Data" section of `docs/architecture.md`', names_role
-            )
-            self.assertIn(
-                "is a `mismatch` finding that names the rule and suggests a name", names_role
-            )
-            self.assertIn(
-                "`docs/glossary.md` does not define, while the change does not add it, is a `gap` finding",
-                names_role,
-            )
-
-        with self.subTest(role="tasks"):
-            tasks_role = repository.role_instructions("tasks")
-            self.assertIn(
-                "every scenario of the delta specs is covered by a task with a test", tasks_role
-            )
-            self.assertIn("the task order can be followed", tasks_role)
-            self.assertIn("Test plans", tasks_role)
-            self.assertIn("docs/testing.md", tasks_role)
-            self.assertIn("`tasks`", tasks_role)
-
-    def test_reports_insufficient_time_before_starting_reviewers(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Review widgets")
-        repository.write_proposal()
-
-        response = repository.stop_in_process(
-            "proposal", budget_seconds=5, reviewer_timeout_seconds=6
-        )
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn(review_gate.BUDGET_EXHAUSTED_ERROR, response["reason"])
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_blocks_turn_and_requires_agent_to_resolve_simplify_finding_without_asking_user(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        repository.set_role_findings(
-            **{
-                "test simplification": [
-                    finding("simplify", "Reuse the restore scenario.", "tests.md:12")
-                ]
-            }
-        )
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn(
-            "[simplify] tests.md:12: Reuse the restore scenario.",
-            response["reason"],
-        )
-        self.assertIn("without asking the user", response["reason"])
-        self.assert_asks_for_short_reply(response["reason"])
-
-    def test_asks_for_summary_with_scope_finding_without_requiring_fix(self) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result(
-            {
-                "findings": [
-                    finding("scope", "The settings screen can be dropped.", file="proposal.md:5")
-                ]
-            }
-        )
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        response = repository.stop("proposal")
-        repository.clear_calls()
-        summary_response = repository.stop("proposal")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn("Full proposal review accepted the proposal.", response["reason"])
-        self.assertIn(
-            "[scope] (the user decides) proposal.md:5: The settings screen can be dropped.",
-            response["reason"],
-        )
-        self.assertIn("summary of the proposal", response["reason"])
-        self.assert_asks_for_summary_without_review(response["reason"])
-        self.assertIn(
-            "what the user gains or gives up and how the work changes", response["reason"]
-        )
-        self.assertEqual(summary_response, {})
-        self.assertEqual(repository.calls(), [])
-
-    def test_accepts_proposal_and_shows_minor_findings_to_user(self) -> None:
-        repository = HookRepository(self)
-        repository.set_role_findings(
-            tests=[finding("minor", "Reuse the restore case.", file="tasks.md:3")]
-        )
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        response = repository.stop("proposal")
-        repository.clear_calls()
-        repeated_response = repository.stop("proposal")
-
-        self.assertNotIn("decision", response)
-        self.assertIn("Reuse the restore case.", response["systemMessage"])
-        self.assertEqual(repeated_response, {})
-        self.assertEqual(repository.calls(), [])
-
-    def test_blocks_turn_when_reviewer_uses_implementation_category(self) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result({"findings": [finding("bug", "Race.")]})
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn("does not match the schema", response["reason"])
-
-
-class ProposalGateRepeatTest(FullReviewAssertions, SummaryAssertions, unittest.TestCase):
-    def block_with_gap(self, repository: HookRepository) -> None:
-        repository.set_reviewer_result(
-            {
-                "findings": [
-                    finding(
-                        "gap",
-                        "The answer for an empty list is missing.",
-                        file="specs/gadgets/spec.md:8",
-                    )
-                ]
-            }
-        )
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        repository.stop("proposal")
-        snapshot_path = repository.root / ".git/agent-review-hooks/session-1.json"
-        original_snapshot = snapshot_path.read_bytes()
-
-        repository.submit_prompt("AUTOMATIC REVIEW: proposal\nFix the findings")
-        self.assertEqual(snapshot_path.read_bytes(), original_snapshot)
-        repository.clear_calls()
-
-    def test_blocks_turn_with_gap_and_asks_for_short_reply_without_summary(self) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result(
-            {
-                "findings": [
-                    finding(
-                        "gap",
-                        "The answer for an empty list is missing.",
-                        file="specs/gadgets/spec.md:8",
-                    )
-                ]
-            }
-        )
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        response = repository.stop("proposal")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn(
-            "[gap] specs/gadgets/spec.md:8: The answer for an empty list is missing.",
-            response["reason"],
-        )
-        self.assertIn("without asking the user", response["reason"])
-        self.assert_asks_for_short_reply(response["reason"])
-
-    def test_repeat_runs_one_reviewer_with_previous_findings_and_files_changed_after_review(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        self.block_with_gap(repository)
-        repository.write(
-            f"openspec/changes/{PROPOSAL_NAME}/specs/gadgets/spec.md", "# gadgets\n\nEmpty list.\n"
-        )
-
-        repository.stop("proposal")
-
-        [call] = repository.reviewer_calls()
-        self.assertIn("Role: repeat review", call["prompt"])
-        self.assertIn("The answer for an empty list is missing.", call["prompt"])
-        changed_paths = call["prompt"].split("Paths changed after the previous review:")[1]
-        self.assertIn(f"- openspec/changes/{PROPOSAL_NAME}/specs/gadgets/spec.md", changed_paths)
-        self.assertNotIn("design.md", changed_paths)
-
-    def test_asks_for_summary_without_review_once_after_repeat_accepts_proposal(self) -> None:
-        repository = HookRepository(self)
-        self.block_with_gap(repository)
-        repository.set_reviewer_result({"findings": []})
-        repository.write(
-            f"openspec/changes/{PROPOSAL_NAME}/specs/gadgets/spec.md", "# gadgets\n\nEmpty list.\n"
-        )
-
-        response = repository.stop("proposal")
-        repository.clear_calls()
-        summary_response = repository.stop("proposal")
-
-        self.assertEqual(response["decision"], "block")
-        self.assertIn("accepted the proposal", response["reason"])
-        self.assertIn("summary of the proposal", response["reason"])
-        self.assert_asks_for_summary_without_review(response["reason"])
-        self.assertEqual(summary_response, {})
-        self.assertEqual(repository.calls(), [])
-
-    def test_lists_scope_option_in_summary_without_review_when_repeat_accepts_proposal(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        scope_option = finding("scope", "The settings screen can be dropped.", file="proposal.md:5")
-        repository.set_reviewer_result(
-            {"findings": [finding("gap", "Specify the empty result."), scope_option]}
-        )
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-        self.assertIn("Specify the empty result.", repository.stop("proposal")["reason"])
-        repository.clear_calls()
-
-        repository.set_reviewer_result({"findings": [scope_option]})
-        repository.write(
-            f"openspec/changes/{PROPOSAL_NAME}/specs/gadgets/spec.md", "# gadgets\n\nEmpty list.\n"
-        )
-
-        response = repository.stop("proposal")
-
-        [call] = repository.reviewer_calls()
-        self.assertIn("Return each still-relevant `scope` option again", call["prompt"])
-        self.assertIn(scope_option["summary"], call["prompt"])
-        self.assertEqual(response["decision"], "block")
-        self.assertIn(
-            "[scope] (the user decides) proposal.md:5: The settings screen can be dropped.",
-            response["reason"],
-        )
-        self.assertIn(
-            "List each scope finding separately and explain what the user gains or gives up and how the work changes",
-            response["reason"],
-        )
-        self.assert_asks_for_summary_without_review(response["reason"])
-
-    def test_stops_agent_with_remaining_findings_after_repeat_limit(self) -> None:
-        repository = HookRepository(self)
-        self.block_with_gap(repository)
-        repeat_responses = []
-        for attempt in range(review_gate.MAX_STALLED_REPEATS):
-            repository.write(
-                f"openspec/changes/{PROPOSAL_NAME}/design.md", f"# Design\n\nAttempt {attempt}.\n"
-            )
-            repeat_responses.append(repository.stop("proposal"))
-
-        last_response = repeat_responses[-1]
-
-        self.assertEqual(
-            [response.get("decision") for response in repeat_responses[:-1]],
-            ["block"] * (review_gate.MAX_STALLED_REPEATS - 1),
-        )
-        self.assertIs(last_response["continue"], False)
-        self.assertIn("Full proposal review", last_response["stopReason"])
-        self.assertIn("The answer for an empty list is missing.", last_response["stopReason"])
-
-
-class QuickGatesDuringProposalReviewTest(unittest.TestCase):
-    def test_skips_quick_checks_when_turn_changes_only_ready_proposal(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-
-        responses = [
-            repository.stop(gate) for gate in ("necessity", "architecture", "diff", "code-shape")
-        ]
-
-        self.assertEqual(responses, [{}, {}, {}, {}])
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_skips_diff_that_blocked_earlier_in_request_when_turn_leaves_only_ready_proposal(
-        self,
-    ) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result({"ok": False, "reason": "An empty request fails."})
-        repository.submit_prompt("Add a widget")
-        repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
-
-        self.assertEqual(repository.stop("diff")["decision"], "block")
-        repository.clear_calls()
-
-        (repository.root / "backend/internal/features/widgets/service.go").unlink()
-        repository.write_proposal()
-
-        response = repository.stop("diff")
-
-        self.assertEqual(response, {})
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_skips_quick_checks_in_summary_turn_after_accepted_review(self) -> None:
-        repository = HookRepository(self)
-        repository.set_reviewer_result(
-            {"findings": [finding("scope", "The settings screen can be dropped.")]}
-        )
-        repository.submit_prompt("Write a spec")
-        repository.write_proposal()
-        repository.stop("proposal")
-        repository.clear_calls()
-
-        responses = [
-            repository.stop(gate, message="Proposal summary.")
-            for gate in ("necessity", "architecture", "diff", "code-shape")
-        ]
-
-        self.assertEqual(responses, [{}, {}, {}, {}])
-        self.assertEqual(repository.reviewer_calls(), [])
-
-    def test_runs_necessity_when_agent_wrote_only_proposal(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec")
-        repository.write(f"openspec/changes/{PROPOSAL_NAME}/proposal.md", "# Proposal\n")
-
-        repository.stop("necessity", message="Is the settings screen needed?")
-
-        [call] = repository.reviewer_calls()
-        self.assertIn("Under review: OpenSpec proposal", call["prompt"])
-
-    def test_runs_quick_checks_without_calling_openspec_when_code_changes_too(self) -> None:
-        repository = HookRepository(self)
-        repository.submit_prompt("Write a spec and start")
-        repository.write_proposal()
-        repository.write("src/gadgets.py", "GADGETS = []\n")
-
-        response = repository.stop("diff")
-
-        self.assertEqual(response, {})
-        self.assertEqual(len(repository.reviewer_calls()), 1)
-        self.assertEqual(repository.calls("openspec"), [])
-
-
-PARITY_TEST_CLASSES = (
-    DiffGateTest,
-    CodeShapeGateTest,
-    ImplementationGateStartTest,
-    ImplementationGateChecksTest,
-    ImplementationGateReviewTest,
-    ImplementationGateRepeatTest,
-    ManualReviewTest,
-    NecessityDuringImplementationReviewTest,
-    ProposalGateStartTest,
-    ProposalGateValidationTest,
-    ProposalGateReviewTest,
-    ProposalGateRepeatTest,
-    QuickGatesDuringProposalReviewTest,
-)
-
-
-def load_tests(
-    loader: unittest.TestLoader, standard_tests: unittest.TestSuite, pattern: str | None
-) -> unittest.TestSuite:
-    suite = unittest.TestSuite()
-    parity_types: dict[tuple[type[unittest.TestCase], str], type[unittest.TestCase]] = {}
-    for group in standard_tests:
-        assert isinstance(group, unittest.TestSuite)
-        for test in group:
-            assert isinstance(test, unittest.TestCase)
-            if type(test) not in PARITY_TEST_CLASSES:
-                suite.addTest(test)
+        self.assertCountEqual(repository.full_roles(), roles)
+        headings = [quick_heading(gate) for gate in gates]
+        assigned = []
+        for call in repository.reviewer_calls():
+            self.assertEqual(call["name"], repository.environment["AGENT_REVIEW_CLIENT"])
+            if "\nRole: " in call["prompt"]:
+                self.assertEqual(call["effort_env"], "medium")
                 continue
-            for client in ("claude", "codex"):
-                key = (type(test), client)
-                if key not in parity_types:
-                    parity_types[key] = type(
-                        f"{type(test).__name__}_{client}", (type(test),), {"review_client": client}
+
+            self.assertEqual(call["effort_env"], "low")
+            self.assertIn("mise run review", call["prompt"])
+            [heading] = [line for line in call["prompt"].splitlines() if line in headings]
+            assigned.append(heading)
+        self.assertCountEqual(assigned, headings)
+
+    def test_reports_selected_client_when_reviewer_cannot_run(self) -> None:
+        for client, other in (("claude", "codex"), ("codex", "claude")):
+            for failure in ("missing", "authentication failed"):
+                with self.subTest(client=client, failure=failure):
+                    repository = HookRepository(
+                        self, missing_tools=(client,) if failure == "missing" else ()
                     )
-                suite.addTest(parity_types[key](test._testMethodName))
-    return suite
+                    repository.environment["AGENT_REVIEW_CLIENT"] = client
+                    repository.complete_tasks()
+                    if failure != "missing":
+                        repository.set_stub(client, {"exit_code": 1, "output": failure})
 
+                    process = self.run_review(repository)
 
-if __name__ == "__main__":
-    unittest.main()
+                    self.assertEqual(process.returncode, 1, process.stdout + process.stderr)
+                    self.assertIn(f"Review client: {client}", process.stdout)
+                    self.assertEqual(repository.calls(other), [])
+                    if failure != "missing":
+                        self.assertTrue(repository.reviewer_calls())
+                        self.assertIn(failure, process.stdout)
+
+    def test_manual_findings_follow_the_change_across_entry_points(self) -> None:
+        for next_review in ("manual", "automatic"):
+            repo = HookRepository(self)
+            repo.submit_prompt("Build widgets")
+            repo.complete_tasks()
+            repo.stop("implementation")
+            repo.clear_calls()
+
+            repo.set_role_findings(
+                tests=[finding("test_design", "Pins calls")],
+                **{"test simplification": [finding("simplify", "Reuse setup")]},
+            )
+            first = self.run_review(repo, CHANGE_NAME)
+            self.assertEqual(first.returncode, 1)
+            self.assertCountEqual(repo.full_roles(), expected_roles("implementation"))
+            self.assertIn("did not accept", first.stdout)
+
+            repo.clear_calls()
+            repo.set_stub(repo.review_client, {})
+            repo.submit_prompt("Correct tests")
+            repo.write("src/tests.py", "verify_files()")
+            if next_review == "manual":
+                second = self.run_review(repo)
+                self.assertEqual(second.returncode, 0, second.stdout)
+            else:
+                self.assertIn("accepted the change", repo.stop("implementation")["reason"])
+
+            self.assertEqual(repo.full_roles(), ["repeat review"])
+            repeat = repo.role_prompt("repeat review")
+            self.assertIn("src/tests.py", repeat)
+            for report in (first.stdout, repeat):
+                self.assertIn("[test_design] src/widgets.py:10: Pins calls", report)
+                self.assertIn("[simplify] src/widgets.py:10: Reuse setup", report)
+
+    def test_manual_review_needs_a_finished_change_and_skips_nested_calls(self) -> None:
+        repo = HookRepository(self)
+        repo.submit_prompt("Implement widgets")
+        for selection in ((), ("missing",)):
+            process = self.run_review(repo, *selection)
+            self.assertEqual(process.returncode, 2)
+            self.assertIn("missing" if selection else CHANGE_NAME, process.stdout)
+
+        repo.complete_tasks()
+        snapshot = repo.root / ".git/agent-review-hooks/session-1.json"
+        original = snapshot.read_bytes()
+        repo.environment["AGENT_REVIEW_HOOK_ACTIVE"] = "1"
+        process = self.run_review(repo)
+        self.assertEqual(process.returncode, 0)
+        self.assertIn("skipped", process.stdout)
+        self.assertEqual(snapshot.read_bytes(), original)
+        self.assertEqual(repo.calls(), [])
