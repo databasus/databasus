@@ -81,9 +81,9 @@ Use [paired reviewer exercises](.agent-hooks/test-review-cases.md) with the answ
 
 ## Use size to catch growth, then look at what remains
 
-- Aim for the smallest complete change, preferably within 100 added or replaced lines. There is no minimum. Explain 301–500. Above 500, look again for work to remove, then split what remains by independently useful outcomes. Only a behavior-preserving refactor with explicit advance consent may exceed 500.
+- Above 300 lines, simplify and measure again before justifying the remaining size or splitting the work. Follow the [OpenSpec sizing rules and exclusions](openspec/config.yaml) for both the plan and the finished patch.
 - Keep a fix and its evidence together. Separate unrelated fixes even when both fit in 30 lines. Separate refactoring, backend and frontend when each step is usable and verifiable with its declared prerequisites. Number a series in dependency order and drop its sequence prefixes when archiving.
-- Record the starting Git revision and relevant paths in the proposal. Count final additions across commits, staged, unstaged and new files, including tests, comments, translations, documentation and configuration. Isolate unrelated edits. Replacements count once. Deletions are unlimited and give no credit. Exclude OpenSpec change artifacts and main specs, generated output and dependency locks. Report binaries separately.
+- Measure the final patch from the starting Git revision, including committed and pending work. Isolate unrelated edits. Deleting lines gives no credit.
 - Both review commands can measure the same patch in a fresh checkout. Only the agent can verify advance consent in conversation. Without it, split an oversized refactor. A separate local authorization database would add machinery and make reviews depend on one machine.
 - Keep proposals and specs as short as clarity allows. Describe each guarantee once. Word counts only flag possible repetition. Never pad a short document or remove a safeguard to fit. Drafts may use the working language. Commit in English.
 

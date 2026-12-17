@@ -27,6 +27,8 @@ Examples outside an agent: `mise run doctor --client claude` and
 `mise run review support-codex-review-pipeline --client codex`.
 Before a full review, every target change needs a valid test plan, its tests.md; scripts/test_plan.py
 checks the selection without running anything it selects.
+Automatic and manual implementation reviews measure each change from its proposal before
+dispatching full reviewers. See openspec/config.yaml for the required Impact fields.
 The plan gates intercept ExitPlanMode only in Claude Code; Codex runs the Stop gates.
 Codex 0.164.0 needs persisted project trust to load a new clone's .codex/ layer; a command-line
 trust override alone is insufficient. The project's chrome-devtools entry replaces the global one.
@@ -165,6 +167,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from added_comments import format_added_comments, list_added_comments
+from change_budget import USER_API_CONTRACT, check_change_budget
 from codex_hooks import check_project_hooks
 from codex_reviewer import run_codex_reviewer
 from documentation import is_documentation_path
@@ -204,7 +207,7 @@ GATES_YIELDING_TO_PROPOSAL_REVIEW = ("necessity", "diff", "architecture", "code-
 # Generators and the contract linter own these files, and their diffs would fill a reviewer's
 # context without anything for it to judge, so no AI review receives or reads them.
 UNREVIEWED_FILE_PATTERNS = ("*.gen.*",)
-UNREVIEWED_PATHS = ("backend/api/openapi.yaml",)
+UNREVIEWED_PATHS = (USER_API_CONTRACT,)
 CODE_DIRS = ("backend/", "desktop/", "frontend/src/", "frontend/browser/", "website/")
 CODE_SUFFIXES = (".go", ".ts", ".tsx", ".cjs", ".mjs")
 TASK_PATTERN = re.compile(r"^\s*[-*] \[([ xX])\]", re.MULTILINE)
@@ -813,7 +816,7 @@ def record_stop_block(gate_path: Path, progress: ReviewProgress, limit: int) -> 
     previous_stage = state.get("stage", progress.stage)
     is_earlier_stage = False
     if previous_stage != progress.stage:
-        stage_order = {"test plans": 0, "validation": 1, "": 2}
+        stage_order = {"change budget": 0, "test plans": 1, "validation": 2, "": 3}
         is_earlier_stage = stage_order[progress.stage] < stage_order.get(previous_stage, -1)
         is_stalled = is_earlier_stage
 
@@ -1370,6 +1373,38 @@ def run_full_review(
     targets: Sequence[ReviewTarget],
     deadline: float,
 ) -> FullReviewOutcome:
+    if full_review.gate != "implementation":
+        return review_targets(session, full_review, targets, deadline)
+
+    budgets = [check_change_budget(session.root, target.change_dir) for target in targets]
+    totals = "\n".join(report for report, _ in budgets)
+    failures = sum(not accepted for _, accepted in budgets)
+    if failures:
+        for target, (_, accepted) in zip(targets, budgets, strict=True):
+            if not accepted and "accepted" in target.state:
+                target.state.pop("accepted")
+                save_state(
+                    get_change_state_path(session.root, full_review.gate, target.change_dir.name),
+                    target.state,
+                )
+
+        return FullReviewOutcome(
+            False,
+            totals,
+            "Resolve the change budget. " + FULL_REVIEW_REPLY_INSTRUCTION,
+            progress=ReviewProgress(failures, stage="change budget"),
+        )
+
+    outcome = review_targets(session, full_review, targets, deadline)
+    return replace(outcome, report=f"{totals}\n\n{outcome.report}".rstrip())
+
+
+def review_targets(
+    session: Session,
+    full_review: FullReview,
+    targets: Sequence[ReviewTarget],
+    deadline: float,
+) -> FullReviewOutcome:
     root = session.root
     selectors_by_change: dict[Path, list[TestPlanSelector]] = {}
     plan_errors: list[TestPlanError] = []
@@ -1688,7 +1723,7 @@ IMPLEMENTATION_REVIEW = FullReview(
     "Reject unsupported demands with evidence. Leave new guarantees to the user. Report pre-existing issues separately. "
     "Retry an unavailable review without treating its error as a finding. "
     + FULL_REVIEW_REPLY_INSTRUCTION,
-    optional_findings_title="Optional findings",
+    optional_findings_title="Change size and optional findings",
     summary_instruction="Do not change files any more. Write the user the full summary of the change. "
     "Open it by saying that the automatic review passed and accepted the change in its current state. "
     "Then say what was done for the change's tasks, which decisions were made, which checks passed, "

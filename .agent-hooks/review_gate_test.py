@@ -291,13 +291,18 @@ class HookRepository:
         self.git("add", ".")
         self.git("commit", "--quiet", "-m", "init")
 
-    def git(self, *arguments: str) -> None:
-        subprocess.run(
-            ["git", *arguments],
-            cwd=self.root,
-            env=self.environment,
-            check=True,
-            capture_output=True,
+    def git(self, *arguments: str) -> str:
+        output = subprocess.check_output(
+            ["git", *arguments], cwd=self.root, env=self.environment, stderr=subprocess.PIPE
+        )
+        return output.decode().strip()
+
+    def record_budget(self, paths: list[str], name: str = CHANGE_NAME) -> None:
+        baseline = self.git("rev-parse", "HEAD")
+        owned = "\n".join(f"- {path}\n" for path in paths)
+        self.write(
+            f"openspec/changes/{name}/proposal.md",
+            f"## Impact\nChange baseline: {baseline}\nOwned paths:\n{owned}\n",
         )
 
     def write(self, relative_path: str, content: str) -> None:
@@ -314,6 +319,8 @@ class HookRepository:
     ) -> None:
         change_dir = f"openspec/changes/{name}"
         self.write(f"{change_dir}/proposal.md", "# Proposal\n")
+        if "[x]" in tasks and "[ ]" not in tasks:
+            self.record_budget(["README.md"], name)
         self.write(f"{change_dir}/design.md", "# Design\n")
         self.write(f"{change_dir}/tasks.md", f"# Tasks\n\n{tasks}")
         if test_plan is not None:
@@ -337,6 +344,7 @@ class HookRepository:
         self.write(
             f"openspec/changes/{name}/tasks.md", "# Tasks\n\n- [x] 1.1 Build\n- [x] 1.2 Verify\n"
         )
+        self.record_budget(["README.md"], name)
         test_plan_path = self.root / "openspec" / "changes" / name / "tests.md"
         if test_plan is None:
             test_plan_path.unlink(missing_ok=True)
@@ -1821,8 +1829,18 @@ class ImplementationGateChecksTest(FullReviewAssertions, SummaryAssertions, unit
     def test_blocks_turn_before_reviewers_when_the_test_plan_is_malformed(self) -> None:
         repository = HookRepository(self)
         repository.submit_prompt("Continue")
-        repository.complete_tasks(test_plan=make_test_plan("mise run agent:test"))
+        repository.complete_tasks(test_plan=make_test_plan("suite unknown", "mise run agent:test"))
+        repository.write("README.md", "text\n" * 301)
+        self.assertRegex(
+            repository.stop("implementation")["reason"],
+            r"301 additions.*Simplify.*remeasure.*Size rationale",
+        )
 
+        repository.write("README.md", "text\n" * 300)
+        self.assertIn("suite unknown", repository.stop("implementation")["reason"])
+        repository.write(
+            f"openspec/changes/{CHANGE_NAME}/tests.md", make_test_plan("mise run agent:test")
+        )
         response = repository.stop("implementation")
 
         self.assertEqual(response["decision"], "block")
@@ -2410,7 +2428,7 @@ def get_effort(call: ReviewerCall) -> str:
     return effort
 
 
-class ManualReviewTest(unittest.TestCase):
+class ReviewCommand(unittest.TestCase):
     review_client: str
 
     def run_review(
@@ -2425,6 +2443,80 @@ class ManualReviewTest(unittest.TestCase):
             capture_output=True,
         )
 
+
+class ChangeBudgetTest(SummaryAssertions, ReviewCommand):
+    def test_measures_the_same_patch_across_commits_and_retries(self) -> None:
+        repo = HookRepository(self)
+        repo.write("service", "old\n" * 250)
+        repo.write("old", "moved\n" * 501)
+        repo.write("obsolete", "unused\n" * 2000)
+        repo.git("add", ".")
+        repo.git("commit", "-qm", "base")
+        repo.submit_prompt("Implement widgets")
+        repo.complete_tasks()
+        excluded = [
+            "api.gen.go",
+            "backend/api/openapi.yaml",
+            "uv.lock",
+            ".mise/locks/npm/package.json",
+        ]
+        files = ["service", "obsolete", "fixture", "package.json", "image", "old", "new name"]
+        repo.record_budget([*files, *excluded])
+        proposal = repo.root / f"openspec/changes/{CHANGE_NAME}/proposal.md"
+        original = proposal.read_text()
+
+        def check(lines: int, *, accepted: bool, detail: str = "") -> None:
+            index = repo.git("write-tree")
+            repo.clear_calls()
+            automatic = repo.stop("implementation")
+            if accepted:
+                self.assert_accepts_change_and_asks_for_summary(automatic)
+            else:
+                self.assertEqual(repo.reviewer_calls(), [])
+
+            manual = self.run_review(repo, CHANGE_NAME)
+            self.assertEqual(manual.returncode, 0 if accepted else 1, manual.stdout)
+            self.assertEqual(repo.git("write-tree"), index)
+            for report in (automatic["reason"], manual.stdout):
+                self.assertIn(f"{CHANGE_NAME}: {lines} additions", report)
+                if detail:
+                    self.assertRegex(report.lower(), detail)
+
+        repo.write("service", "new\n" * 250)
+        repo.git("rm", "obsolete")
+        repo.git("commit", "-qam", "replace")
+        repo.write("fixture", "# setup\n" * 40)
+        repo.git("add", "fixture")
+        repo.submit_prompt("Finish verification")
+        repo.write("fixture", "# setup\n" * 50)
+        (repo.root / "old").rename(repo.root / "new name")
+        repo.write("image", "\0bytes")
+        for path in [*excluded, "unrelated"]:
+            repo.write(path, "excluded\n" * 600)
+        check(300, accepted=True, detail="image")
+
+        repo.git("add", "old", "new name")
+        repo.write("package.json", "entry\n" * 50)
+        check(350, accepted=False, detail="simplify.*remeasure.*size rationale")
+        proposal.write_text(
+            original
+            + "Size rationale: Reused setup. Cutting the restore check would hide data loss.\n"
+        )
+        repo.write("package.json", "entry\n" * 201)
+        check(501, accepted=False, detail="simplify.*remeasure.*split.*still above 500")
+        repo.write("package.json", "entry\n" * 200)
+        check(500, accepted=True)
+        proposal.write_text(original)
+        check(500, accepted=False, detail="simplify.*remeasure.*size rationale")
+
+        repo.write("package.json", "entry\n" * 201)
+        proposal.write_text(original + "Behavior-preserving refactor: yes\n")
+        repo.git("add", ".")
+        repo.git("commit", "-qm", "refactor")
+        check(501, accepted=True)
+
+
+class ManualReviewTest(ReviewCommand):
     def test_runs_no_verification_commands_when_manual_review_starts(self) -> None:
         repository = HookRepository(self)
         repository.write("backend/internal/features/widgets/service.go", "package widgets\n")
