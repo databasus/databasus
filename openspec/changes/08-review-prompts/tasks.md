@@ -1,6 +1,10 @@
 # Tasks
 
-## 1. Narrow the inputs
+## 1. Share rules between authors and reviewers
 
-- [ ] 1.1 Shorten the shared, quick and full prompts, including retry guidance, while preserving each assignment. Compare assembled prompts through existing hook fixtures for relevant inputs, required exclusions and isolation. Check word counts before and after with wc.
-- [ ] 1.2 Align the reviewer exercise with actual prompts. Run the four coverage and simplification exercises across both stages, the paired retry example, correctness and UI cases in tests.md. Compare decisions with the withheld key. Keep automated tests on stubbed clients.
+- [ ] 1.1 Shorten root `AGENTS.md`, move detailed coding rules into the shared `code-shape` skill, link it from the root and relevant prompts, condense documentation guidance, move explore guidance and update affected references. Check the author workflows in `tests.md` and resolve links and named sections with `rg`.
+- [ ] 1.2 Shorten shared, quick, full and repeat prompts. Inspect assembled prompts through existing hook fixtures for relevant inputs, exclusions and isolation. Compare required reading with `wc` as described in `tests.md`.
+
+## 2. Check reviewer decisions
+
+- [ ] 2.1 Align the reviewer exercise with actual prompts. Run the coverage and simplification exercises across both stages and the paired retry, code-shape, documentation, correctness and UI cases in `tests.md`. Compare decisions with the withheld key. Keep automated tests on stubbed clients.
