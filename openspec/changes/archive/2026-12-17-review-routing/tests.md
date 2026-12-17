@@ -23,6 +23,8 @@ In an existing full review with no documentation edits, confirm the documentatio
 
 Return a test-design category from planning architecture and a missing-test category from implementation simplification alongside a genuine blocker. Require an unavailable verdict without an unrelated repair request. At both stages use the existing result fixture to return one blocker twice plus a distinct consequence on the same path. Require each distinct blocker once in the report, unresolved set and repeat request. A tests reviewer reporting a leaked process as `bug` must block as a defect on initial and joint repeat review. Recover the unavailable role and confirm the independent blocker survives until resolved. Keep advisory findings nonblocking. Run the existing test-review exercises with the new owners on both stages and compare against the answer key.
 
+Compare the acceptance request after a repair with first acceptance. Both should request the same final summary without a list of fixes. Check the apply guidance against that request.
+
 ## Not selected
 
 No client configuration, application code, database or runner changes. Automated calls use the existing stubs. The separate exercise checks reviewer judgment.

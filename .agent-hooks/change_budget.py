@@ -43,7 +43,7 @@ def is_counted(path: str) -> bool:
     )
 
 
-def get_numstat(root: Path, baseline: str, paths: set[str]) -> bytes:
+def get_tree(root: Path, baseline: str, files: set[str]) -> str:
     environment = dict(os.environ, GIT_LITERAL_PATHSPECS="1")
 
     def git(*args: str) -> bytes:
@@ -58,7 +58,6 @@ def get_numstat(root: Path, baseline: str, paths: set[str]) -> bytes:
         environment["GIT_INDEX_FILE"] = f"{directory}/index"
         git("read-tree", baseline)
         tracked = set(os.fsdecode(git("ls-files", "-z")).split("\0"))
-        files = {path for path in paths if is_counted(path)}
         present = {
             path
             for path in files & available
@@ -70,10 +69,10 @@ def get_numstat(root: Path, baseline: str, paths: set[str]) -> bytes:
 
         if present:
             git("add", "-f", "--", *present)
-        return git("diff", "--cached", "--numstat", "-z", "-M", baseline, "--")
+        return git("write-tree").decode().strip()
 
 
-def measure_change(root: Path, change: Path) -> tuple[str, bool]:
+def get_change_scope(change: Path) -> tuple[str, set[str], str]:
     proposal = (change / "proposal.md").read_text()
     section = re.search(r"^## Impact\n(.*?)(?=^## |\Z)", proposal, re.MULTILINE | re.DOTALL)
     impact = section[1] if section else ""
@@ -81,7 +80,15 @@ def measure_change(root: Path, change: Path) -> tuple[str, bool]:
     if not baseline:
         raise ValueError("Record the full Change baseline commit in Impact.")
 
-    stats = get_numstat(root, baseline[1], get_owned_paths(impact))
+    return baseline[1], get_owned_paths(impact), impact
+
+
+def measure_change(root: Path, change: Path) -> tuple[str, bool]:
+    baseline, paths, impact = get_change_scope(change)
+    tree = get_tree(root, baseline, {path for path in paths if is_counted(path)})
+    stats = subprocess.check_output(
+        ["git", "diff", "--numstat", "-z", "-M", baseline, tree], cwd=root
+    )
     additions = 0
     binaries = []
     entries = iter(os.fsdecode(stats).split("\0")[:-1])

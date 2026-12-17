@@ -91,15 +91,21 @@ After a blocked review the next run SHALL check the previous findings and the ch
 - **THEN** the hook stops the agent and shows the remaining findings
 
 ### Requirement: Quick checks yield to the full proposal review
-When only files of changes that have every artifact and no checked task changed during the turn, the `necessity`, `architecture`, `diff` and `code-shape` checks SHALL skip the turn. This way the quick checks duplicate neither the review turn nor the summary turn after acceptance. When other files changed too, the quick checks SHALL run as usual.
+
+Quick checks SHALL leave completed proposals to full proposal review, including when a turn also touches unrelated files or unfinished work. Apply the relevant quick checks to the remaining edits. A decision assigned to full review MUST NOT be requested again by a quick check.
 
 #### Scenario: A turn with only artifacts
-- **WHEN** the agent finished every artifact of a change and changed nothing else
-- **THEN** the quick checks skip the turn and only the full proposal review runs
+- **WHEN** only a completed proposal changed
+- **THEN** only full proposal review runs
 
 #### Scenario: An unfinished proposal
 - **WHEN** the agent wrote only the proposal and finishes the turn with a question to the user
-- **THEN** the full proposal review does not start, and the quick necessity check reviews the proposal
+- **THEN** the full proposal review does not start and the quick necessity check reviews the proposal
+
+#### Scenario: A mixed turn
+- **WHEN** a completed proposal, an unfinished proposal and an unrelated guide change together
+- **THEN** full review covers the completed proposal once, quick necessity covers the unfinished one and the guide receives applicable quick checks
+- **AND** the quick checks leave the completed proposal outside their scope
 
 ### Requirement: The full proposal review ends within the hook timeout
 The full proposal review SHALL work within the same kind of time budget as the full implementation review: the budget ends before the hook timeout with a margin, validation runs inside it, and a reviewer starts only when the budget still holds its whole time limit. A reviewer that cannot start for that reason SHALL count as a reviewer that could not run. The hook MUST NOT be killed by the client timeout without a message. All eligible reviewers SHALL start concurrently without a fixed concurrency cap.
@@ -241,3 +247,19 @@ Each finding SHALL give a category, path and description. Block on `gap` (incomp
 #### Scenario: A weak test and an optional feature cut
 - **WHEN** review finds an ineffective check and suggests removing the feature
 - **THEN** fix the check or explain why the finding is false and leave the feature decision to the user
+
+### Requirement: Planning decisions have one owner
+
+Planning review SHALL assign decisions once per change across deltas. Keep scope and simplification independent of test adequacy. Combine checks for requirements, consistency, naming and task coverage. Give each reviewer its assigned material and reject out-of-role verdicts without expanding scope. Keep identical findings once per change in the report and unresolved set. Preserve distinct consequences on the same path.
+
+#### Scenario: Related deltas
+- **WHEN** a single proposal includes several related deltas and a test plan
+- **THEN** the requirements assessment considers their combined effect, the test assessment checks the evidence and simplification looks for cheaper equivalent coverage
+
+#### Scenario: Repeated planning findings
+- **WHEN** a proposal receives the same blocker twice and another blocker with a different consequence on the same path
+- **THEN** the report and unresolved set each contain both distinct blockers once, and the repeat requests each repair once
+
+#### Scenario: Invalid verdict
+- **WHEN** a reviewer assigned only to architecture returns a test design verdict
+- **THEN** the proposal remains unaccepted with an explanation of the invalid response and no direction to change the tests on that basis

@@ -25,7 +25,7 @@ usage = 'flag "--client <client>" help="Review client: codex or claude; defaults
 run = 'scripts/doctor.sh ${usage_client:+--client "$usage_client"}'
 
 [tasks.review]
-description = "Manually rerun parallel AI reviews of a finished OpenSpec change; runs no linting or tests"
+description = "Review each selected change’s scoped patch, including commits, without running verification"
 usage = 'arg "[change]" help="The OpenSpec change to review; every active change with all tasks checked when omitted"; flag "--client <client>" help="Review client: codex or claude; defaults to AGENT_REVIEW_CLIENT"'
 run = '.agent-hooks/run.sh review "${usage_change:-}" ${usage_client:+--client "$usage_client"}'
 

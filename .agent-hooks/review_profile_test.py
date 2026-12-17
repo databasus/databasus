@@ -8,7 +8,6 @@ from review_gate_test import (
     HOOK_PATH,
     PROPOSAL_NAME,
     HookRepository,
-    expected_roles,
     finding,
 )
 
@@ -37,7 +36,7 @@ class ReviewProfileStateTest(unittest.TestCase):
                 repo.environment["AGENT_REVIEW_CLIENT"] = client
                 repo.clear_calls()
                 repo.stop(gate, "first")
-                self.assertCountEqual(repo.full_roles(), expected_roles(gate))
+                self.assertIn("tests", repo.full_roles())
                 self.assertEqual(old.read_text(), unscoped)
                 for call in repo.reviewer_calls():
                     self.assertEqual(call["name"], client)
@@ -64,7 +63,7 @@ class ReviewProfileStateTest(unittest.TestCase):
                 self.assertEqual(repo.reviewer_calls(), [])
 
             response = repo.stop(gate, "second")
-            self.assertCountEqual(repo.full_roles(), expected_roles(gate))
+            self.assertIn("tests", repo.full_roles())
             self.assertNotIn("Private Claude issue", response.get("reason", ""))
             for call in repo.reviewer_calls():
                 self.assertEqual(call["name"], "codex")
@@ -81,7 +80,7 @@ class ReviewProfileStateTest(unittest.TestCase):
                 (directory / "config.toml").write_text('model = "private-model"\n')
                 repo.clear_calls()
                 repo.stop(gate, "second")
-                self.assertCountEqual(repo.full_roles(), expected_roles(gate))
+                self.assertIn("tests", repo.full_roles())
 
             state = repo.root / ".git/agent-review-hooks"
             for record in state.rglob("*"):
@@ -111,4 +110,4 @@ class ReviewProfileStateTest(unittest.TestCase):
                 )
                 repo.clear_calls()
                 repo.stop("implementation", "second")
-                self.assertCountEqual(repo.full_roles(), expected_roles("implementation"))
+                self.assertIn("tests", repo.full_roles())

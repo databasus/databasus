@@ -56,31 +56,18 @@ Actions:
                  product design skill (.agents/skills/product-design/SKILL.md). Runs when a .tsx file
                  other than a test or a test fixture, or a .css file under frontend/src/, or an interface dictionary,
                  changed; like documentation, it lists only the matching files this request changed.
-  implementation Full review of an OpenSpec change whose tasks are all checked: parallel reviewers,
-                 one per delta spec, and one each for architecture, documentation and tasks, tests,
-                 test simplification and production code simplification,
-                 plus one for the interface when the change edits a file the interface gate matches,
-                 and one for comments when the change added any: it receives every whole-line comment
-                 the change added in code, with the line below it, instead of the whole diff;
-                 after a block a repeat over the previous findings only. The implementing agent runs
-                 linting and tests before finishing the turn; this hook never runs them.
-  proposal       Full review of a finished OpenSpec proposal with no checked task: first the format
-                 check of the test plan without running anything it selects, then
-                 openspec validate --strict, then parallel reviewers: one per delta spec, and one each
-                 for necessity, architecture, names, proposal and design, tasks, tests and test simplification, plus one for the
-                 interface when the test plan selects frontend tests or the browser UI suite. While it runs,
-                 necessity, diff, architecture and code-shape skip a turn that only wrote the artifacts.
+  implementation Reviews each completed change edited in the request from its change baseline.
+  proposal       Runs strict validation and reviews each completed proposal across its deltas.
+                 Quick checks keep unfinished work and unrelated edits. Both full reviews
+                 repeat only unresolved findings and subsequent edits. Neither runs verification.
   doctor         Reports whether Python, git, openspec and the selected reviewer CLI are found.
                  For Codex, also inspects the native hooks/list and config/read APIs without starting
                  a model: project hooks must be loaded, enabled and trusted, and features.hooks enabled.
                  Exits non-zero when a tool is missing or automatic hooks cannot run. A successful
                  manual review does not establish hook trust or prove automatic event dispatch.
   review [change]
-                 Manual fallback or repeat, `mise run review [change]`: quick reviewers for diff,
-                 architecture, code-shape, documentation and interface over the whole working tree run alongside the full
-                 implementation reviewers of the named change, or of every active change whose tasks are
-                 all checked. It runs no linting, tests or builds. The full review repeats stored findings,
-                 otherwise it starts fresh even for a state the hook accepted. Reads no hook payload, prints
+                 Reviews the named or all completed changes, even after acceptance.
+                 Uses each scoped patch, reads no hook payload and prints
                  a report for a person, and exits with 0 when everything accepted the change, 1 when
                  something did not and 2 when there is nothing to review. Its outcome is stored like the hook's, so the next Stop hook
                  repeats over its findings or skips an accepted state.
@@ -161,20 +148,19 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence, Set
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from added_comments import format_added_comments, list_added_comments
-from change_budget import USER_API_CONTRACT, check_change_budget
+from change_budget import USER_API_CONTRACT, check_change_budget, get_change_scope, get_tree
 from codex_hooks import check_project_hooks
 from codex_reviewer import run_codex_reviewer
 from documentation import is_documentation_path
 from interface import is_interface_path
 from review_client import ReviewExecution, ReviewProfile, get_review_profile
 from review_profile import get_review_profile_identity
-from review_state import Finding, HookState, QuickReviewResult, is_finding, is_hook_state
+from review_state import Finding, HookState, QuickReviewResult, is_finding_list, is_hook_state
 
 AUTOMATIC_REVIEW_PREFIX = "AUTOMATIC REVIEW:"
 MAX_REVISIONS = 15
@@ -203,9 +189,6 @@ GATES = (
     "implementation",
     "proposal",
 )
-GATES_YIELDING_TO_PROPOSAL_REVIEW = ("necessity", "diff", "architecture", "code-shape")
-# Generators and the contract linter own these files, and their diffs would fill a reviewer's
-# context without anything for it to judge, so no AI review receives or reads them.
 UNREVIEWED_FILE_PATTERNS = ("*.gen.*",)
 UNREVIEWED_PATHS = (USER_API_CONTRACT,)
 CODE_DIRS = ("backend/", "desktop/", "frontend/src/", "frontend/browser/", "website/")
@@ -355,42 +338,22 @@ def get_untracked_paths(root: Path) -> list[str]:
     return [path for path in output.decode(errors="replace").split("\0") if path]
 
 
-def get_changed_paths(root: Path) -> list[str]:
-    paths = set(get_untracked_paths(root))
-    try:
-        output = run_git(root, "diff", "--name-only", "-z", "HEAD", "--")
-    except OSError, subprocess.CalledProcessError:
-        output = run_git(root, "diff", "--name-only", "-z", "--cached", "--")
-    paths.update(path for path in output.decode(errors="replace").split("\0") if path)
-    return sorted(paths)
+def get_changed_paths(root: Path, revision: str = "HEAD") -> set[str]:
+    output = run_git(root, "diff", "--no-renames", "--name-only", "-z", revision, "--")
+    return set(os.fsdecode(output).split("\0")[:-1]) | set(get_untracked_paths(root))
 
 
-def get_workspace_fingerprint(root: Path) -> str:
-    digest = hashlib.sha256()
-    try:
-        digest.update(run_git(root, "rev-parse", "HEAD"))
-        digest.update(run_git(root, "diff", "--binary", "HEAD", "--"))
-    except OSError, subprocess.CalledProcessError:
-        digest.update(run_git(root, "diff", "--binary", "--cached", "--"))
-        digest.update(run_git(root, "diff", "--binary", "--"))
+def get_request_paths(root: Path, request: HookState) -> set[str]:
+    if "baseline_files" not in request or "revision" not in request:
+        return set()
+    pending = request["baseline_files"]
+    paths = get_changed_paths(root, request["revision"])
+    edited = get_paths_changed_since(pending, get_file_hashes(root, pending))
+    return (paths - pending.keys()).union(edited)
 
-    for relative_path in get_untracked_paths(root):
-        path = root / relative_path
-        digest.update(relative_path.encode())
 
-        if path.is_symlink():
-            digest.update(os.readlink(path).encode())
-            continue
-        if not path.is_file():
-            continue
-
-        try:
-            with path.open("rb") as source:
-                for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                    digest.update(chunk)
-        except OSError:
-            digest.update(b"unreadable")
-    return digest.hexdigest()
+def fingerprint(files: dict[str, str]) -> str:
+    return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
 
 
 def get_state_dir(root: Path) -> Path:
@@ -425,6 +388,8 @@ class Session:
     def __init__(self, root: Path, payload: dict[str, object]) -> None:
         self.root = root
         self.payload = payload
+        reply = get_field(payload, "last_assistant_message", "lastAssistantMessage")
+        self.reply = str(reply or "(not available)")
         self.state_dir = get_state_dir(root)
         self.key = get_session_key(payload)
 
@@ -455,14 +420,14 @@ def snapshot(session: Session) -> None:
     if prompt.startswith(AUTOMATIC_REVIEW_PREFIX) and session.load_request():
         return
 
-    baseline_paths = get_changed_paths(session.root)
+    revision = run_git(session.root, "rev-parse", "HEAD").decode().strip()
+    pending = get_changed_paths(session.root, revision)
     save_state(
         session.request_path,
         {
-            "baseline": get_workspace_fingerprint(session.root),
-            "baseline_paths": baseline_paths,
-            "baseline_files": get_file_hashes(session.root, baseline_paths),
-            "openspec_files": get_openspec_file_hashes(session.root),
+            "revision": revision,
+            "tree": get_tree(session.root, revision, pending) if pending else revision,
+            "baseline_files": get_file_hashes(session.root, pending),
             "prompt": prompt,
         },
     )
@@ -493,55 +458,6 @@ def get_change_state_path(root: Path, gate: str, change_name: str) -> Path:
     return get_state_dir(root) / REVIEW_PROFILE.client / identity / gate / f"{change_name}.json"
 
 
-def get_changes_with_findings(root: Path) -> set[str]:
-    changes = set()
-    for change_dir in get_active_changes(root):
-        state = load_state(get_change_state_path(root, "implementation", change_dir.name))
-        if state.get("findings") or any(state.get("partial_findings", {}).values()):
-            changes.add(change_dir.name)
-
-    return changes
-
-
-def get_openspec_proposal_hashes(
-    root: Path, excluded_changes: Set[str] = frozenset()
-) -> dict[str, str]:
-    hashes = {}
-    for change_dir in get_active_changes(root):
-        if change_dir.name in excluded_changes:
-            continue
-
-        # tasks.md and tests.md are left out: implementing the change checks its tasks and keeps
-        # its test plan matching the diff.
-        paths = [
-            change_dir / "proposal.md",
-            change_dir / "design.md",
-            *change_dir.glob("specs/**/*.md"),
-        ]
-        for path in paths:
-            try:
-                hashes[str(path.relative_to(root))] = hashlib.sha256(path.read_bytes()).hexdigest()
-            except OSError:
-                continue
-    return hashes
-
-
-# The agent may write an OpenSpec proposal without a command in the request, for example
-# after "write this up as a spec", so the turn is also recognized by changed artifacts.
-# Edits to a change that has unaccepted full review findings follow those findings
-# and do not count as a new proposal.
-def is_openspec_planning(request: HookState, root: Path) -> bool:
-    if has_command(request, OPENSPEC_PLANNING_COMMANDS):
-        return True
-
-    baseline = request.get("openspec_files")
-    if not isinstance(baseline, dict):
-        return False
-
-    current = get_openspec_proposal_hashes(root, get_changes_with_findings(root))
-    return any(baseline.get(path) != digest for path, digest in current.items())
-
-
 def read_plan(tool_input: object) -> str:
     if not isinstance(tool_input, dict):
         return ""
@@ -555,18 +471,9 @@ def read_plan(tool_input: object) -> str:
 
 
 def build_review_prompt(
-    session: Session, gate: str, subject: str, candidate: str, paths: Sequence[str]
+    session: Session, gate: str, paths: Sequence[str], revision: str = "", plan: str = ""
 ) -> str:
     request = session.load_request()
-    if gate in CONTENT_GATE_PATH_PREDICATES:
-        current_files = get_file_hashes(session.root, paths)
-        is_gate_path = CONTENT_GATE_PATH_PREDICATES[gate]
-        paths = [
-            path
-            for path in get_paths_changed_since(request.get("baseline_files") or {}, current_files)
-            if is_gate_path(path)
-        ]
-
     instructions = "\n\n".join(
         [
             (HOOKS_DIR / "common-prompt.md").read_text(),
@@ -574,13 +481,20 @@ def build_review_prompt(
             (HOOKS_DIR / f"{gate}-prompt.md").read_text(),
         ]
     )
-    baseline_paths = format_paths(get_reviewed_paths(request.get("baseline_paths") or []))
+    baseline = revision or request.get("revision", "HEAD")
+    patch = ""
+    pending = set(paths) & request.get("baseline_files", {}).keys()
+    if pending and not revision and "tree" in request:
+        start = request["tree"]
+        end = get_tree(session.root, start, pending)
+        diff = run_git(session.root, "diff", "--no-ext-diff", "-U0", start, end)
+        patch = "For pending files judge only this diff:\n" + diff.decode(errors="replace")
     changed_paths = format_paths(get_reviewed_paths(paths))
     # This builds a reviewer prompt, not an HTTP response.
     # nosemgrep: python.flask.security.audit.directly-returned-format-string.directly-returned-format-string
     return f"""{instructions}
 
-Under review: {subject}
+Under review: {"plan" if plan else "scoped patch" if revision else "request edits"}
 Repository root: {session.root}
 
 Latest user request:
@@ -590,13 +504,13 @@ Latest user request:
 
 Candidate:
 <candidate>
-{candidate}
+{plan or session.reply}
 </candidate>
 
 {get_unreviewed_files_note()}
 
-Paths changed before this request:
-{baseline_paths}
+Compare listed paths against {baseline} except where overridden below.
+{patch}
 
 Currently changed paths:
 {changed_paths}
@@ -735,7 +649,7 @@ def gate_plan_tool(session: Session, gate: str) -> None:
     state = load_state(gate_path)
     plan = read_plan(get_field(session.payload, "tool_input", "toolInput") or {})
     if plan:
-        prompt = build_review_prompt(session, gate, "plan", plan, get_changed_paths(session.root))
+        prompt = build_review_prompt(session, gate, [], plan=plan)
         is_accepted, reason = review(session.root, prompt)
     else:
         is_accepted, reason = (
@@ -769,27 +683,6 @@ def gate_plan_tool(session: Session, gate: str) -> None:
             }
         }
     )
-
-
-# A plan reaches the reviewer through ExitPlanMode, which has its own check, so a finished turn
-# never carries one.
-def get_stop_subject(
-    gate: str,
-    is_openspec_turn: bool,
-    is_workspace_changed: bool,
-    blocks: int,
-    is_content_changed: bool = False,
-) -> str | None:
-    if gate in CONTENT_GATE_PATH_PREDICATES:
-        return "finished change" if is_content_changed or blocks > 0 else None
-
-    if gate == "necessity":
-        return "OpenSpec proposal" if is_openspec_turn and is_workspace_changed else None
-    if gate == "plan":
-        return None
-    if is_workspace_changed or blocks > 0:
-        return "finished change"
-    return None
 
 
 @dataclass(frozen=True)
@@ -841,37 +734,40 @@ def record_stop_block(gate_path: Path, progress: ReviewProgress, limit: int) -> 
 
 def gate_stop(session: Session, gate: str) -> None:
     request = session.load_request()
-    if gate in GATES_YIELDING_TO_PROPOSAL_REVIEW and is_proposal_review_turn(session.root, request):
-        emit({})
-        return
+    paths = get_request_paths(session.root, request)
+    for change in get_active_changes(session.root):
+        prefix = f"{change.relative_to(session.root)}/"
+        artifacts = {path for path in paths if path.startswith(prefix)}
+        if gate == "necessity" and artifacts:
+            state = load_state(get_change_state_path(session.root, "implementation", change.name))
+            if "partial_findings" in state:
+                paths -= artifacts
+        if artifacts and is_unstarted(change) and is_planning_complete(session.root, change.name):
+            paths -= artifacts
+        elif is_implemented(change) and not has_command(request, OPENSPEC_PLANNING_COMMANDS):
+            paths -= artifacts
+            try:
+                paths.difference_update(get_change_scope(change)[1])
+            except OSError, ValueError:
+                continue
 
+    if gate == "necessity":
+        pattern = r"openspec/changes/(?!archive/)[^/]+/((proposal|design)\.md|specs/.+)"
+        paths = set(filter(re.compile(pattern).fullmatch, paths))
+    predicate = CONTENT_GATE_PATH_PREDICATES.get(gate, is_reviewed_path)
+    selected = sorted(path for path in paths if is_reviewed_path(path) and predicate(path))
     gate_path = session.gate_path(gate)
-    state = load_state(gate_path)
-    fingerprint = get_workspace_fingerprint(session.root)
-    blocks = int(state.get("blocks") or 0)
-    subject = get_stop_subject(
-        gate,
-        is_openspec_planning(request, session.root),
-        request.get("baseline") != fingerprint,
-        blocks,
-        gate in CONTENT_GATE_PATH_PREDICATES
-        and is_gate_content_changed_since_request(session.root, request, gate),
-    )
-
-    if subject is None or (state.get("accepted") == fingerprint and blocks == 0):
+    digest = fingerprint(get_file_hashes(session.root, selected))
+    if not selected or load_state(gate_path).get("accepted") == digest:
         emit({})
         return
 
-    candidate = str(
-        get_field(session.payload, "last_assistant_message", "lastAssistantMessage")
-        or "(not available)"
-    )
-    prompt = build_review_prompt(session, gate, subject, candidate, get_changed_paths(session.root))
+    prompt = build_review_prompt(session, gate, selected)
     is_accepted, reason = review(session.root, prompt)
 
     is_unavailable = reason.startswith(REVIEWER_ERROR_PREFIX)
     if is_accepted:
-        save_state(gate_path, {"blocks": 0, "accepted": fingerprint})
+        save_state(gate_path, {"blocks": 0, "accepted": digest})
         emit({"systemMessage": reason} if reason else {})
         return
 
@@ -889,9 +785,8 @@ def gate_stop(session: Session, gate: str) -> None:
 
     if is_unavailable:
         instruction = "Retry the unavailable review. Change files only for a verified finding."
-    elif subject == "plan":
-        instruction = "Revise the plan and show it again; the review will repeat."
     else:
+        subject = "OpenSpec proposal" if gate == "necessity" else "finished change"
         instruction = (
             f"Fix only verified blockers in the {subject}. Leave advice optional. Then give the user "
             "a summary of the final state, without retelling this review, its findings or your fixes. "
@@ -950,11 +845,14 @@ def is_planning_complete(root: Path, change_name: str) -> bool:
     )
 
 
-def get_file_hashes(root: Path, relative_paths: Sequence[str]) -> dict[str, str]:
+def get_file_hashes(root: Path, relative_paths: Iterable[str]) -> dict[str, str]:
     hashes = {}
     for relative_path in relative_paths:
         try:
-            hashes[relative_path] = hashlib.sha256((root / relative_path).read_bytes()).hexdigest()
+            path = root / relative_path
+            content = os.fsencode(os.readlink(path)) if path.is_symlink() else path.read_bytes()
+            mode = path.lstat().st_mode & 0o170100
+            hashes[relative_path] = f"{mode:o}:{hashlib.sha256(content).hexdigest()}"
         except OSError:
             hashes[relative_path] = "missing"
     return hashes
@@ -970,13 +868,6 @@ def get_paths_changed_since(
 def get_change_file_hashes(root: Path, change_dir: Path) -> dict[str, str]:
     paths = sorted(path for path in change_dir.rglob("*") if path.is_file())
     return get_file_hashes(root, [str(path.relative_to(root)) for path in paths])
-
-
-def get_openspec_file_hashes(root: Path) -> dict[str, str]:
-    hashes = {}
-    for change_dir in get_active_changes(root):
-        hashes.update(get_change_file_hashes(root, change_dir))
-    return hashes
 
 
 def is_code_path(path: str) -> bool:
@@ -1008,34 +899,8 @@ def get_unreviewed_files_note() -> str:
     pathspecs = [f"':(exclude,glob)**/{pattern}'" for pattern in UNREVIEWED_FILE_PATTERNS]
     pathspecs += [f"':(exclude){path}'" for path in UNREVIEWED_PATHS]
     return (
-        f"Files outside this review: {', '.join(excluded)}. Do not read their diffs or report "
-        "findings in them; the path lists below leave them out. Run `git diff` with "
-        f"`-- . {' '.join(pathspecs)}`. Judge the code that uses them as usual."
-    )
-
-
-# A pre-existing edit starts no content review unless this request changes it again.
-def is_gate_content_changed_since_request(root: Path, request: HookState, gate: str) -> bool:
-    current_files = get_file_hashes(root, get_changed_paths(root))
-    changed_paths = get_paths_changed_since(request.get("baseline_files") or {}, current_files)
-    is_gate_path = CONTENT_GATE_PATH_PREDICATES[gate]
-    return any(is_gate_path(path) for path in changed_paths)
-
-
-# The conditions go from cheap to expensive: openspec status runs last.
-def is_proposal_review_turn(root: Path, request: HookState) -> bool:
-    current_files = get_file_hashes(root, get_changed_paths(root))
-    change_names = set()
-    for path in get_paths_changed_since(request.get("baseline_files") or {}, current_files):
-        parts = Path(path).parts
-        if len(parts) < 4 or parts[:2] != ("openspec", "changes") or parts[2] == "archive":
-            return False
-        change_names.add(parts[2])
-
-    changes_dir = root / "openspec" / "changes"
-    return bool(change_names) and all(
-        is_unstarted(changes_dir / name) and is_planning_complete(root, name)
-        for name in sorted(change_names)
+        f"Never inspect or report {', '.join(excluded)}. Limit git diff to the listed paths "
+        f"and append {' '.join(pathspecs)}. Read untracked files directly."
     )
 
 
@@ -1130,6 +995,7 @@ class ReviewTarget:
     state: HookState
     accepted: str
     files: dict[str, str]
+    revision: str = ""
 
 
 @dataclass(frozen=True)
@@ -1142,10 +1008,8 @@ class FullReview:
     non_blocking_categories: tuple[str, ...]
     summary_categories: tuple[str, ...]
     category_notes: dict[str, str]
-    first_roles: tuple[str, ...]
+    roles: dict[str, tuple[str, ...]]
     should_review_interface: Callable[[ReviewTarget, Sequence[TestPlanSelector]], bool]
-    should_review_added_comments: bool
-    files_title: str
     select_targets: Callable[[Session], list[ReviewTarget]]
     get_checks: Callable[[Path, Sequence[ReviewTarget]], list[Check]] | None
     block_instruction: str
@@ -1160,6 +1024,7 @@ class ReviewJob:
     change_name: str
     role: str
     prompt: str
+    allowed: tuple[str, ...]
 
 
 def format_paths(paths: Sequence[str]) -> str:
@@ -1186,15 +1051,13 @@ def get_blockers(
 
 
 def get_role_instructions(gate: str, role: str) -> str:
-    if role == "test simplification":
-        return (HOOKS_DIR / "test-simplification-prompt.md").read_text().strip()
-
-    name = role.partition(" `")[0]
     sections = (HOOKS_DIR / f"{gate}-prompt.md").read_text().split("\n### Role: ")[1:]
     for section in sections:
-        if section.startswith(name + "\n"):
+        if section.startswith(role + "\n"):
+            if role == "simplification":
+                section += (HOOKS_DIR / "test-simplification-prompt.md").read_text()
             return "### Role: " + section.strip()
-    raise ValueError(f"Missing {gate} review instructions for {name}")
+    raise ValueError(f"Missing {gate} review instructions for {role}")
 
 
 def build_full_review_prompt(
@@ -1210,10 +1073,6 @@ def build_full_review_prompt(
             .strip(),
             get_role_instructions(full_review.gate, role),
         ]
-    )
-    candidate = str(
-        get_field(session.payload, "last_assistant_message", "lastAssistantMessage")
-        or "(not available)"
     )
     # This builds a reviewer prompt, not an HTTP response.
     # nosemgrep: python.flask.security.audit.directly-returned-format-string.directly-returned-format-string
@@ -1232,18 +1091,17 @@ Latest user request:
 
 Agent response:
 <candidate>
-{candidate}
+{session.reply}
 </candidate>
 
 {details}
 """
 
 
-def format_repeat_details(
-    full_review: FullReview, state: HookState, current_files: dict[str, str]
-) -> str:
-    changed_since_review = get_paths_changed_since(state.get("reviewed_files", {}), current_files)
-    findings = format_findings(full_review, state.get("findings", [])) or "- none"
+def format_repeat_details(full_review: FullReview, target: ReviewTarget, role: str) -> str:
+    previous = target.state["reviewed_files_by_role"][role]
+    changed_since_review = get_paths_changed_since(previous, target.files)
+    findings = format_findings(full_review, target.state["partial_findings"][role]) or "- none"
     return (
         f"Previous review findings:\n{findings}\n\n"
         f"Paths changed after the previous review:\n"
@@ -1258,78 +1116,73 @@ def build_review_jobs(
     selectors: Sequence[TestPlanSelector],
 ) -> list[ReviewJob]:
     change_dir = target.change_dir
-    if target.state.get("findings"):
-        details = format_repeat_details(full_review, target.state, target.files)
-        prompt = build_full_review_prompt(
-            session, full_review, change_dir, "repeat review", details
-        )
-        return [ReviewJob(change_dir.name, "repeat review", prompt)]
+    previous = target.state.get("reviewed_files_by_role", {})
+    partial = target.state.get("partial_findings", {})
+    retry = {role for role, issues in partial.items() if issues}
+    retry.update(target.state.get("unavailable_roles", []))
+    roles = full_review.roles.copy()
+    if "interface" not in retry and not full_review.should_review_interface(target, selectors):
+        del roles["interface"]
+    if "repeat review" in previous:
+        allowed = {issue["category"] for issue in partial["repeat review"]}
+        roles = {"repeat review": tuple(sorted(allowed.union(*roles.values())))}
 
-    reviewed_files_by_role = target.state.get("reviewed_files_by_role", {})
-    partial_findings = target.state.get("partial_findings", {})
+    paths = get_reviewed_paths(sorted(target.files))
+    scope = f"git diff {target.revision} -- <listed paths>" if target.revision else "Change files"
+    details = f"{scope}:\n{format_paths(paths)}"
+    code = [path for path in paths if is_code_path(path)]
+    if target.revision and (code or "code-shape" in retry):
+        roles["code-shape"] = ()
 
-    def build_role_job(role: str, details: str) -> ReviewJob:
-        if role in reviewed_files_by_role:
-            previous_review: HookState = {
-                "findings": partial_findings.get(role, []),
-                "reviewed_files": reviewed_files_by_role[role],
-            }
-            repeat = (
-                "Repeat only this role's review using the repeat review instructions.\n\n"
-                + get_role_instructions(full_review.gate, "repeat review")
-                + "\n\n"
-                + format_repeat_details(full_review, previous_review, target.files)
-            )
-            details = f"{repeat}\n\n{details}" if role == "comments" else repeat
+    jobs = []
+    for role, allowed in roles.items():
+        instructions = ""
+        if role in previous:
+            if previous[role] == target.files and role not in retry:
+                continue
+            instructions = format_repeat_details(full_review, target, role)
+            if role not in ("repeat review", "code-shape"):
+                repeat = get_role_instructions(full_review.gate, "repeat review")
+                instructions = f"Repeat only your assignment.\n{repeat}\n{instructions}"
 
-        prompt = build_full_review_prompt(session, full_review, change_dir, role, details)
-        return ReviewJob(change_dir.name, role, prompt)
-
-    details = (
-        f"{full_review.files_title}:\n{format_paths(get_reviewed_paths(sorted(target.files)))}"
-    )
-    spec_paths = sorted(change_dir.glob("specs/**/spec.md"))
-    roles = [f"delta spec `{path.relative_to(session.root)}`" for path in spec_paths]
-    roles.extend(full_review.first_roles)
-    if full_review.should_review_interface(target, selectors):
-        roles.append("interface")
-    jobs = [build_role_job(role, details) for role in roles]
-
-    if full_review.should_review_added_comments:
-        code_paths = [path for path in sorted(target.files) if is_code_path(path)]
-        comments = list_added_comments(session.root, code_paths)
-        if comments:
-            if "comments" in reviewed_files_by_role:
-                changed = set(
-                    get_paths_changed_since(reviewed_files_by_role["comments"], target.files)
-                )
-                comments = [comment for comment in comments if comment.path in changed]
-
-            comments_details = f"Comments the change added:\n\n{format_added_comments(comments)}"
-            jobs.append(build_role_job("comments", comments_details))
+        if role == "code-shape":
+            prompt = build_review_prompt(session, role, code, target.revision)
+            prompt += instructions
+        else:
+            context = f"Allowed blockers: {', '.join(allowed)}\n{details}\n{instructions}"
+            prompt = build_full_review_prompt(session, full_review, change_dir, role, context)
+        categories = allowed + full_review.non_blocking_categories
+        jobs.append(ReviewJob(change_dir.name, role, prompt, categories))
     return jobs
 
 
-def parse_findings(full_review: FullReview, value: dict[str, object]) -> list[Finding]:
+def parse_findings(job: ReviewJob, value: dict[str, object]) -> list[Finding]:
     findings = value.get("findings")
-    if not isinstance(findings, list):
+    if not is_finding_list(findings):
         raise ValueError("the reviewer result does not match the schema")
 
     for finding in findings:
-        if not is_finding(finding) or finding["category"] not in full_review.categories:
-            raise ValueError("the reviewer result does not match the schema")
-    return [finding for finding in findings if is_finding(finding)]
+        if finding["category"] not in job.allowed:
+            raise ValueError(f"invalid category for {job.role}")
+    return findings
 
 
 def run_review_job(
     root: Path, full_review: FullReview, job: ReviewJob, deadline: float
 ) -> tuple[list[Finding], str | None]:
-    if deadline - time.monotonic() < full_review.reviewer.timeout_seconds:
+    reviewer = QUICK_REVIEWER if job.role == "code-shape" else full_review.reviewer
+    if deadline - time.monotonic() < reviewer.timeout_seconds:
         return [], describe_reviewer_error(BUDGET_EXHAUSTED_ERROR)
+    if job.role == "code-shape":
+        accepted, reason = review(root, job.prompt)
+        if reason.startswith(REVIEWER_ERROR_PREFIX):
+            return [], reason
+        category = "minor" if accepted else "code-shape"
+        issue = Finding(category=category, file=job.change_name, summary=reason)
+        return [issue] if reason else [], None
+
     try:
-        return parse_findings(
-            full_review, run_reviewer(root, job.prompt, full_review.reviewer)
-        ), None
+        return parse_findings(job, run_reviewer(root, job.prompt, reviewer)), None
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         return [], describe_reviewer_error(error)
 
@@ -1470,9 +1323,14 @@ def review_targets(
             for job, result in zip(jobs, results, strict=True)
             if job.change_name == change_name
         }
-        findings = [
-            finding for role_findings, _ in role_results.values() for finding in role_findings
-        ]
+        for role, files in target.state.get("reviewed_files_by_role", {}).items():
+            if files == target.files and role not in role_results:
+                role_results[role] = (target.state.get("partial_findings", {}).get(role, []), None)
+        findings: list[Finding] = []
+        for issues, _ in role_results.values():
+            start = len(findings)
+            findings.extend(issue for issue in issues if issue not in findings)
+            issues[:] = findings[start:]
         failures = {role: error for role, (_, error) in role_results.items() if error}
         reported_blockers = get_blockers(full_review, findings)
         blocker_count = len(reported_blockers)
@@ -1484,12 +1342,21 @@ def review_targets(
         has_new_outage |= bool(failures.keys() - previously_unavailable)
 
         lines = [format_findings(full_review, findings)]
+        if isinstance(session, ManualSession) and has_interface_files(target, ()):
+            if "interface" in failures or "repeat review" in failures:
+                lines.append("interface unavailable")
+            elif any(issue["category"] == "interface" for issue in findings):
+                lines.append("interface blocked")
+            else:
+                lines.append("interface accepted")
         state_path = get_change_state_path(root, full_review.gate, change_name)
         if failures:
             unavailable += 1
             previous_findings = target.state.get("partial_findings", {})
             partial_findings = {
-                role: previous_findings.get(role, []) if role in failures else role_findings
+                role: [item for item in previous_findings.get(role, []) if item not in findings]
+                if role in failures
+                else role_findings
                 for role, (role_findings, _) in role_results.items()
             }
             previous_files = target.state.get("reviewed_files_by_role", {})
@@ -1499,7 +1366,6 @@ def review_targets(
                 if role not in failures or role in previous_files
             }
             pending_findings = [finding for role in failures for finding in partial_findings[role]]
-            pending_findings.extend(target.state.get("findings", []))
             pending_blockers = [
                 finding
                 for key, finding in get_blockers(full_review, pending_findings).items()
@@ -1509,7 +1375,6 @@ def review_targets(
             save_state(
                 state_path,
                 {
-                    **target.state,
                     "partial_findings": partial_findings,
                     "reviewed_files_by_role": reviewed_files_by_role,
                     "unavailable_roles": list(failures),
@@ -1523,11 +1388,13 @@ def review_targets(
                 )
         elif blocker_count:
             known_blockers += blocker_count
-            save_state(state_path, {"findings": findings, "reviewed_files": target.files})
+            shape = role_results.get("code-shape", ([], None))[0]
+            joint = [issue for issue in findings if issue not in shape]
+            groups = {"repeat review": joint, "code-shape": shape}
+            reviewed = dict.fromkeys(groups, target.files)
+            save_state(state_path, {"partial_findings": groups, "reviewed_files_by_role": reviewed})
         else:
-            save_state(
-                state_path, {"accepted": target.accepted, "findings": [], "reviewed_files": {}}
-            )
+            save_state(state_path, {"accepted": target.accepted})
 
         has_summary_findings = has_summary_findings or any(
             finding["category"] in full_review.summary_categories for finding in findings
@@ -1592,64 +1459,54 @@ def gate_full_review(session: Session, full_review: FullReview, deadline: float)
     emit({})
 
 
-def select_implementation_targets(session: Session) -> list[ReviewTarget]:
-    root = session.root
-    request = session.load_request()
-    fingerprint = get_workspace_fingerprint(root)
-    if (
-        "baseline" not in request
-        or request["baseline"] == fingerprint
-        or has_command(request, OPENSPEC_PLANNING_COMMANDS)
-    ):
-        return []
-
-    change_dirs = [
-        change_dir for change_dir in get_active_changes(root) if is_implemented(change_dir)
-    ]
-    if not change_dirs or is_proposal_review_turn(root, request):
-        return []
-    states = {
-        change_dir: load_state(get_change_state_path(root, "implementation", change_dir.name))
-        for change_dir in change_dirs
-    }
-    unaccepted_states = {
-        change_dir: state
-        for change_dir, state in states.items()
-        if state.get("accepted") != fingerprint
-    }
-    return build_implementation_targets(root, fingerprint, unaccepted_states)
-
-
-def build_implementation_targets(
-    root: Path, fingerprint: str, states_by_change_dir: dict[Path, HookState]
+def implementation_targets(
+    root: Path, changes: Iterable[Path], paths: set[str] | None = None
 ) -> list[ReviewTarget]:
-    if not states_by_change_dir:
+    targets = []
+    for change in changes:
+        prefix = f"{change.relative_to(root)}/"
+        try:
+            revision, owned, _ = get_change_scope(change)
+        except OSError, ValueError:
+            revision, owned = "", set()
+
+        if paths is not None and not any(p in owned or p.startswith(prefix) for p in paths):
+            continue
+        files = get_change_file_hashes(root, change)
+        try:
+            changed = get_changed_paths(root, revision) if revision else set()
+            scoped = (path for path in changed if path in owned or path.startswith(prefix))
+            files.update(get_file_hashes(root, scoped))
+        except subprocess.CalledProcessError:
+            revision = ""
+        state = load_state(get_change_state_path(root, "implementation", change.name))
+        digest = fingerprint(files)
+        if paths is None or state.get("accepted") != digest:
+            targets.append(ReviewTarget(change, state, digest, files, revision))
+    return targets
+
+
+def select_implementation_targets(session: Session) -> list[ReviewTarget]:
+    request = session.load_request()
+    if has_command(request, OPENSPEC_PLANNING_COMMANDS):
         return []
 
-    files = get_file_hashes(root, get_changed_paths(root))
-    return [
-        ReviewTarget(change_dir, state, fingerprint, files)
-        for change_dir, state in states_by_change_dir.items()
-    ]
+    paths = get_request_paths(session.root, request)
+    changes = filter(is_implemented, get_active_changes(session.root))
+    return implementation_targets(session.root, changes, paths)
 
 
 def select_proposal_targets(session: Session) -> list[ReviewTarget]:
     root = session.root
-    baseline = session.load_request().get("openspec_files")
-    if not isinstance(baseline, dict):
-        return []
-
+    paths = get_request_paths(root, session.load_request())
     targets = []
     for change_dir in get_active_changes(root):
-        files = get_change_file_hashes(root, change_dir)
         prefix = f"{change_dir.relative_to(root)}/"
-        baseline_files = {
-            path: digest for path, digest in baseline.items() if path.startswith(prefix)
-        }
-        if files == baseline_files or not is_unstarted(change_dir):
+        if not any(path.startswith(prefix) for path in paths) or not is_unstarted(change_dir):
             continue
 
-        accepted = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+        files = get_change_file_hashes(root, change_dir)
+        accepted = fingerprint(files)
         state = load_state(get_change_state_path(root, "proposal", change_dir.name))
         if state.get("accepted") == accepted or not is_planning_complete(root, change_dir.name):
             continue
@@ -1665,7 +1522,7 @@ def get_proposal_checks(root: Path, targets: Sequence[ReviewTarget]) -> list[Che
 
 
 def has_interface_files(target: ReviewTarget, _selectors: Sequence[TestPlanSelector]) -> bool:
-    return any(is_interface_path(path) for path in target.files)
+    return any(map(is_interface_path, get_reviewed_paths(target.files)))
 
 
 def has_interface_test_plan(_target: ReviewTarget, selectors: Sequence[TestPlanSelector]) -> bool:
@@ -1680,6 +1537,7 @@ IMPLEMENTATION_REVIEW = FullReview(
     subject="change",
     reviewer=IMPLEMENTATION_REVIEWER,
     categories=(
+        "code-shape",
         "bug",
         "spec_mismatch",
         "missing_test",
@@ -1701,16 +1559,15 @@ IMPLEMENTATION_REVIEW = FullReview(
         "scope": " (the user decides)",
         "minor": " (optional)",
     },
-    first_roles=(
-        "architecture",
-        "documentation and tasks",
-        "tests",
-        "test simplification",
-        "simplification",
-    ),
+    roles={
+        "correctness": ("bug", "spec_mismatch"),
+        "architecture": ("architecture",),
+        "documentation and tasks": ("docs",),
+        "tests": ("bug", "missing_test", "test_design"),
+        "simplification": ("simplify",),
+        "interface": ("interface",),
+    },
     should_review_interface=has_interface_files,
-    should_review_added_comments=True,
-    files_title="Paths changed relative to HEAD",
     select_targets=select_implementation_targets,
     get_checks=None,
     block_instruction="Resolve each verified blocker without asking the user. Fix the cause once for all variants. "
@@ -1727,8 +1584,7 @@ IMPLEMENTATION_REVIEW = FullReview(
     summary_instruction="Do not change files any more. Write the user the full summary of the change. "
     "Open it by saying that the automatic review passed and accepted the change in its current state. "
     "Then say what was done for the change's tasks, which decisions were made, which checks passed, "
-    "which advisory findings you left, and the next step. "
-    "End with a short list of what the review made you fix, or say it found nothing to fix.",
+    "which advice remains open and the next step. Omit review history and lists of fixes.",
     should_always_ask_for_summary=True,
     repeat_limit_note=" The edits stay in the working tree, but the change is not accepted. "
     "Once the cause is fixed, `mise run review` runs the whole review again.",
@@ -1742,18 +1598,14 @@ PROPOSAL_REVIEW = FullReview(
     non_blocking_categories=("scope", "minor"),
     summary_categories=("scope",),
     category_notes={"scope": " (the user decides)", "minor": " (optional)"},
-    first_roles=(
-        "necessity",
-        "architecture",
-        "names",
-        "proposal and design",
-        "tasks",
-        "tests",
-        "test simplification",
-    ),
+    roles={
+        "requirements": ("gap", "mismatch", "tasks"),
+        "architecture": ("mismatch",),
+        "tests": ("test_design",),
+        "simplification": ("simplify",),
+        "interface": ("gap", "simplify"),
+    },
     should_review_interface=has_interface_test_plan,
-    should_review_added_comments=False,
-    files_title="Change files",
     select_targets=select_proposal_targets,
     get_checks=get_proposal_checks,
     block_instruction="Resolve every gap, mismatch, tasks, test_design and simplify finding yourself, without asking the user: "
@@ -1777,14 +1629,12 @@ FULL_REVIEWS = {
 
 MANUAL_REVIEW_SESSION_ID = "manual-review"
 MANUAL_REVIEW_REQUEST = (
-    "The user started `mise run review` by hand: review the current working tree as the finished implementation "
+    "The user started `mise run review` by hand: review only the scoped patch "
     "of the change, as the hooks do when the agent finishes its last task."
 )
 MANUAL_REVIEW_CANDIDATE = (
     "(none: the user started the review by hand, so there is no agent response to check)"
 )
-# The Stop gates that review a finished change; necessity reviews only proposals.
-MANUAL_REVIEW_QUICK_GATES = ("diff", "architecture", "code-shape", "documentation", "interface")
 
 
 class ManualReviewError(Exception):
@@ -1824,23 +1674,7 @@ def select_manual_targets(root: Path, change_name: str | None) -> list[ReviewTar
             f"No active OpenSpec change has every task checked. Active changes: {names}."
         )
 
-    states = {
-        change_dir: load_state(get_change_state_path(root, "implementation", change_dir.name))
-        for change_dir in implemented_dirs
-    }
-    return build_implementation_targets(root, get_workspace_fingerprint(root), states)
-
-
-def run_manual_quick_gate(
-    session: Session, gate: str, changed_paths: Sequence[str]
-) -> tuple[str, tuple[bool, str] | None]:
-    is_gate_path = CONTENT_GATE_PATH_PREDICATES.get(gate)
-    if is_gate_path and not any(is_gate_path(path) for path in changed_paths):
-        return gate, None
-    prompt = build_review_prompt(
-        session, gate, "finished change", MANUAL_REVIEW_CANDIDATE, changed_paths
-    )
-    return gate, review(session.root, prompt)
+    return implementation_targets(root, implemented_dirs)
 
 
 def report_progress(message: str) -> None:
@@ -1860,31 +1694,15 @@ def run_manual_review(change_name: str | None, deadline: float) -> int:
         return 2
 
     change_names = ", ".join(f"`{target.change_dir.name}`" for target in targets)
-    changed_paths = get_changed_paths(root)
-    report_progress(
-        f"Reviewing {change_names}: quick and full AI reviewers run in parallel; linting and tests must already be complete."
-    )
-    with ThreadPoolExecutor(max_workers=len(MANUAL_REVIEW_QUICK_GATES)) as executor:
-        quick_futures = [
-            executor.submit(run_manual_quick_gate, session, gate, changed_paths)
-            for gate in MANUAL_REVIEW_QUICK_GATES
-        ]
-        outcome = run_full_review(session, IMPLEMENTATION_REVIEW, targets, deadline)
-        quick_results = [future.result() for future in quick_futures]
-
-    sections = []
-    is_accepted = True
-    for gate, result in quick_results:
-        if result is None:
-            sections.append(f"Quick check `{gate}`: skipped, no relevant file changed.")
-            continue
-        is_gate_accepted, reason = result
-        is_accepted = is_accepted and is_gate_accepted
-        verdict = "accepted" if is_gate_accepted else "not accepted"
-        section = f"Quick check `{gate}`: {verdict}."
-        sections.append(f"{section}\n{reason}" if reason else section)
-
-    is_accepted = is_accepted and outcome.is_accepted
+    report_progress(f"Reviewing {change_names} in parallel. Verification must already be complete.")
+    sections = [
+        f"{target.change_dir.name}: {gate} skipped, no relevant edits in the scoped patch."
+        for target in targets
+        for gate, predicate in CONTENT_GATE_PATH_PREDICATES.items()
+        if gate != "documentation" and not any(map(predicate, get_reviewed_paths(target.files)))
+    ]
+    outcome = run_full_review(session, IMPLEMENTATION_REVIEW, targets, deadline)
+    is_accepted = outcome.is_accepted
     if outcome.is_accepted:
         optional_findings = (
             f" {IMPLEMENTATION_REVIEW.optional_findings_title}:\n\n{outcome.report}"

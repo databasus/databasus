@@ -1,6 +1,6 @@
 ## Code shape review
 
-Review each file listed under "Currently changed paths". Use `git diff HEAD` for tracked files, including staged changes, and read untracked files directly. Other files are context.
+Review each file listed under "Currently changed paths". Use `git diff <supplied revision> -- <listed paths>` for tracked files, including staged changes, and read untracked files directly. For pending files use the supplied request diff instead. On repeat, check only the previous findings and subsequent edits. Accept a justified rejection in the agent reply.
 
 The standard for this review:
 
@@ -11,7 +11,7 @@ Return `ok: false` for any concrete violation of these rules, including a missin
 
 ### Decomposition
 
-Read every source file the turn created in full, and the added parts of every changed file. Flag a new file or a new function that holds more than one concept, and a concept the turn added to an existing file that holds a different one. In the reason name the file or the unit, the concepts it mixes, the rule it breaks, and the files or functions the split should produce.
+Read every source file created since the supplied baseline in full, and the added parts of every changed file. Flag a new file or a new function that holds more than one concept, and a concept added since that baseline to an existing file that holds a different one. In the reason name the file or the unit, the concepts it mixes, the rule it breaks, and the files or functions the split should produce.
 
 ### Blank lines
 
@@ -27,6 +27,6 @@ A comment that restates what the code does is a naming problem: in the reason na
 
 ### Boundary
 
-Do not judge which package, module, layer or role a unit belongs to; the architecture check does that. Do not flag an addition to a file whose content `docs/architecture.md` or a module doc fixes: an event or a contract type in `module.go`, an error in `errors.go`, an enum next to its entity, a method in its role file. Do not judge concepts that were already mixed in a file before the turn.
+Do not judge which package, module, layer or role a unit belongs to; the architecture check does that. Do not flag an addition to a file whose content `docs/architecture.md` or a module doc fixes: an event or a contract type in `module.go`, an error in `errors.go`, an enum next to its entity, a method in its role file. Do not judge concepts that were already mixed in a file at that baseline.
 
 Do not check correctness, test coverage or prose. Other reviewers do that. Test code is subject to the same decomposition, blank-line, naming and comment checks as production code. In the reason name the file, the unit, the statements, the name or the comment, and the rule it breaks, and suggest a split, a name or an edit that follows the rule.

@@ -9,9 +9,9 @@ The standard for this review is `docs/architecture.md` and the architecture rule
 
 Check all backend files belonging to the change against the architecture rules, including every command and code outside the former migration layout. Frontend architecture rules remain applicable.
 
-When a plan adds or changes an HTTP operation, or a finished change edits `backend/api/agent.yaml`, also read `.agents/skills/api-design/SKILL.md` and check the operation or the edit against it. Name the rule of the `api-design` skill that is broken.
+When a plan or unfinished proposal adds or changes an HTTP operation, or a finished change edits `backend/api/agent.yaml`, also read `.agents/skills/api-design/SKILL.md` and check the operation or the edit against it. Name the rule of the `api-design` skill that is broken.
 
-If the candidate is a plan, check that the proposed structure follows these rules. If the candidate is a finished change, use `git status`, the full `git diff HEAD` and the untracked files, and check the changed code.
+If the candidate is a plan, check that the proposed structure follows these rules. If the candidate is a finished change, check only the listed edits, including HTTP plans in unfinished proposals.
 
 Check only architecture:
 

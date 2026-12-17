@@ -41,6 +41,53 @@ The hook that runs when the agent finishes a turn SHALL start the full implement
 - **WHEN** a completed change remains active and a later request edits only an unrelated change
 - **THEN** the completed change receives no new full review and its recorded findings and acceptance stay intact
 
+### Requirement: Which findings block the turn
+
+A reviewer SHALL return each finding with a category, path and description. A blocker SHALL identify the approved requirement or applicable rule, a concrete scenario and a material consequence attributable to the change. The categories `minor` and `comment` are optional. A pre-existing issue outside the change's impact (`baseline`) and a change to the agreed scope (`scope`) SHALL be advisory and reported separately. The user decides scope findings.
+
+The hook SHALL block on verified in-scope findings, including `test_design` for unjustified test coupling and `simplify` for a materially simpler equivalent implementation, and request a short reply covering fixes and rejected findings. Reviewer failures SHALL prevent acceptance and be reported separately from findings. Upon acceptance the hook SHALL request a full summary once. The summary SHALL open with acceptance and describe the result, decisions, checks, outstanding advice and next step. Omit review history as specified in agent-workflow.
+
+#### Scenario: Accepted at the first review
+
+- **WHEN** every finding is advisory or there are none, and no earlier review in this request blocked the turn
+- **THEN** the state is stored as accepted, and the hook blocks the turn once and asks the agent for a summary that opens with the accepted review and lists the advisory findings
+
+#### Scenario: Only minor findings
+
+- **WHEN** every finding is `minor`
+- **THEN** the summary request passes them marked optional, and the next turn without edits is not blocked
+
+#### Scenario: Accepted after fixes
+
+- **WHEN** a repeat review accepts a change the previous review blocked
+- **THEN** the hook blocks the turn once and asks the agent for the same final-state summary as on first acceptance, without listing resolved findings or fixes, and the next turn without edits is not blocked
+
+#### Scenario: A bug is found
+
+- **WHEN** a reviewer returns a `bug` finding
+- **THEN** the turn is blocked, and the agent gets every finding with the instruction to resolve them itself and to finish the turn with one short line about the fixes and the rejected findings
+
+#### Scenario: An architecture finding
+
+- **WHEN** a reviewer returns an `architecture` finding
+- **THEN** the turn is blocked, and the block text tells the agent to move the code or to change `docs/architecture.md` in the same change
+
+#### Scenario: An interface finding
+
+- **WHEN** a reviewer returns an `interface` finding
+- **THEN** the turn is blocked, and the block text tells the agent to simplify the interface and to update the delta spec and the screen sketch that describe the old interface
+
+#### Scenario: The reviewer cannot run
+
+- **WHEN** the reviewer process crashes or times out
+- **THEN** the review is not accepted and the agent gets the failure reason
+
+#### Scenario: An agent receives a test design or simplification blocker
+
+- **WHEN** a full review returns `test_design` or `simplify`
+- **THEN** the hook directs the agent to fix the issue within the agreed behavior and retain regression coverage or explain why the finding is false
+- **AND** manual full review reports the same blockers and exits with code 1
+
 ### Requirement: The whole review runs by hand
 
 The repository SHALL have a command, `mise run review [<change>] [--client <codex|claude>]`, that runs the review a finished change gets from the hooks without a hook event, as a fallback when hooks did not run or another review is needed. The client SHALL be selected by the review-hook-launch capability. The command SHALL restrict every check to the scoped patch of the named completed change or, without a name, each completed active change. Include correctness, architecture, applicable code shape, relevant documentation and interface checks. Eligible quick and full reviewers SHALL run concurrently without a fixed limit on the number of active reviewers. The command MUST NOT run linting, tests or builds. Verification is the implementing agent's preceding step, and manual review is not a routine extra step after the automatic hooks. The full review SHALL run even when the selected client and review profile accepted this state. When an earlier review stored findings for the same client, review profile and change, the full review SHALL be the repeat over those findings, as in the hook; otherwise it SHALL start from scratch. The command SHALL read no hook payload, report the selected client, print every finding and a closing verdict, and exit with code 0 when everything accepted the change, 1 when something did not or a reviewer could not run, and 2 when there is nothing to review or client selection is invalid. It SHALL store the full review's outcome per change and selected review profile like the hook does, so the next turn of that agent repeats review over those findings. The command SHALL run through the launcher of the hooks; when the launcher cannot start it, the command SHALL print the reason and exit with a non-zero code instead of answering with a stop message for the agent.
