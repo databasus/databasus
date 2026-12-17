@@ -217,16 +217,15 @@ class ProposalInterfaceRoleTest(unittest.TestCase):
         repository = self.review_proposal(fixtures.make_test_plan("frontend src/pages/widgets"))
 
         [prompt] = get_interface_prompts(repository)
-        role = prompt[prompt.index("### Role: interface") : prompt.index("### Role: repeat review")]
-        self.assertIn(f"Read `{PRODUCT_DESIGN_SKILL}` completely", role)
-        self.assertIn("return a `gap` finding that asks for the screen sketch", role)
-        self.assertIn("return a `simplify` finding", role)
-        self.assertIn("return a `scope` finding", role)
+        self.assertIn(f"Read `{PRODUCT_DESIGN_SKILL}` completely", prompt)
+        self.assertIn("return a `gap` finding that asks for the screen sketch", prompt)
+        self.assertIn("return a `simplify` finding", prompt)
+        self.assertIn("return a `scope` finding", prompt)
         self.assertIn(
             "When copy names the mechanism instead of the user's task, would not be understood "
             "by a junior developer or someone outside IT, or stacks several messages for one "
             "state, return a `gap` finding",
-            role,
+            prompt,
         )
 
 
@@ -263,18 +262,17 @@ class ImplementationInterfaceRoleTest(unittest.TestCase):
         )
 
         [prompt] = get_interface_prompts(repository)
-        role = prompt[prompt.index("### Role: interface") : prompt.index("### Role: repeat review")]
-        self.assertIn(f"Read `{PRODUCT_DESIGN_SKILL}` completely", role)
+        self.assertIn(f"Read `{PRODUCT_DESIGN_SKILL}` completely", prompt)
         self.assertIn(
             "Return an `interface` finding for each broken rule of the skill "
             "that can be fixed within the agreed behavior.",
-            role,
+            prompt,
         )
-        self.assertIn("A preference that no rule of the skill backs is a `minor` finding.", role)
+        self.assertIn("A preference that no rule of the skill backs is a `minor` finding.", prompt)
         self.assertIn(
             "Use `scope` for any proposal to change the agreed behavior, "
             "including decisions in the approved design.",
-            role,
+            prompt,
         )
         changed_paths = prompt.split("Paths changed relative to HEAD:\n", 1)[1]
         for path in (COMPONENT_PATH, DICTIONARY_PATH, REFERENCE_IMAGE_PATH):

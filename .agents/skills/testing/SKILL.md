@@ -9,6 +9,8 @@ description: Write, change, run and review tests in Databasus. Covers how to nam
 
 ## The main rules
 
+Apply [Which tests to keep](../../../docs/testing.md#which-tests-to-keep) before adding a fixture, requesting another test or removing coverage.
+
 - Test what a caller observes: an HTTP operation, an engine against a real server, or a screen. Internal functions are covered through that surface.
 - Would removing the behavior make the test fail? Would a different implementation of the same contract still pass?
 - Never mock our own database, modules or services. A module's test builds the real modules it depends on.

@@ -83,14 +83,25 @@ Archive a completed change in the experimental workflow.
 
    Count tasks marked with `- [ ]` (incomplete) vs `- [x]` (complete).
 
-   **If incomplete tasks found:**
+   **For pack:** Stop if any tasks are unchecked. Name them all and leave the working tree and history unchanged.
+
+   **For standalone archive if incomplete tasks are found:**
    - Display warning showing count of incomplete tasks
    - Ask the user to confirm they want to proceed
    - Proceed if user confirms
 
    **If no tasks file exists:** Proceed without task-related warning.
 
-4. **Assess delta spec sync state**
+4. **Check prerequisites and destination, then assess delta spec sync state**
+
+   For both standalone archive and pack, run these checks before sync or any write, even when there are no delta specs.
+
+   - Read the proposal. Only explicit membership in a [numbered change series](../../../docs/glossary.md#code) qualifies, including the first member. A numeric prefix alone is insufficient.
+   - Keep the active ID for all lookups and sync. For archive names, strip only a series member’s declared `NN-` prefix. Use the resulting name unchanged if it starts with `YYYY-MM-DD-`. Otherwise, prepend today’s date for the destination or match any single archive date for a prerequisite.
+   - Check each declared prerequisite under `planningHome.changesDir/archive` by that exact archive name, using its stable suffix when the proposal already omits the sequence. If a prerequisite is still active or missing from the archive, name it and stop.
+   - Save the resulting path `<planningHome.changesDir>/archive/<target-name>`. If anything already occupies it, report the collision and stop. On either failure, leave the working tree and Git history unchanged.
+
+   For pack, use the [pack instructions](../../../AGENTS.md#openspec) for the sync choice and subsequent Git operations. Standalone archive keeps the choices below and authorizes neither a commit nor a merge.
 
    Use `artifactPaths.specs.existingOutputPaths` from status JSON as the only
    delta-spec source. If the `specs` entry is missing or
@@ -138,14 +149,10 @@ Archive a completed change in the experimental workflow.
    mkdir -p "<planningHome.changesDir>/archive"
    ```
 
-   Generate the target name: use the change name as-is when it already starts with a `YYYY-MM-DD-` prefix; otherwise prepend the current date as `YYYY-MM-DD-<change-name>`. Never stack a second date (same rule as `openspec archive`).
-
-   **Check if target already exists:**
-   - If yes: Fail with error, suggest renaming existing archive or using different date
-   - If no: Move `changeRoot` to the archive directory
+   Move to the exact path checked in step 4. If the destination appeared in the meantime, report the collision and stop. Verify that `changeRoot` moved before reporting success.
 
    ```bash
-   mv "<changeRoot>" "<planningHome.changesDir>/archive/<target-name>"
+   mv -T --no-clobber "<changeRoot>" "<planningHome.changesDir>/archive/<target-name>"
    ```
 
 6. **Display summary**

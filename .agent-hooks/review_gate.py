@@ -46,8 +46,7 @@ Actions:
   architecture   Checks a plan or a change against docs/architecture.md and the architecture rules of the module docs.
   code-shape     Checks how code the request changed is split into files, functions and steps separated
                  by blank lines, and its names and comments, against AGENTS.md and the module docs.
-                 Includes test code. Runs when a .go, .ts or .tsx
-                 file under backend/, frontend/src/ or website/ changed.
+                 Blocks violations in source, scripts and tests selected by is_code_path.
   documentation Checks changed documentation for information ownership, duplication and clarity.
                  Runs only for Markdown in docs/, repository-owned skills, hook prompts, READMEs
                  and AGENTS.md; OpenSpec and generated directories are excluded.
@@ -56,7 +55,8 @@ Actions:
                  other than a test or a test fixture, or a .css file under frontend/src/, or an interface dictionary,
                  changed; like documentation, it lists only the matching files this request changed.
   implementation Full review of an OpenSpec change whose tasks are all checked: parallel reviewers,
-                 one per delta spec, and one each for architecture, documentation and tasks, tests and simplification,
+                 one per delta spec, and one each for architecture, documentation and tasks, tests,
+                 test simplification and production code simplification,
                  plus one for the interface when the change edits a file the interface gate matches,
                  and one for comments when the change added any: it receives every whole-line comment
                  the change added in code, with the line below it, instead of the whole diff;
@@ -65,7 +65,7 @@ Actions:
   proposal       Full review of a finished OpenSpec proposal with no checked task: first the format
                  check of the test plan without running anything it selects, then
                  openspec validate --strict, then parallel reviewers: one per delta spec, and one each
-                 for necessity, architecture, names, proposal and design, tasks and tests, plus one for the
+                 for necessity, architecture, names, proposal and design, tasks, tests and test simplification, plus one for the
                  interface when the test plan selects frontend tests or the browser UI suite. While it runs,
                  necessity, diff, architecture and code-shape skip a turn that only wrote the artifacts.
   doctor         Reports whether Python, git, openspec and the selected reviewer CLI are found.
@@ -142,8 +142,9 @@ Native read-only consultations during apply:
   If metadata or any restriction cannot be applied, stop the consultation and report that no
   advice was received. Decide from available evidence; ask only for something the user alone can
   supply. Never bypass project, hook or sandbox trust, and never modify the parent's permissions.
-The review prompt lives in .agent-hooks/<action>-prompt.md, the shared part in common-prompt.md:
-they say what the reviewer reads and checks.
+The review prompt lives in .agent-hooks/<action>-prompt.md, the shared part in common-prompt.md.
+Quick checks also read quick-prompt.md. Full reviews send the preamble and only the assigned
+role. Both stages share test-simplification-prompt.md. Partial retries include repeat instructions.
 A review that could not run never accepts the result, and a missing openspec stops the agent.
 """
 
@@ -204,8 +205,8 @@ GATES_YIELDING_TO_PROPOSAL_REVIEW = ("necessity", "diff", "architecture", "code-
 # context without anything for it to judge, so no AI review receives or reads them.
 UNREVIEWED_FILE_PATTERNS = ("*.gen.*",)
 UNREVIEWED_PATHS = ("backend/api/openapi.yaml",)
-CODE_DIRS = ("backend/", "frontend/src/", "website/")
-CODE_SUFFIXES = (".go", ".ts", ".tsx")
+CODE_DIRS = ("backend/", "desktop/", "frontend/src/", "frontend/browser/", "website/")
+CODE_SUFFIXES = (".go", ".ts", ".tsx", ".cjs", ".mjs")
 TASK_PATTERN = re.compile(r"^\s*[-*] \[([ xX])\]", re.MULTILINE)
 
 
@@ -554,7 +555,7 @@ def build_review_prompt(
     session: Session, gate: str, subject: str, candidate: str, paths: Sequence[str]
 ) -> str:
     request = session.load_request()
-    if gate in REQUEST_SCOPED_GATES:
+    if gate in CONTENT_GATE_PATH_PREDICATES:
         current_files = get_file_hashes(session.root, paths)
         is_gate_path = CONTENT_GATE_PATH_PREDICATES[gate]
         paths = [
@@ -566,6 +567,7 @@ def build_review_prompt(
     instructions = "\n\n".join(
         [
             (HOOKS_DIR / "common-prompt.md").read_text(),
+            (HOOKS_DIR / "quick-prompt.md").read_text(),
             (HOOKS_DIR / f"{gate}-prompt.md").read_text(),
         ]
     )
@@ -714,13 +716,13 @@ def describe_reviewer_error(error: object) -> str:
     return f"{REVIEWER_ERROR_PREFIX}{REVIEW_PROFILE.client}) could not run: {message}"
 
 
-def review(root: Path, prompt: str, gate: str) -> tuple[bool, str]:
+def review(root: Path, prompt: str) -> tuple[bool, str]:
     try:
         result = parse_review_result(run_reviewer(root, prompt, QUICK_REVIEWER))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         return False, describe_reviewer_error(error)
 
-    if result["ok"] or gate == "code-shape":
+    if result["ok"]:
         return True, result["reason"].strip()
     return False, result["reason"].strip() or "The reviewer rejected the result without a reason."
 
@@ -731,7 +733,7 @@ def gate_plan_tool(session: Session, gate: str) -> None:
     plan = read_plan(get_field(session.payload, "tool_input", "toolInput") or {})
     if plan:
         prompt = build_review_prompt(session, gate, "plan", plan, get_changed_paths(session.root))
-        is_accepted, reason = review(session.root, prompt, gate)
+        is_accepted, reason = review(session.root, prompt)
     else:
         is_accepted, reason = (
             False,
@@ -862,7 +864,7 @@ def gate_stop(session: Session, gate: str) -> None:
         or "(not available)"
     )
     prompt = build_review_prompt(session, gate, subject, candidate, get_changed_paths(session.root))
-    is_accepted, reason = review(session.root, prompt, gate)
+    is_accepted, reason = review(session.root, prompt)
 
     is_unavailable = reason.startswith(REVIEWER_ERROR_PREFIX)
     if is_accepted:
@@ -888,7 +890,7 @@ def gate_stop(session: Session, gate: str) -> None:
         instruction = "Revise the plan and show it again; the review will repeat."
     else:
         instruction = (
-            f"Fix the {subject}, then finish the turn again with a new reply written for the user: "
+            f"Fix only verified blockers in the {subject}. Leave advice optional. Then give the user "
             "a summary of the final state, without retelling this review, its findings or your fixes. "
             "The review will repeat."
         )
@@ -984,8 +986,6 @@ CONTENT_GATE_PATH_PREDICATES: dict[str, Callable[[str], bool]] = {
     "documentation": is_documentation_path,
     "interface": is_interface_path,
 }
-# These gates also review only the matching files the request changed, never earlier edits.
-REQUEST_SCOPED_GATES = ("documentation", "interface")
 
 
 def is_reviewed_path(path: str) -> bool:
@@ -1182,6 +1182,18 @@ def get_blockers(
     }
 
 
+def get_role_instructions(gate: str, role: str) -> str:
+    if role == "test simplification":
+        return (HOOKS_DIR / "test-simplification-prompt.md").read_text().strip()
+
+    name = role.partition(" `")[0]
+    sections = (HOOKS_DIR / f"{gate}-prompt.md").read_text().split("\n### Role: ")[1:]
+    for section in sections:
+        if section.startswith(name + "\n"):
+            return "### Role: " + section.strip()
+    raise ValueError(f"Missing {gate} review instructions for {name}")
+
+
 def build_full_review_prompt(
     session: Session, full_review: FullReview, change_dir: Path, role: str, details: str
 ) -> str:
@@ -1189,7 +1201,11 @@ def build_full_review_prompt(
     instructions = "\n\n".join(
         [
             (HOOKS_DIR / "common-prompt.md").read_text(),
-            (HOOKS_DIR / f"{full_review.gate}-prompt.md").read_text(),
+            (HOOKS_DIR / f"{full_review.gate}-prompt.md")
+            .read_text()
+            .split("\n### Role: ", 1)[0]
+            .strip(),
+            get_role_instructions(full_review.gate, role),
         ]
     )
     candidate = str(
@@ -1255,10 +1271,13 @@ def build_review_jobs(
                 "findings": partial_findings.get(role, []),
                 "reviewed_files": reviewed_files_by_role[role],
             }
-            details = (
+            repeat = (
                 "Repeat only this role's review using the repeat review instructions.\n\n"
+                + get_role_instructions(full_review.gate, "repeat review")
+                + "\n\n"
                 + format_repeat_details(full_review, previous_review, target.files)
             )
+            details = f"{repeat}\n\n{details}" if role == "comments" else repeat
 
         prompt = build_full_review_prompt(session, full_review, change_dir, role, details)
         return ReviewJob(change_dir.name, role, prompt)
@@ -1277,6 +1296,12 @@ def build_review_jobs(
         code_paths = [path for path in sorted(target.files) if is_code_path(path)]
         comments = list_added_comments(session.root, code_paths)
         if comments:
+            if "comments" in reviewed_files_by_role:
+                changed = set(
+                    get_paths_changed_since(reviewed_files_by_role["comments"], target.files)
+                )
+                comments = [comment for comment in comments if comment.path in changed]
+
             comments_details = f"Comments the change added:\n\n{format_added_comments(comments)}"
             jobs.append(build_role_job("comments", comments_details))
     return jobs
@@ -1641,20 +1666,26 @@ IMPLEMENTATION_REVIEW = FullReview(
         "scope": " (the user decides)",
         "minor": " (optional)",
     },
-    first_roles=("architecture", "documentation and tasks", "tests", "simplification"),
+    first_roles=(
+        "architecture",
+        "documentation and tasks",
+        "tests",
+        "test simplification",
+        "simplification",
+    ),
     should_review_interface=has_interface_files,
     should_review_added_comments=True,
     files_title="Paths changed relative to HEAD",
     select_targets=select_implementation_targets,
     get_checks=None,
-    block_instruction="Resolve every in-scope blocking finding yourself, without asking the user. Fix a bug in the code. "
+    block_instruction="Resolve each verified blocker without asking the user. Fix the cause once for all variants. "
     "On a spec mismatch, pick the right side and fix the other one, including the change's delta spec. "
     "On an architecture finding, move the code to follow docs/architecture.md, "
     "or change docs/architecture.md in the same change when the rule itself is wrong. "
     "On an interface finding, simplify the interface as the finding says, and update the delta spec "
     "and the screen sketch that describe the old interface. "
     "For test_design and simplify, fix the problem while preserving agreed behavior and regression coverage. "
-    "Reject a false finding. Leave scope decisions to the user and report pre-existing issues separately. "
+    "Reject unsupported demands with evidence. Leave new guarantees to the user. Report pre-existing issues separately. "
     "Retry an unavailable review without treating its error as a finding. "
     + FULL_REVIEW_REPLY_INSTRUCTION,
     optional_findings_title="Optional findings",
@@ -1676,14 +1707,22 @@ PROPOSAL_REVIEW = FullReview(
     non_blocking_categories=("scope", "minor"),
     summary_categories=("scope",),
     category_notes={"scope": " (the user decides)", "minor": " (optional)"},
-    first_roles=("necessity", "architecture", "names", "proposal and design", "tasks", "tests"),
+    first_roles=(
+        "necessity",
+        "architecture",
+        "names",
+        "proposal and design",
+        "tasks",
+        "tests",
+        "test simplification",
+    ),
     should_review_interface=has_interface_test_plan,
     should_review_added_comments=False,
     files_title="Change files",
     select_targets=select_proposal_targets,
     get_checks=get_proposal_checks,
     block_instruction="Resolve every gap, mismatch, tasks, test_design and simplify finding yourself, without asking the user: "
-    "fix the change's artifacts, and reject a false finding. Revise flawed tests while preserving the scenario. "
+    "fix the artifacts once per cause. Reject unsupported demands with evidence. Preserve the scenario when revising a test. "
     "Do not apply scope findings. Changes to agreed scope need the user's consent and belong in the summary. "
     "Minor findings are optional. If a reviewer could not run, find the cause of the failure. "
     + FULL_REVIEW_REPLY_INSTRUCTION,
@@ -1766,7 +1805,7 @@ def run_manual_quick_gate(
     prompt = build_review_prompt(
         session, gate, "finished change", MANUAL_REVIEW_CANDIDATE, changed_paths
     )
-    return gate, review(session.root, prompt, gate)
+    return gate, review(session.root, prompt)
 
 
 def report_progress(message: str) -> None:

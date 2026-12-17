@@ -61,13 +61,21 @@ The implementing agent SHALL run the relevant formatters, linters and tests befo
 
 ### Requirement: What the full implementation review checks
 
-The full implementation review SHALL run several read-only reviewers in parallel: one per delta spec of the change, one for documentation and the task list, one for tests, one for architecture and one for simplification, plus one for comments when the change added or edited any whole-line comment in code, and one for the interface when the change edits a frontend source file that renders the interface, a frontend style sheet or an interface dictionary. The delta spec reviewer SHALL find the code and the test for every requirement and scenario, check that the test actually proves the scenario, check the design decisions against the code, and look for bugs. The documentation reviewer SHALL check that everything each task states was done, including its verification, and that documentation agrees with itself and with the code. The documentation reviewer SHALL also check edits to agent instructions made by the change against the requirement "What belongs in agent instructions" of the `agent-instructions` capability.
+The full implementation review SHALL run several read-only reviewers in parallel: one per delta spec of the change, one for documentation and the task list, one for tests, one for test simplification, one for architecture and one for production code simplification, plus one for comments when the change added or edited any whole-line comment in code, and one for the interface when the change edits a frontend source file that renders the interface, a frontend style sheet or an interface dictionary. The delta spec reviewer SHALL find the code and the test for every requirement and scenario, check that the test actually proves the scenario, check the design decisions against the code, and look for bugs. The documentation reviewer SHALL check that everything each task states was done, including its verification, and that documentation agrees with itself and with the code. The documentation reviewer SHALL also check edits to agent instructions made by the change against the requirement "What belongs in agent instructions" of the `agent-instructions` capability.
 
 The tests reviewer SHALL check every test the change added or changed against the repository's testing skill and the testing rules of the module docs: the test fails without the behavior it pins, a bug fix has a test that reproduces the bug, the cases the module doc asks for are covered, the test waits for a condition instead of a fixed pause, and it cleans up its data. The tests reviewer SHALL also check the test plan against the diff: every area the diff touches appears in the impact map, every backend package, frontend test file and suite the change added or changed tests in is selected, every exclusion still holds for the code as written, engine versions follow the version rule of the `change-test-plans` capability, and a change to end-to-end code selects the suites that capability names. It SHALL also check that no task verification runs `mise run test`.
 
 The architecture reviewer SHALL check all code that belongs to the change, including parts committed or written in earlier requests, against the architecture document and the architecture rules of the module docs: layer direction, module boundaries, roles of files inside a module, data ownership and migrations. It SHALL report a violation that appears only when several edits of the change are read together, such as an import added in one request and used across a module boundary in another. When the change edits the agent API contract, the architecture reviewer SHALL also check the edit against the repository's API design skill and report each broken rule as an `architecture` finding. No reviewer SHALL receive or read generated files or the user API contract; the path lists SHALL leave them out and the prompts SHALL tell reviewers to exclude them from the diff. All backend code belonging to the change SHALL be checked against the architecture rules, without an exemption for code predating the documented layout. For frontend changes, the architecture reviewer SHALL read the frontend architecture section of the architecture document and the applicable module conventions, including the rules for placement, composition, import direction and public APIs. Existing migration findings SHALL be accepted only when individually recorded in the finite baseline; a new or multiplied violation SHALL still be reported.
 
 The comments reviewer SHALL receive, instead of the whole diff, every whole-line comment the change added or edited in code, each with its path, line and the line of code below it. It SHALL check each comment against the comment rules of the root agent instructions and the module docs and return a `comment` finding for every comment that restates the code or a name, mixes such a restatement with its reason, names an issue number outside a test pinning that issue or describes earlier behavior. A comment that carries only a reason the code cannot carry, and a marker a linter or tool requires, SHALL NOT be a finding.
+
+Each reviewer SHALL receive common instructions and only its assigned role. A partial retry SHALL include repeat guidance for a previously completed role. The test simplification reviewer SHALL look for deletions, combinations and cheaper fixtures that preserve the agreed checks. It SHALL leave coverage gaps to other reviewers. Test volume alone MUST NOT block acceptance.
+
+#### Scenario: Focused review of test cost
+
+- **WHEN** the hook starts the tests and test simplification reviewers
+- **THEN** only test simplification receives the instructions to reduce test maintenance
+- **AND** only tests receives the instructions to check test design
 
 #### Scenario: A scenario without a test
 
@@ -92,7 +100,7 @@ The comments reviewer SHALL receive, instead of the whole diff, every whole-line
 #### Scenario: A change with two delta specs
 
 - **WHEN** the full implementation review starts for a change with two delta specs that edits no file that renders the interface, no frontend style sheet, no interface dictionary and no whole-line code comments
-- **THEN** the hook starts six reviewers in parallel: one per delta spec, one for documentation and tasks, one for tests, one for architecture and one for simplification
+- **THEN** the hook starts seven reviewers in parallel: one per delta spec, one for documentation and tasks, one for tests, one for test simplification, one for architecture and one for production code simplification
 
 #### Scenario: A change that adds comments
 
@@ -370,7 +378,7 @@ The full implementation review SHALL work within a time budget that ends before 
 #### Scenario: Two waves of reviewers
 
 - **WHEN** a change has eight delta specs, no comment or interface changes and enough time for review
-- **THEN** all twelve reviewers run concurrently without splitting the work into two waves
+- **THEN** all thirteen reviewers run concurrently without splitting the work into two waves
 
 ### Requirement: Test plan selections the hook accepts
 
@@ -503,7 +511,7 @@ The tests reviewer SHALL examine changed tests, setup, assertions and the helper
 
 ### Requirement: Independent simplification review
 
-The simplification reviewer SHALL examine production code and tests across the change. A `simplify` blocker SHALL locate the code, identify a concrete alternative verified against the repository, explain the material reduction in maintenance and show why the alternative preserves behavior, agreed constraints and regression coverage. Preferences and small savings SHALL NOT block. Changes to agreed guarantees SHALL be `scope` findings.
+The simplification reviewer SHALL examine production code. The separate test simplification reviewer SHALL examine tests and their infrastructure. A `simplify` blocker SHALL locate the code, identify a concrete alternative verified against the repository, explain the material reduction in maintenance and show why the alternative preserves behavior, agreed constraints and regression coverage. Preferences and small savings SHALL NOT block. Changes to agreed guarantees SHALL be `scope` findings.
 
 #### Scenario: Two paths duplicate a policy
 
@@ -513,7 +521,7 @@ The simplification reviewer SHALL examine production code and tests across the c
 #### Scenario: Test infrastructure duplicates existing facilities
 
 - **WHEN** a change builds a large private fixture and a supported fixture already reproduces all required states and failures with the same isolation
-- **THEN** the reviewer proposes reuse in a `simplify` finding and identifies the scenarios the replacement preserves
+- **THEN** the test simplification reviewer proposes reuse in a `simplify` finding and identifies the scenarios the replacement preserves
 
 #### Scenario: A shorter implementation weakens recovery
 
@@ -532,7 +540,7 @@ The simplification reviewer SHALL examine production code and tests across the c
 
 ### Requirement: Reuse existing scenarios when reviewing unit tests
 
-For each added or changed unit test, the simplification reviewer SHALL check whether an integration or E2E scenario already catches the same regression under the same conditions or could do so with a focused assertion. When a unit test pins an implementation detail, the tests reviewer SHALL also look for such a scenario. Reviewers recommending reuse SHALL name the test and the existing or proposed assertion.
+For each added or changed unit test, the test simplification reviewer SHALL check whether an integration or E2E scenario already catches the same regression under the same conditions or could do so with a focused assertion. When a unit test pins an implementation detail, the tests reviewer SHALL also look for such a scenario. Reviewers recommending reuse SHALL name the test and the existing or proposed assertion.
 
 #### Scenario: An existing E2E test can replace a check of private state
 

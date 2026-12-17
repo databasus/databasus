@@ -172,7 +172,7 @@ Before finishing an implementation, the agent runs the relevant formatters, lint
 What the agent does with findings:
 
 - **A blocking finding** names an agreed requirement or applicable rule, a concrete scenario and the consequence attributable to the change. The agent resolves it without asking the user. Then the agent finishes the turn again. It fixes the code, the documentation or the change's artifacts. When the implementation is right, it fixes the delta spec. A false finding is rejected with the reason in the response.
-- **A `minor` finding** is optional, as are standalone code-shape findings and `comment` findings in full implementation review.
+- **The `code-shape` check blocks completion** when changed code violates the rules for logical units, blank lines, naming or comments. The `minor` and `comment` categories in full review are optional.
 - **A `baseline` finding** is a pre-existing issue outside the change's impact. Report it separately.
 - **A `scope` finding** proposes changing the agreed scope. Report the trade-off in the summary and leave the decision to the user.
 - **After a full review blocks the turn**, whether a reviewer found problems or a check before the reviewers failed, the agent finishes the turn again. Its reply is one short line about its fixes that names every rejected finding with the reason. The repeat review reads that reply. The summary for the user waits until the review accepts the result.
@@ -259,7 +259,7 @@ The module docs add the other conventions of their stack.
 
 ## Blank lines separate logical steps
 
-Use a single blank line to separate logically distinct steps inside a function or other code block: setup, validation, main work and return. Separate independent branches and guards from the surrounding steps. Keep statements that form one step together, including a call and its immediate error check. This applies to all code, including tests, where setup, execution and assertions form distinct steps.
+Use a single blank line to separate logically distinct steps in functions, top-level scripts and other code blocks. Typical steps include setup, validation, main work and return. Separate independent branches and guards from the surrounding steps. Keep statements that form one step together, including a call and its immediate error check. This applies to all code, including tests, where setup, execution and assertions form distinct steps.
 
 Do not put a blank line:
 
@@ -371,12 +371,14 @@ One rule is written in one place. Other documents link to it instead of retellin
 
 OpenSpec generates the `openspec-*` skills for all agents working in this repository. After regenerating the skills, restore the hand-written "Humanizer preflight" and "Environment preflight" sections. In `openspec-explore`, restore the reference to [Discussing a task in explore](#discussing-a-task-in-explore) in place of the instruction to always create a proposal.
 
+In `openspec-archive-change`, also restore the prerequisite and destination checks before sync and the move to the checked path in step 5. Recover these edits from the last committed skill before regeneration.
+
 A request to write a spec, write up a change or write its artifacts goes through the `openspec-propose` skill. An edit to a finished change goes through `openspec-update-change`. This way the change gets every artifact in OpenSpec format at once.
 
 When the user asks to pack a change, in any language, the agent works in this order:
 
 1. It checks that every task in the change's `tasks.md` is checked. If one is not, it changes nothing and names the unchecked tasks.
-2. It archives the change through the `openspec-archive-change` skill. The pack request answers that skill's sync prompt: "Sync now" when the main specs need the delta specs, "Archive now" when they are already synced.
+2. It follows the [archive skill](.agents/skills/openspec-archive-change/SKILL.md), including its prerequisite and destination checks before sync or any write. The pack request answers the sync prompt with "Sync now" when the main specs need the delta specs and "Archive now" when they are already synced.
 3. It commits the implementation, the main specs and the archived change in one commit per the [Git commits skill](.agents/skills/git-commits/SKILL.md). The commit leaves out changes the agent did not make, per [Other agents' changes in the working tree](#other-agents-changes-in-the-working-tree). The agent does not push.
 
 The request is the user's consent to the sync and to that commit, so the agent asks about neither again.

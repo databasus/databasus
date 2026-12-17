@@ -30,6 +30,10 @@ context: |
   - No unrequested backward compatibility. A change that breaks callers,
     schemas, configs or APIs states the break; approved breaks delete the
     old code rather than leaving a shim.
+  - Apply "Which tests to keep" in docs/testing.md when planning failure handling
+    and tests. Prefer a clear error and safe manual retry for rare low-impact
+    failures. If the trade-off is unclear, ask the user during planning before
+    adding complex recovery, cleanup or test infrastructure.
   - No issue numbers in production code. The exception is a test pinning a
     specific issue's behavior.
   - Names state intent. Getters take Get, predicates read as questions,
@@ -62,6 +66,7 @@ rules:
     - When the change adds or changes a screen, a dialog or visible copy, write design.md even if nothing else calls for it, with a "## Screens" section holding a screen sketch of each new or changed screen and dialog - its elements in order, the primary action and the visible English texts - judged against the product-design skill.
   tasks:
     - Humanize all prose in embedded mode before writing the artifact.
+    - Start verification planning with user journeys and integration scenarios. Follow "Which tests to keep" in docs/testing.md before proposing a unit test.
     - Each task's verification is a local command the agent runs itself, never "should work". Valid checks are mise run e2e:browser, mise run agent:e2e, mise run backend:test-upgrade, mise run e2e:unit, mise run e2e:lifecycle, a direct Go test command or frontend test runner call that repeats the tests the task touches, mise run lint or a module lint task such as mise run backend:lint, go -C backend build ./cmd/verification-agent, pnpm lint, pnpm typecheck, pnpm build, or an automated test that pins the behavior.
     - Every task is one the agent can complete and verify on its own. Every task closes without the user stepping in. Keep these out of tasks and out of other tasks' verification, including a final verification task - the Docker filesystem suite (mise run test-filesystem), deploys, CI pipeline runs, any check that needs a push, and manual app runs or browser clicking.
     - Order by dependency, smallest slice first when the work is repetitive.
@@ -70,6 +75,7 @@ rules:
     - Never add tasks for committing, pushing, creating or updating a pull request, requesting pull request review, merging, or any later Git or repository-hosting workflow. Completion status updates must be ready for inclusion in the same commit as the implementation.
   tests:
     - Humanize all prose in embedded mode before writing the artifact.
+    - Plan E2E and integration scenarios first. Apply "Which tests to keep" in docs/testing.md and justify any new unit test by the boundary a real scenario cannot reasonably exercise.
     - Follow the "Test plans" section of docs/testing.md for the selector format, the suite names and the selectors a plan never uses.
     - Give every area the impact map lists the tests it can break and why, and every exclusion a reason that holds for the planned code.
     - Select engine versions where the behavior under test differs, and otherwise the oldest and the newest supported version of each affected engine.
