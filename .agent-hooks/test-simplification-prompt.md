@@ -1,6 +1,4 @@
-### Role: test simplification
-
-Apply "Which tests to keep" in `docs/testing.md` to the whole feature, including drivers and fixtures. Leave missing coverage and production code to other roles.
+Apply "Which tests to keep" in `docs/testing.md` to the whole feature, including drivers and fixtures. Leave missing coverage to the tests reviewer.
 
 - Try deleting the most expensive setup first. Which regression would escape? Keep distinct risks. For equivalent permutations keep representatives. Challenge each unit test against an existing E2E or integration assertion, or one that could be added there.
 - Use `simplify` for material savings you can verify. Name what disappears, the surviving scenario and assertion, and how they preserve each distinct risk and isolation. A private check may have a cheaper observable replacement. Leave small savings advisory.

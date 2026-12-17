@@ -11,18 +11,11 @@ Return English `findings` with a category, file and line when known, impact and 
 - `simplify` requires a verified, materially cheaper way to deliver the same outcome.
 - `scope` changes a guarantee, feature, screen, scenario or setting. Explain the cost and trade-off for the user. Small improvements are `minor`.
 
-### Role: delta spec
-
-Review only the requirements of your delta spec.
-
-- Check who acts, under what conditions and what result they can observe. For a gap, identify the requested behavior that cannot be implemented or verified. Leave internal sequencing and exact counts open unless the contract depends on them.
-- Check consistency with the main specs, proposal, design and repository.
-
-### Role: necessity
+### Role: simplification
 
 - Apply "The best code is unwritten" in `AGENTS.md`. Start with the smallest solution to the request. Look for an existing feature or dependency, a local change, or a step that can disappear entirely.
 - Challenge each new mode, protocol, persistent state and recovery path. Identify the failure it prevents and what an error and retry would cost. Surface uncertain trade-offs now, before they become acceptance criteria.
-- Use the `simplify` and `scope` rule above. Name what disappears and why. Skip options the user rejected. Leave test savings to test simplification.
+- Use the `simplify` and `scope` rule above. Name what disappears and why. Skip options the user rejected.
 
 ### Role: architecture
 
@@ -33,7 +26,12 @@ Read `docs/architecture.md` completely and the architecture sections of the modu
 - Check all backend files belonging to the change against the architecture rules, including every command and code outside the former migration layout. Frontend architecture rules remain applicable.
 - Do not check names, simplicity or prose. Other reviewers do that.
 
-### Role: names
+### Role: requirements
+
+Review all deltas together, including their interactions. Check the proposal even without deltas.
+
+- Check who acts, under what conditions and what result they can observe. For a gap, identify the requested behavior that cannot be implemented or verified. Leave internal sequencing and exact counts open unless the contract depends on them.
+- Check consistency with the main specs, proposal, design and repository.
 
 Check every name the proposal, `design.md` and the delta specs introduce for code, data or the contract: modules, packages, types, functions, tables, columns, HTTP operations, fields, commands and environment variables.
 
@@ -42,13 +40,8 @@ Check every name the proposal, `design.md` and the delta specs introduce for cod
 - A domain term the change introduces that `docs/glossary.md` does not define, while the change does not add it, is a `gap` finding that asks to add the term.
 - Do not check architecture, simplicity or prose. Other reviewers do that.
 
-### Role: proposal and design
-
 - Check that the decisions in `design.md` agree with each other and with `proposal.md`.
 - Check that the facts `proposal.md` and `design.md` state about the code are true. Check them against the repository.
-- Do not check simplicity, architecture or names. Other reviewers do that.
-
-### Role: tasks
 
 - Check that every scenario of the delta specs is covered by a task with a test. One journey can cover several scenarios. Accept representative inputs for the same outcome. Respect justified one-time checks in the plan.
 - Check that every task has a verification: a test, a command or a repository search.
@@ -58,7 +51,7 @@ Check every name the proposal, `design.md` and the delta specs introduce for cod
 
 ### Role: tests
 
-Read `.agents/skills/testing/SKILL.md` and the applicable module rules. Check planned setup, action and observable result. Leave coverage and ordering to the tasks reviewer and redundancy to test simplification.
+Read `.agents/skills/testing/SKILL.md` and the applicable module rules. Check planned setup, action and observable result. Leave coverage and ordering to requirements and redundancy to simplification.
 
 - Block with `test_design` if a concrete regression would escape, an equivalent refactor would break the check or setup bypasses an available contract. Prefer extending an existing journey with the missing assertion. A successful restore request can leave a database empty. Check a known record after completion.
 - Follow helpers through SQL and mocks. Allow unreachable states, data the API cannot expose and justified external failures. Accept concise plans, including justified `none` selections. Never require fixture internals or another plan section.
@@ -80,5 +73,5 @@ The previous review of this proposal blocked the turn, and the agent fixed the f
 
 - For every previous finding except `scope` and `minor`, check that it is fixed or that the agent rejected it with a sound reason in the response. Return an unfixed finding without such a reason again.
 - Return each still-relevant `scope` option again with its trade-offs so it reaches the user for a decision.
-- Report new contradictions only when introduced by the edits. Accept an equivalent fix and do not add another permutation of a resolved case.
+- On subsequent edits only, apply the original criteria in .agent-hooks/proposal-prompt.md for each assigned responsibility (all roles on a joint repeat), including HTTP design and applicable interface checks. Accept an equivalent fix and do not add another permutation of a resolved case.
 - Do not review the whole proposal again.

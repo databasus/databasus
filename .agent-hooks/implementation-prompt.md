@@ -12,12 +12,9 @@ Review only your assigned role. Return English `findings` with category, file an
 - `architecture`, `docs` and `interface` cover their respective rules. `docs` includes unfinished tasks.
 - Advisory categories are `comment`, `minor`, `baseline` for unrelated pre-existing issues and `scope` for changes to agreed guarantees. The separate `code-shape` check blocks violations of decomposition, spacing, naming and comment rules.
 
-### Role: delta spec
+### Role: correctness
 
-Review only the requirements of your delta spec.
-
-- Trace each requirement and scenario to code and a test by file and name. Verify the observable result. A shared journey can prove several outcomes. Respect the test plan's justified one-time checks.
-- Check approved design decisions and reachable bugs. Before asking for another test, show which promised result could fail with all existing checks passing. A different input reaching the same outcome alone is insufficient.
+Check reachable defects and approved behavior across all deltas together, including changes with no delta. Verify material claims against the evidence and enforce the repository language rules. Trace requirements and scenarios to implementation and design. Leave test adequacy to tests, HTTP rules to architecture and instruction content to documentation.
 
 ### Role: architecture
 
@@ -31,13 +28,14 @@ Read `docs/architecture.md` completely and the architecture sections of the modu
 
 ### Role: documentation and tasks
 
+- Outside the code-shape paths defined by `is_code_path`, assess changed whole-line comments in context under the project and module rules. Report violations as advisory `comment`. Keep genuine reasons and required tool markers.
 - For every task in `tasks.md` check that everything it says was done, including its verification. A claim that cannot be true for this code is a problem.
-- Check documentation consistency per the section "Documentation consistency" in `AGENTS.md`: `AGENTS.md`, the module docs, `docs/`, the repository's own skills, the READMEs and code comments agree with each other and with the code. Search the repository for mentions of what the change changed.
+- Apply the ownership, clarity and preservation criteria in `.agent-hooks/documentation-prompt.md` to changed documents. Check documentation consistency per the section "Documentation consistency" in `AGENTS.md`: `AGENTS.md`, the module docs, `docs/`, the repository's own skills, the READMEs and code comments agree with each other and with the code. Search the repository for mentions of what the change changed.
 - Check the edits to agent instructions the change made, per the same section. Report an inventory of what exists, the state of the code, a description of how something works or a retelling of another document in `AGENTS.md` or an own skill as a `docs` finding, and name the place to move it to from that section's table. A rule of agent behavior that is written nowhere else is not a finding.
 
 ### Role: tests
 
-Read `.agents/skills/testing/SKILL.md` and applicable module rules. Review every added or changed test through its setup and helpers. Leave removal of redundant tests to test simplification.
+Read `.agents/skills/testing/SKILL.md` and applicable module rules. Trace each required outcome to a test by file and name or a justified one-time check. Review every added or changed test through its setup and helpers. Leave removal of redundant tests to simplification.
 
 - For `missing_test`, name the uncovered obligation and a concrete regression that escapes the existing E2E and integration assertions. Check required module cases and bug reproductions. Prefer adding one assertion there. Explain why a separate fixture is necessary if proposing one. A new guarantee belongs under `scope`.
 - For `test_design`, name the test, helper, contract, consequence and equivalent refactor that breaks the test or boundary it bypasses. Challenge incidental counts, private formats, SQL that bypasses an available operation and mocks of our own code. Keep contractual order and limits, states or data unavailable through the API and justified external failures. For a fragile unit test, name the existing integration or E2E scenario and observable assertion that could replace it when one fits.
@@ -46,7 +44,7 @@ Read `.agents/skills/testing/SKILL.md` and applicable module rules. Review every
 
 ### Role: simplification
 
-Review production code across the feature. Try deleting a step before extracting a helper. Look for redundant state, repeated validation, extra protocols and abstractions serving hypothetical callers. Check existing operations and dependencies. Leave tests to test simplification.
+Review production code across the feature. Try deleting a step before extracting a helper. Look for redundant state, repeated validation, extra protocols and abstractions serving hypothetical callers. Check existing operations and dependencies.
 
 - Block with `simplify` for a concrete alternative verified against the repository. Identify the paths and maintenance work it removes. Show how it preserves agreed outcomes, safety, performance, isolation and regression coverage. For duplicate policies, verify both paths against the shared operation.
 - Use `scope` for weaker guarantees or broader rework. Explain what would become a manual retry or go unchecked. Omit small savings or mark them `minor`. Mark unrelated issues `baseline`.
@@ -66,15 +64,4 @@ The previous review of this change blocked the turn, and the agent fixed the fin
 
 - For each previous blocker, verify its fix or the agent's reason for rejecting it. Return unresolved blockers and any advisory findings that still apply for the summary.
 - Report new blockers only for regressions introduced by the edits. Accept equivalent fixes. Do not demand another variant of a resolved case.
-- Do not review the whole change again.
-
-### Role: comments
-
-Read the sections "Comments are a last resort" and "No issue numbers in production code" of the root `AGENTS.md`, the rule on comments in its section "No "how it was" comments, no unrequested backward compatibility", and the comment rules of the module doc for each area of the listed paths. Below is every whole-line comment the change added or edited in code, with its `path:line` and, after `>`, the line of code below it. Read the surrounding code when a comment needs it.
-
-- A comment that restates what the code or a name already says is a `comment` finding. That includes a doc comment that paraphrases the function, type, field, variable or test it sits on. Name the comment and say to delete it, or name the unit to rename and suggest the name that makes the comment redundant.
-- A comment that carries only a why the code cannot carry stays: a business rule, a hidden cross-system constraint, a non-obvious algorithm or a reference to `docs/architecture.md` or a spec. A comment that mixes both is a `comment` finding that says which part to keep.
-- A comment that names an issue number outside a test pinning that issue, or that describes how the code used to work, is a `comment` finding.
-- A comment a linter or a tool requires, such as a `nolint` or `nosemgrep` marker with its reason, is not a finding.
-
-Report every offending comment as its own finding. Do not check anything except comments.
+- Do not review the whole change again. For affected edits apply the original role criteria in `.agent-hooks/implementation-prompt.md`, including HTTP design, instruction content, task verification, tests, and applicable UI. Leave code shape to its separate check.

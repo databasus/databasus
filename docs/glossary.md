@@ -192,6 +192,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Change budget | The allowance for added or replaced lines across one OpenSpec change. Review time has a separate limit. |
 | Change baseline | The Git revision before implementation, fixed across requests, commits and review retries. |
 | Owned paths | Repository-relative files assigned to one change, including additions, deletions and both sides of renames. Other edits stay outside the comparison. |
+| Scoped patch | All committed and pending edits to a change’s owned paths since its change baseline, plus its own OpenSpec artifacts. Only the subset eligible for the change budget counts toward its size. |
 | Review client | The CLI that runs AI reviews and apply consultations: `codex` or `claude`. It is selected explicitly or by the active agent environment. |
 | Review profile | The model selection, reasoning effort, review contract and execution policy of a review. Together they identify which full-review findings and acceptance can be reused. |
 | Screen sketch | A plain ASCII drawing of one new or changed screen or dialog in the `## Screens` section of an OpenSpec change's design. It shows the elements in order, the primary action and the visible English texts, so the interface can be judged before code exists. |

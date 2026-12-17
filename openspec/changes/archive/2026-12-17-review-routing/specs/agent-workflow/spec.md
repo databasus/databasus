@@ -2,6 +2,25 @@
 
 ## MODIFIED Requirements
 
+### Requirement: The user summary describes the result, not the review
+After a review hook blocked the turn and the agent fixed or rejected the findings, the summary the user reads SHALL describe the final state of the result: what was done, which decisions were made, which checks passed, what remains and the next step. The summary MUST NOT retell review rounds, resolved findings or fixes. After full implementation review, state acceptance and report any outstanding advice or decisions. After a quick check blocks a finished change, the agent's next reply SHALL be such a summary. After a quick check blocks a plan, the agent SHALL revise the plan and show it again. After a full review blocks the turn, whether a reviewer found problems or a check before the reviewers failed, the agent's next reply SHALL be one short line about its fixes that names every rejected finding with the reason, because the repeat review reads that reply; the summary comes once the full review accepts the result.
+
+#### Scenario: The diff check blocks a turn
+- **WHEN** the diff check blocks the turn because a test is missing, and the agent adds the test and finishes the turn again
+- **THEN** the agent's reply is a summary of the finished work for the user and does not mention the diff check or its finding
+
+#### Scenario: A quick check blocks a plan
+- **WHEN** the necessity check blocks a plan the agent submits through ExitPlanMode
+- **THEN** the block text asks the agent to revise the plan and show it again, not to write a summary of a result
+
+#### Scenario: The full implementation review blocks a turn
+- **WHEN** the full implementation review blocks the turn with two findings, and the agent fixes one and rejects the other
+- **THEN** the agent's reply is one short line that names the fix and the rejected finding with its reason
+
+#### Scenario: A linter fails before the full review
+- **WHEN** the backend linter fails before the full implementation review starts its reviewers, and the agent fixes the lint error
+- **THEN** the agent's reply is one short line about the fix
+
 ### Requirement: The quick architecture check covers the HTTP contract
 Architecture review SHALL apply the API design skill alongside the architecture rules to plans adding or changing HTTP operations and to eligible HTTP contract edits. The full architecture reviewer owns this decision for each completed proposal or implementation under review. The quick architecture check owns it for unfinished or unrelated work in the request. Each violation SHALL block once and name the broken rule. Generated files and the user API contract remain excluded from reviewer input.
 

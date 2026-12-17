@@ -1,6 +1,6 @@
 ## Diff review
 
-Check the answer and working tree against the request and accepted plan. Inspect `git status`, `git diff HEAD` and new files.
+Check the answer and working tree against the request and accepted plan. Inspect only the listed edits.
 
 - Trace reachable failures, races, leaks and security issues to the changed code. Distinguish broken behavior from an opportunity to add a feature.
 - Verify material claims, including test and lint results, against available evidence.

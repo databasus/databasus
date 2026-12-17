@@ -17,7 +17,7 @@ common = Path(".agent-hooks/common-prompt.md").read_text().split("Read the follo
 rules = Path("docs/testing.md").read_text().split("## Which tests to keep\n")[1].split("See the [manual reviewer check]")[0]
 for stage in (gate.PROPOSAL_REVIEW, gate.IMPLEMENTATION_REVIEW):
     reductions = cases + planning if stage.gate == "proposal" else cases
-    for role, inputs in (("tests", coverage), ("test simplification", reductions)):
+    for role, inputs in (("tests", coverage), ("simplification", reductions)):
         prompt = f"Read-only {stage.gate} exercise. Use only this input. Do not inspect other files. Use case letters as files.\n"
         prompt += common + gate.get_role_instructions(stage.gate, role) + "\n" + rules + inputs
         answer = gate.run_reviewer(Path.cwd(), prompt, stage.reviewer)
