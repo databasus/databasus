@@ -442,3 +442,15 @@ The agent SHALL isolate the patch. Both reviews SHALL count and report final add
 - **WHEN** a proposal declares a 501-line behavior-preserving refactor
 - **THEN** automatic and manual review both report 501 without checking consent or blocking on size
 - **AND** the agent proceeds only if it verifies explicit user approval before work began. Otherwise it splits the refactor.
+
+### Requirement: Concise planning artifacts
+
+The agent SHALL use the shortest clear, complete text and MUST NOT pad it. Check for repetition above roughly 150 words for proposals, 300 for design, 150 for tasks, 250 for test plans and 500 across all deltas. Ignore templates, commands, sketches and unchanged contract text. Exceeding these word counts alone MUST NOT block a change or require justification. Schema limits still apply. Preserve safeguards, verification and required scenarios.
+
+#### Scenario: A short proposal already covers the decision
+- **WHEN** a 40-word proposal covers every required point
+- **THEN** the agent leaves it short
+
+#### Scenario: An existing requirement spans many scenarios
+- **WHEN** a delta must reproduce a long requirement to change one outcome
+- **THEN** preserve all applicable scenarios and assess only new prose for brevity

@@ -16,6 +16,13 @@ context: |
   to both.
 
   Conventions that shape planning:
+  - Use the shortest clear, complete text. Never pad it. Check new prose
+    for repetition above roughly 150 words for a proposal, 300 for design,
+    150 for tasks, 250 for a test plan or 500 across all spec deltas.
+    Ignore templates, commands, sketches and unchanged contract text.
+    Word counts alone never block a change or require justification.
+    Preserve safeguards, verification and all required scenarios. Schema
+    limits still apply, including 500 characters per new requirement description.
   - Load the repository Humanizer skill once per context, before the first
     OpenSpec message or action, as AGENTS.md says, and apply its embedded
     mode to all agent-authored prose. Preserve exact
