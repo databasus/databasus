@@ -689,4 +689,4 @@ Lint rejects dependency-boundary violations, code-convention violations and stal
 
 Test files are checked too. Production boundary rules still allow test-only application composition and goroutines.
 
-The [backend](../backend/AGENTS.md) and [frontend](../frontend/AGENTS.md) rules hold coding conventions and suppression requirements. Commands are listed in the root [development guide](../AGENTS.md#development-environment). Check implementations and configuration live with the code they check.
+The [backend](../backend/AGENTS.md) and [frontend](../frontend/AGENTS.md) rules hold coding conventions and suppression requirements. See [mise tasks](../mise.toml) for commands. Check implementations and configuration live with the code they check.

@@ -36,8 +36,8 @@ context: |
     adding complex recovery, cleanup or test infrastructure.
   - No issue numbers in production code. The exception is a test pinning a
     specific issue's behavior.
-  - Names state intent. Getters take Get, predicates read as questions,
-    booleans take is/can/has/should.
+  - Before proposing names or writing code, read the applicable sections
+    of .agents/skills/code-shape/SKILL.md starting with Naming.
   - Work happens in an Ubuntu VM with the tools pinned in mise.toml.
     Commands are mise tasks (mise run <task>, from any directory)
     and pnpm (frontend).
