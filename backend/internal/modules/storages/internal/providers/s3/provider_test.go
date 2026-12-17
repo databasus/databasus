@@ -227,12 +227,12 @@ func TestDeleteFile(t *testing.T) {
 		{{Key: "backup"}},
 		{{Key: "backup.parts"}, {Key: "backup.part000001"}, {Key: "backup.part000002"}},
 	} {
-		t.Run("removes all owned keys without batch support for "+owned[0].Key, func(t *testing.T) {
+		t.Run("deletes only owned keys individually with "+owned[0].Key, func(t *testing.T) {
 			t.Parallel()
 			neighbor := providertest.S3Object{Key: "backup2"}
 			bucket := &providertest.S3Bucket{
-				Versioning: "Unversioned", HasInternalIDs: true,
-				Versions: append(slices.Clone(owned), neighbor),
+				Versioning: "Unversioned",
+				Versions:   append(slices.Clone(owned), neighbor),
 			}
 			target := newStubBucket(t, bucket.Start(t))
 

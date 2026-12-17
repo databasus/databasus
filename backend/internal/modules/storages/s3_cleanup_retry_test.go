@@ -140,7 +140,6 @@ func TestStorageFileCleanupRetry(t *testing.T) {
 	t.Run("releases cleanup without batches or version listing after individual deletes", func(t *testing.T) {
 		t.Parallel()
 		worker := ordinaryBackup(t, firstChunk, lastChunk)
-		worker.HasInternalIDs = true
 		worker.MarkerSignal = "false"
 		worker.Uploads = []s3Object{{Key: "backup", ID: "unfinished"}}
 
@@ -168,8 +167,13 @@ func TestStorageFileCleanupRetry(t *testing.T) {
 
 		require.Equal(t, []s3Object{{Key: firstChunk.Key}}, worker.Deleted)
 
-		worker.Before = nil
-		worker.HasInternalIDs = true
+		worker.Before = func(r *http.Request) int {
+			if r.URL.Query().Has("versions") {
+				return http.StatusNotImplemented
+			}
+
+			return 0
+		}
 
 		worker.restart(t)
 
@@ -235,9 +239,8 @@ func TestStorageFileCleanupRetry(t *testing.T) {
 
 			worker.DenyDelete = nil
 			worker.Deleted = nil
-			if recovery == "restored permission" {
-				worker.HasInternalIDs = true
-			} else {
+
+			if recovery == "expiration and denied inspection" {
 				worker.Versioning = ""
 				worker.Versions = nil
 			}

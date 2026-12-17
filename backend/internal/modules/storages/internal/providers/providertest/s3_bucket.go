@@ -44,7 +44,6 @@ type S3Bucket struct {
 	KeepVersion     string
 	MissingVersion  string
 	MarkerSignal    string
-	HasInternalIDs  bool
 	Deleted         []S3Object
 	Aborted         []string
 	Requests        map[string]int
@@ -102,8 +101,6 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 			default:
 				writeResult(w, "VersioningConfiguration", struct{ Status string }{b.Versioning})
 			}
-		case query.Has("versions") && b.HasInternalIDs:
-			w.WriteHeader(501)
 		case query.Has("delete"):
 			b.remove(t, w, r)
 		case query.Has("uploadId") && r.Method == http.MethodDelete:
@@ -369,10 +366,11 @@ func (b *S3Bucket) remove(t *testing.T, w http.ResponseWriter, r *http.Request) 
 		VersionID string `xml:"VersionId,omitempty"`
 		Code      string `xml:",omitempty"`
 		Message   string `xml:",omitempty"`
-		MarkerID  string `xml:"DeleteMarkerVersionId,omitempty"`
 	}
 	var reply struct{ Results []outcome }
 	for _, obj := range batch.Objects {
+		assert.NotEmpty(t, obj.ID, "only exact versions can be deleted in batches")
+
 		b.Deleted = append(b.Deleted, obj)
 		result := outcome{Key: obj.Key, VersionID: obj.ID}
 		result.XMLName.Local = "Deleted"
@@ -385,14 +383,7 @@ func (b *S3Bucket) remove(t *testing.T, w http.ResponseWriter, r *http.Request) 
 			continue
 		}
 
-		switch {
-		case obj.ID == "":
-			if b.HasInternalIDs {
-				result.VersionID, result.MarkerID = "internal", "hidden"
-			}
-
-			b.Versions = slices.DeleteFunc(b.Versions, func(v S3Object) bool { return v.Key == obj.Key })
-		case obj.ID != b.KeepVersion:
+		if obj.ID != b.KeepVersion {
 			if obj.ID == b.MissingVersion {
 				result.XMLName.Local = "Error"
 				result.Code = "NoSuchKey"
