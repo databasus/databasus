@@ -13,14 +13,19 @@ gate.REVIEW_PROFILE = gate.get_review_profile()
 exercise = Path(".agent-hooks/test-review-cases.md").read_text().split("## Exercise\n")[1].split("## Answer key")[0]
 examples, coverage = exercise.split("## Coverage only\n")
 cases, planning = examples.split("## Planning only\n")
-common = Path(".agent-hooks/common-prompt.md").read_text().split("Read the following")[0]
+root = Path.cwd()
+session = gate.Session(root, {"session_id": "manual-review-exercise"})
 rules = Path("docs/testing.md").read_text().split("## Which tests to keep\n")[1].split("See the [manual reviewer check]")[0]
+guides = ["humanizer", "testing"]
+instructions = "\n".join(Path(f".agents/skills/{skill}/SKILL.md").read_text() for skill in guides)
+instructions += "\n" + Path("AGENTS.md").read_text() + "\n" + rules
+
 for stage in (gate.PROPOSAL_REVIEW, gate.IMPLEMENTATION_REVIEW):
     reductions = cases + planning if stage.gate == "proposal" else cases
     for role, inputs in (("tests", coverage), ("simplification", reductions)):
-        prompt = f"Read-only {stage.gate} exercise. Use only this input. Do not inspect other files. Use case letters as files.\n"
-        prompt += common + gate.get_role_instructions(stage.gate, role) + "\n" + rules + inputs
-        answer = gate.run_reviewer(Path.cwd(), prompt, stage.reviewer)
+        details = "Read-only exercise. Use only supplied instructions and case evidence. No tools. Use case letters as files. All other checks pass.\n"
+        prompt = gate.build_full_review_prompt(session, stage, root / "exercise", role, details + instructions + inputs)
+        answer = gate.run_reviewer(root, prompt, stage.reviewer)
         print(stage.gate, role, answer["findings"], flush=True)
 PY
 ```

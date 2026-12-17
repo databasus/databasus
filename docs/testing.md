@@ -554,7 +554,7 @@ Lint, formatting checks and type checks cover repository-owned Python, including
 
 The [quality runner](../scripts/python_quality.py) owns file discovery and tool invocation.
 
-Type checking uses the browser project's locked dependencies and pinned Python. It needs neither Docker nor a running application. Initial dependency preparation may need network access, and setup failures fail lint. The [annotation convention](../AGENTS.md#functions-methods-and-types) applies at function and external-data boundaries.
+Type checking uses the browser project's locked dependencies and pinned Python. It needs neither Docker nor a running application. Initial dependency preparation may need network access, and setup failures fail lint. The [annotation convention](../.agents/skills/code-shape/SKILL.md#functions-methods-and-types) applies at function and external-data boundaries.
 
 The pre-commit hook checks the full Python selection when Python or its quality configuration changes. It makes no automatic fixes and does no stashing. Unrelated prose does not select it.
 

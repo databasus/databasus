@@ -23,3 +23,27 @@ None.
 Root `AGENTS.md` governs this work. Estimate 90 added or replaced lines in the root, 40 in the new `code-shape` skill, 105 in hook prompts and exercises, and 25 in the explore skill, OpenSpec guidance and affected references. No module conventions change.
 
 **Out of scope** — Changing review eligibility, categories, mandatory checks, model settings, the communication skill or language exceptions, and adding live model calls to the automated suite.
+
+Change baseline: 540fadb7b2e8096bbf4a1465ad97e6acf3bd4bca
+
+Owned paths:
+- AGENTS.md
+- .agents/skills/code-shape/SKILL.md
+- .agents/skills/openspec-explore/SKILL.md
+- docs/testing.md
+- docs/how-to-setup-vm.md
+- docs/architecture.md
+- openspec/config.yaml
+- .agent-hooks/architecture-prompt.md
+- .agent-hooks/code-shape-prompt.md
+- .agent-hooks/common-prompt.md
+- .agent-hooks/diff-prompt.md
+- .agent-hooks/documentation-prompt.md
+- .agent-hooks/implementation-prompt.md
+- .agent-hooks/interface-prompt.md
+- .agent-hooks/necessity-prompt.md
+- .agent-hooks/plan-prompt.md
+- .agent-hooks/proposal-prompt.md
+- .agent-hooks/quick-prompt.md
+- .agent-hooks/test-simplification-prompt.md
+- .agent-hooks/test-review-cases.md

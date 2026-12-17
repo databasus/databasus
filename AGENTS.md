@@ -1,87 +1,41 @@
-# Databasus — Agent Rules and Guidelines
+# Databasus agent rules
 
-Apply these rules throughout the repository. Before editing, read each applicable module guide once. Its rules supplement this file.
+Every agent and subagent must explicitly read the entire [communication skill](.agents/skills/humanizer/SKILL.md) once before the first message or action in each context, including after compaction. Apply embedded mode to all prose. Draft and audit privately, preserve technical meaning, limitations, formats and identifiers, and reply in the user's language at the depth needed.
 
-- [Backend and verification agent](backend/AGENTS.md)
-- [Frontend](frontend/AGENTS.md)
-- [Website](website/AGENTS.md)
-- [README translations](assets/readme/AGENTS.md)
-
-See [architecture](docs/architecture.md) for boundaries, data and API contracts, the [glossary](docs/glossary.md) for terms and `openspec/specs` for product behavior. Follow the guides for [dependency upgrades](docs/how-to-upgrade-deps.md), [frontend design](docs/frontend-design.md) and [localization](docs/frontend-localization.md).
-
-## Mandatory communication skill
-
-Every agent, including each subagent, must read the entire [how-to-communicate skill](.agents/skills/humanizer/SKILL.md) before the first message or action in each context, including after compaction. Load it explicitly once per context regardless of automatic selection.
-
-Apply embedded mode to all prose, including plans, reviews, commits and OpenSpec artifacts. Draft and audit privately. Preserve facts, limitations, technical meaning, required formats and exact identifiers. Reply in the user's language at the depth the question needs. Commit only English content except where [Language in code](#language-in-code) permits translations.
+Before editing, read each applicable guide once. [Backend and verification agent](backend/AGENTS.md), [frontend](frontend/AGENTS.md), [website](website/AGENTS.md) and [README translations](assets/readme/AGENTS.md) supplement these rules. Follow the [dependency](docs/how-to-upgrade-deps.md), [design](docs/frontend-design.md) and [localization](docs/frontend-localization.md) guides.
 
 ## Development environment
 
-Work in an [Ubuntu VM](docs/how-to-setup-vm.md) or on a remote Ubuntu server. Run [pinned mise tasks](mise.toml) from any repository directory. Edit skills in `.agents/skills/`.
+Work in an [Ubuntu VM](docs/how-to-setup-vm.md) or remote Ubuntu server. Run [pinned mise tasks](mise.toml) from any repository directory. Edit skills in `.agents/skills/`.
 
-| Command | Purpose |
-|---|---|
-| `mise run run` | Start the local stack with fixtures and a seeded account |
-| `mise run lint` | Lint the entire project without changing files |
-| `mise run verify-deps` | Check known dependency pins, coordinated versions and local client hashes without changing the checkout |
-| `mise run format` | Format the entire project |
-| `mise run doctor` | Check the review client, hooks and machine prerequisites |
-| `goose -dir backend/migrations create <name> sql` | Create a migration |
-| `goose -dir backend/migrations up` (or `down`), from a shell with mise activated | Apply or roll back migrations on the dev database. goose reads `GOOSE_DRIVER` and `GOOSE_DBSTRING` from the environment. The server also applies migrations itself at startup |
-| `mise run generate-api` | Regenerate the servers, the test clients and the frontend types from `backend/api/*.yaml` |
+- Search with `rg`. Use LSP for navigation and diagnostics, falling back to `gopls` and `pnpm --dir frontend typecheck`. Install with `pnpm install` in `frontend/`. Check shell scripts with `shellcheck`.
+- Run tests, lint and builds in the foreground. Stop long-lived checks you start before finishing. Users start services they want left running.
+- Load [run-app](.agents/skills/run-app/SKILL.md) before starting or viewing the app. Check your work with `chrome-devtools`. Use `host-browser` only on request.
+- Never prune Docker. Stop shared test PostgreSQL only for [crash recovery](docs/testing.md#isolation) with no active run.
 
-### Code search and navigation
+## Working together
 
-Search text with `rg`. Use LSP for definitions, references, callers and diagnostics. Without an LSP tool, use the `gopls` CLI for Go and `pnpm --dir frontend typecheck` for TypeScript. Install frontend dependencies with `pnpm install` in `frontend/`. Check shell scripts with `shellcheck`.
+Stay in the starting checkout. Only an explicit user request lets the main agent create a worktree. Background agents may create one when needed or asked.
 
-### Running commands
+Treat edits outside your current request as others' work. Never delete, revert, format, stage or commit them. Ask before stashing them for a commit. Follow [Git commits](.agents/skills/git-commits/SKILL.md) for branch names and messages.
 
-Run tests, linters and builds as ordinary foreground commands, so the user sees which command runs and that the agent is working.
-
-A backend, frontend or other long-lived process the agent started to check its work is stopped before the task ends. Long-lived processes the user wants running are started by the user.
-
-### Several agents, one machine
-
-Stay in the starting checkout. The main agent needs an explicit user request to create a worktree. A background agent may create one when needed or asked.
-
-Never prune Docker. Stop the shared test PostgreSQL server only for [crash recovery](docs/testing.md#isolation) with no active run.
+Never write local agent memory outside the repository, even on request. With user consent, record only lasting, undocumented rules in tracked agent instructions.
 
 ## Tests
 
-Load the [testing skill](.agents/skills/testing/SKILL.md) before writing, changing, running or reviewing tests. Follow [Checking work](docs/testing.md#checking-work) for selection and verification.
+Load [testing](.agents/skills/testing/SKILL.md) before writing, changing, running or reviewing tests. Follow [Checking work](docs/testing.md#checking-work). Align `tests.md` with the OpenSpec diff and run `mise run test-change <change>`. Otherwise run affected tests directly. Documentation alone needs no tests. Only a person may start `mise run test`.
 
-- Keep `tests.md` aligned with the OpenSpec diff and run `mise run test-change <change>`.
-- Outside OpenSpec, run affected tests directly. Documentation alone needs no test run.
-- Only a person may start `mise run test`.
-
-Fix defects caused by the change or preventing agreed behavior without asking. Update the implementation and change artifacts as needed. Fix the cause without weakening assertions, bypassing checks or hiding failures with retries. Increase timeouts only for operations that need longer. Report repairs and verification, and list unrelated defects separately.
-
-When you design or change an HTTP operation, load the [api-design skill](.agents/skills/api-design/SKILL.md) first.
-
-## Checking the app in a browser
-
-When you start the app or look at its pages, load the [run-app skill](.agents/skills/run-app/SKILL.md) first. It says when to reuse, start and stop the app and how to sign in.
-
-Check your own work through the `chrome-devtools` MCP server. Use `host-browser`, the user's own browser, only when the user asks.
+Fix causes of defects introduced by the change or preventing agreed behavior without asking. Update change artifacts too. Never weaken assertions, bypass checks or hide failures with retries. Increase timeouts only when operations need longer. Report repairs and verification separately from unrelated defects.
 
 ## Language in code
 
-**English only in code, comments, identifiers, log messages, API strings, test assertions and commit messages.** No other language inside `backend/` at all.
+Commit English only, including code, comments, identifiers, logs, API strings, test assertions and commit messages. No other language anywhere in `backend/`. Uncommitted working notes outside code may use the user's language.
 
-Translated end-user content is allowed in six places and nowhere else:
+Only translated user content in these locations and the quoted example pairs in the communication skill are exempt. Keep keys, identifiers and filenames English except locale codes.
 
-- the website page copies (`website/app/[lang]/*/content/<locale>.tsx`)
-- the README translations (`assets/readme/README.<locale>.md`)
-- the six language-switcher labels in the root `README.md`
-- the frontend interface dictionaries (`frontend/src/shared/i18n/locales/<locale>.ts`)
-- the shared website locale maps listed in [`website/AGENTS.md` - Language exception](website/AGENTS.md#language-exception)
-- the quoted example pairs in the [how-to-communicate skill](.agents/skills/humanizer/SKILL.md), which model conversation output rather than documentation prose
-
-Even there, file names (locale codes aside), identifiers, dictionary keys and commit messages stay English.
-
-The dictionaries are the only target-language text anywhere under `frontend/`, `index.html` included. Every other file there stays English, fallback copy and error messages included. A component renders a translation by looking up a key, never by holding the translated string itself.
-
-A temporary working document the agent writes for the user outside code, such as a plan, an analysis or draft notes, may be in the language the user speaks while it stays uncommitted. It is translated to English before it is committed.
+- [Website page copies and listed shared maps](website/AGENTS.md#language-exception)
+- [README translations](assets/readme/AGENTS.md#language) and the six language-switcher labels in root `README.md`
+- [Frontend dictionaries](docs/frontend-localization.md#dictionaries) in `frontend/src/shared/i18n/locales/<locale>.ts`. Look up keys in components. Keep everything else in English, including inline fallbacks, errors and `index.html`.
 
 ## Review hooks
 
@@ -106,65 +60,19 @@ Simplify within the agreed scope without asking. First remove unnecessary steps 
 
 Make the local changes needed for the requested behavior and applicable rules, including module and architecture rules. Finish that cleanup in the change without leaving suggestions for later. Leave unrelated defects alone even in the same file. Describe the scope and cost of a wider redesign and get the user's agreement before starting it.
 
-## Other agents' changes in the working tree
-
-Several agents sometimes work in one branch at once. A file or change the agent did not create within the current request belongs to someone else. Never delete, revert, format, stage or commit someone else's changes. If they must be moved aside with `git stash` before a commit, ask the user first.
-
-## Agent memory
-
-The agent writes nothing to its local memory outside the repository, such as `~/.claude/projects/*/memory` or Codex's `~/.codex/memories`: no rules, preferences, facts or notes, even when the harness or the user asks it to remember something. Other agents and people cannot read that memory, and it drifts from the repository rules.
-
-A rule or preference that must outlive the session goes, with the user's consent, into an `AGENTS.md` file or a repository skill. Even that is rarely needed: most of what an agent wants to remember is already in the code, the docs or git history, or matters only to the current task. Before proposing such a record, check that it is a lasting rule that is not written down yet.
-
 ## Naming
 
-Names state intent, not mechanism. The rules below go beyond Go and TypeScript idiom, so the reviewers hold code to them:
-
-- Booleans take an `is`, `can`, `has` or `should` prefix: `isSidebarOpen`, not `sidebarOpen`.
-- State that holds the entity currently being acted on names that entity: `selectedDatabaseId`, not `selectedId`.
-- Test variables are named after the domain, never `got`, `want` or `expected`: `persistedAgent`, not `got`.
-- A loop variable takes the domain word: `for _, storage := range listedStorages`, not `for _, s := range listed`. Single letters stay only inside trivial one-line lambdas.
-- Client code keeps the domain words of the API: if the API says `agent`, the client does not call it `worker`.
-
-Short names stay where the convention is well established: Go receivers (`s *NotifierService`), `ctx` and the JS/TS error catch `catch (e)`.
-
-## Functions, methods and types
-
-Python named functions and methods declare parameter and return types, including tests, fixtures and callbacks. Use concrete collection values and structured records. Validate external dynamic values before exposing their typed shape. Do not bypass checking with unrestricted dynamic annotations or blanket suppressions. A necessary suppression names a specific rule and explains the external limitation. [Python quality checks](docs/testing.md#python-quality-checks) describes verification.
-
-- Getters take a `Get` prefix and name the entity, even though Go idiom omits it: `GetWorkspace`, not `Workspace`. Constructors stay `New...`, and a getter that returns a bool is a predicate.
-- A predicate reads as a question: `IsAborted(id)`, not `AbortedContains(id)`.
-- The name states everything the unit does, or the unit is split: `repairAndSaveConfigForBackupType`, not `saveConfigForBackupType` for a method that also repairs the row.
-- Four or more parameters, or two adjacent parameters of one type, become a named struct: `SpawnSpec`, not `spawn(name, image string, ...)`.
-- A type name is neither generic nor stuttering: not `Helper` or `Processor`, not `container.ContainerManager`. When the only honest name stutters, the variable carries the noun: `containerManager := container.NewManager(...)`.
+Before proposing names or writing code, read [code-shape](.agents/skills/code-shape/SKILL.md#naming) through the applicable sections. Name the domain and intent. Use `Get` for getters, questions for predicates and `is/can/has/should` for booleans. Load [api-design](.agents/skills/api-design/SKILL.md) before designing or changing HTTP operations.
 
 ## Code is split into logical units
 
-Keep one concept per file, together with its private helpers. Split independently reusable, testable or changeable parts into their own files. Split a file or function whose accurate name needs "and", regardless of length.
-
-Name files in domain terms, never `utils`, `helpers`, `common`, `types` or `misc`. Mirror the source file in its test. Follow [architecture](docs/architecture.md) for placement and respect prescribed groupings in architecture and module guides. These groupings take precedence. Keep the public contract in `module.go`, package errors in `errors.go`, enums beside their entities and each role in its role file.
+Keep one concept per [file and function](.agents/skills/code-shape/SKILL.md#code-is-split-into-logical-units). Respect prescribed module groupings.
 
 ## Blank lines separate logical steps
 
-Use a single blank line to separate logically distinct steps in functions, top-level scripts and other code blocks. Typical steps include setup, validation, main work and return. Separate independent branches and guards from the surrounding steps. Keep statements that form one step together, including a call and its immediate error check. This applies to all code, including tests, where setup, execution and assertions form distinct steps.
+Use [one blank line between steps](.agents/skills/code-shape/SKILL.md#blank-lines-separate-logical-steps), including in tests. [Comment](.agents/skills/code-shape/SKILL.md#comments-are-a-last-resort) only to explain reasons code cannot express. Never describe previous behavior. Only a test pinning an issue may cite its number.
 
-Avoid blank lines after every statement, at body boundaries or within a statement. Never stack blank lines. Keep functions of five lines or fewer together. If spacing cannot clarify a body, extract a function instead of labeling steps with comments.
-
-## Comments are a last resort
-
-Prefer clear names and smaller functions. Comment only to explain a reason the code cannot express, such as a business rule, cross-system constraint, algorithm, optimization or relevant architecture or spec reference. Never narrate steps or restate names, including in tests.
-
-## No issue numbers in production code
-
-Keep issue numbers out of code, comments and errors. Only a test pinning a specific issue's behavior may cite it.
-
-## No "how it was" comments, no unrequested backward compatibility
-
-Don't write comments that explain previous behavior ("used to be X", "was renamed from Y", "kept for legacy callers"). Code shows the current state; history lives in git.
-
-Don't preserve backward compatibility unless the user asks for it. No deprecation shims, no aliases, no fallbacks for the old shape.
-
-When planning a change that would break existing callers, schemas, configs or APIs, call out the break explicitly in the plan. If the user approves it, delete the old code outright. Do not leave a transition layer behind.
+State breaks to callers, schemas, configs or APIs in the plan. On approval delete the old code. No compatibility shims, aliases or fallbacks unless requested.
 
 ## Security
 
@@ -174,47 +82,28 @@ When planning a change that would break existing callers, schemas, configs or AP
 - Keep Dockerfiles free of secrets, floating base-image tags and unjustified root. If root-at-start is required (PUID/PGID remap, volume chown, initdb), drop privileges with `gosu` before `exec`-ing the app.
 - Never log secrets, tokens or credentials. Redact at the logger layer, not at call sites.
 
-The README's `🛡️ Security & reliability engineering` section is the public-facing version of these practices. Keep both consistent if substance changes. That section, like the rest of `README.md`, exists in 7 languages. A substantive edit lands in the English file and in all six `assets/readme/README.<locale>.md` copies.
+Keep the README security section consistent. Apply substantive README edits in English and all six translations.
 
 ## Documentation consistency
 
 Keep agent instructions, `docs/`, READMEs and code comments consistent with the code and each other. Search for every affected reference and update it in the same task. Report unrelated contradictions separately. OpenSpec manages its own consistency.
 
-State each rule once and link to it elsewhere. Keep lasting agent behavior in tracked `AGENTS.md` files and repository-owned skills. Ordinary features rarely change instructions. Generated `openspec-*` skills follow [OpenSpec](#openspec).
+State rules once and link elsewhere. Reserve tracked `AGENTS.md` files and repository-owned skills for lasting agent behavior. Keep inventories, internals and usage in source, comments, API contracts or program READMEs. Dependency selections belong in manifests, locks and bundle records.
 
-| Information | Owner |
-|---|---|
-| Inventories, internal structure, algorithms and usage | Source, generated API or local README |
-| Boundaries, invariants and reasons | [Architecture](docs/architecture.md) |
-| Terms and shared procedures | [Glossary](docs/glossary.md), relevant guide in `docs/` or program README |
-| Dependency selections | Manifests, locks and bundle records |
-| Product behavior and acceptance criteria | OpenSpec specs |
-| Decisions and verification for one change | Change artifacts |
-| Review hooks | [Review gate](.agent-hooks/review_gate.py), `.agent-hooks/*-prompt.md`, `openspec/specs/proposal-review` and `openspec/specs/implementation-review` |
+Shared guides in `docs/` explain procedures, [terms](docs/glossary.md), [boundaries, invariants and reasons](docs/architecture.md). Preserve actionable commands, access rules, security exceptions, recovery limits and bounds of support and verification.
 
-Keep implementation details with their owner. Use concrete names or commands in shared guides when they clarify a boundary, identify a source or make a procedure actionable. Preserve reasons, security exceptions, access rules, recovery limits and the bounds of support and verification when shortening.
+OpenSpec specs own product behavior and acceptance criteria. Change artifacts hold individual decisions and verification. Review behavior belongs in the [hook docstring](.agent-hooks/review_gate.py), hook prompts and proposal-review and implementation-review specs.
 
 ## OpenSpec
 
-OpenSpec generates the `openspec-*` skills for all agents working in this repository. After regenerating the skills, restore the hand-written "Humanizer preflight" and "Environment preflight" sections. In `openspec-explore`, restore the reference to [Discussing a task in explore](#discussing-a-task-in-explore) in place of the instruction to always create a proposal.
+Use `openspec-propose` to write specs or change artifacts and `openspec-update-change` to edit finished changes. After regenerating skills, recover customizations from the last committed versions. Restore Humanizer and Environment preflights, [explore discussion guidance](.agents/skills/openspec-explore/SKILL.md#discussing-a-task-in-explore) in place of automatic proposals, and archive prerequisite and destination checks before sync with the move to the checked path in step 5.
 
-In `openspec-archive-change`, also restore the prerequisite and destination checks before sync and the move to the checked path in step 5. Recover these edits from the last committed skill before regeneration.
+A pack request in any language authorizes these steps without further confirmation.
 
-A request to write a spec, write up a change or write its artifacts goes through the `openspec-propose` skill. An edit to a finished change goes through `openspec-update-change`. This way the change gets every artifact in OpenSpec format at once.
-
-When the user asks to pack a change, in any language, the agent works in this order:
-
-1. It checks that every task in the change's `tasks.md` is checked. If one is not, it changes nothing and names the unchecked tasks.
-2. It follows the [archive skill](.agents/skills/openspec-archive-change/SKILL.md), including its prerequisite and destination checks before sync or any write. The pack request answers the sync prompt with "Sync now" when the main specs need the delta specs and "Archive now" when they are already synced.
-3. It commits the implementation, the main specs and the archived change in one commit per the [Git commits skill](.agents/skills/git-commits/SKILL.md). The commit leaves out changes the agent did not make, per [Other agents' changes in the working tree](#other-agents-changes-in-the-working-tree). The agent does not push.
-
-The request is the user's consent to the sync and to that commit, so the agent asks about neither again.
-
-In a linked worktree, the pack also merges the commit into the local `develop` branch, and the request is consent to that too:
-
-- Run the merge in the checkout that holds `develop`. Git cannot move a branch checked out elsewhere.
-- Resolve conflicts by your own judgment, then rerun the tests of the packages they touched.
-- Ask the user only about a critical conflict that the code and specs do not settle, or when another agent's uncommitted changes block the merge. Abort the merge before asking.
+1. If any task in `tasks.md` is unchecked, name the unchecked tasks and change nothing.
+2. Follow [archive](.agents/skills/openspec-archive-change/SKILL.md), checking prerequisites and destination before sync or any write. Choose "Sync now" if main specs need deltas, otherwise "Archive now".
+3. Commit the implementation, main specs and archived change together, excluding others' work. Never push on pack.
+4. In a linked worktree also merge into local `develop` in its checkout. Resolve conflicts and retest affected packages. Only ask about critical conflicts that code and specs cannot settle or others' uncommitted changes blocking the merge. Abort any active merge before asking.
 
 ### Environment check before a change
 
@@ -227,20 +116,3 @@ If it cannot run or exits nonzero, stop without making changes. Show the output 
 Investigate and decide routine questions within scope, including [repairs](#tests). Check the conversation and repository before asking. Ask only when progress requires information, authorization or a decision only the user can supply.
 
 When a decision is both difficult and consequential, the agent seeks advice through a separate read-only instance of its active review client. That instance uses the client's review profile for full reviews and the [native invocation and child restrictions](.agent-hooks/review_gate.py) documented with the review hooks. The agent considers the advice and makes the decision. If consultation fails, it decides from available evidence, reports that no advice was received and never switches clients.
-
-### Discussing a task in explore
-
-If the task needs no OpenSpec change, explain why as soon as that becomes clear. Recommend direct implementation after leaving explore and let the user decide.
-
-1. Explain the problem, who benefits and the scope in plain language.
-2. Describe current behavior. Introduce terms before using them and explain any quoted code.
-3. Show the proposed behavior with an ASCII diagram and a short walkthrough.
-4. Settle technical choices with a clear best answer. Explain each decision and what the alternative would break.
-5. Give observable acceptance criteria and tests.
-6. Name the documents that will change.
-
-End with one question at a time about user decisions such as product rules or [scope](#the-best-code-is-unwritten).
-
-## Committing
-
-Follow the [Git commits skill](.agents/skills/git-commits/SKILL.md) for commit messages and branch names.

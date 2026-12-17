@@ -29,3 +29,18 @@ No new automated model calls, product paths, parsing rules or engine versions. T
 ```tests
 suite review-hooks
 ```
+
+## Manual results
+
+The author and reviewer paths reach the same naming and signature rules, including the four-parameter threshold. Module spacing links resolve through the root. Explore retains the direct implementation choice after exit. The dictionary exception excludes inline fallbacks. Security, worktree isolation, verification and pack consent still apply.
+
+Compared with the proposal baseline, the root fell from 246 lines and 3,161 words to 118 lines and 1,602 words. Including the communication skill, shared reading fell from 5,655 to 4,096 words. No measured assignment increased. For example, quick code-shape review of a test fell from 8,396 to 6,833 words including prompts, the testing skill, "Which tests to keep" and the full relocated skill. Counts exclude case evidence and count shared reading once.
+
+Read-only Codex exercises with the key withheld produced these decisions.
+
+- Both stages flagged only J for coverage. A successful retry can hide a duplicate order. Read the order list in the same journey.
+- Both removed A–C’s duplicate dispatch fixture, offset matrix and private parser. The restore, retry and exactly-once checks survive. Both retained D and E because ordinary months and successful recovery miss calendar boundaries and unsafe resets.
+- Planning extended F’s existing restore with a customer read, left G’s uncertain fixture cost to the user given safe retry, and marked H’s one-line saving minor.
+- The existing button made all three manual retry proposals redundant. Losing automatic retry required a scope decision.
+- Code-shape blocked both the ambiguous ID and missing blank line, then accepted the named entity and separated steps.
+- Documentation rejected the feature inventory as source-owned and accepted the lasting rule. Correctness distinguished unrelated rounding from newly losing the only backup on a failed write. The UI wording preference was minor.

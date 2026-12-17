@@ -44,7 +44,7 @@ Two words are used throughout this guide:
  +----------------------------------------------+
 ```
 
-This guide ends with a guest ready for work: the project's tools installed, the commit hook in place and the app running. The [commands of daily work](../AGENTS.md#development-environment) are listed in `AGENTS.md`.
+This guide ends with a guest ready for work: the project's tools installed, the commit hook in place and the app running. See [mise tasks](../mise.toml) for daily commands.
 
 ## Requirements
 

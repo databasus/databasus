@@ -1,3 +1,3 @@
-Review only the listed paths or supplied plan. For a scoped patch include all edits since the supplied revision. Earlier edits are context. In finished-work reviews, report pre-existing issues and scope changes as advisory. During planning, surface material trade-offs for the user to decide.
+Judge only the plan or listed edits since the supplied revision, including staged and untracked work. For pending files use the supplied diff where given. Earlier work is context.
 
-Return `ok: false` if there is a blocker and `ok: true` otherwise. Explain blockers briefly in `reason`. In quick reviews of finished work, include any advisory observations in a separate section labeled Advice for either verdict. Leave `reason` empty if there is nothing to report. Write the reason in English.
+Return English `reason` and `ok` (false only for blockers). Surface planning trade-offs. For finished work put advice, including unrelated old issues and scope options, under Advice for either verdict. Leave reason empty when clear.
