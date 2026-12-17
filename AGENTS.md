@@ -371,12 +371,14 @@ One rule is written in one place. Other documents link to it instead of retellin
 
 OpenSpec generates the `openspec-*` skills for all agents working in this repository. After regenerating the skills, restore the hand-written "Humanizer preflight" and "Environment preflight" sections. In `openspec-explore`, restore the reference to [Discussing a task in explore](#discussing-a-task-in-explore) in place of the instruction to always create a proposal.
 
+In `openspec-archive-change`, also restore the prerequisite and destination checks before sync and the move to the checked path in step 5. Recover these edits from the last committed skill before regeneration.
+
 A request to write a spec, write up a change or write its artifacts goes through the `openspec-propose` skill. An edit to a finished change goes through `openspec-update-change`. This way the change gets every artifact in OpenSpec format at once.
 
 When the user asks to pack a change, in any language, the agent works in this order:
 
 1. It checks that every task in the change's `tasks.md` is checked. If one is not, it changes nothing and names the unchecked tasks.
-2. It archives the change through the `openspec-archive-change` skill. The pack request answers that skill's sync prompt: "Sync now" when the main specs need the delta specs, "Archive now" when they are already synced.
+2. It follows the [archive skill](.agents/skills/openspec-archive-change/SKILL.md), including its prerequisite and destination checks before sync or any write. The pack request answers the sync prompt with "Sync now" when the main specs need the delta specs and "Archive now" when they are already synced.
 3. It commits the implementation, the main specs and the archived change in one commit per the [Git commits skill](.agents/skills/git-commits/SKILL.md). The commit leaves out changes the agent did not make, per [Other agents' changes in the working tree](#other-agents-changes-in-the-working-tree). The agent does not push.
 
 The request is the user's consent to the sync and to that commit, so the agent asks about neither again.

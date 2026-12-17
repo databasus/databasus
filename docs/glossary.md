@@ -175,6 +175,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 
 | Term | Meaning |
 | --- | --- |
+| Numbered change series | A group of OpenSpec changes whose proposals explicitly place them in dependency order and name each member’s prerequisites. Each active name starts with a two-digit sequence and a hyphen, as in `02-orders-api`. The remaining name, `orders-api`, is the stable suffix used in references and archives. |
 | Release gate | The set of CI checks a commit on `main` must pass before a version is selected. |
 | Required CI check | A suite, group, shard or individual test that a job declares independently of platform filtering and must verify successfully on that platform. |
 | Severity gate | The release gate job that reads CodeQL alerts by severity and stops the release on an open critical one. |
