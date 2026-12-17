@@ -4,7 +4,7 @@
 
 | Changed | Tests it can break | Why |
 |---|---|---|
-| Testing skill and its references | Planning examples | Blanket rules can force duplicate tests or drop a real safeguard |
+| Testing skill and “Which tests to keep” in docs/testing.md | Planning examples | Blanket rules can force duplicate tests or drop a real safeguard |
 
 Read the proposed guidance against cases A, F and G in .agent-hooks/test-review-cases.md. Reuse A’s existing row check unchanged, extend F’s restore with the missing record assertion and ask about G’s costly wake-specific fixture. Contrast the foreign-cluster example E, where a success check cannot establish safe refusal. Verify that the task and test instructions in openspec/config.yaml still point to “Which tests to keep” in docs/testing.md.
 

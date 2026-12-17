@@ -19,13 +19,13 @@ This document describes the kinds of tests, what they share and how runs are org
 
 ## Which tests to keep
 
-**What observable regression would escape if we deleted this test?** Try removing a duplicate, extending an existing scenario, then simplifying setup. Name the surviving check for each distinct risk. State which outcomes become manual checks and which lose coverage.
+**What observable regression would escape if we deleted this test?** Reuse existing checks. Look for duplicates to remove and setup to simplify. Add missing assertions to the nearest integration or E2E scenario. Justify a new fixture by the risk that scenario cannot reasonably cover. Name the surviving check for each distinct risk. State which outcomes become manual checks and which lose coverage.
 
 Plan user journeys in `tests.md` first. Use E2E for workflows across components and integration tests for individual contracts and failure paths. Map each outcome to a scenario. For a unit test, explain which pure decision or boundary the real application cannot exercise reliably, safely or at reasonable cost.
 
 Weigh likelihood, harm and maintenance cost during planning. For a speculative failure with little harm and a safe retry, give an actionable error. Skip elaborate recovery, cleanup and dedicated fixtures. Consider a one-time experiment if permanent automation adds little. **When in doubt, ask the user during planning** what to keep. Explain the cost, impact, retry safety and lost coverage.
 
-Preserve agreed guarantees, required API and platform checks, known regressions, access boundaries, data integrity and protection against duplicate effects. Keep counts and ordering when the contract requires them.
+Preserve agreed guarantees, required API and platform checks, known regressions, access boundaries, data integrity, required cleanup and protection against duplicate effects. Keep counts and ordering when the contract requires them.
 
 | Candidate | Decision |
 |---|---|
