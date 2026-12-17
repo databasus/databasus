@@ -23,7 +23,7 @@ None.
 
 ## Impact
 
-Build on 01 and verify with 02 before 03. Estimate 220 provider lines including moves, 210 test, 30 UI, 14 translation and 20 guide lines. Size rationale: reuse the SDK, signer and connection pools. Checking only uploads would miss a wrong signature during inspection or cleanup.
+Build on 01 and verify with 02 before 04. Document endpoint validation in the S3 settings contract without changing the request shape. Estimate 220 provider lines including moves, 210 test, 30 UI, 14 translation and 20 guide lines. Size rationale: reuse the SDK, signer and connection pools. Checking only uploads would miss a wrong signature during inspection or cleanup.
 
 Follow root, `backend/AGENTS.md` and `frontend/AGENTS.md`. **BREAKING** S3 rejects user information, queries or fragments even on root URLs previously accepted. Where safe, finish pending cleanup before upgrading or correcting the URL. A changed checkpoint hash blocks retries indefinitely even if the normalized destination still matches. Follow the reconciliation steps in the design. Remove rejected components and resubmit credentials in the key fields. For gateway paths use HTTPS, path-style addressing and plain segments. No silent rewriting.
 

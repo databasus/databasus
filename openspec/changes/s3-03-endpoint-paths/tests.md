@@ -10,6 +10,7 @@
 | Existing client construction | TestSaveFile S3 cases, TestSaveFileConcurrency, TestFileOperations/S3 and provider cycles | Cover overlapping writers, connection reuse, replaced credentials and recovery after cancellation on shared transports. |
 | Upgrade and correction | Upgrade suite, TestCreateStorage, TestUpdateStorageSecrets, TestStorageSecretsLifecycle | Check encrypted values and valid saved authentication. Seed a legacy invalid URL. Verify failed rename and edit preserve all values, saved test reports disconnected and changing the URL requires both keys. |
 | Endpoint guidance | storageApi, StorageComponent, edit-storage, dictionaries and browser-ui | Exercise failed rename, cancel, field error on draft test and save, live locale switch with draft intact, correction, retest and save. Assert cancellation guidance on rename and URL component, segment and HTTPS instructions in both views. For an unchanged HTTPS path, disable virtual hosting as directed and retest with stored keys. Preserve unrelated errors. Check focus and wrapping at 320 CSS pixels and 200% text. |
+| Signed request errors | TestLogicalBackupCopyErrorRedaction and TestPhysicalBackupCopyErrors | Check that provider refusals expose no signed URLs or credentials in persisted copy errors, API responses or application logs. |
 | Shared S3 backup operations | TestRunPass, TestWriteFile, TestDeleteLogicalBackup and TestLogicalBackupRetention | Check registration, recovery, three-storage deletion, replacement refusal, retention protection, cancellation and seven-backup retention on MinIO. These paths also serve physical and instance copies. |
 
 ## Not selected
@@ -27,6 +28,8 @@ frontend src/shared/i18n/dictionaries.test.ts
 suite browser-ui
 suite upgrade
 backend ./internal/modules/storages/internal/files -run TestRunPass|TestWriteFile
+backend ./internal/modules/backups -run ^TestLogicalBackupCopyErrorRedaction$
+backend ./internal/modules/backups/physicalapitests/catalog -run ^TestPhysicalBackupCopyErrors$
 backend ./internal/modules/backups -run ^(TestDeleteLogicalBackup|TestLogicalBackupRetention)$/^(refuses_deletion|keeps_both_copies|keeps_all_copies|removes_a_backup_stored|keeps_the_newest|removes_the_two_oldest|removes_an_expired_backup)
 backend ./internal/modules/storages/internal/providers -run ^TestSaveFile$/.*/^S3$
 backend ./internal/modules/storages/internal/providers/s3

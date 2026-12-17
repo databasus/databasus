@@ -29,20 +29,24 @@ Share the endpoint guidance across both views in all seven dictionaries per fron
 ```text
 Storage details
   Cancel the rename and edit Storage settings.
-  Remove credentials, query parameters and fragments from the S3 endpoint.
-  For a path, use HTTPS and turn off “Use virtual-hosted style”.
-  Separate path segments with one slash. Use only English letters, digits and -._~.
-  Avoid “.” or “..” as whole segments. Re-enter both keys if you change the endpoint.
+  Remove any username and password from the address.
+  Delete the first ? or # and everything after it.
+  For a path like /storage/v1/s3, use HTTPS and turn off “Use virtual-hosted style”.
+  Separate the parts with one slash. Use only English letters, digits and -._~
+  in each part. A part cannot be just . or ..
+  If you change the address, enter both keys again.
   Name [draft] [Cancel]
   [Save]
   Storage settings [Edit]
 
 Storage settings
   Endpoint [address]
-  Remove credentials, query parameters and fragments from the S3 endpoint.
-  For a path, use HTTPS and turn off “Use virtual-hosted style”.
-  Separate path segments with one slash. Use only English letters, digits and -._~.
-  Avoid “.” or “..” as whole segments. Re-enter both keys if you change the endpoint.
+  Remove any username and password from the address.
+  Delete the first ? or # and everything after it.
+  For a path like /storage/v1/s3, use HTTPS and turn off “Use virtual-hosted style”.
+  Separate the parts with one slash. Use only English letters, digits and -._~
+  in each part. A part cannot be just . or ..
+  If you change the address, enter both keys again.
   [existing key fields]
   [Test connection] [Cancel]
 ```

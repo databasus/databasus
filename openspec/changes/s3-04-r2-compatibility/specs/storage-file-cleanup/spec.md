@@ -4,13 +4,13 @@
 
 ### Requirement: R2 evidence for ordinary S3 operations
 
-Databasus SHALL accept a verified HTTPS R2 account endpoint with the documented absence of S3 versioning, a signed versioning query rejected as unsupported and a matching unsupported version listing as evidence for ordinary operation only. It SHALL treat internal upload IDs on that service as replaceable for probe cleanup. This exception SHALL NOT override version history, protection, markers or uncertain deletion.
+Databasus SHALL apply the R2 exception only to the root of a certificate-verified HTTPS endpoint on port 443 whose host is exactly 32 hexadecimal digits followed by `.r2.cloudflarestorage.com`. Ordinary mode requires documented absence of versioning and both unsupported responses below. Internal upload IDs are replaceable and SHALL NOT authorize probe deletion. The exception SHALL NOT override version history, protection, markers or uncertain deletion.
 
 #### Scenario: An account bucket rejects signed version inspection
 
 - **WHEN** the default R2 account endpoint rejects the signed versioning query with 400 InvalidArgument for X-Amz-Algorithm and returns 501 NotImplemented for version listing
 - **THEN** ordinary preflight and cleanup can use complete key and multipart listings and must repeat the evidence check before accepting absence
-- **AND** an internal ID alone cannot authorize deleting a connection probe
+- **AND** after both uploads verify by key, neither probe receives an object DELETE request
 
 #### Scenario: No signing region is configured
 
@@ -19,7 +19,7 @@ Databasus SHALL accept a verified HTTPS R2 account endpoint with the documented 
 
 #### Scenario: An endpoint resembles R2
 
-- **WHEN** a different hostname, an insecure connection or disabled certificate checks return identical errors
+- **WHEN** the same errors occur on a different host, a gateway path, a nondefault port, an insecure connection or a connection with certificate checks disabled
 - **THEN** those errors grant no permission to delete by key
 
 #### Scenario: The evidence changes

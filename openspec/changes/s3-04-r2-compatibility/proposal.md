@@ -23,7 +23,7 @@ None.
 
 ## Impact
 
-Build on 01 and the client from 04. Verify with 02 and a local HTTPS fixture. Estimate 125 provider lines including moves, 195 test and 15 guidance lines. Size rationale: reuse the existing protocol fixture. Both deltas need coverage because a correct read can still lead to an unsafe delete.
+Build on 01 and the client from 03. Verify with 02 and a local HTTPS fixture. Estimate 125 provider lines including moves, 195 test and 15 guidance lines. Size rationale: reuse the existing protocol fixture. Both deltas need coverage because a correct read can still lead to an unsafe delete.
 
 Follow root and `backend/AGENTS.md`. No breaking changes.
 

@@ -2,8 +2,9 @@
 
 ## 1. Sign path-style requests
 
-- [ ] 1.1 Reproduce the path rejection with a TLS gateway verifying request signatures independently. Include Supabase replies and another hostname. Confirm failure with `go -C backend test -count=1 ./internal/modules/storages/internal/providers/s3`.
-- [ ] 1.2 Separate client setup from file transfers. Share endpoint parsing and route region lookup, SDK traffic, inspections and individual deletes through the same signing and transport rules. Use one provider with two paths on the same host and bucket and different discovered regions. Verify both scoped signatures and a redirect sink receiving no signed traffic. Check TLS verification on and off through the configured proxy. Cover multipart cancellation, region lookup, invalid XML roots, versioned and suspended buckets, protection and host-only regressions. Run `go -C backend test -count=1 ./internal/modules/storages/internal/providers/s3`.
+- [ ] 1.1 Document the accepted host and HTTPS path syntax, forbidden URL components and credential reuse rules on `S3StorageSettings.s3Endpoint` in backend/api/openapi.yaml. Specify HTTP 400 `invalid_request` on `settings.s3Endpoint` for invalid create, update and draft test requests. A saved test retains HTTP 200 with `isConnected=false`. Run `mise run generate-api` before implementation and verify with `mise run backend:lint`.
+- [ ] 1.2 Reproduce the path rejection with a TLS gateway verifying request signatures independently. Include Supabase replies and another hostname. Confirm failure with `go -C backend test -count=1 ./internal/modules/storages/internal/providers/s3`.
+- [ ] 1.3 Separate client setup from file transfers. Share endpoint parsing and route region lookup, SDK traffic, inspections and individual deletes through the same signing and transport rules. Use one provider with two paths on the same host and bucket and different discovered regions. Verify both scoped signatures and a redirect sink receiving no signed traffic. Check TLS verification on and off through the configured proxy. Cover multipart cancellation, region lookup, invalid XML roots, versioned and suspended buckets, protection and host-only regressions. Run `go -C backend test -count=1 ./internal/modules/storages/internal/providers/s3`.
 
 ## 2. Isolate destinations
 

@@ -10,7 +10,7 @@ Confine the only new hostname exception to ordinary S3. Keep the existing settin
 
 ## Decisions
 
-Keep compatibility rules together in the S3 package. Use the complete endpoint from 04 for service identity. At the protocol boundary decode each error once and retain only the evidence needed for that operation. Move Garage recognition and Neon exceptions here from inspection.go:86–101 and inventory.go:76–105,130–137. Preserve their existing scope, including the Neon-only missing multipart prefix. Avoid a stored provider profile because responses can change between requests.
+Keep compatibility rules together in the S3 package. Use the complete endpoint from 03 for service identity. At the protocol boundary decode each error once and retain only the evidence needed for that operation. Move Garage recognition and Neon exceptions here from inspection.go:86–101 and inventory.go:76–105,130–137. Preserve their existing scope, including the Neon-only missing multipart prefix. Avoid a stored provider profile because responses can change between requests.
 
 Use the same versioning decision for probe reads, preflight, deletion and final verification. Keep bucket history separate from whether a particular write has a usable immutable ID (object_lock.go:57–68). A nonempty ID alone cannot establish both. Preserve exact-version retention verification.
 

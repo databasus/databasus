@@ -23,7 +23,7 @@ None.
 
 ## Impact
 
-Requires 01, 02, 04 and 03 in that order. Extend the response only. Estimate 195 backend lines including moves, 55 UI, 42 translation, 175 test and 15 guide lines. Size rationale: reuse the existing listing code and UI actions. Both deltas are needed to distinguish a safe probe result from permission to delete backups.
+Requires 01, 02, 03 and 04 in that order. Extend the response only. Estimate 195 backend lines including moves, 55 UI, 42 translation, 175 test and 15 guide lines. Size rationale: reuse the existing listing code and UI actions. Both deltas are needed to distinguish a safe probe result from permission to delete backups.
 
 Follow root and `backend/AGENTS.md` and `frontend/AGENTS.md`. No breaking changes.
 

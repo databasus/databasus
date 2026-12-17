@@ -12,9 +12,9 @@ Show the limit of each successful test without granting a viewer permission to d
 
 Extend StorageTestResult (backend/api/openapi.yaml:6417) with optional cleanupStatus and generate bindings. Keep the existing provider interface for other services. Keep authorization, revision checks and credential merging separate. Consolidate the identical provider calls (internal/storage/connection_test_service.go:68–75,95–101) and map the optional detailed result once. Use one probe sequence. A second request could evaluate changed credentials.
 
-Extract read-only page retrieval and validation from fileDeletion (inventory.go:106–211). Share the rules from 03, XML and prefix checks, pagination and completeness checks for objects, versions and uploads. Divergent parsers could accept a listing in diagnostics that cleanup rejects. Keep checkpointing, revalidation across claims and selection of manifests and parts in backup cleanup.
+After both readbacks, reuse `fileDeletion.discover` as CheckDeletion does (file_deletion.go:58–76,159–162,375–402). Start a fresh scan per probe with the existing client, exact key, versioning decision from 04, bounded context and nil checkpoint. This shares pagination and XML validation without saving progress or running backup deletion.
 
-After both readbacks, run bounded discovery for the exact probe names. Match only each verified write, even if a neighboring key resembles a backup part. Never run the backup worker on a probe prefix. Preserve the existing early failure and safe disposal rules. Remove only immutable owned versions. Confirm each exact version absent with fresh complete inventories. Replaceable keys stay untouched unless atomic ownership is available. Discovery alone cannot prove delete permission.
+Filter the complete inventory by exact key and verified version or upload identity. Ignore neighboring keys, including manifest and part names (inventory.go:190–211). Preserve early failure handling. Only the version-specific probe path may remove an owned immutable version. Confirm absence with a fresh complete scan. Leave replaceable keys and foreign uploads untouched. Discovery alone cannot prove delete permission.
 
 Classify 403 on the exact verified probe under active requested retention as expected protection. An independent discovery denial or ordinary delete refusal yields DENIED even alongside a protected or replaceable probe. Otherwise uncertainty, including a 204 with a surviving version, yields UNVERIFIED. Only expected retention remaining yields PROTECTED. Confirmed absence yields VERIFIED. Keep an internal distinction between complete discovery with unsafe replacement risk and incomplete discovery for the hosted checks. Do not query lock configuration for ordinary probes. Keep all work within the existing deadline. A cleanup timeout after readback cannot erase that success.
 
@@ -33,17 +33,30 @@ Storage settings
   [Save] [Cancel]
 ```
 
+The storage list, backup configuration, database transfer and instance backup destination dialogs share this creation form. Keep each dialog’s title and description. The instance backup dialog uses “Create a destination storage”. Show the localized result above Save after approval.
+
+```text
+Add storage                                 [Close]
+  [existing description]
+  Name [draft]
+  Type [S3]
+  [existing S3 fields]
+  Databasus wrote and read both test files but could not confirm their removal.
+  Check the bucket for expired backups and test files.
+  [Save]
+```
+
 Saved storage, with Test connection as the check action. Keep existing management actions.
 
 ```text
 Storage settings
   [saved S3 details]
-  Write and read passed. Cleanup could not be verified.
+  Databasus wrote and read both test files but could not confirm their removal.
   Check the bucket for expired backups and test files.
   [Test connection]
 ```
 
-Both views use the same warning for each status. For VERIFIED show "Write, read and removal of test files passed." For PROTECTED show "Write and read passed. Test files stay protected until expiry." Translate all outcomes in seven dictionaries.
+All views use the same warnings for DENIED and UNVERIFIED. For VERIFIED show “Databasus wrote, read and deleted both test files.” For PROTECTED show “Databasus wrote and read both test files. They cannot be deleted until their protection period ends.” Show both as normal feedback. Translate all outcomes in seven dictionaries.
 
 ## Risks / Trade-offs
 
