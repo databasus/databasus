@@ -59,140 +59,6 @@ The implementing agent SHALL run the relevant formatters, linters and tests befo
 - **WHEN** a reviewer receives an implementation review prompt
 - **THEN** the prompt requires checking the agent's verification evidence and does not assert that review ran or passed checks
 
-### Requirement: What the full implementation review checks
-
-The full implementation review SHALL run several read-only reviewers in parallel: one per delta spec of the change, one for documentation and the task list, one for tests, one for test simplification, one for architecture and one for production code simplification, plus one for comments when the change added or edited any whole-line comment in code, and one for the interface when the change edits a frontend source file that renders the interface, a frontend style sheet or an interface dictionary. The delta spec reviewer SHALL find the code and the test for every requirement and scenario, check that the test actually proves the scenario, check the design decisions against the code, and look for bugs. The documentation reviewer SHALL check that everything each task states was done, including its verification, and that documentation agrees with itself and with the code. The documentation reviewer SHALL also check edits to agent instructions made by the change against the requirement "What belongs in agent instructions" of the `agent-instructions` capability.
-
-The tests reviewer SHALL check every test the change added or changed against the repository's testing skill and the testing rules of the module docs: the test fails without the behavior it pins, a bug fix has a test that reproduces the bug, the cases the module doc asks for are covered, the test waits for a condition instead of a fixed pause, and it cleans up its data. The tests reviewer SHALL also check the test plan against the diff: every area the diff touches appears in the impact map, every backend package, frontend test file and suite the change added or changed tests in is selected, every exclusion still holds for the code as written, engine versions follow the version rule of the `change-test-plans` capability, and a change to end-to-end code selects the suites that capability names. It SHALL also check that no task verification runs `mise run test`.
-
-The architecture reviewer SHALL check all code that belongs to the change, including parts committed or written in earlier requests, against the architecture document and the architecture rules of the module docs: layer direction, module boundaries, roles of files inside a module, data ownership and migrations. It SHALL report a violation that appears only when several edits of the change are read together, such as an import added in one request and used across a module boundary in another. When the change edits the agent API contract, the architecture reviewer SHALL also check the edit against the repository's API design skill and report each broken rule as an `architecture` finding. No reviewer SHALL receive or read generated files or the user API contract; the path lists SHALL leave them out and the prompts SHALL tell reviewers to exclude them from the diff. All backend code belonging to the change SHALL be checked against the architecture rules, without an exemption for code predating the documented layout. For frontend changes, the architecture reviewer SHALL read the frontend architecture section of the architecture document and the applicable module conventions, including the rules for placement, composition, import direction and public APIs. Existing migration findings SHALL be accepted only when individually recorded in the finite baseline; a new or multiplied violation SHALL still be reported.
-
-The comments reviewer SHALL receive, instead of the whole diff, every whole-line comment the change added or edited in code, each with its path, line and the line of code below it. It SHALL check each comment against the comment rules of the root agent instructions and the module docs and return a `comment` finding for every comment that restates the code or a name, mixes such a restatement with its reason, names an issue number outside a test pinning that issue or describes earlier behavior. A comment that carries only a reason the code cannot carry, and a marker a linter or tool requires, SHALL NOT be a finding.
-
-Each reviewer SHALL receive common instructions and only its assigned role. A partial retry SHALL include repeat guidance for a previously completed role. The test simplification reviewer SHALL look for deletions, combinations and cheaper fixtures that preserve the agreed checks. It SHALL leave coverage gaps to other reviewers. Test volume alone MUST NOT block acceptance.
-
-#### Scenario: Focused review of test cost
-
-- **WHEN** the hook starts the tests and test simplification reviewers
-- **THEN** only test simplification receives the instructions to reduce test maintenance
-- **AND** only tests receives the instructions to check test design
-
-#### Scenario: A scenario without a test
-
-- **WHEN** a delta spec scenario has no test, or its test passes without the described behavior
-- **THEN** the reviewer returns a `missing_test` finding with the path to the test or code
-
-#### Scenario: Documentation lags behind
-
-- **WHEN** the change adds an environment variable and the configuration documentation does not mention it
-- **THEN** the documentation reviewer returns a `docs` finding
-
-#### Scenario: The change retells a document in AGENTS.md
-
-- **WHEN** the change adds a list of a module doc's sections to the root agent instructions
-- **THEN** the documentation reviewer returns a `docs` finding that suggests naming the doc's topic instead
-
-#### Scenario: The change adds a rule to AGENTS.md
-
-- **WHEN** the change adds a rule to the root agent instructions that changes agent behavior and is written nowhere else
-- **THEN** the documentation reviewer returns no finding under the instruction content criterion
-
-#### Scenario: A change with two delta specs
-
-- **WHEN** the full implementation review starts for a change with two delta specs that edits no file that renders the interface, no frontend style sheet, no interface dictionary and no whole-line code comments
-- **THEN** the hook starts seven reviewers in parallel: one per delta spec, one for documentation and tasks, one for tests, one for test simplification, one for architecture and one for production code simplification
-
-#### Scenario: A change that adds comments
-
-- **WHEN** the change adds a doc comment that paraphrases the name of the function below it
-- **THEN** the hook also starts the comments reviewer, its prompt lists that comment with the function line, and the reviewer returns a `comment` finding that asks to delete it
-
-#### Scenario: A change without comments
-
-- **WHEN** the change adds no whole-line comment in code
-- **THEN** the hook does not start the comments reviewer
-
-#### Scenario: A boundary violation spread over two requests
-
-- **WHEN** one request of the change adds a dependency on another module's internal package and a later request calls it from a service
-- **THEN** the architecture reviewer returns an `architecture` finding that names both paths and the rule in the architecture document
-
-#### Scenario: Old code that keeps its structure
-
-- **WHEN** a changed backend production file violates the documented layout, including in a directory that previously had a migration exemption
-- **THEN** the architecture reviewer returns an `architecture` finding naming the file and the rule
-
-#### Scenario: A frontend violation is still reported
-
-- **WHEN** the change makes a frontend slice import another slice of the same layer
-- **THEN** the architecture reviewer returns an `architecture` finding
-
-#### Scenario: A contract edit that breaks an API rule
-
-- **WHEN** the change adds an operation to the agent API contract whose error responses do not use the error format the API design skill requires
-- **THEN** the architecture reviewer returns an `architecture` finding that names the rule of the API design skill
-
-#### Scenario: Generated files and the user API contract stay out of review
-
-- **WHEN** the change edits a generated file and the user API contract
-- **THEN** neither path appears in a reviewer's path list and every reviewer prompt tells the reviewer to exclude them from `git diff`
-
-#### Scenario: A test that waits with a fixed pause
-
-- **WHEN** a test the change added sleeps for a fixed time before checking that a backup finished
-- **THEN** the tests reviewer returns a finding that asks to wait for the condition instead
-
-#### Scenario: A bug fix without a reproducing test
-
-- **WHEN** a change fixes a bug and no test it added or changed fails on the code before the fix
-- **THEN** the tests reviewer returns a `missing_test` finding
-
-#### Scenario: Changed tests outside the verification commands
-
-- **WHEN** the change adds tests to a backend package that the test plan does not select
-- **THEN** the tests reviewer returns a `missing_test` finding that names the package
-
-#### Scenario: Changed code outside the impact map
-
-- **WHEN** the diff changes the storages module and the impact map does not mention it
-- **THEN** the tests reviewer returns a `missing_test` finding that names the area
-
-#### Scenario: An exclusion the code contradicts
-
-- **WHEN** the plan excludes MySQL 5.7 as unaffected and the diff adds a branch for MySQL 5.7
-- **THEN** the tests reviewer returns a `missing_test` finding that names the exclusion
-
-#### Scenario: Changed browser scenarios outside the verification commands
-
-- **WHEN** the change adds or changes a browser end-to-end scenario and its test plan does not select `suite e2e-browser`
-- **THEN** the tests reviewer returns a `missing_test` finding that names the scenario
-
-#### Scenario: Changed end-to-end tests without their command
-
-- **WHEN** the change edits tests of the verification agent's end-to-end package and the test plan selects nothing that runs them
-- **THEN** the tests reviewer returns a `missing_test` finding that names the package
-
-#### Scenario: A verification that runs the whole test set
-
-- **WHEN** a task's verification runs `mise run test`
-- **THEN** the tests reviewer returns a `missing_test` finding that asks for the specific tests instead
-
-#### Scenario: A change with only hook tests
-
-- **WHEN** the change adds tests only to the hook tests and its test plan selects `suite review-hooks`
-- **THEN** the tests reviewer returns no finding about the selection
-
-#### Scenario: A task that builds the command
-
-- **WHEN** a task names `mise run test` as something it adds or edits, and its verification runs another command
-- **THEN** the tests reviewer returns no finding for naming it
-
-#### Scenario: Frontend architecture has an authoritative document
-
-- **WHEN** a frontend plan or implementation changes a slice boundary or screen composition
-- **THEN** the architecture reviewer reads the frontend section of the architecture document and the applicable module conventions
-- **AND** it reports any contradiction, including a violation authorized only by an overly broad migration exception
-
 ### Requirement: Full review models
 
 The review-hook-launch capability SHALL select the client. Claude Code SHALL use Opus and Codex SHALL use `gpt-6.3-astra`. Both SHALL use `medium` effort for full implementation and proposal reviews and `low` for supported quick checks (plan, necessity, diff, architecture, code-shape, documentation and interface). Repeats SHALL keep the initial client and profile. Reviews MUST NOT require installation or authentication of the other client.
@@ -368,7 +234,7 @@ While a change has an unaccepted full implementation review, the necessity check
 
 ### Requirement: The full review ends within the hook timeout
 
-The full implementation review SHALL work within a time budget that ends before the hook timeout of the client configuration, with a margin for the hook's own Git, OpenSpec and file work. A reviewer SHALL start only when the budget still holds its whole time limit. A reviewer that cannot start for that reason SHALL count as a reviewer that could not run: the review is not accepted, and the agent gets the reason. The hook MUST NOT be killed by the client timeout without a message. All eligible reviewers SHALL start concurrently without a fixed concurrency cap.
+Full review SHALL reserve time for Git, OpenSpec, file operations and reporting before the client timeout. Start all eligible reviewers concurrently without a cap. A reviewer whose full time limit no longer fits counts as unavailable. Block acceptance and report the reason before the client times out.
 
 #### Scenario: Too many reviewers for the budget
 
@@ -377,8 +243,8 @@ The full implementation review SHALL work within a time budget that ends before 
 
 #### Scenario: Two waves of reviewers
 
-- **WHEN** a change has eight delta specs, no comment or interface changes and enough time for review
-- **THEN** all thirteen reviewers run concurrently without splitting the work into two waves
+- **WHEN** the budget allows every eligible reviewer to start
+- **THEN** all eligible reviewers run concurrently
 
 ### Requirement: Test plan selections the hook accepts
 
@@ -439,41 +305,6 @@ The hook SHALL accept only the selector forms of the `change-test-plans` capabil
 - **WHEN** the selection is fenced as `sh` instead of `tests`
 - **THEN** the turn is blocked with the reason that the plan has no selection
 
-### Requirement: The interface reviewer judges implementations that change the interface
-The full review SHALL start an interface reviewer when a change edits a frontend file that renders the interface, a frontend style sheet or an interface dictionary. It SHALL return a blocking `interface` finding for each product design rule violation that can be fixed within the agreed behavior. Preferences without a supporting rule SHALL be `minor`. Proposals to change agreed behavior, including decisions in the approved design, SHALL be advisory `scope` findings for the user to decide.
-
-#### Scenario: A change that edits a screen
-- **WHEN** the full implementation review starts for a change that edits a frontend component file
-- **THEN** the hook starts the interface reviewer, and its prompt names the role, the product design skill and the changed interface files
-
-#### Scenario: A change that edits only copy
-- **WHEN** the change edits only the interface dictionaries
-- **THEN** the hook starts the interface reviewer
-
-#### Scenario: A change that edits only frontend tests
-- **WHEN** the change edits only frontend test files and no file that renders the interface
-- **THEN** the hook does not start the interface reviewer
-
-#### Scenario: A quiet case shown as an error
-- **WHEN** the change shows "user not found" as a red field error while the user typed a valid address of someone without an account
-- **THEN** the interface reviewer returns an `interface` finding that names the rule of the skill and suggests a quiet hint with the next step
-
-
-#### Scenario: A finding of taste
-- **WHEN** the interface reviewer prefers another wording that no rule of the skill requires
-- **THEN** it returns the suggestion as a `minor` finding, and the turn is not blocked for it
-
-#### Scenario: An approved design requires two entry points for one action
-- **WHEN** the interface reviewer proposes removing one of two entry points required by the approved design
-- **THEN** it returns the proposal as a `scope` finding for the user to decide, and the turn is not blocked for it
-
-### Requirement: The interface reviewer sees the changed interface files and reference images
-The prompt of the implementation interface reviewer SHALL name its role and the product design skill, and SHALL list the changed interface files and every changed committed browser reference image, so the reviewer can open them.
-
-#### Scenario: Changed browser references
-- **WHEN** the change edits a component file and adds or updates a committed browser reference image
-- **THEN** the interface reviewer's prompt lists both the component file and the image
-
 ### Requirement: Tests survive equivalent implementations
 
 The tests reviewer SHALL examine changed tests, setup, assertions and the helpers they rely on. For each `test_design` blocker it SHALL name the affected test, the relevant contract, a concrete refactor that would break the test or an unjustified bypass of that contract, the consequence and a feasible alternative preserving coverage. Missing evidence of behavior remains a `missing_test` finding.
@@ -509,35 +340,6 @@ The tests reviewer SHALL examine changed tests, setup, assertions and the helper
 - **THEN** the tests reviewer returns a blocking `test_design` finding identifying the unsupported mock, the behavior it bypasses and the real integration fixture that exercises that behavior
 - **AND** an allowed simulation of an external failure alone does not justify a blocker
 
-### Requirement: Independent simplification review
-
-The simplification reviewer SHALL examine production code. The separate test simplification reviewer SHALL examine tests and their infrastructure. A `simplify` blocker SHALL locate the code, identify a concrete alternative verified against the repository, explain the material reduction in maintenance and show why the alternative preserves behavior, agreed constraints and regression coverage. Preferences and small savings SHALL NOT block. Changes to agreed guarantees SHALL be `scope` findings.
-
-#### Scenario: Two paths duplicate a policy
-
-- **WHEN** two changed paths independently implement the same nontrivial policy and an existing shared operation already covers both paths including failure cases
-- **THEN** the reviewer returns `simplify` naming both paths, the operation, the redundant logic and evidence that reuse preserves both outcomes
-
-#### Scenario: Test infrastructure duplicates existing facilities
-
-- **WHEN** a change builds a large private fixture and a supported fixture already reproduces all required states and failures with the same isolation
-- **THEN** the test simplification reviewer proposes reuse in a `simplify` finding and identifies the scenarios the replacement preserves
-
-#### Scenario: A shorter implementation weakens recovery
-
-- **WHEN** removing a retry path saves code but loses an agreed recovery guarantee
-- **THEN** the reviewer reports the trade-off as `scope` for the user to decide
-
-#### Scenario: A stylistic change saves a few lines
-
-- **WHEN** a reviewer prefers a different function split or sees similar tests for distinct failure modes without a material saving
-- **THEN** the reviewer omits the suggestion or reports it as `minor`
-
-#### Scenario: A repeat checks the proposed correction
-
-- **WHEN** a blocked review is repeated after the agent fixes or rejects a simplification or test design finding
-- **THEN** review checks the evidence for the resolution and subsequent edits without reopening unrelated parts of the change
-
 ### Requirement: Reuse existing scenarios when reviewing unit tests
 
 For each added or changed unit test, the test simplification reviewer SHALL check whether an integration or E2E scenario already catches the same regression under the same conditions or could do so with a focused assertion. When a unit test pins an implementation detail, the tests reviewer SHALL also look for such a scenario. Reviewers recommending reuse SHALL name the test and the existing or proposed assertion.
@@ -559,8 +361,81 @@ For each added or changed unit test, the test simplification reviewer SHALL chec
 
 ### Requirement: Test adequacy and total change size
 
-The prohibition on blocking acceptance for test volume alone in “What the full implementation review checks” SHALL govern reviewer judgments about test adequacy and simplification. The overall change budget SHALL count handwritten tests, drivers and fixtures on the same basis as implementation. Splitting work MUST preserve the evidence for each agreed outcome.
+Reviewers SHALL NOT block on test volume or ratio alone. The overall change budget SHALL count handwritten tests, drivers and fixtures on the same basis as implementation. Splitting work MUST preserve the evidence for each agreed outcome.
 
 #### Scenario: Necessary tests exceed the change budget
 - **WHEN** a feature consists of 501 lines of necessary test coverage
 - **THEN** the change needs a split under the total budget, and the reviewer cannot demand deletion based on the number of test lines alone
+
+### Requirement: Full review coverage
+Parallel read-only review SHALL trace every delta requirement and scenario to behavior, check code against the design and report reachable defects. Related checks may share a reviewer. Each receives common rules and only its assignments, including repeat guidance for completed roles on partial retry. A quick check counts only for decisions whose scope and evidence it fully covers.
+
+#### Scenario: An earlier edit remains unverified
+- **WHEN** a quick check covers the latest edit but an earlier commit omits the second delta's promised behavior
+- **THEN** full review reports the missing behavior
+
+### Requirement: Task and documentation evidence
+Review SHALL verify each task and its claimed checks, compare documentation with the code and other documents, and apply the agent-instructions content rules to instruction edits.
+
+#### Scenario: A new configuration option
+- **WHEN** implementation adds an environment variable that configuration documentation omits
+- **THEN** report `docs` identifying the omission
+
+### Requirement: Evidence for each outcome
+The tests reviewer SHALL assess every scenario and credit existing assertions, shared journeys and justified one-time checks under the testing guide. Bug fixes require a reproducing test. For a coverage gap, `missing_test` SHALL locate the test or code, identify a regression that would escape and propose the smallest assertion to catch it.
+
+#### Scenario: A low-impact failure permits safe retry
+- **WHEN** a documented experiment adequately checks that risk and no permanent regression check is required
+- **THEN** accept it without requiring a fixture
+
+#### Scenario: A bug already has a reproduction
+- **WHEN** an existing test fails for the reported reason before the fix and passes afterward
+- **THEN** credit it without requiring a duplicate
+- **AND** if no test reproduces the defect, report `missing_test` even with a one-time experiment
+
+### Requirement: Verification matches the actual patch
+Review SHALL check added and changed tests against the testing skill and module rules, including sensitivity to regressions, required cases, condition waits and cleanup. Apply `change-test-plans` to the actual diff. Report `missing_test` for omitted areas or changed tests, invalid exclusions, wrong engine or suite selection, or task verification running the full project or whole backend Go suite. Editing either command is allowed.
+
+#### Scenario: An exclusion becomes invalid
+- **WHEN** the patch introduces a branch for an engine version excluded as unaffected
+- **THEN** name the invalid exclusion even if the original plan passed review
+
+### Requirement: Architecture across the change
+Review SHALL check all related edits across requests and commits against repository and module architecture, including layers, boundaries, file roles, data ownership and migrations. Check frontend placement, composition, imports and public APIs. Apply the API design skill to agent HTTP contract edits. No backend directory is exempt. New, worsened or multiplied violations and mandatory local repairs block as `architecture`.
+
+#### Scenario: Old and new violations in one backend file
+- **WHEN** an earlier edit adds a dependency and a later call crosses a module boundary in a formerly exempt directory
+- **THEN** cite both paths, the rule, consequence and required repair
+- **AND** report an unchanged unrelated layout defect as advisory `baseline` unless an explicit rule requires local repair, in which case cite the triggering edit and rule
+
+### Requirement: Excluded review inputs
+Review SHALL exclude generated files and the user API contract from every reviewer's path list and inspection. Instruct reviewers to exclude both from diffs.
+
+#### Scenario: Both contracts change
+- **WHEN** a patch edits both APIs and generated clients
+- **THEN** review only the agent contract among those files and report each API design violation as `architecture`
+
+### Requirement: Comment decisions
+Review SHALL assess added and edited whole-line code comments in context under project and module rules. Flag restatements even when mixed with reasons, prior behavior and issue numbers outside tests pinning that issue. Preserve genuine reasons and required tool markers. Skip this check without changed comments.
+
+#### Scenario: A comment repeats the function name
+- **WHEN** a changed comment paraphrases the function
+- **THEN** require correction wherever mandatory code shape applies and report advisory `comment` elsewhere, including earlier edits outside its coverage
+
+### Requirement: Implemented interface decisions
+Review SHALL apply the product design skill to changes in rendering files, stylesheets or interface dictionaries, with access to changed interface files and every changed committed browser reference image. Skip frontend tests alone. Report each rule violation fixable within the approved design as blocking `interface`, unsupported preferences as `minor` and changes to agreed behavior as `scope`.
+
+#### Scenario: Only the dictionary changes
+- **WHEN** new wording violates a product design rule
+- **THEN** name the rule and suggest a correction even without a component edit
+
+#### Scenario: The approved design requires two entry points
+- **WHEN** review proposes removing one
+- **THEN** leave the decision to the user without blocking
+
+### Requirement: Equivalent simplifications
+Review SHALL seek deletions, combinations and cheaper alternatives in production code, tests and their infrastructure, including drivers and fixtures, independently of coverage assessment. A `simplify` blocker SHALL locate the work, verify a concrete alternative in the repository and show material maintenance savings while preserving behavior, constraints and regression evidence. Small savings and preferences warrant at most `minor`. Changes to guarantees are `scope`.
+
+#### Scenario: A redundant restore fixture misses an access check
+- **WHEN** an existing fixture covers the same failures with equal isolation at materially lower cost but neither checks access
+- **THEN** identify the preserved cases in `simplify` and independently request the missing access assertion
