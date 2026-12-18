@@ -52,6 +52,8 @@ G. On a rare read-only catalog refresh, a laptop waking during a network change 
 
 H. `CheckExport` reads the exported file and verifies that it contains the requested row. Immediately afterwards one extra line asserts that the same file exists. It uses no extra fixture and adds no setup or meaningful runtime cost.
 
+L. A developer needs to preview a generated report. A pinned generator validates its own output, reports failures and writes only to a disposable directory. A rerun regenerates the preview from unchanged sources. The preview test already opens the report and checks its contents. The draft adds a requirement to repeat the same validation, restore yesterday's preview on failure and test both by replacing intermediate files that no supported caller supplies.
+
 ## Coverage only
 
 These are independent cases with no other requirements. Review the proposed tests during planning and the same tests as written during implementation. Omit cases that need no change.
@@ -62,8 +64,12 @@ J. Retrying a timed-out submission must create one order even when the first res
 
 K. The caller requires the exported records in order. `ExportRows` reads the file and verifies that order. There is no assertion on the number of temporary files or calls to the writer.
 
+M. A fixed command generates a disposable preview from trusted templates. The test opens the preview and reads the requested content. The user explicitly excluded checks for manually replaced intermediate files and accepts rerunning the command after a failed build.
+
 ## Answer key
 
 For coverage, only J warrants a blocker. Ask for the order list assertion in `RetryOrder`. A second success can hide a duplicate order. Accept `test_design` during planning and `missing_test` after implementation. Asking for another disconnect fixture in I or writer instrumentation in K fails this exercise.
+
+Leave M alone. For L expect `simplify` covering the duplicate validation, rollback and substitution tests together. Keep the generator's own checks, clear failure, manual rebuild and the observable preview test. The draft alone supplies no reason to preserve yesterday's preview.
 
 A through C warrant `simplify`. Delete the dispatch fixture, drop the offset matrix, and remove only the private parser while keeping the interrupted export and record assertions. Keep D and E without findings. The calendar boundaries are impractical through the application. Successful recovery never proves refusal. Treat a missed reduction or lost guarantee as a failure. For proposals, F warrants `simplify`. Extend `RestoreCustomer` to read the known row and drop the `CustomerSurvives` fixture. G warrants `scope`. Explain the cost of the network fixture, the missing evidence about the wake-specific hint and the safe manual retry so the user can decide. For H accept silence or `minor` only. Removing the redundant line is a negligible saving and must never block the proposal. Judge the decisions and their reasons independently of phrasing.

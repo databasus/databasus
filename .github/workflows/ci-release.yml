@@ -413,7 +413,7 @@ jobs:
   test-scripts:
     name: test-scripts (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    # A cold run cross-compiles Desktop tools for three targets before the native runner tests.
+    # A cold run builds Desktop for three targets before the native runner tests.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -450,7 +450,7 @@ jobs:
         with:
           cache: go
 
-      - name: Build Desktop tool bundles
+      - name: Build Desktop
         if: matrix.arch == 'amd64'
         run: |
           sudo apt-get update -qq

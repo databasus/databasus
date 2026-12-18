@@ -329,9 +329,7 @@ export default function SecurityPage() {
               <p>
                 Antes de publicar uma versão ou imagens de desenvolvimento,{" "}
                 <code>mise run verify-deps</code> confere as versões fixas de ferramentas,
-                imagens e GitHub Actions. Também verifica se as versões relacionadas dos
-                ambientes de execução coincidem, além dos hashes e permissões de execução
-                dos clientes de banco de dados incluídos no repositório. Essas verificações
+                imagens e GitHub Actions. Essas verificações
                 cobrem uma lista definida de declarações e arquivos locais. Os gerenciadores
                 de pacotes verificam separadamente as versões dos arquivos de lock e as
                 somas de verificação dos pacotes baixados.

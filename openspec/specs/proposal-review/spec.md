@@ -213,6 +213,12 @@ Review SHALL compare the entire proposal or series with the original user outcom
 - **THEN** recommend dropping the whole redundant retry series as `simplify`
 - **AND** if unattended retry is required, substituting the button is `scope`
 
+#### Scenario: A draft adds safeguards for disposable output
+- **WHEN** a draft alone requires duplicate validation, rollback and substitution tests for reproducible output from controlled inputs
+- **AND** the producer already validates the result, failure is visible, a manual rebuild is safe and the existing journey checks the requested outcome
+- **THEN** the reviewer reports the redundant safeguards and their dedicated tests together as `simplify` when the savings are material
+- **AND** the reviewer does not require more cases for hypothetical substitutions outside the supported workflow
+
 ### Requirement: Consistency across deltas
 Review SHALL check completeness, testability and factual claims against the code. Compare all deltas with one another, the main specs, proposal and design. Check design decisions for internal consistency and agreement with the proposal. Report contradictions as `mismatch` identifying the conflicting requirements.
 

@@ -1,0 +1,18 @@
+{
+  "name": "databasus-desktop",
+  "private": true,
+  "type": "module",
+  "main": "main.cjs",
+  "scripts": {
+    "format": "oxfmt",
+    "lint": "oxfmt --check && oxlint"
+  },
+  "devDependencies": {
+    "@electron-internal/extract-zip": "1.0.11",
+    "@electron/get": "5.1.0",
+    "electron": "45.7.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0"
+  },
+  "packageManager": "pnpm@12.27.0"
+}

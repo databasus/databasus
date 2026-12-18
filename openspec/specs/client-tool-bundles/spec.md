@@ -274,8 +274,8 @@ The builder SHALL produce a relocatable Desktop bundle per target (Windows x64, 
 #### Scenario: Build locally or in CI
 
 - **WHEN** a developer or release CI runs `mise run desktop:build` with prepared dependencies
-- **THEN** all three target directories contain only the application tool bundle, without a verification program or reference manifest
-- **AND** the build uses the checkout without consulting package records or vendor archives, changing tracked inputs, launching target programs or requiring a relocation check.
+- **THEN** each intermediate `temp/desktop-tools/<target>/bundle/` directory contains only the application tool bundle, without a verification program or reference manifest
+- **AND** tool preparation uses the checkout without consulting database package records or vendor archives, changing tracked inputs, launching target programs or requiring a relocation check.
 
 #### Scenario: Update the tracked tools
 

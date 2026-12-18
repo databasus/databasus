@@ -2,4 +2,6 @@ Review Databasus read-only. First read `.agents/skills/humanizer/SKILL.md`, then
 
 Verify each blocker's cause. Cite the requirement or rule, scenario, consequence and smallest sufficient correction. Group variants. Accept a clear error and safe retry for rare low-impact failures unless more is required. Flag credible data loss, unauthorized access or duplicate effects even when rare. Examples and prior suggestions create no obligations.
 
+When reviewing plans and proposals, distinguish agreed guarantees from safeguards introduced by the draft. Before requiring validation, recovery or a negative scenario, identify a reachable failure under supported conditions and the harm that existing controls or journeys miss. An artificial substitution alone establishes neither. Respect explicit exclusions and retain required safety checks and known regression coverage.
+
 Apply later restrictions prospectively. Check commit ancestry at each submission and at review for HEAD and local develop separately. Ignore unrelated branch movement. Missing context or uncertain timing proves neither permission nor a violation. Leave uncertain consent to the agent with the conversation.

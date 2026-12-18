@@ -2,13 +2,18 @@
 
 ## Purpose
 
-Defines a maintainer-led dependency upgrade procedure and bounded automated checks for known pins, coordinated versions and local artifact integrity.
+Defines a maintainer-led dependency upgrade procedure and bounded automated checks for known pins and required platform records.
 
 ## Requirements
 
 ### Requirement: Maintainers have one upgrade procedure
 
 The repository SHALL provide a guide usable by people and agents covering application and website packages, development tools, test dependencies, workflow actions, container inputs, database clients and verification extensions. It SHALL identify authoritative manifests and official sources, explain release selection and coordinated changes, require a reviewable plan before implementation, and describe functional checks and the final report. The updater SHALL review release notes, compatibility, security and end-of-life status, including newly introduced dependency surfaces. Host prerequisites, first-party images and intentionally historical fixtures SHALL be distinguished from current third-party inputs.
+
+#### Scenario: A runtime version changes
+
+- **WHEN** a maintainer updates a runtime, package manager or verification image
+- **THEN** the maintainer checks related versions across the relevant manifests, builds, catalogs and test environments during the update
 
 #### Scenario: An agent prepares an update
 
@@ -48,17 +53,17 @@ Application and development-tool installations SHALL consume their authoritative
 
 ### Requirement: Local verification checks known declarations without network access
 
-One offline command SHALL check known declarations from the root and application subdirectories. Database client files and Desktop source records are outside its scope. Check exact tool pins, locks, action commits, image digests, and coordinated versions. Reject missing platform records, malformed or conflicting pins and invalid inventories with actionable errors and a nonzero exit. Never hash local tools, install, download, query services or modify files or the index.
+One offline command SHALL check mise tool pins and locks, static single-line workflow tool lists, action commits and image digests from the root and application subdirectories. Reject missing platform records, malformed pins and undeclared tools with actionable errors and a nonzero exit. Never hash local tools, install, download, query services or modify files or the index.
 
 #### Scenario: Local verification runs from a subdirectory
 
 - **WHEN** the command runs from an application subdirectory without network access and with its normal runtime available
 - **THEN** it checks the same known declarations as a root invocation and leaves the working tree and index unchanged
 
-#### Scenario: A browser version disagrees with its image
+#### Scenario: A workflow requests an undeclared tool
 
-- **WHEN** a known package, runtime or browser-image declaration conflicts with its related pins
-- **THEN** verification fails and identifies the conflicting declarations
+- **WHEN** a workflow requests an unknown mise tool or a version outside its declarations
+- **THEN** verification fails and identifies the workflow and tool
 
 #### Scenario: A local vendored client changes
 

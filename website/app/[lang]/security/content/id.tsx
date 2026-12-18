@@ -253,9 +253,8 @@ export default function SecurityPage() {
               <p>
                 Sebelum publikasi rilis dan image pengembangan,{" "}
                 <code>mise run verify-deps</code> memeriksa versi tetap alat, image, dan
-                GitHub Actions. Perintah ini juga memeriksa kecocokan versi lingkungan
-                runtime yang terkait, serta hash dan izin eksekusi klien database dalam
-                repositori. Pemeriksaan ini mencakup daftar deklarasi dan file lokal yang
+                GitHub Actions.
+                Pemeriksaan ini mencakup daftar deklarasi dan file lokal yang
                 telah ditentukan. Pengelola paket secara terpisah memeriksa versi dalam lock
                 file dan checksum paket yang diunduh.
               </p>
