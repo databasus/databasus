@@ -4,66 +4,36 @@
 
 ### Requirement: R2 cleanup verifies the destination
 
-The R2 cleanup exception SHALL apply only at the root of a certificate-verified HTTPS endpoint on port 443 with exactly 32 hexadecimal digits followed by `.r2.cloudflarestorage.com`. Neither this identity nor unsupported operations alone SHALL authorize deletion or satisfy protection.
-
-#### Scenario: No independent inventory is available
-
-- **WHEN** the default R2 account endpoint rejects the signed versioning query with 400 InvalidArgument for X-Amz-Algorithm and returns 501 NotImplemented for version listing without independent R2 evidence
-- **THEN** preflight fails and cleanup stays pending across restarts without key deletion or confirmation of absence, even with empty current listings
-- **AND** after both uploads verify by key, neither probe receives an object DELETE request
-
-#### Scenario: An endpoint resembles R2
-
-- **WHEN** the same errors occur on a different host, a gateway path, a nondefault port, an insecure connection or a connection with certificate checks disabled
-- **THEN** those errors grant no permission to delete by key
-
-#### Scenario: The evidence changes
-
-- **WHEN** access is denied, a response is malformed, version history appears or protection was requested
-- **THEN** the endpoint identity cannot establish absence or satisfy protection
-
-### Requirement: R2 cleanup requires an authoritative object inventory
-
-Only the verified account endpoint with fresh signed confirmation of the same bucket’s `auto` location and complete, strongly consistent object and upload listings SHALL qualify for R2’s irreversible key deletion contract when the two version operations are unavailable. History, markers, mandatory version scans or requested protection SHALL preclude this path. No region value alone SHALL prove absence of history.
+The R2 exception SHALL apply only at the root of a certificate-verified HTTPS endpoint on port 443 with exactly 32 hexadecimal digits followed by `.r2.cloudflarestorage.com`. It SHALL require a signed bucket versioning query rejected with 400 InvalidArgument naming X-Amz-Algorithm, R2's irreversible deletion and strongly consistent listing guarantees, complete object and multipart inventories and no requested protection, known history, markers or mandatory version scan.
 
 #### Scenario: An ordinary R2 backup can be removed
 
-- **WHEN** the verified bucket reports 400 InvalidArgument for X-Amz-Algorithm and 501 NotImplemented for version listing and the independent R2 evidence is complete
-- **THEN** preflight passes and cleanup may remove only owned keys and uploads
-- **AND** success requires fresh complete empty listings for the file and renewed bucket confirmation after the final listing
+- **WHEN** the bucket meets the R2 conditions
+- **THEN** read-only preflight and cleanup may use ordinary listings without an extra version listing or location check
+- **AND** cleanup removes only owned keys and uploads, checks mode before each key deletion and confirms absence with fresh complete empty listings and a final mode check
 
-#### Scenario: One file has several objects
+#### Scenario: The exception cannot establish safe removal
 
-- **WHEN** preflight or a cleanup attempt starts, including after a restart
-- **THEN** confirm the bucket location at the start and again after the final listing, without repeating the location lookup per key
-- **AND** before each key deletion reconfirm the versioning mode and stop if it changes or becomes uncertain
-
-#### Scenario: The independent evidence changes
-
-- **WHEN** the location is missing, denied, ambiguous or different, a listing is incomplete, a delete is refused or a version or marker appears
-- **THEN** stop ordinary removal and keep cleanup pending across restarts without claiming absence
-- **AND** retain any mandatory version scan even if the R2 evidence later returns
+- **WHEN** the endpoint fails verification, the error names another parameter, inspection is denied or malformed, a listing is incomplete or evidence changes
+- **THEN** the exception authorizes neither deletion nor confirmation of absence, even after restart
+- **AND** any mandatory version scan remains required
 
 ### Requirement: R2 bucket lock refusals leave cleanup pending
 
-For ordinary R2 objects, Databasus SHALL rely on R2 to enforce native bucket locks at deletion. Neither manual deletion nor retention nor background cleanup SHALL probe for those locks. This exception to `backup-deletion-protection` applies only to native R2 bucket locks. S3 Object Lock and inventory checks SHALL remain in force.
+R2 SHALL enforce native bucket locks at deletion. Manual deletion, retention and cleanup SHALL skip native lock probes. This exception to `backup-deletion-protection` leaves S3 Object Lock and inventory checks in force.
 
-#### Scenario: R2 refuses a deletion after catalog removal
+#### Scenario: A lock blocks part of a file
 
-- **WHEN** R2 returns 409 `ObjectLockedByBucketPolicy` for a key after another part was deleted
-- **THEN** cleanup stops for that file, reports a deletion error and keeps the request pending across restarts
-- **AND** the backup stays out of the catalog and deleted parts remain deleted
-
-#### Scenario: The lock expires
-
-- **WHEN** a later attempt repeats discovery and R2 permits deletion
-- **THEN** cleanup removes the remaining owned objects and confirms absence before completing
+- **WHEN** verified R2 returns 409 `ObjectLockedByBucketPolicy` after deleting another part
+- **THEN** cleanup stops for the file, reports the refusal and keeps the request pending across restarts without restoring the catalog entry or deleted parts
+- **AND** after release a fresh scan permits removal of remaining owned objects and confirmation of absence
+- **AND** an ambiguous 409 still requires version discovery
 
 ## MODIFIED Requirements
 
 ### Requirement: Uncertain S3 deletion stays pending
 
-Preserve the Garage and Neon rules below and the independent R2 inventory requirement. Failed, denied, ambiguous or incomplete lookups alone SHALL NOT establish absent versioning. Cleanup SHALL preserve mandatory version scans, never substitute key deletion for a failed required version operation, retry unconfirmed removal across restarts and reconfirm unversioned status after the final ordinary listing before accepting absence.
+Failed, denied, ambiguous or incomplete lookups alone SHALL NOT establish absent versioning. Only the documented Garage, Neon and R2 exceptions allow ordinary inventory on unsupported versioning. Cleanup SHALL preserve mandatory version scans, never substitute key deletion for a failed required version operation, retry unconfirmed removal across restarts and reconfirm unversioned status after the final ordinary listing before accepting absence.
 
 #### Scenario: Garage or Neon reports unsupported versioning
 
@@ -102,24 +72,14 @@ Preserve the Garage and Neon rules below and the independent R2 inventory requir
 - **WHEN** bucket inspection remains denied but the retry confirms a complete empty version inventory and no unfinished uploads for the file
 - **THEN** the obligation completes without another delete request
 
-#### Scenario: An R2 error has the expected status but a different meaning
-
-- **WHEN** InvalidArgument names a parameter other than X-Amz-Algorithm or the 501 version listing carries a different error code
-- **THEN** neither ordinary deletion nor proof of absence by key is authorized
-
 ### Requirement: A connection check owns only its probe version
 
-Cleanup SHALL delete only the verified immutable version by ID at the written key in the configured prefix. Its read must confirm the returned ID, bytes and unique write metadata. It SHALL never create markers or remove probes read by key, literal `null` versions or unsupported IDs, even after a later failure. Readback SHALL NOT establish bucket history or authorize backup removal. A removal refusal SHALL leave successful verification unchanged.
+Cleanup SHALL attempt removal only by verified immutable version ID at the written key in the configured prefix. It SHALL never create markers or remove probes read by key, literal `null` versions or unsupported IDs, even after a later failure. Readback SHALL NOT establish bucket history or authorize backup removal. A removal refusal SHALL leave successful verification unchanged.
 
 #### Scenario: Removal of an unprotected probe is allowed
 
 - **WHEN** a verified probe has an immutable version ID and removal is allowed
 - **THEN** the probe disappears without creating a marker or removing any other version
-
-#### Scenario: A gateway ignores the version parameter
-
-- **WHEN** a version read returns identical replacement bytes but the response version ID is missing, duplicated or different, or the ownership value is missing or different
-- **THEN** the probe fails without retrying by key or deleting the unverified object
 
 #### Scenario: A writer replaces a probe after verification
 
@@ -136,12 +96,8 @@ Cleanup SHALL delete only the verified immutable version by ID at the written ke
 - **WHEN** a bucket with known version history returns no version ID for a probe
 - **THEN** verification fails, cleanup issues no delete request and earlier probes remain untouched
 
-#### Scenario: Readback succeeds while bucket history is unknown
+#### Scenario: A probe passes by key
 
-- **WHEN** ownership is verified by key but neither ordinary mode nor a complete version inventory can be established
-- **THEN** the connection check leaves that probe intact and backup cleanup stays pending without a key-only delete
-
-#### Scenario: The second upload or verification fails
-
-- **WHEN** the first probe passed by key and the multipart upload or its verification fails or is cancelled
-- **THEN** neither object receives a delete and only the known unfinished multipart session may be aborted
+- **WHEN** verification succeeds by key and the second upload succeeds, fails or is cancelled
+- **THEN** cleanup leaves every key-verified probe untouched and may abort only the known unfinished upload
+- **AND** without independent evidence for safe removal, backup cleanup stays pending

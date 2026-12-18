@@ -4,7 +4,7 @@
 
 ### Requirement: An S3 connection test verifies the requested protection
 
-Saved and draft S3 tests SHALL use fresh `connection-test-{uuid}` keys under the configured prefix and verify requested protection before readback. Try each issued ID first. Without requested protection or known version history, a missing ID or an explicit 501 NotImplemented on that ID read SHALL permit verification by key on any host. Key reads require matching bytes and unique per-write metadata. Unverifiable protection SHALL fail. Removal refusal alone SHALL NOT fail the test.
+Saved and draft S3 tests SHALL verify protection first and use fresh `connection-test-{uuid}` keys under the configured prefix. Each read SHALL match the bytes and unique ownership metadata of its write. Try each issued ID first. Only a missing ID or structured 501 NotImplemented on that read permits reading by key, and only without requested protection or known version history. Unverifiable protection SHALL fail the test. Removal refusal alone SHALL NOT fail it.
 
 #### Scenario: An unversioned service returns no version ID
 
@@ -14,10 +14,9 @@ Saved and draft S3 tests SHALL use fresh `connection-test-{uuid}` keys under the
 
 #### Scenario: A gateway cannot report versioning
 
-- **WHEN** a gateway omits version IDs, bucket inspection is unsupported, denied or inconclusive and there is neither requested protection nor evidence of version history
-- **THEN** both saved and draft checks succeed if the ordinary and multipart reads each match their own bytes and ownership metadata
-- **AND** missing metadata, the other write's token or different bytes fail the check
-- **AND** neither probe verified by key is deleted
+- **WHEN** an unprotected test receives no IDs and bucket inspection is unsupported, denied or inconclusive
+- **THEN** both probes can pass by key unless there is evidence of history
+- **AND** missing or swapped ownership metadata fails the test
 
 #### Scenario: No version ID on potentially versioned storage
 
@@ -59,18 +58,17 @@ Saved and draft S3 tests SHALL use fresh `connection-test-{uuid}` keys under the
 
 #### Scenario: A version read appears successful
 
-- **WHEN** a probe read requests an immutable ID and receives a successful response
-- **THEN** success requires exactly one matching returned version ID, the written bytes and the unique ownership metadata of that write
-- **AND** any mismatch fails verification without a key read or removal of that probe, including when a gateway returns a newer object with identical bytes
+- **WHEN** a gateway returns matching bytes for an immutable ID
+- **THEN** verification also requires the original owner and exactly one matching response version ID
+- **AND** a mismatch fails without reading by key or deleting that probe
 
 #### Scenario: A service issues an ID it cannot read
 
-- **WHEN** R2 or another service returns an ID but rejects that probe's version read with 501 NotImplemented, without requested protection or known history
-- **THEN** only that probe may be checked by key using its own content and ownership value
-- **AND** the other upload must independently try its returned ID, even after the first read succeeded by key
+- **WHEN** the first version read qualifies for fallback on R2 or another service
+- **THEN** the multipart probe must still try its own ID
+- **AND** neither write is replayed
 
 #### Scenario: An exact read fails for another reason
 
-- **WHEN** an ID read is denied, times out, returns a malformed error or a different error code, or a successful read returns different content
-- **THEN** the check fails without substituting a read of the latest object
-- **AND** a 501 NotImplemented cannot authorize fallback for a known versioned or suspended bucket or a protected write
+- **WHEN** a read is denied, times out or returns a malformed error, another code or different bytes
+- **THEN** verification fails without reading the latest object

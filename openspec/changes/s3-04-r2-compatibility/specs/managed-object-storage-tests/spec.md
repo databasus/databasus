@@ -4,51 +4,40 @@
 
 ### Requirement: A real R2 bucket runs the shared S3 file cycle
 
-The storage provider suite SHALL exercise the same file cycle as Neon against a dedicated unversioned Cloudflare R2 bucket through ordinary S3 settings. Connection, both writes and reads, deletion preflight, deletion and cancellation SHALL succeed. Independent listings SHALL confirm absence before teardown. Local substitutes SHALL NOT count as R2 results.
+The shared cycle SHALL check both probes, file contents, deletion preflight, deletion and cancellation on each target. R2 SHALL use a dedicated unversioned Cloudflare bucket with an empty provider region. Only a live run counts as R2 verification.
 
-#### Scenario: An R2 run succeeds
+#### Scenario: A run succeeds
 
-- **WHEN** the user leaves the region empty, ordinary S3 discovery succeeds and both R2 probes pass
-- **THEN** a 1 KiB file and a 20 MiB multipart file read back with the original lengths and SHA-256 digests and both pass deletion preflight and deletion
-- **AND** cancellation interrupts a separate upload after a confirmed part
-- **AND** after deletion and again after cancellation no backup objects, parts, manifests or incomplete uploads remain under the run prefix
-
-#### Scenario: R2 exposes its ordinary object inventory
-
-- **WHEN** version operations are unavailable under the R2 cleanup rules
-- **THEN** a separate client using `auto` must independently confirm the bucket and list both stored files under the exact prefix before deletion
-- **AND** it must repeat the R2 evidence checks and find no remaining data or uploads after deletion and cancellation, before teardown
+- **WHEN** the 1 KiB file and 20 MiB multipart stream read back with matching lengths and SHA-256 digests
+- **THEN** both files must pass preflight and an independent listing must show the small object, manifest and numbered data objects before deletion
+- **AND** independent listings must show no backup objects or unfinished uploads after deletion
+- **AND** cancelling a separate upload after a confirmed part must leave the same empty inventory before teardown
 
 #### Scenario: The R2 test bucket no longer qualifies
 
-- **WHEN** the independent client encounters version history, a delete marker or inconclusive evidence of unversioned storage
-- **THEN** the run fails even if the ordinary listing is empty
-- **AND** the test issues no further deletes, including during teardown
+- **WHEN** independent R2 checks before deletion, after deletion or cancellation, or at teardown find history, a marker or inconclusive evidence under the R2 cleanup rules
+- **THEN** the run fails and stops all further deletion, including teardown, even with empty ordinary listings
 
 ### Requirement: R2 settings follow the Neon skip policy
 
-The R2 test SHALL read `TEST_R2_S3_ENDPOINT`, `TEST_R2_S3_BUCKET`, `TEST_R2_S3_ACCESS_KEY` and `TEST_R2_S3_SECRET_KEY`. It SHALL skip R2 only when all four settings are missing or empty and `TEST_IS_R2_S3_REQUIRED` is unset, empty or `false`. Required mode (`true`) SHALL fail on missing settings. Partial or invalid settings SHALL fail in either mode.
+R2 SHALL use `TEST_R2_S3_ENDPOINT`, `TEST_R2_S3_BUCKET`, `TEST_R2_S3_ACCESS_KEY` and `TEST_R2_S3_SECRET_KEY`. The test SHALL skip only when all four are absent or empty and `TEST_IS_R2_S3_REQUIRED` is unset, empty or `false`. Setting it to `true` requires all four.
 
-#### Scenario: R2 is unconfigured
+#### Scenario: Settings are optional
 
-- **WHEN** a run has no R2 settings or required flag
-- **THEN** R2 reports a skip naming the variables and the MinIO and Garage cycles still run
+- **WHEN** R2 is unconfigured and optional
+- **THEN** the skip names the variables and both container cycles still run
 
-#### Scenario: The run cannot reach a real R2 bucket
+#### Scenario: Configuration or access fails
 
-- **WHEN** a flag is invalid, a setting is missing from a partial configuration, the endpoint is not R2, the bucket is unreachable or credentials are refused
-- **THEN** the test fails naming the variable or failed operation without revealing credentials
+- **WHEN** a flag or endpoint is invalid, a partial or required configuration lacks a value, access is refused or the bucket is unreachable
+- **THEN** the test fails naming the variable or operation
 
 ### Requirement: R2 checks isolate credentials and objects
 
-Each R2 run SHALL use a dedicated test destination and fresh unique prefix. Cleanup SHALL recheck the bucket after success and failure and remove only owned test data on confirmed unversioned storage. Logs, failures, outputs and retained files SHALL exclude both keys, signed requests and provider response bodies.
+Each R2 run SHALL validate the account endpoint before sending credentials, use a unique prefix and exclude credentials, signed requests and response bodies from logs, errors, outputs and retained files.
 
-#### Scenario: The test leaves ordinary objects
+#### Scenario: Runs overlap or fail
 
-- **WHEN** an ordinary run leaves owned replaceable test objects after success or failure
-- **THEN** teardown removes them individually without a batch and checks for remaining objects and uploads
-
-#### Scenario: Overlapping runs or refused cleanup
-
-- **WHEN** two runs overlap and one cannot remove an object or abort an upload
-- **THEN** the affected run fails with a safe diagnostic and leaves other prefixes untouched
+- **WHEN** a run ends in success or failure on confirmed unversioned R2
+- **THEN** teardown removes owned keys individually, aborts only owned uploads and rechecks the entire run prefix
+- **AND** incomplete cleanup fails that run, preserves earlier failures and leaves other prefixes untouched
