@@ -19,9 +19,18 @@ None.
 
 ## Impact
 
-Desktop server startup, internal PostgreSQL maintenance, the launcher integration test and startup guidance. Follow root `AGENTS.md` and `backend/AGENTS.md`.
+Change baseline: 87420dafc75c49dbeb9be4f219296ab44dcfd519
 
-Estimate 30 implementation, 35 test and 5 documentation lines. Count replacements and fixtures. Split before exceeding 500 handwritten additions against the preceding step.
+Owned paths:
+- backend/cmd/databasus/desktop_connection_test.go
+- backend/internal/app/lifecycle.go
+- backend/internal/engines/postgresql/internaldb/application_database.go
+- desktop/backend-launcher.js
+- desktop/backend.test.js
+
+Desktop server startup, internal PostgreSQL maintenance and the launcher integration test. Follow root `AGENTS.md` and `backend/AGENTS.md`.
+
+Estimate 30 implementation and 35 test lines. Count replacements and fixtures. Split before exceeding 500 handwritten additions against the preceding step.
 
 **Out of scope**
 - Changes to Docker, console commands, cluster initialization or WAL recovery.

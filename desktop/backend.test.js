@@ -57,9 +57,13 @@ for (const hasCrashed of [false, true]) {
   const scenario = hasCrashed ? "launcher death" : "orderly shutdown";
 
   test("drains an accepted signup after " + scenario, async (context) => {
-    const home = temporaryDirectory();
+    using home = temporaryDirectory();
     const root = home.path;
     const cluster = { root, resources };
+
+    if (hasCrashed) {
+      await withPostgres(() => sql(root, "CREATE DATABASE databasus_other", "postgres"), cluster);
+    }
 
     const launcher = fork("backend-launcher.js", [root, installation.path]);
     const exit = once(launcher, "exit");
@@ -145,8 +149,6 @@ for (const hasCrashed of [false, true]) {
         await context.waitFor(() => withProfile(() => {}, root), { timeout: 16000 });
         await withPostgres(() => {}, cluster);
       }
-
-      home.remove();
     }
   });
 }

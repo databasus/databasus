@@ -5,7 +5,7 @@
 | Changed | Tests it can break | Why |
 |---|---|---|
 | Launcher fixture and signup journey | test:backend | A prepared database would hide a failed first launch |
-| Server lifecycle and startup guidance | TestDesktopProfile, TestDesktopToServer, TestBinary, TestServeUntilStopped, TestStartupRecoveryRefusal, TestServerLifecycle | Desktop and Docker share startup ordering, recovery and cancellation |
+| Server lifecycle | TestDesktopProfile, TestDesktopToServer, TestBinary, TestServeUntilStopped, TestStartupRecoveryRefusal, TestServerLifecycle | Desktop and Docker share startup ordering, recovery and cancellation |
 | PostgreSQL maintenance | TestInternalDatabase, test:backend | Creation must target the selected cluster and preserve existing databases |
 
 Run `pnpm --dir desktop test:backend` separately on Linux x64 with the bundled PostgreSQL 17 tools. Reuse both shutdown variants in desktop/backend.test.js.

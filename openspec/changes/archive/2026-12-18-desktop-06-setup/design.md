@@ -18,5 +18,5 @@ The database itself determines whether creation is needed. A setup marker could 
 
 ## Risks / Trade-offs
 
-- A missing database can reopen empty, and a newly generated key cannot decrypt old secrets → document both limits and the need to retain the backup and its key.
+- If the database is lost, Desktop creates an empty one. A new master key cannot decrypt old credentials. Recovery requires an instance backup and its original key.
 - An interruption before settings publication can leave an unusable cluster → retain the existing profile checks. For `desktop-09-wal`, published settings indicate a prior successful PostgreSQL start only. They do not prove application readiness or authorize a WAL reset on their own.

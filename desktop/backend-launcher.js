@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { resources, sql } from "./backend-cluster.js";
+import { resources } from "./backend-cluster.js";
 import { withBackend } from "./backend.js";
 import { withPostgres } from "./postgres.js";
 
@@ -11,8 +11,6 @@ async function hold(message) {
 }
 
 async function holdPostgres(profile) {
-  sql(root, "CREATE DATABASE databasus", "postgres");
-
   await withBackend(profile, hold, { resources: installation });
   await hold("stopped");
 }
