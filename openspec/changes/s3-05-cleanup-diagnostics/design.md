@@ -2,7 +2,7 @@
 
 ## Context
 
-backend/internal/modules/storages/internal/providers/s3/connection_probe.go:22–75 ignores removal errors. The UI accepts isConnected in frontend/src/features/edit-storage/model/useStorageDraft.ts:123–154 and frontend/src/pages/storages/ui/StorageComponent.tsx:124. A real backup needs listing and deletion.
+backend/internal/modules/storages/internal/providers/s3/connection_probe.go:16–72 leaves replaceable probes alone and ignores removal errors. The UI accepts isConnected in frontend/src/features/edit-storage/model/useStorageDraft.ts:123–154 and frontend/src/pages/storages/ui/StorageComponent.tsx:124. A real backup needs listing and deletion.
 
 ## Goals / Non-Goals
 
@@ -12,11 +12,13 @@ Show the limit of each successful test without granting a viewer permission to d
 
 Extend StorageTestResult (backend/api/openapi.yaml:6417) with optional cleanupStatus and generate bindings. Keep the existing provider interface for other services. Keep authorization, revision checks and credential merging separate. Consolidate the identical provider calls (internal/storage/connection_test_service.go:68–75,95–101) and map the optional detailed result once. Use one probe sequence. A second request could evaluate changed credentials.
 
-After both readbacks, reuse `fileDeletion.discover` as CheckDeletion does (file_deletion.go:58–76,159–162,375–402). Start a fresh scan per probe with the existing client, exact key, versioning decision from 04, bounded context and nil checkpoint. This shares pagination and XML validation without saving progress or running backup deletion.
+After both readbacks, reuse the read-only discovery in inventory_scan.go:20–106. Start one fresh scan per probe with the existing client, bounded context and no checkpoint. Use the same versioning evidence as backup cleanup. A read by key under 04 cannot justify an ordinary listing when history is unknown.
 
-Filter the complete inventory by exact key and verified version or upload identity. Ignore neighboring keys, including manifest and part names (inventory.go:190–211). Preserve early failure handling. Only the version-specific probe path may remove an owned immutable version. Confirm absence with a fresh complete scan. Leave replaceable keys and foreign uploads untouched. Discovery alone cannot prove delete permission.
+Retain the probe key and upload ID for diagnosis before completion clears the active ID (multipart_upload.go:69–88). Preserve abort behavior. Match that pair in the final inventory even after both versions disappear (inventory.go:190–211). A surviving pair prevents verification. Ignore neighboring keys, manifests, parts and unrelated uploads. Preserve early failure handling. Remove only an immutable version verified by its ID and confirm absence with fresh discovery. A later listing cannot prove which version a key read returned.
 
-Classify 403 on the exact verified probe under active requested retention as expected protection. An independent discovery denial or ordinary delete refusal yields DENIED even alongside a protected or replaceable probe. Otherwise uncertainty, including a 204 with a surviving version, yields UNVERIFIED. Only expected retention remaining yields PROTECTED. Confirmed absence yields VERIFIED. Keep an internal distinction between complete discovery with unsafe replacement risk and incomplete discovery for the hosted checks. Do not query lock configuration for ordinary probes. Keep all work within the existing deadline. A cleanup timeout after readback cannot erase that success.
+For 06 distinguish complete discovery blocked solely by replaceable probes from any incomplete scan. Both yield UNVERIFIED. A mixed pair with one incomplete scan cannot qualify for the hosted exception.
+
+Preserve the HTTP status during discovery. Inspection groups 403, 429 and server failures (inspection.go:101–102). Only access refusals can yield DENIED. Throttling and service failures yield UNVERIFIED absent another denial. Classify 403 on the exact verified probe under active requested retention as expected protection. An independent discovery denial or ordinary delete refusal yields DENIED even alongside a protected or replaceable probe. Otherwise uncertainty, including a 204 with a surviving version, yields UNVERIFIED. Only expected retention remaining yields PROTECTED. Confirmed absence yields VERIFIED. Do not query lock configuration for ordinary probes. Keep all work within the existing deadline. A cleanup timeout after readback cannot erase that success.
 
 Follow the provider boundary and stored-file rules in docs/architecture.md:203–235,326–343 and backend/AGENTS.md.
 
@@ -42,7 +44,7 @@ Add storage                                 [Close]
   Type [S3]
   [existing S3 fields]
   Databasus wrote and read both test files but could not confirm their removal.
-  Check the bucket for expired backups and test files.
+  Expired backups may remain in the bucket. Check the bucket for leftover files.
   [Save]
 ```
 
@@ -52,7 +54,7 @@ Saved storage, with Test connection as the check action. Keep existing managemen
 Storage settings
   [saved S3 details]
   Databasus wrote and read both test files but could not confirm their removal.
-  Check the bucket for expired backups and test files.
+  Expired backups may remain in the bucket. Check the bucket for leftover files.
   [Test connection]
 ```
 

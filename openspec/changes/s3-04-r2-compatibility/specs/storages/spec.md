@@ -4,17 +4,23 @@
 
 ### Requirement: An S3 connection test verifies the requested protection
 
-Saved and draft tests SHALL use fresh `connection-test-{uuid}` keys in the prefix and verify each returned version ID. Only a verified R2 account meeting the R2 evidence rule may substitute a key read after a 501 NotImplemented version read. Other version read failures SHALL fail. Key reads require confirmed unversioned storage and no requested protection. Unverifiable protection SHALL fail. Removal refusal alone SHALL NOT fail. Never create markers or remove unowned probes.
+Saved and draft S3 tests SHALL use fresh `connection-test-{uuid}` keys under the configured prefix and verify requested protection before readback. Try each issued ID first. Without requested protection or known version history, a missing ID or an explicit 501 NotImplemented on that ID read SHALL permit verification by key on any host. Key reads require matching bytes and unique per-write metadata. Unverifiable protection SHALL fail. Removal refusal alone SHALL NOT fail the test.
 
 #### Scenario: An unversioned service returns no version ID
 
 - **WHEN** a confirmed unversioned service accepts a probe without explicit protection
-- **THEN** the test can succeed by reading the unique key and verifying its content
+- **THEN** the test can succeed by checking the unique key, content and ownership metadata
 - **AND** a test requesting protection cannot succeed without verifying the exact protected version
+
+#### Scenario: A gateway cannot report versioning
+
+- **WHEN** a gateway omits version IDs, bucket inspection is unsupported, denied or inconclusive and there is neither requested protection nor evidence of version history
+- **THEN** both saved and draft checks succeed if the ordinary and multipart reads each match their own bytes and ownership metadata
+- **AND** missing metadata, the other write's token or different bytes fail the check
 
 #### Scenario: No version ID on potentially versioned storage
 
-- **WHEN** the service omits the version ID and the bucket is not confirmed unversioned
+- **WHEN** an enabled or suspended bucket omits a probe ID
 - **THEN** verification fails without a key-only read or delete and the connection outcome is unsuccessful
 
 #### Scenario: A probe without an explicit minimum
@@ -50,18 +56,20 @@ Saved and draft tests SHALL use fresh `connection-test-{uuid}` keys in the prefi
 - **WHEN** the multipart probe has a replaceable version and its content matches but its ownership value differs
 - **THEN** the test fails and leaves the replacement untouched
 
-#### Scenario: An ordinary R2 upload returns an internal ID
+#### Scenario: A version read appears successful
 
-- **WHEN** a verified R2 account reports no accessible version history under the R2 evidence rule and rejects reading an issued ID as unimplemented
-- **THEN** saved and draft S3 tests can verify both uploads by key, matching bytes and independent per-write metadata
-- **AND** neither missing ownership nor denied access to a version authorizes success or removal
+- **WHEN** a probe read requests an immutable ID and receives a successful response
+- **THEN** success requires exactly one matching returned version ID, the written bytes and the unique ownership metadata of that write
+- **AND** any mismatch fails verification without a key read or removal of that probe, including when a gateway returns a newer object with identical bytes
 
-#### Scenario: The second R2 upload or verification fails
+#### Scenario: A service issues an ID it cannot read
 
-- **WHEN** the first R2 probe passes but the multipart probe fails during creation, part transfer or verification
-- **THEN** neither probe key receives an object delete and only a known unfinished multipart session may be aborted
+- **WHEN** R2 or another service returns an ID but rejects that probe's version read with 501 NotImplemented, without requested protection or known history
+- **THEN** only that probe may be checked by key using its own content and ownership value
+- **AND** the other upload must independently try its returned ID, even after the first read succeeded by key
 
-#### Scenario: A different service rejects a version read
+#### Scenario: An exact read fails for another reason
 
-- **WHEN** a service outside the R2 exception returns an ID but the version cannot be read
+- **WHEN** an ID read is denied, times out, returns a malformed error or a different error code, or a successful read returns different content
 - **THEN** the check fails without substituting a read of the latest object
+- **AND** a 501 NotImplemented cannot authorize fallback for a known versioned or suspended bucket or a protected write

@@ -4,11 +4,15 @@
 
 | Changed | Tests it can break | Why |
 |---|---|---|
-| Verified R2 evidence and probes | S3 package including TestTestConnection, TestCheckDeletion and TestDeleteFile | For each upload require the issued ID read and its own 501 NotImplemented before reading that key. A 403 on the second ID must fail without a second key read. Inspect signing scope for omitted and explicit regions and normal location discovery elsewhere. Reject non-R2 ID fallback and R2 lookalikes including a gateway path and a nondefault port on an otherwise valid account host. Neither may authorize key readback or deletion based on the R2 errors. Change replies mid-operation and require fresh evidence before removal and final confirmation. Assert zero object DELETE requests for both R2 keys after successful readback of both uploads, on replacement or cancellation, and when the second upload or verification fails. Count aborts separately and preserve exact immutable-version cleanup elsewhere. |
-| Same-status errors | TestTestConnection, TestCheckDeletion and TestDeleteFile | On a verified account return well-formed 400 InvalidArgument naming another parameter, then separately 501 with a different code on version listing or ID read. Deny key readback after each mismatch. For mismatched discovery deny key deletion and ordinary absence even with empty key listings. |
-| Storage access and cleanup documentation | TestS3, TestTestStorage and TestStorageFileCleanup | Verify draft and saved outcomes, denied access, stale revisions, no leaked credentials and durable recovery after interruption. |
+| Saved and draft checks | TestTestStorage and TestS3 | Verify both writes with missing IDs under denied, unsupported and inconclusive version inspection. Check stale revisions, permissions, unchanged settings and secret redaction. Pair a passing check with pending backup cleanup when history remains unknown. |
+| Readback across services | TestTestConnection and multipart failures | On R2 and another host try each issued ID before a key read. Accept only a structured 501 NotImplemented or an absent ID. Reject a denied second ID read, timeouts, malformed errors, other 501 codes, known history and requested protection without fallback. Fail missing, swapped or replaced ownership and changed bytes. Retain null, immutable and protected cases. |
+| Exact read identity | TestTestConnection, multipart failures and TestTestStorageProtection | Echo the committed ID and per-write owner in successful GET fixtures, including protected reads. Ignore versionId and return identical replacement bytes. Independently omit, duplicate or change the response ID and omit or change the owner. Require failure, no key retry and no delete of that probe. Verify positive removal targets only the original version. |
+| Probe ownership | TestTestConnection | Count zero object deletes for two key reads, replacement, cancellation and second upload or verification failure after a first key read. Count scoped multipart aborts separately. Preserve exact immutable cleanup in mixed cases. |
+| R2 scope and signing | S3 package and gateway from 03 | Check small and multipart transfers, cancellation and nested keys. Verify auto scope without location lookup only on verified R2, explicit regions and ordinary discovery elsewhere. Reject false matches on lookalikes, paths, other ports, HTTP and unverified TLS. |
+| Ordinary cleanup and documentation | TestCheckDeletion, TestDeleteFile and TestStorageFileCleanup | Pair 400 InvalidArgument for X-Amz-Algorithm with 501 NotImplemented on version listing. Require failed preflight, no key deletion and pending work after restart despite successful readback or empty current listings. Vary parameter, code, host, malformed XML and 403. Restore complete version access and verify safe completion. Retain protection, mode changes and mandatory scans. |
 | Shared ordinary path | Garage, MinIO and Neon cycles and TestFileOperations/S3 | Retain the existing Garage identity tests, Neon-only missing multipart prefix and ordinary behavior on unknown hosts. Run the gateway scenarios from 03. |
-| Shared S3 backup operations | TestRunPass, TestWriteFile, TestDeleteLogicalBackup and TestLogicalBackupRetention | Exercise registration, worker recovery and deletion of published MinIO copies while retained copies survive. These paths also serve physical and instance copies. |
+| S3 cleanup lease | TestRunPass/rejects_cleanup_progress_after_lease_expiry_and_reassignment | An expired claim cannot save progress or delete the object. The reassigned claim can finish. |
+| Published S3 copies | TestDeleteLogicalBackup and TestLogicalBackupRetention | Check three-storage deletion, replacement refusal and retention of protected copies on MinIO. |
 
 ## Not selected
 
@@ -17,7 +21,7 @@
 ## Selection
 
 ```tests
-backend ./internal/modules/storages/internal/files -run TestRunPass|TestWriteFile
+backend ./internal/modules/storages/internal/files -run ^TestRunPass$/^rejects_cleanup_progress_after_lease_expiry_and_reassignment$
 backend ./internal/modules/backups -run ^(TestDeleteLogicalBackup|TestLogicalBackupRetention)$/^(refuses_deletion|keeps_both_copies|keeps_all_copies|removes_a_backup_stored|keeps_the_newest|removes_the_two_oldest|removes_an_expired_backup)
 backend ./internal/modules/storages/internal/providers/s3
 backend ./internal/modules/storages -run TestS3|TestStorageFileCleanup|TestTestStorage

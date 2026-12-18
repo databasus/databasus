@@ -4,7 +4,13 @@
 
 ### Requirement: S3 endpoints can include an HTTPS base path
 
-With path-style addressing Databasus SHALL support an HTTPS endpoint with a fixed base path before the bucket. Saved and draft checks, ordinary and multipart writes, reads, inspection, cancellation and deletion SHALL use that path exactly once. Segments SHALL contain only ASCII letters, digits or `-._~`, with one optional trailing slash. Valid host-only endpoints keep their addressing behavior.
+With path-style addressing Databasus SHALL support an HTTPS endpoint with a fixed base path before the bucket. Saved and draft checks, ordinary and multipart writes, reads, inspection, cancellation and deletion SHALL use that path exactly once. Segments SHALL contain only ASCII letters, digits or `-._~`, with one optional trailing slash. Omitting the scheme SHALL select HTTPS for both host-only and gateway addresses. Existing host-only addressing stays unchanged.
+
+#### Scenario: An editor omits the scheme
+
+- **WHEN** an editor uses `gateway.example.com/storage/v1/s3` with path-style addressing
+- **THEN** validation, saved and draft checks and transfers use the same HTTPS destination as the explicit HTTPS form
+- **AND** changing the saved endpoint text still requires fresh keys
 
 #### Scenario: An S3 gateway is mounted below the root
 
@@ -61,5 +67,6 @@ Upgrading Databasus SHALL preserve every supported storage's saved secrets, incl
 - **WHEN** a rename, settings save or draft test submits that invalid endpoint
 - **THEN** the operation returns 400 invalid_request for `settings.s3Endpoint` without contact or changes to saved settings, name or secrets
 - **AND** localized guidance identifies forbidden URL components, valid path segments, HTTPS and path-style requirements, and when to re-enter both keys
-- **AND** a failed rename explains how to cancel it and edit storage settings
+- **AND** a failed rename identifies the invalid saved S3 endpoint and explains how to cancel and edit Storage settings
+- **AND** both views locate the virtual-hosted style option in Advanced settings
 - **AND** a saved test with a current revision reports disconnected without contact

@@ -2,21 +2,21 @@
 
 ## Context
 
-The client receives the whole endpoint after scheme removal (backend/internal/modules/storages/internal/providers/s3/bucket.go:477–521). minio-go v7.4.1 utils.go:188 rejects a path. [Supabase](https://supabase.com/docs/guides/storage/s3/authentication) requires one. Its [version history](https://supabase.com/docs/guides/storage/buckets/object-versioning) can survive key deletion.
+Paths below refer to backend/internal/modules/storages/internal/providers/s3/. Client setup already lives on the per-call bucket (bucket.go:60–141). [minio-go v7.4.1](https://github.com/minio/minio-go/blob/v7.4.1/utils.go#L188) rejects the path required by [Supabase](https://supabase.com/docs/guides/storage/s3/authentication).
 
 ## Goals / Non-Goals
 
-Keep one S3 client implementation. Support fixed HTTPS gateway paths with path-style buckets. Keep signing and virtual hosting unchanged on valid host-only addresses.
+Support HTTPS gateways in the existing S3 provider. Leave valid root requests and virtual hosting unchanged.
 
 ## Decisions
 
-Move client construction, credential decryption and region selection out of file transfer (bucket.go:444–531). Share one endpoint parser across validation, client creation and destination handling. Separate authority and base path during validation. Reject empty interior segments, dot segments, escapes, user info, queries, fragments and backslashes. Accept ordinary unreserved segments and one trailing slash. Keep exact saved endpoint comparison for secret reuse (provider.go:104–119). Preserve legacy destination normalization (destination.go:21–46) without allowing invalid addresses for network access. Key the region cache by full endpoint including scheme and base path plus bucket (transport.go:71–73). Authority alone mixes tenants.
+Parse the endpoint once per client in the existing setup. Share parsing with validation and destination handling. Default a missing scheme to HTTPS for hosts and paths. Reject explicit HTTP paths before contact. Preserve exact endpoint comparison for key reuse (provider.go:104–119) and legacy destination normalization (destination.go:21–46). Use the full endpoint including scheme and path plus bucket for region caching (transport.go:71–87). Two tenants can share a host and bucket name.
 
-Keep both cleanup checks. The recorded destination omits user information, queries and fragments. The checkpoint hashes the full client URL, bucket, base key and addressing mode (file_deletion.go:97–120). Preserve the existing hash input for valid root endpoints. Include the gateway base path in the checkpoint even though the client receives only the authority.
+Pass only the authority to the SDK for gateways and force path-style lookup. Wrap the selected shared transport only for these clients. Use it for region lookup, SDK calls and both direct requests that currently bypass the client transport (inspection.go:49–66, file_deletion.go:166–184). Keep credentials local to the operation. On a cloned request prepend the path once, remove old signature fields and sign the final target with the existing V4 signer. Preserve key escaping, query parameters, payload hashes, trailers and signing region. Rewriting the path alone invalidates the signature. Never send a root request first, forward credentials on redirect or log signed URLs.
 
-Build the existing client against the authority and force path-style lookup for gateway paths. Keep decrypted credentials local to the operation. Route SDK calls, region discovery and the signed inspection and single-delete requests from 01 through the same configured transport. Direct inspection currently takes the shared pool itself (inspection.go:48–66), bypassing any client wrapper. For path endpoints only, use a per-client transport around `sharedTransports.get(IsSkipTLSVerify)` (transport.go:27–33). Preserve the selected proxy and certificate policy on every operation including inspection. Prepend the path exactly once on a cloned request, preserve escaped keys, query, payload hashes, trailers and region, and regenerate the final signature with the existing V4 signer. Strip prior signing fields first. Never send an intermediate root request, follow a redirect with credentials or log a signed URL. Blindly rewriting a signed URL breaks authentication.
+Keep both destination checks. The stored address omits user information, queries and fragments. The checkpoint hashes the client URL, bucket, base key and addressing mode (deletion_checkpoint.go:30–58). Include the gateway path in that hash even though the SDK sees only the authority. Preserve the exact input for valid root URLs.
 
-Verify signatures at an independent local gateway. Use 01 for ordinary removal. The tested service rejected batches without XML content type. Treat ListBucketResult on a version query and object bytes on hold queries as unusable.
+Reuse the inventory checks and individual deletion from 01. An ordinary listing cannot answer a version query, and file bytes cannot establish protection. [Supabase can retain versions](https://supabase.com/docs/guides/storage/buckets/object-versioning).
 
 Follow the provider boundary and stored-file rules in docs/architecture.md:203–235,326–343 and backend/AGENTS.md.
 
@@ -28,10 +28,10 @@ Share the endpoint guidance across both views in all seven dictionaries per fron
 
 ```text
 Storage details
-  Cancel the rename and edit Storage settings.
+  The saved S3 endpoint is invalid. Cancel the rename, then edit Storage settings.
   Remove any username and password from the address.
   Delete the first ? or # and everything after it.
-  For a path like /storage/v1/s3, use HTTPS and turn off “Use virtual-hosted style”.
+  For a path like /storage/v1/s3, use HTTPS and turn off “Use virtual-hosted style” in Advanced settings.
   Separate the parts with one slash. Use only English letters, digits and -._~
   in each part. A part cannot be just . or ..
   If you change the address, enter both keys again.
@@ -43,7 +43,7 @@ Storage settings
   Endpoint [address]
   Remove any username and password from the address.
   Delete the first ? or # and everything after it.
-  For a path like /storage/v1/s3, use HTTPS and turn off “Use virtual-hosted style”.
+  For a path like /storage/v1/s3, use HTTPS and turn off “Use virtual-hosted style” in Advanced settings.
   Separate the parts with one slash. Use only English letters, digits and -._~
   in each part. A part cannot be just . or ..
   If you change the address, enter both keys again.
@@ -53,7 +53,7 @@ Storage settings
 
 ## Risks / Trade-offs
 
-Check explicit and inferred region, escaped keys, ranges, manifests and cancellation. If versioning is enabled or suspended, missing version APIs prevent cleanup.
+A gateway may accept writes but lack version APIs. Keep cleanup pending whenever neither ordinary mode nor a complete version inventory can be established.
 
 ## Migration Plan
 

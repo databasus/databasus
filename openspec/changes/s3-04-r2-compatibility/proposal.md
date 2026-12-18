@@ -2,12 +2,12 @@
 
 ## Why
 
-R2 returns an ID that fails on read. Cleanup fails earlier because the signed bucket query cannot establish versioning.
+Some S3 services cannot report bucket history or read an upload by ID. A connection test can still verify the write. Backup deletion needs stronger evidence.
 
 ## What Changes
 
-- Centralize S3 compatibility decisions for connection checks and backup cleanup. Preserve the existing Garage and Neon exceptions.
-- Recognize verified R2 account endpoints inside ordinary S3. Check probe ownership by key when safe and use 01 for cleanup.
+- Verify ordinary probes by content and per-write metadata when version support is unknown or absent. Keep exact verification for Object Lock.
+- Default the region on verified R2 endpoints. Leave cleanup pending when history is inaccessible. Preserve Garage and Neon behavior.
 - Replay the observed protocol in required offline tests.
 
 ## Capabilities
@@ -18,12 +18,12 @@ None.
 
 ### Modified Capabilities
 
-- `storages` — Ordinary S3 readback on verified R2.
-- `storage-file-cleanup` — R2 evidence, probe isolation and absence checks.
+- `storages` — Provider-independent probe verification.
+- `storage-file-cleanup` — Probe identity and cleanup when version inspection fails.
 
 ## Impact
 
-Build on 01 and the client from 03. Verify with 02 and a local HTTPS fixture. Estimate 125 provider lines including moves, 195 test and 15 guidance lines. Size rationale: reuse the existing protocol fixture. Both deltas need coverage because a correct read can still lead to an unsafe delete.
+Build on 01 and the client from 03. Verify with 02 and a local HTTPS fixture. Estimate 95 provider, 230 test and 15 guide lines. Size rationale: extend the existing probe and inventory tests. Both deltas need coverage because readback must never grant deletion rights.
 
 Follow root and `backend/AGENTS.md`. No breaking changes.
 

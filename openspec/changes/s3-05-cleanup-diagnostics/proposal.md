@@ -2,11 +2,11 @@
 
 ## Why
 
-A passing connection test can hide automatic cleanup failures. Credentials may also deliberately forbid deletion.
+Reading both test files proves the writes succeeded. It cannot tell an editor whether expired backups can be removed.
 
 ## What Changes
 
-- Share read-only S3 discovery with backup cleanup while keeping separate rules for which objects each operation may remove.
+- Reuse backup discovery for both probes, including writes verified by key in 04. Remove only verified immutable probe versions.
 - Report cleanup separately after saved and draft S3 tests. Keep saving available with a clear warning when only cleanup is uncertain or denied.
 - Retain blocking failures for writing, reading and requested protection.
 
@@ -23,7 +23,7 @@ None.
 
 ## Impact
 
-Requires 01, 02, 03 and 04 in that order. Extend the response only. Estimate 195 backend lines including moves, 55 UI, 42 translation, 175 test and 15 guide lines. Size rationale: reuse the existing listing code and UI actions. Both deltas are needed to distinguish a safe probe result from permission to delete backups.
+Requires 01, 02, 03 and 04 in that order. Extend the response only. Estimate 165 backend lines, 55 UI, 42 translation, 195 test and 15 guide lines. Size rationale: reuse the existing inventory scan, ownership checks and UI actions. Both deltas are needed to distinguish a safe probe result from permission to delete backups.
 
 Follow root and `backend/AGENTS.md` and `frontend/AGENTS.md`. No breaking changes.
 
