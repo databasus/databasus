@@ -2,5 +2,5 @@
 
 ## 1. Native gateway requests
 
-- [ ] 1.1 Exercise a mounted TLS service and confirm the current client refuses paths. Share endpoint parsing between client creation and destination identity. Enable the validated full endpoint on all AWS operations. Run `go -C backend test ./internal/modules/storages/internal/providers/s3`.
-- [ ] 1.2 Isolate region discovery and cleanup by path. Verify cold resume, exact keys, proxy settings and both connection checks with `go -C backend test ./internal/modules/storages -run 'TestS3|TestStorageFileCleanup|TestTestStorage'` and `mise run backend:lint`.
+- [ ] 1.1 Confirm the current client rejects gateway paths. Cover explicit HTTP, explicit HTTPS and omitted schemes. Share endpoint parsing between client creation and destination identity. Enable the validated full endpoint on all AWS operations. Run `go -C backend test ./internal/modules/storages/internal/providers/s3`.
+- [ ] 1.2 Check the recorded destination and checkpoint before region discovery on resume. Verify isolation with the existing region cache, cold restarts, exact keys, proxy settings and both connection checks with `go -C backend test ./internal/modules/storages -run '^Test(S3.*|StorageFileCleanupDestination|TestStorageProtection)$'` and `go -C backend test ./internal/modules/storages -run '^Test(TestStorage|TestStorageSettings|ChangeResourceAddress)$/(?i)s3'`. Run `mise run backend:lint`.

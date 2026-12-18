@@ -8,7 +8,7 @@ The server SHALL enforce endpoint rules before contact. Validation errors and lo
 
 #### Scenario: The endpoint could change the destination
 
-- **WHEN** an explicit endpoint has no host, has a scheme other than HTTP or HTTPS, includes user information (even a username alone), a query or a fragment (even an empty `?` or `#`), or a base path uses HTTP, virtual hosting, an empty interior segment, dot or double-dot segment, escapes, backslashes, other reserved characters or repeated trailing slashes
+- **WHEN** an explicit endpoint has no host, has a scheme other than HTTP or HTTPS, includes user information (even a username alone), a query or a fragment (even an empty `?` or `#`), or a base path uses virtual hosting, an empty interior segment, dot or double-dot segment, escapes, backslashes, other reserved characters or repeated trailing slashes
 - **THEN** the server rejects use before contact, including for previously saved invalid addresses
 - **AND** direct create, update and draft test requests return HTTP 400 `invalid_request` for `settings.s3Endpoint` without creating or changing storage
 
@@ -35,6 +35,11 @@ The server SHALL enforce endpoint rules before contact. Validation errors and lo
 ### Requirement: Hidden S3 endpoints require explicit correction in the editor
 
 When the saved endpoint is hidden the interface SHALL prevent rename submission and saved connection tests. It SHALL require a valid explicit endpoint and both keys for a draft test and a successful test before saving.
+
+#### Scenario: A member views a storage with a hidden endpoint
+
+- **WHEN** a member opens the storage details
+- **THEN** a single localized notice directs editors to Storage settings and tells viewers to ask a workspace editor to correct the S3 address
 
 #### Scenario: The editor opens flagged settings
 

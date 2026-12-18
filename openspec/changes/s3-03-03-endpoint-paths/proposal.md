@@ -6,7 +6,7 @@ Supabase Storage exposes S3 below `/storage/v1/s3`. The AWS SDK can sign that de
 
 ## What Changes
 
-- Allow fixed HTTPS prefixes with path-style addressing for every storage operation.
+- Allow fixed base paths on HTTP and HTTPS endpoints with path-style addressing for every storage operation. Default to HTTPS when the scheme is omitted.
 - Keep region selection, credentials and cleanup bound to the intended destination.
 
 ## Capabilities
@@ -21,9 +21,9 @@ None.
 
 ## Impact
 
-Part 03.03 requires 03.01 and 03.02. Follow backend/AGENTS.md. Estimate 80 provider and 310 test lines.
+Part 03.03 requires 03.01 and 03.02. Follow backend/AGENTS.md. Estimate 80 provider and 270 test lines.
 
-Size rationale: reuse SDK signing, response handling and existing MinIO fixtures. One TLS gateway journey and a restart check are still needed to prove routing and isolation. Ship with 03.04–03.06 before S3 04.
+Size rationale: reuse SDK signing, the region cache, existing MinIO fixtures and the failure cases from 03.02. Gateway tests must verify signed paths and bucket routing. Restart tests must catch requests sent to a different destination before cleanup. Ship with 03.04–03.06 before S3 04.
 
 **Out of scope**
 

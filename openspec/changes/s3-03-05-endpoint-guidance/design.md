@@ -14,13 +14,26 @@ Follow frontend/AGENTS.md and the frontend boundaries in docs/architecture.md. K
 
 ## Screens
 
-The endpoint field trims input (EditS3StorageComponent.tsx:212–215). Check the trimmed text before URL normalization can hide dot segments, backslashes, empty user information or trailing `?` and `#`. Outside legacy correction keep the empty AWS default and HTTP roots. Apply the same rules independently on the server before persistence or contact. Never silently strip unsafe parts or include the input in diagnostics.
+The endpoint field trims input (EditS3StorageComponent.tsx:212–215). Check the trimmed text before URL normalization can hide dot segments, backslashes, empty user information or trailing `?` and `#`. Accept HTTP and HTTPS for roots and gateway paths. Preserve the submitted scheme or its omission. Keep the empty AWS default outside legacy correction. Apply the same rules independently on the server before persistence or contact. Never silently strip unsafe parts or include the input in diagnostics.
 
 Derive one error from current settings on open and every edit. Waiting for the API would send pasted secrets. Block submission through the existing test and save controls (EditStorageComponent.tsx:276–300). Keep Save hidden until a successful retest. Reuse key notices only for ordinary changes (EditS3StorageComponent.tsx:164–203). Translate at render time in all seven languages. In shared/api/requireData.ts:29–35 validate Problem.errors before normalization loses fields. Retain only validated field identifiers on ApiError. Ignore malformed entries and discard provider details. The storage entity adapter classifies invalid_request for settings.s3Endpoint and settings.s3Region through its public API. Leave unrelated errors on the existing translated path. Reuse this boundary for name errors in 03.06.
 
 Save failures currently check only session and editor context (useStorageDraft.ts:213–214). Capture the settings revision at submission. Apply test and save field errors only while session, context, settings and relevant request revisions still match (docs/architecture.md:617–633). Clear the field error after correction, invalidate the old test and require retesting. Preserve newer feedback, successful save reconciliation and unrelated error handling.
 
 ```text
+Add storage                                      [x]
+  Storage - is a place where backups will be stored (local disk, S3, etc.)
+  Name [Offsite]
+  Type [S3 v]
+  S3 Bucket [backups]
+  Region [us-east-1]
+  Access key [********]
+  Secret key [********]
+  Endpoint [ftp://s3.example.com] [AWS help]
+    Use HTTP or HTTPS.
+  [Advanced settings]
+  [Test connection - disabled]
+
 Storage settings while replacing a hidden endpoint
   [Access key] [Secret key]
   Endpoint [https://s3.example.com]
@@ -49,9 +62,8 @@ Use the missing-host message for `https://` and the scheme message for `ftp://s3
 - Enter the S3 server address.
 - Use HTTP or HTTPS.
 - Remove ? or # and everything after it.
-- Use HTTPS for an endpoint with a path.
 - Turn off “Use virtual-hosted style” in Advanced settings.
-- Separate path segments with one slash. Use only English letters, digits and `-._~`. A segment cannot be just `.` or `..`.
+- Use one slash between path parts and at most one at the end. Use only English letters, digits and `-._~`. A path part cannot be just `.` or `..`.
 - Check the S3 endpoint address.
 
 ## Risks / Trade-offs

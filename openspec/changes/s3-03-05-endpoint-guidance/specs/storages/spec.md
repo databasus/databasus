@@ -6,6 +6,11 @@
 
 The settings form SHALL independently enforce the server endpoint rules. It SHALL show one immediate localized correction beside the offending Endpoint or Region field, omit the submitted value from errors and prevent testing and saving invalid drafts.
 
+#### Scenario: An editor tests and saves an HTTP gateway
+
+- **WHEN** an editor enters a valid path-style endpoint such as `http://gateway.example.com:9000/s3` and supplies both keys and a bucket
+- **THEN** the form allows a connection test and sends the same HTTP URL when testing and saving after success
+
 #### Scenario: An editor enters an invalid endpoint
 
 - **WHEN** an editor types or pastes an invalid endpoint in new or saved settings

@@ -2,9 +2,14 @@
 
 ## ADDED Requirements
 
-### Requirement: S3 endpoints can include an HTTPS base path
+### Requirement: S3 endpoints can include a base path
 
-With path-style addressing Databasus SHALL use a fixed HTTPS base path exactly once before the bucket for saved and draft checks, ordinary and multipart writes, reads, inspection, cancellation and deletion. Before normalization each segment SHALL be nonempty, differ from `.` and `..` and contain only ASCII letters, digits or `-._~`. One trailing slash is optional. Omitted schemes SHALL default to HTTPS for hosts and gateways. Host-only addressing stays unchanged.
+With path-style addressing Databasus SHALL use the configured HTTP or HTTPS base path exactly once before the bucket for saved and draft checks, ordinary and multipart writes, reads, inspection, cancellation and deletion. Before normalization each segment SHALL be nonempty, differ from `.` and `..` and contain only ASCII letters, digits or `-._~`. One trailing slash is optional. Omitted schemes SHALL default to HTTPS for hosts and gateways. Host-only addressing stays unchanged.
+
+#### Scenario: An editor specifies HTTP
+
+- **WHEN** an editor uses `http://gateway.example.com:9000/s3` with path-style addressing
+- **THEN** saved and draft checks, transfers and cleanup use HTTP on port 9000 with `/s3` before the bucket
 
 #### Scenario: An editor omits the scheme
 
@@ -20,7 +25,7 @@ With path-style addressing Databasus SHALL use a fixed HTTPS base path exactly o
 
 ### Requirement: S3 gateway destinations remain isolated
 
-Databasus SHALL honor TLS verification and proxy settings, isolate region lookups by full endpoint and bucket, and require fresh keys for a changed endpoint. It SHALL NOT send cleanup to another path.
+Databasus SHALL honor proxy settings for both schemes and TLS verification settings for HTTPS. It SHALL isolate region lookups by full endpoint and bucket and require fresh keys for a changed endpoint. It SHALL NOT send cleanup to another path.
 
 #### Scenario: Two paths share an authority
 
