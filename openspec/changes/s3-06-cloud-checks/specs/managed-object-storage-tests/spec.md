@@ -37,7 +37,12 @@ Each configured target SHALL exercise ordinary S3 connection, byte-exact small a
 
 ### Requirement: Supabase isolates credentials and test objects
 
-Supabase SHALL follow the same hosted credential, prefix isolation and teardown requirements as R2. Both clients SHALL use the configured endpoint including its base path. Tests and recovery SHALL use only a dedicated Supabase bucket that has never had versioning enabled.
+Supabase SHALL follow R2's credential isolation, prefix and teardown rules. Before signing or sending requests, tests SHALL accept only `https://<project-ref>.storage.supabase.co/storage/v1/s3` with one DNS label for the project, port 443, no userinfo, query or fragment. Both clients SHALL preserve that base path. Tests and recovery SHALL use only a dedicated Supabase bucket that has never had versioning enabled.
+
+#### Scenario: An unrelated host is configured
+
+- **WHEN** otherwise complete settings point to `https://example.storage.supabase.co.invalid/storage/v1/s3`
+- **THEN** validation fails naming `TEST_SUPABASE_S3_ENDPOINT` before signing or sending any request
 
 #### Scenario: A Supabase bucket may retain hidden versions
 
