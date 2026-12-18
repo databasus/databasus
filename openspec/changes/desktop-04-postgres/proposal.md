@@ -21,7 +21,9 @@ None.
 
 Linux process supervision and shared integration fixture. Follow root `AGENTS.md`.
 
+Size rationale: Reuse the profile checks and one cluster for restart tests. A successful restart cannot establish safe shutdown, refusal of a second writer or password file cleanup after cancellation.
+
 Budget 240 implementation + 110 test lines. Cap at 500 additions against the preceding step, including replacements, new files, build code, config and fixtures. Deletions are unlimited and give no credit. Exclude prose, generated lockfiles and vendored binaries. Split before exceeding the cap.
 
 **Out of scope**
-- Running SQL in Electron, emergency reset, config editing, saved cluster identities.
+- Running SQL in Electron, startup log analysis and emergency reset (step 09), config editing, saved cluster identities.

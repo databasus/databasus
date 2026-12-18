@@ -6,15 +6,15 @@ Defines when Desktop can recover its own database automatically after a loss of 
 
 ### Requirement: Require an explicit WAL error from the current startup
 
-Desktop MUST try ordinary startup first. It MAY reset the write-ahead log only for a stopped, fully initialized private cluster when that attempt fails and its own log explicitly reports a missing or invalid checkpoint or required REDO record.
+Desktop MUST try ordinary startup first. It MAY reset the write-ahead log only for a stopped, fully initialized private cluster when that startup fails. Messages from that attempt MUST explicitly report a missing or invalid checkpoint or required REDO record to authorize a reset.
 
 #### Scenario: Ordinary recovery works
 - **WHEN** PostgreSQL can replay its log
 - **THEN** retain committed data without resetting or creating a pre-reset cluster copy
 
 #### Scenario: The current startup does not establish WAL damage
-- **WHEN** startup fails without an explicit WAL error in this attempt's log, even if a previous log contains one
-- **THEN** report failure without resetting
+- **WHEN** the current attempt's messages cannot be isolated or contain no eligible WAL error
+- **THEN** report startup failure without resetting, even if earlier entries in the same log report WAL damage
 
 #### Scenario: Recovery would be unsafe
 - **WHEN** setup or shutdown is uncertain, or the current attempt reports a permission or I/O error

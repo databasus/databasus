@@ -7,23 +7,21 @@
 | Process ownership, cleanup and guide | test:postgres | A stopped or surviving server must preserve rows and credentials |
 | Profile and ports | test:profile, TestDesktopSettings | A wrong port can select another service |
 
-Run `pnpm --dir desktop test:profile` and `pnpm --dir desktop test:postgres`. Inspect the disposable listener, commit a row, reopen with the same process, stop cleanly and occupy the saved port. Verify a new port and no contact with the occupant.
+Run `pnpm --dir desktop test:profile` for port selection, atomic publication and isolation from competing listeners. Reuse its listener check in `pnpm --dir desktop test:postgres` for one disposable cluster.
 
-After each port change, reopen `desktop.json`. Check the published port against the running server and the password against the original without logging it. Use those settings to read all committed rows.
+1. Run as an ordinary Linux user other than `postgres`. Verify IPv4 loopback only. Connect as `postgres` with the generated password and verify rejection of a wrong password for that same role. Commit a row. Check refusal with the PID file hidden, then restore it and reopen with the same process and port.
+2. Stop cleanly, occupy the saved port and reopen. Verify that the same private `postgres.log` retains earlier output and grows. Commit a second row.
+3. Crash PostgreSQL with WAL intact. Wait for all cluster processes to exit and reopen without touching the directory or PID file.
+4. Repeat the crash and wait. Remove any stale PID file, occupy the saved port and reopen.
+5. Stop and move the cluster aside. Require refusal without `initdb`, new data or settings changes. Restore it and reopen.
 
-On the replacement server commit a distinct row and interrupt PostgreSQL with WAL intact. Wait for every cluster process to exit and reopen without touching the data directory or PID file. Verify both rows and the original password.
+After each successful reopen, read all committed rows as `postgres` using the port and password from `desktop.json`. Check the published port against the running server and compare passwords without logging them. In steps 2 and 4 require a new port and zero connections to the competing listener.
 
-Interrupt the server again. After all cluster processes exit, remove any stale PID file and occupy the saved port. Require another replacement without contacting the occupant. Check the published settings and both rows as above, then stop cleanly.
+In fresh profiles, fail each access check (profile directory, empty password file). Track writes without contents. Require no secret write, `initdb` launch or leftover file. At `initdb` handoff verify the actual `--pwfile` is private and directly inside the profile. Check removal after success, failure and cancellation.
 
-Move the stopped cluster aside, keeping the established profile. Require refusal without initdb, a replacement cluster or settings changes. Restore the directory and read both rows again.
+With conflicting process evidence, require reopen and shutdown to preserve settings and leave the unrelated process alive without reuse or signals. Shutdown must report uncertainty and exit nonzero within its deadline.
 
-In separate fresh profiles, force the privacy check to fail for the temporary directory and then for the new empty file. Record write attempts without recording their contents. Require refusal before any secret write or initdb launch, and removal of temporary credentials in both cases.
-
-At the initdb process boundary capture the supplied password path, check privacy and verify removal on completion, failure and cancellation after handoff.
-
-On conflicting process evidence exercise both reopen and shutdown. Require unchanged settings, no reuse or signal, the unrelated process still alive and bounded nonzero shutdown with an uncertainty diagnostic.
-
-Suspend the surviving server and hide its PID file. Repeat with the same cluster running on another port, first with the saved port free and then with an unrelated listener on it. Monitor processes using the directory throughout each reopen. Require refusal, unchanged settings, no second writer, no contact with the unrelated listener and survival of both processes when present. Restore the PID file before resuming and cleaning up each time.
+Reuse step 1's missing-PID check with PostgreSQL on another port. Try the saved port free, then occupied by a competing listener. Each time, suspend PostgreSQL before hiding the file and restore it before resuming. Monitor writers throughout. Require refusal, unchanged settings, no second writer, no listener contact and all processes still alive.
 
 ## Not selected
 
