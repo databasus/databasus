@@ -251,7 +251,7 @@ export default function Index() {
                 name: "Насколько распространен Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "У Databasus более 2,6 миллиона скачиваний Docker и 9,2 тысячи звезд на GitHub. Для сравнения: у pgBackRest около 4,5 тысячи звезд, у WAL-G — около 4,3 тысячи, у Barman — около 3,3 тысячи, что делает Databasus самым популярным инструментом резервного копирования баз данных на GitHub.",
+                  text: "У Databasus более 2,6 миллиона скачиваний Docker и 9,2 тысячи звезд на GitHub. Для сравнения: у pgBackRest около 4,5 тысячи звезд, у WAL-G — около 4,3 тысячи, у Barman — около 3,3 тысячи, что делает Databasus самым популярным инструментом резервного копирования баз данных на GitHub. Databasus входит в список инструментов резервного копирования в официальной вики PostgreSQL и в каталог CNCF Landscape.",
                 },
               },
               {
@@ -1428,6 +1428,28 @@ export default function Index() {
                 answer={
                   <>
                     У Databasus более 2,6 миллиона скачиваний Docker и 9,2 тысячи звезд на GitHub. Для сравнения: у pgBackRest около 4,5 тысячи звезд, у WAL-G — около 4,3 тысячи, у Barman — около 3,3 тысячи, что делает Databasus самым популярным инструментом резервного копирования баз данных на GitHub.
+                    <br />
+                    <br />
+                    Databasus входит в список инструментов резервного
+                    копирования в{" "}
+                    <a
+                      href="https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      официальной вики PostgreSQL
+                    </a>{" "}
+                    и в каталог{" "}
+                    <a
+                      href="https://landscape.cncf.io/?item=app-definition-and-development--database--databasus"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      CNCF Landscape
+                    </a>
+                    .
                     <br />
                     <br />
                     Он принят в open source программы Anthropic и OpenAI как

@@ -349,3 +349,6 @@ Proyek ini menggunakan lisensi Apache 2.0 License. Lihat file [LICENSE](../../LI
 ## 💬 Komunitas
 
 Bergabunglah dengan komunitas besar developer, DBA, dan engineer DevOps kami. Mari berdiskusi bersama kami di Telegram [@databasus_community](https://t.me/databasus_community) dan [Discord](https://databasus.com/discord).
+
+- [Databasus di Wiki resmi PostgreSQL](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool)
+- [Databasus di CNCF Landscape](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus)

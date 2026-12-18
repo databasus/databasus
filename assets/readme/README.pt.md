@@ -348,3 +348,6 @@ Este projeto está sob a licença Apache 2.0 - veja o arquivo [LICENSE](../../LI
 ## 💬 Comunidade
 
 Entre na nossa grande comunidade de desenvolvedores, DBAs e engenheiros de DevOps. Converse com a gente no Telegram [@databasus_community](https://t.me/databasus_community) e no [Discord](https://databasus.com/discord).
+
+- [Databasus na wiki oficial do PostgreSQL](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool)
+- [Databasus no catálogo CNCF Landscape](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus)

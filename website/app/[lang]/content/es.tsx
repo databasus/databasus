@@ -251,7 +251,7 @@ export default function Index() {
                 name: "¿Cuál es el nivel de adopción de Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus supera los 2,6 millones de descargas en Docker y las 9,2k estrellas en GitHub. Como comparación, pgBackRest ronda las 4,5k estrellas, WAL-G las 4,3k y Barman las 3,3k, lo que convierte a Databasus en la herramienta de respaldo de bases de datos más popular de GitHub.",
+                  text: "Databasus supera los 2,6 millones de descargas en Docker y las 9,2k estrellas en GitHub. Como comparación, pgBackRest ronda las 4,5k estrellas, WAL-G las 4,3k y Barman las 3,3k, lo que convierte a Databasus en la herramienta de respaldo de bases de datos más popular de GitHub. Databasus figura como herramienta de copia de seguridad en la wiki oficial de PostgreSQL y en el catálogo CNCF Landscape.",
                 },
               },
               {
@@ -1450,6 +1450,28 @@ export default function Index() {
                 answer={
                   <>
                     Databasus supera los 2,6 millones de descargas en Docker y las 9,2k estrellas en GitHub. Como comparación, pgBackRest ronda las 4,5k estrellas, WAL-G las 4,3k y Barman las 3,3k, lo que convierte a Databasus en la herramienta de respaldo de bases de datos más popular de GitHub.
+                    <br />
+                    <br />
+                    Databasus figura como herramienta de copia de seguridad en
+                    la{" "}
+                    <a
+                      href="https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      wiki oficial de PostgreSQL
+                    </a>{" "}
+                    y en el catálogo{" "}
+                    <a
+                      href="https://landscape.cncf.io/?item=app-definition-and-development--database--databasus"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      CNCF Landscape
+                    </a>
+                    .
                     <br />
                     <br />
                     Ha sido aceptado en los programas de código abierto de

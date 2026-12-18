@@ -348,3 +348,6 @@ Databasus 的设计目标是：即使自身所在的服务器丢失或损坏，�
 ## 💬 社区
 
 欢迎加入我们的开发者、DBA 和 DevOps 工程师社区。欢迎在 Telegram [@databasus_community](https://t.me/databasus_community) 和 [Discord](https://databasus.com/discord) 与我们交流。
+
+- [PostgreSQL 官方 Wiki 中的 Databasus](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool)
+- [CNCF Landscape 中的 Databasus](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus)

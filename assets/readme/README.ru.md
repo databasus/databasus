@@ -348,3 +348,6 @@ Databasus устроен так, чтобы его можно было восс�
 ## 💬 Сообщество
 
 Вступайте в наше большое сообщество разработчиков, DBA и DevOps-инженеров. Общаемся в Telegram [@databasus_community](https://t.me/databasus_community) и в [Discord](https://databasus.com/discord).
+
+- [Databasus в официальной вики PostgreSQL](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool)
+- [Databasus в каталоге CNCF Landscape](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus)

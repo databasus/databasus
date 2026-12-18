@@ -11,6 +11,7 @@
 ## Why Databasus
 
 - **Most widely adopted open-source PostgreSQL backup tool.** As of 17 June 2026 it has over 1,800,000 Docker pulls and 8,500+ GitHub stars, ahead of pgBackRest (~4,200 stars), WAL-G (~4,100) and Barman (~3,100). It has been developed and used since 2023, and in widespread open-source use since early 2025.
+- Databasus is listed as a backup tool on the [official PostgreSQL Wiki](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool) and in the [CNCF Landscape](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus).
 - **Built on PostgreSQL's native backup mechanism.** Physical, incremental and WAL backups use PostgreSQL 17's own tools (pg_basebackup, --incremental, pg_receivewal, pg_combinebackup), so it relies on battle-tested tooling instead of a re-invented backup engine. Databasus is the first backup tool built on this standard protocol, and its goal is to become the standard backup tool for PostgreSQL 17 and above.
 - **Nothing to install on the database server.** Backups run remotely over the PostgreSQL replication protocol. Closed networks are reached through a built-in SSH tunnel to an internal host or a bastion, so the database is never exposed publicly.
 - **Proven restores.** Restore verification restores the latest backup into a real database Docker container and checks it against the source.
