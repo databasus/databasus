@@ -17,10 +17,11 @@ Saved and draft S3 tests SHALL use fresh `connection-test-{uuid}` keys under the
 - **WHEN** a gateway omits version IDs, bucket inspection is unsupported, denied or inconclusive and there is neither requested protection nor evidence of version history
 - **THEN** both saved and draft checks succeed if the ordinary and multipart reads each match their own bytes and ownership metadata
 - **AND** missing metadata, the other write's token or different bytes fail the check
+- **AND** neither probe verified by key is deleted
 
 #### Scenario: No version ID on potentially versioned storage
 
-- **WHEN** an enabled or suspended bucket omits a probe ID
+- **WHEN** the bucket omits a probe ID and Databasus has confirmed that versioning is enabled or suspended
 - **THEN** verification fails without a key-only read or delete and the connection outcome is unsuccessful
 
 #### Scenario: A probe without an explicit minimum

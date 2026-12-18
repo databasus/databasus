@@ -2,11 +2,11 @@
 
 ## Why
 
-Release CI already requires Neon and R2 after 04. Each release needs the same evidence of upload, readback and removal for MinIO, Garage and Supabase.
+Release CI requires only Neon in the storage provider group. A release can pass without verifying R2, MinIO, Garage or Supabase.
 
 ## What Changes
 
-- Require exact MinIO, Garage and Supabase results alongside Neon Object Storage and R2 in the existing storage provider group on both architectures.
+- Require exact MinIO, Garage, R2 and Supabase results alongside Neon Object Storage in the existing storage provider group on both architectures.
 - Keep routine local cloud runs optional. Require a one-time Supabase development pass before making it mandatory in release CI.
 - Require direct evidence of stored files and an empty run prefix. Inconclusive cleanup fails.
 
@@ -23,9 +23,9 @@ None.
 
 ## Impact
 
-Follow 06. Reuse the shared inventory from 04 and Supabase target from 06. Verify with Docker, local CI fixtures and a dedicated Supabase bucket. Estimate 65 provider test, 20 workflow, 90 CI test and 20 guide lines. The release gate must require the exact cycles that establish removal.
+Start after 06 and only with working local access to its dedicated, never-versioned Supabase test bucket. Reuse the shared inventory from 04 and Supabase target from 06. Verify with Docker, local CI fixtures and that bucket. Estimate 65 provider test, 30 workflow, 120 CI test and 20 guide lines. The release gate must require the exact cycles that establish removal.
 
-Follow root and `backend/AGENTS.md`. **BREAKING** Release CI needs the additional Supabase S3 credential set. Missing settings or inaccessible history can now block publication.
+Follow root and `backend/AGENTS.md`. **BREAKING** Release CI needs four R2 and five Supabase secrets. Missing settings or inaccessible history can now block publication.
 
 **Out of scope**
 

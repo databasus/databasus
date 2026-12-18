@@ -2,9 +2,9 @@
 
 ## ADDED Requirements
 
-### Requirement: R2 signing and cleanup use separate evidence
+### Requirement: R2 cleanup verifies the destination
 
-Databasus SHALL default the signing region to `auto` only for an R2 account endpoint at the root of a certificate-verified HTTPS URL on port 443 with exactly 32 hexadecimal digits followed by `.r2.cloudflarestorage.com`. Neither this identity nor unsupported operations alone SHALL authorize deletion or satisfy protection.
+The R2 cleanup exception SHALL apply only at the root of a certificate-verified HTTPS endpoint on port 443 with exactly 32 hexadecimal digits followed by `.r2.cloudflarestorage.com`. Neither this identity nor unsupported operations alone SHALL authorize deletion or satisfy protection.
 
 #### Scenario: No independent inventory is available
 
@@ -12,15 +12,10 @@ Databasus SHALL default the signing region to `auto` only for an R2 account endp
 - **THEN** preflight fails and cleanup stays pending across restarts without key deletion or confirmation of absence, even with empty current listings
 - **AND** after both uploads verify by key, neither probe receives an object DELETE request
 
-#### Scenario: No signing region is configured
-
-- **WHEN** the verified R2 endpoint has no configured region
-- **THEN** S3 requests use `auto` without a location lookup for signing and an explicit region still takes precedence
-
 #### Scenario: An endpoint resembles R2
 
 - **WHEN** the same errors occur on a different host, a gateway path, a nondefault port, an insecure connection or a connection with certificate checks disabled
-- **THEN** the R2 region default does not apply and those errors grant no permission to delete by key
+- **THEN** those errors grant no permission to delete by key
 
 #### Scenario: The evidence changes
 
@@ -29,13 +24,19 @@ Databasus SHALL default the signing region to `auto` only for an R2 account endp
 
 ### Requirement: R2 cleanup requires an authoritative object inventory
 
-Only the verified account endpoint with fresh signed confirmation of the same bucket’s `auto` location and complete, strongly consistent object and upload listings SHALL qualify for R2’s irreversible key deletion contract when the two documented version operations are unavailable. History, markers, mandatory version scans or requested protection SHALL preclude this path. No region value alone SHALL prove absence of history.
+Only the verified account endpoint with fresh signed confirmation of the same bucket’s `auto` location and complete, strongly consistent object and upload listings SHALL qualify for R2’s irreversible key deletion contract when the two version operations are unavailable. History, markers, mandatory version scans or requested protection SHALL preclude this path. No region value alone SHALL prove absence of history.
 
 #### Scenario: An ordinary R2 backup can be removed
 
 - **WHEN** the verified bucket reports 400 InvalidArgument for X-Amz-Algorithm and 501 NotImplemented for version listing and the independent R2 evidence is complete
-- **THEN** preflight passes only after confirming every owned object is free of active retention and only owned keys and uploads may be removed
+- **THEN** preflight passes and cleanup may remove only owned keys and uploads
 - **AND** success requires fresh complete empty listings for the file and renewed bucket confirmation after the final listing
+
+#### Scenario: One file has several objects
+
+- **WHEN** preflight or a cleanup attempt starts, including after a restart
+- **THEN** confirm the bucket location at the start and again after the final listing, without repeating the location lookup per key
+- **AND** before each key deletion reconfirm the versioning mode and stop if it changes or becomes uncertain
 
 #### Scenario: The independent evidence changes
 
@@ -43,20 +44,20 @@ Only the verified account endpoint with fresh signed confirmation of the same bu
 - **THEN** stop ordinary removal and keep cleanup pending across restarts without claiming absence
 - **AND** retain any mandatory version scan even if the R2 evidence later returns
 
-### Requirement: R2 bucket locks protect restore access
+### Requirement: R2 bucket lock refusals leave cleanup pending
 
-Before catalog removal and again before deleting committed data, Databasus SHALL establish that retention is absent or expired for every selected R2 object, including manifests and parts. The check SHALL neither create nor change objects. Active or uncertain protection SHALL block the whole file even when Databasus requested no retention.
+For ordinary R2 objects, Databasus SHALL rely on R2 to enforce native bucket locks at deletion. Neither manual deletion nor retention nor background cleanup SHALL probe for those locks. This exception to `backup-deletion-protection` applies only to native R2 bucket locks. S3 Object Lock and inventory checks SHALL remain in force.
 
-#### Scenario: An R2 prefix protects only one part
+#### Scenario: R2 refuses a deletion after catalog removal
 
-- **WHEN** a bucket lock covers one selected part or its protection cannot be established within the shared deadline
-- **THEN** manual deletion returns 409 `backup_deletion_blocked`, retention skips the affected backup and all copies remain restorable without queuing deletion
-- **AND** an existing cleanup request stays pending without removing committed data
+- **WHEN** R2 returns 409 `ObjectLockedByBucketPolicy` for a key after another part was deleted
+- **THEN** cleanup stops for that file, reports a deletion error and keeps the request pending across restarts
+- **AND** the backup stays out of the catalog and deleted parts remain deleted
 
 #### Scenario: The lock expires
 
-- **WHEN** a later attempt confirms that all selected objects are clear and inventory checks pass
-- **THEN** ordinary removal can proceed without bypassing a lock or changing the bucket rules
+- **WHEN** a later attempt repeats discovery and R2 permits deletion
+- **THEN** cleanup removes the remaining owned objects and confirms absence before completing
 
 ## MODIFIED Requirements
 

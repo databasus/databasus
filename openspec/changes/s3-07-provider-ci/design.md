@@ -2,7 +2,7 @@
 
 ## Context
 
-MinIO and Neon (neon_object_storage_test.go:24–47) and Garage (garage_object_storage_test.go:17–44) already call one cycle in backend/internal/modules/storages/internal/providers. It verifies both reads and checks leftovers (object_storage_file_cycle_test.go:30–66). 04 adds R2 alongside Neon in release CI (.github/workflows/ci-release.yml:31–34,282–289).
+MinIO and Neon (neon_object_storage_test.go:24–47) and Garage (garage_object_storage_test.go:17–44) already call one cycle in backend/internal/modules/storages/internal/providers. It verifies both reads and checks leftovers (object_storage_file_cycle_test.go:30–66). 04 and 06 add optional hosted cycles. Only Neon is required in the storage group (.github/workflows/ci-release.yml:31–34,282–289).
 
 ## Goals / Non-Goals
 
@@ -14,9 +14,9 @@ Extend the shared cycle from 06. Before deleting, use its independent paginated 
 
 Use the overlapping MinIO child (neon_object_storage_test.go:50–78) as its required cycle. Both runs exercise the full lifecycle with distinct prefixes, independent failure records and final inventories. Give one run its own target copy with an empty region for real discovery and keep the other explicit. Remove the standalone case at lines 40–48 only after both configurations pass.
 
-Add the MinIO, Garage and Supabase package and child pairs to the existing Neon and R2 declaration. The runner already accepts multiple requirements (scripts/ci/ci_selection.py:36–48, scripts/testing/backend_runs.py:104–111). Reuse its native serial race run. Additional jobs would repeat the package.
+Add the MinIO, Garage, R2 and Supabase package and child pairs to the Neon declaration. Require `TestR2ObjectStorage/saves,_reads_and_deletes_files_with_nothing_left_behind_on_R2` in `./internal/modules/storages/internal/providers`. The runner already accepts multiple requirements (scripts/ci/ci_selection.py:36–48, scripts/testing/backend_runs.py:104–111). Reuse its uncached native serial race run on both architectures. Additional jobs would repeat the package.
 
-Supply the five Supabase settings from 06 and its required flag alongside Neon and R2 only in the storage group's Go test step. Keep example entries commented so mise preserves CI values (docs/testing.md:299–300). Use separate test buckets. Preserve Neon's existing abandoned-prefix sweep.
+Supply the four R2 settings from 04 and five Supabase settings from 06 alongside Neon only in the storage group's Go test step. Set `TEST_IS_R2_S3_REQUIRED=true` and `TEST_IS_SUPABASE_S3_REQUIRED=true` there. R2 must exercise region discovery with no region setting. Keep example entries commented so mise preserves CI values (docs/testing.md:299–300). Use separate test buckets. Preserve Neon's existing abandoned-prefix sweep.
 
 ## Risks / Trade-offs
 
@@ -24,4 +24,4 @@ The paired R2 errors from 04 cannot prove absence. A bucket with inaccessible hi
 
 ## Migration Plan
 
-Archive 06 first. Verify Supabase in the shared verbose run with dedicated local credentials and record the result in tests.md without secrets. Leave its release requirement inactive until removal succeeds. Configure the Supabase repository secrets before rollout. R2 remains optional locally and mandatory in release CI throughout, including after rollback.
+Before starting 07, archive 06 and confirm local access to its dedicated Supabase bucket with all five test settings and native status `DISABLED`. Provisioning stays outside this change. Verify Supabase in the shared verbose run with dedicated local credentials and record the result in tests.md without secrets. Leave its release requirement inactive until removal succeeds. Configure both R2 and Supabase repository secrets before rollout. Routine local runs may skip unconfigured clouds. Rollback restores the Neon-only storage requirement.

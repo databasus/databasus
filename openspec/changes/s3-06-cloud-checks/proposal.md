@@ -6,8 +6,8 @@ Supabase can reject batch deletion. The shared file cycle must verify that backu
 
 ## What Changes
 
-- Add real Supabase to the shared cycle from 04 and check the cleanup diagnostics from 05.
-- Verify individual cleanup and document recovery after an interrupted run.
+- Add a dedicated, never-versioned Supabase bucket to the shared cycle from 04 and check the cleanup diagnostics from 05.
+- Verify individual cleanup, verify version removal on MinIO and document recovery after an interrupted run.
 
 ## Capabilities
 
@@ -21,7 +21,7 @@ None.
 
 ## Impact
 
-Requires 04 and 05. Estimate 90 provider test lines and 20 lines for the guide and example settings. Change 07 requires the Supabase result in release CI.
+Requires 04 and 05. Estimate 130 provider test lines and 20 lines for the guide and example settings. Change 07 requires both R2 and Supabase results in release CI.
 
 Follow root and backend/AGENTS.md. No breaking changes.
 

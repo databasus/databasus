@@ -25,18 +25,25 @@ Each configured target SHALL exercise ordinary S3 connection, byte-exact small a
 #### Scenario: A delete marker hides a backup version
 
 - **WHEN** current keys are absent but independent version discovery finds a retained backup version or marker
-- **THEN** the cycle fails before teardown even if teardown later removes all owned versions and markers
+- **THEN** the cycle fails before teardown even if teardown succeeds
 - **AND** incomplete required version discovery cannot prove absence
+- **AND** on versioned test targets such as MinIO, teardown keeps each marker until it confirms removal of all owned data versions beneath it, including when removal fails
 
 #### Scenario: No remote settings are available
 
-- **WHEN** a local run has neither settings nor a required flag for a cloud target
+- **WHEN** a run has neither settings nor a required flag for a cloud target
 - **THEN** only unconfigured targets skip and both container cycles remain required
-- **AND** any target marked required fails without its settings, including R2 in release CI
+- **AND** any target marked required fails without its settings
 
 ### Requirement: Supabase isolates credentials and test objects
 
-Supabase SHALL follow the same hosted credential, prefix isolation and teardown requirements as R2. Both clients SHALL use the configured endpoint including its base path.
+Supabase SHALL follow the same hosted credential, prefix isolation and teardown requirements as R2. Both clients SHALL use the configured endpoint including its base path. Tests and recovery SHALL use only a dedicated Supabase bucket that has never had versioning enabled.
+
+#### Scenario: A Supabase bucket may retain hidden versions
+
+- **WHEN** setting up a dedicated test bucket or recovering a stopped run
+- **THEN** the operator must confirm `DISABLED` in the native Supabase bucket settings before writing or deleting anything
+- **AND** enabled, suspended or unknown status stops the procedure even if both S3 listings are empty
 
 #### Scenario: Supabase refuses batch deletion
 

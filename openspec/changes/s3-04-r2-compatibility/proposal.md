@@ -7,8 +7,8 @@ R2 can accept an upload but reject a read by version ID. Only a real bucket can 
 ## What Changes
 
 - Verify both probes by content and ownership when version reads are unavailable. Preserve Object Lock and backup deletion safeguards.
-- Default the R2 signing region and verify R2 inventory and bucket locks before catalog removal and cleanup.
-- Run the shared Neon file cycle on real R2. Allow unconfigured local runs to skip R2. Require it in release CI on both architectures.
+- Reuse S3 region discovery and verify R2 inventory before catalog removal and cleanup. Handle native R2 bucket locks as deletion errors.
+- Run the shared file cycle on a dedicated unversioned R2 bucket when configured.
 
 ## Capabilities
 
@@ -19,16 +19,17 @@ None.
 ### Modified Capabilities
 
 - `storages` — Probe verification.
-- `storage-file-cleanup` — Signing and safe removal.
+- `storage-file-cleanup` — R2 inventory and safe removal.
 - `managed-object-storage-tests` — Real R2 lifecycle.
-- `ci-pipeline` — Required R2 result and secret isolation.
 
 ## Impact
 
-Requires 01–03. Estimate 135 provider, 155 probe and inspection test, 145 shared cycle and test, 40 CI and workflow test and 25 guide and example lines. Size rationale: reuse Neon's cycle, settings and result checks and extend the existing inspection fixture. A lock on one part must preserve restore access. Dropping independent inventory could hide failed deletion. A passing parent could hide skipped coverage.
+Requires 01–03. Estimate 100 provider, 120 probe and inspection test, 105 shared cycle and test and 20 guide and example lines. Size rationale: reuse Neon's cycle and the inspection fixture. Local cases cover ambiguous responses. An independent client must see the files before deletion to rule out checking an empty prefix.
 
-Follow root and backend/AGENTS.md. No application API or settings break. **BREAKING** Release CI requires four new R2 secrets.
+An R2 bucket lock can leave some or all objects pending cleanup after the backup disappears from the catalog.
+
+Follow root and backend/AGENTS.md. No breaking changes.
 
 **Out of scope**
 
-- An R2 emulator, new storage types, protection bypass, account provisioning, cleanup diagnostics (05), and Supabase (06).
+- An R2 emulator, new storage types, protection bypass, account provisioning, versioned R2 test buckets, cleanup diagnostics (05), Supabase (06) and release CI (07).
