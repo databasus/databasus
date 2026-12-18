@@ -7,6 +7,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"databasus-backend/internal/engines/postgresql/internaldb"
 	"databasus-backend/internal/lib/database"
 	"databasus-backend/internal/modules/backups"
 	"databasus-backend/internal/modules/instancebackups"
@@ -23,7 +24,15 @@ func OpenServerLifecycle(ctx context.Context, environment *Environment) error {
 		return err
 	}
 
-	return instancebackups.OpenServerLifecycle(ctx, deps)
+	if err := instancebackups.OpenServerLifecycle(ctx, deps); err != nil {
+		return err
+	}
+
+	if deps.IsDesktop {
+		return internaldb.EnsureApplicationDatabase(ctx, deps.DatabaseDsn)
+	}
+
+	return nil
 }
 
 func PublishAcceptedRecovery(
