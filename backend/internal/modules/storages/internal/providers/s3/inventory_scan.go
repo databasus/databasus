@@ -44,17 +44,25 @@ func (p *Provider) CheckDeletion(ctx context.Context, access providers.FileAcces
 }
 
 func (b *bucket) newInventoryScan(ctx context.Context, access providers.FileAccess) (*inventoryScan, error) {
-	// Only the worker can retry an ambiguous key-only deletion after checking for hidden versions.
-	client, err := b.getClientWithAttempts(ctx, 1)
+	params, err := b.getClientParams()
 	if err != nil {
 		return nil, err
 	}
 
 	scan := inventoryScan{
 		bucket:     b,
-		client:     client,
 		base:       b.buildObjectKey(access.FileName),
 		checkpoint: access.Checkpoint,
+	}
+
+	if err = scan.loadCheckpoint(ctx, params.endpoint.String()); err != nil {
+		return nil, err
+	}
+
+	// Only the worker can retry an ambiguous key-only deletion after checking for hidden versions.
+	scan.client, err = b.resolveClient(ctx, params, 1)
+	if err != nil {
+		return nil, err
 	}
 
 	if err = scan.resume(ctx); err != nil {

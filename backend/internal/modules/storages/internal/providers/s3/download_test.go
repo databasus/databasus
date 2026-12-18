@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -25,6 +26,9 @@ func TestOpenFile(t *testing.T) {
 
 		var reads atomic.Int32
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			assert.True(t, strings.HasPrefix(r.URL.Path, "/gateway/"))
+			r.URL.Path = strings.TrimPrefix(r.URL.Path, "/gateway")
+
 			switch {
 			case r.URL.Path == "/test-bucket/backup.parts":
 				w.WriteHeader(404)
@@ -39,6 +43,7 @@ func TestOpenFile(t *testing.T) {
 		}))
 		t.Cleanup(server.Close)
 		target := newStubBucket(t, server)
+		target.settings.Endpoint += "/gateway"
 
 		var logs bytes.Buffer
 		access := target.access("backup")

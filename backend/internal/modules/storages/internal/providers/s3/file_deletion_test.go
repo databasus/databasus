@@ -152,6 +152,7 @@ func TestDeleteFile(t *testing.T) {
 		{"rejects a foreign upload from Neon", "Neon", "<Upload><Key>another</Key><UploadId>id</UploadId></Upload>", false},
 		{"requires a multipart prefix from Garage", "Garage", "", false},
 		{"removes the file without version operations on Garage", "Garage", "<Prefix>backup</Prefix>", true},
+		{"keeps cleanup pending with a gateway on a Neon host", "Neon gateway", "<Prefix>backup</Prefix>", false},
 		{"keeps cleanup pending on an unidentified endpoint", "unidentified endpoint", "<Prefix>backup</Prefix>", false},
 	} {
 		t.Run(listing.name, func(t *testing.T) {
@@ -161,7 +162,7 @@ func TestDeleteFile(t *testing.T) {
 			var isRemoved atomic.Bool
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				query := r.URL.Query()
-				if service == "unidentified endpoint" && query.Has("versions") {
+				if (service == "unidentified endpoint" || service == "Neon gateway") && query.Has("versions") {
 					writeXMLResponse(w, 501, "<Error><Code>NotImplemented</Code></Error>")
 					return
 				}
@@ -209,8 +210,13 @@ func TestDeleteFile(t *testing.T) {
 
 			target.provider.transports.verifying = transport
 			t.Cleanup(transport.CloseIdleConnections)
-			if service == "Neon" {
+
+			if service == "Neon" || service == "Neon gateway" {
 				target.settings.Endpoint = "https://br-example.storage.c-9.us-east-2.aws.neon.tech"
+			}
+
+			if service == "Neon gateway" {
+				target.settings.Endpoint += "/gateway"
 			}
 
 			err := target.provider.DeleteFile(t.Context(), target.access("backup"))

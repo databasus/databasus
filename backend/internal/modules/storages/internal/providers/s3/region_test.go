@@ -5,12 +5,19 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/modules/storages/internal/providers/providertest"
 )
 
 func TestDiscoverRegion(t *testing.T) {
@@ -199,4 +206,58 @@ func (b *locationBody) Close() error {
 
 func hasSigningRegion(r *http.Request, region string) bool {
 	return strings.Contains(r.Header.Get("Authorization"), "/"+region+"/s3/")
+}
+
+func TestGatewayRegions(t *testing.T) {
+	t.Parallel()
+
+	gateways := http.NewServeMux()
+	for _, region := range []string{"east", "west"} {
+		endpoint := containers.StartMinioWithKeyPrefix(t, region).Endpoint
+		client, err := minio.New(providertest.GetAddress(endpoint), &minio.Options{
+			Creds:  credentials.NewStaticV4(region+containers.MinioRootUser, region+containers.MinioRootPassword, ""),
+			Region: containers.MinioRegion,
+		})
+		require.NoError(t, err)
+
+		createTestBucket(t, client)
+		raw := rawBucket{Client: client}
+		raw.putRawObject(t, region+"/backups", []byte("<LocationConstraint>"+region+"</LocationConstraint>"))
+		raw.putRawObject(t, region+"/backups/archive", []byte(region))
+
+		gateways.Handle("/test-bucket/"+region+"/", httputil.NewSingleHostReverseProxy(client.EndpointURL()))
+	}
+
+	var lookups atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "http", r.URL.Scheme)
+		assert.Equal(t, "storage.invalid:9000", r.URL.Host)
+
+		region, path, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/test-bucket/"), "/")
+
+		if r.URL.Query().Has("location") {
+			assert.Equal(t, "backups", strings.TrimSuffix(path, "/"))
+			lookups.Add(1)
+		} else {
+			assert.True(t, hasSigningRegion(r, region))
+		}
+
+		gateways.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+
+	target := newTestBucket(t, Settings{Bucket: "backups"})
+	proxy := &url.URL{Scheme: "http", Host: server.Listener.Addr().String()}
+	target.provider.transports.verifying.Proxy = http.ProxyURL(proxy)
+	encryptor := target.provider.fieldEncryptor
+
+	for _, region := range []string{"east", "west", "east"} {
+		target.settings.Endpoint = "http://storage.invalid:9000/test-bucket/" + region
+		target.settings.AccessKey = providertest.Encrypt(t, encryptor, region+containers.MinioRootUser)
+		target.settings.SecretKey = providertest.Encrypt(t, encryptor, region+containers.MinioRootPassword)
+
+		require.Equal(t, []byte(region), target.readWholeFile(t, "archive"))
+	}
+
+	require.EqualValues(t, 2, lookups.Load())
 }

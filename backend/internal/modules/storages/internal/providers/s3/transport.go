@@ -10,10 +10,7 @@ import (
 // two writes to one bucket run at once.
 const s3MaxIdleConnsPerHost = 16
 
-// sharedTransports keep the connections of every S3 storage. Clients are still built per call from
-// freshly decrypted credentials. Only the connections are shared: S3 signs every request, so a
-// changed key takes effect on the next request even over a connection opened before the change, and
-// a changed endpoint lands in its own connection pool.
+// Each request is signed with the current credentials, even when two gateway paths share a connection.
 type sharedTransports struct {
 	verifying     *http.Transport
 	skippingCheck *http.Transport

@@ -8,8 +8,9 @@
 | Bucket addressing | TestBucketAddressing | Keep root cases. With `https://s3.eu-west-1.amazonaws.com/gateway` and bucket `backups`, require host `s3.eu-west-1.amazonaws.com` and path `/gateway/backups/archive.parts` even though the root automatically uses virtual hosting. |
 | Routing failures | TestEndpointRouting | Reject empty interior segments, `.` and `..` before contact. Send a signed request through the valid HTTP path, check its exact path on failure and keep the redirect target untouched. Preserve root coverage. |
 | Signed transfers | S3 and provider tests | Forward Host, escaped path and signature unchanged over TLS to a real verifier. List exact small object, chunk and manifest keys before byte-for-byte reads, interrupted range recovery and cleanup. A separate gateway must handle bucket queries that an object prefix cannot model. |
-| Region and credentials | S3 and TestChangeResourceAddress | Alternate two paths on one host, port and bucket with distinct keys and inferred regions. Each path must accept only its own keys and use its own region. An explicit region skips lookup. In the S3 subtests, changing implicit to explicit HTTPS without keys must fail update and draft test with HTTP 400 `invalid_request`, a missing-key error, unchanged credentials and zero contact. |
-| Cleanup | Storage, worker and logical backup tests | Preserve root checkpoint hashes and distinguish path hashes. Restart with a mismatched file destination, then separately with only a mismatched checkpoint. With blank region and cold cache, require zero requests including discovery, pending deletion and unchanged progress. Retain ordinary, versioned and misleading inspection cases, lease checks and worker restart. Refuse replacement buckets, preserve held backups and protected versions, and remove eligible remote copies. |
+| MinIO test setup | TestBootContainer and TestGatewayRegions | Check default startup and use separate MinIO instances to authenticate every lookup and read. Verify distinct file contents on alternating paths. |
+| Region and credentials | S3 and TestChangeResourceAddress | Alternate two paths on one host, port and bucket with distinct keys and inferred regions. Each path must accept only its own keys and use its own region. An explicit region skips lookup. In TestS3GatewayCredentials, changing only the path or switching from implicit to explicit HTTPS without keys must fail update and draft test with HTTP 400 `invalid_request`, a missing-key error, unchanged credentials and zero contact. |
+| Cleanup | Storage, worker and logical backup tests | Preserve root checkpoint hashes and distinguish path hashes. Restart with a mismatched file destination, then separately with only a mismatched checkpoint. With blank region and cold cache, require zero requests including discovery, pending deletion and unchanged progress. Keep Neon exceptions confined to root endpoints. Retain ordinary, versioned and misleading inspection cases, lease checks and worker restart. Refuse replacement buckets, preserve held backups and protected versions, and remove eligible remote copies. |
 | Shared client | Provider cycles and concurrent S3 writes | Check root routing, cancellation and concurrent transfers through the shared parser. |
 
 ## Not selected
@@ -22,6 +23,7 @@
 ## Selection
 
 ```tests
+backend ./internal/lib/testcontainers -run ^TestBootContainer$
 backend ./internal/modules/storages/internal/providers/s3
 backend ./internal/modules/storages/internal/providers -run ^Test.*ObjectStorage
 backend ./internal/modules/storages/internal/providers -run ^TestSaveFile$/.*/^S3$

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -68,8 +69,13 @@ func (b *bucket) getClientWithAttempts(ctx context.Context, maxAttempts int) (*s
 		return nil, err
 	}
 
+	return b.resolveClient(ctx, params, maxAttempts)
+}
+
+func (b *bucket) resolveClient(ctx context.Context, params clientParams, maxAttempts int) (*s3.Client, error) {
 	region := b.settings.Region
 	if region == "" {
+		var err error
 		region, err = b.provider.bucketRegions.getRegion(ctx, params, b.settings.Bucket)
 		if err != nil {
 			return nil, err
@@ -106,26 +112,14 @@ func (params clientParams) newClient(region string, maxAttempts int) *s3.Client 
 }
 
 func (b *bucket) getClientParams() (clientParams, error) {
-	endpoint := b.settings.Endpoint
-	if endpoint == "" {
-		endpoint = "s3." + b.settings.Region + ".amazonaws.com"
-	}
-
-	if !strings.Contains(endpoint, "://") {
-		endpoint = "https://" + endpoint
-	}
-
 	name := b.settings.Bucket
 	if !bucketNamePattern.MatchString(name) || invalidBucketName.MatchString(name) ||
 		(b.settings.IsVirtualHostedStyle && strings.Contains(name, ":")) {
 		return clientParams{}, errors.New("invalid S3 bucket")
 	}
 
-	address, err := url.Parse(endpoint)
-	if err != nil || address.Hostname() == "" || address.User != nil ||
-		(address.Scheme != "http" && address.Scheme != "https") ||
-		(address.EscapedPath() != "" && address.EscapedPath() != "/") ||
-		strings.ContainsAny(endpoint, "?#") {
+	address, err := b.settings.parseEndpoint()
+	if err != nil || !b.settings.isValidEndpoint(address) {
 		return clientParams{}, errors.New("invalid S3 endpoint")
 	}
 
@@ -143,7 +137,8 @@ func (b *bucket) getClientParams() (clientParams, error) {
 	isAWS := strings.HasPrefix(host, "s3") &&
 		(strings.HasSuffix(host, ".amazonaws.com") || strings.HasSuffix(host, ".amazonaws.com.cn"))
 	canUseVirtualHosting := isAWS || host == "storage.googleapis.com" || strings.HasSuffix(host, ".aliyuncs.com")
-	if address.Scheme == "https" && strings.Contains(b.settings.Bucket, ".") {
+	hasPath := address.Path != "" && address.Path != "/"
+	if hasPath || (address.Scheme == "https" && strings.Contains(name, ".")) {
 		canUseVirtualHosting = false
 	}
 
@@ -154,6 +149,24 @@ func (b *bucket) getClientParams() (clientParams, error) {
 		isVirtual: b.settings.IsVirtualHostedStyle || (canUseVirtualHosting && !strings.Contains(name, ":")),
 		transport: b.provider.transports.get(b.settings.IsSkipTLSVerify),
 	}, nil
+}
+
+var gatewayPath = regexp.MustCompile("^/[A-Za-z0-9._~/-]+$")
+
+func (s Settings) isValidEndpoint(address *url.URL) bool {
+	if address.Hostname() == "" || address.User != nil || (address.Scheme != "http" && address.Scheme != "https") ||
+		strings.ContainsAny(s.Endpoint, "?#") || address.RawQuery != "" || address.Fragment != "" {
+		return false
+	}
+
+	rawPath := address.EscapedPath()
+	if rawPath == "" || rawPath == "/" {
+		return true
+	}
+
+	// Check the original spelling so that normalization cannot hide empty or relative segments.
+	base := strings.TrimSuffix(rawPath, "/")
+	return s.Endpoint != "" && !s.IsVirtualHostedStyle && gatewayPath.MatchString(base) && path.Clean(base) == base
 }
 
 var bucketNamePattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:-]{1,61}[A-Za-z0-9]$")
