@@ -8,7 +8,9 @@ Return English `findings` with category, file and line when known, impact and fi
 
 Apply "The best code is unwritten" to the original request. Follow linked proposals and necessary prerequisites. Before optimizing steps, verify whether an existing action satisfies every guarantee and eliminates the whole series. Then challenge individual steps, modes, state, protocols and recovery. Skip rejected options.
 
-Use `simplify` for material savings. Identify what disappears and prove which existing path preserves each outcome. If manual retry loses required automation, use `scope` and explain the trade-off.
+Challenge a safeguard and the tests written solely for it together, even if the draft calls it a requirement. Check what trusted inputs, fixed commands and dependencies already guarantee. For disposable output, consider a clear failure and manual rebuild before rollback or exhaustive inspection.
+
+Use `simplify` for material savings. Identify what disappears and prove which existing path preserves each agreed outcome. If manual retry loses required automation, use `scope` and explain the trade-off.
 
 ### Role: architecture
 
