@@ -19,6 +19,25 @@ None.
 
 ## Impact
 
+Change baseline: abfbf7db9c15dd728ed02919751c36c058a97cd2
+Owned paths:
+- desktop/build.js
+- desktop/conflicting-pid.js
+- desktop/listener.js
+- desktop/package.json
+- desktop/password-observer.js
+- desktop/ports.js
+- desktop/postgres-owner.js
+- desktop/postgres.js
+- desktop/postgres.test.js
+- desktop/profile.js
+- desktop/profile.test.js
+- docs/architecture.md
+- openspec/changes/desktop-04-postgres/proposal.md
+- openspec/changes/desktop-04-postgres/specs/runtime-configuration/spec.md
+- openspec/changes/desktop-04-postgres/tasks.md
+- openspec/changes/desktop-04-postgres/tests.md
+
 Linux process supervision and shared integration fixture. Follow root `AGENTS.md`.
 
 Size rationale: Reuse the profile checks and one cluster for restart tests. A successful restart cannot establish safe shutdown, refusal of a second writer or password file cleanup after cancellation.

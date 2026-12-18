@@ -323,6 +323,8 @@ The backend selects Docker or Desktop from the process environment before readin
 
 Docker accepts server configuration from the environment and an optional settings file. Desktop uses a private profile shared by the backend and console commands. The launcher controls access to the profile and prepares connection settings for the local services.
 
+Desktop checks the Linux process, data directory and listening socket before reusing or stopping PostgreSQL. If it cannot confirm shutdown, it exits unsuccessfully and keeps the profile settings. Check the process using the profile and close it normally before retrying. Never remove a live server’s PID file.
+
 On Linux, operations that change service settings or data require exclusive access to the profile. Unsafe storage stops preparation. Damaged settings stay untouched. Port changes preserve the database password and take effect atomically once the affected services can safely switch. Checking a port does not reserve it.
 
 The backend alone interprets the optional Desktop telemetry setting. If it cannot determine the user's preference because of a read or validation error, it disables reporting and warns without exposing the input. See [installation settings](../backend/README.md#installation-mode) and [runtime configuration](../openspec/specs/runtime-configuration/spec.md).
