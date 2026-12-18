@@ -12,9 +12,9 @@ Show the limit of each successful test without granting a viewer permission to d
 
 Extend StorageTestResult (backend/api/openapi.yaml:6417) with optional cleanupStatus and generate bindings. Keep the existing provider interface for other services. Keep authorization, revision checks and credential merging separate. Consolidate the identical provider calls (internal/storage/connection_test_service.go:68–75,95–101) and map the optional detailed result once. Use one probe sequence. A second request could evaluate changed credentials.
 
-After both readbacks, reuse the read-only discovery in inventory_scan.go:20–106. Start one fresh scan per probe with the existing client, bounded context and no checkpoint. Use the same versioning evidence as backup cleanup. A read by key under 04 cannot justify an ordinary listing when history is unknown.
+After both readbacks, reuse the read-only discovery in inventory_scan.go:20–106. Start one fresh scan per probe with the existing client, bounded context and no checkpoint. Use the same versioning evidence as backup cleanup. Neither a key read nor a 200 without a response ID under 04-01 establishes ordinary mode. Apply the R2 inventory rules from 04-02 independently.
 
-Retain the probe key and upload ID for diagnosis before completion clears the active ID (multipart_upload.go:69–88). Preserve abort behavior. Match that pair in the final inventory even after both versions disappear (inventory.go:190–211). A surviving pair prevents verification. Ignore neighboring keys, manifests, parts and unrelated uploads. Preserve early failure handling. Remove only an immutable version verified by its ID and confirm absence with fresh discovery. A later listing cannot prove which version a key read returned.
+Retain the probe key and upload ID for diagnosis before completion clears the active ID (multipart_upload.go:69–88). Preserve abort behavior. Match that pair in the final inventory even after both versions disappear (inventory.go:190–211). A surviving pair prevents verification. Ignore neighboring keys, manifests, parts and unrelated uploads. Preserve early failure handling. Remove only an immutable version verified by its ID and confirm absence with fresh discovery. A later listing cannot supply the version identity missing from readback.
 
 For 06 distinguish complete discovery blocked solely by replaceable probes from any incomplete scan. Both yield UNVERIFIED. A mixed pair with one incomplete scan cannot qualify for the hosted exception.
 
@@ -43,8 +43,9 @@ Add storage                                 [Close]
   Name [draft]
   Type [S3]
   [existing S3 fields]
-  Databasus wrote and read both test files but could not confirm their removal.
-  Expired backups may remain in the bucket. Check the bucket for leftover files.
+  Databasus wrote and read both test files but could not confirm cleanup.
+  Expired backups may remain. Ask your storage administrator to check for
+  leftover files and unfinished uploads.
   [Save]
 ```
 
@@ -53,8 +54,9 @@ Saved storage, with Test connection as the check action. Keep existing managemen
 ```text
 Storage settings
   [saved S3 details]
-  Databasus wrote and read both test files but could not confirm their removal.
-  Expired backups may remain in the bucket. Check the bucket for leftover files.
+  Databasus wrote and read both test files but could not confirm cleanup.
+  Expired backups may remain. Ask your storage administrator to check for
+  leftover files and unfinished uploads.
   [Test connection]
 ```
 

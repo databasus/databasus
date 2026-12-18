@@ -4,13 +4,18 @@
 
 ### Requirement: Managed S3 checks run the same cycle on R2 and Supabase
 
-Each configured target SHALL exercise ordinary S3 connection, byte-exact small and multipart reads, deletion preflight, deletion, cancellation and absence of backup data and uploads before teardown. Only VERIFIED or UNVERIFIED solely because complete discovery found replaceable probes unsafe to remove SHALL pass. Missing optional settings skip only that target. Partial, required missing or invalid settings SHALL fail.
+Each configured target SHALL exercise ordinary S3 connection, byte-exact small and multipart reads, deletion preflight, deletion, cancellation and absence of backup data and uploads before teardown. Only VERIFIED or UNVERIFIED solely because complete discovery found replaceable probes unsafe to remove SHALL pass. Supabase SHALL follow the R2 skip and failure rules with its own settings.
 
 #### Scenario: Two probes report the same public status
 
 - **WHEN** a replaceable probe yields UNVERIFIED after full discovery and another yields UNVERIFIED after interrupted discovery
 - **THEN** only the first qualifies to pass, and only if actual backup removal and absence succeed
-- **AND** a timeout, surviving immutable probe, denial or unavailable discovery fails the run even when the backup disappears
+- **AND** a timeout, surviving immutable probe or unavailable discovery fails the run even when the backup disappears
+
+#### Scenario: Cleanup is refused
+
+- **WHEN** inspection or unprotected deletion explicitly denies access
+- **THEN** DENIED fails the managed run even if a replaceable probe also remains
 
 #### Scenario: An endpoint changes its behavior
 
@@ -20,25 +25,28 @@ Each configured target SHALL exercise ordinary S3 connection, byte-exact small a
 #### Scenario: A delete marker hides a backup version
 
 - **WHEN** current keys are absent but independent version discovery finds a retained backup version or marker
-- **THEN** the cycle fails before teardown even if teardown later removes all owned versions and markers
+- **THEN** the cycle fails before teardown even if teardown succeeds
 - **AND** incomplete required version discovery cannot prove absence
+- **AND** on disposable versioned MinIO, the test leaves retained versions and markers untouched until container disposal
 
 #### Scenario: No remote settings are available
 
-- **WHEN** a local or release run has no R2 or Supabase test settings
-- **THEN** those remote cycles skip and the required offline checks still run
+- **WHEN** a run has neither settings nor a required flag for a cloud target
+- **THEN** only unconfigured targets skip and both container cycles remain required
+- **AND** any target marked required fails without its settings
 
-### Requirement: Hosted checks isolate credentials and objects
+### Requirement: Supabase isolates credentials and test objects
 
-Each run SHALL use a dedicated test destination and fresh unique prefix. Cleanup SHALL run after success and failure and touch only owned test data. Logs, failures, outputs and retained files SHALL exclude both keys, signed requests and provider response bodies.
+Supabase SHALL follow the same hosted credential, prefix isolation and teardown requirements as R2. Both clients SHALL use the configured endpoint including its base path. Tests and recovery SHALL use only a dedicated Supabase bucket that has never had versioning enabled.
 
-#### Scenario: The gateway rejects batch removal
+#### Scenario: A Supabase bucket may retain hidden versions
 
-- **WHEN** an ordinary run leaves owned replaceable test objects after success or failure
-- **THEN** teardown removes them individually without a batch and checks for remaining objects and uploads
-- **AND** where versioning applies teardown removes owned versions by ID before their markers
+- **WHEN** setting up a dedicated test bucket or recovering a stopped run
+- **THEN** the operator must confirm `DISABLED` in the native Supabase bucket settings before writing or deleting anything
+- **AND** enabled, suspended or unknown status stops the procedure even if both S3 listings are empty
 
-#### Scenario: Overlapping runs or refused cleanup
+#### Scenario: Supabase refuses batch deletion
 
-- **WHEN** two runs overlap and one cannot remove an object or abort an upload
-- **THEN** the affected run fails with a safe diagnostic and leaves other prefixes untouched
+- **WHEN** a run leaves ordinary probe objects or backup data under its prefix
+- **THEN** teardown removes only those objects individually, rechecks the prefix and preserves any earlier failure
+- **AND** failure output contains neither credential, signed requests nor response bodies

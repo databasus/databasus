@@ -4,17 +4,16 @@
 
 | Changed | Tests it can break | Why |
 |---|---|---|
-| Managed scenarios, configuration and guide | ObjectStorage tests and TestKeyRedactor in the provider root | Use local MinIO and controlled gateways to verify both target decisions, endpoint paths, cleanup before and after failure, foreign prefixes, encoding and redaction. Require actual backup absence. With identical UNVERIFIED status, allow only replaceable probes with complete discovery and fail on interruption, residual immutable versions or denial. Include mandatory Garage and unchanged Neon checks. |
-| Independent inventory and teardown | ObjectStorage cycles with a versioned MinIO bucket and a batch-rejecting gateway | Hide an owned version under a marker. Require an empty ordinary listing, a failed verdict before teardown and subsequent removal by version ID including the marker. Incomplete required version inspection fails. On confirmed ordinary storage require zero batch calls, individual removal of owned probes and leftovers on success and injected failure, scoped aborts, clean final inventory and intact neighbors. |
-| Workflow and secret policy | scripts suite | Check weekly event, workflow permissions, required settings, pinned actions, independent failures and release isolation. Simulate a passing parent with missing, wrong-package, skipped, failed or passing child. Only the exact child pass qualifies. Require race detection and credential-free architecture and group timing artifacts for tests and subtests on success and failure. |
+| Managed scenarios, configuration and guide | ObjectStorage tests and TestKeyRedactor in the provider root | Run configured Supabase and the existing R2 cycle. Check partial, invalid, optional and required Supabase settings, endpoint paths, encoding and redaction. Require actual backup absence. With identical UNVERIFIED status, allow only replaceable probes with complete discovery and fail on interruption or residual immutable versions. Separately require DENIED and a failed cycle on explicit refusal. Retain Garage and Neon coverage. |
+| Independent inventory and teardown | ObjectStorage cycles with a versioned MinIO bucket and a batch-rejecting gateway | Keep R2 restricted to confirmed unversioned storage. On MinIO hide an owned version under a marker. Require an empty ordinary listing and a failed verdict before teardown. Verify that both version and marker remain untouched and the key stays hidden until container disposal. Incomplete required version inspection also fails before teardown. On confirmed ordinary storage require zero batch calls, individual removal of owned probes and leftovers on success and injected failure, scoped aborts, clean final inventory and intact neighbors. |
+| Supabase setup and recovery | Review the procedure in docs/testing.md | Require native `DISABLED` on the dedicated bucket at setup and again before recovery. With enabled, suspended or unreadable status, stop without writes, deletes, aborts or an absence claim despite empty S3 listings. For a confirmed stopped run use the prefix recorded before writing, exclude a live neighbor and verify both final listings. |
 
 ## Not selected
 
-- No release trigger, engine, user interface or production client changes. Live tests may skip without settings locally. Local checks do not establish hosted compatibility or actual schedule execution.
+- No release trigger, engine, user interface or production client changes. Live tests may skip without settings locally. A local skip leaves hosted compatibility unverified. Release workflow checks belong to 07.
 
 ## Selection
 
 ```tests
 backend ./internal/modules/storages/internal/providers -run Test.*ObjectStorage|TestKeyRedactor
-suite scripts
 ```

@@ -8,12 +8,12 @@ After both probes pass, the connection check SHALL run the same bounded discover
 
 #### Scenario: An ordinary key could be replaced
 
-- **WHEN** the probe was verified only by key or has a literal `null` ID
+- **WHEN** the probe passed by key, returned 200 without a version header or has a literal `null` ID
 - **THEN** the check leaves the key alone and reports unverified cleanup unless an independent denial takes priority
 
 #### Scenario: Discovery finds a version after verification by key
 
-- **WHEN** a later listing shows one version for a probe verified only by key
+- **WHEN** a later listing shows one version for a probe verified by key or without a response ID
 - **THEN** the check leaves that version intact and cannot claim verified removal
 
 #### Scenario: Discovery stops on the second probe

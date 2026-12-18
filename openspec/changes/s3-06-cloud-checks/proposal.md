@@ -2,12 +2,12 @@
 
 ## Why
 
-Offline fixtures cannot detect future changes to hosted S3 behavior.
+Supabase can reject batch deletion. The shared file cycle must verify that backups disappear and distinguish an unsafe probe deletion from incomplete discovery.
 
 ## What Changes
 
-- Run isolated weekly R2 and Supabase file cycles outside the release gate. Require both outcomes in that workflow.
-- Keep offline regressions and Garage mandatory in release CI. Preserve required Neon coverage.
+- Add a dedicated, never-versioned Supabase bucket to the shared cycle from 04-02 and check the cleanup diagnostics from 05.
+- Verify individual cleanup, detect hidden versions on MinIO and document recovery after an interrupted run.
 
 ## Capabilities
 
@@ -17,15 +17,14 @@ None.
 
 ### Modified Capabilities
 
-- `managed-object-storage-tests` — Cloud cycles and isolation.
-- `ci-pipeline` — Weekly verification and secret boundaries.
+- `managed-object-storage-tests` — Supabase and probe cleanup evidence.
 
 ## Impact
 
-Follow 05. Extend the cycle used by 02 with the new diagnostic outcome. Verify locally with Garage, MinIO and protocol fixtures. Estimate 220 test, 50 workflow, 60 workflow check and 20 guide lines. Size rationale: reuse one cycle and raw inventory for verification and teardown. Current keys alone cannot reveal retained versions. Both deltas cover one scheduled outcome.
+Requires 04-02 and 05. Estimate 105 provider test lines and 20 lines for the guide and example settings. Change 07 requires both R2 and Supabase results in release CI.
 
-Follow root and `backend/AGENTS.md`. No breaking changes.
+Follow root and backend/AGENTS.md. No breaking changes.
 
 **Out of scope**
 
-- Changing release triggers, provisioning accounts, storing keys or running hosted checks on pull requests.
+- Changing release requirements, provisioning accounts, storing keys or running hosted checks on pull requests.
