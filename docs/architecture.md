@@ -550,6 +550,12 @@ The backend derives the installation type from the running mode, binary architec
 
 An empty or absent selector opens Desktop in production mode. The launcher owns the local PostgreSQL cluster and writes two ports and a password to `desktop.json`. The backend and console commands share the same private profile. It defaults to `%LOCALAPPDATA%\Databasus` on Windows and `$XDG_DATA_HOME/databasus` on Linux (falling back to `$HOME/.local/share/databasus`). Use `--desktop-profile <directory>` to select another installation. Application resources live beside the resolved executable, so an update preserves the profile.
 
+On Linux, the launcher prepares the profile, `browser/` and `logs/` with mode `0700`. It rejects redirected or shared storage and requires private settings files (`0600`, one link). It preserves the [optional telemetry file](../backend/README.md#installation-mode) without reading it. The launcher uses `/usr/bin/flock` on the directory descriptor to hold the [Desktop profile lock](glossary.md) while removing stale `desktop.json.tmp` files and preparing settings.
+
+A fresh profile gets a random PostgreSQL password and two free ports on `127.0.0.1` in the range 47300–47499. The launcher accepts exactly three UTF-8 JSON fields, each once. `backendPort` and `postgresPort` are distinct integers from 1 through 65535. `postgresPassword` is a nonempty string without NUL. Invalid settings stop preparation and remain untouched.
+
+The launcher tests ports by binding locally. It keeps free saved ports and the password. Only after the caller confirms that switching is safe may it publish new settings by renaming the temporary file over `desktop.json`. A probe releases the port, so service startup must still handle a bind conflict.
+
 Besides the installation marker, Desktop accepts only `APP_VERSION` and the anonymous telemetry opt-out from the application environment. It also honors `IS_DISABLE_ANONYMOUS_TELEMETRY=true` in the profile’s optional `.env`. An unreadable or malformed file or an invalid opt-out value in either source disables reporting and produces a warning without the input values. This exception lets the backend start without sending unwanted reports. Docker still rejects invalid settings.
 
 - `app` loads the selected settings once at startup through `lib/config`.

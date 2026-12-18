@@ -45,8 +45,10 @@ for (const { platform, arch, tools } of targets) {
   await extract(archive, { dir: output });
 
   await mkdir(app);
-  await copyFile("desktop/main.cjs", resolve(app, "main.cjs"));
-  await copyFile("desktop/package.json", resolve(app, "package.json"));
+  for (const file of ["main.cjs", "profile.js", "ports.js", "settings.js", "package.json"]) {
+    await copyFile(resolve("desktop", file), resolve(app, file));
+  }
+
   await copyFile("assets/logo-square.png", resolve(resources, "icon.png"));
 
   buildBackend({ platform, arch, resources });

@@ -4,6 +4,7 @@
   "type": "module",
   "main": "main.cjs",
   "scripts": {
+    "test:profile": "node --test profile.test.js",
     "format": "oxfmt",
     "lint": "oxfmt --check && oxlint"
   },

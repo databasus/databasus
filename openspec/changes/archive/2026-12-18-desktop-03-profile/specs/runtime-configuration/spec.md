@@ -2,7 +2,7 @@
 
 ### Requirement: Private Desktop profile preparation
 
-The launcher MUST establish owner-only storage for settings, logs and browser data before writing secrets. It SHALL preserve a preconfigured telemetry opt-out.
+The launcher MUST establish owner-only storage for settings, logs and browser data before writing secrets. It SHALL preserve an owner-controlled regular `.env` with one link inside the private profile, including mode `0644`. The backend handles telemetry read failures.
 
 #### Scenario: Refuse unsafe storage
 - **WHEN** the selected profile, browser session data directory or sensitive destination is redirected or accessible to another account
