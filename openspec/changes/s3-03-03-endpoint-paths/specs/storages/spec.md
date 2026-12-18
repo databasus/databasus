@@ -1,0 +1,34 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: S3 endpoints can include an HTTPS base path
+
+With path-style addressing Databasus SHALL support an HTTPS endpoint with a fixed base path before the bucket. Saved and draft checks, ordinary and multipart writes, reads, inspection, cancellation and deletion SHALL use that path exactly once. Segments SHALL contain only ASCII letters, digits or `-._~`, with one optional trailing slash. Omitting the scheme SHALL select HTTPS for both host-only and gateway addresses. Existing host-only addressing stays unchanged.
+
+#### Scenario: An editor omits the scheme
+
+- **WHEN** an editor uses `gateway.example.com/storage/v1/s3` with path-style addressing
+- **THEN** validation, saved and draft checks and transfers use the same HTTPS destination as the explicit HTTPS form
+- **AND** changing the saved endpoint text still requires fresh keys
+
+#### Scenario: An S3 gateway is mounted below the root
+
+- **WHEN** a confirmed unversioned gateway requires a path such as `/storage/v1/s3` and verifies signatures against the full path
+- **THEN** both connection checks, a small file, a multipart file and a cancelled upload complete in the configured prefix
+- **AND** ordinary cleanup succeeds without a multi-object request
+
+### Requirement: S3 gateway destinations remain isolated
+
+Databasus SHALL honor TLS verification and proxy settings, isolate region lookups by full endpoint and bucket, and require fresh keys for a changed endpoint. It SHALL NOT send cleanup to another path.
+
+#### Scenario: Two paths share an authority
+
+- **WHEN** endpoints share the host, port and bucket but have different paths and regions
+- **THEN** each uses its own region and credentials and an explicit region skips discovery
+
+#### Scenario: The path changes during cleanup
+
+- **WHEN** a pending deletion or checkpoint belongs to a different gateway path
+- **THEN** the request remains pending without contacting the replacement, even for region discovery
+- **AND** existing inventory, cursors and mandatory checks remain intact

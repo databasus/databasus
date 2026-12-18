@@ -1,0 +1,25 @@
+# Design
+
+## Context
+
+[Supabase](https://supabase.com/docs/guides/storage/s3/authentication) uses an HTTPS base path. The original provider separates address identity (destination.go:11–46), key reuse (provider.go:95–119) and checkpoint hashes (deletion_checkpoint.go:30–58). Keep those checks in the client from 03.01.
+
+## Goals / Non-Goals
+
+Support mounted S3 without changing object keys, root addressing or trust rules.
+
+## Decisions
+
+Follow backend/AGENTS.md and docs/architecture.md § Stored files. Validate the original base path before normalization using the grammar in the delta. Reject ambiguous paths, HTTP paths, virtual hosting on paths and embedded authority credentials, query or fragment on gateway URLs before contact. Do not repair input. Root restrictions and field errors follow in 03.04.
+
+Pass the complete URL to [BaseEndpoint](https://docs.aws.amazon.com/sdk-for-go/v2/developer-guide/configure-endpoints.html) and set UsePathStyle for gateways. Let the default resolver and signer compose every request, including bucket-level inspection, region discovery and deletion. Prefixing object keys breaks bucket queries. Rewriting signed requests invalidates their signatures. Reuse 03.02 response handling and the shared proxy and TLS policy. No gateway transport, credential extraction from Authorization, manual signature verifier or MinIO retry-code list is needed.
+
+Use the full endpoint and bucket in the existing region cache. Preserve exact submitted text for secret reuse. Retain the path in recorded destinations and checkpoint hashes. Compare both before any region discovery on resume, including after a cold restart. Keep root fingerprints byte-compatible.
+
+## Risks / Trade-offs
+
+A successful write proves nothing about version history. Preserve strict inspection and ordinary versus versioned deletion. A gateway must never inherit trusted host exceptions merely by its path.
+
+## Migration Plan
+
+No automatic URL conversion. Release with 03.04–03.06. Follow [endpoint recovery](../s3-03-04-endpoint-validation/design.md#migration-plan) for previously accepted unsafe URLs. A downgrade needs root settings or a path-capable client.
