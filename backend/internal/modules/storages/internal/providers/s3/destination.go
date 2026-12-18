@@ -27,13 +27,17 @@ func (s Settings) MatchesDestination(original providers.FileDestination) bool {
 	return current.Endpoint != "" && current == original
 }
 
+func getAWSHost(region string) string {
+	return "s3." + region + ".amazonaws.com"
+}
+
 func (s Settings) parseEndpoint() (*url.URL, error) {
 	endpoint := s.Endpoint
 	if endpoint == "" {
-		endpoint = "s3." + s.Region + ".amazonaws.com"
+		endpoint = getAWSHost(s.Region)
 	}
 
-	if !strings.Contains(endpoint, "://") {
+	if !strings.Contains(endpoint, ":/") {
 		endpoint = "https://" + endpoint
 	}
 

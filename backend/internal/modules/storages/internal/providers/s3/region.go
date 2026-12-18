@@ -1,12 +1,14 @@
 package s3
 
 import (
+	"cmp"
 	"context"
 	"encoding/xml"
 	"errors"
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -27,7 +29,12 @@ func newBucketRegionCache() *bucketRegionCache {
 }
 
 func (c *bucketRegionCache) getRegion(ctx context.Context, params clientParams, bucketName string) (string, error) {
-	key := bucketRegionKey{endpoint: params.endpoint.String(), bucket: bucketName}
+	key := bucketRegionKey{bucket: bucketName}
+	if params.isDerived {
+		params.endpoint.Host = "s3.amazonaws.com"
+	} else {
+		key.endpoint = params.endpoint.String()
+	}
 
 	c.mutex.RLock()
 	cachedRegion, isCached := c.regions[key]
@@ -38,6 +45,10 @@ func (c *bucketRegionCache) getRegion(ctx context.Context, params clientParams, 
 	}
 
 	region, isConfirmed, err := params.lookupRegion(ctx, bucketName)
+	if err == nil && params.isDerived && !isValidAWSRegion(region) {
+		return "", errors.New("invalid AWS region")
+	}
+
 	if err != nil || !isConfirmed {
 		return region, err
 	}
@@ -50,6 +61,10 @@ func (c *bucketRegionCache) getRegion(ctx context.Context, params clientParams, 
 }
 
 var signingRegion = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$")
+
+func isValidAWSRegion(region string) bool {
+	return signingRegion.MatchString(region) && !strings.HasSuffix(region, "-")
+}
 
 type bucketLocation struct {
 	XMLName      xml.Name
@@ -70,6 +85,10 @@ func getBucketLocation(ctx context.Context, client *s3.Client, bucketName string
 		location.status = response.StatusCode
 		location.server = response.Header.Get("Server")
 		location.headerRegion = response.Header.Get("X-Amz-Bucket-Region")
+
+		if location.isRegionalRedirect() && location.headerRegion != "" {
+			return
+		}
 
 		const limit = 64 << 10
 		body := &io.LimitedReader{R: response.Body, N: limit + 1}
@@ -95,16 +114,28 @@ const defaultRegion = "us-east-1"
 func (params clientParams) lookupRegion(ctx context.Context, bucketName string) (string, bool, error) {
 	region := defaultRegion
 	location, err := getBucketLocation(ctx, params.newClient(region, 1), bucketName)
-	if err == nil && location.hasSigningHint() {
-		region = location.Region.value
-		location, err = getBucketLocation(ctx, params.newClient(region, 1), bucketName)
-	}
-
 	if err != nil {
 		return "", false, err
 	}
 
+	hasSigningHint := location.hasSigningHint()
+	if params.isDerived && (location.isRegionalRedirect() || hasSigningHint) {
+		return cmp.Or(location.headerRegion, location.Region.value), false, nil
+	}
+
+	if hasSigningHint {
+		region = location.Region.value
+		location, err = getBucketLocation(ctx, params.newClient(region, 1), bucketName)
+		if err != nil {
+			return "", false, err
+		}
+	}
+
 	return location.resolveRegion(regionLookup{bucketName: bucketName, requestRegion: region})
+}
+
+func (location bucketLocation) isRegionalRedirect() bool {
+	return location.status == http.StatusMovedPermanently || location.status == http.StatusTemporaryRedirect
 }
 
 func (location bucketLocation) hasSigningHint() bool {

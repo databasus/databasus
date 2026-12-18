@@ -17,6 +17,8 @@ import (
 	endpoints "github.com/aws/smithy-go/endpoints"
 	"github.com/aws/smithy-go/logging"
 	"github.com/aws/smithy-go/middleware"
+
+	"databasus-backend/internal/lib/apierror"
 )
 
 // bucket is one S3 storage while a call runs: the settings it was called with and the provider
@@ -80,12 +82,17 @@ func (b *bucket) resolveClient(ctx context.Context, params clientParams, maxAtte
 		if err != nil {
 			return nil, err
 		}
+
+		if params.isDerived {
+			params.endpoint.Host = getAWSHost(region)
+		}
 	}
 
 	return params.newClient(region, maxAttempts), nil
 }
 
 type clientParams struct {
+	isDerived bool
 	endpoint  url.URL
 	accessKey string
 	secretKey string
@@ -118,9 +125,9 @@ func (b *bucket) getClientParams() (clientParams, error) {
 		return clientParams{}, errors.New("invalid S3 bucket")
 	}
 
-	address, err := b.settings.parseEndpoint()
-	if err != nil || !b.settings.isValidEndpoint(address) {
-		return clientParams{}, errors.New("invalid S3 endpoint")
+	address, problem := b.settings.getValidatedEndpoint()
+	if problem != nil {
+		return clientParams{}, errors.New(problem.Detail)
 	}
 
 	accessKey, err := b.provider.fieldEncryptor.Decrypt(b.settings.AccessKey)
@@ -144,11 +151,25 @@ func (b *bucket) getClientParams() (clientParams, error) {
 
 	return clientParams{
 		endpoint:  *address,
+		isDerived: b.settings.Endpoint == "",
 		accessKey: accessKey,
 		secretKey: secretKey,
 		isVirtual: b.settings.IsVirtualHostedStyle || (canUseVirtualHosting && !strings.Contains(name, ":")),
 		transport: b.provider.transports.get(b.settings.IsSkipTLSVerify),
 	}, nil
+}
+
+func (s Settings) getValidatedEndpoint() (*url.URL, *apierror.FieldError) {
+	if s.Endpoint == "" && s.Region != "" && !isValidAWSRegion(s.Region) {
+		return nil, &apierror.FieldError{Field: "settings.s3Region", Detail: "invalid AWS region"}
+	}
+
+	address, err := s.parseEndpoint()
+	if err != nil || !s.isValidEndpoint(address) {
+		return nil, &apierror.FieldError{Field: "settings.s3Endpoint", Detail: "invalid S3 endpoint"}
+	}
+
+	return address, nil
 }
 
 var gatewayPath = regexp.MustCompile("^/[A-Za-z0-9._~/-]+$")
@@ -185,7 +206,8 @@ func (endpoint bucketEndpoint) ResolveEndpoint(
 ) (endpoints.Endpoint, error) {
 	if endpoint.isVirtual {
 		endpoint.address.Host = aws.ToString(params.Bucket) + "." + endpoint.address.Host
-		params.Bucket = nil
+		// A nil bucket makes the SDK request an S3 Express session on the global host.
+		params.Bucket = aws.String("")
 		params.Endpoint = aws.String(endpoint.address.String())
 	} else {
 		params.ForcePathStyle = aws.Bool(true)

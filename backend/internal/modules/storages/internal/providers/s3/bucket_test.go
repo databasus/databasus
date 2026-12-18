@@ -266,6 +266,11 @@ func TestEndpointRouting(t *testing.T) {
 func TestBucketAddressing(t *testing.T) {
 	t.Parallel()
 
+	type discovery struct {
+		host, path, region string
+		status             int
+	}
+
 	for _, scenario := range []struct {
 		name      string
 		endpoint  string
@@ -273,21 +278,59 @@ func TestBucketAddressing(t *testing.T) {
 		isVirtual bool
 		host      string
 		path      string
+		region    string
+		lookup    *discovery
+		requests  int32
 	}{
-		{"uses path addressing with a custom endpoint", "http://storage.example", "backups", false, "storage.example", "/backups/archive.parts"},
-		{"keeps the bucket after a gateway path on AWS", "https://s3.eu-west-1.amazonaws.com/gateway", "backups", false, "s3.eu-west-1.amazonaws.com", "/gateway/backups/archive.parts"},
-		{"defaults to HTTPS with a gateway path", "storage.example/a-._~9/b/", "backups", false, "storage.example", "/a-._~9/b/backups/archive.parts"},
-		{"uses a virtual host when requested", "http://storage.example", "backups", true, "backups.storage.example", "/archive.parts"},
-		{"uses a virtual host with a dotted bucket when forced", "https://storage.example", "team.backups", true, "team.backups.storage.example", "/archive.parts"},
-		{"uses the regional AWS host without a custom endpoint", "", "backups", false, "backups.s3.eu-west-1.amazonaws.com", "/archive.parts"},
-		{"uses path addressing with a dotted AWS bucket", "", "team.backups", false, "s3.eu-west-1.amazonaws.com", "/team.backups/archive.parts"},
+		{"uses path addressing with a custom endpoint", "http://storage.example", "backups", false, "storage.example", "/backups/archive.parts", "eu-west-1", nil, 1},
+		{"keeps the bucket after a gateway path on AWS", "https://s3.eu-west-1.amazonaws.com/gateway", "backups", false, "s3.eu-west-1.amazonaws.com", "/gateway/backups/archive.parts", "eu-west-1", nil, 1},
+		{"defaults to HTTPS with a gateway path", "storage.example/a-._~9/b/", "backups", false, "storage.example", "/a-._~9/b/backups/archive.parts", "eu-west-1", nil, 1},
+		{"uses a virtual host when requested", "http://storage.example", "backups", true, "backups.storage.example", "/archive.parts", "eu-west-1", nil, 1},
+		{"uses a virtual host with a dotted bucket when forced", "https://storage.example", "team.backups", true, "team.backups.storage.example", "/archive.parts", "eu-west-1", nil, 1},
+		{"uses the regional AWS host without a custom endpoint", "", "backups", false, "backups.s3.eu-west-1.amazonaws.com", "/archive.parts", "eu-west-1", nil, 1},
+		{"uses path addressing with a dotted AWS bucket", "", "team.backups", false, "s3.eu-west-1.amazonaws.com", "/team.backups/archive.parts", "eu-west-1", nil, 1},
+		{
+			"discovers the regional host when AWS returns a location", "", "backups", false, "backups.s3.eu-west-1.amazonaws.com", "/archive.parts", "",
+			&discovery{"backups.s3.amazonaws.com", "/", "eu-west-1", 200}, 2,
+		},
+		{
+			"uses a regional path after an AWS redirect", "", "team.backups", false, "s3.eu-west-1.amazonaws.com", "/team.backups/archive.parts", "",
+			&discovery{"s3.amazonaws.com", "/team.backups", "eu-west-1", 301}, 2,
+		},
+		{
+			"uses a regional path after a temporary AWS redirect", "", "team.backups", false, "s3.eu-west-1.amazonaws.com", "/team.backups/archive.parts", "",
+			&discovery{"s3.amazonaws.com", "/team.backups", "eu-west-1", 307}, 2,
+		},
+		{
+			"stops discovery with an invalid redirect region", "", "team.backups", false, "", "", "",
+			&discovery{"s3.amazonaws.com", "/team.backups", "eu-west-1-", 307}, 1,
+		},
+		{"rejects a dotted region before dialing", "", "backups", false, "", "", "a.b", nil, 0},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			t.Parallel()
 
-			var requests atomic.Int32
+			var requests, dials atomic.Int32
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				requests.Add(1)
+				attempt := requests.Add(1)
+				if lookup := scenario.lookup; lookup != nil && attempt == 1 {
+					assert.Equal(t, lookup.host, r.Host)
+					assert.Equal(t, lookup.path, r.URL.Path)
+					assert.NotNil(t, r.TLS)
+					assert.True(t, r.URL.Query().Has("location"))
+					assert.True(t, hasSigningRegion(r, "us-east-1"))
+
+					if lookup.status == http.StatusOK {
+						writeXMLResponse(w, 200, "<LocationConstraint>"+lookup.region+"</LocationConstraint>")
+						return
+					}
+
+					w.Header().Set("X-Amz-Bucket-Region", lookup.region)
+					w.Header().Set("Location", "https://untrusted.invalid")
+					w.WriteHeader(lookup.status)
+					return
+				}
+
 				assert.False(t, r.URL.Query().Has("location"))
 				assert.True(t, hasSigningRegion(r, "eu-west-1"))
 				assert.Equal(t, scenario.host, r.Host)
@@ -306,7 +349,7 @@ func TestBucketAddressing(t *testing.T) {
 				Settings{
 					Bucket:               scenario.bucket,
 					Endpoint:             scenario.endpoint,
-					Region:               "eu-west-1",
+					Region:               scenario.region,
 					IsVirtualHostedStyle: scenario.isVirtual,
 					IsSkipTLSVerify:      true,
 				},
@@ -314,6 +357,7 @@ func TestBucketAddressing(t *testing.T) {
 			transport := target.provider.transports.skippingCheck
 			transport.Proxy = nil
 			transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+				dials.Add(1)
 				return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
 			}
 			t.Cleanup(transport.CloseIdleConnections)
@@ -321,7 +365,11 @@ func TestBucketAddressing(t *testing.T) {
 			_, err := target.provider.OpenFile(t.Context(), target.access("archive"))
 
 			require.Error(t, err)
-			require.EqualValues(t, 1, requests.Load())
+			require.Equal(t, scenario.requests, requests.Load())
+
+			if scenario.requests == 0 {
+				require.Zero(t, dials.Load())
+			}
 		})
 	}
 }

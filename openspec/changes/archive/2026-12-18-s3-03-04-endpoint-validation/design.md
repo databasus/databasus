@@ -12,7 +12,7 @@ Reject invalid addresses consistently. Keep stored settings, response fields and
 
 Follow backend/AGENTS.md and the storage provider boundary in docs/architecture.md. Share the endpoint check between provider validation and client construction. Checking only at submission would miss existing records. Preserve raw delimiter checks before normalization, including empty user information, query and fragment. Collect endpoint and missing key errors together.
 
-When Endpoint is empty, validate Region before interpolation (destination.go:31–40). A custom endpoint supplies its own host, so the AWS label rule does not apply. Use s3.amazonaws.com for discovery with both fields empty. Keep the existing destination identity and checkpoint hashes separate from discovery to avoid invalidating pending cleanup (deletion_checkpoint.go:31–58).
+When Endpoint is empty, validate Region before interpolation (destination.go:31–40). A custom endpoint supplies its own host, so the AWS label rule does not apply. Use s3.amazonaws.com for discovery with both fields empty. Derive the operational host from the validated region, including AWS redirect hints. Ignore the redirect URL to keep requests on AWS. Keep the existing destination identity and checkpoint hashes separate from discovery to avoid invalidating pending cleanup (deletion_checkpoint.go:31–58).
 
 ## Risks / Trade-offs
 
