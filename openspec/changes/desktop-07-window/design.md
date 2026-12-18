@@ -10,11 +10,11 @@ Electron manages the window, tray and browser storage. The existing backend auth
 
 ## Decisions
 
-Acquire the single-instance lock before starting services. Use the selected profile's private `browser` directory for session storage only after validation. Shared storage could expose another profile's session. Map a stable local origin to the selected loopback port to preserve browser storage across port changes.
+Set Electron's `userData` to the profile's validated private `browser` directory to isolate sessions. Call `app.requestSingleInstanceLock()` before taking the profile lock or starting services. Exit the second instance immediately. Map a stable local origin to the selected loopback port to preserve browser storage across port changes.
 
 Run `withBackend` inside `withPostgres`. Their cleanup already stops the backend before PostgreSQL (desktop/backend.js:46–54, desktop/postgres.js:82–98). A separate process manager would duplicate that ordering.
 
-Load the window after backend readiness with a navigation timeout. Relaunch and the tray's Open Databasus action share one function that restores, shows and focuses the same window once ready. Closing hides it so schedules continue. Quit flushes the session and lets both services shut down.
+Load the window after backend readiness with a navigation timeout. Ignore `second-instance` during startup because the first launch already shows and focuses the window when ready. Then use one handler for relaunch and Open Databasus in the tray to restore, show and focus it. Closing hides the window so schedules continue. Quit flushes the session and lets both services shut down.
 
 On service loss, revoke page access and close connections before reporting the failure. Use one native error dialog for startup, shutdown and unexpected exits. Vary the title and safe recovery instructions by failure so errors remain visible even when the window cannot load.
 

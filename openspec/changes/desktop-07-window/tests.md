@@ -7,15 +7,20 @@
 | Entry, packaged assets and launch instructions | desktop:build and test:window | Missing resources can prevent startup |
 | Window, tray, services and session | test:window and test:backend | Reopening, exit and browser isolation depend on actual processes |
 
-Run `mise run desktop:build`, `pnpm --dir desktop test:backend` and `pnpm --dir desktop test:window` separately. Use a read-only Linux x64 installation and a disposable profile.
+Run `mise run desktop:build`, `pnpm --dir desktop test:backend` and `pnpm --dir desktop test:window` separately. Use one window scenario with two starts, one disposable profile and a read-only Linux x64 installation.
 
-- Relaunch during startup. Record the first window ID and backend PID. Close the window and verify it hides. Reopen by relaunching and then from the tray after hiding it again. Each time require one focused window with the original ID and the same backend PID.
-- Prepare an account and two workspaces through the API. Sign in, select the second workspace and verify that the persistent session lives under the profile's `browser` directory. On Quit require backend exit before database shutdown.
-- Occupy the old backend port with `desktop/listener.js`. Reopen on a different port and require the same workspace ID without another sign-in.
-- Check sandbox isolation. Attempt a fetch, navigation and popup against that listener. Await the fetch rejection and each navigation or popup denial before checking for zero connections, no external launch and unchanged page and window count.
-- Follow an internal link in the window. Use scripted clicks to download a local asset and a page-created blob. Require both downloads to complete without navigation or external launch.
-- Capture system browser launches. A real click on an unrelated HTTPS link must open its exact URL once without changing the window. For a scripted click on that link and real clicks on HTTP or custom schemes, wait for each denial before checking for no navigation or launch.
-- Stop the backend unexpectedly. Before the error dialog appears, require the window to lose page access and close an established connection. Check the dialog for safe details and the log path when available.
+**First start**
+
+- Launch again during startup. Require the second instance to exit and the first to show one focused window with one backend. Close to hide, reopen by relaunch, then hide and reopen from the tray. Check focus, window count, original window ID and backend PID each time.
+- Create an account and two workspaces via API. Sign in, select the second and verify session persistence under `browser`. Choose Quit and require backend exit before PostgreSQL shutdown.
+
+**Second start**
+
+- Hold the old port with `desktop/listener.js`. Require a different backend port and the same workspace ID without signing in again.
+- Verify sandbox isolation. Await denial of fetch, navigation and popup attempts against the listener. Require zero connections, no external launch and unchanged page and window count.
+- Follow an internal link in place. Script downloads of a local asset and a page-created blob. Both must finish without navigation or external launch.
+- Capture browser launches. A real click on an unrelated HTTPS link must open that URL once, leaving the window unchanged. For a scripted click on the same link and real clicks on HTTP and custom schemes, await each denial and verify no navigation or launch.
+- Kill the backend. Require loss of page access and closure of an established connection before the error dialog appears. Check safe details and the log path when available.
 
 Run these checks once during implementation and record the results on Linux x64.
 
