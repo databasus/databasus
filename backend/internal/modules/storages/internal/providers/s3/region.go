@@ -104,7 +104,7 @@ func (params clientParams) lookupRegion(ctx context.Context, bucketName string) 
 		return "", false, err
 	}
 
-	return location.resolveRegion(bucketName, region)
+	return location.resolveRegion(regionLookup{bucketName: bucketName, requestRegion: region})
 }
 
 func (location bucketLocation) hasSigningHint() bool {
@@ -113,7 +113,12 @@ func (location bucketLocation) hasSigningHint() bool {
 		location.Region.value != defaultRegion && signingRegion.MatchString(location.Region.value)
 }
 
-func (location bucketLocation) resolveRegion(bucketName, requestRegion string) (string, bool, error) {
+type regionLookup struct {
+	bucketName    string
+	requestRegion string
+}
+
+func (location bucketLocation) resolveRegion(lookup regionLookup) (string, bool, error) {
 	if location.status == http.StatusOK && location.XMLName.Local == "LocationConstraint" {
 		switch location.Value {
 		case "":
@@ -136,11 +141,11 @@ func (location bucketLocation) resolveRegion(bucketName, requestRegion string) (
 			}
 		}
 
-		return requestRegion, false, nil
+		return lookup.requestRegion, false, nil
 	}
 
 	if isError && location.Code.value == s3ErrCodeNoSuchBucket {
-		return "", false, missingBucketError(bucketName)
+		return "", false, missingBucketError(lookup.bucketName)
 	}
 
 	if isError && location.Code.value == "NotImplemented" {
