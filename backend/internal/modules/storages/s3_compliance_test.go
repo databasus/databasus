@@ -156,6 +156,7 @@ func TestS3Compliance(t *testing.T) {
 
 func TestStorageFileCleanupDestination(t *testing.T) {
 	t.Parallel()
+
 	t.Run("retains the original binding when the address changes during deletion", func(t *testing.T) {
 		t.Parallel()
 		tm := newTeam(t)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 
+	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/crypto"
 	io_utils "databasus-backend/internal/lib/iox"
@@ -83,12 +84,22 @@ func (p *Provider) Validate(settings providers.Settings) error {
 		return providers.NewInvalidSettingError("s3Bucket", "is required")
 	}
 
+	var fields []apierror.FieldError
+
+	if _, problem := s3Settings.getValidatedEndpoint(); problem != nil {
+		fields = append(fields, *problem)
+	}
+
 	if s3Settings.AccessKey == "" {
-		return providers.NewInvalidSettingError("s3AccessKey", "is required")
+		fields = append(fields, apierror.FieldError{Field: "settings.s3AccessKey", Detail: "is required"})
 	}
 
 	if s3Settings.SecretKey == "" {
-		return providers.NewInvalidSettingError("s3SecretKey", "is required")
+		fields = append(fields, apierror.FieldError{Field: "settings.s3SecretKey", Detail: "is required"})
+	}
+
+	if len(fields) > 0 {
+		return apierror.NewInvalidFieldsProblem(fields)
 	}
 
 	return nil

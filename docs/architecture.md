@@ -213,6 +213,10 @@ Writers and cleanup coordinate through PostgreSQL advisory locks on the storage 
 
 A provider must remove the whole file, including its parts and unfinished uploads. For S3, cleanup stays bound to the original destination. New credentials can restore access, but checking a different bucket cannot establish that the original file is gone.
 
+Before upgrading a storage with an invalid S3 endpoint or AWS region, pause writes. Let pending cleanup finish only if the original address is trusted. Correct the settings and rotate any credentials embedded in old URLs, which remain visible to workspace members. Changing the endpoint requires both keys again.
+
+Correcting a URL can change its checkpoint hash even when the recorded destination matches. Leave the request pending. Never rewrite its checkpoint or restore an unsafe URL. Before manual cleanup, verify the account, bucket, prefix, exact keys and versions against live and retained backups. Leave uncertain or protected objects alone. Manual removal does not release the request.
+
 The store records verified protection deadlines even for writes that later fail. [Cleanup](../openspec/specs/storage-file-cleanup/spec.md) waits for those deadlines, then checks protection and versions again. Uncertain deletions stay pending.
 
 ### Backup copies

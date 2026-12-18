@@ -106,6 +106,7 @@ func (worker *cleanupWorker) requireRefusal(t *testing.T) {
 		"SELECT last_error FROM storages_pending_file_deletions WHERE storage_id=?",
 		worker.file.StorageID,
 	)
+
 	require.Len(t, causes, 1)
 	require.Contains(t, causes[0], "AccessDenied")
 	require.NotContains(t, causes[0], "secret")
