@@ -5,7 +5,7 @@
 | Changed | Tests it can break | Why |
 |---|---|---|
 | Reads, uploads and probes | S3 package and TestS3MultipartProbe | Make HEAD succeed before refusing GET. Inject distinct signatures, credentials and signed URLs in GET, ordinary errors, malformed redirects and HTTP 200 multipart completion. Confirm contact with the refusing server and reject markers in errors and logs without printing them. Separately return a valid redirect to a second local listener and require zero requests there. Keep successful completion, throttling retries including bodyless errors and safe denial and retention diagnostics. |
-| Inspection and deletion | Deletion, compliance and worker retries | Test both header and body conflicts, incomplete protection, misleading listings, held versions, batch errors with arbitrary codes and preserved progress. |
+| Inspection and deletion | Deletion, compliance and worker retries | Keep the oversized region response check for closure without draining. Test both header and body conflicts, incomplete protection, misleading listings, held versions, batch errors with arbitrary codes and preserved progress. |
 | Backup delivery | Logical and physical copy failures | Require contact, failed copies, nonempty sanitized persisted causes and failure logs by ID. Escape query separators as &amp; in the physical copy XML so decoding succeeds. Confirm the refusal remains identifiable while the API, stored errors and logs omit the signed address, keys and signature. |
 
 ## Not selected

@@ -12,6 +12,8 @@ Support mounted S3 without changing object keys, root addressing or trust rules.
 
 Follow backend/AGENTS.md and docs/architecture.md § Stored files. Validate the original base path before normalization using the grammar in the delta. Reject ambiguous paths, HTTP paths, virtual hosting on paths and embedded authority credentials, query or fragment on gateway URLs before contact. Do not repair input. Root restrictions and field errors follow in 03.04.
 
+Share endpoint defaults, scheme handling and URL parsing between bucket.go and destination.go. Keep request validation separate from destination comparison. Normalizing a stored address for comparison must never make an invalid request valid.
+
 Pass the complete URL to [BaseEndpoint](https://docs.aws.amazon.com/sdk-for-go/v2/developer-guide/configure-endpoints.html) and set UsePathStyle for gateways. Let the default resolver and signer compose every request, including bucket-level inspection, region discovery and deletion. Prefixing object keys breaks bucket queries. Rewriting signed requests invalidates their signatures. Reuse 03.02 response handling and the shared proxy and TLS policy. No gateway transport, credential extraction from Authorization, manual signature verifier or MinIO retry-code list is needed.
 
 Use the full endpoint and bucket in the existing region cache. Preserve exact submitted text for secret reuse. Retain the path in recorded destinations and checkpoint hashes. Compare both before any region discovery on resume, including after a cold restart. Keep root fingerprints byte-compatible.
