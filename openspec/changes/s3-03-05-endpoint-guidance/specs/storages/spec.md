@@ -19,26 +19,55 @@ The settings form SHALL independently enforce the server endpoint rules. It SHAL
 - **AND** correction clears the error and preserves the draft
 - **AND** changing the saved address requires both keys again and a successful retest before saving
 
-#### Scenario: The server rejects a locally valid test or save
-
-- **WHEN** the server returns `invalid_request` for `settings.s3Endpoint` or `settings.s3Region` for the current draft
-- **THEN** the editor sees a localized correction beside the affected field without submitted values or provider details and retains the draft
-- **AND** correction clears that error and allows a new test and subsequent save
-- **AND** unrelated failures retain their usual handling
-
-#### Scenario: A save fails after a newer edit
-
-- **WHEN** a rejected test or save belongs to an earlier settings revision
-- **THEN** its field errors cannot invalidate the current settings or replace newer feedback
-
 #### Scenario: Only virtual hosting prevents a gateway connection
 
 - **WHEN** an editor enables virtual hosting on a saved, valid HTTPS gateway path
 - **THEN** the form immediately directs the editor to turn off virtual hosting in Advanced settings
 - **AND** reverting that option without changing the saved endpoint allows testing with the stored keys
 
-#### Scenario: A saved endpoint is hidden
+## MODIFIED Requirements
 
-- **WHEN** an editor opens settings for a flagged storage
-- **THEN** the form requires an explicit valid address and both keys before testing and a successful test before saving
-- **AND** a successful correction restores the ordinary AWS guidance even after a later save with the default address
+### Requirement: The storage form asks for a secret again after an address change
+
+While the resource address of a saved storage in the edit form differs from the saved one, as the `secret-handling` spec defines it, the form SHALL require each secret that the settings in the form use before it offers the test and the save, and SHALL show under each such empty field a message that the address changed and the secret must be entered again. The SFTP form SHALL NOT show its saved-credential text for such a field. When the address returns to the saved value, the message SHALL disappear, the secret SHALL stop being required and the SFTP form SHALL show its saved-credential text again. A value the user typed SHALL stay in the field and be sent in the request. A secret that the settings in the form do not use SHALL stay optional.
+
+#### Scenario: Endpoint changed in the form
+
+- **WHEN** a member changes the endpoint of a saved S3 storage in the form and leaves the keys empty
+- **THEN** the message appears under both key fields, and the test and save controls are unavailable
+
+#### Scenario: Endpoint returned to the saved value
+
+- **WHEN** a member changes the endpoint of a saved S3 storage in the form and then restores its saved value
+- **THEN** the address-change messages disappear and stored keys can be reused
+- **AND** the test control is available only if the settings are valid, so restoring an invalid saved endpoint keeps testing disabled
+
+#### Scenario: Address returned after a secret was typed
+
+- **WHEN** a member changes the host of a saved FTP storage, types a password and then restores the saved host
+- **THEN** the password stays in the field, and the test request carries it
+
+#### Scenario: A change outside the address in the form
+
+- **WHEN** a member changes the path of a saved FTP storage in the form and leaves the password empty
+- **THEN** the test control is available, and the request omits the password
+
+#### Scenario: NAS host changed in the form
+
+- **WHEN** a member changes the host of a saved NAS storage in the form and leaves the password empty
+- **THEN** the message appears under the password field, and the test control is unavailable
+
+#### Scenario: SFTP host changed with one method selected
+
+- **WHEN** a member changes the host of a saved SFTP storage with both credentials, selects only private-key authentication and leaves the private key empty
+- **THEN** the message appears under the private key field, no saved-credential text is shown, no password is required, and the test control is unavailable
+
+#### Scenario: Azure address changed with account key authentication
+
+- **WHEN** a member changes the endpoint or the account name of a saved Azure Blob storage with account key authentication and leaves the account key empty
+- **THEN** the message appears under the account key field, and the test control is unavailable
+
+#### Scenario: Azure address changed with a connection string
+
+- **WHEN** a member changes the endpoint of a saved Azure Blob storage that uses a connection string and leaves the connection string empty
+- **THEN** no secret is required, and the test control is available

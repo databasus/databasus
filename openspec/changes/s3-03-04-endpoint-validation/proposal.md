@@ -2,11 +2,11 @@
 
 ## Why
 
-Storage responses expose credentials embedded in old endpoints. An omitted address could also select AWS by mistake.
+Invalid S3 addresses can be saved before a connection fails. A malformed region can also change the AWS address.
 
 ## What Changes
 
-- **BREAKING** Reject any user information, query or fragment even in previously accepted root URLs. Hide rejected saved endpoints and unsafe regions used to derive AWS addresses from responses. Require explicit replacement with both keys before reuse, even for an identical URL. Block unsafe actions in the same UI release.
+- **BREAKING** Reject invalid endpoints and derived AWS addresses before persistence or contact. Previously accepted invalid settings stop working until edited. Saved values remain visible.
 
 ## Capabilities
 
@@ -16,17 +16,13 @@ None.
 
 ### Modified Capabilities
 
-- `storages` — Safe endpoint validation and replacement.
-- `secret-handling` — A rejected saved endpoint cannot supply credentials during correction. The API and editor depend on this exception.
+- `storages` — Validate S3 addresses consistently.
 
 ## Impact
 
-Part 03.04 requires the endpoint parser in s3-03-03-endpoint-paths. Add optional `Storage.hasInvalidS3Endpoint` and regenerate both clients. Estimate 310 backend and 180 frontend lines including tests, translations and migration guidance. Follow root, backend/AGENTS.md and frontend/AGENTS.md.
-
-Size rationale: reuse the gateway from 03.03 for saved and draft checks. Reuse the rejection checks for edits and legacy correction. The restart cases need persisted checkpoints to distinguish blocked cleanup from a successful retry.
-
-Drain pending cleanup before correction where safe. See [migration steps](design.md#migration-plan).
+Part 03.04 uses the parser from s3-03-03-endpoint-paths. Follow backend/AGENTS.md. Estimate 270 handwritten lines including tests and upgrade guidance.
 
 **Out of scope**
 
-- Detailed input guidance and late rename responses follow in 03.05–03.06. Never rewrite a cleanup checkpoint.
+- Response changes, new credential rules, cleanup changes and automatic repair.
+- Form guidance follows in 03.05 and upgrade authentication in 03.06.
