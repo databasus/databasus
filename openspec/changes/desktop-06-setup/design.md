@@ -2,16 +2,21 @@
 
 ## Context
 
-backend/internal/app/app.go:68,82,119 opens the database, migrates and loads the key. backend/internal/app/lifecycle.go:20 resolves recovery. backend/internal/engines/postgresql/internaldb/staging_database.go:125 executes maintenance statements.
+Docker checks for `databasus` on every start (docker/start.sh:523–535,559–566). Desktop publishes settings after PostgreSQL starts (desktop/postgres.js:86–91). Only the test launcher creates the database (desktop/backend-launcher.js:14).
 
 ## Goals / Non-Goals
 
-Keep process control in Electron and application setup in Go under backend/AGENTS.md and docs/architecture.md:55.
+Keep process ownership in Electron and startup wiring in `internal/app`. PostgreSQL operations belong in `internal/engines/postgresql/internaldb` (backend/AGENTS.md, docs/architecture.md:41–52). Console commands still require a running database.
 
 ## Decisions
 
-Write an initializing marker before the first settings write. Pass an explicit first-launch mode only on that invocation. After client checks Go requires the marker and no existing recovery journal. Create the fixed databasus database once using the maintenance connection, never the staging drop path. This avoids another SQL driver. Clear the marker only after successful setup. On reopen resolve accepted recovery first, then verify recorded migrations and the owner-only, unlinked master key before migration. Keep that validated key in memory for the application. The create-on-missing path in backend/internal/app/app.go:411–417 is unsafe on reopen. Only authorized first setup may create a Desktop master key.
+In backend/internal/app/lifecycle.go:20–26, let recovery finish first so a failed publication stops startup before creation. Only the managed Desktop server then checks the selected cluster through its `postgres` maintenance database. Reuse the database listing and maintenance operations in backend/internal/engines/postgresql/internaldb/staging_database.go:105–139. Match the exact name, even when staging databases exist. Create only the missing database. Propagate cancellation and errors.
+
+Using the existing Go driver keeps the password out of additional child processes. Running Docker's `psql` command from Electron would extend credential access beyond the tools allowed by `runtime-configuration`.
+
+The database itself determines whether creation is needed. A setup marker could block a safe retry. Leave migrations and key loading in backend/internal/app/app.go:82,119 so both modes follow the same rules.
 
 ## Risks / Trade-offs
 
-An interruption can strand a new profile → retain it and explain starting fresh. A marker alone never authorizes creation. Adapt the fixture that precreates databasus (backend/internal/lib/testcontainers/postgres.go:158).
+- A missing database can reopen empty, and a newly generated key cannot decrypt old secrets → document both limits and the need to retain the backup and its key.
+- An interruption before settings publication can leave an unusable cluster → retain the existing profile checks. For `desktop-09-wal`, published settings indicate a prior successful PostgreSQL start only. They do not prove application readiness or authorize a WAL reset on their own.

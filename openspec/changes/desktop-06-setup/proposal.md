@@ -2,12 +2,12 @@
 
 ## Why
 
-Recovering from a damaged installation must never silently create an empty workspace or replace its key.
+Desktop starts PostgreSQL, but a fresh cluster lacks the database the backend opens. The launcher test creates it by hand.
 
 ## What Changes
 
-- Authorize creation only during the first managed launch. Refuse interrupted setup and preserve established data. Use the existing Go database driver for the internal database creation statement.
-- Apply after `desktop-05-backend`. Use the numbered series in order. All baseline references use `21bf0ccd`.
+- Create the internal database when missing on any managed Desktop launch, as Docker does. Keep the shared recovery, migration and master key behavior.
+- Apply after `desktop-05-backend` in the numbered series starting at `21bf0ccd`. Build the Desktop tools for the Linux x64 integration test.
 
 ## Capabilities
 
@@ -15,13 +15,14 @@ Recovering from a damaged installation must never silently create an empty works
 None.
 
 ### Modified Capabilities
-- `runtime-configuration` — New installation and safe reopen.
+- `runtime-configuration` — Start Desktop with or without an existing internal database.
 
 ## Impact
 
-First-run flow, database initialization, keys, migration checks and console guards. Follow root `AGENTS.md` and `backend/AGENTS.md`.
+Desktop server startup, internal PostgreSQL maintenance, the launcher integration test and startup guidance. Follow root `AGENTS.md` and `backend/AGENTS.md`.
 
-Budget 165 implementation + 90 test lines. Cap at 500 additions against the preceding step, including replacements, new files, build code, config and fixtures. Deletions are unlimited and give no credit. Exclude prose, generated lockfiles and vendored binaries. Split before exceeding the cap.
+Estimate 30 implementation, 35 test and 5 documentation lines. Count replacements and fixtures. Split before exceeding 500 handwritten additions against the preceding step.
 
 **Out of scope**
-- Resuming setup, generating replacement secrets, transferring PostgreSQL process management to Go.
+- Changes to Docker, console commands, cluster initialization or WAL recovery.
+- Setup markers, first-launch permissions, separate migration checks and Desktop-specific key handling.

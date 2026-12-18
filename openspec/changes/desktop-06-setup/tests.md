@@ -4,26 +4,25 @@
 
 | Changed | Tests it can break | Why |
 |---|---|---|
-| First-launch mode, settings, console refusal, glossary and guides | TestDesktopProfile, TestDesktopSettings, test:backend | The launch mode controls permission to initialize |
-| Maintenance connection, migration history and startup order | internal database, lifecycle, TestInstallationType and initialization integration tests | Reopening must preserve data and resume accepted recovery first |
-| Key access | privatefiles and crypto tests | The key must survive missing or redirected storage |
+| Launcher fixture and signup journey | test:backend | A prepared database would hide a failed first launch |
+| Server lifecycle and startup guidance | TestDesktopProfile, TestDesktopToServer, TestBinary, TestServeUntilStopped, TestStartupRecoveryRefusal, TestServerLifecycle | Desktop and Docker share startup ordering, recovery and cancellation |
+| PostgreSQL maintenance | TestInternalDatabase, test:backend | Creation must target the selected cluster and preserve existing databases |
 
-Extend `pnpm --dir desktop test:backend` to initialize through the launcher and compare rows, master key and ports on reopen. Restore the unfinished marker and leave a temporary credential. Both --list-admins and relaunch must refuse without database contact, preserve the profile and explain keeping it and starting fresh. Only launcher cleanup removes the temporary credential.
+Run `pnpm --dir desktop test:backend` separately on Linux x64 with the bundled PostgreSQL 17 tools. Reuse both shutdown variants in desktop/backend.test.js.
 
-In TestDesktopProfile, supply a journal with an unfinished operation during first setup and require refusal with no creation or journal changes. Reopen an established profile with a pending migration. Remove the master key, then substitute a linked one. For each refusal compare recorded versions, affected schema and surviving key bytes without displaying secrets. Restore the key and remove migration history alone. Require refusal without reinitializing the database or replacing the key.
+- Start one with a fresh profile. For the other, start PostgreSQL, publish settings, create only `databasus_other` and stop before launching the backend. Both launches must reach readiness and accept signup without a precreated `databasus`.
+- Keep the existing shutdown, launcher death, account persistence, bind conflict and stalled connection checks.
+
+In `TestDesktopProfile`, use `restartWithOptOut` for readiness, sign-in with the saved account and unchanged master key bytes on reopen. Keep the accepted and unconfirmed recovery cases. In `checkDesktopConnection`, assert that each failed connection's captured output contains no `desktop: ready` report. Retain the exit, diagnostic, fallback and credential checks.
 
 ## Not selected
 
-Use only the internal PostgreSQL 17 fixture. No user database or UI changes. The launcher integration runs separately.
+No changes to user database engines, migration logic, key storage, UI or Docker scripts. The launcher test has no test plan selector.
 
 ## Selection
 
 ```tests
-backend ./cmd/databasus
-backend ./internal/lib/config -run '^TestDesktopSettings$'
-backend ./internal/app -run '^(TestNew|TestServe|TestLoadEnvironment|TestServerLifecycle|TestProbeStorage|TestWalStreamTimings|TestDesktopTelemetry|TestInstallationType)$'
-backend ./internal/engines/postgresql/internaldb
-backend ./internal/lib/database -run '^(TestOpen|TestReadRecordedMigrationVersions|TestMigrate)$'
-backend ./internal/lib/crypto
-backend ./internal/lib/privatefiles
+backend ./cmd/databasus -run '^(TestDesktopProfile|TestDesktopToServer|TestBinary|TestServeUntilStopped|TestStartupRecoveryRefusal)$'
+backend ./internal/app -run '^TestServerLifecycle$'
+backend ./internal/engines/postgresql/internaldb -run '^TestInternalDatabase$'
 ```
