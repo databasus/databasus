@@ -52,11 +52,14 @@ func (b *bucket) checkInspection(response *http.Response, output any) error {
 			XMLName xml.Name `xml:"Error"`
 			Code    xmlField
 		}
+
+		hasCode := func(code string) bool {
+			return hasConsistentErrorHeaders(response, code) && decodeInspection(response.Body, &failure) == nil &&
+				failure.Code.value == code
+		}
+
 		if response.StatusCode == http.StatusNotFound && query.Has("object-lock") &&
-			decodeInspection(
-				response.Body,
-				&failure,
-			) == nil && failure.Code.value == "ObjectLockConfigurationNotFoundError" {
+			hasCode("ObjectLockConfigurationNotFoundError") {
 			return errNoObjectLock
 		}
 
@@ -64,13 +67,11 @@ func (b *bucket) checkInspection(response *http.Response, output any) error {
 			if response.StatusCode == http.StatusNotFound {
 				return errMissingVersion
 			}
-			if response.StatusCode == http.StatusBadRequest && decodeInspection(response.Body, &failure) == nil &&
-				failure.Code.value == "NoSuchObjectLockConfiguration" {
+			if response.StatusCode == http.StatusBadRequest && hasCode("NoSuchObjectLockConfiguration") {
 				return errUnsetPolicy
 			}
 		}
-		if response.StatusCode == http.StatusNotImplemented && decodeInspection(response.Body, &failure) == nil &&
-			failure.Code.value == "NotImplemented" {
+		if response.StatusCode == http.StatusNotImplemented && hasCode("NotImplemented") {
 			if strings.HasPrefix(response.Header.Get("Server"), "Garage/2.") &&
 				response.Request.URL.Scheme == "https" &&
 				!b.settings.IsSkipTLSVerify {
@@ -84,6 +85,10 @@ func (b *bucket) checkInspection(response *http.Response, output any) error {
 		return fmt.Errorf("S3 inspection returned HTTP %d", response.StatusCode)
 	}
 
+	if !hasConsistentErrorHeaders(response, "") {
+		return errInspectionUnavailable
+	}
+
 	if err := decodeInspection(response.Body, output); err != nil {
 		var networkError net.Error
 		if errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &networkError) {
@@ -92,6 +97,18 @@ func (b *bucket) checkInspection(response *http.Response, output any) error {
 		return errors.New("invalid S3 inspection response")
 	}
 	return nil
+}
+
+func hasConsistentErrorHeaders(response *http.Response, code string) bool {
+	for _, name := range []string{"X-Amz-Error-Code", "X-Amzn-Errortype", "X-Minio-Error-Code"} {
+		for _, value := range response.Header.Values(name) {
+			if code == "" || value != code {
+				return false
+			}
+		}
+	}
+
+	return true
 }
 
 func decodeInspection(body io.Reader, output any) error {

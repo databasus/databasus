@@ -26,7 +26,7 @@ const retentionRule = "<Rule><DefaultRetention><Mode>COMPLIANCE</Mode><Days>90</
 
 func TestSaveFileCompliance(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"normal", "dial refusal", "governance", "lost response", "missing version", "null version", "denied lookup", "ignored headers", "short deadline", "new default", "safe refusal", "short retry", "ordinary"} {
+	for _, scenario := range []string{"normal", "dial refusal", "dial timeout", "response timeout", "governance", "lost response", "missing version", "null version", "denied lookup", "ignored headers", "short deadline", "new default", "safe refusal", "short retry", "ordinary"} {
 		t.Run("checks the committed version with "+scenario, func(t *testing.T) {
 			t.Parallel()
 			var puts, checks, reads atomic.Int32
@@ -40,7 +40,12 @@ func TestSaveFileCompliance(t *testing.T) {
 						bucket.DefaultRule = retentionRule
 					}
 				case r.Method == "PUT":
-					puts.Add(1)
+					if puts.Add(1) == 1 && scenario == "response timeout" {
+						_, _ = io.Copy(io.Discard, r.Body)
+						<-r.Context().Done()
+						return 408
+					}
+
 					if scenario == "ordinary" {
 						assert.Empty(t, r.Header.Get("X-Amz-Object-Lock-Mode"))
 						assert.Empty(t, r.Header.Get("X-Amz-Object-Lock-Retain-Until-Date"))
@@ -85,9 +90,16 @@ func TestSaveFileCompliance(t *testing.T) {
 				}
 				w.Header().Set("X-Amz-Version-Id", "written")
 			}
-			if scenario == "dial refusal" {
-				refuseSecondDial(target)
+
+			switch scenario {
+			case "dial refusal":
+				refuseSecondDial(target, syscall.ECONNREFUSED)
+			case "dial timeout":
+				refuseSecondDial(target, context.DeadlineExceeded)
+			case "response timeout":
+				target.provider.transports.verifying.ResponseHeaderTimeout = time.Second
 			}
+
 			target.provider.clock = clock.NewManual(time.Date(2030, 1, 1, 12, 0, 0, 500000000, time.UTC))
 			if scenario != "ordinary" {
 				target.settings.ObjectLockDays = new(30)
@@ -98,13 +110,13 @@ func TestSaveFileCompliance(t *testing.T) {
 			}
 			err := target.provider.SaveFile(t.Context(), target.access("wal"), strings.NewReader(payload))
 			if scenario == "dial refusal" || scenario == "normal" || scenario == "safe refusal" ||
-				scenario == "ordinary" {
+				scenario == "dial timeout" || scenario == "ordinary" {
 				require.NoError(t, err)
 			} else {
 				require.Error(t, err)
 			}
 			switch scenario {
-			case "lost response", "null version", "missing version", "new default", "ordinary":
+			case "response timeout", "lost response", "null version", "missing version", "new default", "ordinary":
 				require.Zero(t, reads.Load())
 			default:
 				require.EqualValues(t, 1, reads.Load())
@@ -118,7 +130,7 @@ func TestSaveFileCompliance(t *testing.T) {
 			case "ordinary":
 				require.Zero(t, checks.Load())
 				require.Zero(t, reads.Load())
-			case "new default", "dial refusal":
+			case "new default", "dial refusal", "dial timeout":
 				require.EqualValues(t, 2, checks.Load())
 			default:
 				require.Equal(t, puts.Load(), checks.Load())
@@ -127,13 +139,13 @@ func TestSaveFileCompliance(t *testing.T) {
 	}
 }
 
-func refuseSecondDial(target *testBucket) {
+func refuseSecondDial(target *testBucket, cause error) {
 	transport := target.provider.transports.get(target.settings.IsSkipTLSVerify)
 	transport.DisableKeepAlives = true
 	var dials atomic.Int32
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		if dials.Add(1) == 2 {
-			return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+			return nil, &net.OpError{Op: "dial", Err: cause}
 		}
 		return (&net.Dialer{}).DialContext(ctx, network, address)
 	}
@@ -154,7 +166,7 @@ func TestTestConnectionCompliance(t *testing.T) {
 		t.Cleanup(server.Close)
 		target := newStubBucket(t, server)
 		target.settings.ObjectLockDays = new(30)
-		refuseSecondDial(target)
+		refuseSecondDial(target, syscall.ECONNREFUSED)
 		err := target.provider.TestConnection(t.Context(), target.location())
 		require.ErrorIs(t, err, syscall.ECONNREFUSED)
 		require.NotErrorIs(t, err, providers.ErrObjectLock)

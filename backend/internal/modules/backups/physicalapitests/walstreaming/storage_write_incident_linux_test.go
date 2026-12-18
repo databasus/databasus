@@ -92,7 +92,7 @@ func TestPhysicalStorageWriteIncidents(t *testing.T) {
 
 	t.Run("names A and its error in the failed-backup notification when A refuses the full", func(t *testing.T) {
 		t.Parallel()
-		const storageARefusal = "Bucket of A refuses the request"
+		const storageARefusal = "Access denied"
 		incident := newWalIncident(t, false)
 		incident.storageA.MakeUnavailableWithMessage(t, incident.team.Owner, storageARefusal)
 

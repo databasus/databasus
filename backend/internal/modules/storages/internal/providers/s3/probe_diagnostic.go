@@ -1,14 +1,13 @@
 package s3
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 	"syscall"
 
-	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
@@ -22,24 +21,17 @@ func (b *bucket) probeWriteFailure(key string, err error) error {
 	}
 
 	if errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf(
-			"failed to connect to the bucket. Please check params: %w",
-			context.DeadlineExceeded,
-		)
+		return errProbeTimeout
 	}
 
 	switch getErrorCode(err) {
 	case s3ErrCodeNoSuchBucket:
 		return missingBucketError(b.settings.Bucket)
 	case s3ErrCodeAccessDenied:
-		return fmt.Errorf(
-			"credentials cannot write to '%s' in bucket '%s'",
-			key,
-			b.settings.Bucket,
-		)
+		return fmt.Errorf("credentials cannot write to '%s' in bucket '%s'", key, b.settings.Bucket)
 	}
 
-	if cause, ok := errors.AsType[syscall.Errno](err); ok {
+	if cause, hasErrno := errors.AsType[syscall.Errno](err); hasErrno {
 		return fmt.Errorf("failed to upload test file to S3: %w", cause)
 	}
 
@@ -48,13 +40,10 @@ func (b *bucket) probeWriteFailure(key string, err error) error {
 
 func (b *bucket) probeReadFailure(key string, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf(
-			"failed to connect to the bucket. Please check params: %w",
-			context.DeadlineExceeded,
-		)
+		return errProbeTimeout
 	}
 
-	if response, ok := getResponseError(err); ok && response.Code == s3ErrCodeAccessDenied {
+	if getErrorCode(err) == s3ErrCodeAccessDenied {
 		return fmt.Errorf("%w from '%s', so restores would fail", errProbeReadDenied, key)
 	}
 
@@ -68,10 +57,10 @@ func (b *bucket) probeReadFailure(key string, err error) error {
 func (b *bucket) probeFailure(stage string, err error) error {
 	isLockFailure := errors.Is(err, providers.ErrObjectLock)
 	if stage == "INITIATE" && b.settings.ObjectLockDays != nil && !isLockFailure {
-		if response, ok := getResponseError(err); ok && response.StatusCode < 500 {
+		if response, isResponseError := getResponseError(err); isResponseError && response.StatusCode < 500 {
 			switch response.Code {
 			case s3ErrCodeAccessDenied, "InvalidRequest", "InvalidArgument":
-				isLockFailure = probeProtectionReason.MatchString(response.Message)
+				isLockFailure = response.hasProtectionReason
 			case "InvalidObjectLockConfiguration",
 				"ObjectLockConfigurationNotFoundError",
 				"InvalidRetentionPeriod":
@@ -100,39 +89,20 @@ func (b *bucket) probeDiagnostic(err error) string {
 		return err.Error()
 	}
 
-	response, ok := getResponseError(err)
-	if !ok {
+	response, isResponseError := getResponseError(err)
+	if !isResponseError {
 		return "S3 did not return a valid response"
 	}
 
-	// A provider can echo signed headers, credentials or URLs in either XML field.
-	params, paramsErr := b.getClientParams()
-	if paramsErr != nil {
-		return "S3 request failed"
-	}
+	reason := cmp.Or(response.Code, fmt.Sprintf("S3 returned HTTP %d", response.StatusCode))
 
-	safe := func(value string) bool {
-		return value != "" && !strings.Contains(value, params.accessKey) &&
-			!strings.Contains(value, params.secretKey) &&
-			logging.Redact(value) == value
-	}
-
-	reason := fmt.Sprintf("S3 returned HTTP %d", response.StatusCode)
-	if probeCode.MatchString(response.Code) && safe(response.Code) {
-		reason = response.Code
-	}
-
-	if probeMessage.MatchString(response.Message) && safe(response.Message) {
+	if response.Message != "" {
 		return reason + ": " + response.Message
 	}
 
 	return reason
 }
 
-var (
-	probeProtectionReason = regexp.MustCompile(
-		`(?i)\b((put|get)objectretention|retention|retain-until-date|object[ -]?lock)\b`,
-	)
-	probeCode    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,63}$`)
-	probeMessage = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9 .,()'-]{0,255}$`)
+var probeProtectionReason = regexp.MustCompile(
+	`(?i)\b((put|get)objectretention|retention|retain-until-date|object[ -]?lock)\b`,
 )

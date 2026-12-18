@@ -3,9 +3,6 @@ package s3
 import (
 	"errors"
 	"net/http"
-
-	"github.com/aws/smithy-go"
-	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // An error without an S3 answer is a network failure before the provider answered, which is as
@@ -21,18 +18,7 @@ func isRetryableS3Error(err error) bool {
 }
 
 func getResponseError(err error) (responseError, bool) {
-	response, isResponseError := errors.AsType[*smithyhttp.ResponseError](err)
-	if !isResponseError {
-		return responseError{}, false
-	}
-
-	failure := responseError{StatusCode: response.HTTPStatusCode()}
-	if apiError, isAPIError := errors.AsType[smithy.APIError](err); isAPIError {
-		failure.Code = apiError.ErrorCode()
-		failure.Message = apiError.ErrorMessage()
-	}
-
-	return failure, true
+	return errors.AsType[responseError](err)
 }
 
 func getStatusCode(err error) int {
