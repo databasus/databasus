@@ -1,22 +1,12 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import * as fs from "node:fs";
-import { connect, createServer } from "node:net";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { listen } from "./listener.js";
 import { withProfile } from "./profile.js";
-
-async function listen(port, accepted = []) {
-  const listener = createServer((socket) => {
-    accepted.push(socket.remotePort);
-    socket.end();
-  });
-  listener.listen(port, "127.0.0.1");
-  await once(listener, "listening");
-
-  return listener;
-}
 
 test("protects the Linux profile through creation, port conflicts and failed restarts", async (context) => {
   using home = fs.mkdtempDisposableSync(join(tmpdir(), "databasus-"));
@@ -44,7 +34,7 @@ test("protects the Linux profile through creation, port conflicts and failed res
   for (const permissions of [0o644, 0]) {
     fs.chmodSync(env, permissions);
 
-    await withProfile(({ publish }) => publish());
+    await withProfile(async ({ prepareSettings, publish }) => publish(await prepareSettings()));
 
     assert.equal(mode(env), permissions);
   }
@@ -86,11 +76,12 @@ test("protects the Linux profile through creation, port conflicts and failed res
     });
 
     const settingsInode = fs.statSync(file).ino;
-    await withProfile(({ candidate, publish }) => {
+    await withProfile(async ({ prepareSettings, publish }) => {
+      const candidate = await prepareSettings();
       assert.ok(read() === valid);
       assert.notEqual(candidate.backendPort, candidate.postgresPort);
 
-      publish();
+      publish(candidate);
     });
 
     assert.notEqual(fs.statSync(file).ino, settingsInode);
@@ -106,9 +97,10 @@ test("protects the Linux profile through creation, port conflicts and failed res
     fs.writeFileSync(file, valid);
   }
 
-  await withProfile(({ publish }) => {
+  await withProfile(async ({ prepareSettings, publish }) => {
+    const candidate = await prepareSettings();
     fs.writeFileSync(file, "{");
-    assert.throws(publish, /desktop.json/);
+    assert.throws(() => publish(candidate), /desktop.json/);
     assert.ok(read() === "{");
   });
 

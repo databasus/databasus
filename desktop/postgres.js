@@ -1,0 +1,98 @@
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { hasSafeFile, prepareDirectory, withProfile } from "./profile.js";
+import { conflict, getServer } from "./postgres-owner.js";
+
+const execute = promisify(execFile);
+
+async function initialize({ root, candidate, run, signal }) {
+  const password = join(root, "initdb.pw");
+  const file = fs.openSync(password, "wx", 0o600);
+  try {
+    prepareDirectory(root);
+    if (!hasSafeFile(password) || fs.lstatSync(password).ino !== fs.fstatSync(file).ino) {
+      throw new Error("Unsafe initdb password file");
+    }
+
+    fs.writeFileSync(file, candidate.postgresPassword);
+
+    const args = ["-D", "postgres", "--encoding=UTF8", "--locale=C"];
+    args.push("--username=postgres", "--auth=scram-sha-256", "--pwfile=" + password);
+    await run("initdb", args, { signal });
+  } finally {
+    fs.closeSync(file);
+    fs.unlinkSync(password);
+  }
+}
+
+function prepareLog(root) {
+  prepareDirectory(join(root, "logs"));
+  const log = join(root, "logs/postgres.log");
+  if (!hasSafeFile(log)) fs.closeSync(fs.openSync(log, "wx", 0o600));
+}
+
+function inspectPostgres({ root, saved }, { resources = process.resourcesPath, signal }) {
+  const arch = process.arch === "arm64" ? "arm" : "x64";
+  const tools = join(resources, "assets/tools", arch, "postgresql/postgresql-17");
+  const bin = join(tools, "lib/postgresql/17/bin");
+
+  const current = (settings) => getServer({ root, saved: settings, bin });
+  let owner = current(saved);
+  let managed = owner && saved;
+
+  const limits = { cwd: root, timeout: 60000, killSignal: "SIGKILL" };
+  const run = (tool, args, options) => execute(join(bin, tool), args, { ...limits, ...options });
+  const control = (...args) => run("pg_ctl", [...args, "-D", "postgres", "-w", "-t", "30"]);
+
+  async function start(candidate) {
+    if (!saved) await initialize({ root, candidate, run, signal });
+
+    if (current(candidate) !== owner) throw new Error(conflict);
+
+    prepareLog(root);
+    if (owner) return;
+
+    signal?.throwIfAborted();
+    const options = `-h 127.0.0.1 -p ${candidate.postgresPort} -k '' -c jit=off`;
+    managed = candidate;
+    await control("start", "-l", "logs/postgres.log", "-o", options);
+
+    owner = current(managed);
+    if (!owner) throw new Error(conflict);
+  }
+
+  async function stop() {
+    if (!managed) return;
+
+    try {
+      const active = current(managed);
+      if (owner && active !== owner) throw new Error(conflict);
+
+      if (active) await control("stop", "-m", "fast");
+    } catch {
+      throw new Error("PostgreSQL shutdown uncertain. " + conflict);
+    }
+  }
+
+  return { port: managed?.postgresPort, start, stop };
+}
+
+export function withPostgres(operation, options = {}) {
+  async function launch(profile) {
+    const postgres = inspectPostgres(profile, options);
+    try {
+      const settings = await profile.prepareSettings(postgres.port);
+      await postgres.start(settings);
+      options.signal?.throwIfAborted();
+      profile.publish(settings);
+
+      return await operation({ ...profile, candidate: settings });
+    } finally {
+      await postgres.stop();
+    }
+  }
+
+  return withProfile(launch, options.root);
+}

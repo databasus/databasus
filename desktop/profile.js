@@ -27,7 +27,7 @@ function prepareProfileRoot(root) {
   }
 }
 
-function prepareDirectory(path, isPrivate = true) {
+export function prepareDirectory(path, isPrivate = true) {
   fs.mkdirSync(path, { recursive: true, mode: 0o700 });
   const entry = fs.lstatSync(path);
   const isOwned = entry.uid === process.getuid();
@@ -40,7 +40,7 @@ function prepareDirectory(path, isPrivate = true) {
   }
 }
 
-function hasSafeFile(path, { isSecret = true } = {}) {
+export function hasSafeFile(path, { isSecret = true } = {}) {
   const entry = fs.lstatSync(path, { throwIfNoEntry: false });
   if (!entry) return false;
 
@@ -78,13 +78,15 @@ export async function withProfile(operation, override) {
     prepareDirectory(join(root, "logs"));
     prepareDirectory(join(root, "browser"));
 
-    const ports = await selectPorts(saved);
-    const candidate = Object.freeze({
-      ...ports,
-      postgresPassword: saved?.postgresPassword ?? randomBytes(32).toString("hex"),
-    });
+    async function prepareSettings(postgresPort) {
+      const ports = await selectPorts(saved, postgresPort);
+      return Object.freeze({
+        ...ports,
+        postgresPassword: saved?.postgresPassword ?? randomBytes(32).toString("hex"),
+      });
+    }
 
-    function publish() {
+    function publish(candidate) {
       if (!isActive) throw new Error("Desktop profile lock released");
 
       if (isDeepStrictEqual(saved, candidate)) return;
@@ -100,7 +102,7 @@ export async function withProfile(operation, override) {
       publishSettings({ path, temporary, candidate });
     }
 
-    return await operation({ root, lock, saved, candidate, publish });
+    return await operation({ root, lock, saved, prepareSettings, publish });
   } finally {
     isActive = false;
     fs.closeSync(lock);

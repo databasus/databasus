@@ -11,9 +11,9 @@ function isAvailable(port) {
   });
 }
 
-export async function selectPorts(saved) {
-  const ports = {};
-  const services = ["backendPort", "postgresPort"];
+export async function selectPorts(saved, postgresPort) {
+  const ports = postgresPort ? { postgresPort } : {};
+  const services = postgresPort ? ["backendPort"] : ["backendPort", "postgresPort"];
 
   for (const service of services) {
     if (saved && (await isAvailable(saved[service]))) ports[service] = saved[service];
