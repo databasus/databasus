@@ -4,18 +4,18 @@
 
 ### Requirement: R2 signing and cleanup use separate evidence
 
-Databasus SHALL default the signing region to `auto` only for an R2 account endpoint at the root of a certificate-verified HTTPS URL on port 443 with exactly 32 hexadecimal digits followed by `.r2.cloudflarestorage.com`. This identity and unsupported operations SHALL NOT establish absent versioning, authorize key deletion or satisfy protection.
+Databasus SHALL default the signing region to `auto` only for an R2 account endpoint at the root of a certificate-verified HTTPS URL on port 443 with exactly 32 hexadecimal digits followed by `.r2.cloudflarestorage.com`. Neither this identity nor unsupported operations alone SHALL authorize deletion or satisfy protection.
 
-#### Scenario: An account bucket rejects signed version inspection
+#### Scenario: No independent inventory is available
 
-- **WHEN** the default R2 account endpoint rejects the signed versioning query with 400 InvalidArgument for X-Amz-Algorithm and returns 501 NotImplemented for version listing
+- **WHEN** the default R2 account endpoint rejects the signed versioning query with 400 InvalidArgument for X-Amz-Algorithm and returns 501 NotImplemented for version listing without independent R2 evidence
 - **THEN** preflight fails and cleanup stays pending across restarts without key deletion or confirmation of absence, even with empty current listings
 - **AND** after both uploads verify by key, neither probe receives an object DELETE request
 
 #### Scenario: No signing region is configured
 
 - **WHEN** the verified R2 endpoint has no configured region
-- **THEN** S3 requests use `auto` without bucket location discovery and an explicit region still takes precedence
+- **THEN** S3 requests use `auto` without a location lookup for signing and an explicit region still takes precedence
 
 #### Scenario: An endpoint resembles R2
 
@@ -27,17 +27,48 @@ Databasus SHALL default the signing region to `auto` only for an R2 account endp
 - **WHEN** access is denied, a response is malformed, version history appears or protection was requested
 - **THEN** the endpoint identity cannot establish absence or satisfy protection
 
+### Requirement: R2 cleanup requires an authoritative object inventory
+
+Only the verified account endpoint with fresh signed confirmation of the same bucket’s `auto` location and complete, strongly consistent object and upload listings SHALL qualify for R2’s irreversible key deletion contract when the two documented version operations are unavailable. History, markers, mandatory version scans or requested protection SHALL preclude this path. No region value alone SHALL prove absence of history.
+
+#### Scenario: An ordinary R2 backup can be removed
+
+- **WHEN** the verified bucket reports 400 InvalidArgument for X-Amz-Algorithm and 501 NotImplemented for version listing and the independent R2 evidence is complete
+- **THEN** preflight passes only after confirming every owned object is free of active retention and only owned keys and uploads may be removed
+- **AND** success requires fresh complete empty listings for the file and renewed bucket confirmation after the final listing
+
+#### Scenario: The independent evidence changes
+
+- **WHEN** the location is missing, denied, ambiguous or different, a listing is incomplete, a delete is refused or a version or marker appears
+- **THEN** stop ordinary removal and keep cleanup pending across restarts without claiming absence
+- **AND** retain any mandatory version scan even if the R2 evidence later returns
+
+### Requirement: R2 bucket locks protect restore access
+
+Before catalog removal and again before deleting committed data, Databasus SHALL establish that retention is absent or expired for every selected R2 object, including manifests and parts. The check SHALL neither create nor change objects. Active or uncertain protection SHALL block the whole file even when Databasus requested no retention.
+
+#### Scenario: An R2 prefix protects only one part
+
+- **WHEN** a bucket lock covers one selected part or its protection cannot be established within the shared deadline
+- **THEN** manual deletion returns 409 `backup_deletion_blocked`, retention skips the affected backup and all copies remain restorable without queuing deletion
+- **AND** an existing cleanup request stays pending without removing committed data
+
+#### Scenario: The lock expires
+
+- **WHEN** a later attempt confirms that all selected objects are clear and inventory checks pass
+- **THEN** ordinary removal can proceed without bypassing a lock or changing the bucket rules
+
 ## MODIFIED Requirements
 
 ### Requirement: Uncertain S3 deletion stays pending
 
-Preserve the existing Garage and Neon rules below. Otherwise failed, denied, ambiguous or incomplete lookups SHALL NOT establish absent versioning, including paired R2 errors. Cleanup SHALL preserve mandatory version scans, never substitute key deletion for a failed required version operation, retry unconfirmed removal across restarts and reconfirm unversioned status after the final ordinary listing before accepting absence.
+Preserve the Garage and Neon rules below and the independent R2 inventory requirement. Failed, denied, ambiguous or incomplete lookups alone SHALL NOT establish absent versioning. Cleanup SHALL preserve mandatory version scans, never substitute key deletion for a failed required version operation, retry unconfirmed removal across restarts and reconfirm unversioned status after the final ordinary listing before accepting absence.
 
 #### Scenario: Garage or Neon reports unsupported versioning
 
-- **WHEN** a certificate-verified HTTPS bucket versioning query returns structured 501 NotImplemented with a Server header starting with `Garage/2.` or from a host containing `.storage.` and ending in `.neon.tech`
+- **WHEN** a certificate-verified HTTPS bucket versioning query returns structured 501 NotImplemented with a Server header starting with `Garage/2.` or from a host containing `.storage.` and ending in `.neon.tech` with an empty or `/` endpoint path
 - **THEN** the existing ordinary path remains available without version listing unless history, markers or a mandatory version scan preclude it
-- **AND** only the verified Neon endpoint may omit the multipart listing prefix and every returned key must still match
+- **AND** only that verified Neon endpoint with an empty or `/` path may omit the multipart listing prefix and every returned key must still match
 
 #### Scenario: Pagination cannot prove absence
 
