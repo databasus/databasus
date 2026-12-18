@@ -6,7 +6,7 @@ Reading both test files proves the writes succeeded. It cannot tell an editor wh
 
 ## What Changes
 
-- Reuse backup discovery for both probes, including writes verified by key in 04. Remove only verified immutable probe versions.
+- Reuse backup discovery for both probes, including writes verified without an exact version in 04-01. Remove only verified immutable probe versions.
 - Report cleanup separately after saved and draft S3 tests. Keep saving available with a clear warning when only cleanup is uncertain or denied.
 - Retain blocking failures for writing, reading and requested protection.
 
@@ -23,7 +23,7 @@ None.
 
 ## Impact
 
-Requires 01, 02, 03 and 04 in that order. Extend the response only. Estimate 165 backend lines, 55 UI, 42 translation, 195 test and 15 guide lines. Size rationale: reuse the existing inventory scan, ownership checks and UI actions. Both deltas are needed to distinguish a safe probe result from permission to delete backups.
+Requires 01–03, 04-01 and 04-02 in that order. Extend the response only. Estimate 165 backend lines, 55 UI, 42 translation, 195 test and 15 guide lines. Size rationale: reuse the existing inventory scan, ownership checks and UI actions. Both deltas are needed to distinguish a safe probe result from permission to delete backups.
 
 Follow root and `backend/AGENTS.md` and `frontend/AGENTS.md`. No breaking changes.
 

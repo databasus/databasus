@@ -23,7 +23,7 @@ None.
 
 ## Impact
 
-Start after 06 and only with working local access to its dedicated, never-versioned Supabase test bucket. Reuse the shared inventory from 04 and Supabase target from 06. Verify with Docker, local CI fixtures and that bucket. Estimate 65 provider test, 30 workflow, 120 CI test and 20 guide lines. The release gate must require the exact cycles that establish removal.
+Start after 06 and only with working local access to its dedicated, never-versioned Supabase test bucket. Reuse the shared inventory from 04-02 and Supabase target from 06. Verify with Docker, local CI fixtures and that bucket. Estimate 45 provider test, 30 workflow, 120 CI test and 20 guide lines. The release gate must require the exact cycles that establish removal.
 
 Follow root and `backend/AGENTS.md`. **BREAKING** Release CI needs four R2 and five Supabase secrets. Missing settings or inaccessible history can now block publication.
 

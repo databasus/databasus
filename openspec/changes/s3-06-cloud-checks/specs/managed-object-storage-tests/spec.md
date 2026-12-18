@@ -27,7 +27,7 @@ Each configured target SHALL exercise ordinary S3 connection, byte-exact small a
 - **WHEN** current keys are absent but independent version discovery finds a retained backup version or marker
 - **THEN** the cycle fails before teardown even if teardown succeeds
 - **AND** incomplete required version discovery cannot prove absence
-- **AND** on versioned test targets such as MinIO, teardown keeps each marker until it confirms removal of all owned data versions beneath it, including when removal fails
+- **AND** on disposable versioned MinIO, the test leaves retained versions and markers untouched until container disposal
 
 #### Scenario: No remote settings are available
 

@@ -4,13 +4,13 @@
 
 ### Requirement: An S3 connection test verifies the requested protection
 
-Saved and draft S3 tests SHALL verify protection first and use fresh `connection-test-{uuid}` keys under the configured prefix. Each read SHALL match the bytes and unique ownership metadata of its write. Try each issued ID first. Only a missing ID or structured 501 NotImplemented on that read permits reading by key, and only without requested protection or known version history. Unverifiable protection SHALL fail the test. Removal refusal alone SHALL NOT fail it.
+Saved and draft S3 tests SHALL verify requested protection first and use fresh `connection-test-{uuid}` keys under the configured prefix. Try each issued ID first. Each read SHALL match the bytes and unique ownership metadata of its write. Only unprotected probes with no known version history may pass without confirming an issued non-null ID. Unverifiable protection SHALL fail the test. Removal refusal alone SHALL NOT fail it.
 
 #### Scenario: An unversioned service returns no version ID
 
-- **WHEN** a confirmed unversioned service accepts a probe without explicit protection
-- **THEN** the test can succeed by checking the unique key, content and ownership metadata
-- **AND** a test requesting protection cannot succeed without verifying the exact protected version
+- **WHEN** a confirmed unversioned service accepts a probe without explicit protection and returns no ID
+- **THEN** read by key and require matching content and ownership metadata
+- **AND** if protection is requested instead, a missing or literal `null` write ID fails before readback
 
 #### Scenario: A gateway cannot report versioning
 
@@ -56,19 +56,37 @@ Saved and draft S3 tests SHALL verify protection first and use fresh `connection
 - **WHEN** the multipart probe has a replaceable version and its content matches but its ownership value differs
 - **THEN** the test fails and leaves the replacement untouched
 
+#### Scenario: A suspended bucket returns the literal `null` ID
+
+- **WHEN** an unprotected probe receives the literal `null` ID and its read by that ID returns matching content and ownership
+- **THEN** the replaceable probe can pass without an immutable version, but cannot be deleted
+- **AND** any returned version header must match the requested ID exactly once
+
 #### Scenario: A version read appears successful
 
-- **WHEN** a gateway returns matching bytes for an immutable ID
-- **THEN** verification also requires the original owner and exactly one matching response version ID
-- **AND** a mismatch fails without reading by key or deleting that probe
+- **WHEN** a successful read by ID returns a version header
+- **THEN** it must contain exactly one nonempty ID matching the requested ID, with matching bytes and exactly one matching owner
+- **AND** an empty, repeated or conflicting header fails verification without another read or removal
+
+#### Scenario: A version read returns 200 without a version header
+
+- **WHEN** a service such as Garage returns HTTP 200 without a version header for an issued non-null ID
+- **THEN** matching bytes and ownership suffice if protection was not requested and versioning is absent or unknown
+- **AND** use that response once without reading again by key or treating the ID as verified
 
 #### Scenario: A service issues an ID it cannot read
 
-- **WHEN** the first version read qualifies for fallback on R2 or another service
-- **THEN** the multipart probe must still try its own ID
-- **AND** neither write is replayed
+- **WHEN** a service such as R2 returns a structured HTTP 501 `NotImplemented` on an unprotected read by ID with no known history
+- **THEN** read that key once and require the bytes and owner of that write
+- **AND** each probe must try its own issued ID regardless of how the other probe passed, without replaying either upload
+
+#### Scenario: A version must be confirmed
+
+- **WHEN** a probe has an issued non-null ID and either protection was requested or versioning is known to be enabled or suspended
+- **THEN** a missing response ID or unsupported version read fails without a key read or removal of that probe
+- **AND** unverifiable requested protection returns `OBJECT_LOCK_VERIFICATION_FAILED`
 
 #### Scenario: An exact read fails for another reason
 
-- **WHEN** a read is denied, times out or returns a malformed error, another code or different bytes
-- **THEN** verification fails without reading the latest object
+- **WHEN** a read is denied, times out, returns a malformed error, another code, different bytes or missing, duplicate or wrong ownership metadata
+- **THEN** verification fails without reading the latest object or deleting that probe

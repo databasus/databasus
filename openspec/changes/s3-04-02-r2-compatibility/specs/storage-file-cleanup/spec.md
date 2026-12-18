@@ -4,7 +4,7 @@
 
 ### Requirement: R2 cleanup verifies the destination
 
-The R2 exception SHALL apply only at the root of a certificate-verified HTTPS endpoint on port 443 with exactly 32 hexadecimal digits followed by `.r2.cloudflarestorage.com`. It SHALL require a signed bucket versioning query rejected with 400 InvalidArgument naming X-Amz-Algorithm, R2's irreversible deletion and strongly consistent listing guarantees, complete object and multipart inventories and no requested protection, known history, markers or mandatory version scan.
+The R2 exception SHALL require a certificate-verified HTTPS root endpoint on port 443 with exactly 32 hexadecimal digits followed by `.r2.cloudflarestorage.com`, a query-signed versioning request rejected with structured 400 InvalidArgument naming X-Amz-Algorithm, irreversible deletion, strongly consistent listings and complete object and multipart inventories. Requested protection on the original write, known history, markers or a mandatory version scan SHALL rule it out.
 
 #### Scenario: An ordinary R2 backup can be removed
 
@@ -12,15 +12,22 @@ The R2 exception SHALL apply only at the root of a certificate-verified HTTPS en
 - **THEN** read-only preflight and cleanup may use ordinary listings without an extra version listing or location check
 - **AND** cleanup removes only owned keys and uploads, checks mode before each key deletion and confirms absence with fresh complete empty listings and a final mode check
 
+#### Scenario: Protection settings change after registration
+
+- **WHEN** a protected write fails and the storage minimum is cleared before a retry
+- **THEN** the original request still excludes ordinary R2 cleanup after restart, even without a recorded deadline or after it expires
+- **AND** without sufficient version and protection evidence, cleanup remains pending without deleting by key or confirming absence
+- **AND** enabling a minimum later does not retroactively protect an ordinary write or waive any independent protection checks
+
 #### Scenario: The exception cannot establish safe removal
 
-- **WHEN** the endpoint fails verification, the error names another parameter, inspection is denied or malformed, a listing is incomplete or evidence changes
+- **WHEN** the endpoint fails verification, the error names another parameter such as `x-id`, inspection returns 403 or is malformed, a listing is incomplete or evidence changes
 - **THEN** the exception authorizes neither deletion nor confirmation of absence, even after restart
 - **AND** any mandatory version scan remains required
 
 ### Requirement: R2 bucket lock refusals leave cleanup pending
 
-R2 SHALL enforce native bucket locks at deletion. Manual deletion, retention and cleanup SHALL skip native lock probes. This exception to `backup-deletion-protection` leaves S3 Object Lock and inventory checks in force.
+Databasus SHALL rely on R2 to enforce native bucket locks at deletion. Manual deletion, retention and cleanup SHALL skip native lock probes. Only native R2 bucket locks are exempt from both `backup-deletion-protection` and “S3 cleanup verifies the entire file before removal”. All inventory and whole-file S3 Object Lock checks, including holds and retention, remain mandatory.
 
 #### Scenario: A lock blocks part of a file
 
@@ -71,33 +78,3 @@ Failed, denied, ambiguous or incomplete lookups alone SHALL NOT establish absent
 
 - **WHEN** bucket inspection remains denied but the retry confirms a complete empty version inventory and no unfinished uploads for the file
 - **THEN** the obligation completes without another delete request
-
-### Requirement: A connection check owns only its probe version
-
-Cleanup SHALL attempt removal only by verified immutable version ID at the written key in the configured prefix. It SHALL never create markers or remove probes read by key, literal `null` versions or unsupported IDs, even after a later failure. Readback SHALL NOT establish bucket history or authorize backup removal. A removal refusal SHALL leave successful verification unchanged.
-
-#### Scenario: Removal of an unprotected probe is allowed
-
-- **WHEN** a verified probe has an immutable version ID and removal is allowed
-- **THEN** the probe disappears without creating a marker or removing any other version
-
-#### Scenario: A writer replaces a probe after verification
-
-- **WHEN** a writer overwrites an unversioned or null version with identical content after readback
-- **THEN** cleanup leaves the replacement untouched and the successful test result stands
-
-#### Scenario: Concurrent probes remain isolated
-
-- **WHEN** concurrent tests write to an unversioned bucket or a suspended bucket returning the null ID
-- **THEN** each check uses a different key and never removes the other probe or creates a marker
-
-#### Scenario: Probe removal is unsafe
-
-- **WHEN** a bucket with known version history returns no version ID for a probe
-- **THEN** verification fails, cleanup issues no delete request and earlier probes remain untouched
-
-#### Scenario: A probe passes by key
-
-- **WHEN** verification succeeds by key and the second upload succeeds, fails or is cancelled
-- **THEN** cleanup leaves every key-verified probe untouched and may abort only the known unfinished upload
-- **AND** without independent evidence for safe removal, backup cleanup stays pending
