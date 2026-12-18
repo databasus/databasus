@@ -428,7 +428,8 @@ While the resource address of a saved storage in the edit form differs from the 
 #### Scenario: Endpoint returned to the saved value
 
 - **WHEN** a member changes the endpoint of a saved S3 storage in the form and then restores its saved value
-- **THEN** the message disappears, and the test control is available
+- **THEN** the address-change messages disappear and stored keys can be reused
+- **AND** the test control is available only if the settings are valid, so restoring an invalid saved endpoint keeps testing disabled
 
 #### Scenario: Address returned after a secret was typed
 
@@ -1324,3 +1325,38 @@ The server SHALL enforce endpoint rules before contact. Validation errors and lo
 - **WHEN** a member reads a storage with an invalid endpoint or derived AWS address
 - **THEN** the saved endpoint and region remain visible and the separate S3 keys remain omitted
 - **AND** an authorized saved test with the current probe revision returns HTTP 200 with `isConnected=false` and a safe error before provider contact
+
+### Requirement: S3 forms prevent unsafe submissions
+
+The settings form SHALL independently enforce the server endpoint rules. It SHALL show one immediate localized correction beside the offending Endpoint or Region field, omit the submitted value from errors and prevent testing and saving invalid drafts.
+
+#### Scenario: An editor tests and saves an HTTP gateway
+
+- **WHEN** an editor enters a valid path-style endpoint such as `http://gateway.example.com:9000/s3` and supplies both keys and a bucket
+- **THEN** the form allows a connection test and sends the same HTTP URL when testing and saving after success
+
+#### Scenario: An editor enters an invalid endpoint
+
+- **WHEN** an editor types or pastes an invalid endpoint in new or saved settings
+- **THEN** the form identifies the offending part, including a missing host or unsupported scheme, without sending a test or save request
+- **AND** if the default AWS address is invalid, the correction beside Region offers an example and automatic detection
+- **AND** correction clears the error and preserves the draft
+- **AND** changing the saved address requires both keys again and a successful retest before saving
+
+#### Scenario: An editor corrects an address template
+
+- **WHEN** an editor enters `https://{account}.example.com` or `https:/host`
+- **THEN** the form blocks submission and asks for a server address or the correct `http://` or `https://` prefix respectively
+- **AND** a valid scoped IPv6 address such as `http://[fe80::1%25eth0]:9000` can be tested unchanged
+
+#### Scenario: An editor leaves a colon before a path
+
+- **WHEN** an editor enters a host with an empty port before a path, such as `192.168.1.10:/s3`
+- **THEN** the form requests an HTTP or HTTPS prefix and blocks submission
+- **AND** adding either prefix allows testing with otherwise valid settings
+
+#### Scenario: Only virtual hosting prevents a gateway connection
+
+- **WHEN** an editor enables virtual hosting on a saved, valid HTTPS gateway path
+- **THEN** the form immediately directs the editor to turn off virtual hosting in Advanced settings
+- **AND** reverting that option without changing the saved endpoint allows testing with the stored keys

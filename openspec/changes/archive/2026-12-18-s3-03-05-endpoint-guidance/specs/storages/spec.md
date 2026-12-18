@@ -19,6 +19,18 @@ The settings form SHALL independently enforce the server endpoint rules. It SHAL
 - **AND** correction clears the error and preserves the draft
 - **AND** changing the saved address requires both keys again and a successful retest before saving
 
+#### Scenario: An editor corrects an address template
+
+- **WHEN** an editor enters `https://{account}.example.com` or `https:/host`
+- **THEN** the form blocks submission and asks for a server address or the correct `http://` or `https://` prefix respectively
+- **AND** a valid scoped IPv6 address such as `http://[fe80::1%25eth0]:9000` can be tested unchanged
+
+#### Scenario: An editor leaves a colon before a path
+
+- **WHEN** an editor enters a host with an empty port before a path, such as `192.168.1.10:/s3`
+- **THEN** the form requests an HTTP or HTTPS prefix and blocks submission
+- **AND** adding either prefix allows testing with otherwise valid settings
+
 #### Scenario: Only virtual hosting prevents a gateway connection
 
 - **WHEN** an editor enables virtual hosting on a saved, valid HTTPS gateway path

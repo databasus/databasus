@@ -130,6 +130,26 @@ for (const context of visualContexts) {
       if (context.width === 320) {
         await enlargeText(page.getByRole('main'));
         if (provider.settings.type === 'S3') {
+          const endpoint = page.getByLabel(dictionary.storages.fields.endpoint, { exact: true });
+          const savedEndpoint = await endpoint.inputValue();
+
+          await endpoint.fill('gateway.example.com/s3//');
+
+          const correction = page.getByText(dictionary.storages.edit.s3.invalidPath);
+          await expect(correction).toBeVisible();
+
+          await enlargeText(correction);
+
+          await expect(endpoint).toBeFocused();
+          expect(
+            await correction.evaluate((element) => element.scrollWidth <= element.clientWidth),
+          ).toBe(true);
+          await assertAccountReflow(page.getByRole('main'));
+
+          await endpoint.fill(savedEndpoint);
+
+          await expect(correction).toHaveCount(0);
+
           const lock = dictionary.storages.lock;
           await page.getByLabel(lock.label, { exact: true }).fill('30');
           await testConnection.click();

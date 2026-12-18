@@ -28,7 +28,7 @@ Add storage                                      [x]
   Access key [********]
   Secret key [********]
   Endpoint [ftp://s3.example.com] [AWS help]
-    Use HTTP or HTTPS.
+    Start the address with http:// or https://.
   [Advanced settings]
   [Test connection - disabled]
 
@@ -46,10 +46,10 @@ After returning to AWS defaults and editing Region
   [Test connection - disabled] [Cancel]
 ```
 
-Use the missing-host message for `https://` and the scheme message for `ftp://s3.example.com`. Validate AWS Region with Endpoint blank, allowing an empty Region for discovery as in 03.04. Use the credential correction only for @ in the authority. Use the path correction for @ in a path. Other field errors replace the example above.
+Use the missing-host message for `https://` and the prefix correction for `https:/host`, `ftp://s3.example.com` and `192.168.1.10:/s3`. Validate AWS Region with Endpoint blank, allowing an empty Region for discovery as in 03.04. Use the credential correction only for @ in the authority. Use the path correction for @ or :/ in a path. Check raw host characters before parsing, and validate scoped IPv6 addresses without losing their zone. Other field errors replace the example above.
 
 - Enter the S3 server address.
-- Use HTTP or HTTPS.
+- Start the address with http:// or https://.
 - Remove ? or # and everything after it.
 - Turn off “Use virtual-hosted style” in Advanced settings.
 - Use one slash between path parts and at most one at the end. Use only English letters, digits and `-._~`. A path part cannot be just `.` or `..`.

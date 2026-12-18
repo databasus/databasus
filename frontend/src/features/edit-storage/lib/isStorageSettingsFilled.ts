@@ -1,5 +1,6 @@
 import { AzureBlobAuthMethod, type StorageSettings, StorageType } from '@/entities/storages';
 import { getLockDaysError } from '@/features/edit-storage/lib/getLockDaysError';
+import { getS3AddressError } from '@/features/edit-storage/lib/getS3AddressError';
 import { isStorageAddressChanged } from '@/features/edit-storage/lib/isStorageAddressChanged';
 
 // SFTP can retain only credentials present in its acknowledged saved method set.
@@ -15,6 +16,7 @@ export const isStorageSettingsFilled = (
       return true;
     case StorageType.S3:
       return (
+        !getS3AddressError(settings) &&
         !getLockDaysError(settings.objectLockDays) &&
         !!settings.s3Bucket &&
         (canKeepAddressBoundSecret || (!!settings.s3AccessKey && !!settings.s3SecretKey))

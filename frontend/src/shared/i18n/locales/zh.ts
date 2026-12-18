@@ -2755,6 +2755,14 @@ export const zh: typeof en = {
           notNeonCredentials: '该文本不是 Neon Object Storage 的凭据块',
           guide: '如何配合 Neon Object Storage 使用？',
         },
+        invalidHost: '请输入 S3 服务器地址。',
+        invalidScheme: '地址应以 http:// 或 https:// 开头。',
+        removeCredentials: '请删除 @ 及其前面的用户名或密码。',
+        removeSuffix: '请删除 ? 或 # 及其后的所有内容。',
+        invalidPath:
+          '路径各段之间用一个斜杠分隔，末尾最多保留一个斜杠。每段只能使用英文字母、数字和符号 -._~，不能仅由一个或两个点组成。',
+        disableVirtualHosting: '请在“高级设置”中取消勾选“使用虚拟主机式域名”。',
+        invalidRegion: '请输入 AWS 区域（如 us-east-1），或留空以自动检测。',
         endpointTooltip: '自定义 S3 兼容端点的 URL（可选，使用 AWS S3 时留空）',
         prefixTooltip:
           "所有对象键的可选前缀（例如 'backups/' 或 'my_team/'）。部分 S3 兼容存储可能不支持。创建后无法修改（否则会丢失备份）。",

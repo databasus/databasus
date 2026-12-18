@@ -2802,6 +2802,16 @@ export const id: typeof en = {
           notNeonCredentials: 'Teks ini bukan blok kredensial Neon Object Storage',
           guide: 'Bagaimana cara menggunakan Neon Object Storage?',
         },
+        invalidHost: 'Masukkan alamat server S3.',
+        invalidScheme: 'Awali alamat dengan http:// atau https://.',
+        removeCredentials: 'Hapus @ beserta nama pengguna atau kata sandi di depannya.',
+        removeSuffix: 'Hapus tanda ? atau # dan semua karakter setelahnya.',
+        invalidPath:
+          'Pisahkan bagian jalur dengan satu garis miring dan gunakan paling banyak satu di akhir. Gunakan hanya huruf A-Z dan a-z, angka, serta karakter -._~. Tiap bagian tidak boleh hanya berupa satu atau dua titik.',
+        disableVirtualHosting:
+          'Di “Pengaturan lanjutan”, hapus centang “Gunakan gaya virtual-hosted”.',
+        invalidRegion:
+          'Masukkan wilayah AWS seperti us-east-1 atau kosongkan kolom ini untuk deteksi otomatis.',
         endpointTooltip:
           'URL endpoint khusus yang kompatibel dengan S3 (opsional, kosongkan untuk AWS S3)',
         prefixTooltip:

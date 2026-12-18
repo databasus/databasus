@@ -2985,6 +2985,17 @@ export const fr: typeof en = {
           notNeonCredentials: "Ce texte n'est pas un bloc d'identifiants Neon Object Storage",
           guide: 'Comment utiliser Neon Object Storage ?',
         },
+        invalidHost: 'Saisissez l’adresse du serveur S3.',
+        invalidScheme: 'Commencez l’adresse par http:// ou https://.',
+        removeCredentials:
+          'Supprimez @ ainsi que le nom d’utilisateur ou le mot de passe qui le précède.',
+        removeSuffix: 'Supprimez le signe ? ou # et tout ce qui suit.',
+        invalidPath:
+          'Séparez les segments par une seule barre oblique et gardez-en au plus une à la fin. Utilisez uniquement les lettres de A à Z et de a à z, les chiffres et les caractères -._~. Un segment ne peut pas se limiter à un ou deux points.',
+        disableVirtualHosting:
+          'Dans « Paramètres avancés », décochez « Utiliser le style virtual-hosted ».',
+        invalidRegion:
+          'Saisissez une région AWS, par exemple us-east-1, ou laissez ce champ vide pour la détection automatique.',
         endpointTooltip:
           "URL d'un endpoint compatible S3 personnalisé (facultatif, laissez vide pour AWS S3)",
         prefixTooltip:

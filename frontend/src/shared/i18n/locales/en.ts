@@ -2897,6 +2897,15 @@ export const en = {
           notNeonCredentials: 'The text is not a Neon Object Storage credentials block',
           guide: 'How to use with Neon Object Storage?',
         },
+        invalidHost: 'Enter the S3 server address.',
+        invalidScheme: 'Start the address with http:// or https://.',
+        removeCredentials: 'Remove @ and any username or password before it.',
+        removeSuffix: 'Remove ? or # and everything after it.',
+        invalidPath:
+          'Use one slash between path parts and at most one at the end. Use only English letters, digits and -._~. A path part cannot be just . or ..',
+        disableVirtualHosting: 'Turn off “Use virtual-hosted style” in Advanced settings.',
+        invalidRegion:
+          'Enter an AWS region such as us-east-1, or leave Region blank for automatic detection.',
         endpointTooltip: 'Custom S3-compatible endpoint URL (optional, leave empty for AWS S3)',
         prefixTooltip:
           "Optional prefix for all object keys (e.g., 'backups/' or 'my_team/'). May not work with some S3-compatible storages. Cannot be changed after creation (otherwise backups will be lost).",

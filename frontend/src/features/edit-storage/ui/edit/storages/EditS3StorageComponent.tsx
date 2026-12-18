@@ -18,6 +18,7 @@ import {
   type S3StorageSettings,
 } from '@/entities/storages';
 import { getLockDaysError } from '@/features/edit-storage/lib/getLockDaysError';
+import { getS3AddressError } from '@/features/edit-storage/lib/getS3AddressError';
 import { NeonCredentialsPasteComponent } from '@/features/edit-storage/ui/edit/storages/NeonCredentialsPasteComponent';
 import { getWebsitePageUrl, useLocale } from '@/shared/i18n';
 import { toOptionalValue } from '@/shared/lib';
@@ -50,6 +51,7 @@ export function EditS3StorageComponent({
   const isSecretKeyRequiredAgain = isAddressChanged && !settings.s3SecretKey;
   const lockDaysId = useId();
   const lockDaysUnitId = useId();
+  const addressError = getS3AddressError(settings);
   const lockError = getLockDaysError(settings.objectLockDays);
   const hasAdvancedValues =
     settings.objectLockDays !== undefined ||
@@ -129,6 +131,8 @@ export function EditS3StorageComponent({
         </div>
         <TextInput
           aria-label={t('storages.fields.region')}
+          error={!settings.s3Endpoint && addressError && t(addressError)}
+          classNames={{ error: 'wrap-anywhere' }}
           value={settings.s3Region || ''}
           onChange={(e) => {
             onChange({ ...settings, s3Region: toOptionalValue(e.target.value.trim()) });
@@ -209,6 +213,8 @@ export function EditS3StorageComponent({
         <div className="flex w-full min-w-0 items-center">
           <TextInput
             aria-label={t('storages.fields.endpoint')}
+            error={settings.s3Endpoint && addressError && t(addressError)}
+            classNames={{ error: 'wrap-anywhere' }}
             value={settings.s3Endpoint || ''}
             onChange={(e) => {
               onChange({ ...settings, s3Endpoint: toOptionalValue(e.target.value.trim()) });
