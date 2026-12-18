@@ -8,7 +8,6 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-// Credentials baked into every test MinIO container (the S3-compatible backend).
 const (
 	MinioRootUser     = "testuser"
 	MinioRootPassword = "testpassword"
@@ -35,12 +34,18 @@ func StartMinio(t *testing.T) Endpoint {
 func StartMinioContainer(t *testing.T) ContainerHandle {
 	t.Helper()
 
+	return StartMinioWithKeyPrefix(t, "")
+}
+
+func StartMinioWithKeyPrefix(t *testing.T, prefix string) ContainerHandle {
+	t.Helper()
+
 	req := testcontainers.ContainerRequest{
 		Image:        MinioImage,
 		ExposedPorts: []string{minioPort},
 		Env: map[string]string{
-			"MINIO_ROOT_USER":     MinioRootUser,
-			"MINIO_ROOT_PASSWORD": MinioRootPassword,
+			"MINIO_ROOT_USER":     prefix + MinioRootUser,
+			"MINIO_ROOT_PASSWORD": prefix + MinioRootPassword,
 		},
 		Cmd: []string{"server", "/data"},
 		// The live and ready endpoints answer 200 while S3 requests still fail with "Server not

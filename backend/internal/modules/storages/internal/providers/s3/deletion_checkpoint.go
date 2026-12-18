@@ -28,17 +28,19 @@ type deletionInventory struct {
 	PendingPages     []pageCheck      `json:"pending_pages"`
 }
 
-func (d *inventoryScan) resume(ctx context.Context) error {
+func (d *inventoryScan) loadCheckpoint(ctx context.Context, endpoint string) error {
 	settings := d.bucket.settings
 	address := fmt.Sprintf(
 		"%s\x00%s\x00%s\x00%t",
-		*d.client.Options().BaseEndpoint,
+		endpoint,
 		settings.Bucket,
 		d.base,
 		settings.IsVirtualHostedStyle,
 	)
 	destination := sha256.Sum256([]byte(address))
+
 	d.state.Destination = destination
+
 	if d.checkpoint != nil {
 		progress, found, err := d.checkpoint.Load(ctx)
 		if err != nil {
@@ -46,7 +48,6 @@ func (d *inventoryScan) resume(ctx context.Context) error {
 		}
 
 		if found {
-			d.hasResumed = true
 			if err = json.Unmarshal(progress, &d.state); err != nil {
 				return err
 			}
@@ -54,9 +55,15 @@ func (d *inventoryScan) resume(ctx context.Context) error {
 			if d.state.Destination != destination {
 				return errors.New("S3 cleanup destination changed")
 			}
+
+			d.hasResumed = true
 		}
 	}
 
+	return nil
+}
+
+func (d *inventoryScan) resume(ctx context.Context) error {
 	mode := d.bucket.inspectVersioning(ctx, d.client)
 	if (d.state.IsDeleting && d.state.IsUnversioned) || (mode == versionHistory && !d.state.RequiresVersions) {
 		return d.requireVersions(ctx)

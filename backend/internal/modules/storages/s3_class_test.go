@@ -133,6 +133,9 @@ func TestS3MultipartProbe(t *testing.T) {
 			var aborts, initiations, parts atomic.Int32
 			var mutex sync.Mutex
 			proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.True(t, strings.HasPrefix(r.URL.Path, "/storage/v1/s3/backups"))
+				r.URL.Path = strings.TrimPrefix(r.URL.Path, "/storage/v1/s3")
+
 				mutex.Lock()
 				defer mutex.Unlock()
 				query := r.URL.Query()
@@ -191,7 +194,7 @@ func TestS3MultipartProbe(t *testing.T) {
 			t.Cleanup(proxy.Close)
 			settings := apiclient.S3StorageSettings{
 				S3Bucket:    "backups",
-				S3Endpoint:  &proxy.URL,
+				S3Endpoint:  new(proxy.URL + "/storage/v1/s3"),
 				S3Region:    new("us-east-1"),
 				S3AccessKey: new("ProbeAccess123"),
 				S3SecretKey: new("ProbeSecret456"),

@@ -121,6 +121,8 @@ func TestTestConnectionMultipartFailure(t *testing.T) {
 			var owner string
 			var mutex sync.Mutex
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.True(t, strings.HasPrefix(r.URL.Path, "/gateway/test-bucket"))
+
 				query := r.URL.Query()
 				switch {
 				case query.Has("versioning"):
@@ -192,6 +194,7 @@ func TestTestConnectionMultipartFailure(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 			target := newStubBucket(t, server)
+			target.settings.Endpoint += "/gateway"
 
 			err := target.provider.TestConnection(t.Context(), target.location())
 

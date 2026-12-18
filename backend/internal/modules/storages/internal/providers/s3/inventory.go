@@ -101,6 +101,7 @@ func (b *bucket) isVerifiedNeonEndpoint(client *s3.Client) bool {
 	endpoint, _ := url.Parse(*client.Options().BaseEndpoint)
 	host := endpoint.Hostname()
 	return endpoint.Scheme == "https" && !b.settings.IsSkipTLSVerify &&
+		(endpoint.Path == "" || endpoint.Path == "/") &&
 		strings.Contains(host, ".storage.") && strings.HasSuffix(host, ".neon.tech")
 }
 

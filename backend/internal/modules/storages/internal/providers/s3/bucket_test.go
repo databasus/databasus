@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/lib/clock"
+	test_utils "databasus-backend/internal/lib/httpclienttest"
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/modules/storages/internal/providers"
 	"databasus-backend/internal/modules/storages/internal/providers/providertest"
@@ -224,23 +225,41 @@ func TestEndpointRouting(t *testing.T) {
 
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.NotEmpty(t, r.Header.Get("Authorization"))
-		signed.Add(1)
+
+		if signed.Add(1) == 1 {
+			assert.True(t, strings.HasPrefix(r.URL.Path, "/gateway/test-bucket/connection-test-"))
+		}
+
 		http.Redirect(w, r, destination.URL, http.StatusTemporaryRedirect)
 	}))
 	t.Cleanup(origin.Close)
 
 	target := newStubBucket(t, origin)
-	target.settings.Endpoint += "/gateway"
 	target.settings.Region = ""
+
+	for _, path := range []string{"//", "/a//b", "/a/.", "/../b", "/a//", "/%61", "/a+b", "/a?", "/a#"} {
+		target.settings.Endpoint = origin.URL + path
+
+		require.Error(t, target.provider.TestConnection(t.Context(), target.location()))
+	}
+
+	target.settings.Endpoint = origin.URL + "/gateway"
+	target.settings.IsVirtualHostedStyle = true
 
 	require.Error(t, target.provider.TestConnection(t.Context(), target.location()))
 	require.Zero(t, signed.Load())
 
-	target.settings.Endpoint = origin.URL
+	target.settings.IsVirtualHostedStyle = false
 	target.settings.Region = "us-east-1"
 
 	require.Error(t, target.provider.TestConnection(t.Context(), target.location()))
 	require.EqualValues(t, 1, signed.Load())
+	require.Zero(t, redirected.Load())
+
+	target.settings.Endpoint = origin.URL
+
+	require.Error(t, target.provider.TestConnection(t.Context(), target.location()))
+	require.EqualValues(t, 2, signed.Load())
 	require.Zero(t, redirected.Load())
 }
 
@@ -256,6 +275,8 @@ func TestBucketAddressing(t *testing.T) {
 		path      string
 	}{
 		{"uses path addressing with a custom endpoint", "http://storage.example", "backups", false, "storage.example", "/backups/archive.parts"},
+		{"keeps the bucket after a gateway path on AWS", "https://s3.eu-west-1.amazonaws.com/gateway", "backups", false, "s3.eu-west-1.amazonaws.com", "/gateway/backups/archive.parts"},
+		{"defaults to HTTPS with a gateway path", "storage.example/a-._~9/b/", "backups", false, "storage.example", "/a-._~9/b/backups/archive.parts"},
 		{"uses a virtual host when requested", "http://storage.example", "backups", true, "backups.storage.example", "/archive.parts"},
 		{"uses a virtual host with a dotted bucket when forced", "https://storage.example", "team.backups", true, "team.backups.storage.example", "/archive.parts"},
 		{"uses the regional AWS host without a custom endpoint", "", "backups", false, "backups.s3.eu-west-1.amazonaws.com", "/archive.parts"},
@@ -302,5 +323,68 @@ func TestBucketAddressing(t *testing.T) {
 			require.Error(t, err)
 			require.EqualValues(t, 1, requests.Load())
 		})
+	}
+}
+
+func TestGatewayTransfers(t *testing.T) {
+	t.Parallel()
+
+	raw, target := startMinioBucket(t, 2)
+	gateway := providertest.StartS3Gateway(t, raw.Client, testBucketName)
+	tunnel := test_utils.StartTunnelProxy(t)
+	target.provider.transports.verifying.Proxy = http.ProxyURL(tunnel.URL)
+	target.provider.transports.skippingCheck.Proxy = http.ProxyURL(tunnel.URL)
+	target.settings.Endpoint = strings.TrimPrefix(gateway.Endpoint, "https://") + "/"
+	target.settings.Bucket = "backups"
+	target.settings.Prefix = "team"
+
+	err := target.provider.TestConnection(t.Context(), target.location())
+
+	require.ErrorContains(t, err, "S3 did not return a valid response")
+	require.Zero(t, gateway.Requests.Load())
+	require.Len(t, tunnel.GetReceivedRequests(), 1)
+
+	target.settings.IsSkipTLSVerify = true
+
+	const prefix = "v1/s3/backups/team/"
+	small, large := generateBytes(4096), generateBytes(11<<20)
+
+	target.saveFile(t, "a +%.db", small)
+	target.saveFile(t, "archive", large)
+
+	require.ElementsMatch(t, []string{
+		prefix + "a +%.db",
+		prefix + "archive.parts",
+		prefix + "archive.part000001",
+		prefix + "archive.part000002",
+	}, raw.listObjectKeys(t, ""))
+	require.Equal(t, small, target.readWholeFile(t, "a +%.db"))
+	require.Equal(t, large, target.readWholeFile(t, "archive"))
+	require.True(t, gateway.HasResumed.Load())
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	key := prefix + "cancelled.part000001"
+	source := &cancelAfterReader{payload: large, cancelAt: 7 << 20, cancel: func() {
+		cancel()
+		assert.True(t, raw.hasIncompleteUpload(t, key))
+	}}
+
+	err = target.provider.SaveFile(ctx, target.access("cancelled"), source)
+
+	require.ErrorIs(t, err, context.Canceled)
+	require.False(t, raw.hasIncompleteUpload(t, key))
+	require.Empty(t, raw.listObjectKeys(t, prefix+"cancelled"))
+
+	for _, name := range []string{"a +%.db", "archive"} {
+		require.NoError(t, target.provider.DeleteFile(t.Context(), target.access(name)))
+	}
+
+	require.Empty(t, raw.listObjectKeys(t, ""))
+
+	requests := tunnel.GetReceivedRequests()
+	require.GreaterOrEqual(t, len(requests), 2)
+	for _, request := range requests {
+		assert.Equal(t, http.MethodConnect, request.Method)
 	}
 }
