@@ -32,54 +32,55 @@ func (state *deletionInventory) restartListing() {
 }
 
 // A continuation can remain valid when an earlier page changes between claims.
-func (d *fileDeletion) recheckInventory(ctx context.Context) error {
+func (d *inventoryScan) recheckInventory(ctx context.Context) error {
 	state := &d.state
 	// A resumed comparison can stop again before the earlier pages are verified.
 	// Keep every version page until all pending multipart checks have finished.
 	hasPriorPages := len(state.PendingPages) > 0
-	needsFinalRecheck := !state.IsFinalRecheck && (state.IsMultipart || state.Cursor != (inventoryCursor{}))
+	shouldRecheck := !state.IsFinalRecheck && (state.IsMultipart || state.Cursor != (inventoryCursor{}))
 	for !state.IsComplete {
 		next := deletionInventory{
 			IsUnversioned: state.IsUnversioned,
 			Cursor:        state.Cursor,
 			IsMultipart:   state.IsMultipart,
 		}
+
 		if err := d.listPage(ctx, &next); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			if errors.Is(err, errInspectionUnavailable) {
-				return err
-			}
-			return errors.Join(err, d.reset(ctx))
+			return err
 		}
+
 		if !state.acceptPage(next) {
 			return errors.Join(errors.New("S3 inventory changed"), d.reset(ctx))
 		}
+
 		if state.IsFinalRecheck {
 			digest, err := pageDigest(next)
 			if err != nil {
 				return err
 			}
+
 			state.PendingPages = append(
 				state.PendingPages,
 				pageCheck{Start: state.Cursor, IsMultipart: state.IsMultipart, Digest: digest},
 			)
 		}
+
 		state.Cursor = next.Cursor
 		state.IsMultipart = next.IsMultipart
 		state.IsComplete = next.IsComplete
-		if state.IsComplete && needsFinalRecheck {
+		if state.IsComplete && shouldRecheck {
 			state.restartListing()
 			state.IsFinalRecheck = true
-			needsFinalRecheck = false
+			shouldRecheck = false
 		} else if state.IsComplete && !hasPriorPages {
 			state.PendingPages = nil
 		}
+
 		if err := d.save(ctx); err != nil {
 			return err
 		}
 	}
+
 	return d.verifyEarlierPages(ctx)
 }
 
@@ -90,15 +91,17 @@ func (state *deletionInventory) acceptPage(next deletionInventory) bool {
 		!hasPagePrefix(state.Uploads[state.VerifiedUploads:], next.Uploads) {
 		return false
 	}
+
 	state.VerifiedData += len(next.Data)
 	state.VerifiedMarkers += len(next.Markers)
 	state.VerifiedUploads += len(next.Uploads)
-	finishedVersions := !state.IsMultipart && next.IsMultipart
-	finishedUploads := next.IsComplete
-	if (finishedVersions && (state.VerifiedData != len(state.Data) || state.VerifiedMarkers != len(state.Markers))) ||
-		(finishedUploads && state.VerifiedUploads != len(state.Uploads)) {
+	hasFinishedVersions := !state.IsMultipart && next.IsMultipart
+	hasFinishedUploads := next.IsComplete
+	if (hasFinishedVersions && (state.VerifiedData != len(state.Data) || state.VerifiedMarkers != len(state.Markers))) ||
+		(hasFinishedUploads && state.VerifiedUploads != len(state.Uploads)) {
 		return false
 	}
+
 	return true
 }
 
@@ -107,12 +110,13 @@ func pageDigest(page deletionInventory) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	return fmt.Sprintf("%x", sha256.Sum256(encoded)), nil
 }
 
 // Pages arrive in version-then-upload order. Reading them back from the end
 // ensures that a multipart interruption cannot leave the version list stale.
-func (d *fileDeletion) verifyEarlierPages(ctx context.Context) error {
+func (d *inventoryScan) verifyEarlierPages(ctx context.Context) error {
 	state := &d.state
 	for len(state.PendingPages) > 0 {
 		index := len(state.PendingPages) - 1
@@ -122,28 +126,27 @@ func (d *fileDeletion) verifyEarlierPages(ctx context.Context) error {
 			Cursor:        check.Start,
 			IsMultipart:   check.IsMultipart,
 		}
+
 		if err := d.listPage(ctx, &page); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			if errors.Is(err, errInspectionUnavailable) {
-				return err
-			}
-			return errors.Join(err, d.reset(ctx))
+			return err
 		}
+
 		state.RequiresVersions = state.RequiresVersions || page.RequiresVersions
 		digest, err := pageDigest(page)
 		if err != nil {
 			return err
 		}
+
 		if digest != check.Digest {
 			return errors.Join(errors.New("S3 inventory changed"), d.reset(ctx))
 		}
+
 		state.PendingPages = state.PendingPages[:index]
 		if err := d.save(ctx); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 

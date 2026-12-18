@@ -1,0 +1,122 @@
+package s3
+
+import (
+	"context"
+	"errors"
+
+	"github.com/minio/minio-go/v7"
+
+	"databasus-backend/internal/modules/storages/internal/providers"
+)
+
+type inventoryScan struct {
+	hasResumed bool
+	bucket     *bucket
+	client     *minio.Client
+	base       string
+	checkpoint providers.CleanupCheckpoint
+	state      deletionInventory
+}
+
+func (p *Provider) CheckDeletion(ctx context.Context, access providers.FileAccess) error {
+	ctx, cancel := context.WithTimeout(ctx, s3DeleteTimeout)
+	defer cancel()
+
+	target, err := p.newBucket(access.Settings)
+	if err != nil {
+		return err
+	}
+
+	scan, err := target.newInventoryScan(ctx, access)
+	if err != nil {
+		return err
+	}
+
+	if err = scan.discover(ctx); err != nil {
+		return err
+	}
+
+	if scan.state.IsUnversioned {
+		return scan.confirmOrdinaryMode(ctx)
+	}
+
+	return scan.checkProtection(ctx)
+}
+
+func (b *bucket) newInventoryScan(ctx context.Context, access providers.FileAccess) (*inventoryScan, error) {
+	// Only the worker can retry an ambiguous key-only deletion after checking for hidden versions.
+	client, err := b.getClientWithAttempts(ctx, 1)
+	if err != nil {
+		return nil, err
+	}
+
+	scan := inventoryScan{
+		bucket:     b,
+		client:     client,
+		base:       b.buildObjectKey(access.FileName),
+		checkpoint: access.Checkpoint,
+	}
+
+	if err = scan.resume(ctx); err != nil {
+		return nil, err
+	}
+
+	return &scan, nil
+}
+
+func (d *inventoryScan) confirmOrdinaryMode(ctx context.Context) error {
+	switch d.bucket.inspectVersioning(ctx, d.client) {
+	case neverVersioned:
+		return nil
+	case versionHistory:
+		return errors.Join(errors.New("S3 versioning changed"), d.requireVersions(ctx))
+	case versioningUnknown, inspectionRefused:
+		return errInspectionUnavailable
+	}
+
+	return errInspectionUnavailable
+}
+
+func (d *inventoryScan) discover(ctx context.Context) error {
+	if d.state.IsRechecking {
+		return d.recheckInventory(ctx)
+	}
+
+	for !d.state.IsComplete {
+		if err := d.listPage(ctx, &d.state); err != nil {
+			return err
+		}
+
+		if err := d.save(ctx); err != nil {
+			return err
+		}
+	}
+
+	if !d.hasResumed {
+		return nil
+	}
+
+	d.state.beginRecheck()
+	if err := d.save(ctx); err != nil {
+		return err
+	}
+
+	return d.recheckInventory(ctx)
+}
+
+func (d *inventoryScan) listPage(ctx context.Context, state *deletionInventory) error {
+	err := d.readPage(ctx, state)
+	if err == nil {
+		return nil
+	}
+
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	if errors.Is(err, errInspectionUnavailable) {
+		return err
+	}
+
+	return errors.Join(err, d.reset(ctx))
+}

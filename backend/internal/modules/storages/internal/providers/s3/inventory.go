@@ -103,7 +103,7 @@ func (b *bucket) isVerifiedNeonEndpoint(client *minio.Client) bool {
 		strings.Contains(host, ".storage.") && strings.HasSuffix(host, ".neon.tech")
 }
 
-func (d *fileDeletion) listPage(ctx context.Context, state *deletionInventory) error {
+func (d *inventoryScan) readPage(ctx context.Context, state *deletionInventory) error {
 	cursor := state.Cursor
 	query := url.Values{"prefix": {d.base}}
 	root := "ListVersionsResult"

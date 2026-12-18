@@ -13,19 +13,21 @@ import (
 
 // A hold can change without a new version ID. A later claim must check every
 // version again, even if the previous claim stopped just before deletion.
-func (d *fileDeletion) checkProtection(ctx context.Context) error {
+func (d *inventoryScan) checkProtection(ctx context.Context) error {
 	if d.state.IsUnversioned || len(d.state.Data) == 0 || d.hasNoObjectLock(ctx) {
 		return nil
 	}
+
 	for _, version := range d.state.Data {
 		if err := d.checkVersion(ctx, version); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
-func (d *fileDeletion) hasNoObjectLock(ctx context.Context) bool {
+func (d *inventoryScan) hasNoObjectLock(ctx context.Context) bool {
 	err := d.bucket.readInspection(ctx, d.client, s3Inspection{
 		query:  url.Values{"object-lock": {""}},
 		output: &struct{}{},
@@ -33,7 +35,7 @@ func (d *fileDeletion) hasNoObjectLock(ctx context.Context) bool {
 	return errors.Is(err, errNoObjectLock)
 }
 
-func (d *fileDeletion) checkVersion(ctx context.Context, entry inventoryEntry) error {
+func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry) error {
 	readPolicy := func(policy string, output any) error {
 		return d.bucket.readInspection(ctx, d.client, s3Inspection{
 			key:    entry.Key,
@@ -47,10 +49,12 @@ func (d *fileDeletion) checkVersion(ctx context.Context, entry inventoryEntry) e
 		XMLName xml.Name `xml:"LegalHold"`
 		Status  xmlField
 	}
+
 	err := readPolicy("legal-hold", &hold)
 	if err != nil && !errors.Is(err, errUnsetPolicy) {
 		return err
 	}
+
 	if err == nil && hold.Status.value != "OFF" {
 		return errors.New("S3 legal hold active or unknown")
 	}
@@ -62,16 +66,20 @@ func (d *fileDeletion) checkVersion(ctx context.Context, entry inventoryEntry) e
 		Mode    xmlField
 		Until   xmlField `xml:"RetainUntilDate"`
 	}
+
 	err = readPolicy("retention", &retention)
 	if errors.Is(err, errUnsetPolicy) {
 		return nil
 	}
+
 	if err != nil {
 		return err
 	}
+
 	if len(retention.Unknown) > 0 || strings.TrimSpace(retention.Text) != "" {
 		return errors.New("invalid S3 retention policy")
 	}
+
 	if !retention.Mode.isPresent && !retention.Until.isPresent {
 		return nil
 	}
@@ -80,5 +88,6 @@ func (d *fileDeletion) checkVersion(ctx context.Context, entry inventoryEntry) e
 		until.After(d.bucket.provider.clock.Now()) {
 		return errors.New("S3 retention active or unknown")
 	}
+
 	return nil
 }

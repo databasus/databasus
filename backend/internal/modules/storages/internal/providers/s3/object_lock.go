@@ -98,16 +98,6 @@ func (b *bucket) getWriteClient(ctx context.Context) (*minio.Client, error) {
 	return b.getClient(ctx)
 }
 
-func (b *bucket) canRetry(request s3Request, err error) bool {
-	if errors.Is(err, providers.ErrObjectLock) {
-		return false
-	}
-	if b.settings.ObjectLockDays == nil || request.name == "put_object_part" || request.name == "new_multipart_upload" {
-		return isRetryableS3Error(err)
-	}
-	return isTemporaryRefusalBeforeCommit(err)
-}
-
 func isTemporaryRefusalBeforeCommit(err error) bool {
 	if operation, ok := errors.AsType[*net.OpError](err); ok && operation.Op == "dial" {
 		return true
