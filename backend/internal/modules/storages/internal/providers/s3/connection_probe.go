@@ -7,8 +7,10 @@ import (
 	"io"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/google/uuid"
-	"github.com/minio/minio-go/v7"
 
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
@@ -54,7 +56,7 @@ func (b *bucket) testConnection(ctx context.Context) error {
 	return nil
 }
 
-func (b *bucket) removeProbe(ctx context.Context, client *minio.Client, object committedObject) {
+func (b *bucket) removeProbe(ctx context.Context, client *s3.Client, object committedObject) {
 	// Neither the key nor a null version can distinguish a replacement after readback.
 	if !object.hasImmutableVersion() {
 		return
@@ -63,55 +65,34 @@ func (b *bucket) removeProbe(ctx context.Context, client *minio.Client, object c
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 
-	_ = client.RemoveObject(
+	_, _ = client.DeleteObject(
 		cleanup,
-		b.settings.Bucket,
-		object.key,
-		minio.RemoveObjectOptions{VersionID: object.version},
+		&s3.DeleteObjectInput{Bucket: &b.settings.Bucket, Key: &object.key, VersionId: &object.version},
 	)
 }
 
-func (b *bucket) writeProbe(ctx context.Context, client *minio.Client, isMultipart bool) (probeObject, error) {
+func (b *bucket) writeProbe(ctx context.Context, client *s3.Client, isMultipart bool) (probeObject, error) {
 	key := b.buildObjectKey(connectionTestObjectName + "-" + uuid.NewString())
 	content := []byte(connectionTestObjectContent)
 	ownership := uuid.NewString()
-	var options minio.PutObjectOptions
-	var uploaded minio.UploadInfo
+
+	var uploaded committedObject
 	var err error
 
 	if isMultipart {
-		upload := multipartUpload{bucket: b, core: &minio.Core{Client: client}, key: key, owner: ownership}
+		upload := multipartUpload{bucket: b, client: client, key: key, owner: ownership}
 		uploaded, err = upload.probe(ctx, content)
 		if err != nil {
 			return probeObject{}, err
 		}
-
-		options = upload.options
 	} else {
-		options = b.putObjectOptions()
-		options.SendContentMd5 = true
-		options.UserMetadata = map[string]string{"Probe-Owner": ownership}
-		if err = b.prepareCreation(ctx, client, &options); err != nil {
-			return probeObject{}, err
-		}
-
-		uploaded, err = client.PutObject(
-			ctx,
-			b.settings.Bucket,
-			key,
-			bytes.NewReader(content),
-			int64(len(content)),
-			options,
-		)
+		uploaded, err = b.put(ctx, client, objectWrite{key: key, owner: ownership, payload: content})
 		if err != nil {
 			return probeObject{}, b.probeWriteFailure(key, err)
 		}
 	}
 
-	return probeObject{
-		object: committedObject{key: key, version: uploaded.VersionID, minimum: options.RetainUntilDate},
-		owner:  ownership,
-	}, nil
+	return probeObject{object: uploaded, owner: ownership}, nil
 }
 
 type probeObject struct {
@@ -119,7 +100,7 @@ type probeObject struct {
 	owner  string
 }
 
-func (b *bucket) verifyProbe(ctx context.Context, client *minio.Client, probe probeObject) error {
+func (b *bucket) verifyProbe(ctx context.Context, client *s3.Client, probe probeObject) error {
 	key, version, ownership := probe.object.key, probe.object.version, probe.owner
 	content := []byte(connectionTestObjectContent)
 	if err := b.verifyCommit(ctx, client, probe.object); err != nil {
@@ -130,14 +111,16 @@ func (b *bucket) verifyProbe(ctx context.Context, client *minio.Client, probe pr
 		return errMissingProbeVersion
 	}
 
-	core := minio.Core{Client: client}
-	object, _, headers, err := core.GetObject(ctx, b.settings.Bucket, key, minio.GetObjectOptions{VersionID: version})
+	object, err := client.GetObject(
+		ctx,
+		&s3.GetObjectInput{Bucket: &b.settings.Bucket, Key: &key, VersionId: optionalValue(version)},
+	)
 	if err != nil {
 		return err
 	}
 
-	defer func() { _ = object.Close() }()
-	stored, err := io.ReadAll(io.LimitReader(object, int64(len(content)+1)))
+	defer func() { _ = object.Body.Close() }()
+	stored, err := io.ReadAll(io.LimitReader(object.Body, int64(len(content)+1)))
 	if err != nil {
 		return err
 	}
@@ -146,28 +129,28 @@ func (b *bucket) verifyProbe(ctx context.Context, client *minio.Client, probe pr
 		return errProbeContent
 	}
 
-	if !probe.object.hasImmutableVersion() && headers.Get("X-Amz-Meta-Probe-Owner") != ownership {
+	if !probe.object.hasImmutableVersion() && object.Metadata["probe-owner"] != ownership {
 		return errProbeOwnership
 	}
 
 	return nil
 }
 
-func (u *multipartUpload) probe(ctx context.Context, data []byte) (minio.UploadInfo, error) {
+func (u *multipartUpload) probe(ctx context.Context, data []byte) (committedObject, error) {
 	if err := u.start(ctx); err != nil {
-		return minio.UploadInfo{}, u.bucket.probeFailure("INITIATE", err)
+		return committedObject{}, u.bucket.probeFailure("INITIATE", err)
 	}
 
 	defer u.abort(ctx)
 
-	part, err := u.putPart(ctx, 1, data)
+	part, err := u.putPart(ctx, backupPart{number: 1, data: data})
 	if err != nil {
-		return minio.UploadInfo{}, u.bucket.probeFailure("UPLOAD_PART", err)
+		return committedObject{}, u.bucket.probeFailure("UPLOAD_PART", err)
 	}
 
-	completed, err := u.complete(ctx, []minio.CompletePart{{PartNumber: 1, ETag: part.ETag}})
+	completed, err := u.complete(ctx, []types.CompletedPart{{PartNumber: aws.Int32(1), ETag: part.ETag}})
 	if err != nil {
-		return minio.UploadInfo{}, u.bucket.probeFailure("COMPLETE", err)
+		return committedObject{}, u.bucket.probeFailure("COMPLETE", err)
 	}
 
 	return completed, nil

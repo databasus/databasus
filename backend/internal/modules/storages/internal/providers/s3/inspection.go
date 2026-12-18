@@ -8,11 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
-	"time"
-
-	"github.com/minio/minio-go/v7"
 )
 
 type xmlField struct {
@@ -39,49 +35,32 @@ func (field *xmlField) UnmarshalXML(decoder *xml.Decoder, start xml.StartElement
 	return nil
 }
 
-type s3Inspection struct {
-	key    string
-	query  url.Values
-	output any
-}
-
-func (b *bucket) readInspection(ctx context.Context, client *minio.Client, inspection s3Inspection) error {
-	address, err := client.Presign(
-		ctx,
-		http.MethodGet,
-		b.settings.Bucket,
-		inspection.key,
-		time.Minute,
-		inspection.query,
-	)
-	if err != nil {
-		return errors.New("cannot sign S3 inspection request")
-	}
-
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
-	if err != nil {
-		return errors.New("invalid S3 inspection request")
-	}
-
-	response, err := b.provider.transports.get(b.settings.IsSkipTLSVerify).RoundTrip(request)
+func (b *bucket) readInspection(ctx context.Context, request responseInspection, output any) error {
+	var decision error
+	err := request(ctx, func(response *http.Response) { decision = b.checkInspection(response, output) })
 	if err != nil {
 		return errInspectionUnavailable
 	}
-	defer func() { _ = response.Body.Close() }()
 
+	return decision
+}
+
+func (b *bucket) checkInspection(response *http.Response, output any) error {
 	if response.StatusCode != http.StatusOK {
+		query := response.Request.URL.Query()
 		var failure struct {
 			XMLName xml.Name `xml:"Error"`
 			Code    xmlField
 		}
-		if response.StatusCode == http.StatusNotFound && inspection.query.Has("object-lock") &&
+		if response.StatusCode == http.StatusNotFound && query.Has("object-lock") &&
 			decodeInspection(
 				response.Body,
 				&failure,
 			) == nil && failure.Code.value == "ObjectLockConfigurationNotFoundError" {
 			return errNoObjectLock
 		}
-		if inspection.key != "" {
+
+		if query.Has("versionId") {
 			if response.StatusCode == http.StatusNotFound {
 				return errMissingVersion
 			}
@@ -92,7 +71,8 @@ func (b *bucket) readInspection(ctx context.Context, client *minio.Client, inspe
 		}
 		if response.StatusCode == http.StatusNotImplemented && decodeInspection(response.Body, &failure) == nil &&
 			failure.Code.value == "NotImplemented" {
-			if strings.HasPrefix(response.Header.Get("Server"), "Garage/2.") && request.URL.Scheme == "https" &&
+			if strings.HasPrefix(response.Header.Get("Server"), "Garage/2.") &&
+				response.Request.URL.Scheme == "https" &&
 				!b.settings.IsSkipTLSVerify {
 				return errGarageVersioningUnsupported
 			}
@@ -104,7 +84,7 @@ func (b *bucket) readInspection(ctx context.Context, client *minio.Client, inspe
 		return fmt.Errorf("S3 inspection returned HTTP %d", response.StatusCode)
 	}
 
-	if err := decodeInspection(response.Body, inspection.output); err != nil {
+	if err := decodeInspection(response.Body, output); err != nil {
 		var networkError net.Error
 		if errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &networkError) {
 			return errInspectionUnavailable

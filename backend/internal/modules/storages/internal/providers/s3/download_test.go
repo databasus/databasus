@@ -3,12 +3,17 @@ package s3
 import (
 	"bytes"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"databasus-backend/internal/modules/storages/internal/providers/providertest"
 )
 
 func TestOpenFile(t *testing.T) {
@@ -70,17 +75,79 @@ func TestOpenFile(t *testing.T) {
 			}
 		})
 	}
+}
 
-	t.Run("fails when the manifest cannot be parsed", func(t *testing.T) {
-		t.Parallel()
+func TestOpenLegacyChunks(t *testing.T) {
+	t.Parallel()
 
-		rawClient, testedBucket := startMinioBucket(t, 2)
-		fileName := uuid.NewString()
+	client, target := startMinioBucket(t, 2)
+	const name = "old +%/archive"
+	client.putRawObject(t, name, []byte("stale"))
+	client.putRawObject(t, name+".parts", []byte("not a valid manifest{"))
 
-		rawClient.putRawObject(t, fileName+manifestSuffix, []byte("not a valid manifest{"))
+	_, err := target.provider.OpenFile(t.Context(), target.access(name))
 
-		_, err := testedBucket.provider.OpenFile(t.Context(), testedBucket.access(fileName))
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "manifest")
-	})
+	require.ErrorContains(t, err, "manifest")
+
+	client.putRawObject(t, name+".part000001", []byte("abc"))
+	client.putRawObject(
+		t,
+		name+".parts",
+		[]byte(
+			`{"version":1,"totalSize":3,"parts":[{"key":"old +%/archive.part000001","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}`,
+		),
+	)
+
+	require.Equal(t, []byte("abc"), target.readWholeFile(t, name))
+
+	target.settings.AccessKey = providertest.Encrypt(t, target.provider.fieldEncryptor, "rotated-key")
+
+	_, err = target.provider.OpenFile(t.Context(), target.access(name))
+
+	require.Error(t, err)
+}
+
+func TestManifestLookup(t *testing.T) {
+	t.Parallel()
+
+	for _, scenario := range []struct {
+		name, status string
+	}{
+		{"reads the manifest with one GET", "healthy"},
+		{"rejects the manifest when access is denied", "denied"},
+		{"rejects the manifest when the response is truncated", "truncated"},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				assert.Equal(t, http.MethodGet, r.Method)
+				assert.Equal(t, "/test-bucket/backup.parts", r.URL.Path)
+
+				switch scenario.status {
+				case "truncated":
+					w.Header().Set("Content-Length", "1000")
+				case "denied":
+					writeXMLResponse(w, 403, "<Error><Code>AccessDenied</Code></Error>")
+					return
+				}
+
+				_, _ = io.WriteString(w, `{"version":1,"totalSize":0,"parts":[]}`)
+			}))
+			t.Cleanup(server.Close)
+			target := newStubBucket(t, server)
+
+			reader, err := target.provider.OpenFile(t.Context(), target.access("backup"))
+
+			if scenario.status == "healthy" {
+				require.NoError(t, err)
+				require.NoError(t, reader.Close())
+			} else {
+				require.Error(t, err)
+			}
+			require.EqualValues(t, 1, requests.Load())
+		})
+	}
 }

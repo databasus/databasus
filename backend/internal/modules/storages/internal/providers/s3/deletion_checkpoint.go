@@ -32,7 +32,7 @@ func (d *inventoryScan) resume(ctx context.Context) error {
 	settings := d.bucket.settings
 	address := fmt.Sprintf(
 		"%s\x00%s\x00%s\x00%t",
-		d.client.EndpointURL(),
+		*d.client.Options().BaseEndpoint,
 		settings.Bucket,
 		d.base,
 		settings.IsVirtualHostedStyle,

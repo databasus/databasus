@@ -8,7 +8,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
@@ -107,9 +110,16 @@ func (d *fileDeletion) abortUploads(ctx context.Context, uploads []inventoryEntr
 	if err := d.reset(ctx); err != nil {
 		return err
 	}
-	core := minio.Core{Client: d.client}
+
 	for _, upload := range uploads {
-		if err := core.AbortMultipartUpload(ctx, d.bucket.settings.Bucket, upload.Key, upload.UploadID); err != nil {
+		if _, err := d.client.AbortMultipartUpload(
+			ctx,
+			&s3.AbortMultipartUploadInput{
+				Bucket:   &d.bucket.settings.Bucket,
+				Key:      &upload.Key,
+				UploadId: &upload.UploadID,
+			},
+		); err != nil {
 			return errors.New("failed to abort incomplete S3 upload")
 		}
 	}
@@ -163,16 +173,6 @@ func (d *fileDeletion) removeKeys(ctx context.Context, entries []inventoryEntry)
 }
 
 func (d *fileDeletion) removeKey(ctx context.Context, key string) error {
-	address, err := d.client.Presign(ctx, http.MethodDelete, d.bucket.settings.Bucket, key, time.Minute, nil)
-	if err != nil {
-		return errors.New("cannot sign S3 deletion request")
-	}
-
-	request, err := http.NewRequestWithContext(ctx, http.MethodDelete, address.String(), nil)
-	if err != nil {
-		return errors.New("invalid S3 deletion request")
-	}
-
 	inFlight := deletionInventory{
 		Destination: d.state.Destination, HasDeletedKeys: d.state.HasDeletedKeys,
 		IsUnversioned: true, IsComplete: true, IsMultipart: true, IsDeleting: true,
@@ -181,11 +181,15 @@ func (d *fileDeletion) removeKey(ctx context.Context, key string) error {
 		return err
 	}
 
-	response, err := d.bucket.provider.transports.get(d.bucket.settings.IsSkipTLSVerify).RoundTrip(request)
+	var response *http.Response
+	request := inspectResponse(
+		d.client.DeleteObject,
+		&s3.DeleteObjectInput{Bucket: &d.bucket.settings.Bucket, Key: &key},
+	)
+	err := request(ctx, func(reply *http.Response) { response = reply })
 	if err != nil {
 		return errors.New("unconfirmed S3 deletion")
 	}
-	defer func() { _ = response.Body.Close() }()
 
 	markers := response.Header.Values("X-Amz-Delete-Marker")
 	if len(markers) > 1 || (len(markers) == 1 && markers[0] != "false") ||
@@ -207,53 +211,71 @@ func (d *fileDeletion) removeKey(ctx context.Context, key string) error {
 
 func (d *fileDeletion) removeVersions(ctx context.Context, entries []inventoryEntry) error {
 	pending := make(map[inventoryEntry]bool, len(entries))
-	objects := make(chan minio.ObjectInfo, len(entries))
+	objects := make([]types.ObjectIdentifier, 0, len(entries))
 	for _, entry := range entries {
 		pending[entry] = true
-		objects <- minio.ObjectInfo{Key: entry.Key, VersionID: entry.VersionID}
+		objects = append(objects, types.ObjectIdentifier{Key: &entry.Key, VersionId: &entry.VersionID})
 	}
-	close(objects)
 
-	var firstErr error
-	hasUnknownOutcome := false
-	count := 0
-	for outcome := range d.client.RemoveObjectsWithResult(ctx, d.bucket.settings.Bucket, objects, minio.RemoveObjectsOptions{}) {
-		count++
-		entry := inventoryEntry{Key: outcome.ObjectName, VersionID: outcome.ObjectVersionID}
+	reply, err := d.client.DeleteObjects(
+		ctx,
+		&s3.DeleteObjectsInput{Bucket: &d.bucket.settings.Bucket, Delete: &types.Delete{Objects: objects}},
+		func(options *s3.Options) {
+			options.APIOptions = append(options.APIOptions, smithyhttp.AddContentChecksumMiddleware)
+		},
+	)
+	if err != nil {
+		if status := getStatusCode(err); status == 401 || status == 403 {
+			return errDeleteRefused
+		}
+
+		return errors.New("unconfirmed S3 deletion")
+	}
+
+	confirm := func(entry inventoryEntry) bool {
 		if !pending[entry] {
-			hasUnknownOutcome = true
-			if firstErr == nil {
-				firstErr = errors.New("unexpected S3 deletion result")
-			}
+			return false
 		}
+
 		delete(pending, entry)
-		if outcome.Err == nil {
+		return true
+	}
+
+	for _, deleted := range reply.Deleted {
+		if !confirm(inventoryEntry{Key: aws.ToString(deleted.Key), VersionID: aws.ToString(deleted.VersionId)}) {
+			return errors.New("unexpected S3 deletion result")
+		}
+	}
+
+	var refusal error
+	for _, failure := range reply.Errors {
+		entry := inventoryEntry{Key: aws.ToString(failure.Key), VersionID: aws.ToString(failure.VersionId)}
+		if !confirm(entry) {
+			return errors.New("unexpected S3 deletion result")
+		}
+
+		switch aws.ToString(failure.Code) {
+		case s3ErrCodeNoSuchKey:
 			continue
-		}
-		response := minio.ToErrorResponse(outcome.Err)
-		code := response.Code
-		if code == s3ErrCodeNoSuchKey {
-			continue
-		}
-		if code != s3ErrCodeAccessDenied && response.StatusCode != 401 && response.StatusCode != 403 {
-			hasUnknownOutcome = true
-		}
-		if firstErr == nil {
-			firstErr = fmt.Errorf(
-				"object %s: S3 deletion failed (%s)",
-				outcome.ObjectName,
-				code,
-			)
+		case s3ErrCodeAccessDenied:
+			if refusal == nil {
+				refusal = errors.Join(
+					errDeleteRefused,
+					fmt.Errorf("object %s: S3 deletion failed (%s)", entry.Key, s3ErrCodeAccessDenied),
+				)
+			}
+		default:
+			return errors.New("unconfirmed S3 deletion")
 		}
 	}
-	if count != len(entries) || len(pending) > 0 {
-		return errors.Join(errors.New("incomplete S3 deletion response"), firstErr)
+
+	if len(pending) > 0 || len(reply.Deleted)+len(reply.Errors) != len(entries) {
+		return errors.New("incomplete S3 deletion response")
 	}
-	if firstErr != nil {
-		if hasUnknownOutcome {
-			return firstErr
-		}
-		return errors.Join(errDeleteRefused, firstErr)
+
+	if refusal != nil {
+		return refusal
 	}
+
 	return ctx.Err()
 }

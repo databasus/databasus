@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
@@ -12,7 +12,7 @@ import (
 type inventoryScan struct {
 	hasResumed bool
 	bucket     *bucket
-	client     *minio.Client
+	client     *s3.Client
 	base       string
 	checkpoint providers.CleanupCheckpoint
 	state      deletionInventory

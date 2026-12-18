@@ -3,6 +3,8 @@ package s3
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"testing"
 	"testing/iotest"
@@ -93,16 +95,18 @@ func TestSaveFile(t *testing.T) {
 			client.listObjectKeys(t, name),
 		)
 
-		manifest, found, err := (&bucket{settings: target.settings}).readManifest(t.Context(), client.Client, name)
-		require.NoError(t, err)
-		require.True(t, found)
-		require.Equal(t, int64(len(content)), manifest.TotalSize)
-		require.Equal(
-			t,
-			objectSpansOf(map[string][]byte{first: content[:limit], second: content[limit:]}, first, second),
-			manifest.Parts,
+		expectedManifest := fmt.Sprintf(
+			`{"version":1,"totalSize":%d,"parts":[
+				{"key":%q,"size":%d,"sha256":"%x"},
+				{"key":%q,"size":%d,"sha256":"%x"}
+			]}`,
+			len(content),
+			first, len(content[:limit]), sha256.Sum256(content[:limit]),
+			second, len(content[limit:]), sha256.Sum256(content[limit:]),
 		)
 
+		require.JSONEq(t, expectedManifest, string(client.readObject(t, name+".parts")))
+		require.Equal(t, content, append(client.readObject(t, first), client.readObject(t, second)...))
 		require.Equal(t, content, target.readWholeFile(t, name))
 	})
 
@@ -131,6 +135,7 @@ func TestSaveFile(t *testing.T) {
 
 			require.NoError(t, err)
 			require.Equal(t, []string{name}, keys)
+			require.Equal(t, content, client.readObject(t, name))
 			require.Equal(t, content, target.readWholeFile(t, name))
 
 			require.NoError(t, target.provider.DeleteFile(t.Context(), access))

@@ -28,7 +28,7 @@ func TestGarageObjectStorage(t *testing.T) {
 
 	target := newObjectStorageTarget(t, objectStorageSpec{
 		endpoint:  "http://" + address,
-		region:    containers.GarageRegion,
+		region:    "",
 		bucket:    containers.GarageBucket,
 		accessKey: server.AccessKey,
 		secretKey: server.SecretKey,

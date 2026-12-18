@@ -3,6 +3,8 @@ package s3
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -474,4 +476,76 @@ func TestDeleteFile(t *testing.T) {
 
 		assert.NoError(t, testedBucket.provider.DeleteFile(t.Context(), testedBucket.access(fileName)))
 	})
+}
+
+type savedCleanup []byte
+
+func (progress *savedCleanup) Load(context.Context) ([]byte, bool, error) {
+	return *progress, true, nil
+}
+
+func (progress *savedCleanup) Save(_ context.Context, payload []byte) error {
+	*progress = payload
+	return nil
+}
+
+func TestResumeLegacyDeletion(t *testing.T) {
+	t.Parallel()
+
+	remote := &providertest.S3Bucket{
+		Versioning: "Enabled",
+		Versions:   []providertest.S3Object{{Key: "backup", ID: "old"}},
+	}
+	server := remote.Start(t)
+	target := newStubBucket(t, server)
+	fingerprint := sha256.Sum256([]byte(server.URL + "\x00test-bucket\x00backup\x00false"))
+	progress, err := json.Marshal(
+		map[string]any{"destination": fingerprint, "is_deleting": true, "requires_versions": true},
+	)
+	require.NoError(t, err)
+	access := target.access("backup")
+	access.Checkpoint = (*savedCleanup)(&progress)
+
+	require.NoError(t, target.provider.DeleteFile(t.Context(), access))
+	require.Empty(t, remote.Versions)
+}
+
+func TestDeleteFileRequiresEveryVersionResult(t *testing.T) {
+	t.Parallel()
+
+	for _, scenario := range []string{"missing", "duplicate", "unexpected"} {
+		t.Run("leaves deletion unconfirmed when the batch result is "+scenario, func(t *testing.T) {
+			t.Parallel()
+
+			remote := &providertest.S3Bucket{
+				Versioning: "Enabled",
+				Versions:   []providertest.S3Object{{Key: "backup", ID: "old"}, {Key: "backup", ID: "new"}},
+			}
+			origin := remote.Start(t)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !r.URL.Query().Has("delete") {
+					origin.Config.Handler.ServeHTTP(w, r)
+					return
+				}
+
+				remote.Versions = nil
+				const deleted = "<Deleted><Key>backup</Key><VersionId>old</VersionId></Deleted>"
+				reply := deleted
+				switch scenario {
+				case "duplicate":
+					reply += deleted
+				case "unexpected":
+					reply += "<Deleted><Key>backup</Key><VersionId>other</VersionId></Deleted>"
+				}
+
+				writeXMLResponse(w, 200, "<DeleteResult>"+reply+"</DeleteResult>")
+			}))
+			t.Cleanup(server.Close)
+			target := newStubBucket(t, server)
+
+			err := target.provider.DeleteFile(t.Context(), target.access("backup"))
+
+			require.ErrorContains(t, err, "S3 deletion")
+		})
+	}
 }

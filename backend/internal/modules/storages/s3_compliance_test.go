@@ -873,11 +873,23 @@ func TestS3Publication(t *testing.T) {
 				require.Zero(t, failed.Receipt)
 				require.Zero(t, writes.Load())
 				setDays(nil)
-				clear(bucket.Requests)
+
+				protectionLookups := func() [3]int {
+					bucket.WaitForRequests()
+					return [3]int{
+						bucket.Requests["object-lock"],
+						bucket.Requests["retention"],
+						bucket.Requests["legal-hold"],
+					}
+				}
+				beforeWrite := protectionLookups()
+
 				file.FileName = "ordinary"
 				tm.app.PublishStorageFile(t, file, strings.NewReader("success"))
+
 				require.EqualValues(t, 1, writes.Load())
-				require.Empty(t, bucket.Requests)
+				require.Equal(t, beforeWrite, protectionLookups())
+
 				tm.app.RestartModules(t)
 				var retained time.Time
 				tm.app.QuerySQL(

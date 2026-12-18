@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -97,7 +96,7 @@ func TestSaveFileRetries(t *testing.T) {
 		)
 
 		require.Error(t, err)
-		accessError, isAccessError := errors.AsType[minio.ErrorResponse](err)
+		accessError, isAccessError := getResponseError(err)
 		require.True(t, isAccessError)
 		assert.Equal(t, s3ErrCodeAccessDenied, accessError.Code)
 		assert.Equal(t, 1, proxy.GetRefusableCount())
@@ -245,8 +244,7 @@ func newRefusedBucket(
 	return refusedBucket, proxy
 }
 
-// uncheckedRefusal answers 507, a server error minio-go does not retry itself, so every refusal
-// reaches the upload's own repeats at once and the test does not wait out the library's pauses.
+// A 507 refusal exercises the provider retry budget.
 func uncheckedRefusal(isRefusable func(r *http.Request) bool, refusalCount int) providertest.RefusingProxySpec {
 	return providertest.RefusingProxySpec{
 		TargetURL:    "",

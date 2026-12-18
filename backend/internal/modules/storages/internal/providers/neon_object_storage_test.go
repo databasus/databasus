@@ -42,6 +42,7 @@ func TestNeonObjectStorageCycleOnContainer(t *testing.T) {
 	t.Run("saves, reads and deletes files with nothing left behind on MinIO", func(t *testing.T) {
 		t.Parallel()
 		target := startMinioObjectStorageTarget(t, containers.MinioRootPassword)
+		target.settings.Region = ""
 		run := startObjectStorageRun(t, target, time.Now())
 
 		runObjectStorageFileCycle(t, run)

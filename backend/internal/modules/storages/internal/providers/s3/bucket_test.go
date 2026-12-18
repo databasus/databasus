@@ -5,14 +5,18 @@ import (
 	"context"
 	"io"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/lib/clock"
@@ -142,6 +146,19 @@ func (client rawBucket) putRawObject(t *testing.T, key string, payload []byte) {
 	require.NoError(t, err, "failed to write raw object %s", key)
 }
 
+func (client rawBucket) readObject(t *testing.T, key string) []byte {
+	t.Helper()
+
+	object, err := client.GetObject(t.Context(), testBucketName, key, minio.GetObjectOptions{})
+	require.NoError(t, err)
+	defer func() { _ = object.Close() }()
+
+	payload, err := io.ReadAll(object)
+	require.NoError(t, err)
+
+	return payload
+}
+
 func (b *testBucket) saveFile(t *testing.T, name string, payload []byte) {
 	t.Helper()
 	require.NoError(t, b.provider.SaveFile(t.Context(), b.access(name), bytes.NewReader(payload)))
@@ -194,4 +211,96 @@ func (client rawBucket) hasIncompleteUpload(t *testing.T, key string) bool {
 	}
 
 	return false
+}
+
+func TestEndpointRouting(t *testing.T) {
+	t.Parallel()
+
+	var signed, redirected atomic.Int32
+	destination := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		redirected.Add(1)
+	}))
+	t.Cleanup(destination.Close)
+
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.NotEmpty(t, r.Header.Get("Authorization"))
+		signed.Add(1)
+		http.Redirect(w, r, destination.URL, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(origin.Close)
+
+	target := newStubBucket(t, origin)
+	target.settings.Endpoint += "/gateway"
+	target.settings.Region = ""
+
+	require.Error(t, target.provider.TestConnection(t.Context(), target.location()))
+	require.Zero(t, signed.Load())
+
+	target.settings.Endpoint = origin.URL
+	target.settings.Region = "us-east-1"
+
+	require.Error(t, target.provider.TestConnection(t.Context(), target.location()))
+	require.EqualValues(t, 1, signed.Load())
+	require.Zero(t, redirected.Load())
+}
+
+func TestBucketAddressing(t *testing.T) {
+	t.Parallel()
+
+	for _, scenario := range []struct {
+		name      string
+		endpoint  string
+		bucket    string
+		isVirtual bool
+		host      string
+		path      string
+	}{
+		{"uses path addressing with a custom endpoint", "http://storage.example", "backups", false, "storage.example", "/backups/archive.parts"},
+		{"uses a virtual host when requested", "http://storage.example", "backups", true, "backups.storage.example", "/archive.parts"},
+		{"uses a virtual host with a dotted bucket when forced", "https://storage.example", "team.backups", true, "team.backups.storage.example", "/archive.parts"},
+		{"uses the regional AWS host without a custom endpoint", "", "backups", false, "backups.s3.eu-west-1.amazonaws.com", "/archive.parts"},
+		{"uses path addressing with a dotted AWS bucket", "", "team.backups", false, "s3.eu-west-1.amazonaws.com", "/team.backups/archive.parts"},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+
+			var requests atomic.Int32
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				assert.False(t, r.URL.Query().Has("location"))
+				assert.True(t, hasSigningRegion(r, "eu-west-1"))
+				assert.Equal(t, scenario.host, r.Host)
+				assert.Equal(t, scenario.path, r.URL.Path)
+				writeXMLResponse(w, 403, "<Error><Code>AccessDenied</Code></Error>")
+			}))
+			if strings.HasPrefix(scenario.endpoint, "http://") {
+				server.Start()
+			} else {
+				server.StartTLS()
+			}
+			t.Cleanup(server.Close)
+
+			target := newTestBucket(
+				t,
+				Settings{
+					Bucket:               scenario.bucket,
+					Endpoint:             scenario.endpoint,
+					Region:               "eu-west-1",
+					IsVirtualHostedStyle: scenario.isVirtual,
+					IsSkipTLSVerify:      true,
+				},
+			)
+			transport := target.provider.transports.skippingCheck
+			transport.Proxy = nil
+			transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+			}
+			t.Cleanup(transport.CloseIdleConnections)
+
+			_, err := target.provider.OpenFile(t.Context(), target.access("archive"))
+
+			require.Error(t, err)
+			require.EqualValues(t, 1, requests.Load())
+		})
+	}
 }

@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"time"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	io_utils "databasus-backend/internal/lib/iox"
 	"databasus-backend/internal/modules/storages/internal/providers"
@@ -25,7 +28,7 @@ const (
 
 type fileUpload struct {
 	bucket       *bucket
-	core         *minio.Core
+	client       *s3.Client
 	logger       *slog.Logger
 	baseKey      string
 	preparedSize *int64
@@ -53,7 +56,7 @@ func (b *bucket) saveFile(ctx context.Context, access providers.FileAccess, file
 	baseKey := b.buildObjectKey(fileName)
 	upload := fileUpload{
 		bucket:       b,
-		core:         &minio.Core{Client: client},
+		client:       client,
 		logger:       logger,
 		baseKey:      baseKey,
 		preparedSize: access.PreparedSizeBytes,
@@ -139,7 +142,7 @@ func (f *fileUpload) uploadMultipart(ctx context.Context, source io.Reader) erro
 		stream.singleSize = f.preparedSize
 		stream.maxParts = int(*stream.singleSize/int64(layout.innerPartSize)) + 1
 
-		upload := multipartUpload{bucket: f.bucket, core: f.core, key: f.baseKey}
+		upload := multipartUpload{bucket: f.bucket, client: f.client, key: f.baseKey}
 		_, _, err := upload.writeObject(ctx, stream)
 
 		return err
@@ -148,7 +151,7 @@ func (f *fileUpload) uploadMultipart(ctx context.Context, source io.Reader) erro
 	manifest := chunkedManifest{Version: manifestVersion}
 	for {
 		key := partObjectKey(f.baseKey, len(manifest.Parts)+1)
-		upload := multipartUpload{bucket: f.bucket, core: f.core, key: key}
+		upload := multipartUpload{bucket: f.bucket, client: f.client, key: key}
 		span, isLast, err := upload.writeObject(ctx, stream)
 		if err != nil {
 			return err
@@ -172,11 +175,6 @@ func (f *fileUpload) uploadMultipart(ctx context.Context, source io.Reader) erro
 }
 
 func (f *fileUpload) putObject(ctx context.Context, request s3Request, payload []byte) error {
-	opts := f.bucket.putObjectOptions()
-	opts.SendContentMd5 = true
-	opts.ContentType = request.contentType
-	client := f.core.Client
-
 	spec := f.bucket.uploadRetrySpec(f.logger, request)
 	if f.bucket.settings.ObjectLockDays != nil {
 		spec.IsRetryableError = func(err error) bool {
@@ -185,27 +183,16 @@ func (f *fileUpload) putObject(ctx context.Context, request s3Request, payload [
 	}
 
 	spec.Send = func(attemptCtx context.Context) error {
-		if err := f.bucket.prepareCreation(attemptCtx, client, &opts); err != nil {
-			return err
-		}
-
-		uploaded, err := client.PutObject(
+		uploaded, err := f.bucket.put(
 			attemptCtx,
-			f.bucket.settings.Bucket,
-			request.objectKey,
-			bytes.NewReader(payload),
-			int64(len(payload)),
-			opts,
+			f.client,
+			objectWrite{key: request.objectKey, contentType: request.contentType, payload: payload},
 		)
 		if err != nil {
 			return err
 		}
 
-		return f.bucket.verifyCommit(
-			attemptCtx,
-			client,
-			committedObject{key: request.objectKey, version: uploaded.VersionID, minimum: opts.RetainUntilDate},
-		)
+		return f.bucket.verifyCommit(attemptCtx, f.client, uploaded)
 	}
 
 	return io_utils.RetryRequest(ctx, spec)
@@ -227,4 +214,46 @@ func readUploadPart(source io.Reader, buffer []byte) (int, bool, error) {
 	}
 
 	return length, err != nil, nil
+}
+
+type objectWrite struct {
+	key         string
+	contentType string
+	payload     []byte
+	owner       string
+}
+
+func probeMetadata(owner string) map[string]string {
+	if owner == "" {
+		return nil
+	}
+	return map[string]string{"Probe-Owner": owner}
+}
+
+func (b *bucket) put(ctx context.Context, client *s3.Client, write objectWrite) (committedObject, error) {
+	var options creationOptions
+	if err := b.prepareCreation(ctx, client, &options); err != nil {
+		return committedObject{}, err
+	}
+
+	uploaded, err := client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: &b.settings.Bucket, Key: &write.key, Body: bytes.NewReader(write.payload),
+		ContentMD5: contentMD5(write.payload), ContentType: optionalValue(write.contentType),
+		StorageClass: types.StorageClass(b.settings.StorageClass), Metadata: probeMetadata(write.owner),
+		ObjectLockMode: options.Mode, ObjectLockRetainUntilDate: options.RetainUntilDate,
+	})
+	if err != nil {
+		failure, isResponseError := getResponseError(err)
+		if isResponseError && failure.StatusCode == http.StatusForbidden && failure.Message == "" {
+			return committedObject{}, accessDeniedError{cause: err}
+		}
+
+		return committedObject{}, err
+	}
+
+	return committedObject{
+		key:     write.key,
+		version: aws.ToString(uploaded.VersionId),
+		minimum: aws.ToTime(options.RetainUntilDate),
+	}, nil
 }

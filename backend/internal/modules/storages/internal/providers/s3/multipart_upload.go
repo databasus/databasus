@@ -13,35 +13,40 @@ import (
 	"strings"
 	"time"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	io_utils "databasus-backend/internal/lib/iox"
 )
 
 type multipartUpload struct {
 	bucket  *bucket
-	core    *minio.Core
+	client  *s3.Client
 	key     string
 	id      string
 	owner   string
-	options minio.PutObjectOptions
+	options creationOptions
 }
 
 func (u *multipartUpload) start(ctx context.Context) error {
-	u.options = u.bucket.putObjectOptions()
-	if u.owner != "" {
-		u.options.UserMetadata = map[string]string{"Probe-Owner": u.owner}
-	}
-
-	if err := u.bucket.prepareCreation(ctx, u.core.Client, &u.options); err != nil {
+	if err := u.bucket.prepareCreation(ctx, u.client, &u.options); err != nil {
 		return err
 	}
 
-	id, err := u.core.NewMultipartUpload(ctx, u.bucket.settings.Bucket, u.key, u.options)
+	started, err := u.client.CreateMultipartUpload(ctx, &s3.CreateMultipartUploadInput{
+		Bucket:                    &u.bucket.settings.Bucket,
+		Key:                       &u.key,
+		StorageClass:              types.StorageClass(u.bucket.settings.StorageClass),
+		Metadata:                  probeMetadata(u.owner),
+		ObjectLockMode:            u.options.Mode,
+		ObjectLockRetainUntilDate: u.options.RetainUntilDate,
+	})
 	if err != nil {
 		return err
 	}
 
+	id := aws.ToString(started.UploadId)
 	if strings.TrimSpace(id) == "" {
 		return errMissingUploadID
 	}
@@ -50,36 +55,41 @@ func (u *multipartUpload) start(ctx context.Context) error {
 	return nil
 }
 
-func (u *multipartUpload) putPart(ctx context.Context, number int, data []byte) (minio.ObjectPart, error) {
+func contentMD5(payload []byte) *string {
 	// S3 uses Content-MD5 for part integrity, not authentication.
 	// nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
-	digest := md5.Sum(data)
-	return u.core.PutObjectPart(
-		ctx,
-		u.bucket.settings.Bucket,
-		u.key,
-		u.id,
-		number,
-		bytes.NewReader(data),
-		int64(len(data)),
-		minio.PutObjectPartOptions{Md5Base64: base64.StdEncoding.EncodeToString(digest[:])},
-	)
+	digest := md5.Sum(payload)
+	return aws.String(base64.StdEncoding.EncodeToString(digest[:]))
 }
 
-func (u *multipartUpload) complete(ctx context.Context, parts []minio.CompletePart) (minio.UploadInfo, error) {
-	completed, err := u.core.CompleteMultipartUpload(
-		ctx,
-		u.bucket.settings.Bucket,
-		u.key,
-		u.id,
-		parts,
-		minio.PutObjectOptions{},
-	)
-	if err == nil {
-		u.id = ""
+func (u *multipartUpload) putPart(ctx context.Context, piece backupPart) (*s3.UploadPartOutput, error) {
+	return u.client.UploadPart(ctx, &s3.UploadPartInput{
+		Bucket:     &u.bucket.settings.Bucket,
+		Key:        &u.key,
+		UploadId:   &u.id,
+		PartNumber: aws.Int32(int32(piece.number)),
+		Body:       bytes.NewReader(piece.data),
+		ContentMD5: contentMD5(piece.data),
+	})
+}
+
+func (u *multipartUpload) complete(ctx context.Context, parts []types.CompletedPart) (committedObject, error) {
+	completed, err := u.client.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{
+		Bucket:          &u.bucket.settings.Bucket,
+		Key:             &u.key,
+		UploadId:        &u.id,
+		MultipartUpload: &types.CompletedMultipartUpload{Parts: parts},
+	}, func(options *s3.Options) { options.RetryMaxAttempts = 1 })
+	if err != nil {
+		return committedObject{}, err
 	}
 
-	return completed, err
+	u.id = ""
+	return committedObject{
+		key:     u.key,
+		version: aws.ToString(completed.VersionId),
+		minimum: aws.ToTime(u.options.RetainUntilDate),
+	}, nil
 }
 
 func (u *multipartUpload) abort(ctx context.Context) {
@@ -94,7 +104,10 @@ func (u *multipartUpload) abort(ctx context.Context) {
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 
-	_ = u.core.AbortMultipartUpload(cleanup, u.bucket.settings.Bucket, u.key, u.id)
+	_, _ = u.client.AbortMultipartUpload(
+		cleanup,
+		&s3.AbortMultipartUploadInput{Bucket: &u.bucket.settings.Bucket, Key: &u.key, UploadId: &u.id},
+	)
 }
 
 type backupPart struct {
@@ -106,23 +119,23 @@ func (u *multipartUpload) putBackupPart(
 	ctx context.Context,
 	logger *slog.Logger,
 	piece backupPart,
-) (minio.ObjectPart, error) {
+) (*s3.UploadPartOutput, error) {
 	request := s3Request{name: "put_object_part", objectKey: u.key, partNumber: piece.number}
 	spec := u.bucket.uploadRetrySpec(logger, request)
-	var part minio.ObjectPart
+	var part *s3.UploadPartOutput
 	spec.Send = func(attemptCtx context.Context) error {
 		var err error
-		part, err = u.putPart(attemptCtx, piece.number, piece.data)
+		part, err = u.putPart(attemptCtx, piece)
 		return err
 	}
 
 	err := io_utils.RetryRequest(ctx, spec)
 	if err != nil {
 		if ctx.Err() != nil {
-			return minio.ObjectPart{}, fmt.Errorf("upload cancelled: %w", ctx.Err())
+			return nil, fmt.Errorf("upload cancelled: %w", ctx.Err())
 		}
 
-		return minio.ObjectPart{}, fmt.Errorf("failed to upload part %d of %s: %w", piece.number, u.key, err)
+		return nil, fmt.Errorf("failed to upload part %d of %s: %w", piece.number, u.key, err)
 	}
 
 	return part, nil
@@ -147,7 +160,7 @@ func (u *multipartUpload) writeObject(ctx context.Context, stream backupStream) 
 
 	span := objectSpan{Key: u.key}
 	checksum := sha256.New()
-	var parts []minio.CompletePart
+	var parts []types.CompletedPart
 	isLast := false
 	for number := 1; number <= stream.maxParts; number++ {
 		if err := ctx.Err(); err != nil {
@@ -170,7 +183,7 @@ func (u *multipartUpload) writeObject(ctx context.Context, stream backupStream) 
 			return objectSpan{}, false, err
 		}
 
-		parts = append(parts, minio.CompletePart{PartNumber: number, ETag: part.ETag})
+		parts = append(parts, types.CompletedPart{PartNumber: aws.Int32(int32(number)), ETag: part.ETag})
 		span.Size += int64(length)
 		if stream.singleSize == nil {
 			checksum.Write(piece.data)
@@ -196,8 +209,7 @@ func (u *multipartUpload) writeObject(ctx context.Context, stream backupStream) 
 		return objectSpan{}, false, fmt.Errorf("failed to complete multipart upload for %s: %w", u.key, err)
 	}
 
-	commit := committedObject{key: u.key, version: completed.VersionID, minimum: u.options.RetainUntilDate}
-	if err := u.bucket.verifyCommit(ctx, u.core.Client, commit); err != nil {
+	if err := u.bucket.verifyCommit(ctx, u.client, completed); err != nil {
 		return objectSpan{}, false, err
 	}
 

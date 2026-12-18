@@ -2,13 +2,19 @@ package s3
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
-	"github.com/minio/minio-go/v7"
-	"github.com/minio/minio-go/v7/pkg/credentials"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	endpoints "github.com/aws/smithy-go/endpoints"
+	"github.com/aws/smithy-go/logging"
 )
 
 // bucket is one S3 storage while a call runs: the settings it was called with and the provider
@@ -36,12 +42,6 @@ const (
 	s3ErrCodeNoSuchKey    = "NoSuchKey"
 )
 
-func (b *bucket) putObjectOptions() minio.PutObjectOptions {
-	return minio.PutObjectOptions{
-		StorageClass: b.settings.StorageClass,
-	}
-}
-
 func (b *bucket) buildObjectKey(fileName string) string {
 	if b.settings.Prefix == "" {
 		return fileName
@@ -57,11 +57,11 @@ func (b *bucket) buildObjectKey(fileName string) string {
 	return prefix + fileName
 }
 
-func (b *bucket) getClient(ctx context.Context) (*minio.Client, error) {
+func (b *bucket) getClient(ctx context.Context) (*s3.Client, error) {
 	return b.getClientWithAttempts(ctx, 0)
 }
 
-func (b *bucket) getClientWithAttempts(ctx context.Context, maxAttempts int) (*minio.Client, error) {
+func (b *bucket) getClientWithAttempts(ctx context.Context, maxAttempts int) (*s3.Client, error) {
 	params, err := b.getClientParams()
 	if err != nil {
 		return nil, err
@@ -69,50 +69,62 @@ func (b *bucket) getClientWithAttempts(ctx context.Context, maxAttempts int) (*m
 
 	region := b.settings.Region
 	if region == "" {
-		region = b.provider.bucketRegions.getRegion(ctx, params, b.settings.Bucket)
+		region, err = b.provider.bucketRegions.getRegion(ctx, params, b.settings.Bucket)
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	minioClient, err := newMinioClient(params, region, maxAttempts)
-	if err != nil {
-		return nil, fmt.Errorf("failed to initialize MinIO client: %w", err)
-	}
-
-	return minioClient, nil
+	return params.newClient(region, maxAttempts), nil
 }
 
 type clientParams struct {
-	endpoint     string
-	useSSL       bool
-	accessKey    string
-	secretKey    string
-	bucketLookup minio.BucketLookupType
-	transport    *http.Transport
+	endpoint  url.URL
+	accessKey string
+	secretKey string
+	isVirtual bool
+	transport *http.Transport
 }
 
-func newMinioClient(params clientParams, region string, maxAttempts int) (*minio.Client, error) {
-	return minio.New(params.endpoint, &minio.Options{
-		MaxRetries:   maxAttempts,
-		Creds:        credentials.NewStaticV4(params.accessKey, params.secretKey, ""),
-		Secure:       params.useSSL,
-		Region:       region,
-		BucketLookup: params.bucketLookup,
-		Transport:    params.transport,
+func (params clientParams) newClient(region string, maxAttempts int) *s3.Client {
+	return s3.New(s3.Options{
+		BaseEndpoint:               aws.String(params.endpoint.String()),
+		Region:                     region,
+		EndpointResolverV2:         bucketEndpoint{address: params.endpoint, isVirtual: params.isVirtual},
+		Credentials:                credentials.NewStaticCredentialsProvider(params.accessKey, params.secretKey, ""),
+		RetryMaxAttempts:           maxAttempts,
+		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
+		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
+		Logger:                     logging.Nop{},
+		HTTPClient: &http.Client{
+			Transport:     params.transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 	})
 }
 
 func (b *bucket) getClientParams() (clientParams, error) {
 	endpoint := b.settings.Endpoint
-	useSSL := true
-
-	if after, ok := strings.CutPrefix(endpoint, "http://"); ok {
-		useSSL = false
-		endpoint = after
-	} else if after, ok := strings.CutPrefix(endpoint, "https://"); ok {
-		endpoint = after
+	if endpoint == "" {
+		endpoint = "s3." + b.settings.Region + ".amazonaws.com"
 	}
 
-	if endpoint == "" {
-		endpoint = fmt.Sprintf("s3.%s.amazonaws.com", b.settings.Region)
+	if !strings.Contains(endpoint, "://") {
+		endpoint = "https://" + endpoint
+	}
+
+	name := b.settings.Bucket
+	if !bucketNamePattern.MatchString(name) || invalidBucketName.MatchString(name) ||
+		(b.settings.IsVirtualHostedStyle && strings.Contains(name, ":")) {
+		return clientParams{}, errors.New("invalid S3 bucket")
+	}
+
+	address, err := url.Parse(endpoint)
+	if err != nil || address.Hostname() == "" || address.User != nil ||
+		(address.Scheme != "http" && address.Scheme != "https") ||
+		(address.EscapedPath() != "" && address.EscapedPath() != "/") ||
+		strings.ContainsAny(endpoint, "?#") {
+		return clientParams{}, errors.New("invalid S3 endpoint")
 	}
 
 	accessKey, err := b.provider.fieldEncryptor.Decrypt(b.settings.AccessKey)
@@ -125,17 +137,44 @@ func (b *bucket) getClientParams() (clientParams, error) {
 		return clientParams{}, fmt.Errorf("failed to decrypt S3 secret key: %w", err)
 	}
 
-	bucketLookup := minio.BucketLookupAuto
-	if b.settings.IsVirtualHostedStyle {
-		bucketLookup = minio.BucketLookupDNS
+	host := strings.ToLower(address.Hostname())
+	isAWS := strings.HasPrefix(host, "s3") &&
+		(strings.HasSuffix(host, ".amazonaws.com") || strings.HasSuffix(host, ".amazonaws.com.cn"))
+	canUseVirtualHosting := isAWS || host == "storage.googleapis.com" || strings.HasSuffix(host, ".aliyuncs.com")
+	if address.Scheme == "https" && strings.Contains(b.settings.Bucket, ".") {
+		canUseVirtualHosting = false
 	}
 
 	return clientParams{
-		endpoint:     endpoint,
-		useSSL:       useSSL,
-		accessKey:    accessKey,
-		secretKey:    secretKey,
-		bucketLookup: bucketLookup,
-		transport:    b.provider.transports.get(b.settings.IsSkipTLSVerify),
+		endpoint:  *address,
+		accessKey: accessKey,
+		secretKey: secretKey,
+		isVirtual: b.settings.IsVirtualHostedStyle || (canUseVirtualHosting && !strings.Contains(name, ":")),
+		transport: b.provider.transports.get(b.settings.IsSkipTLSVerify),
 	}, nil
+}
+
+var bucketNamePattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:-]{1,61}[A-Za-z0-9]$")
+
+var invalidBucketName = regexp.MustCompile(`^(\d+\.){3}\d+$|\.\.|\.-|-\.`)
+
+// The default resolver can switch a forced virtual host to path style for dotted buckets.
+type bucketEndpoint struct {
+	address   url.URL
+	isVirtual bool
+}
+
+func (endpoint bucketEndpoint) ResolveEndpoint(
+	ctx context.Context,
+	params s3.EndpointParameters,
+) (endpoints.Endpoint, error) {
+	if endpoint.isVirtual {
+		endpoint.address.Host = aws.ToString(params.Bucket) + "." + endpoint.address.Host
+		params.Bucket = nil
+		params.Endpoint = aws.String(endpoint.address.String())
+	} else {
+		params.ForcePathStyle = aws.Bool(true)
+	}
+
+	return s3.NewDefaultEndpointResolverV2().ResolveEndpoint(ctx, params)
 }

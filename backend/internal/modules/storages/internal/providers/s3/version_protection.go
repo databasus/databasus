@@ -4,11 +4,10 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
-	"net/url"
 	"strings"
 	"time"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
 // A hold can change without a new version ID. A later claim must check every
@@ -28,21 +27,12 @@ func (d *inventoryScan) checkProtection(ctx context.Context) error {
 }
 
 func (d *inventoryScan) hasNoObjectLock(ctx context.Context) bool {
-	err := d.bucket.readInspection(ctx, d.client, s3Inspection{
-		query:  url.Values{"object-lock": {""}},
-		output: &struct{}{},
-	})
+	err := d.bucket.readLockConfiguration(ctx, d.client, &struct{}{})
 	return errors.Is(err, errNoObjectLock)
 }
 
 func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry) error {
-	readPolicy := func(policy string, output any) error {
-		return d.bucket.readInspection(ctx, d.client, s3Inspection{
-			key:    entry.Key,
-			query:  url.Values{policy: {""}, "versionId": {entry.VersionID}},
-			output: output,
-		})
-	}
+	bucketName := &d.bucket.settings.Bucket
 
 	// MinIO reports each unset policy separately, even when the other one is active.
 	var hold struct {
@@ -50,7 +40,10 @@ func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry) 
 		Status  xmlField
 	}
 
-	err := readPolicy("legal-hold", &hold)
+	holdRequest := inspectResponse(d.client.GetObjectLegalHold, &s3.GetObjectLegalHoldInput{
+		Bucket: bucketName, Key: &entry.Key, VersionId: &entry.VersionID,
+	})
+	err := d.bucket.readInspection(ctx, holdRequest, &hold)
 	if err != nil && !errors.Is(err, errUnsetPolicy) {
 		return err
 	}
@@ -67,7 +60,10 @@ func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry) 
 		Until   xmlField `xml:"RetainUntilDate"`
 	}
 
-	err = readPolicy("retention", &retention)
+	retentionRequest := inspectResponse(d.client.GetObjectRetention, &s3.GetObjectRetentionInput{
+		Bucket: bucketName, Key: &entry.Key, VersionId: &entry.VersionID,
+	})
+	err = d.bucket.readInspection(ctx, retentionRequest, &retention)
 	if errors.Is(err, errUnsetPolicy) {
 		return nil
 	}
@@ -84,7 +80,7 @@ func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry) 
 		return nil
 	}
 	until, err := time.Parse(time.RFC3339, retention.Until.value)
-	if err != nil || !minio.RetentionMode(retention.Mode.value).IsValid() ||
+	if err != nil || (retention.Mode.value != "COMPLIANCE" && retention.Mode.value != "GOVERNANCE") ||
 		until.After(d.bucket.provider.clock.Now()) {
 		return errors.New("S3 retention active or unknown")
 	}

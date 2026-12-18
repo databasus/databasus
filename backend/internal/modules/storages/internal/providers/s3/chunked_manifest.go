@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
 const (
@@ -74,29 +74,27 @@ func (f *fileUpload) writeManifest(ctx context.Context, manifest chunkedManifest
 
 func (b *bucket) readManifest(
 	ctx context.Context,
-	client *minio.Client,
+	client *s3.Client,
 	baseKey string,
 ) (chunkedManifest, bool, error) {
 	var manifest chunkedManifest
 
 	manifestKey := manifestObjectKey(baseKey)
 
-	_, err := client.StatObject(ctx, b.settings.Bucket, manifestKey, minio.StatObjectOptions{})
+	object, err := client.GetObject(ctx, &s3.GetObjectInput{Bucket: &b.settings.Bucket, Key: &manifestKey})
 	if err != nil {
-		if minio.ToErrorResponse(err).StatusCode == http.StatusNotFound {
+		switch getStatusCode(err) {
+		case http.StatusForbidden:
+			return manifest, false, accessDeniedError{cause: err}
+		case http.StatusNotFound:
 			return manifest, false, nil
 		}
 
-		return manifest, false, fmt.Errorf("failed to stat chunk manifest: %w", err)
-	}
-
-	object, err := client.GetObject(ctx, b.settings.Bucket, manifestKey, minio.GetObjectOptions{})
-	if err != nil {
 		return manifest, false, fmt.Errorf("failed to read chunk manifest: %w", err)
 	}
-	defer func() { _ = object.Close() }()
+	defer func() { _ = object.Body.Close() }()
 
-	body, err := io.ReadAll(object)
+	body, err := io.ReadAll(object.Body)
 	if err != nil {
 		return manifest, false, fmt.Errorf("failed to read chunk manifest: %w", err)
 	}

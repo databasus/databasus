@@ -5,11 +5,11 @@ import (
 	"encoding/xml"
 	"errors"
 	"net"
-	"net/url"
 	"strings"
 	"time"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
@@ -28,7 +28,20 @@ func getDeadline(now time.Time, days int) (time.Time, error) {
 	return deadline, nil
 }
 
-func (b *bucket) prepareCreation(ctx context.Context, client *minio.Client, opts *minio.PutObjectOptions) error {
+type creationOptions struct {
+	Mode            types.ObjectLockMode
+	RetainUntilDate *time.Time
+}
+
+func (b *bucket) readLockConfiguration(ctx context.Context, client *s3.Client, output any) error {
+	request := inspectResponse(
+		client.GetObjectLockConfiguration,
+		&s3.GetObjectLockConfigurationInput{Bucket: &b.settings.Bucket},
+	)
+	return b.readInspection(ctx, request, output)
+}
+
+func (b *bucket) prepareCreation(ctx context.Context, client *s3.Client, opts *creationOptions) error {
 	if b.settings.ObjectLockDays == nil {
 		return nil
 	}
@@ -38,13 +51,15 @@ func (b *bucket) prepareCreation(ctx context.Context, client *minio.Client, opts
 		Other   []struct{} `xml:",any"`
 		Text    string     `xml:",chardata"`
 	}
-	err := b.readInspection(ctx, client, s3Inspection{query: url.Values{"object-lock": {""}}, output: &configuration})
+	err := b.readLockConfiguration(ctx, client, &configuration)
 	if err != nil || configuration.Enabled.value != "Enabled" || len(configuration.Other) != 0 ||
 		strings.TrimSpace(configuration.Text) != "" {
 		return providers.ErrObjectLock
 	}
-	opts.Mode = minio.Compliance
-	opts.RetainUntilDate, err = getDeadline(b.provider.clock.Now(), *b.settings.ObjectLockDays)
+
+	opts.Mode = types.ObjectLockModeCompliance
+	deadline, err := getDeadline(b.provider.clock.Now(), *b.settings.ObjectLockDays)
+	opts.RetainUntilDate = &deadline
 	return err
 }
 
@@ -58,7 +73,7 @@ func (object committedObject) hasImmutableVersion() bool {
 	return object.version != "" && object.version != "null"
 }
 
-func (b *bucket) verifyCommit(ctx context.Context, client *minio.Client, object committedObject) error {
+func (b *bucket) verifyCommit(ctx context.Context, client *s3.Client, object committedObject) error {
 	if object.minimum.IsZero() {
 		return nil
 	}
@@ -70,15 +85,10 @@ func (b *bucket) verifyCommit(ctx context.Context, client *minio.Client, object 
 		Mode    xmlField
 		Until   xmlField `xml:"RetainUntilDate"`
 	}
-	err := b.readInspection(
-		ctx,
-		client,
-		s3Inspection{
-			key:    object.key,
-			query:  url.Values{"retention": {""}, "versionId": {object.version}},
-			output: &retention,
-		},
-	)
+	request := inspectResponse(client.GetObjectRetention, &s3.GetObjectRetentionInput{
+		Bucket: &b.settings.Bucket, Key: &object.key, VersionId: &object.version,
+	})
+	err := b.readInspection(ctx, request, &retention)
 	until, parseErr := time.Parse(time.RFC3339, retention.Until.value)
 	if err != nil || parseErr != nil || retention.Mode.value != "COMPLIANCE" || until.Before(object.minimum) {
 		return providers.ErrObjectLock
@@ -91,7 +101,7 @@ func (b *bucket) verifyCommit(ctx context.Context, client *minio.Client, object 
 	return nil
 }
 
-func (b *bucket) getWriteClient(ctx context.Context) (*minio.Client, error) {
+func (b *bucket) getWriteClient(ctx context.Context) (*s3.Client, error) {
 	if b.settings.ObjectLockDays != nil {
 		return b.getClientWithAttempts(ctx, 1)
 	}
@@ -102,7 +112,7 @@ func isTemporaryRefusalBeforeCommit(err error) bool {
 	if operation, ok := errors.AsType[*net.OpError](err); ok && operation.Op == "dial" {
 		return true
 	}
-	response, ok := errors.AsType[minio.ErrorResponse](err)
+	response, ok := getResponseError(err)
 	return ok && (response.StatusCode == 429 || response.Code == "SlowDown" || response.Code == "Throttling")
 }
 
@@ -110,7 +120,7 @@ func isLockProbeFailure(err error) bool {
 	if isTemporaryRefusalBeforeCommit(err) {
 		return false
 	}
-	response, ok := errors.AsType[minio.ErrorResponse](err)
+	response, ok := getResponseError(err)
 	if !ok {
 		return true
 	}

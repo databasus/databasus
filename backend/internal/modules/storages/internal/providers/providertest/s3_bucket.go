@@ -1,6 +1,8 @@
 package providertest
 
 import (
+	"crypto/md5"
+	"encoding/base64"
 	"encoding/xml"
 	"io"
 	"net"
@@ -353,7 +355,19 @@ func (b *S3Bucket) remove(t *testing.T, w http.ResponseWriter, r *http.Request) 
 	var batch struct {
 		Objects []S3Object `xml:"Object"`
 	}
-	if err := xml.NewDecoder(r.Body).Decode(&batch); err != nil {
+	payload, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Errorf("cannot read S3 delete: %v", err)
+		w.WriteHeader(400)
+		return
+	}
+
+	// S3-compatible servers may require Content-MD5 for batch deletion.
+	// nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
+	digest := md5.Sum(payload)
+	assert.Equal(t, base64.StdEncoding.EncodeToString(digest[:]), r.Header.Get("Content-MD5"))
+
+	if err := xml.Unmarshal(payload, &batch); err != nil {
 		t.Errorf("invalid S3 delete: %v", err)
 		w.WriteHeader(400)
 		return

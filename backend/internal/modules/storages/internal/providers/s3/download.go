@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
 func (b *bucket) openFile(ctx context.Context, logger *slog.Logger, fileName string) (io.ReadCloser, error) {
@@ -34,22 +34,26 @@ func (b *bucket) openFile(ctx context.Context, logger *slog.Logger, fileName str
 
 	parts := manifest.Parts
 	if !hasManifest {
-		objectInfo, err := client.StatObject(ctx, b.settings.Bucket, baseKey, minio.StatObjectOptions{})
+		objectInfo, err := client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &b.settings.Bucket, Key: &baseKey})
 		if err != nil {
-			if minio.ToErrorResponse(err).StatusCode == http.StatusNotFound {
+			if getStatusCode(err) == http.StatusNotFound {
 				return nil, fmt.Errorf("file does not exist in S3: %w", err)
 			}
 
 			return nil, fmt.Errorf("failed to stat file in S3: %w", err)
 		}
 
-		parts = []objectSpan{{Key: baseKey, Size: objectInfo.Size}}
+		if objectInfo.ContentLength == nil || *objectInfo.ContentLength < 0 {
+			return nil, ErrChunkSizeMismatch
+		}
+
+		parts = []objectSpan{{Key: baseKey, Size: *objectInfo.ContentLength}}
 	}
 
 	return newReassemblingReader(reassemblingReaderSpec{
 		streamCtx:           ctx,
 		logger:              logger,
-		coreClient:          &minio.Core{Client: client},
+		client:              client,
 		bucket:              b.settings.Bucket,
 		parts:               parts,
 		hasManifestChecksum: hasManifest,

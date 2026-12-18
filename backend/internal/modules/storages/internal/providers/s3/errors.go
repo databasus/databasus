@@ -35,3 +35,15 @@ var (
 	errProbeOwnership      = errors.New("S3 probe ownership could not be verified")
 )
 var errPreparedSize = errors.New("prepared stream length does not match its declared size")
+
+type responseError struct {
+	Code       string
+	Message    string
+	StatusCode int
+}
+
+type accessDeniedError struct{ cause error }
+
+func (accessDeniedError) Error() string { return "Access Denied" }
+
+func (failure accessDeniedError) Unwrap() error { return failure.cause }

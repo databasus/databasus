@@ -20,16 +20,23 @@ One production SDK, unchanged public behavior. No gateway activation, new storag
 
 | Area at bbfbae17 | Replace | Retain |
 |---|---|---|
-| bucket.go, transport.go, destination.go | minio.New and EndpointURL as a source of identity | Per-storage credentials, shared connections, cache isolation, original destination comparison |
-| upload.go, multipart_upload.go, object_lock.go | PutObject and Core calls, SDK-specific options | Chunk sizes, part ordering, ownership metadata, storage class only at creation, verified deadlines |
-| download.go, chunked_manifest.go, reassembling_reader.go | StatObject, lazy GetObject and Core reads | Length checks, bounded reads, range resume, version checks, cancellation and body closure |
-| connection_probe.go, probe_diagnostic.go, retryable_error.go | SDK response casts and message extraction | Both probe layouts, stage and lock diagnostics, verified cleanup ownership, status and retry semantics |
-| inspection.go, inventory.go, inventory_scan.go, version_protection.go, file_deletion.go | Generic Presign calls, client types, streamed batch results | Original evidence, cursors, lease checks, individual ordinary deletes, version-specific batches and partial failures |
+| bucket.go, transport.go, destination.go | Use one AWS client per operation in place of the Client/Core split. Derive destination identity from settings independently of SDK routing. | Per-storage credentials, shared connections, cache isolation, original destination comparison |
+| upload.go, multipart_upload.go:30–79, object_lock.go | Use distinct inputs for PutObject, CreateMultipartUpload and CompleteMultipartUpload. Drop the empty completion options. | Chunk sizes, part ordering, ownership metadata, storage class only at creation, verified deadlines |
+| download.go:30–52, chunked_manifest.go:75–109, reassembling_reader.go | Read `.parts` with GetObject alone when compatible. Only a missing manifest (404) permits a HeadObject on the base key for its size. | Length checks, bounded reads, range resume, version checks, cancellation and body closure |
+| connection_probe.go, probe_diagnostic.go:17–106, retryable_error.go, object_lock.go | Share extraction of Smithy error codes and HTTP status across probes, transfers and cleanup. | Both probe layouts, stage and lock diagnostics, verified cleanup ownership, redaction and retry semantics |
+| inspection.go, inventory.go, inventory_scan.go, version_protection.go, file_deletion.go:165–206 | Replace Presign and manual HTTP dispatch with SDK inspection operations and DeleteObject. | Original XML, headers, status, cursors, lease checks and individual ordinary deletes |
+| file_deletion.go:208–259 | Replace channels with the Deleted and Errors lists from DeleteObjects. Match each requested key and version exactly once across both lists. | Version-specific batches, partial failures and unconfirmed outcomes |
 
 ## Risks / Trade-offs
 
-A changed checkpoint hash strands cleanup. A wrong retry can publish duplicate versions. Verify legacy fixtures, cancellation and ambiguous responses before switching. Local object tests did not exercise the application archive format or hosted providers.
+A changed checkpoint hash strands cleanup. A wrong retry can publish duplicate versions. Verify legacy fixtures, cancellation and ambiguous responses before switching. If a provider needs the manifest HEAD to preserve access or distinguish absence from failure, retain it and document the failing case. Local object tests did not exercise the application archive format or hosted providers.
 
 ## Migration Plan
 
 Replace the client atomically within the provider. Keep minio-go as an independent test oracle. Verify old archives and unfinished cleanup across the switch and read new objects with the old client. Roll back by restoring the previous binary without converting settings or objects. Implement 03.02 next.
+
+## Implementation checks
+
+On December 18, 2026, the [Go module proxy](https://proxy.golang.org/) metadata and upstream changelogs confirmed the four releases above. All eight added indirect modules in backend/go.mod were published on December 8. All twelve met the seven-day minimum. The [Go vulnerability database](https://pkg.go.dev/vuln/GO-2026-5764) lists fixes in S3 v1.97.3 and eventstream v1.7.8. Both pins include those fixes. The [AWS SDK](https://github.com/aws/aws-sdk-go-v2/security/advisories) and [Smithy](https://github.com/aws/smithy-go/security/advisories) notices showed no outstanding advisory for the selected versions. Both `mise run verify-deps` and `go -C backend mod verify` passed.
+
+The SDK defaults to path addressing for dotted buckets over HTTPS. For virtual hosts the resolver supplies the bucket subdomain before SDK signing. The SDK still handles key escaping. A single manifest GET passed the old archive and failure cases. Only a missing manifest triggers a size check on the base object.

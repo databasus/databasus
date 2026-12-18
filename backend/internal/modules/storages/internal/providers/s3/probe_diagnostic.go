@@ -8,11 +8,13 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/minio/minio-go/v7"
-
 	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
+
+func missingBucketError(name string) error {
+	return fmt.Errorf("bucket '%s' does not exist", name)
+}
 
 func (b *bucket) probeWriteFailure(key string, err error) error {
 	if b.settings.ObjectLockDays != nil && isLockProbeFailure(err) {
@@ -26,9 +28,9 @@ func (b *bucket) probeWriteFailure(key string, err error) error {
 		)
 	}
 
-	switch minio.ToErrorResponse(err).Code {
+	switch getErrorCode(err) {
 	case s3ErrCodeNoSuchBucket:
-		return fmt.Errorf("bucket '%s' does not exist", b.settings.Bucket)
+		return missingBucketError(b.settings.Bucket)
 	case s3ErrCodeAccessDenied:
 		return fmt.Errorf(
 			"credentials cannot write to '%s' in bucket '%s'",
@@ -52,7 +54,7 @@ func (b *bucket) probeReadFailure(key string, err error) error {
 		)
 	}
 
-	if response, ok := errors.AsType[minio.ErrorResponse](err); ok && response.Code == s3ErrCodeAccessDenied {
+	if response, ok := getResponseError(err); ok && response.Code == s3ErrCodeAccessDenied {
 		return fmt.Errorf("%w from '%s', so restores would fail", errProbeReadDenied, key)
 	}
 
@@ -66,7 +68,7 @@ func (b *bucket) probeReadFailure(key string, err error) error {
 func (b *bucket) probeFailure(stage string, err error) error {
 	isLockFailure := errors.Is(err, providers.ErrObjectLock)
 	if stage == "INITIATE" && b.settings.ObjectLockDays != nil && !isLockFailure {
-		if response, ok := errors.AsType[minio.ErrorResponse](err); ok && response.StatusCode < 500 {
+		if response, ok := getResponseError(err); ok && response.StatusCode < 500 {
 			switch response.Code {
 			case s3ErrCodeAccessDenied, "InvalidRequest", "InvalidArgument":
 				isLockFailure = probeProtectionReason.MatchString(response.Message)
@@ -98,7 +100,7 @@ func (b *bucket) probeDiagnostic(err error) string {
 		return err.Error()
 	}
 
-	response, ok := errors.AsType[minio.ErrorResponse](err)
+	response, ok := getResponseError(err)
 	if !ok {
 		return "S3 did not return a valid response"
 	}
