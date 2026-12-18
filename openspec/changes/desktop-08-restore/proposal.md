@@ -16,6 +16,7 @@ None.
 
 ### Modified Capabilities
 - `databasus-recovery` — Desktop publication after relaunch.
+- `runtime-configuration` — Check compatibility before switching databases and finish interrupted replacements after the switch.
 
 ## Impact
 

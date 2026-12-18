@@ -13,8 +13,8 @@ Desktop SHALL start bundled services offline as an ordinary user from a read-onl
 - **THEN** show and focus the same window when ready without starting another server
 
 #### Scenario: Use the tray
-- **WHEN** the user chooses the window action or the available logs action
-- **THEN** respectively restore and focus the hidden window or open the current installation's logs folder
+- **WHEN** the user chooses Open Databasus from the tray
+- **THEN** restore and focus the hidden window
 
 #### Scenario: Quit or startup failure
 - **WHEN** the user quits from the tray or startup fails
@@ -22,15 +22,21 @@ Desktop SHALL start bundled services offline as an ordinary user from a read-onl
 
 ### Requirement: Isolate the signed-in workspace
 
-Desktop MUST sandbox the window, isolate page scripts, restrict access to the ready local origin and allow external opening only for a trusted user click on https://github.com/databasus/databasus. Scripted attempts MUST be blocked.
+Desktop MUST sandbox the window, isolate page scripts and limit page requests and navigation to the ready local origin. Only a trusted user click on an external HTTPS link may launch the system browser.
 
-#### Scenario: A foreign destination is requested
-- **WHEN** the page attempts a foreign request, navigation or popup
-- **THEN** block transmission and leave the original window in place
+#### Scenario: Follow a link
+- **WHEN** the user clicks an internal link
+- **THEN** follow it within Desktop
+- **WHEN** the user clicks an external HTTPS link to any domain
+- **THEN** open the destination in the system browser and leave the Desktop window unchanged
+
+#### Scenario: Block other external access
+- **WHEN** the page attempts a foreign request, navigation, popup or scripted link activation, or the user clicks an external link with another scheme
+- **THEN** block the attempt without sending a request, launching an external application or changing the window
 
 #### Scenario: Reopen after a port change
 - **WHEN** Desktop reopens with a different HTTP port
-- **THEN** preserve a valid session and reopen the remembered workspace if accessible, falling back to an accessible workspace when needed
+- **THEN** preserve a valid session and reopen the remembered workspace if accessible
 - **AND** require sign-in for a revoked session
 
 #### Scenario: Backend exits unexpectedly

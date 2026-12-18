@@ -15,7 +15,7 @@ Ordinary replay can fail when power loss destroys a required log record.
 - `desktop-wal-recovery` — Emergency recovery of the private database.
 
 ### Modified Capabilities
-None.
+- `runtime-configuration` — Permit emergency WAL recovery only after ordinary replay fails.
 
 ## Impact
 

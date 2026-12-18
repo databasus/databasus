@@ -2,7 +2,7 @@
 
 ## Context
 
-docs/architecture.md:44,546 separates the internal server and client tools. scripts/desktop/inventory.py:61 owns the tool inventory.
+docs/architecture.md:31 describes the bundled internal PostgreSQL server. scripts/desktop_tools.py:41–52 copies it and pg_resetwal from assets/desktop.
 
 ## Goals / Non-Goals
 
@@ -33,5 +33,5 @@ Databasus recovered the internal database / Databasus could not start
   Changes may be missing or inconsistent. Check settings, schedules and backup history.
   Copy before recovery: <folder>
   Logs: <folder>
-  [Close] (primary) [Open logs folder]
+  [Close] (primary)
 ```
