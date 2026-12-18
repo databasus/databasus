@@ -37,6 +37,7 @@ type S3Bucket struct {
 
 	ListingOverride map[string]string
 	PolicyOverride  map[string]string
+	Respond         func(http.ResponseWriter, *http.Request) bool
 	Before          func(*http.Request) int
 	AfterDelete     func()
 	Commit          func(http.ResponseWriter, string)
@@ -68,6 +69,11 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 		for field := range query {
 			b.Requests[field]++
 		}
+
+		if b.Respond != nil && b.Respond(w, r) {
+			return
+		}
+
 		if b.Before != nil {
 			if status := b.Before(r); status != 0 {
 				w.WriteHeader(status)

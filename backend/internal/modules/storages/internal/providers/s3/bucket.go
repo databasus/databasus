@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	endpoints "github.com/aws/smithy-go/endpoints"
 	"github.com/aws/smithy-go/logging"
+	"github.com/aws/smithy-go/middleware"
 )
 
 // bucket is one S3 storage while a call runs: the settings it was called with and the provider
@@ -88,6 +89,7 @@ type clientParams struct {
 
 func (params clientParams) newClient(region string, maxAttempts int) *s3.Client {
 	return s3.New(s3.Options{
+		APIOptions:                 []func(*middleware.Stack) error{protectResponseErrors},
 		BaseEndpoint:               aws.String(params.endpoint.String()),
 		Region:                     region,
 		EndpointResolverV2:         bucketEndpoint{address: params.endpoint, isVirtual: params.isVirtual},

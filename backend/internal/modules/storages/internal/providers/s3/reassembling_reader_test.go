@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go/middleware"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -483,6 +484,7 @@ func newStubbedClient(t *testing.T, transport *stubS3Transport) *s3.Client {
 	t.Helper()
 	return s3.New(
 		s3.Options{
+			APIOptions:       []func(*middleware.Stack) error{protectResponseErrors},
 			BaseEndpoint:     aws.String("http://s3.stub.invalid"),
 			Region:           "us-east-1",
 			UsePathStyle:     true,

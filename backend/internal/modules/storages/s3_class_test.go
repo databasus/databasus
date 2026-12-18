@@ -94,6 +94,7 @@ func TestS3MultipartProbe(t *testing.T) {
 	}{
 		{"initiation", "INITIATE", false, false, "SlowDown", "Try again later", "SlowDown: Try again later", 503},
 		{"part", "UPLOAD_PART", false, false, "SlowDown", "Try again later", "SlowDown: Try again later", 503},
+		{"invalid part", "COMPLETE", false, false, "InvalidPart", "Authorization: Bearer HeaderValue", "InvalidPart", 400},
 		{"completion", "COMPLETE", false, false, "InvalidArgument", "Authorization: Bearer HeaderValue https://example.com/?X-Amz-Signature=SignedValue", "InvalidArgument", 400},
 		{"read", "READ_BACK", false, false, "AccessDenied", "Missing GetObjectVersion permission", "AccessDenied: Missing GetObjectVersion permission", 403},
 		{name: "missing upload ID", stage: "INITIATE", isProtected: true, diagnostic: "S3 did not return a multipart upload ID"},
@@ -105,6 +106,8 @@ func TestS3MultipartProbe(t *testing.T) {
 		{"ordinary read with keys", "", false, false, "ProbeAccess123", "Denied ProbeSecret456", "failed to read test file from S3: S3 returned HTTP 400", 400},
 		{"ordinary read with safe explanation", "", false, false, "InvalidRequest", "Read unavailable", "failed to read test file from S3: InvalidRequest: Read unavailable", 400},
 		{"denied retention", "INITIATE", true, true, "AccessDenied", "Missing PutObjectRetention permission", "AccessDenied: Missing PutObjectRetention permission", 403},
+		{"signature in code", "INITIATE", false, false, "SignedValue", "Signature SignedValue", "S3 returned HTTP 400", 400},
+		{"signed retention refusal", "INITIATE", true, true, "AccessDenied", "Missing PutObjectRetention permission https://example.com/?X-Amz-Signature=SignedValue", "AccessDenied", 403},
 		{"echoed access key", "INITIATE", false, false, "ProbeAccess123", "Denied ProbeSecret456", "S3 returned HTTP 400", 400},
 		{"echoed secret", "INITIATE", false, false, "ProbeSecret456", "Denied ProbeAccess123", "S3 returned HTTP 400", 400},
 		{name: "changed content", stage: "READ_BACK"},
@@ -238,8 +241,9 @@ func TestS3MultipartProbe(t *testing.T) {
 				logContent, readErr := os.ReadFile(logs.Name())
 				require.NoError(t, readErr)
 				for _, sensitive := range []string{"ProbeAccess123", "ProbeSecret456", "Authorization", "HeaderValue", "https://example.com/", "X-Amz-Signature", "SignedValue"} {
-					assert.NotContains(t, *result.Error, sensitive)
-					assert.NotContains(t, string(logContent), sensitive)
+					if strings.Contains(*result.Error, sensitive) || strings.Contains(string(logContent), sensitive) {
+						t.Fatal("S3 probe exposed sensitive provider text")
+					}
 				}
 				require.Equal(t, storedKeys, getStoredS3Keys(t, tm.app, storage.Id))
 				if scenario.diagnostic != "" {

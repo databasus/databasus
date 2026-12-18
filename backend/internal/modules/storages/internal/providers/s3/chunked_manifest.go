@@ -83,10 +83,7 @@ func (b *bucket) readManifest(
 
 	object, err := client.GetObject(ctx, &s3.GetObjectInput{Bucket: &b.settings.Bucket, Key: &manifestKey})
 	if err != nil {
-		switch getStatusCode(err) {
-		case http.StatusForbidden:
-			return manifest, false, accessDeniedError{cause: err}
-		case http.StatusNotFound:
+		if getStatusCode(err) == http.StatusNotFound {
 			return manifest, false, nil
 		}
 

@@ -9,7 +9,6 @@ import (
 	"os"
 	"path"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -580,38 +579,25 @@ func TestLogicalBackupCopyErrorRedaction(t *testing.T) {
 	server := startRestoreServer(t, "postgres:17")
 
 	t.Run("keeps a signed address of a provider error out of the API and the log", func(t *testing.T) {
-		const signature = "copySignatureValue"
-
 		tm := newTeam(t)
 		database := newCopiedDatabase(t, tm, server, apiclient.BackupEncryptionNONE)
-		signingProvider := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
-			response.Header().Set("Content-Type", "application/xml")
-			response.WriteHeader(http.StatusForbidden)
-			_, _ = response.Write([]byte(`<Error><Code>AccessDenied</Code><Message>denied ` +
-				`https://bucket.example.com/backup?X-Amz-Signature=` + signature + `</Message></Error>`))
-		}))
-		t.Cleanup(signingProvider.Close)
-		database.bucket.SetEndpoint(t, tm.owner, signingProvider.URL)
+		database.bucket.SetEndpoint(t, tm.owner, apptest.StartSignedRefusal(t))
 		completedBackup := completeRestorableBackup(t, tm.owner, database.databaseID)
 
 		deliverCopyUntil(t, tm, completedBackup.Id, database.bucket.StorageID, apiclient.LogicalBackupCopyStatusFAILING)
 
 		response := requestLogicalBackup(t, tm.owner, completedBackup.Id)
-		assert.NotContains(t, string(response.Body), signature)
 		var lastErrors []string
 		tm.app.QuerySQL(t, &lastErrors,
 			"SELECT COALESCE(last_error, '') FROM backups_logical_copies WHERE backup_id = ? AND storage_id = ?",
 			completedBackup.Id, database.bucket.StorageID)
 		require.Len(t, lastErrors, 1)
 		assert.NotEmpty(t, lastErrors[0])
-		assert.NotContains(t, lastErrors[0], signature)
-		testwait.Until(t, "the copy failure is logged", func(context.Context) error {
-			if !strings.Contains(readApplicationLogs(t, tm), "logical backup copy failed") {
-				return errLogRecordNotWritten
-			}
 
-			return nil
+		apptest.CheckCopyFailure(t, apptest.CopyFailure{
+			Operation: "logical backup copy failed", ID: completedBackup.Id.String(),
+			LastError: lastErrors[0], Response: response.Body,
+			ReadLogs: func() string { return readApplicationLogs(t, tm) },
 		})
-		assert.NotContains(t, readApplicationLogs(t, tm), signature)
 	})
 }

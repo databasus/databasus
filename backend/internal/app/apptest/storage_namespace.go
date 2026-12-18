@@ -102,7 +102,8 @@ func (namespace StorageNamespace) MakeUnavailable(t *testing.T, owner Session) {
 // error text.
 func (namespace StorageNamespace) MakeUnavailableWithMessage(t *testing.T, owner Session, message string) {
 	t.Helper()
-	namespace.switchEndpoint(t, owner, StartRefusingS3(t, message), nil)
+	url, _ := startRefusalServer(t, message)
+	namespace.switchEndpoint(t, owner, url, nil)
 }
 
 func (namespace StorageNamespace) MakeAvailable(t *testing.T, owner Session) {

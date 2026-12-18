@@ -1,6 +1,8 @@
 package s3
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"fmt"
 )
@@ -14,6 +16,7 @@ var (
 
 var (
 	errUnsupportedInspection = errors.New("S3 inspection unsupported")
+	errRequestFailed         = errors.New("S3 request failed")
 	errInspectionUnavailable = errors.New("S3 inspection unavailable")
 	errInspectionRefused     = fmt.Errorf("%w: server refused request", errInspectionUnavailable)
 )
@@ -28,6 +31,8 @@ var (
 	errMissingVersion  = errors.New("S3 version disappeared")
 )
 
+var errProbeTimeout = fmt.Errorf("failed to connect to the bucket. Please check params: %w", context.DeadlineExceeded)
+
 var (
 	errProbeReadDenied     = errors.New("credentials cannot read back")
 	errMissingProbeVersion = errors.New("S3 did not return a version ID for the connection probe")
@@ -40,10 +45,17 @@ type responseError struct {
 	Code       string
 	Message    string
 	StatusCode int
+
+	hasProtectionReason bool
 }
 
-type accessDeniedError struct{ cause error }
-
-func (accessDeniedError) Error() string { return "Access Denied" }
-
-func (failure accessDeniedError) Unwrap() error { return failure.cause }
+func (failure responseError) Error() string {
+	switch {
+	case failure.Code == "InvalidStorageClass":
+		return "The storage class is not supported"
+	case failure.StatusCode == 403 || failure.Code == s3ErrCodeAccessDenied:
+		return cmp.Or(failure.Message, "Access Denied")
+	default:
+		return fmt.Sprintf("S3 request failed: HTTP %d", failure.StatusCode)
+	}
+}

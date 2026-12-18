@@ -3,6 +3,7 @@ package s3
 import (
 	"bytes"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -18,6 +19,43 @@ import (
 
 func TestOpenFile(t *testing.T) {
 	t.Parallel()
+
+	t.Run("hides the trailer and signed address when a resumed read is refused", func(t *testing.T) {
+		t.Parallel()
+
+		var reads atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == "/test-bucket/backup.parts":
+				w.WriteHeader(404)
+			case r.Method == "HEAD":
+				w.Header().Set("Content-Length", "42")
+			case r.Method == "GET" && r.URL.Path == "/test-bucket/backup" && reads.Add(1) == 1:
+				writeMalformedTrailer(t, w)
+			case r.Method == "GET" && r.URL.Path == "/test-bucket/backup":
+				assert.Equal(t, "bytes=1-41", r.Header.Get("Range"))
+				writeXMLResponse(w, 403, signedRefusal)
+			}
+		}))
+		t.Cleanup(server.Close)
+		target := newStubBucket(t, server)
+
+		var logs bytes.Buffer
+		access := target.access("backup")
+		access.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+
+		stream, err := target.provider.OpenFile(t.Context(), access)
+		require.NoError(t, err)
+		defer func() { _ = stream.Close() }()
+
+		_, err = io.Copy(io.Discard, stream)
+
+		require.EqualValues(t, 2, reads.Load())
+		require.False(t, sensitiveText.MatchString(logs.String()))
+		require.Contains(t, logs.String(), "s3 chunk read failed, resuming")
+		require.Error(t, err)
+		require.False(t, sensitiveText.MatchString(err.Error()))
+	})
 
 	t.Run("returns the content of a file stored as one object without a manifest", func(t *testing.T) {
 		t.Parallel()
@@ -116,6 +154,7 @@ func TestManifestLookup(t *testing.T) {
 		{"reads the manifest with one GET", "healthy"},
 		{"rejects the manifest when access is denied", "denied"},
 		{"rejects the manifest when the response is truncated", "truncated"},
+		{"hides malformed trailers when reading the manifest", "trailer"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			t.Parallel()
@@ -127,6 +166,9 @@ func TestManifestLookup(t *testing.T) {
 				assert.Equal(t, "/test-bucket/backup.parts", r.URL.Path)
 
 				switch scenario.status {
+				case "trailer":
+					writeMalformedTrailer(t, w)
+					return
 				case "truncated":
 					w.Header().Set("Content-Length", "1000")
 				case "denied":
@@ -146,8 +188,24 @@ func TestManifestLookup(t *testing.T) {
 				require.NoError(t, reader.Close())
 			} else {
 				require.Error(t, err)
+				require.False(t, sensitiveText.MatchString(err.Error()))
 			}
+
 			require.EqualValues(t, 1, requests.Load())
 		})
 	}
+}
+
+func writeMalformedTrailer(t *testing.T, w http.ResponseWriter) {
+	t.Helper()
+
+	conn, _, err := http.NewResponseController(w).Hijack()
+	if err != nil {
+		t.Error(err)
+		return
+	}
+
+	const response = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nEchoedSecret\r\n\r\n"
+	_, _ = io.WriteString(conn, response)
+	_ = conn.Close()
 }

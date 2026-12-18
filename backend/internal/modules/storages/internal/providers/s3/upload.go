@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -243,11 +242,6 @@ func (b *bucket) put(ctx context.Context, client *s3.Client, write objectWrite) 
 		ObjectLockMode: options.Mode, ObjectLockRetainUntilDate: options.RetainUntilDate,
 	})
 	if err != nil {
-		failure, isResponseError := getResponseError(err)
-		if isResponseError && failure.StatusCode == http.StatusForbidden && failure.Message == "" {
-			return committedObject{}, accessDeniedError{cause: err}
-		}
-
 		return committedObject{}, err
 	}
 

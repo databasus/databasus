@@ -481,7 +481,7 @@ func TestDeleteFile(t *testing.T) {
 type savedCleanup []byte
 
 func (progress *savedCleanup) Load(context.Context) ([]byte, bool, error) {
-	return *progress, true, nil
+	return *progress, *progress != nil, nil
 }
 
 func (progress *savedCleanup) Save(_ context.Context, payload []byte) error {
@@ -513,7 +513,7 @@ func TestResumeLegacyDeletion(t *testing.T) {
 func TestDeleteFileRequiresEveryVersionResult(t *testing.T) {
 	t.Parallel()
 
-	for _, scenario := range []string{"missing", "duplicate", "unexpected"} {
+	for _, scenario := range []string{"missing", "duplicate", "unexpected", "partial"} {
 		t.Run("leaves deletion unconfirmed when the batch result is "+scenario, func(t *testing.T) {
 			t.Parallel()
 
@@ -521,17 +521,18 @@ func TestDeleteFileRequiresEveryVersionResult(t *testing.T) {
 				Versioning: "Enabled",
 				Versions:   []providertest.S3Object{{Key: "backup", ID: "old"}, {Key: "backup", ID: "new"}},
 			}
-			origin := remote.Start(t)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if !r.URL.Query().Has("delete") {
-					origin.Config.Handler.ServeHTTP(w, r)
-					return
+			remote.Respond = func(w http.ResponseWriter, r *http.Request) bool {
+				if !r.URL.Query().Has("delete") || len(remote.Versions) == 1 {
+					return false
 				}
 
-				remote.Versions = nil
+				remote.Versions = remote.Versions[1:]
+
 				const deleted = "<Deleted><Key>backup</Key><VersionId>old</VersionId></Deleted>"
 				reply := deleted
 				switch scenario {
+				case "partial":
+					reply += "<Error><Key>backup</Key><VersionId>new</VersionId><Code>EchoedSecret</Code></Error>"
 				case "duplicate":
 					reply += deleted
 				case "unexpected":
@@ -539,13 +540,78 @@ func TestDeleteFileRequiresEveryVersionResult(t *testing.T) {
 				}
 
 				writeXMLResponse(w, 200, "<DeleteResult>"+reply+"</DeleteResult>")
-			}))
-			t.Cleanup(server.Close)
-			target := newStubBucket(t, server)
+				return true
+			}
+
+			target := newStubBucket(t, remote.Start(t))
+
+			access := target.access("backup")
+			access.Checkpoint = new(savedCleanup)
+
+			err := target.provider.DeleteFile(t.Context(), access)
+
+			require.Error(t, err)
+			require.False(t, sensitiveText.MatchString(err.Error()))
+			require.ErrorContains(t, err, "S3 deletion")
+
+			require.Equal(t, []providertest.S3Object{{Key: "backup", ID: "new"}}, remote.Versions)
+
+			require.NoError(t, target.provider.DeleteFile(t.Context(), access))
+			remote.WaitForRequests()
+
+			assert.Empty(t, remote.Versions)
+		})
+	}
+}
+
+func TestDeleteFileRequiresProtectionEvidence(t *testing.T) {
+	t.Parallel()
+
+	const absent = "ObjectLockConfigurationNotFoundError"
+	for _, scenario := range []struct {
+		name, query, header, body string
+		status                    int
+	}{
+		{"the header contradicts the bucket policy", "object-lock", "AccessDenied", "<Error><Code>" + absent + "</Code></Error>", 404},
+		{"the document contradicts the header", "object-lock", absent, "<Error><Code>AccessDenied</Code></Error>", 404},
+		{"the document is incomplete", "object-lock", absent, "<Error>", 404},
+		{"the hold header contradicts the policy", "legal-hold", "AccessDenied", "<Error><Code>NoSuchObjectLockConfiguration</Code></Error>", 400},
+		{"the hold status conflicts with an error header", "legal-hold", "AccessDenied", "<LegalHold><Status>OFF</Status></LegalHold>", 200},
+		{"the hold response lists objects", "legal-hold", "", "<ListBucketResult/>", 200},
+		{"the version listing returns file bytes", "versions", "", "backup bytes", 200},
+	} {
+		t.Run("keeps the version when "+scenario.name, func(t *testing.T) {
+			t.Parallel()
+
+			remote := &providertest.S3Bucket{
+				Versioning: "Enabled", HasObjectLock: true, Held: "old",
+				Versions: []providertest.S3Object{{Key: "backup", ID: "old"}},
+			}
+			remote.Respond = func(w http.ResponseWriter, r *http.Request) bool {
+				if !r.URL.Query().Has(scenario.query) {
+					return false
+				}
+
+				if scenario.header != "" {
+					w.Header().Set("X-Amz-Error-Code", scenario.header)
+				}
+
+				writeXMLResponse(w, scenario.status, scenario.body)
+				return true
+			}
+
+			target := newStubBucket(t, remote.Start(t))
 
 			err := target.provider.DeleteFile(t.Context(), target.access("backup"))
 
-			require.ErrorContains(t, err, "S3 deletion")
+			remote.WaitForRequests()
+
+			require.Error(t, err)
+			assert.Zero(t, remote.Requests["delete"])
+
+			if scenario.query == "object-lock" {
+				assert.Positive(t, remote.Requests["legal-hold"])
+			}
 		})
 	}
 }
