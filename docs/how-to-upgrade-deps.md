@@ -16,6 +16,7 @@ Update related pins together across development, CI, containers and both archite
 | CI | `tools/dependencies/mise-bootstrap.json`, workflow action commit pins | Project releases and repositories |
 | Images | Dockerfiles, Compose files, [test catalog](../backend/internal/lib/testimages/images.json) | Publisher's container registry |
 | Database clients | [Linux files](../assets/tools/), [clients.json](../tools/dependencies/clients.json), [windows-clients.txt](../tools/dependencies/windows-clients.txt) | PGDG, EDB, Oracle MySQL, MariaDB, MongoDB Database Tools |
+| Desktop application | `desktop/package.json`, `pnpm-workspace.yaml` and `pnpm-lock.yaml` | npm, [Electron releases](https://releases.electronjs.org/) |
 | Desktop | [Extracted files](../assets/desktop/), [desktop.json](../tools/dependencies/desktop.json), client records, backend Go modules for SQLite | Debian bookworm and security indices, client vendors |
 | Verification extensions | [Dockerfile and vectorchord.sha256](../backend/cmd/verification-agent/images/postgres/) | PGDG, GitHub releases of `pgsty/vchord` for PostgreSQL 15+ and `tensorchord/VectorChord` for 14 |
 
@@ -33,6 +34,15 @@ Use supported age filters and automated update cooldowns. Check publication date
 For EOL clients, target the final eligible patch. If a patch is too recent, use the previous eligible one and report when the deferred patch qualifies. If none qualifies, defer the update. Preserve supported lines and architectures.
 
 **Shorten the wait only for a critical fix** addressing a security issue or a defect that breaks backups, restores or verification. Limit the exception to that official release. Record the reason, version, publication date and days waived in both the commit and the report.
+
+## Coordinate versions during the update
+
+Check the affected versions together before running the native installations.
+
+- Match the mise bootstrap to `min_version`. Check the Go versions in the backend, its Docker stages and the Go tool modules against their respective mise declarations.
+- Match Node.js in the root Dockerfile and browser environment to mise. Compare the browser's x64 and arm64 Node archive checksums with `mise.lock`.
+- Check pnpm in the frontend, website and Desktop manifests and in the browser environment and container bootstrap against mise.
+- Match Playwright across the JavaScript and Python packages, browser environment, browser Dockerfile and Compose image, including the image digest.
 
 ## Install from lock files
 
@@ -54,7 +64,7 @@ uv sync --locked --project e2e/browser
 ```
 
 - Run **Go tool wrappers** from the target project directory. For [API generator updates](../backend/api/templates/README.md), run `mise run generate-api` then `mise run frontend:lint`.
-- **pnpm** must match across local development, CI and containers on both architectures. Do not use global npm installs, unlocked setup or `pnpm dlx`. Keep overrides and build permissions in each project's `pnpm-workspace.yaml`. Include the frontend copy in Docker inputs and the browser environment hash.
+- **pnpm** must match on both architectures. Do not use global npm installs, unlocked setup or `pnpm dlx`. Keep overrides and build permissions in each project's `pnpm-workspace.yaml`. Include the frontend copy in Docker inputs and the browser environment hash.
 
 ## Database clients
 
@@ -85,6 +95,10 @@ sha256sum "$stage/$path"
 
 Compare every staged hash with its reviewed record. Preserve MongoDB binaries byte for byte. Mount `$stage/assets/tools` read-only in each architecture's runtime image and check every program's `--version`. Different builds can report the same version. **Replace files only after the whole bundle passes.** Run the engine tests in the checklist.
 
+## Desktop application
+
+Check [Electron advisories](https://github.com/electron/electron/security/advisories) and the [release dates](#check-release-dates). Use `pnpm --dir desktop add -DE --ignore-scripts electron@<version>` for an exact release. Review its downloader and ZIP extractor pins together. Run `mise run lint` and [build all three targets](#refresh-and-build).
+
 ## Desktop tool bundles
 
 Apply the [release rules](#check-release-dates) and [download checks](#database-clients) to Linux x64, Linux arm64 and Windows x64. Check signed indices or vendor downloads against release notices. Separate [system prerequisites](../assets/tools/README.md#desktop-runtime-requirements) from shipped files.
@@ -112,11 +126,11 @@ Before publishing, confirm the publisher's Visual Studio license. For [Community
 Use Ubuntu with the pinned Go and Python and `patchelf` (tested with 0.18.0). Updates also need `dpkg-deb` and `objdump` with x64 PE support. Start with a clean checkout and keep a backup for power loss.
 
 1. Update `assets/desktop/<target>/tools/` manually from the [verified archives](#database-clients), following the [existing layout](../assets/tools/README.md#desktop-runtime-requirements). Linux uses the PostgreSQL 17 server and shared libraries under `lib/` named by SONAME. Windows also needs the listed clients, their DLLs and private resources. Use `objdump -p` to follow DLL imports.
-2. Run `mise run desktop:build` as in release CI. It ignores package records and vendor archives and does not run target programs. For offline use, cache Go modules first and set `GOPROXY=off`.
+2. Run `mise run desktop:build` as in release CI. It installs locked dependencies, builds the tools, UI and backend, and packages them with Electron in `temp/desktop/{linux-x64,linux-arm64,win32-x64}`. Use these directories only for development and testing.
 3. On [Windows x64](testing.md#native-windows-tools), move any existing `assets/tools/windows-x64` aside. Run `python scripts/windows_clients.py`, then `go -C backend test -count=1 ./internal/engines/clienttools` and affected engine tests, including [MySQL row restoration](testing.md#mysql-row-restoration-on-windows). Keep this installation local.
 4. Commit refreshed files under `assets/desktop/` with their pins. Change `assets/tools/` only for client updates.
 
-Restore damaged inputs from the same commit before rebuilding. Build preparation and rename failures preserve previous outputs. Reporting failures leave published files in place.
+Restore damaged inputs from the same commit before rebuilding. Tool preparation and rename failures preserve previous tool bundles. The application directories are disposable. Fix any build error and rerun the command.
 
 ## Images and verification extensions
 
@@ -145,10 +159,10 @@ Verify standalone downloads against recorded SHA256 values before extraction, in
 
 ## Run the checks and report the result
 
-Run `mise run verify-deps` with Python from the root or a module directory. This read-only offline check covers known pins, lock presence, coordinated versions, action commits, image digests and extension records. CI requires it before release and development publication.
+Run `mise run verify-deps` with Python from the root or a module directory. This read-only offline check covers mise tool pins and locks, workflow tools, action commits and image digests. CI requires it before release and development publication.
 
-Review and extend the checker's coverage whenever you add a dependency type or declaration format. Add support for dynamic or multiline workflow tool selections before using them.
+Use static, single-line `install_args` in workflows. List global mise tools by name or exact declared version. Include the exact version for task-only tools.
 
-Check release age and upstream provenance yourself. `verify-deps` skips database clients and Desktop records. Follow [Refresh and build](#refresh-and-build) for those updates. Run frozen installs, [functional tests](testing.md#checking-work), architecture checks, vulnerability scans and secret scans separately.
+Check release age and upstream provenance yourself. Check application locks during frozen installation and [coordinate versions](#coordinate-versions-during-the-update) manually. `verify-deps` skips database client and Desktop tool bundle records. Follow [Refresh and build](#refresh-and-build) for those updates. Run frozen installs, [functional tests](testing.md#checking-work), architecture checks, vulnerability scans and secret scans separately.
 
 Report versions or digests, official sources, compatibility effects, coordinated changes, release dates, exceptions, deferrals and EOL lines. Flag uncertain sources or missing dates with reasons. State which checks passed, failed or remain unverified.

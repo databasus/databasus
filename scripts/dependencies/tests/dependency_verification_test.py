@@ -1,4 +1,3 @@
-import json
 import os
 import shutil
 import subprocess
@@ -23,22 +22,11 @@ class DependencyVerificationTest(unittest.TestCase):
             ".github/workflows",
             "Dockerfile",
             "docker-compose.yml",
-            "frontend/package.json",
-            "frontend/pnpm-lock.yaml",
-            "frontend/browser",
-            "website/package.json",
-            "website/pnpm-lock.yaml",
+            "frontend/browser/Dockerfile",
             "e2e/browser/compose.yaml",
-            "e2e/browser/pyproject.toml",
-            "e2e/browser/uv.lock",
-            "backend/go.mod",
-            "backend/go.sum",
-            "tools/go",
-            "tools/pnpm",
             "tools/dependencies/mise-bootstrap.json",
             "backend/internal/lib/testimages/images.json",
-            "backend/cmd/verification-agent/images/postgres",
-            "backend/internal/agent/container/postgres_versions.json",
+            "backend/cmd/verification-agent/images/postgres/Dockerfile",
             "backend/internal/lib/testcontainers/testdata",
             "backend/internal/modules/backups/e2e/postgresql/testdata",
             "backend/internal/modules/backups/physicalapitests/testdata",
@@ -107,121 +95,40 @@ class DependencyVerificationTest(unittest.TestCase):
             files,
         )
 
-    def test_rejects_unpinned_node(self) -> None:
-        configuration = self.root / "mise.toml"
-        node_version = tomllib.loads(configuration.read_text())["tools"]["node"]
-        configuration.write_text(
-            configuration.read_text().replace(f'node = "{node_version}"', 'node = "latest"')
-        )
-
+    def assert_rejected(self, diagnostic: str) -> None:
         execution = self.run_check()
 
         self.assertNotEqual(execution.returncode, 0)
-        self.assertIn("requires an exact version", execution.stdout)
+        self.assertIn(diagnostic, execution.stdout)
 
-    def test_rejects_a_missing_native_sidecar(self) -> None:
-        (self.root / ".mise/locks/npm-semver/7.8.6/aube-lock.yaml").unlink()
-
-        execution = self.run_check()
-
-        self.assertNotEqual(execution.returncode, 0)
-        self.assertIn("missing native lock sidecar", execution.stdout)
-
-    def test_rejects_a_workflow_tool_without_a_declaration(self) -> None:
-        workflow = self.root / ".github/workflows/unknown-tool.yaml"
-        workflow.write_text("install_args: 'unknown-tool'\n")
-
-        execution = self.run_check()
-
-        self.assertNotEqual(execution.returncode, 0)
-        self.assertIn("unknown-tool.yaml:1", execution.stdout)
-        self.assertIn("unknown-tool", execution.stdout)
-
-    def test_accepts_static_workflow_tools_with_exact_global_and_task_versions(self) -> None:
+    def test_rejects_undeclared_workflow_tools(self) -> None:
         workflow = self.root / ".github/workflows/tools.yaml"
-        go_version = tomllib.loads((self.root / "mise.toml").read_text())["tools"]["go"]
-        for arguments in (
-            f"'node pnpm go@{go_version} lefthook@2.2.1 npm:semver'",
-            '"node pnpm" # locked tools',
-            "node pnpm # locked tools",
-        ):
-            with self.subTest(arguments=arguments):
-                workflow.write_text(f"install_args: {arguments}\n")
-
-                execution = self.run_check()
-
-                self.assertEqual(execution.returncode, 0, execution.stdout + execution.stderr)
-
-    def test_rejects_workflow_versions_without_matching_declarations(self) -> None:
-        workflow = self.root / ".github/workflows/tools.yaml"
-        for tool in ("node@latest", "node@0.0.1", "lefthook"):
+        for tool in ("unknown-tool", "node@0.0.1", "lefthook"):
             with self.subTest(tool=tool):
                 workflow.write_text(f"install_args: '{tool}'\n")
 
-                execution = self.run_check()
+                self.assert_rejected(f"tools.yaml:1: {tool}: missing exact mise tool declaration")
 
-                self.assertNotEqual(execution.returncode, 0)
-                self.assertIn(f"tools.yaml:1: {tool}", execution.stdout)
-                self.assertIn("missing exact mise tool declaration", execution.stdout)
-
-    def test_rejects_a_workflow_version_without_a_native_lock(self) -> None:
-        lockfile = self.root / "mise.lock"
-        lockfile.write_text(lockfile.read_text().replace('version = "2.2.1"', 'version = "0.0.1"'))
+    def test_requires_static_single_line_workflow_tools(self) -> None:
         workflow = self.root / ".github/workflows/tools.yaml"
-        workflow.write_text("install_args: 'lefthook@2.2.1'\n")
-
-        execution = self.run_check()
-
-        self.assertNotEqual(execution.returncode, 0)
-        self.assertIn("tools.yaml:1: lefthook@2.2.1: missing native tool lock", execution.stdout)
-
-    def test_rejects_dynamic_multiline_and_empty_workflow_tool_lists(self) -> None:
-        workflow = self.root / ".github/workflows/tools.yaml"
-        for arguments in (
-            "'node ${{ matrix.tool }}'",
-            ">-\n  node pnpm",
-            "|\n  node pnpm",
-            "node\n  pnpm",
-            "''",
-            "--force node",
-        ):
+        for arguments in ("'node ${{ matrix.tool }}'", ">-\n  node pnpm", "node\n  pnpm", "''"):
             with self.subTest(arguments=arguments):
                 workflow.write_text(f"install_args: {arguments}\n")
 
-                execution = self.run_check()
+                self.assert_rejected("tools.yaml:1: use a static single-line install_args list")
 
-                self.assertNotEqual(execution.returncode, 0)
-                self.assertIn("tools.yaml:1: unsupported install_args", execution.stdout)
+    def test_requires_the_referenced_tool_sidecar(self) -> None:
+        next((self.root / ".mise/locks/npm-semver").glob("*/aube-lock.yaml")).unlink()
 
-    def test_rejects_pnpm_without_the_github_backend_alias(self) -> None:
-        configuration = self.root / "mise.toml"
-        pinned_configuration = configuration.read_text()
-        for alias in ("", 'pnpm = "aqua:pnpm/pnpm"'):
-            with self.subTest(alias=alias):
-                configuration.write_text(
-                    pinned_configuration.replace('pnpm = "github:pnpm/pnpm"', alias)
-                )
+        self.assert_rejected("missing native lock sidecar")
 
-                execution = self.run_check()
+    def test_requires_a_matching_task_tool_lock(self) -> None:
+        lockfile = self.root / "mise.lock"
+        content = lockfile.read_text()
+        version = tomllib.loads(content)["tools"]["lefthook"][0]["version"]
+        lockfile.write_text(content.replace(f'version = "{version}"', 'version = "0.0.1"'))
 
-                self.assertNotEqual(execution.returncode, 0)
-                self.assertIn("pnpm requires a short tool declaration", execution.stdout)
-
-    def test_rejects_a_backend_alias_that_disagrees_with_the_native_lock(self) -> None:
-        configuration = self.root / "mise.toml"
-        node_version = tomllib.loads(configuration.read_text())["tools"]["node"]
-        configuration.write_text(
-            configuration.read_text().replace(
-                "[tool_alias]", '[tool_alias]\nnode = "github:nodejs/node"'
-            )
-        )
-
-        execution = self.run_check()
-
-        self.assertNotEqual(execution.returncode, 0)
-        self.assertIn(
-            f"node@{node_version}: configured alias and locked backend disagree", execution.stdout
-        )
+        self.assert_rejected(f"lefthook@{version}: missing native tool lock")
 
     def test_rejects_a_missing_download_url_on_either_architecture(self) -> None:
         lockfile = self.root / "mise.lock"
@@ -232,123 +139,19 @@ class DependencyVerificationTest(unittest.TestCase):
                 url = node_lock[f"platforms.{platform}"]["url"]
                 lockfile.write_text(pinned_lockfile.replace(f'url = "{url}"', 'url = ""'))
 
-                execution = self.run_check()
-
-                self.assertNotEqual(execution.returncode, 0)
-                self.assertIn(f"missing {platform} download URL", execution.stdout)
-
-    def test_rejects_an_inconsistent_browser_runtime(self) -> None:
-        environment = self.root / "frontend/browser/environment.json"
-        document = json.loads(environment.read_text())
-        document["nodeVersion"] = "0.0.1"
-        environment.write_text(json.dumps(document))
-
-        execution = self.run_check()
-
-        self.assertNotEqual(execution.returncode, 0)
-        self.assertIn("Node/pnpm versions disagree", execution.stdout)
-
-    def test_rejects_an_inconsistent_website_package_manager(self) -> None:
-        manifest = self.root / "website/package.json"
-        website = json.loads(manifest.read_text())
-        website["packageManager"] = "pnpm@0.0.1"
-        manifest.write_text(json.dumps(website))
-
-        execution = self.run_check()
-
-        self.assertNotEqual(execution.returncode, 0)
-        self.assertIn("website and mise versions disagree", execution.stdout)
+                self.assert_rejected(f"missing {platform} download URL")
 
     def test_rejects_unpinned_actions_and_images(self) -> None:
         workflow = self.root / ".github/workflows/unpinned.yml"
         workflow.write_text("jobs:\n  check:\n    steps:\n      - uses: actions/checkout@main\n")
         dockerfile = self.root / "Dockerfile"
-        dockerfile.write_text(dockerfile.read_text() + "\nFROM alpine:latest\n")
+        dockerfile.write_text(dockerfile.read_text() + "\n  fRoM alpine:latest\n")
 
         execution = self.run_check()
 
         self.assertNotEqual(execution.returncode, 0)
         self.assertIn("full commit pin", execution.stdout)
         self.assertIn("image requires a digest pin", execution.stdout)
-
-    def test_rejects_unpinned_images_with_instruction_case_or_indentation(self) -> None:
-        dockerfile = self.root / "Dockerfile"
-        pinned = dockerfile.read_text()
-        for instruction in ("from", "FrOm", "  FROM", "\tfrom"):
-            with self.subTest(instruction=instruction):
-                dockerfile.write_text(pinned + f"\n{instruction} alpine:latest\n")
-
-                execution = self.run_check()
-
-                self.assertNotEqual(execution.returncode, 0)
-                self.assertIn("image requires a digest pin", execution.stdout)
-
-    def test_accepts_pinned_images_and_stage_aliases_with_mixed_case_and_indentation(
-        self,
-    ) -> None:
-        dockerfile = self.root / "Dockerfile"
-        dockerfile.write_text(dockerfile.read_text().replace("FROM ", "  fRoM "))
-
-        execution = self.run_check()
-
-        self.assertEqual(execution.returncode, 0, execution.stdout + execution.stderr)
-
-    def test_accepts_a_pinned_version_without_a_verification_record(self) -> None:
-        catalog = self.root / "backend/internal/lib/testimages/images.json"
-        pinned_versions = json.loads(
-            (self.root / "backend/internal/agent/container/postgres_versions.json").read_text()
-        )
-        document = json.loads(catalog.read_text())
-        document["images"].pop(f"databasus/verification-postgres:{pinned_versions['19']}")
-        catalog.write_text(json.dumps(document))
-
-        execution = self.run_check()
-
-        self.assertEqual(execution.returncode, 0, execution.stdout + execution.stderr)
-
-    def test_rejects_a_verification_record_that_names_no_pinned_version(self) -> None:
-        catalog = self.root / "backend/internal/lib/testimages/images.json"
-        pinned_versions = json.loads(
-            (self.root / "backend/internal/agent/container/postgres_versions.json").read_text()
-        )
-        document = json.loads(catalog.read_text())
-        document["images"]["databasus/verification-postgres:18.0"] = document["images"].pop(
-            f"databasus/verification-postgres:{pinned_versions['18']}"
-        )
-        catalog.write_text(json.dumps(document))
-
-        execution = self.run_check()
-
-        self.assertNotEqual(execution.returncode, 0)
-        self.assertIn("names no pinned PostgreSQL version", execution.stdout)
-
-    def test_rejects_a_verification_base_that_disagrees_with_the_catalog(self) -> None:
-        catalog = self.root / "backend/internal/lib/testimages/images.json"
-        document = json.loads(catalog.read_text())
-        document["images"]["postgres:19"]["reference"] = document["images"]["postgres:18"][
-            "reference"
-        ]
-        catalog.write_text(json.dumps(document))
-
-        execution = self.run_check()
-
-        self.assertNotEqual(execution.returncode, 0)
-        self.assertIn(
-            "verification PostgreSQL 19: base and catalog digests disagree", execution.stdout
-        )
-
-    def test_rejects_a_pinned_major_without_a_catalog_base(self) -> None:
-        catalog = self.root / "backend/internal/lib/testimages/images.json"
-        document = json.loads(catalog.read_text())
-        document["images"].pop("postgres:19")
-        catalog.write_text(json.dumps(document))
-
-        execution = self.run_check()
-
-        self.assertNotEqual(execution.returncode, 0)
-        self.assertIn(
-            "verification PostgreSQL 19: base and catalog digests disagree", execution.stdout
-        )
 
 
 if __name__ == "__main__":

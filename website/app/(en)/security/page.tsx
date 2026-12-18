@@ -320,9 +320,8 @@ export default function SecurityPage() {
               <p>
                 Before release and development-image publication,{" "}
                 <code>mise run verify-deps</code> checks fixed versions of tools, images and
-                GitHub Actions. It also checks that related runtime versions agree and
-                verifies hashes and executable permissions for database clients committed to
-                the repository. These checks cover a defined list of local declarations and
+                GitHub Actions.
+                These checks cover a defined list of local declarations and
                 files. Package managers separately verify locked versions and the checksums
                 of downloaded packages.
               </p>

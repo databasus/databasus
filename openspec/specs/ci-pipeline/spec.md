@@ -806,7 +806,7 @@ CI SHALL run the same bounded local dependency check available to maintainers ag
 
 #### Scenario: A known dependency pin is invalid
 
-- **WHEN** a candidate has an unpinned third-party reference, conflicting known versions or a changed recorded client file
+- **WHEN** a candidate has an unpinned third-party action, an undeclared workflow tool or a missing required image digest
 - **THEN** the bounded dependency check fails and publication remains blocked
 
 #### Scenario: The required check does not succeed
