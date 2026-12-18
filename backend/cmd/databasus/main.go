@@ -54,15 +54,44 @@ func run(ctx context.Context, arguments []string, standardOutput, errorOutput io
 		return 1
 	}
 
+	const guidance = "Open Desktop through the Databasus launcher"
 	spec, err := config.GetLoadSpec(options.desktopProfile)
 	if err != nil {
 		_, _ = fmt.Fprintln(errorOutput, err)
+
+		if command.kind == commandServe && errors.Is(err, config.ErrProfileDirectory) {
+			_, _ = fmt.Fprintln(errorOutput, guidance)
+		}
+
 		return 1
 	}
+
 	spec.IsDatabaseRequired = command.kind != commandProbeStorage
 	spec.IsConsole = command.kind != commandServe
-	environment, err := app.LoadEnvironment(ctx, spec)
+
+	report := func(string) {}
+
+	if spec.DesktopProfile != "" && !spec.IsConsole {
+		if !hasDesktopLauncher() {
+			_, _ = fmt.Fprintln(errorOutput, guidance)
+
+			return 1
+		}
+
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+
+		report = newDesktopReporter(ctx, errorOutput)
+		defer report("application")
+
+		watchDesktopLauncher(ctx, cancel)
+	}
+
+	environment, err := app.LoadWithReporter(ctx, spec, report)
 	if err != nil {
+		report("profile")
+
 		return 1
 	}
 
@@ -138,7 +167,7 @@ func serveUntilStopped(
 	logger := environment.Logging.GetLogger()
 
 	for {
-		application, err := app.New(context.WithoutCancel(ctx), environment)
+		application, err := app.New(environment.GetServerStartupContext(ctx), environment)
 		if err != nil {
 			logger.ErrorContext(ctx, "failed to start the application", slog.Any("error", err))
 

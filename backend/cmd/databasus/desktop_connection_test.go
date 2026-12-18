@@ -43,7 +43,10 @@ func checkDesktopConnection(t *testing.T) {
 	}
 
 	require.NoError(t, os.Remove(settingsPath))
-	output, err := host.commandContext(ctx).CombinedOutput()
+	command := host.commandContext(ctx)
+	attachLauncher(t, command)
+
+	output, err := command.CombinedOutput()
 	require.Error(t, err)
 	require.Contains(t, string(output), "read desktop.json")
 	require.NotContains(t, string(output), "http server listening")
@@ -71,6 +74,8 @@ func checkDesktopConnection(t *testing.T) {
 		require.NoError(t, os.WriteFile(settingsPath, []byte(failure.settings), 0o600))
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 		command := host.commandContext(ctx)
+		attachLauncher(t, command)
+
 		output, err := command.CombinedOutput()
 		waitErr := ctx.Err()
 		cancel()

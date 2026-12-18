@@ -30,6 +30,13 @@ type ServeOutcome struct {
 	IsDrained bool
 }
 
+func (e *Environment) GetServerStartupContext(ctx context.Context) context.Context {
+	if e.Config.IsDesktop() {
+		return ctx
+	}
+	return context.WithoutCancel(ctx)
+}
+
 // Serve opens the port, starts the background loops, the background jobs and the HTTP server and
 // blocks until ctx ends or an accepted recovery requests a rebuild. Then it stops accepting work and
 // waits for requests, registered tasks, loops and job passes within the shutdown limit. A busy port
@@ -50,8 +57,7 @@ func (a *App) Serve(ctx context.Context, address string) (ServeOutcome, error) {
 		return ServeOutcome{}, err
 	}
 
-	loopsCtx, cancelLoops := context.WithCancel(context.WithoutCancel(ctx))
-
+	loopsCtx, cancelLoops := context.WithCancel(a.environment.GetServerStartupContext(ctx))
 	defer cancelLoops()
 
 	// The recovery fails the backups the previous run left in progress, so it runs before a request
@@ -61,8 +67,14 @@ func (a *App) Serve(ctx context.Context, address string) (ServeOutcome, error) {
 		return ServeOutcome{}, err
 	}
 
+	if err := loopsCtx.Err(); err != nil {
+		return ServeOutcome{}, err
+	}
+
 	server, err := httpserver.Listen(ctx, address, handler)
 	if err != nil {
+		a.environment.reportStartup("bind " + address)
+
 		return ServeOutcome{}, err
 	}
 
@@ -75,6 +87,8 @@ func (a *App) Serve(ctx context.Context, address string) (ServeOutcome, error) {
 	a.backgroundGroup.Go(loopsCtx, "http server", func(context.Context) error {
 		return server.Serve()
 	})
+
+	a.environment.reportStartup("ready " + server.GetAddress())
 
 	isRebuildRequested := false
 

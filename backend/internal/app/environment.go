@@ -27,6 +27,7 @@ import (
 )
 
 type Environment struct {
+	reportStartup     func(string)
 	FrontendDirectory string
 	Config            config.Config
 	AgentBinariesDir  string
@@ -114,6 +115,10 @@ func GetPublicExternalEndpoints() ExternalEndpoints {
 // loaded, it reports the error through a stdout-only logger, because the settings of the other log
 // sinks are part of what failed.
 func LoadEnvironment(ctx context.Context, spec config.LoadSpec) (*Environment, error) {
+	return LoadWithReporter(ctx, spec, func(string) {})
+}
+
+func LoadWithReporter(ctx context.Context, spec config.LoadSpec, reportStartup func(string)) (*Environment, error) {
 	loadedConfig, report, err := config.Load(spec)
 	if err != nil {
 		stdoutLogger := logging.NewStdout().GetLogger()
@@ -127,6 +132,8 @@ func LoadEnvironment(ctx context.Context, spec config.LoadSpec) (*Environment, e
 	if err != nil {
 		return nil, err
 	}
+
+	environment.reportStartup = reportStartup
 
 	appLogger := environment.Logging.GetLogger()
 	logReport(ctx, appLogger, report)
@@ -169,6 +176,7 @@ func NewEnvironment(ctx context.Context, loadedConfig config.Config, clockSource
 	}
 
 	return &Environment{
+		reportStartup:         func(string) {},
 		Config:                loadedConfig,
 		FrontendDirectory:     filepath.Join(applicationDir, "ui", "build"),
 		AgentBinariesDir:      filepath.Join(applicationDir, "agent-binaries"),

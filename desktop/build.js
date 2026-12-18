@@ -46,7 +46,7 @@ for (const { platform, arch, tools } of targets) {
 
   await mkdir(app);
   const modules = ["profile.js", "postgres.js", "postgres-owner.js", "ports.js", "settings.js"];
-  for (const file of ["main.cjs", ...modules, "package.json"]) {
+  for (const file of ["main.cjs", "backend.js", ...modules, "package.json"]) {
     await copyFile(resolve("desktop", file), resolve(app, file));
   }
 

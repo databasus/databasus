@@ -4,6 +4,7 @@
   "type": "module",
   "main": "main.cjs",
   "scripts": {
+    "test:backend": "IS_DISABLE_ANONYMOUS_TELEMETRY=true node --test backend.test.js",
     "test:profile": "node --test profile.test.js",
     "test:postgres": "node --test postgres.test.js",
     "format": "oxfmt",

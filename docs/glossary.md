@@ -12,6 +12,8 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Installation type | The running mode, processor architecture and installation method reported by the API and telemetry. |
 | Installation mode | Desktop or Docker. It determines where settings and data live and which clients must be installed. The application mode (development or production) controls development behavior separately. |
 | Desktop distribution | An unpacked application directory containing Electron, the application entry, the UI, the backend and the Desktop tool bundle for one platform. |
+| Managed Desktop backend | The server process that the Desktop launcher starts and stops. |
+| Desktop backend readiness | A one-time confirmation that the backend passed its client checks, started the application and bound the selected loopback address. Health checks report later failures. |
 | Desktop profile | The private directory that holds one Desktop installation’s settings and mutable state. Application resources live beside the executable and can be replaced during an update. |
 | Desktop profile lock | Exclusive access to a profile during service and data operations. The lock does not control window activation. |
 | Database | A user's database that Databasus connects to and backs up. A Files database, which is a set of files and directories on a server, is also a database. The term never means Databasus's own database. |
