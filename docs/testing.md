@@ -533,7 +533,7 @@ CI repeats local verification on clean runners. The [release workflow](../.githu
 - Native amd64 and arm64 jobs exercise supported test surfaces. An architecture matrix or a local amd64 pass does not establish a successful native ARM run.
 - Sharding cannot exclude unweighted or newly added tests. Failures do not cancel other matrix legs, and each selected package runs once.
 - Unsupported server images follow the [shared exclusion policy](../backend/internal/lib/testcontainers/unavailable_images.json). Those versions still run where images exist, and container-free refusal checks remain on ARM. Other image failures are fatal.
-- Image-based suites consume candidates built for the tested commit and architecture. Host, engine and candidate architecture are checked before scenarios.
+- Image-based suites consume candidates built for the tested commit and architecture. Host, engine and candidate architecture are checked before scenarios. Publishing rebuilds the image from the same Dockerfile with the release version chosen after checks, so the published image differs from the tested candidate.
 - Podman and network-filesystem tests need suitable hosts. Local fixture checks do not prove mounted-filesystem behavior.
 - The `logical` and `storage-providers` groups need repository secrets for the [Neon tests](#neon-tests). [`scripts/ci/tests/neon_secret_test.py`](../scripts/ci/tests/neon_secret_test.py) names them per group.
 - Backend CI uses race detection. Add `-race` to a direct local command when reproducing a reported race. Routine local runs omit it for speed.
