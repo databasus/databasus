@@ -6,7 +6,7 @@
 
 ## Goals / Non-Goals
 
-Exercise the packaged application offline. Leave engine compatibility to the Go suites.
+Exercise scheduled backup and restore in the packaged application with normal network access. Leave engine compatibility to the Go suites.
 
 ## Decisions
 
