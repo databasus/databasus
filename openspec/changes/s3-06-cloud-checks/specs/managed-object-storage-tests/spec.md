@@ -2,9 +2,9 @@
 
 ## ADDED Requirements
 
-### Requirement: Eight S3 targets prove the same file lifecycle
+### Requirement: Nine S3 targets prove the same file lifecycle
 
-Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storage, UpCloud Managed Object Storage and AWS S3 SHALL run the same ordinary Databasus cycle. Independent inspection of the configured bucket SHALL establish the contents of the entire run prefix before teardown. Any failed operation or incomplete evidence SHALL fail the cycle even if teardown succeeds.
+Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storage, UpCloud Managed Object Storage and both AWS S3 buckets SHALL run the same ordinary Databasus cycle. Independent inspection of the configured bucket SHALL establish the contents of the entire run prefix before teardown. Any failed operation or incomplete evidence SHALL fail the cycle even if teardown succeeds.
 
 #### Scenario: The connection test leaves a probe
 
@@ -46,8 +46,9 @@ Separate protected runs SHALL verify explicit per-version COMPLIANCE retention o
 
 #### Scenario: R2 refuses a locked key
 
-- **WHEN** deletion reaches a protected R2 key
-- **THEN** require the specific 409 ObjectLockedByBucketPolicy refusal and confirm the locked data remains readable
+- **WHEN** an ordinary write without S3 retention succeeds under the locked R2 prefix and Databasus attempts to delete that key
+- **THEN** require HTTP 409 `ObjectLockedByBucketPolicy` from that delete and confirm the original content remains readable
+- **AND** a failure before deletion, a permissions error or a different conflict fails the check
 - **AND** earlier removal of an unlocked part cannot establish completion
 
 #### Scenario: Cleanup resumes
@@ -116,6 +117,20 @@ Local and CI runs SHALL share dedicated test buckets. Each run SHALL use a uniqu
 - **WHEN** another run starts in that bucket
 - **THEN** it leaves the interrupted run's objects and uploads untouched regardless of age
 
+### Requirement: AWS covers two distinct bucket configurations
+
+AWS SHALL require `TEST_AWS_S3_PLAIN_BUCKET` alongside `TEST_AWS_S3_BUCKET`. Both use the same credentials, region and endpoint. The original bucket SHALL run the ordinary and COMPLIANCE checks with versioning and Object Lock enabled. The plain bucket SHALL run only the ordinary cycle without versioning or Object Lock.
+
+#### Scenario: The plain bucket cannot be confirmed
+
+- **WHEN** the bucket names match or the plain bucket reports enabled, suspended or indeterminate versioning
+- **THEN** fail before writing to the plain target, without changing bucket settings
+
+#### Scenario: The plain bucket has never been versioned
+
+- **WHEN** the ordinary AWS plain cycle runs
+- **THEN** delete owned keys individually and verify that no objects or unfinished uploads remain under the run prefix
+
 ### Requirement: UpCloud uses the service S3 endpoint
 
 Both clients SHALL use `https://<service>.upcloudobjects.com` with one service DNS label, port 443 and no path beyond the root, userinfo, query or fragment. The ordinary cycle SHALL discover the region and verify the inventory of a dedicated unversioned bucket.
@@ -138,6 +153,18 @@ Both clients SHALL use `https://<project-ref>.storage.supabase.co/storage/v1/s3`
 
 - **WHEN** the endpoint is `https://example.storage.supabase.co.invalid/storage/v1/s3` or the expected base path differs
 - **THEN** reject TEST_SUPABASE_S3_ENDPOINT before signing or sending any request
+
+#### Scenario: A version request returns an ordinary listing
+
+- **WHEN** Supabase returns `ListBucketResult` for `ListObjectVersions`
+- **THEN** the response cannot establish empty history or authorize deletion
+- **AND** any required version inspection fails closed
+
+#### Scenario: Supabase encodes the run prefix
+
+- **WHEN** the object listing uses URL encoding
+- **THEN** compare the prefix and keys after exactly one decoding step and reject mismatches before removal
+- **AND** preserve literal escapes in unencoded listings
 
 #### Scenario: The production client cannot establish safe deletion
 

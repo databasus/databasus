@@ -2,9 +2,9 @@
 
 ## ADDED Requirements
 
-### Requirement: Release CI requires eight real S3 cycles
+### Requirement: Release CI requires nine real S3 cycles
 
-Every release workflow run SHALL require the exact passing provider package and child test for each ordinary cycle on Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storage, UpCloud Managed Object Storage and AWS S3. It SHALL also require the dedicated protection results for MinIO, B2, R2 and AWS. The storage-providers group SHALL run these checks uncached with race detection on native amd64 and arm64.
+Every release workflow run SHALL require the exact passing provider package and child test for each ordinary cycle on Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storage, UpCloud Managed Object Storage and each AWS S3 bucket (versioned and plain). It SHALL require separate protection results for MinIO, B2, R2 and versioned AWS S3. The storage-providers group SHALL run these checks uncached with race detection on native amd64 and arm64.
 
 #### Scenario: An individual result is missing
 

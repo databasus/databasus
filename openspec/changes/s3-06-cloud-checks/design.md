@@ -12,42 +12,41 @@ Exercise the production provider and verify its effects independently. Keep sche
 
 ### Prepare buckets first
 
-Use dedicated private buckets shared by local and CI runs. Document setup, key rotation and manual cleanup in docs/testing.md. Grant only the metadata, inventory, file, multipart and protection permissions each scenario needs. Keep administrative credentials separate.
+Share dedicated private buckets between local runs and CI. Scope metadata, inventory, file, multipart and protection permissions to the [scenarios](tests.md#scenario-matrix). Keep administrative credentials separate.
 
-| Target | Ordinary cycle | Protection |
-|---|---|---|
-| [Garage](https://garagehq.deuxfleurs.fr/documentation/reference-manual/s3-compatibility/) | Disposable unversioned container | None |
-| [MinIO](https://docs.min.io/aistor/administration/object-locking-and-immutability/) | Disposable unversioned bucket | Second bucket with Object Lock |
-| [Backblaze B2](https://www.backblaze.com/docs/cloud-storage-s3-compatible-api-bucket-versions) | Always versioned | [Object Lock](https://www.backblaze.com/docs/en/cloud-storage-enable-object-lock-with-the-s3-compatible-api) |
-| [Cloudflare R2](https://developers.cloudflare.com/r2/buckets/bucket-locks/) | Unversioned, discover region | One-day rule only on `databasus_locked/` |
-| [Supabase Storage](https://supabase.com/docs/guides/storage/s3/compatibility) | Dedicated project with versioning off on the test bucket | None |
-| [Neon Object Storage](https://neon.com/docs/storage/s3-compatibility) | Dedicated project without versioning or locks | Stored configuration cannot prove enforcement |
-| [UpCloud Managed Object Storage](https://upcloud.com/docs/guides/connecting-to-an-object-storage-instance-s3cmd/) | Dedicated unversioned bucket, discover region | [Object Lock](https://upcloud.com/docs/products/managed-object-storage/object-locking/) requires separate closed beta access |
-| [AWS S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html) | Versioned general purpose bucket | Object Lock |
+- Use disposable [Garage](https://garagehq.deuxfleurs.fr/documentation/reference-manual/s3-compatibility/) and [MinIO](https://docs.min.io/aistor/administration/object-locking-and-immutability/) containers. Isolate MinIO lock checks in a separate bucket.
+- Enable [Object Lock on B2](https://www.backblaze.com/docs/en/cloud-storage-enable-object-lock-with-the-s3-compatible-api). B2 [keeps versions](https://www.backblaze.com/docs/cloud-storage-s3-compatible-api-bucket-versions).
+- Limit the one-day [R2 bucket lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/) to `databasus_locked/`. A bucket-wide rule would also retain ordinary probes.
+- Use dedicated projects for [Neon](https://neon.com/docs/storage/s3-compatibility) and Supabase. Leave versioning and locks off. A stored lock configuration alone cannot prove enforcement on Neon.
+- Use an unversioned [UpCloud bucket](https://upcloud.com/docs/guides/connecting-to-an-object-storage-instance-s3cmd/) because [Object Lock](https://upcloud.com/docs/products/managed-object-storage/object-locking/) requires separate beta access.
+
+Share the regional endpoint and credentials between the AWS [Object Lock](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html) bucket (`TEST_AWS_S3_BUCKET`) and the plain bucket (`TEST_AWS_S3_PLAIN_BUCKET`). Grant file and inventory access to both and retention writes only to the versioned bucket. A second bucket is necessary because [suspending versioning preserves history](https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html). Check the plain bucket's versioning status before the connection probe. Keep the two buckets fixed so parallel runs never change each other's settings.
 
 Enable Object Lock without default retention. Defaults can retain probes and prevent explicit protection (`s3/object_lock.go:41–68`). Keep `databasus_e2e_` unlocked. Expire protected test objects after retention, including noncurrent versions and markers where supported. Configure stale upload expiry where supported except on Neon and Supabase.
 
 ### One shared cycle
 
-Use one cloud table for settings, routing, inventory and lock capabilities. Reuse `decideObjectStorageRun` and the existing cycle. Validate HTTPS hosts, region and exact paths before signing. Require port 443, reject userinfo, query, fragments, redirects and lookalikes. Use regional AWS and B2 endpoints. Use only the UpCloud S3 endpoint with the existing region discovery flow. Its IAM and STS endpoints serve different APIs. Preserve the [Supabase base path](https://supabase.com/docs/guides/storage/s3/authentication) in both clients.
+Drive all six clouds from one table of settings, routing, inventory and lock capabilities. Check shared flag parsing once and parameterize the service-specific cases. Reuse `decideObjectStorageRun` and the existing cycle. Validate HTTPS hosts, region and exact paths before signing. Require port 443, reject userinfo, query, fragments, redirects and lookalikes. Use regional AWS and B2 endpoints. Discover the region for R2 and UpCloud. Reject UpCloud IAM and STS endpoints. Preserve the [Supabase base path](https://supabase.com/docs/guides/storage/s3/authentication) in both clients.
 
 Share the settings decision across test packages. The R2 restart case in `backend/internal/modules/storages/s3_compliance_test.go:620–657` reads the environment independently. Pass only validated settings to storage creation and keep its existing restart assertions. CI credentials stay confined to the provider group.
 
-Treat the dedicated Supabase bucket as unversioned for test inventory and manual cleanup. Run the provider's standard read-only deletion preflight (`s3/inventory_scan.go:22–45`) before TestConnection. A failed preflight blocks writes and cleanup. Keep production deletion checks unchanged.
+Confirm versioning is off on the Supabase test bucket during setup. Its [S3 API](https://supabase.com/docs/guides/storage/s3/compatibility) can return an ordinary listing for a version request. Use object and upload listings for the test inventory and manual cleanup. Compare decoded keys and prefixes exactly, accounting for decoding already performed by the SDK. Run the provider's standard read-only deletion preflight (`s3/inventory_scan.go:22–45`) before TestConnection. A failed preflight blocks writes and cleanup. Keep production deletion checks unchanged.
 
 Inspect every page before teardown. Match one current version per expected key on versioned targets. Apply [existing exceptions](../../specs/storage-file-cleanup/spec.md) for Garage, Neon and R2. R2's paired errors alone cannot prove absence. Stop removal on uncertain history. Clean owned keys individually or eligible versions before markers. Abort only matching uploads. Leave deliberately hidden MinIO fixtures to container disposal.
 
 Use `databasus_e2e_<random-id>/` for ordinary runs. Remove the timestamp and Neon Object Storage sweep (`object_storage_run_test.go:42–55,93–149`). Age cannot prove a run stopped. Follow the Supabase manual recovery procedure for interrupted runs. Keep Neon database cleanup unchanged.
 
-Extend the final R2 inventory check in shared teardown to every ordinary run (`object_storage_run_test.go:57–71`). Each overlapping MinIO run then verifies its own prefix once at teardown. Keep the independent checks before teardown so cleanup cannot hide a failed delete.
+Report unexpected objects, versions, markers and uploads before removal so cleanup cannot hide a failed operation. Use the complete independent inventory after cancellation to start cleanup immediately for that run. Nothing writes between these steps. Return on confirmed emptiness. Inspect afresh for interrupted runs, incomplete inventories and R2 teardown (`object_storage_run_test.go:57–71`). A fresh listing cannot clear an earlier failure or a block on removal. Re-list after removal or abort and report any remainder.
 
 ### Protection and retries
 
-Use one small backup per protected prefix under `databasus_locked/<unique-run>/`. Verify COMPLIANCE by version. Return a distinct sentinel from `s3/errors.go` only for a verified future deadline (`s3/version_protection.go:55–62`). Match it with `errors.Is` on both preflight and deletion. Intact bytes alone cannot distinguish retention from a permission failure. Keep R2's exact native refusal separate.
+Use one small backup per protected prefix under `databasus_locked/<unique-run>/`. On Object Lock buckets, verify COMPLIANCE by version. Return a distinct sentinel from `s3/errors.go` only for a verified future deadline (`s3/version_protection.go:55–62`). Match it with `errors.Is` on both preflight and deletion. Intact bytes alone cannot distinguish retention from a permission failure.
 
-A one-day lock outlives CI. Reuse the existing worker, MinIO restart and R2 partial deletion tests for eventual cleanup.
+For R2, save an ordinary file under the locked prefix with `ObjectLockDays` unset and `HasRequestedLock` false. Requesting S3 retention would force version inspection before deletion (`s3/inventory_scan.go:69–71`). Only the provider's [native refusal](https://developers.cloudflare.com/r2/buckets/bucket-locks/) on that key counts.
 
-Limit only independent client requests to three attempts including SDK retries. Use exponential backoff with jitter for safe transient failures within the deadline. Never rerun assertions or provider calls. Preserve [production upload rules](../../specs/storages/spec.md#requirement-s3-and-azure-blob-uploads-outlast-temporary-provider-refusals), including ten repeats beyond SDK retries, probe and completion limits and no replay of uncertain protected writes.
+A one-day lock outlives CI. Reuse the worker and MinIO restart tests and the R2 HTTP fixture for partial deletion and resumption. The separate local restart check with R2 credentials verifies that cleanup stays pending.
+
+Prefer the independent client's SDK retry policy for safe transient failures. Use exponential backoff with jitter and cap attempts at three per request within the deadline. Disable SDK retries for unsafe operations. If a custom policy is necessary, use one retry loop to avoid multiplying attempts. Never rerun assertions or provider calls. Preserve [production upload rules](../../specs/storages/spec.md#requirement-s3-and-azure-blob-uploads-outlast-temporary-provider-refusals), including ten repeats beyond SDK retries, probe and completion limits and no replay of uncertain protected writes.
 
 ## Risks / Trade-offs
 
@@ -59,4 +58,4 @@ Limit only independent client requests to three attempts including SDK retries. 
 
 Remove both per-service S3 flags from settings, examples, documentation and CI. The shared flag applies to all cloud cycles together. Keep the logical Neon database flag separate. Comment example settings so they cannot overwrite injected values.
 
-After the live pass, install repository secrets before enabling release CI for all eight targets. Reuse the serial group's required package and child pairs (`scripts/ci/ci_selection.py:36–48`, `scripts/testing/backend_runs.py:104–111`). Roll back workflow and tests together and leave expiry rules in place.
+After the live pass, install repository secrets before enabling release CI for all nine targets. Reuse the serial group's required package and child pairs (`scripts/ci/ci_selection.py:36–48`, `scripts/testing/backend_runs.py:104–111`). Roll back workflow and tests together and leave expiry rules in place.
