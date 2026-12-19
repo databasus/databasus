@@ -6,10 +6,10 @@
 |---|---|---|
 | Profile and adapters | Profile, PostgreSQL and backend tests | Permissions, ownership and locks protect secrets and prevent a second writer |
 | Layout, discovery and packaging | Desktop build and suite | Missing tests, child scripts or resources can go unnoticed |
-| Electron and Playwright | Window tests | Desktop must launch independently of frontend dependencies |
+| Electron | Window tests | Relaunching must focus the original window without starting another server |
 | Architecture, testing and dependency guides | Build, version pins and commands below | Instructions must match both runners |
 
-Inspect all three builds from task 1.2 for the manifest entry, complete `src/` tree and PostgreSQL 17 tools. Exclude tests, Playwright and build scripts. Require Koffi and its binding only on Windows. Check matching Playwright versions in both lockfiles.
+Inspect all three builds from task 1.2 for the manifest entry, complete `src/` tree and PostgreSQL 17 tools. Exclude tests, test dependencies and build scripts. Require Koffi and its binding only on Windows.
 
 Run `pnpm --dir desktop test` on each host against a fresh matching package. Require discovery of profile, PostgreSQL, backend and window tests. Confirm shared and host cases run and foreign cases skip before setup. Missing package resources must fail the run.
 
@@ -23,9 +23,10 @@ Retain Linux recovery, stalled startup, port conflict, signup, shutdown and pers
 
 On both platforms, relaunch the package during startup and again after hiding the window. Require the original window to take focus when ready and the second launcher to exit successfully. Verify the same backend PID serves the workspace and no second server starts.
 
-On Windows x64 place the same revision's package at `temp/desktop/win32-x64` on NTFS. Use pinned Node and pnpm in an ordinary user's interactive PowerShell session without Go or frontend dependencies.
+On Windows x64 place the same revision's package at `temp/desktop/win32-x64` on NTFS. Use pinned Node and pnpm in an ordinary user's interactive PowerShell session without Go. Install the frontend dependencies for the window tests.
 
 ```powershell
+pnpm --dir frontend install --frozen-lockfile --ignore-scripts
 pnpm --dir desktop install --frozen-lockfile --ignore-scripts
 pnpm --dir desktop test
 ```

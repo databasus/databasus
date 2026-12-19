@@ -7,7 +7,7 @@ The Windows x64 package already builds, but its launcher relies on Linux permiss
 ## What Changes
 
 - Prepare the current user's private profile once. Share the Electron launcher across Linux and Windows, including PostgreSQL reuse, shutdown and automatic WAL recovery.
-- Package the launcher source tree separately from tests. Use the same build for PostgreSQL, backend and window tests. Give Desktop its own Playwright dependency.
+- Package the launcher source tree separately from tests. Use the same build for PostgreSQL, backend and window tests.
 - **BREAKING** Replace the four Desktop test scripts with `pnpm --dir desktop test`. Integration tests now require a current package for the host.
 - Apply after `desktop-09-wal`. The series baseline is `21bf0ccd`.
 

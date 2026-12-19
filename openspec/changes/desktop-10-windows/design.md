@@ -26,8 +26,6 @@ Keep one ownership decision in `postgres-owner.js`. Adapters supply OS evidence.
 
 Resolve the host package once from `temp/desktop/<platform>-<arch>/`. Use its Electron executable, backend and PostgreSQL tools with disposable profiles. Remove the intermediate tool paths (`desktop/postgres.test.js:12-14`, `desktop/backend-cluster.js:5-7`) and temporary installation, symlink and Go build (`desktop/backend.test.js:16-25`). Rebuild after changing packaged inputs so tests exercise current binaries.
 
-Import [`_electron` from `playwright`](https://playwright.dev/docs/api/class-electron) directly. Pin it in Desktop devDependencies to the version used by `frontend/package.json:39` and update both pins together. This removes the frontend installation requirement for test runners (`desktop/window.test.js:6`).
-
 Replace `test:profile`, `test:postgres`, `test:backend` and `test:window` (`desktop/package.json:7-10`) with `test` running `node --test --test-concurrency=1`. Node discovers `*.test.js` files. Sequential runs avoid port races. Keep fixtures and opt-in scenarios outside discovery. [Skip](https://nodejs.org/docs/latest-v24.x/api/test.html#skipping-tests) unsupported targets before setup. Disable telemetry in test child environments on both platforms.
 
 ## Screens
