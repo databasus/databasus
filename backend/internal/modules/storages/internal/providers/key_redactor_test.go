@@ -14,7 +14,8 @@ const redactedKey = "[REDACTED]"
 // scenario reports. GitHub masks only the exact secret values in CI, so local runs and the escaped
 // spellings a client library may print need masking of their own.
 type keyRedactor struct {
-	keys []string
+	shouldOmitDetails bool
+	keys              []string
 }
 
 func newKeyRedactor(accessKey, secretKey string) keyRedactor {
@@ -30,6 +31,10 @@ func newKeyRedactor(accessKey, secretKey string) keyRedactor {
 }
 
 func (r keyRedactor) redact(message string) string {
+	if r.shouldOmitDetails {
+		return redactedKey
+	}
+
 	for _, key := range r.keys {
 		message = strings.ReplaceAll(message, key, redactedKey)
 	}

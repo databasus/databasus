@@ -65,6 +65,10 @@ func (b *bucket) newInventoryScan(ctx context.Context, access providers.FileAcce
 		return nil, err
 	}
 
+	if access.HasRequestedLock && scan.isVerifiedR2() {
+		scan.state.RequiresVersions = true
+	}
+
 	if err = scan.resume(ctx); err != nil {
 		return nil, err
 	}
@@ -73,7 +77,7 @@ func (b *bucket) newInventoryScan(ctx context.Context, access providers.FileAcce
 }
 
 func (d *inventoryScan) confirmOrdinaryMode(ctx context.Context) error {
-	switch d.bucket.inspectVersioning(ctx, d.client) {
+	switch d.inspectVersioning(ctx) {
 	case neverVersioned:
 		return nil
 	case versionHistory:

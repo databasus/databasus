@@ -172,6 +172,10 @@ func (s Settings) getValidatedEndpoint() (*url.URL, *apierror.FieldError) {
 	return address, nil
 }
 
+var r2Endpoint = regexp.MustCompile(`^https://[a-fA-F0-9]{32}\.r2\.cloudflarestorage\.com(:443)?/?$`)
+
+func IsR2Endpoint(endpoint string) bool { return r2Endpoint.MatchString(endpoint) }
+
 var gatewayPath = regexp.MustCompile("^/[A-Za-z0-9._~/-]+$")
 
 func (s Settings) isValidEndpoint(address *url.URL) bool {

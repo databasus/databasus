@@ -219,6 +219,8 @@ Correcting a URL can change its checkpoint hash even when the recorded destinati
 
 The store records verified protection deadlines even for writes that later fail. [Cleanup](../openspec/specs/storage-file-cleanup/spec.md) waits for those deadlines, then checks protection and versions again. Uncertain deletions stay pending.
 
+Cloudflare R2 enforces native bucket locks at deletion. A lock can block removal after the catalog entry and some parts are already gone. The backup is then unavailable for restore. Cleanup retries at the original destination after a confirmed lock refusal.
+
 ### Backup copies
 
 The first storage in a backup configuration is the primary. Publishing a logical dump or physical backup artifact there also schedules copies to all other selected storages. Adding a storage schedules copies of existing data.

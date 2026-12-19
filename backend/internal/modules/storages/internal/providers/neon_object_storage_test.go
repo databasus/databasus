@@ -5,8 +5,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,13 +28,24 @@ func TestNeonObjectStorage(t *testing.T) {
 
 	t.Run("saves, reads and deletes files with nothing left behind on Neon", func(t *testing.T) {
 		t.Parallel()
-		settings := requireNeonObjectStorageSettings(t)
-		target := newNeonObjectStorageTarget(t, settings)
+		target := newManagedObjectStorageTarget(t, requireObjectStorageSettings(t, "NEON"))
 		sweepAbandonedObjectStoragePrefixes(t, target, time.Now())
 
 		run := startObjectStorageRun(t, target, time.Now())
 
 		runObjectStorageFileCycle(t, run)
+	})
+}
+
+func TestR2ObjectStorage(t *testing.T) {
+	t.Parallel()
+
+	t.Run("saves, reads and deletes files with nothing left behind on R2", func(t *testing.T) {
+		t.Parallel()
+
+		target := newManagedObjectStorageTarget(t, requireObjectStorageSettings(t, "R2"))
+
+		runObjectStorageFileCycle(t, startObjectStorageRun(t, target, time.Now()))
 	})
 }
 
@@ -102,19 +115,50 @@ func TestNeonObjectStorageCycleOnContainer(t *testing.T) {
 	t.Run("fails naming each object and upload left under the prefix", func(t *testing.T) {
 		t.Parallel()
 		target := startMinioObjectStorageTarget(t, containers.MinioRootPassword)
-		run := startObjectStorageRun(t, target, time.Now())
-		putRawObject(t, target, run.prefix+"stray-object", []byte("stray"))
-		strayUploadID := startRawMultipartUpload(t, target, run.prefix+"stray-upload")
+		var checks atomic.Int32
+		proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case checks.Add(1) == 1:
+				w.WriteHeader(403)
+			case r.URL.Query().Has("versioning"):
+				w.WriteHeader(400)
+				_, _ = fmt.Fprint(w, "<Error><Code>InvalidArgument</Code><Message>X-Amz-Algorithm</Message></Error>")
+			default:
+				w.WriteHeader(501)
+				_, _ = fmt.Fprint(w, "<Error><Code>NotImplemented</Code></Error>")
+			}
+		}))
+		t.Cleanup(proxy.Close)
+
+		inspector := target.withRawClientThrough(t, strings.TrimPrefix(proxy.URL, "http://"))
+		inspector.isR2 = true
 		recorder := testreport.NewRecorder(t)
+		var run *objectStorageRun
+		var strayUploadID string
 
 		recorder.RunWithCleanups(func(reporter testreport.Reporter) {
-			run.reportLeftovers(reporter, "deleting the files")
+			run = startObjectStorageRun(reporter, target, time.Now())
+			putRawObject(reporter, target, run.prefix+"stray-object", []byte("stray"))
+			strayUploadID = startRawMultipartUpload(t, target, run.prefix+"stray-upload")
+
+			run.reportLeftovers(t.Context(), reporter, "deleting the files")
+
+			run.target = inspector
+
+			run.checkHistory(t.Context(), reporter)
 		})
 
 		failures := strings.Join(recorder.GetFailures(), "\n")
 		assert.Contains(t, failures, run.prefix+"stray-object")
 		assert.Contains(t, failures, strayUploadID)
 		assert.Contains(t, failures, run.prefix+"stray-upload")
+		assert.Contains(t, failures, "stopping cleanup")
+
+		leftovers, err := findLeftovers(t.Context(), target, run.prefix)
+		require.NoError(t, err)
+
+		upload := "incomplete upload " + strayUploadID + " of " + run.prefix + "stray-upload"
+		assert.ElementsMatch(t, []string{"object " + run.prefix + "stray-object", upload}, leftovers)
 	})
 
 	t.Run("fails naming the endpoint and bucket without either key when the secret key is refused", func(t *testing.T) {
@@ -258,13 +302,13 @@ func startRawMultipartUpload(t *testing.T, target objectStorageTarget, key strin
 	return uploadID
 }
 
-// startRemovalRefusingProxy answers every batch delete with AccessDenied, which a storage returns
-// for a credential that may not delete, and passes every other request to the target.
 func startRemovalRefusingProxy(t *testing.T, target objectStorageTarget) string {
 	t.Helper()
 
 	return startAccessDeniedProxy(t, target, func(r *http.Request) bool {
-		return r.Method == http.MethodPost && r.URL.Query().Has("delete")
+		assert.False(t, r.Method == http.MethodPost && r.URL.Query().Has("delete"))
+
+		return r.Method == http.MethodDelete && !r.URL.Query().Has("uploadId")
 	})
 }
 

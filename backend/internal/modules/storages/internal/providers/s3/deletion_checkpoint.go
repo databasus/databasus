@@ -64,7 +64,7 @@ func (d *inventoryScan) loadCheckpoint(ctx context.Context, endpoint string) err
 }
 
 func (d *inventoryScan) resume(ctx context.Context) error {
-	mode := d.bucket.inspectVersioning(ctx, d.client)
+	mode := d.inspectVersioning(ctx)
 	if (d.state.IsDeleting && d.state.IsUnversioned) || (mode == versionHistory && !d.state.RequiresVersions) {
 		return d.requireVersions(ctx)
 	}

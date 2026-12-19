@@ -2,6 +2,7 @@ package s3
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -147,6 +149,15 @@ func TestDeleteFile(t *testing.T) {
 		name, service, uploadFields string
 		canDelete                   bool
 	}{
+		{"removes ordinary objects when R2 rejects the signing parameter", "R2", "<Prefix>backup</Prefix>", true},
+		{"confirms absence after R2 recovers from a temporary refusal", "R2 temporary", "<Prefix>backup</Prefix>", true},
+		{"resumes partial removal after a bucket lock on R2", "R2 locked", "<Prefix>backup</Prefix>", true},
+		{"requires version discovery after an ambiguous conflict on R2", "R2 conflict", "<Prefix>backup</Prefix>", true},
+		{"rejects deletion when R2 names another parameter", "R2 x-id", "<Prefix>backup</Prefix>", false},
+		{"requires version evidence after clearing protection on R2", "R2 protected", "<Prefix>backup</Prefix>", false},
+		{"rejects R2 evidence without TLS verification", "R2 unverified", "<Prefix>backup</Prefix>", false},
+		{"rejects deletion when R2 denies inspection", "R2 denied", "<Prefix>backup</Prefix>", false},
+		{"rejects deletion when R2 returns malformed evidence", "R2 malformed", "<Prefix>backup</Prefix>", false},
 		{"accepts a missing multipart prefix from Neon", "Neon", "", true},
 		{"rejects a conflicting multipart prefix from Neon", "Neon", "<Prefix>another</Prefix>", false},
 		{"rejects a foreign upload from Neon", "Neon", "<Upload><Key>another</Key><UploadId>id</UploadId></Upload>", false},
@@ -159,16 +170,40 @@ func TestDeleteFile(t *testing.T) {
 			t.Parallel()
 
 			service := listing.service
-			var isRemoved atomic.Bool
-			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				query := r.URL.Query()
-				if (service == "unidentified endpoint" || service == "Neon gateway") && query.Has("versions") {
-					writeXMLResponse(w, 501, "<Error><Code>NotImplemented</Code></Error>")
-					return
-				}
+			isR2 := strings.HasPrefix(service, "R2")
+			conflict := map[string]string{"R2 locked": "ObjectLockedByBucketPolicy", "R2 conflict": "Conflict"}[service]
+			neighbor := providertest.S3Object{Key: "backup-neighbor"}
+			bucket := &providertest.S3Bucket{Versions: []providertest.S3Object{{Key: "backup"}, neighbor}}
+			if conflict != "" {
+				bucket.Versions = append(bucket.Versions, providertest.S3Object{Key: "backup.parts"})
+			}
 
-				assert.False(t, query.Has("versions"))
+			hasRefused := false
+			bucket.Respond = func(w http.ResponseWriter, r *http.Request) bool {
+				query := r.URL.Query()
 				switch {
+				case query.Has("versions"):
+					canList := service == "R2 conflict" || service == "unidentified endpoint" ||
+						service == "Neon gateway"
+					assert.True(t, canList || isR2 && !listing.canDelete)
+
+					writeXMLResponse(w, 501, "<Error><Code>NotImplemented</Code></Error>")
+				case query.Has("versioning") && isR2:
+					assert.Equal(t, service != "R2 unverified", query.Has("X-Amz-Signature"))
+					assert.False(t, query.Has("x-id"))
+
+					switch {
+					case service == "R2 temporary" && len(bucket.Deleted) > 0 && !hasRefused:
+						hasRefused = true
+						w.WriteHeader(503)
+					case service == "R2 denied":
+						w.WriteHeader(403)
+					default:
+						parameter := map[string]string{"R2 x-id": "x-id", "R2 malformed": "X-Amz-Algorithm</Message><Message>"}[service]
+						message := cmp.Or(parameter, "X-Amz-Algorithm")
+						body := "<Error><Code>InvalidArgument</Code><Message>" + message + "</Message></Error>"
+						writeXMLResponse(w, 400, body)
+					}
 				case query.Has("versioning"):
 					if service == "Garage" {
 						w.Header().Set("Server", "Garage/2.4.0")
@@ -180,24 +215,16 @@ func TestDeleteFile(t *testing.T) {
 						200,
 						"<ListMultipartUploadsResult>"+listing.uploadFields+"<IsTruncated>false</IsTruncated></ListMultipartUploadsResult>",
 					)
-				case query.Has("list-type"):
-					contents := "<Contents><Key>backup</Key></Contents>"
-					if isRemoved.Load() {
-						contents = ""
-					}
-					writeXMLResponse(
-						w,
-						200,
-						"<ListBucketResult><Prefix>backup</Prefix><IsTruncated>false</IsTruncated>"+contents+"</ListBucketResult>",
-					)
-				case r.Method == http.MethodDelete:
-					assert.False(t, query.Has("versionId"))
-					isRemoved.Store(true)
-					w.WriteHeader(204)
+				case r.Method == http.MethodDelete && conflict != "" && len(bucket.Deleted) == 1 && !hasRefused:
+					hasRefused = true
+					writeXMLResponse(w, 409, "<Error><Code>"+conflict+"</Code></Error>")
 				default:
-					w.WriteHeader(400)
+					return false
 				}
-			}))
+				return true
+			}
+
+			server := httptest.NewTLSServer(bucket.Start(t).Config.Handler)
 			t.Cleanup(server.Close)
 			target := newStubBucket(t, server)
 			serverTransport, hasTransport := server.Client().Transport.(*http.Transport)
@@ -211,6 +238,16 @@ func TestDeleteFile(t *testing.T) {
 			target.provider.transports.verifying = transport
 			t.Cleanup(transport.CloseIdleConnections)
 
+			if isR2 {
+				target.settings.Endpoint = "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com"
+				target.provider.transports.skippingCheck = transport
+				target.settings.IsSkipTLSVerify = service == "R2 unverified"
+
+				if service == "R2" {
+					target.settings.ObjectLockDays = new(7)
+				}
+			}
+
 			if service == "Neon" || service == "Neon gateway" {
 				target.settings.Endpoint = "https://br-example.storage.c-9.us-east-2.aws.neon.tech"
 			}
@@ -219,15 +256,46 @@ func TestDeleteFile(t *testing.T) {
 				target.settings.Endpoint += "/gateway"
 			}
 
-			err := target.provider.DeleteFile(t.Context(), target.access("backup"))
+			access := target.access("backup")
+			access.HasRequestedLock = service == "R2 protected"
+
+			preflightErr := target.provider.CheckDeletion(t.Context(), access)
+			bucket.WaitForRequests()
+
+			assert.Equal(t, listing.canDelete, preflightErr == nil)
+			require.Empty(t, bucket.Deleted)
+
+			access.Checkpoint = new(savedCleanup)
+
+			err := target.provider.DeleteFile(t.Context(), access)
+			bucket.WaitForRequests()
+
 			if !listing.canDelete {
 				require.Error(t, err)
-				assert.False(t, isRemoved.Load())
+				require.Empty(t, bucket.Deleted)
 				return
 			}
 
+			if conflict != "" || service == "R2 temporary" {
+				require.Error(t, err)
+				require.True(t, hasRefused)
+				require.Len(t, bucket.Deleted, 1)
+				if service == "R2 locked" {
+					require.ErrorIs(t, err, errDeleteRefused)
+				}
+
+				err = target.provider.DeleteFile(t.Context(), access)
+				bucket.WaitForRequests()
+
+				if service == "R2 conflict" {
+					require.Error(t, err)
+					require.Len(t, bucket.Deleted, 1)
+					return
+				}
+			}
+
 			require.NoError(t, err)
-			assert.True(t, isRemoved.Load())
+			require.Equal(t, []providertest.S3Object{neighbor}, bucket.Versions)
 		})
 	}
 

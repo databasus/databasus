@@ -92,7 +92,7 @@ func (d *fileDeletion) confirmAbsence(ctx context.Context) error {
 	if err := d.requireVersions(ctx); err != nil {
 		return err
 	}
-	mode := d.bucket.inspectVersioning(ctx, d.client)
+	mode := d.inspectVersioning(ctx)
 	if mode == inspectionRefused && ctx.Err() == nil {
 		d.state.RequiresVersions = false
 		return errors.Join(errInspectionUnavailable, d.save(ctx))
@@ -186,7 +186,14 @@ func (d *fileDeletion) removeKey(ctx context.Context, key string) error {
 		d.client.DeleteObject,
 		&s3.DeleteObjectInput{Bucket: &d.bucket.settings.Bucket, Key: &key},
 	)
-	err := request(ctx, func(reply *http.Response) { response = reply })
+
+	const lockCode = "ObjectLockedByBucketPolicy"
+	isLocked := false
+	err := request(ctx, func(reply *http.Response) {
+		response = reply
+		isLocked = reply.StatusCode == http.StatusConflict && d.isVerifiedR2() &&
+			HasR2Error(reply, lockCode)
+	})
 	if err != nil {
 		return errors.New("unconfirmed S3 deletion")
 	}
@@ -195,6 +202,10 @@ func (d *fileDeletion) removeKey(ctx context.Context, key string) error {
 	if len(markers) > 1 || (len(markers) == 1 && markers[0] != "false") ||
 		response.Header.Values("X-Amz-Version-Id") != nil {
 		return d.requireVersions(ctx)
+	}
+
+	if isLocked {
+		return errors.Join(fmt.Errorf("object %s: %w (%s)", key, errDeleteRefused, lockCode), d.reset(ctx))
 	}
 
 	switch response.StatusCode {

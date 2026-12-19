@@ -113,6 +113,7 @@ func (b *bucket) saveFile(ctx context.Context, access providers.FileAccess, file
 		slog.Any("file_name", fileName), slog.Any("object_key", baseKey))
 
 	if err := upload.uploadMultipart(ctx, source); err != nil {
+		access.HasRequestedLock = b.settings.ObjectLockDays != nil
 		_ = b.deleteFile(context.WithoutCancel(ctx), access)
 		logger.ErrorContext(ctx, "failed to save multipart file to s3", slog.Any("file_name", fileName),
 			slog.Any("object_key", baseKey), slog.Any("error", err))

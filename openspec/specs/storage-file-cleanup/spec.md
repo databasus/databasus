@@ -509,8 +509,13 @@ Deletion SHALL cover only the requested base key, its own manifest, exact number
 
 ### Requirement: Uncertain S3 deletion stays pending
 
-A failed, denied, ambiguous or incomplete lookup SHALL NOT establish that versioning is absent. Any unconfirmed removal SHALL stay retryable across restarts. Cleanup SHALL NOT substitute a key-only delete for an unsuccessful version operation.
-Cleanup SHALL reconfirm unversioned status after the final ordinary listing before accepting it as proof of absence.
+Failed, denied, ambiguous or incomplete lookups alone SHALL NOT establish absent versioning. Only the documented Garage, Neon and R2 exceptions allow ordinary inventory on unsupported versioning. Cleanup SHALL preserve mandatory version scans, never substitute key deletion for a failed required version operation, retry unconfirmed removal across restarts and reconfirm unversioned status after the final ordinary listing before accepting absence.
+
+#### Scenario: Garage or Neon reports unsupported versioning
+
+- **WHEN** a certificate-verified HTTPS bucket versioning query returns structured 501 NotImplemented with a Server header starting with `Garage/2.` or from a host containing `.storage.` and ending in `.neon.tech` with an empty or `/` endpoint path
+- **THEN** the existing ordinary path remains available without version listing unless history, markers or a mandatory version scan preclude it
+- **AND** only that verified Neon endpoint with an empty or `/` path may omit the multipart listing prefix and every returned key must still match
 
 #### Scenario: Pagination cannot prove absence
 
@@ -774,3 +779,37 @@ Cleanup SHALL attempt removal only at the written key in the configured prefix a
 - **THEN** a later listing cannot authorize removal of that probe, even if it shows only one version
 - **AND** if the other upload succeeds, fails or is cancelled, cleanup still leaves the unconfirmed version alone and may abort only the known unfinished upload
 - **AND** without independent evidence for safe removal, backup cleanup stays pending
+
+### Requirement: R2 cleanup verifies the destination
+
+The R2 exception SHALL require a certificate-verified HTTPS root endpoint on port 443 with exactly 32 hexadecimal digits followed by `.r2.cloudflarestorage.com`, a query-signed versioning request rejected with structured 400 InvalidArgument naming X-Amz-Algorithm, irreversible deletion, strongly consistent listings and complete object and multipart inventories. Requested protection on the original write, known history, markers or a mandatory version scan SHALL rule it out.
+
+#### Scenario: An ordinary R2 backup can be removed
+
+- **WHEN** the bucket meets the R2 conditions
+- **THEN** read-only preflight and cleanup may use ordinary listings without an extra version listing or location check
+- **AND** cleanup removes only owned keys and uploads, checks mode before each key deletion and confirms absence with fresh complete empty listings and a final mode check
+
+#### Scenario: Protection settings change after registration
+
+- **WHEN** a protected write fails and the storage minimum is cleared before a retry
+- **THEN** the original request still excludes ordinary R2 cleanup after restart, even without a recorded deadline or after it expires
+- **AND** without sufficient version and protection evidence, cleanup remains pending without deleting by key or confirming absence
+- **AND** enabling a minimum later does not retroactively protect an ordinary write or waive any independent protection checks
+
+#### Scenario: The exception cannot establish safe removal
+
+- **WHEN** the endpoint fails verification, the error names another parameter such as `x-id`, inspection returns 403 or is malformed, a listing is incomplete or evidence changes
+- **THEN** the exception authorizes neither deletion nor confirmation of absence, even after restart
+- **AND** any mandatory version scan remains required
+
+### Requirement: R2 bucket lock refusals leave cleanup pending
+
+Databasus SHALL rely on R2 to enforce native bucket locks at deletion. Manual deletion, retention and cleanup SHALL skip native lock probes. Only native R2 bucket locks are exempt from both `backup-deletion-protection` and “S3 cleanup verifies the entire file before removal”. All inventory and whole-file S3 Object Lock checks, including holds and retention, remain mandatory.
+
+#### Scenario: A lock blocks part of a file
+
+- **WHEN** verified R2 returns 409 `ObjectLockedByBucketPolicy` after deleting another part
+- **THEN** cleanup stops for the file, reports the refusal and keeps the request pending across restarts without restoring the catalog entry or deleted parts
+- **AND** after release a fresh scan permits removal of remaining owned objects and confirmation of absence
+- **AND** an ambiguous 409 still requires version discovery

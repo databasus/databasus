@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/modules/storages"
 	"databasus-backend/internal/modules/storages/internal/providers/providertest"
+	"databasus-backend/internal/modules/storages/internal/providers/s3"
 	"databasus-backend/migrations"
 )
 
@@ -600,6 +602,43 @@ func TestTestStorageProtection(t *testing.T) {
 
 func TestStorageFileCleanupCompliance(t *testing.T) {
 	t.Parallel()
+	t.Run("keeps cleanup pending after clearing the minimum on R2", func(t *testing.T) {
+		t.Parallel()
+
+		//nolint:forbidigo // The live cycle validates the full test configuration.
+		get := os.Getenv
+		endpoint := get("TEST_R2_S3_ENDPOINT")
+		if endpoint == "" {
+			t.Skip("TEST_R2_S3_ENDPOINT is unset")
+		}
+		require.True(t, s3.IsR2Endpoint(endpoint))
+
+		tm := newTeam(t)
+		settings := apiclient.S3StorageSettings{
+			S3Endpoint: &endpoint, S3Bucket: get("TEST_R2_S3_BUCKET"),
+			S3AccessKey: new(get("TEST_R2_S3_ACCESS_KEY")), S3SecretKey: new(get("TEST_R2_S3_SECRET_KEY")),
+			ObjectLockDays: new(1), S3Prefix: new("databasus_e2e_" + uuid.NewString()),
+		}
+		saved := apptest.CreateStorage(t, tm.owner, tm.workspace.Id, newS3Settings(t, settings))
+		file := storages.StoredFileReference{StorageID: saved.Id, FileName: "backup"}
+
+		require.Error(t, tm.app.WriteStorageFile(t.Context(), file, strings.NewReader("protected")))
+
+		settings.ObjectLockDays = nil
+		edit := apiclient.StorageUpdate{Name: saved.Name, Settings: newS3Settings(t, settings)}
+		require.Equal(t, 200, updateStorage(t, tm.owner, saved.Id, edit).StatusCode())
+
+		tm.app.RestartModules(t)
+		tm.app.Clock.Advance(time.Hour)
+		require.NoError(t, tm.app.RunJobPassWithContext(t.Context(), "storage_file_deletion"))
+
+		const query = `SELECT last_error FROM storages_pending_file_deletions JOIN storages_file_destinations
+            USING(storage_id,file_name) WHERE storage_id=? AND requires_lock AND protected_until IS NULL`
+		var reason string
+		tm.app.QuerySQL(t, &reason, query, saved.Id)
+		require.Contains(t, reason, "S3 inspection unsupported")
+	})
+
 	for _, scenario := range []string{"lost response", "null ID", "missing ID", "third chunk failed", "lost chunk", "null chunk", "missing chunk", "lost manifest", "null manifest", "missing manifest", "default before manifest", "default before second chunk", "default before chunk retry", "published"} {
 		t.Run("retains protected versions across restart after "+scenario, func(t *testing.T) {
 			t.Parallel()
@@ -699,6 +738,7 @@ func TestStorageFileCleanupCompliance(t *testing.T) {
 			}
 			bucket.Before = nil
 			bucket.DefaultRule = ""
+
 			worker.restart(t)
 			worker.requireProtected(t)
 			if len(bucket.Versions) > 1 || scenario == "default before second chunk" ||

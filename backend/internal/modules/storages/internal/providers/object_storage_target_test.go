@@ -1,6 +1,7 @@
 package providers_test
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
 	"testing"
@@ -20,7 +21,8 @@ import (
 // objectStorageTarget is one bucket the object storage scenario writes to: the S3 provider with the
 // settings the storage form saves, and a raw client that lists and removes what the scenario leaves.
 type objectStorageTarget struct {
-	provider  providers.Provider
+	isR2      bool
+	provider  *s3.Provider
 	settings  s3.Settings
 	rawClient *minio.Client
 	redactor  keyRedactor
@@ -37,18 +39,16 @@ func (target objectStorageTarget) getLocation(prefix string) providers.Location 
 	return providers.Location{StorageID: uuid.New(), Settings: settings}
 }
 
-// newNeonObjectStorageTarget configures the bucket as the Neon Object Storage form does: path-style
-// addressing and no storage class.
-func newNeonObjectStorageTarget(t *testing.T, settings neonObjectStorageSettings) objectStorageTarget {
+func newManagedObjectStorageTarget(t *testing.T, settings objectStorageSettings) objectStorageTarget {
 	t.Helper()
 
 	endpointURL, err := url.Parse(settings.endpoint)
-	require.NoError(t, err, "parse %s", neonObjectStorageEndpointVariable)
+	require.NoError(t, err, "parse storage endpoint")
 
 	rawClient, err := minio.New(endpointURL.Host, &minio.Options{
 		Creds:        credentials.NewStaticV4(settings.accessKey, settings.secretKey, ""),
 		Secure:       endpointURL.Scheme != "http",
-		Region:       settings.region,
+		Region:       cmp.Or(settings.region, "auto"),
 		BucketLookup: minio.BucketLookupPath,
 	})
 	require.NoError(t, err)
@@ -112,8 +112,12 @@ func newObjectStorageTarget(t *testing.T, spec objectStorageSpec) objectStorageT
 	t.Helper()
 
 	fieldEncryptor := providertest.NewFieldEncryptor(t)
+	isR2 := s3.IsR2Endpoint(spec.endpoint)
+	redactor := newKeyRedactor(spec.accessKey, spec.secretKey)
+	redactor.shouldOmitDetails = isR2
 
 	return objectStorageTarget{
+		isR2: isR2,
 		provider: s3.New(
 			s3.Deps{
 				MaxPartsPerObject: 0,
@@ -134,6 +138,6 @@ func newObjectStorageTarget(t *testing.T, spec objectStorageSpec) objectStorageT
 			StorageClass:         "",
 		},
 		rawClient: spec.rawClient,
-		redactor:  newKeyRedactor(spec.accessKey, spec.secretKey),
+		redactor:  redactor,
 	}
 }

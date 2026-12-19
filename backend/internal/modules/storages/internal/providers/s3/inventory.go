@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
+	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
@@ -72,6 +74,57 @@ const (
 	neverVersioned
 	versionHistory
 )
+
+func (d *inventoryScan) isVerifiedR2() bool {
+	return !d.bucket.settings.IsSkipTLSVerify && IsR2Endpoint(*d.client.Options().BaseEndpoint)
+}
+
+func (d *inventoryScan) inspectVersioning(ctx context.Context) versioningMode {
+	if !d.isVerifiedR2() {
+		return d.bucket.inspectVersioning(ctx, d.client)
+	}
+
+	options := d.client.Options()
+	credentials, err := options.Credentials.Retrieve(ctx)
+	if err != nil {
+		return versioningUnknown
+	}
+
+	// R2 denies header authentication and rejects x-id before evaluating versioning.
+	endpoint := strings.TrimSuffix(*options.BaseEndpoint, "/") + "/" + d.bucket.settings.Bucket
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?versioning=&X-Amz-Expires=60", nil)
+	if err != nil {
+		return versioningUnknown
+	}
+
+	signed, _, err := v4.NewSigner().
+		PresignHTTP(ctx, credentials, request, "UNSIGNED-PAYLOAD", "s3", options.Region, d.bucket.provider.clock.Now())
+	if err != nil {
+		return versioningUnknown
+	}
+
+	request.URL, err = url.Parse(signed)
+	if err != nil {
+		return versioningUnknown
+	}
+
+	response, err := options.HTTPClient.Do(request)
+	if err != nil {
+		return versioningUnknown
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	switch {
+	case response.StatusCode == 400 && HasR2Error(response, "InvalidArgument"):
+		return neverVersioned
+	case isInspectionRefused(response.StatusCode):
+		return inspectionRefused
+	case response.StatusCode == 200:
+		return versionHistory
+	default:
+		return versioningUnknown
+	}
+}
 
 func (b *bucket) inspectVersioning(ctx context.Context, client *s3.Client) versioningMode {
 	var config bucketVersioning

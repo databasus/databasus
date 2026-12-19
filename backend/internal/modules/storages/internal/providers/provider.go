@@ -53,6 +53,7 @@ type Location struct {
 }
 
 type FileAccess struct {
+	HasRequestedLock  bool
 	PreparedSizeBytes *int64
 	RecordDeadline    func(context.Context, time.Time) error
 	Checkpoint        CleanupCheckpoint

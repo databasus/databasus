@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -79,7 +80,7 @@ func (b *bucket) checkInspection(response *http.Response, output any) error {
 			}
 			return errUnsupportedInspection
 		}
-		if response.StatusCode >= 500 || response.StatusCode == 403 || response.StatusCode == 429 {
+		if isInspectionRefused(response.StatusCode) {
 			return fmt.Errorf("%w: HTTP %d", errInspectionRefused, response.StatusCode)
 		}
 		return fmt.Errorf("S3 inspection returned HTTP %d", response.StatusCode)
@@ -139,4 +140,28 @@ func decodeInspection(body io.Reader, output any) error {
 			return errors.New("unexpected S3 inspection directive")
 		}
 	}
+}
+
+func isInspectionRefused(status int) bool {
+	return status >= 500 || status == 403 || status == 429
+}
+
+var algorithmParameter = regexp.MustCompile(`\bX-Amz-Algorithm\b`)
+
+func HasR2Error(response *http.Response, code string) bool {
+	var failure struct {
+		XMLName xml.Name `xml:"Error"`
+		Code    xmlField
+		Message xmlField
+		History []struct{} `xml:"Version"`
+		Markers []struct{} `xml:"DeleteMarker"`
+	}
+
+	if !hasConsistentErrorHeaders(response, code) || decodeInspection(response.Body, &failure) != nil ||
+		failure.Code.value != code || len(failure.History)+len(failure.Markers) > 0 {
+		return false
+	}
+
+	return code != "InvalidArgument" ||
+		(algorithmParameter.MatchString(failure.Message.value) && !strings.Contains(failure.Message.value, "x-id"))
 }

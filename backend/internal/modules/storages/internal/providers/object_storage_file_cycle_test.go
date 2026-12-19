@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"slices"
 
 	"github.com/minio/minio-go/v7"
 
@@ -33,13 +34,17 @@ const (
 func runObjectStorageFileCycle(reporter testreport.Reporter, run *objectStorageRun) {
 	reporter.Helper()
 
+	ctx := reporter.Context()
 	target := run.target
 	location := target.getLocation(run.prefix)
 
+	run.checkHistory(ctx, reporter)
 	probeLocation := target.getLocation(run.prefix + "probe/")
 	if err := target.provider.TestConnection(reporter.Context(), probeLocation); err != nil {
 		reporter.Fatalf("connection test of %s failed: %s", target.describe(), target.redactor.redact(err.Error()))
 	}
+
+	run.checkHistory(ctx, reporter)
 	for _, failure := range removeEverythingUnder(reporter.Context(), target, run.prefix+"probe/") {
 		reporter.Errorf("probe cleanup: %s", failure)
 	}
@@ -54,19 +59,36 @@ func runObjectStorageFileCycle(reporter testreport.Reporter, run *objectStorageR
 		content := generateObjectStorageContent(savedFile.size)
 		saveObjectStorageFile(reporter, run, savedFile.name, content)
 		verifyReadBack(reporter, run, savedFile.name, content)
+
+		if err := target.provider.CheckDeletion(ctx, getFileAccess(location, savedFile.name)); err != nil {
+			reporter.Fatalf("deletion preflight failed for %s: %s", savedFile.name, target.redactor.redact(err.Error()))
+		}
+	}
+
+	base := "object " + run.prefix
+	multipart := base + multiPieceFileName
+	keys := []string{multipart + ".part000001", multipart + ".parts", base + smallFileName}
+
+	objects, err := findLeftovers(ctx, target, run.prefix)
+	if err != nil || !slices.Equal(objects, keys) {
+		reporter.Fatalf("could not confirm backup inventory under %s", run.prefix)
 	}
 
 	for _, fileName := range []string{smallFileName, multiPieceFileName} {
+		run.checkHistory(ctx, reporter)
 		if err := target.provider.DeleteFile(reporter.Context(), getFileAccess(location, fileName)); err != nil {
 			reporter.Fatalf("delete of %s from %s failed: %s",
 				fileName, target.describe(), target.redactor.redact(err.Error()))
 		}
 	}
 
-	run.reportLeftovers(reporter, "deleting the files")
+	run.checkHistory(ctx, reporter)
+	run.reportLeftovers(ctx, reporter, "deleting the files")
 
 	cancelObjectStorageSave(reporter, run)
-	run.reportLeftovers(reporter, "cancelling a save")
+
+	run.checkHistory(ctx, reporter)
+	run.reportLeftovers(ctx, reporter, "cancelling a save")
 }
 
 func saveObjectStorageFile(reporter testreport.Reporter, run *objectStorageRun, fileName string, content []byte) {

@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"databasus-backend/internal/modules/storages/internal/providers/s3"
 )
 
 const (
@@ -20,8 +22,7 @@ const (
 	isNeonObjectStorageRequiredVariable = "TEST_IS_NEON_S3_REQUIRED"
 )
 
-// neonObjectStorageSettings name a dedicated bucket of a Neon project that holds no production data.
-type neonObjectStorageSettings struct {
+type objectStorageSettings struct {
 	endpoint  string
 	region    string
 	bucket    string
@@ -29,128 +30,78 @@ type neonObjectStorageSettings struct {
 	secretKey string
 }
 
-type neonObjectStorageRunAction int
-
-const (
-	neonObjectStorageRunActionRun neonObjectStorageRunAction = iota
-	neonObjectStorageRunActionSkip
-	neonObjectStorageRunActionFail
-)
-
-type neonObjectStorageRunDecision struct {
-	action   neonObjectStorageRunAction
-	settings neonObjectStorageSettings
+type objectStorageRunDecision struct {
+	action   string
+	settings objectStorageSettings
 	reason   string
 }
 
-// requireNeonObjectStorageSettings returns the Neon bucket settings, skips the test without them,
-// and fails it instead where they are required or only partly set, so a mistyped variable name never
-// turns the test off silently and CI cannot pass without checking Neon.
-func requireNeonObjectStorageSettings(t *testing.T) neonObjectStorageSettings {
+func requireObjectStorageSettings(t *testing.T, service string) objectStorageSettings {
 	t.Helper()
 
-	//nolint:forbidigo // The test runner or CI supplies the Neon bucket, outside the application's configuration.
-	decision := decideNeonObjectStorageRun(os.Getenv)
+	//nolint:forbidigo // The test runner supplies dedicated buckets outside application configuration.
+	decision := decideObjectStorageRun(service, os.Getenv)
 
 	switch decision.action {
-	case neonObjectStorageRunActionRun:
-		return decision.settings
-	case neonObjectStorageRunActionSkip:
+	case "skip":
 		t.Skip(decision.reason)
-	case neonObjectStorageRunActionFail:
+	case "fail":
 		t.Fatal(decision.reason)
 	}
 
-	return neonObjectStorageSettings{}
+	return decision.settings
 }
 
-func decideNeonObjectStorageRun(getVariable func(name string) string) neonObjectStorageRunDecision {
-	isRequiredValue := getVariable(isNeonObjectStorageRequiredVariable)
-	isRequired := false
+func decideObjectStorageRun(service string, getVariable func(string) string) objectStorageRunDecision {
+	flag := "TEST_IS_" + service + "_S3_REQUIRED"
+	value := getVariable(flag)
+	isRequired, err := strconv.ParseBool(value)
+	if value != "" && (err != nil || service == "R2" && value != "true" && value != "false") {
+		return objectStorageRunDecision{action: "fail", reason: flag + " must be true or false"}
+	}
 
-	if isRequiredValue != "" {
-		parsedIsRequired, err := strconv.ParseBool(isRequiredValue)
-		if err != nil {
-			return failNeonObjectStorageRun(fmt.Sprintf("%s must be true or false, not %q",
-				isNeonObjectStorageRequiredVariable, isRequiredValue))
+	var missing []string
+	count := 0
+	read := func(field string) string {
+		name := "TEST_" + service + "_S3_" + field
+		value := getVariable(name)
+		count++
+		if value == "" {
+			missing = append(missing, name)
 		}
 
-		isRequired = parsedIsRequired
+		return value
 	}
 
-	settings := neonObjectStorageSettings{
-		endpoint:  getVariable(neonObjectStorageEndpointVariable),
-		region:    getVariable(neonObjectStorageRegionVariable),
-		bucket:    getVariable(neonObjectStorageBucketVariable),
-		accessKey: getVariable(neonObjectStorageAccessKeyVariable),
-		secretKey: getVariable(neonObjectStorageSecretKeyVariable),
+	settings := objectStorageSettings{
+		endpoint:  read("ENDPOINT"),
+		bucket:    read("BUCKET"),
+		accessKey: read("ACCESS_KEY"),
+		secretKey: read("SECRET_KEY"),
 	}
 
-	missingVariables := getMissingNeonObjectStorageVariables(settings)
-
-	if len(missingVariables) == 0 {
-		return neonObjectStorageRunDecision{action: neonObjectStorageRunActionRun, settings: settings, reason: ""}
+	if service == "NEON" {
+		settings.region = read("REGION")
+	} else if settings.endpoint != "" && !s3.IsR2Endpoint(settings.endpoint) {
+		return objectStorageRunDecision{action: "fail", reason: "invalid TEST_R2_S3_ENDPOINT"}
 	}
 
-	if len(missingVariables) < len(getNeonObjectStorageVariables(settings)) {
-		return failNeonObjectStorageRun(fmt.Sprintf(
-			"Neon Object Storage settings are only partly set, missing: %s", strings.Join(missingVariables, ", "),
-		))
+	if len(missing) == 0 {
+		return objectStorageRunDecision{action: "run", settings: settings}
 	}
 
-	if isRequired {
-		return failNeonObjectStorageRun(fmt.Sprintf(
-			"%s are empty while %s=true: set them to a dedicated bucket of the Neon test project",
-			strings.Join(missingVariables, ", "), isNeonObjectStorageRequiredVariable,
-		))
+	reason := fmt.Sprintf("set %s for a dedicated %s test bucket", strings.Join(missing, ", "), service)
+	if len(missing) < count || isRequired {
+		return objectStorageRunDecision{action: "fail", reason: reason}
 	}
 
-	return neonObjectStorageRunDecision{
-		action:   neonObjectStorageRunActionSkip,
-		settings: neonObjectStorageSettings{},
-		reason: fmt.Sprintf("%s are empty: set them to a dedicated bucket of a Neon test project to run this test",
-			strings.Join(missingVariables, ", ")),
-	}
+	return objectStorageRunDecision{action: "skip", reason: reason}
 }
 
-func failNeonObjectStorageRun(reason string) neonObjectStorageRunDecision {
-	return neonObjectStorageRunDecision{
-		action:   neonObjectStorageRunActionFail,
-		settings: neonObjectStorageSettings{},
-		reason:   reason,
-	}
-}
-
-type namedSetting struct {
-	variable string
-	value    string
-}
-
-func getNeonObjectStorageVariables(settings neonObjectStorageSettings) []namedSetting {
-	return []namedSetting{
-		{neonObjectStorageEndpointVariable, settings.endpoint},
-		{neonObjectStorageRegionVariable, settings.region},
-		{neonObjectStorageBucketVariable, settings.bucket},
-		{neonObjectStorageAccessKeyVariable, settings.accessKey},
-		{neonObjectStorageSecretKeyVariable, settings.secretKey},
-	}
-}
-
-func getMissingNeonObjectStorageVariables(settings neonObjectStorageSettings) []string {
-	var missingVariables []string
-
-	for _, setting := range getNeonObjectStorageVariables(settings) {
-		if setting.value == "" {
-			missingVariables = append(missingVariables, setting.variable)
-		}
-	}
-
-	return missingVariables
-}
-
-func TestDecideNeonObjectStorageRun(t *testing.T) {
+func TestDecideObjectStorageRun(t *testing.T) {
 	t.Parallel()
 
+	const endpoint = "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com"
 	completeVariables := map[string]string{
 		neonObjectStorageEndpointVariable:  "https://br-example.storage.c-9.us-east-2.aws.neon.tech",
 		neonObjectStorageRegionVariable:    "us-east-2",
@@ -170,46 +121,52 @@ func TestDecideNeonObjectStorageRun(t *testing.T) {
 		return func(name string) string { return variables[name] }
 	}
 
+	for _, invalid := range []string{endpoint + ".org", endpoint + "/path", endpoint + ":444", "http" + endpoint[5:], endpoint[:8] + endpoint[9:]} {
+		variables := withVariables(nil, map[string]string{"TEST_R2_S3_ENDPOINT": invalid})
+
+		assert.Contains(t, decideObjectStorageRun("R2", variables).reason, "invalid TEST_R2_S3_ENDPOINT")
+	}
+
 	cases := []struct {
 		name               string
 		getVariable        func(name string) string
-		expectedAction     neonObjectStorageRunAction
+		expectedAction     string
 		expectedReasonPart string
 	}{
 		{
 			"runs when every setting is set",
 			withVariables(completeVariables, nil),
-			neonObjectStorageRunActionRun, "",
+			"run", "",
 		},
 		{
 			"runs when every setting is set and required",
 			withVariables(completeVariables, map[string]string{isNeonObjectStorageRequiredVariable: "true"}),
-			neonObjectStorageRunActionRun, "",
+			"run", "",
 		},
 		{
 			"skips naming the variables without any setting",
 			withVariables(nil, nil),
-			neonObjectStorageRunActionSkip, neonObjectStorageSecretKeyVariable,
+			"skip", neonObjectStorageSecretKeyVariable,
 		},
 		{
 			"skips without any setting when they are not required",
 			withVariables(nil, map[string]string{isNeonObjectStorageRequiredVariable: "false"}),
-			neonObjectStorageRunActionSkip, neonObjectStorageEndpointVariable,
+			"skip", neonObjectStorageEndpointVariable,
 		},
 		{
 			"fails naming the variables without any setting when they are required",
 			withVariables(nil, map[string]string{isNeonObjectStorageRequiredVariable: "true"}),
-			neonObjectStorageRunActionFail, neonObjectStorageBucketVariable,
+			"fail", neonObjectStorageBucketVariable,
 		},
 		{
 			"fails naming the missing variable when settings are partly set",
 			withVariables(completeVariables, map[string]string{neonObjectStorageSecretKeyVariable: ""}),
-			neonObjectStorageRunActionFail, neonObjectStorageSecretKeyVariable,
+			"fail", neonObjectStorageSecretKeyVariable,
 		},
 		{
 			"fails naming the flag when the flag is not a boolean",
 			withVariables(completeVariables, map[string]string{isNeonObjectStorageRequiredVariable: "yes"}),
-			neonObjectStorageRunActionFail, isNeonObjectStorageRequiredVariable,
+			"fail", isNeonObjectStorageRequiredVariable,
 		},
 	}
 
@@ -217,12 +174,21 @@ func TestDecideNeonObjectStorageRun(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			decision := decideNeonObjectStorageRun(testCase.getVariable)
+			decision := decideObjectStorageRun("NEON", testCase.getVariable)
 
 			assert.Equal(t, testCase.expectedAction, decision.action)
 			assert.Contains(t, decision.reason, testCase.expectedReasonPart)
 
-			if testCase.expectedAction == neonObjectStorageRunActionRun {
+			r2 := decideObjectStorageRun("R2", func(name string) string {
+				value := testCase.getVariable(strings.Replace(name, "R2", "NEON", 1))
+				return strings.Replace(value, completeVariables[neonObjectStorageEndpointVariable], endpoint, 1)
+			})
+
+			assert.Equal(t, testCase.expectedAction, r2.action)
+			assert.Contains(t, r2.reason, strings.Replace(testCase.expectedReasonPart, "NEON", "R2", 1))
+			assert.Empty(t, r2.settings.region)
+
+			if testCase.expectedAction == "run" {
 				assert.Equal(t, completeVariables[neonObjectStorageSecretKeyVariable], decision.settings.secretKey)
 			}
 		})

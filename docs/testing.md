@@ -286,6 +286,12 @@ docker volume ls --filter label=databasus.k3s-fixture
 
 These commands also list fixtures active in other worktrees. Before removing anything, identify the killed run's fixture IDs and filter by `label=databasus.k3s-fixture=<fixture ID>`. Do not remove another run's resources.
 
+## Cloudflare R2 tests
+
+Use a dedicated unversioned bucket without production data or bucket locks. Scope an Object Read and Write token to this bucket. Copy the commented R2 settings from [`.env.example`](../.env.example) into `.env`. Set `TEST_R2_S3_ENDPOINT` to `https://<32-hex-account-id>.r2.cloudflarestorage.com`, then fill in the bucket and both keys. Rotate both keys together, verify the new pair and revoke the old token.
+
+Run `mise exec -- go -C backend test -count=1 -v ./internal/modules/storages/internal/providers -run ^TestR2ObjectStorage$`. With all four settings empty the test skips unless `TEST_IS_R2_S3_REQUIRED=true`. Partial configuration fails. Each run removes only its own prefix and stops on uncertain version history. Configure lifecycle rules to expire objects and abort unfinished uploads under `databasus_e2e_` after interrupted runs.
+
 ## Neon tests
 
 Two tests reach an external service, Neon, because a managed service behaves in ways a container does not reproduce:
