@@ -1,7 +1,7 @@
 const { once } = require("node:events");
 const { join, resolve } = require("node:path");
 const { app, dialog } = require("electron");
-const { prepareDirectory, prepareProfileRoot } = require("./profile.js");
+const { withProfile } = require("./profile.js");
 const { getRecoveryMessage } = require("./recovery.js");
 const { withPostgres } = require("./postgres.js");
 const { withBackend } = require("./backend.js");
@@ -14,18 +14,20 @@ async function launch() {
   let workspace;
   const quit = once(app, "before-quit");
 
-  try {
-    const root = prepareProfileRoot();
-    logs = join(root, "logs/postgres.log");
-    const browser = prepareDirectory(join(root, "browser"));
-
+  function claimWindow(browser) {
     app.setPath("userData", browser);
     app.setPath("sessionData", browser);
 
-    if (!app.requestSingleInstanceLock()) return app.exit();
+    return app.requestSingleInstanceLock();
+  }
+
+  async function start(profile) {
+    const { root } = profile;
+    logs = join(root, "logs/postgres.log");
+    if (!claimWindow(profile.browser)) return;
 
     const resources = process.defaultApp
-      ? resolve(__dirname, "../temp/desktop/linux-" + process.arch + "/resources")
+      ? resolve(__dirname, `../../temp/desktop/${process.platform}-${process.arch}/resources`)
       : process.resourcesPath;
 
     if (process.defaultApp || !app.isPackaged) delete process.env.DATABASUS_INSTALLATION_METHOD;
@@ -59,12 +61,12 @@ async function launch() {
       await withBackend(profile, runWindow, { resources }).finally(() => workspace?.close());
     }
 
-    function onProfileReady() {
-      message = "The internal database could not start. Check the database log and disk space.";
-    }
+    message = "The internal database could not start. Check the database log and disk space.";
+    await withPostgres(profile, runBackend, { resources, signal: startup.signal });
+  }
 
-    await withPostgres(runBackend, { root, resources, onProfileReady, signal: startup.signal });
-
+  try {
+    await withProfile(start, undefined, claimWindow);
     app.exit();
   } catch (error) {
     await app.whenReady();

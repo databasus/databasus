@@ -6,9 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { listen } from "./listener.js";
-import { withProfile } from "./profile.js";
+import { withProfile } from "../src/profile.js";
 
 test("protects the Linux profile through creation, port conflicts and failed restarts", async (context) => {
+  if (process.platform !== "linux") return context.skip();
   using home = fs.mkdtempDisposableSync(join(tmpdir(), "databasus-"));
   context.mock.property(process, "env", { ...process.env, XDG_DATA_HOME: home.path });
   const root = join(home.path, "databasus");
@@ -108,7 +109,7 @@ test("protects the Linux profile through creation, port conflicts and failed res
   const temporary = file + ".tmp";
   await withProfile(async () => {
     fs.writeFileSync(temporary, "pending", { mode: 0o600 });
-    await assert.rejects(withProfile(assert.fail), /lock/);
+    await assert.rejects(withProfile(assert.fail), /still in use/);
     assert.ok(fs.existsSync(temporary));
   });
 

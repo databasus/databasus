@@ -2,12 +2,9 @@
   "name": "databasus-desktop",
   "private": true,
   "type": "module",
-  "main": "main.cjs",
+  "main": "src/main.cjs",
   "scripts": {
-    "test:backend": "IS_DISABLE_ANONYMOUS_TELEMETRY=true node --test backend.test.js",
-    "test:profile": "node --test profile.test.js",
-    "test:postgres": "node --test postgres.test.js",
-    "test:window": "IS_DISABLE_ANONYMOUS_TELEMETRY=true xvfb-run -a node --test window.test.js",
+    "test": "node --test --test-concurrency=1",
     "format": "oxfmt",
     "lint": "oxfmt --check && oxlint"
   },
@@ -15,6 +12,7 @@
     "@electron-internal/extract-zip": "1.0.11",
     "@electron/get": "5.1.0",
     "electron": "45.7.0",
+    "koffi": "3.5.0",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0"
   },

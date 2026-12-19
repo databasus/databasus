@@ -7,22 +7,15 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { withBackend } from "./backend.js";
-import { resources, sql, saved } from "./backend-cluster.js";
+import { withBackend } from "../src/backend.js";
+import { resources, sql, saved, profileRoot, withPostgres } from "./backend-cluster.js";
 import { listen } from "./listener.js";
-import { withPostgres } from "./postgres.js";
-import { withProfile } from "./profile.js";
+import { executable, isWindows } from "../src/tools.js";
+import { withProfile } from "../src/profile.js";
 
 const temporaryDirectory = () => fs.mkdtempDisposableSync(join(tmpdir(), "desktop backend "));
-const installation = temporaryDirectory();
-const options = { resources: installation.path };
-const backend = join(installation.path, "databasus");
-
-test.after(() => installation.remove());
-test.before(() => {
-  fs.symlinkSync(join(resources, "assets"), join(installation.path, "assets"));
-  execFileSync("go", ["build", "-o", backend, "./cmd/databasus"], { cwd: "../backend" });
-});
+const options = { resources };
+const backend = executable(join(resources, "databasus"));
 
 test("cancels a stalled database connection at the startup deadline", async () => {
   using home = temporaryDirectory();
@@ -49,8 +42,8 @@ test("cancels a stalled database connection at the startup deadline", async () =
       await timeout;
       deadline.throwIfAborted();
     }
-  }, home.path);
-  await withProfile(() => {}, home.path);
+  }, profileRoot(home.path));
+  await withProfile(() => {}, profileRoot(home.path));
 });
 
 for (const hasCrashed of [false, true]) {
@@ -58,14 +51,14 @@ for (const hasCrashed of [false, true]) {
 
   test("drains an accepted signup after " + scenario, async (context) => {
     using home = temporaryDirectory();
-    const root = home.path;
+    const root = profileRoot(home.path);
     const cluster = { root, resources };
 
     if (hasCrashed) {
       await withPostgres(() => sql(root, "CREATE DATABASE databasus_other", "postgres"), cluster);
     }
 
-    const launcher = fork("backend-launcher.js", [root, installation.path]);
+    const launcher = fork("tests/backend-launcher.js", [root]);
     const exit = once(launcher, "exit");
     const message = (signal) => Promise.race([once(launcher, "message", { signal }), exit]);
 
@@ -93,7 +86,10 @@ for (const hasCrashed of [false, true]) {
 
       const isRefused = (error) => error.cause?.code === "ECONNREFUSED";
       await context.waitFor(() => assert.rejects(fetch(url), isRefused));
-      await assert.rejects(withProfile(assert.fail, root), /Cannot lock/);
+      const pending = join(root, "desktop.json.tmp");
+      fs.writeFileSync(pending, "pending", { mode: 0o600 });
+      await assert.rejects(withProfile(assert.fail, root), /still in use/);
+      assert.equal(fs.readFileSync(pending, "utf8"), "pending");
       assert.equal(sql(root, "select 1"), "1");
 
       signup.end(body);
@@ -102,7 +98,7 @@ for (const hasCrashed of [false, true]) {
       reply.resume();
       assert.equal(reply.statusCode, 201);
 
-      const checkExit = () => assert.ok(!fs.existsSync("/proc/" + ready.pid));
+      const checkExit = () => assert.throws(() => process.kill(ready.pid, 0), { code: "ESRCH" });
       const checkAccount = () => {
         const args = ["--desktop-profile", root, "--list-admins"];
         assert.ok(execFileSync(backend, args, { env: {}, timeout: 5000 }).includes(email));
@@ -124,7 +120,7 @@ for (const hasCrashed of [false, true]) {
       async function reopen(session) {
         checkAccount();
 
-        if (hasCrashed) return;
+        if (hasCrashed || isWindows) return;
 
         fs.chmodSync(join(root, "databasus-data/databasus.log"), 0o400);
         const accepted = [];
@@ -142,8 +138,9 @@ for (const hasCrashed of [false, true]) {
       launcher.kill("SIGKILL");
       await exit;
 
-      const executable = fs.statSync("/proc/" + ready?.pid + "/exe", { throwIfNoEntry: false });
-      if (executable?.ino === fs.statSync(backend).ino) process.kill(ready.pid, "SIGKILL");
+      const running =
+        !isWindows && fs.statSync("/proc/" + ready?.pid + "/exe", { throwIfNoEntry: false });
+      if (running?.ino === fs.statSync(backend).ino) process.kill(ready.pid, "SIGKILL");
 
       if (fs.existsSync(join(root, "postgres/postmaster.pid"))) {
         await context.waitFor(() => withProfile(() => {}, root), { timeout: 16000 });

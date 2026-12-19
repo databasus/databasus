@@ -1,6 +1,7 @@
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { copyFile, cp, mkdir, rm, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { extract } from "@electron-internal/extract-zip";
 import { downloadArtifact } from "@electron/get";
 import checksums from "electron/checksums.json" with { type: "json" };
@@ -45,17 +46,27 @@ for (const { platform, arch, tools } of targets) {
   await extract(archive, { dir: output });
 
   await mkdir(app);
-  const modules = [
-    "profile.js",
-    "postgres.js",
-    "postgres-owner.js",
-    "postgres-recovery.js",
-    "ports.js",
-    "settings.js",
-  ];
-  const launcher = ["main.cjs", "window.js", "preload.cjs", "backend.js", "recovery.js"];
-  for (const file of ["package.json", ...launcher, ...modules]) {
-    await copyFile(resolve("desktop", file), resolve(app, file));
+  await copyFile("desktop/package.json", join(app, "package.json"));
+  await cp("desktop/src", join(app, "src"), { recursive: true });
+
+  if (platform === "win32") {
+    const source = dirname(fileURLToPath(import.meta.resolve("koffi")));
+    const binding = "win32_x64/koffi.node";
+    const destination = join(app, "node_modules/koffi");
+    for (const file of [
+      "package.json",
+      "LICENSE.txt",
+      "index.cjs",
+      "src/koffi/index.cjs",
+      "src/koffi/src/static.cjs",
+    ]) {
+      await cp(join(source, file), join(destination, file));
+    }
+
+    await cp(
+      join(source, "../@koromix/koffi-win32-x64", binding),
+      join(destination, "build/koffi", binding),
+    );
   }
 
   await copyFile("assets/logo-square.png", resolve(resources, "icon.png"));
