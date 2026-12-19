@@ -6,21 +6,36 @@ import test from "node:test";
 import { _electron } from "../frontend/node_modules/@playwright/test/index.mjs";
 import { listen } from "./listener.js";
 
-test("isolates the packaged window when the local service is ready", async () => {
+async function withWindow(run) {
   using home = mkdtempDisposableSync(join(tmpdir(), "desktop-window-"));
-  const connections = [];
-  await using listener = await listen(0, connections);
-  const foreign = "http://127.0.0.1:" + listener.address().port;
   const desktop = await _electron.launch({
     executablePath: resolve("../temp/desktop/linux-x64/electron"),
     env: { ...process.env, HOME: home.path, XDG_DATA_HOME: home.path },
     chromiumSandbox: true,
+    locale: "en-US",
   });
 
   try {
     const page = await desktop.firstWindow();
     await page.waitForURL("http://127.0.0.1/**");
 
+    await run(page, desktop);
+  } finally {
+    const child = desktop.process();
+    using _deadline = setTimeout(() => child.kill("SIGKILL"), 30000);
+
+    await desktop.close();
+
+    assert.equal(child.exitCode, 0);
+  }
+}
+
+test("isolates the packaged window when the local service is ready", async () => {
+  const connections = [];
+  await using listener = await listen(0, connections);
+  const foreign = "http://127.0.0.1:" + listener.address().port;
+
+  await withWindow(async (page, desktop) => {
     const window = await desktop.browserWindow(page);
     const prefs = await window.evaluate((w) => w.webContents.getLastWebPreferences());
 
@@ -35,12 +50,88 @@ test("isolates the packaged window when the local service is ready", async () =>
     await assert.rejects(page.evaluate(fetchUrl, foreign), /Failed to fetch/);
     assert.deepEqual(connections, []);
     assert.equal(desktop.windows().length, 1);
-  } finally {
-    const child = desktop.process();
-    using _deadline = setTimeout(() => child.kill("SIGKILL"), 30000);
+  });
+});
 
-    await desktop.close();
+const account = { name: "Desktop", email: "owner@example.com", password: "desktop-password-123" };
 
-    assert.equal(child.exitCode, 0);
+async function prepareRecovery(page, context) {
+  async function callApi({ path, body, method, token }) {
+    const url = "/api/v1/" + path + (token ? "?token=" + encodeURIComponent(token) : "");
+    const response = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(path + " returned " + response.status);
+
+    return token ? response.bytes() : response.json();
   }
+
+  const request = (path, body, method = body ? "POST" : "GET") =>
+    page.evaluate(callApi, { path, body, method });
+  const download = (path, { token }) => page.evaluate(callApi, { path, token });
+
+  const { userId } = await request("users", account);
+  await page.evaluate((id) => localStorage.setItem("databasus_user_id", id), userId);
+
+  const key = await download("master-key-downloads", await request("master-key-exports", {}));
+  const { pendingOnboardingSteps } = await request("instance-backup-statuses");
+  for (const step of pendingOnboardingSteps) {
+    await request("onboarding-steps/" + step, { isCompleted: true }, "PUT");
+  }
+
+  const { id: workspaceId } = await request("workspaces", { name: "Original workspace" });
+  await request("storages", { workspaceId, name: "Archive", settings: { type: "LOCAL" } });
+
+  async function getCompletedBackup() {
+    const [latest] = (await request("instance-backups?limit=1")).items;
+    assert.equal(latest?.status, "COMPLETED");
+    return latest;
+  }
+
+  const backup = await context.waitFor(getCompletedBackup, { interval: 500, timeout: 120000 });
+  const archiveToken = await request("instance-backups/" + backup.id + "/download-tokens", {
+    copyId: backup.copies[0].id,
+  });
+  const archive = await download("instance-backup-downloads", archiveToken);
+
+  const renamed = await request("workspaces/" + workspaceId, { name: "Renamed workspace" }, "PUT");
+  assert.equal(renamed.name, "Renamed workspace");
+
+  return { archive, key };
+}
+
+test("restores the original workspace in the same packaged window", async (context) => {
+  await withWindow(async (page) => {
+    const { archive, key } = await prepareRecovery(page, context);
+    await page.goto("http://127.0.0.1/databasus-settings");
+
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    await button("Recover from backup").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "desktop.dbbackup",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from(archive),
+    });
+
+    const field = dialog.getByLabel("Master key of the source installation", { exact: true });
+    await field.evaluate((input, key) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", new TextDecoder().decode(key));
+      const paste = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
+      input.dispatchEvent(paste);
+    }, key);
+
+    await button("Upload and check").click();
+    await dialog.getByRole("checkbox").check({ timeout: 120000 });
+    await button("Replace this installation").click();
+
+    await page.getByPlaceholder("your@email.com").fill(account.email, { timeout: 120000 });
+    await page.getByPlaceholder("********", { exact: true }).fill(account.password);
+    await button("Sign in").click();
+
+    await page.getByText("Original workspace", { exact: true }).first().waitFor();
+  });
 });

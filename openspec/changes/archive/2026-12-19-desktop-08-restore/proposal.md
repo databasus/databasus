@@ -19,6 +19,11 @@ None.
 
 ## Impact
 
+Change baseline: 536578f0eb92895793b109b49b2c77b152f2b985
+
+Owned paths:
+- desktop/window.test.js
+
 Only Desktop tests change. Follow root `AGENTS.md`. The series baseline is `21bf0ccd`.
 
 Budget 100 test lines including setup and cleanup. Cap at 500 additions against the preceding step, including replacements and fixtures. Deletions give no credit. Split before exceeding the cap.
