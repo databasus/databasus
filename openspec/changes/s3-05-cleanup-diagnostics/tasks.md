@@ -2,9 +2,9 @@
 
 ## 1. Require cleanup for S3 connection success
 
-- [ ] 1.1 Reuse inventory and version retention checks. Cover removal, explicit and inherited protection, and unexplained refusals. Capture the upload ID before completion. Attempt both safe deletes with mode checks before evaluating the pair. Return safe errors. Document the probe ownership boundary in docs/architecture.md. Run `go -C backend test -count=1 ./internal/modules/storages/internal/providers/s3`.
-- [ ] 1.2 Verify both operations with the shared fixture and inherited protection on MinIO. Update successful fixtures to serve real inventory responses. Check operation-specific diagnostics, redaction and unchanged settings with `go -C backend test -count=1 ./internal/modules/storages -run 'TestS3|TestStorageFileCleanup|TestTestStorage'` and `mise run backend:lint`.
+- [ ] 1.1 Update shared S3Bucket fixtures to filter by requested prefix before pagination and echo it. Share exact-version retention reads while preserving caller policies. Use one UUID and one scan per required listing per phase. Keep backup filtering separate. Remove owner metadata, diagnostics, replacement tests and fixture state. Preserve abort and failure cleanup deadlines. Capture the upload ID before completion. Check protection, deletion mode and final inventory. Document exclusive probe keys in docs/architecture.md. Run `go -C backend test -count=1 ./internal/modules/storages/internal/providers/s3`.
+- [ ] 1.2 Return a safe cleanup reason and what to check before retesting in `error`. Verify saved and draft results, redaction and unchanged settings. Check real removal and retention on MinIO. Run `go -C backend test -count=1 ./internal/modules/storages -run 'TestS3|TestStorageFileCleanup|TestTestStorage'` and `mise run backend:lint`.
 
-## 2. Explain failed tests
+## 2. Correct the shared storage test prefix
 
-- [ ] 2.1 Translate the neutral S3 message in seven dictionaries. Separate diagnostics. Replace Info with the visible Backup lock hint and warning. Check both alerts, warning after clearing days and blocked draft until retest. Run `pnpm --dir frontend test src/pages/storages/ui/StorageComponent.test.tsx src/features/edit-storage src/shared/i18n/dictionaries.test.ts`, `pnpm --dir frontend test:browser --project=ui`, `mise run frontend:lint` and `pnpm --dir frontend build`.
+- [ ] 2.1 Change only the prefix in `storages.connectionTestFailed` in all seven dictionaries. Keep `{{error}}` and replace the old wording in the five existing test expectations. Run `pnpm --dir frontend test src/pages/storages/ui/StorageComponent.test.tsx src/features/edit-storage/ui/edit/EditStorageComponent.test.tsx src/shared/i18n/dictionaries.test.ts`, `mise run frontend:lint` and `pnpm --dir frontend build`.
