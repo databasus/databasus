@@ -1,3 +1,4 @@
+import { executable, isWindows } from "./tools.js";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
@@ -11,8 +12,9 @@ export async function withBackend(
   signal?.throwIfAborted();
 
   const address = "127.0.0.1:" + candidate.backendPort;
-  const child = spawn(join(resources, "databasus"), ["--desktop-profile", root], {
+  const child = spawn(executable(join(resources, "databasus")), ["--desktop-profile", root], {
     cwd: root,
+    detached: isWindows,
     env: { ...process.env, DATABASUS_INSTALLATION: "", DATABASUS_DESKTOP_LAUNCH: "1" },
     stdio: ["pipe", "inherit", "pipe", lock],
   });

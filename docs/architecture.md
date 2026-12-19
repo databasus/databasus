@@ -333,11 +333,13 @@ The Desktop launcher waits up to two minutes for the backend it started to confi
 
 Each Desktop profile has separate browser storage and one sandboxed window. Closing the window keeps scheduled backups running. A stable local origin preserves sessions across port changes. The backend checks identity and access.
 
-On exit, the launcher stops the backend before PostgreSQL. If the launcher crashes, the backend cancels startup or tries to finish active work. It has 15 seconds to exit and holds the Linux profile lock until it does. During normal shutdown the launcher forces termination after 16 seconds.
+On exit, the launcher stops the backend before PostgreSQL. If the launcher crashes, the backend cancels startup or tries to finish active work. It has 15 seconds to exit. During normal shutdown the launcher forces termination after 16 seconds.
 
-Desktop checks the Linux process, data directory and listening socket before reusing or stopping PostgreSQL. If it cannot confirm shutdown, it exits unsuccessfully and keeps the profile settings. Check the process using the profile and close it normally before retrying. Never remove a live server’s PID file.
+The launcher locks the profile before preparing browser storage and settings. The backend inherits this lock so that a new launcher cannot write until it exits. On Linux the single-user PostgreSQL probe and WAL reset also inherit the lock. Windows relies on ordinary PostgreSQL recovery. If that fails, startup stops without forcing a WAL reset. Check the database log. Recovery from backup may be necessary. The Electron instance lock lets a second launch focus the original window.
 
-On Linux, operations that change service settings or data require exclusive access to the profile. Unsafe storage stops preparation. Damaged settings stay untouched. Port changes preserve the database password and take effect atomically once the affected services can safely switch. Checking a port does not reserve it.
+Linux checks file ownership and permissions. Windows requires a local profile with an owner-only access control list and rejects redirected storage. Both check the process account, executable, data directory and listening socket before reusing or stopping PostgreSQL. If the launcher cannot confirm shutdown, it exits unsuccessfully and keeps the profile settings. Check the process using the profile and close it normally before retrying. Never remove a live server’s PID file.
+
+The launcher requires exclusive access to change service settings or data. Unsafe storage stops preparation. Damaged settings stay untouched. Port changes preserve the database password and take effect atomically once the affected services can safely switch. Checking a port does not reserve it.
 
 ## Logs
 

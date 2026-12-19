@@ -99,6 +99,8 @@ Compare every staged hash with its reviewed record. Preserve MongoDB binaries by
 
 Check [Electron advisories](https://github.com/electron/electron/security/advisories) and the [release dates](#check-release-dates). Use `pnpm --dir desktop add -DE --ignore-scripts electron@<version>` for an exact release. Review its downloader and ZIP extractor pins together. Run `mise run lint` and [build all three targets](#refresh-and-build).
 
+For Windows native calls, pin Koffi with `pnpm --dir desktop add -DE --ignore-scripts koffi@<version>`. Update the matching disabled build script in `desktop/pnpm-workspace.yaml`. Check its [release notes](https://koffi.dev/changelog), the Windows x64 binding and the loader paths copied by `desktop/build.js`. Verify that only the Windows package contains the binding and [run the native suite](testing.md#native-windows-tools).
+
 ## Desktop tool bundles
 
 Apply the [release rules](#check-release-dates) and [download checks](#database-clients) to Linux x64, Linux arm64 and Windows x64. Check signed indices or vendor downloads against release notices. Separate [system prerequisites](../assets/tools/README.md#desktop-runtime-requirements) from shipped files.

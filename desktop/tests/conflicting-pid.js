@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { join } from "node:path";
 import { observePassword } from "./password-observer.js";
-import { withPostgres } from "./postgres.js";
+import { withPostgres } from "./backend-cluster.js";
 
 const [, , root, resources, unrelated] = process.argv;
 const file = join(root, "postgres/postmaster.pid");

@@ -1,16 +1,16 @@
+import { observeResets } from "./resets.js";
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { tmpdir, userInfo } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { observePassword } from "./password-observer.js";
 import { listen } from "./listener.js";
-import { withPostgres } from "./postgres.js";
+import { resources, saved as load, sql as run, withPostgres } from "./backend-cluster.js";
+import { isWindows } from "../src/tools.js";
 
-const resources = resolve("../temp/desktop-tools/x64/bundle");
-const tools = join(resources, "assets/tools/x64/postgresql/postgresql-17");
 const binary = "assets/tools/x64/postgresql/postgresql-17/lib/postgresql/17/bin/postgres";
 const read = (file) => fs.readFileSync(file, "utf8");
 const profile = () => fs.mkdtempDisposableSync(join(tmpdir(), "Desktop α "));
@@ -37,15 +37,18 @@ function checkClusterExit(cluster, shouldKill = false) {
 }
 
 test("preserves one authenticated cluster across conflicts, crashes and port changes", async (context) => {
+  if (isWindows) return context.skip();
   assert.notEqual(userInfo().username, "postgres");
   const home = profile();
+  const resetCount = observeResets(context);
   const root = home.path;
   const cluster = join(root, "postgres");
   const pidFile = join(cluster, "postmaster.pid");
   const settings = join(root, "desktop.json");
   const log = join(root, "logs/postgres.log");
   const open = (operation) => withPostgres(operation, { root, resources });
-  const saved = () => JSON.parse(read(settings));
+  const saved = () => load(root);
+  const sql = (text, password) => run(root, text, "postgres", password);
   const pid = () => Number(read(pidFile).split("\n")[0]);
   const stopped = () => checkClusterExit(cluster);
 
@@ -54,18 +57,9 @@ test("preserves one authenticated cluster across conflicts, crashes and port cha
     home.remove();
   });
 
-  function sql(query, password = saved().postgresPassword) {
-    const port = String(saved().postgresPort);
-    const args = ["-XAtw", "-h127.0.0.1", "-p" + port, "-Upostgres", "-c", query];
-
-    const env = { PGPASSWORD: password };
-    const options = { env, encoding: "utf8", stdio: "pipe", timeout: 5000 };
-    return execFileSync(join(tools, "bin/psql"), args, options).trim();
-  }
-
   const unrelated = spawn("sleep", ["120"]);
   context.after(() => unrelated.kill());
-  const args = ["conflicting-pid.js", root, resources, String(unrelated.pid)];
+  const args = ["tests/conflicting-pid.js", root, resources, String(unrelated.pid)];
   const child = spawnSync(process.execPath, args, { timeout: 30000, encoding: "utf8" });
 
   async function refuse(bundle = resources) {
@@ -186,7 +180,6 @@ test("preserves one authenticated cluster across conflicts, crashes and port cha
   assert.ok(!fs.existsSync(cluster));
   fs.renameSync(cluster + ".saved", cluster);
 
-  const resetCount = () => read(log).match(/Forcing WAL reset/g)?.length ?? 0;
   let segment;
   await open(() => {
     verify("1\n2");
@@ -207,6 +200,7 @@ test("preserves one authenticated cluster across conflicts, crashes and port cha
 
 for (const scenario of ["directory", "file", "failure", "cancel"]) {
   test("protects the initdb password on " + scenario, async (context) => {
+    if (isWindows) return context.skip();
     using home = profile();
     const root = home.path;
     const controller = new AbortController();

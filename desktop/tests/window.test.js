@@ -1,27 +1,46 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
-import { _electron } from "../frontend/node_modules/@playwright/test/index.mjs";
+import { _electron } from "../../frontend/node_modules/@playwright/test/index.mjs";
+import { installation } from "./backend-cluster.js";
+import { executable, isWindows } from "../src/tools.js";
 import { listen } from "./listener.js";
 
-async function withWindow(run) {
-  using home = mkdtempDisposableSync(join(tmpdir(), "desktop-window-"));
-  const desktop = await _electron.launch({
-    executablePath: resolve("../temp/desktop/linux-x64/electron"),
-    env: { ...process.env, HOME: home.path, XDG_DATA_HOME: home.path },
+function createHome() {
+  return mkdtempDisposableSync(join(isWindows ? process.env.LOCALAPPDATA : tmpdir(), "Desktop é "));
+}
+
+async function withWindow({ home, shouldRelaunch = false }, run) {
+  const options = {
+    executablePath: executable(join(installation, "electron")),
+    env: { ...process.env, LOCALAPPDATA: home.path, HOME: home.path, XDG_DATA_HOME: home.path },
     chromiumSandbox: true,
     locale: "en-US",
-  });
+  };
+  const desktop = await _electron.launch(options);
 
+  async function reopen() {
+    const second = spawn(options.executablePath, {
+      env: options.env,
+      stdio: "ignore",
+      timeout: 30000,
+    });
+    assert.deepEqual(await once(second, "exit"), [0, null]);
+  }
+
+  const child = desktop.process();
   try {
-    const page = await desktop.firstWindow();
+    if (shouldRelaunch) await reopen();
+
+    const page = await desktop.firstWindow({ timeout: 120000 });
     await page.waitForURL("http://127.0.0.1/**");
 
-    await run(page, desktop);
+    await run(page, desktop, reopen);
   } finally {
-    const child = desktop.process();
     using _deadline = setTimeout(() => child.kill("SIGKILL"), 30000);
 
     await desktop.close();
@@ -30,13 +49,25 @@ async function withWindow(run) {
   }
 }
 
-test("isolates the packaged window when the local service is ready", async () => {
+test("refocuses and isolates the same packaged window on relaunch", async (context) => {
   const connections = [];
   await using listener = await listen(0, connections);
   const foreign = "http://127.0.0.1:" + listener.address().port;
 
-  await withWindow(async (page, desktop) => {
+  using home = createHome();
+  await withWindow({ home, shouldRelaunch: true }, async (page, desktop, reopen) => {
     const window = await desktop.browserWindow(page);
+    await context.waitFor(() => window.evaluate((w) => w.isFocused()).then(assert.ok));
+    await window.evaluate((w) => w.close());
+    assert.equal(await window.evaluate((w) => w.isVisible()), false);
+
+    await reopen();
+    await context.waitFor(() =>
+      window.evaluate((w) => w.isVisible() && w.isFocused()).then(assert.ok),
+    );
+    assert.equal(desktop.windows()[0], page);
+    assert.ok(await page.evaluate(async () => (await fetch("/")).ok));
+
     const prefs = await window.evaluate((w) => w.webContents.getLastWebPreferences());
 
     assert.ok(prefs.sandbox && prefs.contextIsolation && !prefs.nodeIntegration);
@@ -103,7 +134,8 @@ async function prepareRecovery(page, context) {
 }
 
 test("restores the original workspace in the same packaged window", async (context) => {
-  await withWindow(async (page) => {
+  using home = createHome();
+  await withWindow({ home }, async (page) => {
     const { archive, key } = await prepareRecovery(page, context);
     await page.goto("http://127.0.0.1/databasus-settings");
 
@@ -120,7 +152,11 @@ test("restores the original workspace in the same packaged window", async (conte
     await field.evaluate((input, key) => {
       const clipboardData = new DataTransfer();
       clipboardData.setData("text/plain", new TextDecoder().decode(key));
-      const paste = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
+      const paste = new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      });
       input.dispatchEvent(paste);
     }, key);
 
@@ -134,4 +170,10 @@ test("restores the original workspace in the same packaged window", async (conte
 
     await page.getByText("Original workspace", { exact: true }).first().waitFor();
   });
+
+  if (isWindows) {
+    await withWindow({ home }, async (page) => {
+      await page.getByText("Original workspace", { exact: true }).first().waitFor();
+    });
+  }
 });
