@@ -109,7 +109,6 @@ export const zh: typeof en = {
       title: '从剪贴板粘贴',
       submit: '提交',
       description: '无法自动读取剪贴板，请在下方粘贴内容。',
-      placeholder: '在此粘贴连接字符串',
     },
     oauthCallback: {
       failedTitle: '认证失败',
@@ -282,8 +281,7 @@ export const zh: typeof en = {
     title: 'Databasus 设置',
     externalRegistrations: {
       title: '允许外部注册',
-      description:
-        '默认关闭。开启后，任何人都可以在登录页面注册账号。关闭后，新成员通过工作区管理员创建的邀请链接加入。',
+      description: '默认关闭。开启后，任何人都可以在登录页面注册账号。',
     },
     memberInvitations: {
       title: '允许成员邀请',

@@ -331,6 +331,8 @@ Docker accepts server configuration from the environment and an optional setting
 
 The Desktop launcher waits up to two minutes for the backend it started to confirm [readiness](glossary.md). Another process listening on the same port cannot make startup appear successful.
 
+Each Desktop profile has separate browser storage and one sandboxed window. Closing the window keeps scheduled backups running. A stable local origin preserves sessions across port changes. The backend checks identity and access.
+
 On exit, the launcher stops the backend before PostgreSQL. If the launcher crashes, the backend cancels startup or tries to finish active work. It has 15 seconds to exit and holds the Linux profile lock until it does. During normal shutdown the launcher forces termination after 16 seconds.
 
 Desktop checks the Linux process, data directory and listening socket before reusing or stopping PostgreSQL. If it cannot confirm shutdown, it exits unsuccessfully and keeps the profile settings. Check the process using the profile and close it normally before retrying. Never remove a live server’s PID file.

@@ -16,6 +16,7 @@ import {
   databaseApi,
   isPostgresType,
 } from '@/entities/databases';
+import { useIsDesktop } from '@/entities/users';
 import { DatabaseConnectionForm } from '@/features/database-connection';
 import type { PhysicalBackupConfigDraft } from '@/pages/databases/backup-config/model/PhysicalBackupConfigDraft';
 import { toPhysicalBackupConfigInputFromDraft } from '@/pages/databases/backup-config/model/toPhysicalBackupConfigInputFromDraft';
@@ -80,6 +81,7 @@ export const CreateDatabaseComponent = ({
 
   const { t } = useTranslation();
   const notify = useFeedback();
+  const isDesktop = useIsDesktop();
   const [isCompleting, setIsCompleting] = useState(false);
   const [createdDatabase, setCreatedDatabase] = useState<Database>();
   const [isBackupConfigAcknowledged, setIsBackupConfigAcknowledged] = useState(false);
@@ -204,7 +206,9 @@ export const CreateDatabaseComponent = ({
 
   const physicalBackupType = getPhysicalBackupType(draft);
   const isPhysical = physicalBackupType !== undefined;
-  const isPostgres = isPostgresType(draft.settings.type);
+  const canChooseBackupType = (type: DatabaseType, provider?: ManagedPostgresqlProvider) =>
+    !isDesktop && !provider && isPostgresType(type);
+
   const completionAlert = completionError !== undefined && (
     <Alert
       className="mb-5"
@@ -228,7 +232,7 @@ export const CreateDatabaseComponent = ({
             setDraft({ ...acceptDatabaseType(type), name });
             setManagedPostgresqlProvider(managedProvider);
             setStep(
-              isPostgresType(type) && !managedProvider ? 'postgres-backup-type' : 'db-settings',
+              canChooseBackupType(type, managedProvider) ? 'postgres-backup-type' : 'db-settings',
             );
           }}
         />
@@ -263,7 +267,9 @@ export const CreateDatabaseComponent = ({
             variant="outline"
             onClick={() =>
               setStep(
-                isPostgres && !managedPostgresqlProvider ? 'postgres-backup-type' : 'base-info',
+                canChooseBackupType(draft.settings.type, managedPostgresqlProvider)
+                  ? 'postgres-backup-type'
+                  : 'base-info',
               )
             }
           >

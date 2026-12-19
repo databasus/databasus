@@ -1,5 +1,7 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
+export const invalidSettings = "Cannot load desktop.json. Check access or restore a valid backup.";
+
 function isPort(value, source) {
   return Number.isInteger(value) && value >= 1 && value <= 65535 && source === String(value);
 }
@@ -36,7 +38,7 @@ export function readSettings(path) {
     // Parser diagnostics can include the password.
   }
 
-  throw new Error("Unreadable or invalid Desktop settings in desktop.json");
+  throw new Error(invalidSettings);
 }
 
 export function publishSettings({ path, temporary, candidate }) {

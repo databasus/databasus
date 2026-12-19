@@ -39,7 +39,6 @@ export function ClipboardPasteModalComponent({ open, onSubmit, onCancel }: Props
         aria-label={t('app.clipboardPaste.title')}
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        placeholder={t('app.clipboardPaste.placeholder')}
         rows={4}
         data-autofocus
       />

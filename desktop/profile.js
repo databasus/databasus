@@ -17,7 +17,7 @@ function getProfileDirectory(override) {
   throw new Error("Missing Desktop profile location");
 }
 
-function prepareProfileRoot(root) {
+export function prepareProfileRoot(root = getProfileDirectory()) {
   if (root === "/") throw new Error("Unsafe Desktop profile root");
 
   let path = "/";
@@ -25,6 +25,8 @@ function prepareProfileRoot(root) {
     path = join(path, directory);
     prepareDirectory(path, path === root);
   }
+
+  return root;
 }
 
 export function prepareDirectory(path, isPrivate = true) {
@@ -38,6 +40,8 @@ export function prepareDirectory(path, isPrivate = true) {
   if (!entry.isDirectory() || !(isPrivate ? isPrivateDirectory : isTrusted)) {
     throw new Error("Unsafe Desktop directory: " + path);
   }
+
+  return path;
 }
 
 export function hasSafeFile(path, { isSecret = true } = {}) {

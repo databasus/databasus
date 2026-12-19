@@ -2,7 +2,9 @@ import fs from "node:fs";
 import { join } from "node:path";
 import { hasSafeFile, prepareDirectory } from "./profile.js";
 
-export const conflict = "Check PostgreSQL ownership before retrying Desktop";
+export const clusterProblem =
+  "The postgres folder or desktop.json is missing or invalid. Check both before retrying.";
+export const conflict = "PostgreSQL owner unknown. Check the process before retrying.";
 const read = (file) => fs.readFileSync(file, "utf8");
 
 function usesCluster(processPath, cluster) {
@@ -41,12 +43,18 @@ export function getServer({ root, saved, bin }) {
   const cluster = fs.lstatSync(path, { throwIfNoEntry: false });
   if (!saved && !cluster) return;
 
-  if (!saved || !cluster?.isDirectory()) {
-    throw new Error("Check the Desktop cluster before retrying");
-  }
+  if (!saved || !cluster?.isDirectory()) throw new Error(clusterProblem);
 
   prepareDirectory(path);
 
+  try {
+    return getOwnerId({ path, cluster, saved, bin });
+  } catch {
+    throw new Error(conflict);
+  }
+}
+
+function getOwnerId({ path, cluster, saved, bin }) {
   const file = join(path, "postmaster.pid");
   const [id, directory, , port, , , , status] = hasSafeFile(file) ? read(file).split("\n") : [];
   const processPath = "/proc/" + id;

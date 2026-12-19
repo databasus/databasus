@@ -111,7 +111,6 @@ export const fr: typeof en = {
       submit: 'Valider',
       description:
         "L'accès automatique au presse-papiers n'est pas disponible. Collez votre contenu ci-dessous.",
-      placeholder: 'Collez votre chaîne de connexion ici...',
     },
     oauthCallback: {
       failedTitle: "Échec de l'authentification",
@@ -311,7 +310,7 @@ export const fr: typeof en = {
     externalRegistrations: {
       title: 'Autoriser les inscriptions externes',
       description:
-        'Désactivé par défaut. Si l’option est activée, tout le monde peut créer un compte depuis l’écran de connexion. Sinon, les nouvelles personnes arrivent par des liens d’invitation que créent les administrateurs des espaces de travail.',
+        'Désactivé par défaut. Si l’option est activée, tout le monde peut créer un compte depuis l’écran de connexion.',
     },
     memberInvitations: {
       title: 'Autoriser les invitations par les membres',

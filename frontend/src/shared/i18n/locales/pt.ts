@@ -111,7 +111,6 @@ export const pt: typeof en = {
       submit: 'Confirmar',
       description:
         'Não foi possível acessar a área de transferência automaticamente. Cole o conteúdo no campo abaixo.',
-      placeholder: 'Cole aqui a string de conexão...',
     },
     oauthCallback: {
       failedTitle: 'Falha na autenticação',
@@ -309,7 +308,7 @@ export const pt: typeof en = {
     externalRegistrations: {
       title: 'Permitir registros externos',
       description:
-        'Desativado por padrão. Quando ativado, qualquer pessoa pode criar uma conta na tela de login. Quando desativado, pessoas novas entram por links de convite criados pelos administradores dos espaços de trabalho.',
+        'Desativado por padrão. Quando ativado, qualquer pessoa pode criar uma conta na tela de login.',
     },
     memberInvitations: {
       title: 'Permitir convites de membros',

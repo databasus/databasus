@@ -7,6 +7,7 @@ import {
   type InstanceSettings,
   type InstanceSettingsUpdate,
   TwoFactorRequirement,
+  useIsDesktop,
   settingsApi,
 } from '@/entities/users';
 import type { Workspace } from '@/entities/workspaces';
@@ -59,6 +60,7 @@ export function InstanceSettingsPage({
     queryKey: ['instance-settings-editor'],
     queryFn: (signal) => settingsApi.getSettings({ signal }),
   });
+  const isServer = !useIsDesktop();
   const isLoading = query.isPending;
   const isSaving = updateSettingsMutation.isPending;
   const [actionFailure, setFailure] = useState<unknown>();
@@ -196,7 +198,7 @@ export function InstanceSettingsPage({
                       />
                     </div>
                   </div>
-                  {!formSettings.isAllowExternalRegistrations && (
+                  {isServer && !formSettings.isAllowExternalRegistrations && (
                     <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
                       <div className="min-w-0 flex-1">
                         <div className="font-medium text-content">
@@ -365,38 +367,42 @@ export function InstanceSettingsPage({
               }}
             />
           </div>
-          <div className="my-8 max-w-2xl">
-            <h2 className="mb-3 text-xl font-bold">{t('settings.healthcheck.title')}</h2>
+          {isServer && (
+            <div className="my-8 max-w-2xl">
+              <h2 className="mb-3 text-xl font-bold">{t('settings.healthcheck.title')}</h2>
 
-            <div className="group relative">
-              <div className="flex items-center rounded-md border border-border bg-surface px-3 py-2 !font-mono text-sm text-content">
-                <a
-                  href={`${getApplicationServer()}/api/v1/system/health`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 cursor-pointer break-all transition-colors select-all hover:text-accent"
-                  title={t('settings.healthcheck.openInNewTab')}
-                >
-                  {getApplicationServer()}/api/v1/system/health
-                </a>
-                <ActionIcon
-                  variant="subtle"
-                  size="xs"
-                  className="ml-2"
-                  aria-label={t('common.actions.copy')}
-                  onClick={() => {
-                    BrowserClipboard.copyToClipboard(
-                      `${getApplicationServer()}/api/v1/system/health`,
-                    );
-                    notify({ kind: 'success', title: i18n.t('settings.healthcheck.copied') });
-                  }}
-                >
-                  <Copy aria-hidden size="1em" className="inline-block shrink-0 align-middle" />
-                </ActionIcon>
+              <div className="group relative">
+                <div className="flex items-center rounded-md border border-border bg-surface px-3 py-2 !font-mono text-sm text-content">
+                  <a
+                    href={`${getApplicationServer()}/api/v1/system/health`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 cursor-pointer break-all transition-colors select-all hover:text-accent"
+                    title={t('settings.healthcheck.openInNewTab')}
+                  >
+                    {getApplicationServer()}/api/v1/system/health
+                  </a>
+                  <ActionIcon
+                    variant="subtle"
+                    size="xs"
+                    className="ml-2"
+                    aria-label={t('common.actions.copy')}
+                    onClick={() => {
+                      BrowserClipboard.copyToClipboard(
+                        `${getApplicationServer()}/api/v1/system/health`,
+                      );
+                      notify({ kind: 'success', title: i18n.t('settings.healthcheck.copied') });
+                    }}
+                  >
+                    <Copy aria-hidden size="1em" className="inline-block shrink-0 align-middle" />
+                  </ActionIcon>
+                </div>
+                <div className="mt-1 text-xs text-muted">
+                  {t('settings.healthcheck.description')}
+                </div>
               </div>
-              <div className="mt-1 text-xs text-muted">{t('settings.healthcheck.description')}</div>
             </div>
-          </div>
+          )}
 
           {isRootAdmin && (
             <InstanceBackupsSection
@@ -406,7 +412,7 @@ export function InstanceSettingsPage({
             />
           )}
 
-          <VerificationAgentsComponent />
+          {isServer && <VerificationAgentsComponent />}
 
           {settings && <MailServer isEmailConfigured={settings.isEmailConfigured} />}
 

@@ -516,6 +516,7 @@ describe('WorkspaceMembersComponent invitations', () => {
       createdDialog.getByRole<HTMLInputElement>('textbox', { name: 'Invitation link' }).value,
     ).toBe(`${window.location.origin}/invite#secret-token`);
     expect(createdDialog.getByRole('button', { name: 'Copy' })).toBeTruthy();
+
     const creation = getInvitationRequests().find((request) => request.method === 'POST');
     expect(await creation?.json()).toEqual({
       workspaceId: 'workspace-id',
@@ -540,6 +541,7 @@ describe('WorkspaceMembersComponent invitations', () => {
     expect(
       createdDialog.getByText('The email could not be sent. Send the link yourself.'),
     ).toBeTruthy();
+
     const creation = getInvitationRequests().find((request) => request.method === 'POST');
     expect(await creation?.json()).toMatchObject({ email: 'guest@example.com' });
   });

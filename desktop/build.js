@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFile, cp, mkdir, rm } from "node:fs/promises";
+import { copyFile, cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { extract } from "@electron-internal/extract-zip";
 import { downloadArtifact } from "@electron/get";
@@ -46,14 +46,19 @@ for (const { platform, arch, tools } of targets) {
 
   await mkdir(app);
   const modules = ["profile.js", "postgres.js", "postgres-owner.js", "ports.js", "settings.js"];
-  for (const file of ["main.cjs", "backend.js", ...modules, "package.json"]) {
+  const launcher = ["main.cjs", "window.js", "preload.cjs", "backend.js", "recovery.js"];
+  for (const file of ["package.json", ...launcher, ...modules]) {
     await copyFile(resolve("desktop", file), resolve(app, file));
   }
 
   await copyFile("assets/logo-square.png", resolve(resources, "icon.png"));
 
   buildBackend({ platform, arch, resources });
-  await cp("frontend/dist", resolve(resources, "ui/build"), { recursive: true });
+
+  const ui = resolve(resources, "ui/build");
+  await cp("frontend/dist", ui, { recursive: true });
+  await writeFile(resolve(ui, "runtime-config.js"), "window.__RUNTIME_CONFIG__ = {};\n");
+
   await cp(`temp/desktop-tools/${tools}/bundle`, resources, { recursive: true });
   console.log(output);
 }

@@ -478,7 +478,7 @@ The client installer copies required commands, DLLs and private resources from t
 
 Run the tests as an ordinary user. For tests that create symbolic links, enable Developer Mode or use an account with the Create symbolic links right. The cross-volume storage check needs a second writable fixed drive. Accept the elevation prompt for `TestPrivateFileAccess`. Its supervisor creates a temporary local account, checks the worker with a separate user token and confirms account deletion even if the worker dies. Refusing elevation or failing to confirm removal fails the check.
 
-Browser tests exercise the Linux application image. The Python controller runs on Windows and uses Docker Compose, a local engine that supports `docker image save --platform` and an isolated privileged Docker daemon for recovery checks. Browser tests do not exercise the native Desktop executable. Run `mise exec go -- go -C backend test -count=1 -timeout 60m ./cmd/databasus -run '^TestDesktopProfile$'` for that.
+Browser tests exercise the Linux application image. The Python controller runs on Windows and uses Docker Compose, a local engine that supports `docker image save --platform` and an isolated privileged Docker daemon for recovery checks. For a native Desktop backend check, run `mise exec go -- go -C backend test -count=1 -timeout 60m ./cmd/databasus -run '^TestDesktopProfile$'`. Check the Electron window, tray and session separately [on Linux x64](#what-runs-separately).
 
 #### MySQL row restoration on Windows
 
@@ -528,6 +528,7 @@ The plan follows the implementation. An agent that finds an affected area the pl
 
 ### What runs separately
 
+- On Linux x64, run `mise run desktop:build`. In a graphical session launch with `IS_DISABLE_ANONYMOUS_TELEMETRY=true aa-exec -p playwright-chromium -- pnpm --dir desktop exec electron .`. Quit from the tray. Test with `aa-exec -p playwright-chromium -- pnpm --dir desktop test:window` (requires Xvfb and xauth). Both commands use the [Ubuntu AppArmor profile](how-to-setup-vm.md#browser-for-coding-agents). Omit the prefix on systems without user namespace restrictions. Development ignores `DATABASUS_INSTALLATION_METHOD`. Installed builds forward it to the backend.
 - The rootful Podman subset (`mise run agent:e2e-podman`) needs its socket configured.
 - The filesystem suite (`mise run test-filesystem`) needs host support for NFS/CIFS and their mount clients.
 - Every suite can also run directly when checking a change that touches it. The [commands](#commands) below include hidden CI tasks, which remain callable by name.

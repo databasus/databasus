@@ -38,8 +38,7 @@ function inspectPostgres({ root, saved }, { resources = process.resourcesPath, s
   const tools = join(resources, "assets/tools", arch, "postgresql/postgresql-17");
   const bin = join(tools, "lib/postgresql/17/bin");
 
-  const current = (settings) => getServer({ root, saved: settings, bin });
-  let owner = current(saved);
+  let owner = getServer({ root, saved, bin });
   let managed = owner && saved;
 
   const limits = { cwd: root, timeout: 60000, killSignal: "SIGKILL" };
@@ -49,7 +48,7 @@ function inspectPostgres({ root, saved }, { resources = process.resourcesPath, s
   async function start(candidate) {
     if (!saved) await initialize({ root, candidate, run, signal });
 
-    if (current(candidate) !== owner) throw new Error(conflict);
+    if (getServer({ root, saved: candidate, bin }) !== owner) throw new Error(conflict);
 
     prepareLog(root);
     if (owner) return;
@@ -59,7 +58,7 @@ function inspectPostgres({ root, saved }, { resources = process.resourcesPath, s
     managed = candidate;
     await control("start", "-l", "logs/postgres.log", "-o", options);
 
-    owner = current(managed);
+    owner = getServer({ root, saved: managed, bin });
     if (!owner) throw new Error(conflict);
   }
 
@@ -67,7 +66,7 @@ function inspectPostgres({ root, saved }, { resources = process.resourcesPath, s
     if (!managed) return;
 
     try {
-      const active = current(managed);
+      const active = getServer({ root, saved: managed, bin });
       if (owner && active !== owner) throw new Error(conflict);
 
       if (active) await control("stop", "-m", "fast");
@@ -82,6 +81,7 @@ function inspectPostgres({ root, saved }, { resources = process.resourcesPath, s
 export function withPostgres(operation, options = {}) {
   async function launch(profile) {
     const postgres = inspectPostgres(profile, options);
+    options.onProfileReady?.();
     try {
       const settings = await profile.prepareSettings(postgres.port);
       await postgres.start(settings);
