@@ -2912,7 +2912,7 @@ export const fr: typeof en = {
       title: 'Connexion réussie !',
       description: 'La connexion au stockage fonctionne',
     },
-    connectionTestFailed: 'Impossible de joindre le stockage : {{error}}',
+    connectionTestFailed: 'Échec du test du stockage : {{error}}',
     transfer: {
       title: 'Transférer le stockage vers un autre espace de travail',
       blockedByDatabases:

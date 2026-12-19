@@ -211,6 +211,8 @@ Local storage must first create the file exclusively. Only the writer that creat
 
 Writers and cleanup coordinate through PostgreSQL advisory locks on the storage and file name. Losing the lock session cancels its writers and invalidates their receipts. A crash releases the locks while the deletion requests survive. Committed deletions and completed writes wake the worker. Periodic runs recover missed work.
 
+S3 connection tests reserve a fresh `connection-test-{uuid}/` prefix under the configured prefix. Other writers must leave that prefix untouched through cleanup. After deleting `single` and `multipart`, the test requires a single complete, empty listing. A same-content overwrite can pass readback and a key-only delete can remove a replacement. Tests leave protected versions in place without scheduling cleanup.
+
 A provider must remove the whole file, including its parts and unfinished uploads. For S3, cleanup stays bound to the original destination. New credentials can restore access, but checking a different bucket cannot establish that the original file is gone.
 
 Before upgrading a storage with an invalid S3 endpoint or AWS region, pause writes. Let pending cleanup finish only if the original address is trusted. Correct the settings and rotate any credentials embedded in old URLs, which remain visible to workspace members. Changing the endpoint requires both keys again.

@@ -80,19 +80,12 @@ func (b *bucket) verifyCommit(ctx context.Context, client *s3.Client, object com
 	if !object.hasImmutableVersion() {
 		return providers.ErrObjectLock
 	}
-	var retention struct {
-		XMLName xml.Name `xml:"Retention"`
-		Mode    xmlField
-		Until   xmlField `xml:"RetainUntilDate"`
-	}
-	request := inspectResponse(client.GetObjectRetention, &s3.GetObjectRetentionInput{
-		Bucket: &b.settings.Bucket, Key: &object.key, VersionId: &object.version,
-	})
-	err := b.readInspection(ctx, request, &retention)
-	until, parseErr := time.Parse(time.RFC3339, retention.Until.value)
-	if err != nil || parseErr != nil || retention.Mode.value != "COMPLIANCE" || until.Before(object.minimum) {
+
+	until, err := b.getRetention(ctx, client, object)
+	if err != nil || until.Before(object.minimum) {
 		return providers.ErrObjectLock
 	}
+
 	if b.recordDeadline != nil {
 		if err := b.recordDeadline(ctx, until); err != nil {
 			return errors.Join(providers.ErrObjectLock, err)

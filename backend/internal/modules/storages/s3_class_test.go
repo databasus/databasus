@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -60,6 +61,10 @@ func TestS3StorageClassConnection(t *testing.T) {
 				assert.Contains(t, *connection.Error, "The storage class is not supported")
 			} else {
 				assert.Nil(t, connection.Error)
+
+				for object := range bucket.client.ListObjects(t.Context(), bucket.name, minio.ListObjectsOptions{Recursive: true}) {
+					t.Errorf("unexpected object: %v", object.Err)
+				}
 			}
 
 			writes := proxy.GetWrites()
@@ -92,6 +97,8 @@ func TestS3MultipartProbe(t *testing.T) {
 		code, message, diagnostic  string
 		status                     int
 	}{
+		{name: "denied deletion", diagnostic: "permission to delete test files was denied. Check the storage permissions before testing again"},
+		{name: "listing outage", diagnostic: "could not list test files. Check the storage before testing again"},
 		{"initiation", "INITIATE", false, false, "SlowDown", "Try again later", "SlowDown: Try again later", 503},
 		{"part", "UPLOAD_PART", false, false, "SlowDown", "Try again later", "SlowDown: Try again later", 503},
 		{"invalid part", "COMPLETE", false, false, "InvalidPart", "Authorization: Bearer HeaderValue", "InvalidPart", 400},
@@ -125,7 +132,9 @@ func TestS3MultipartProbe(t *testing.T) {
 			bucket.Commit = func(w http.ResponseWriter, key string) {
 				bucket.Versions = append(bucket.Versions, providertest.S3Object{Key: key, ID: key})
 				w.Header().Set("X-Amz-Version-Id", key)
-				if scenario.name != "short retention" || len(bucket.Versions)%2 == 1 {
+
+				if scenario.name != "denied deletion" && scenario.name != "listing outage" &&
+					(scenario.name != "short retention" || len(bucket.Versions)%2 == 1) {
 					bucket.Retention[key] = tm.app.Clock.Now().AddDate(1, 0, 0)
 				}
 			}
@@ -142,6 +151,14 @@ func TestS3MultipartProbe(t *testing.T) {
 				if r.Method == "PUT" && !query.Has("partNumber") {
 					currentKey = ""
 				}
+
+				if query.Has("versions") && scenario.name == "listing outage" {
+					assert.Empty(t, bucket.Versions)
+					w.WriteHeader(503)
+					_, _ = io.WriteString(w, "ProbeSecret456")
+					return
+				}
+
 				if query.Has("uploads") {
 					initiations.Add(1)
 					currentKey = r.URL.Path
@@ -154,7 +171,8 @@ func TestS3MultipartProbe(t *testing.T) {
 				if query.Has("partNumber") {
 					parts.Add(1)
 				}
-				if r.Method == "DELETE" {
+
+				if r.Method == "DELETE" && scenario.name != "listing outage" {
 					if scenario.name == "changed content" {
 						assert.NotEqual(t, currentKey, r.URL.Path)
 					}
@@ -164,7 +182,9 @@ func TestS3MultipartProbe(t *testing.T) {
 						assert.Equal(t, strings.TrimPrefix(currentKey, "/backups/"), query.Get("uploadId"))
 						aborts.Add(1)
 					}
+
 					w.WriteHeader(403)
+					_, _ = io.WriteString(w, "ProbeSecret456")
 					return
 				}
 
@@ -241,6 +261,7 @@ func TestS3MultipartProbe(t *testing.T) {
 					)
 				}
 				require.False(t, result.IsConnected)
+
 				if scenario.stage == "" {
 					require.Nil(t, result.MultipartStage)
 				} else {
@@ -265,12 +286,15 @@ func TestS3MultipartProbe(t *testing.T) {
 				} else {
 					require.Nil(t, result.FailureCode)
 				}
-				if scenario.stage == "" || scenario.name == "new default" {
+
+				isFirstRead := strings.HasPrefix(scenario.name, "ordinary read")
+				if isFirstRead || scenario.name == "new default" {
 					require.Zero(t, initiations.Load())
 				} else {
 					require.EqualValues(t, 1, initiations.Load())
 				}
-				if scenario.stage == "" || scenario.stage == "INITIATE" {
+
+				if isFirstRead || scenario.stage == "INITIATE" {
 					require.Zero(t, parts.Load())
 				} else {
 					require.EqualValues(t, 1, parts.Load())

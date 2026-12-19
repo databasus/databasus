@@ -2902,7 +2902,7 @@ export const es: typeof en = {
       title: 'La conexión funciona',
       description: 'Conexión con el almacenamiento comprobada',
     },
-    connectionTestFailed: 'No se pudo conectar con el almacenamiento: {{error}}',
+    connectionTestFailed: 'La prueba del almacenamiento falló: {{error}}',
     transfer: {
       title: 'Transferir el almacenamiento a otro espacio de trabajo',
       blockedByDatabases:

@@ -116,6 +116,17 @@ func TestS3Compliance(t *testing.T) {
 		)
 		require.Equal(t, deadline, retained)
 		require.True(t, testSavedStorage(t, tm.owner, storage.Id).IsConnected)
+
+		versions := 0
+		for object := range bucket.client.ListObjects(ctx, name, minio.ListObjectsOptions{Prefix: "connection-test-", Recursive: true, WithVersions: true}) {
+			require.NoError(t, object.Err)
+			require.False(t, object.IsDeleteMarker)
+			require.NotEmpty(t, object.VersionID)
+			versions++
+		}
+
+		require.Equal(t, 4, versions)
+
 		file.FileName = "ordinary"
 		tm.app.PublishStorageFile(t, file, strings.NewReader("ordinary"))
 		var hasDeadline bool
@@ -376,6 +387,7 @@ func TestS3SettingsRevisions(t *testing.T) {
 				if r.Method == http.MethodDelete {
 					return 403
 				}
+
 				if (r.Method == http.MethodPut && !r.URL.Query().Has("partNumber")) || r.URL.Query().Has("uploads") {
 					writes.Add(1)
 					assert.True(t, strings.HasPrefix(r.URL.Path, "/different/"))
@@ -469,14 +481,13 @@ func TestTestStorageProtection(t *testing.T) {
 					if scenario == "denied lookup" {
 						return 403
 					}
-				case r.Method == "GET":
+				case r.Method == "GET" && !query.Has("prefix"):
 					reads.Add(1)
 					checkVersion(r)
 				case r.Method == "DELETE":
 					deletes.Add(1)
 					checkVersion(r)
 					delete(versionsByPath, r.URL.Path)
-					return 403
 				}
 				return 0
 			}
@@ -578,7 +589,8 @@ func TestTestStorageProtection(t *testing.T) {
 			require.Equal(t, storage, getStorage(t, tm.owner, storage.Id))
 			if scenario == "ordinary" {
 				require.Empty(t, bucket.Requests["object-lock"])
-				require.Zero(t, bucket.Requests["retention"])
+				require.Empty(t, bucket.Versions)
+				require.EqualValues(t, 4, deletes.Load())
 			}
 			switch {
 			case strings.HasSuffix(scenario, "default") || scenario == "unreadable configuration" ||
@@ -591,7 +603,12 @@ func TestTestStorageProtection(t *testing.T) {
 			}
 			if scenario == "ordinary" || scenario == "protected" {
 				require.EqualValues(t, 4, reads.Load())
-				require.EqualValues(t, 4, deletes.Load())
+				require.Equal(t, 4, bucket.Requests["retention"])
+
+				if scenario == "protected" {
+					require.Zero(t, deletes.Load())
+					require.Zero(t, bucket.Requests["prefix"])
+				}
 			} else {
 				require.Zero(t, reads.Load())
 				require.Zero(t, deletes.Load())

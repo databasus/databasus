@@ -71,6 +71,7 @@ type versioningMode int
 const (
 	versioningUnknown versioningMode = iota
 	inspectionRefused
+	versioningDenied
 	neverVersioned
 	versionHistory
 )
@@ -108,6 +109,8 @@ func (d *inventoryScan) inspectVersioning(ctx context.Context) versioningMode {
 		return versioningUnknown
 	}
 
+	// Checks on either side of a delete can have identical signed URLs within one second.
+	request.Header.Set("Cache-Control", "no-cache")
 	response, err := options.HTTPClient.Do(request)
 	if err != nil {
 		return versioningUnknown
@@ -117,6 +120,8 @@ func (d *inventoryScan) inspectVersioning(ctx context.Context) versioningMode {
 	switch {
 	case response.StatusCode == 400 && HasR2Error(response, "InvalidArgument"):
 		return neverVersioned
+	case response.StatusCode == http.StatusForbidden:
+		return versioningDenied
 	case isInspectionRefused(response.StatusCode):
 		return inspectionRefused
 	case response.StatusCode == 200:
@@ -138,6 +143,10 @@ func (b *bucket) inspectVersioning(ctx context.Context, client *s3.Client) versi
 			return neverVersioned
 		}
 		return versioningUnknown
+	}
+
+	if errors.Is(err, errPermissionDenied) {
+		return versioningDenied
 	}
 
 	if errors.Is(err, errInspectionRefused) {
@@ -250,7 +259,9 @@ func (d *inventoryScan) readPage(ctx context.Context, state *deletionInventory) 
 				(entry.UploadID != "") != state.IsMultipart {
 				return errors.New("invalid S3 inventory entry")
 			}
-			if entry.Key == d.base || entry.Key == manifestObjectKey(d.base) || isPartObjectKey(d.base, entry.Key) {
+
+			if d.isProbe || entry.Key == d.base || entry.Key == manifestObjectKey(d.base) ||
+				isPartObjectKey(d.base, entry.Key) {
 				*group.target = append(*group.target, entry)
 			}
 		}
@@ -262,7 +273,7 @@ func (d *inventoryScan) readPage(ctx context.Context, state *deletionInventory) 
 	state.Cursor = next
 	if !isTruncated {
 		state.Cursor = inventoryCursor{}
-		state.IsComplete = state.IsMultipart
+		state.IsComplete = d.isProbe || state.IsMultipart
 		state.IsMultipart = true
 	}
 	return nil

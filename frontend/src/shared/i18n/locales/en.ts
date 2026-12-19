@@ -2825,7 +2825,7 @@ export const en = {
       title: 'Connection test successful!',
       description: 'Storage connection tested successfully',
     },
-    connectionTestFailed: 'The storage could not be reached: {{error}}',
+    connectionTestFailed: 'Storage test failed: {{error}}',
     transfer: {
       title: 'Transfer storage to another workspace',
       blockedByDatabases:

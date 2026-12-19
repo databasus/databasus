@@ -43,6 +43,7 @@ type S3Bucket struct {
 	Commit          func(http.ResponseWriter, string)
 	DefaultRule     string
 	ReadContent     string
+	WaitForReads    <-chan struct{}
 	DenyDelete      func(S3Object) bool
 	KeepVersion     string
 	MissingVersion  string
@@ -56,13 +57,21 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 	t.Helper()
 	b.Requests = make(map[string]int)
 	b.Retention = make(map[string]time.Time)
-	owners := make(map[string]string)
 
 	var mu sync.Mutex
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b.RequestCount.Add(1)
 		b.activeRequests.Add(1)
 		defer b.activeRequests.Done()
+
+		if b.WaitForReads != nil && r.Method == http.MethodGet && objectKey(r) != "" {
+			select {
+			case <-b.WaitForReads:
+			case <-r.Context().Done():
+				return
+			}
+		}
+
 		mu.Lock()
 		defer mu.Unlock()
 		assert.Empty(t, r.Header.Get("X-Amz-Bypass-Governance-Retention"))
@@ -124,8 +133,7 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 			b.Uploads = withoutObject(b.Uploads, upload)
 			w.WriteHeader(204)
 		case r.Method == http.MethodDelete:
-			assert.False(t, query.Has("versionId"))
-			obj := S3Object{Key: objectKey(r)}
+			obj := S3Object{Key: objectKey(r), ID: query.Get("versionId")}
 			b.Deleted = append(b.Deleted, obj)
 
 			if b.DenyDelete != nil && b.DenyDelete(obj) {
@@ -133,9 +141,14 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 				return
 			}
 
-			if b.MarkerSignal == "" || b.MarkerSignal == "false" {
+			switch {
+			case obj.ID != "":
+				if obj.ID != b.KeepVersion {
+					b.Versions = withoutObject(b.Versions, obj)
+				}
+			case b.MarkerSignal == "" || b.MarkerSignal == "false":
 				b.Versions = slices.DeleteFunc(b.Versions, func(v S3Object) bool { return v.Key == obj.Key })
-			} else {
+			default:
 				b.Markers = append(b.Markers, S3Object{Key: obj.Key, ID: "hidden"})
 			}
 
@@ -157,10 +170,6 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 
 			w.WriteHeader(204)
 		case r.Method == http.MethodPost || r.Method == http.MethodPut:
-			if owner := r.Header.Get("X-Amz-Meta-Probe-Owner"); owner != "" {
-				owners[objectKey(r)] = owner
-			}
-
 			b.writeChunk(w, r)
 		case query.Has("versions") || query.Has("list-type") || query.Has("uploads"):
 			b.list(w, r)
@@ -207,8 +216,6 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 				return
 			}
 			if b.ReadContent != "" {
-				w.Header().Set("X-Amz-Meta-Probe-Owner", owners[key])
-
 				version := query.Get("versionId")
 				if version != "" && slices.Contains(b.Versions, S3Object{Key: key, ID: version}) {
 					w.Header().Set("X-Amz-Version-Id", version)
@@ -295,12 +302,16 @@ func (b *S3Bucket) list(w http.ResponseWriter, r *http.Request) {
 			func(version S3Object) bool { return hasKey(b.Markers, version.Key) },
 		)
 	}
+
+	prefix := query.Get("prefix")
+	objects = slices.DeleteFunc(objects, func(obj S3Object) bool { return !strings.HasPrefix(obj.Key, prefix) })
+
 	for operation, body := range b.ListingOverride {
 		if query.Has(operation) {
 			writeResult(w, root, struct {
 				Prefix string
 				Body   string `xml:",innerxml"`
-			}{"backup", body})
+			}{prefix, body})
 			return
 		}
 	}
@@ -330,7 +341,7 @@ func (b *S3Bucket) list(w http.ResponseWriter, r *http.Request) {
 		NextUploadID          string `xml:"NextUploadIdMarker,omitempty"`
 		NextContinuationToken string `xml:",omitempty"`
 		Objects               []listedObject
-	}{Prefix: "backup", IsTruncated: b.PageSize > 0 && len(objects) > b.PageSize}
+	}{Prefix: prefix, IsTruncated: b.PageSize > 0 && len(objects) > b.PageSize}
 	if page.IsTruncated {
 		objects = objects[:b.PageSize]
 		last := objects[len(objects)-1]

@@ -37,7 +37,7 @@ var (
 	errProbeReadDenied     = errors.New("credentials cannot read back")
 	errMissingProbeVersion = errors.New("S3 did not return a version ID for the connection probe")
 	errProbeContent        = errors.New("storage returned different content than was written")
-	errProbeOwnership      = errors.New("S3 probe ownership could not be verified")
+	errPermissionDenied    = errors.New("S3 permission denied")
 )
 var errPreparedSize = errors.New("prepared stream length does not match its declared size")
 

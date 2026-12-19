@@ -8,26 +8,26 @@ After both reads, saved and draft S3 tests SHALL return HTTP 200 with `isConnect
 
 #### Scenario: An ordinary test completes
 
-- **WHEN** no retention was requested and fresh listings confirm both probes and the original multipart upload are gone after successful deletion
+- **WHEN** no retention was requested and a single complete listing confirms the run prefix is empty after successful deletion
 - **THEN** both operations report success without an error and the editor allows saving the tested draft
 
 #### Scenario: Cleanup fails after both reads
 
 - **WHEN** deletion is unsafe or refused, or cleanup cannot be confirmed
 - **THEN** both operations report a cleanup error without a multipart stage or a protection failure code
-- **AND** `error` names the failed operation and advises checking storage permissions before retesting if access was denied, or checking the storage first if cleanup is uncertain
+- **AND** `error` reports one failed operation and advises checking permissions for a reported denial or checking storage for an inconclusive result before retesting
 - **AND** the existing alert shows this diagnostic inline after the shared localized prefix
 - **AND** the editor keeps the draft for retesting without offering Save and the saved check leaves settings unchanged
+
+#### Scenario: Versioning inspection fails
+
+- **WHEN** versioning cannot be confirmed before the pair of key deletes
+- **THEN** the error names the versioning check and distinguishes a denied request from throttling or an outage
 
 #### Scenario: The bucket rejects cleanup
 
 - **WHEN** a verified probe on unversioned storage cannot be removed
 - **THEN** the test fails without retrying the upload
-
-#### Scenario: Protection does not explain another failure
-
-- **WHEN** both versions have verified active retention but a listing is denied or incomplete, either version is missing or the original upload remains
-- **THEN** both operations fail the test even though retention was verified
 
 ### Requirement: Generic storage test failures
 
@@ -40,7 +40,7 @@ For every storage provider, saved and draft tests SHALL introduce a generic fail
 
 ### Requirement: Cleanup errors protect storage credentials
 
-Cleanup diagnostics SHALL identify the failed operation, distinguish denied access from an inconclusive check and omit provider response content, object keys, credentials and signed requests.
+Cleanup diagnostics SHALL identify a failed operation, distinguish denial from uncertainty for that operation and omit provider response content, object keys, credentials and signed requests.
 
 #### Scenario: A cleanup refusal echoes a secret
 
@@ -109,7 +109,7 @@ Saved and draft S3 tests SHALL verify requested protection first. Try each issue
 
 - **WHEN** a saved or unsaved S3 test has no minimum and the bucket applies its own retention
 - **THEN** the test sends no retention headers and requires no bucket lock configuration lookup
-- **AND** the test accepts inherited COMPLIANCE or GOVERNANCE only with a future retention deadline on each confirmed immutable version, under the same listing rules as requested protection
+- **AND** the test accepts inherited COMPLIANCE or GOVERNANCE only with a future retention deadline on each confirmed immutable version
 
 #### Scenario: Inherited protection cannot be verified
 
@@ -121,7 +121,7 @@ Saved and draft S3 tests SHALL verify requested protection first. Try each issue
 #### Scenario: Retention inspection is denied but removal succeeds
 
 - **GIVEN** no minimum was requested and retention inspection is denied for both exact versions
-- **WHEN** both deletions succeed and fresh listings confirm both versions and the original multipart upload are gone
+- **WHEN** both deletions succeed and a single complete listing confirms the run prefix is empty
 - **THEN** saved and draft tests report success
 
 #### Scenario: Only one probe remains protected
@@ -132,8 +132,8 @@ Saved and draft S3 tests SHALL verify requested protection first. Try each issue
 
 #### Scenario: A protected test object
 
-- **WHEN** both exact versions have verified active retention and fresh listings confirm the protected versions remain without the original upload
-- **THEN** the test succeeds without attempting to delete either version
+- **WHEN** both exact versions have verified active retention, whether requested or inherited
+- **THEN** both operations succeed without listing or deleting either version
 - **AND** an explicit minimum still requires verified COMPLIANCE for at least that period on each version and a bucket without a default
 
 #### Scenario: The service lacks Object Lock
@@ -201,4 +201,4 @@ Saved and draft S3 tests SHALL verify requested protection first. Try each issue
 
 **Reason**: Both probe keys share a fresh random prefix reserved for that test. The test no longer detects a same-content overwrite of a replaceable probe.
 
-**Migration**: Keep other writers off test keys for the entire check. No stored settings change. The cleanup rules for unversioned keys and suspended buckets still apply.
+**Migration**: Keep other writers out of the test prefix for the entire check. No stored settings change. The cleanup rules for unversioned keys and suspended buckets still apply.

@@ -168,9 +168,7 @@ describe('StorageComponent', () => {
 
     await view.user.click(await screen.findByRole('button', { name: 'Test connection' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'The storage could not be reached',
-    );
+    expect((await screen.findByRole('alert')).textContent).toContain('Storage test failed');
     expect(screen.getByText(localStorageOfWorkspace.name)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Test connection/ })).toHaveProperty(
       'disabled',
@@ -579,7 +577,7 @@ describe('StorageComponent', () => {
       await screen.findByText(
         isConnected
           ? 'Connection test successful!'
-          : 'The storage could not be reached: Current connection failure',
+          : 'Storage test failed: Current connection failure',
       );
 
       expect(onStorageChanged).toHaveBeenCalledTimes(1);
@@ -1169,5 +1167,5 @@ it.each([
   fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
   expect(await screen.findByText(DICTIONARIES.en.storages.multipart[key])).toBeTruthy();
   expect(screen.getByText(error)).toBeTruthy();
-  expect(screen.queryByText(/could not be reached/)).toBeNull();
+  expect(screen.queryByText(/Storage test failed/)).toBeNull();
 });

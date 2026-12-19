@@ -2726,7 +2726,7 @@ export const id: typeof en = {
       openDatabasusBackups: 'Buka backup Databasus',
     },
     actions: { testConnection: 'Uji koneksi' },
-    connectionTestFailed: 'Penyimpanan tidak dapat dijangkau: {{error}}',
+    connectionTestFailed: 'Pengujian penyimpanan gagal: {{error}}',
     connectionTestSucceeded: {
       title: 'Uji koneksi berhasil!',
       description: 'Koneksi penyimpanan berhasil diuji',

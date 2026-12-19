@@ -10,6 +10,7 @@ import (
 )
 
 type inventoryScan struct {
+	isProbe    bool
 	hasResumed bool
 	bucket     *bucket
 	client     *s3.Client
@@ -82,6 +83,8 @@ func (d *inventoryScan) confirmOrdinaryMode(ctx context.Context) error {
 		return nil
 	case versionHistory:
 		return errors.Join(errors.New("S3 versioning changed"), d.requireVersions(ctx))
+	case versioningDenied:
+		return errPermissionDenied
 	case versioningUnknown, inspectionRefused:
 		return errInspectionUnavailable
 	}

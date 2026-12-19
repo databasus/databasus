@@ -80,6 +80,11 @@ func (b *bucket) checkInspection(response *http.Response, output any) error {
 			}
 			return errUnsupportedInspection
 		}
+
+		if response.StatusCode == 403 {
+			return errors.Join(errInspectionRefused, errPermissionDenied)
+		}
+
 		if isInspectionRefused(response.StatusCode) {
 			return fmt.Errorf("%w: HTTP %d", errInspectionRefused, response.StatusCode)
 		}

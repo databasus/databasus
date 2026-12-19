@@ -164,9 +164,7 @@ describe('EditStorageComponent', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
 
     expect(
-      await screen.findByText(
-        'The storage could not be reached: the bucket databasus-backups does not exist',
-      ),
+      await screen.findByText('Storage test failed: the bucket databasus-backups does not exist'),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
@@ -1540,7 +1538,7 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
   expect(await screen.findByText(en.storages.multipart[key])).toBeTruthy();
   expect(screen.getByText(error)).toBeTruthy();
-  expect(screen.queryByText(/could not be reached/)).toBeNull();
+  expect(screen.queryByText(/Storage test failed/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Russian' }));
   expect(await screen.findByText(ru.storages.multipart[key])).toBeTruthy();

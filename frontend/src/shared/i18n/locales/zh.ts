@@ -2683,7 +2683,7 @@ export const zh: typeof en = {
       title: '连接测试成功',
       description: '存储连接测试通过',
     },
-    connectionTestFailed: '无法连接到存储：{{error}}',
+    connectionTestFailed: '存储测试失败：{{error}}',
     transfer: {
       title: '将存储转移到其他工作区',
       blockedByDatabases: '有数据库正在使用这个存储。请先转移或删除相关数据库。',

@@ -84,8 +84,7 @@ func (b *bucket) probeDiagnostic(err error) string {
 		return "S3 request timed out"
 	case errors.Is(err, errMissingUploadID),
 		errors.Is(err, errMissingProbeVersion),
-		errors.Is(err, errProbeContent),
-		errors.Is(err, errProbeOwnership):
+		errors.Is(err, errProbeContent):
 		return err.Error()
 	}
 

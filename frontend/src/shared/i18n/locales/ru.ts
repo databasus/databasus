@@ -2839,7 +2839,7 @@ export const ru: typeof en = {
       title: 'Подключение работает',
       description: 'Подключение к хранилищу проверено',
     },
-    connectionTestFailed: 'Не удалось подключиться к хранилищу: {{error}}',
+    connectionTestFailed: 'Проверка хранилища не пройдена: {{error}}',
     transfer: {
       title: 'Перенос хранилища в другое рабочее пространство',
       blockedByDatabases:

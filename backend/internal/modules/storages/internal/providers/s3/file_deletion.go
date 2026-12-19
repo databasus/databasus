@@ -93,7 +93,7 @@ func (d *fileDeletion) confirmAbsence(ctx context.Context) error {
 		return err
 	}
 	mode := d.inspectVersioning(ctx)
-	if mode == inspectionRefused && ctx.Err() == nil {
+	if (mode == inspectionRefused || mode == versioningDenied) && ctx.Err() == nil {
 		d.state.RequiresVersions = false
 		return errors.Join(errInspectionUnavailable, d.save(ctx))
 	}
@@ -181,12 +181,29 @@ func (d *fileDeletion) removeKey(ctx context.Context, key string) error {
 		return err
 	}
 
-	var response *http.Response
-	request := inspectResponse(
-		d.client.DeleteObject,
-		&s3.DeleteObjectInput{Bucket: &d.bucket.settings.Bucket, Key: &key},
-	)
+	err := d.deleteObject(ctx, inventoryEntry{Key: key})
+	switch {
+	case errors.Is(err, errMissingVersion):
+		return d.requireVersions(ctx)
+	case errors.Is(err, errPermissionDenied):
+		return errors.Join(fmt.Errorf("object %s: %w (%s)", key, errDeleteRefused, s3ErrCodeAccessDenied), d.reset(ctx))
+	case errors.Is(err, errDeleteRefused):
+		return errors.Join(err, d.reset(ctx))
+	case err != nil:
+		return err
+	}
 
+	d.state.HasDeletedKeys = true
+
+	return d.reset(ctx)
+}
+
+func (d *inventoryScan) deleteObject(ctx context.Context, target inventoryEntry) error {
+	request := inspectResponse(d.client.DeleteObject, &s3.DeleteObjectInput{
+		Bucket: &d.bucket.settings.Bucket, Key: &target.Key, VersionId: optionalValue(target.VersionID),
+	})
+
+	var response *http.Response
 	const lockCode = "ObjectLockedByBucketPolicy"
 	isLocked := false
 	err := request(ctx, func(reply *http.Response) {
@@ -199,25 +216,24 @@ func (d *fileDeletion) removeKey(ctx context.Context, key string) error {
 	}
 
 	markers := response.Header.Values("X-Amz-Delete-Marker")
+	versions := response.Header.Values("X-Amz-Version-Id")
 	if len(markers) > 1 || (len(markers) == 1 && markers[0] != "false") ||
-		response.Header.Values("X-Amz-Version-Id") != nil {
-		return d.requireVersions(ctx)
+		(versions != nil && (len(versions) != 1 || target.VersionID == "" || versions[0] != target.VersionID)) {
+		return errMissingVersion
 	}
 
 	if isLocked {
-		return errors.Join(fmt.Errorf("object %s: %w (%s)", key, errDeleteRefused, lockCode), d.reset(ctx))
+		return fmt.Errorf("object %s: %w (%s)", target.Key, errDeleteRefused, lockCode)
 	}
 
 	switch response.StatusCode {
 	case http.StatusNoContent:
-		d.state.HasDeletedKeys = true
+		return nil
 	case http.StatusForbidden, http.StatusUnauthorized:
-		return errors.Join(fmt.Errorf("object %s: %w (%s)", key, errDeleteRefused, s3ErrCodeAccessDenied), d.reset(ctx))
+		return errPermissionDenied
 	default:
 		return fmt.Errorf("unconfirmed S3 deletion: HTTP %d", response.StatusCode)
 	}
-
-	return d.reset(ctx)
 }
 
 func (d *fileDeletion) removeVersions(ctx context.Context, entries []inventoryEntry) error {

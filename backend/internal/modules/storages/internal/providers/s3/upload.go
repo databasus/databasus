@@ -220,14 +220,6 @@ type objectWrite struct {
 	key         string
 	contentType string
 	payload     []byte
-	owner       string
-}
-
-func probeMetadata(owner string) map[string]string {
-	if owner == "" {
-		return nil
-	}
-	return map[string]string{"Probe-Owner": owner}
 }
 
 func (b *bucket) put(ctx context.Context, client *s3.Client, write objectWrite) (committedObject, error) {
@@ -239,7 +231,7 @@ func (b *bucket) put(ctx context.Context, client *s3.Client, write objectWrite) 
 	uploaded, err := client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket: &b.settings.Bucket, Key: &write.key, Body: bytes.NewReader(write.payload),
 		ContentMD5: contentMD5(write.payload), ContentType: optionalValue(write.contentType),
-		StorageClass: types.StorageClass(b.settings.StorageClass), Metadata: probeMetadata(write.owner),
+		StorageClass:   types.StorageClass(b.settings.StorageClass),
 		ObjectLockMode: options.Mode, ObjectLockRetainUntilDate: options.RetainUntilDate,
 	})
 	if err != nil {

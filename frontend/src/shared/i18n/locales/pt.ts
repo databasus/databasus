@@ -2880,7 +2880,7 @@ export const pt: typeof en = {
       title: 'Conexão bem-sucedida!',
       description: 'A conexão com o armazenamento foi testada com sucesso',
     },
-    connectionTestFailed: 'Não foi possível conectar ao armazenamento: {{error}}',
+    connectionTestFailed: 'O teste do armazenamento falhou: {{error}}',
     transfer: {
       title: 'Transferir armazenamento para outro espaço de trabalho',
       blockedByDatabases:

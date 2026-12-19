@@ -18,7 +18,6 @@ import (
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
-// Backup credentials can intentionally deny deletion, so removal is best effort.
 func (b *bucket) testConnection(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s3ConnectionTestTimeout)
 	defer cancel()
@@ -28,81 +27,52 @@ func (b *bucket) testConnection(ctx context.Context) error {
 		return err
 	}
 
-	first, err := b.writeProbe(ctx, client, false)
-	if err != nil {
-		return err
-	}
-
-	if err = b.verifyProbe(ctx, client, &first); err != nil {
-		return b.probeReadFailure(first.object.key, err)
-	}
-
-	second, err := b.writeProbe(ctx, client, true)
-	if err != nil {
-		b.removeProbe(ctx, client, first)
-		return err
-	}
-
-	// A missing version on potentially versioned storage makes cleanup unsafe for both probes.
-	err = b.verifyProbe(ctx, client, &second)
-	if errors.Is(err, errMissingProbeVersion) ||
-		(errors.Is(err, providers.ErrObjectLock) && !second.object.hasImmutableVersion()) {
-		return b.probeFailure("READ_BACK", err)
-	}
-
-	b.removeProbe(ctx, client, first)
-	if err != nil {
-		return b.probeFailure("READ_BACK", err)
-	}
-
-	b.removeProbe(ctx, client, second)
-	return nil
-}
-
-func (b *bucket) removeProbe(ctx context.Context, client *s3.Client, probe probeObject) {
-	// Neither the key nor a null version can distinguish a replacement after readback.
-	if !probe.hasConfirmedVersion {
-		return
-	}
-
-	object := probe.object
-	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-	defer cancel()
-
-	_, _ = client.DeleteObject(
-		cleanup,
-		&s3.DeleteObjectInput{Bucket: &b.settings.Bucket, Key: &object.key, VersionId: &object.version},
-	)
-}
-
-func (b *bucket) writeProbe(ctx context.Context, client *s3.Client, isMultipart bool) (probeObject, error) {
-	key := b.buildObjectKey(connectionTestObjectName + "-" + uuid.NewString())
+	base := b.buildObjectKey(connectionTestObjectName + "-" + uuid.NewString() + "/")
 	content := []byte(connectionTestObjectContent)
-	ownership := uuid.NewString()
+	single, err := b.put(ctx, client, objectWrite{key: base + "single", payload: content})
+	if err != nil {
+		return b.probeWriteFailure(base+"single", err)
+	}
 
-	var uploaded committedObject
-	var err error
+	first := probeObject{object: single}
+	if err = b.verifyProbe(ctx, client, &first); err != nil {
+		return b.probeReadFailure(single.key, err)
+	}
 
-	if isMultipart {
-		upload := multipartUpload{bucket: b, client: client, key: key, owner: ownership}
-		uploaded, err = upload.probe(ctx, content)
-		if err != nil {
-			return probeObject{}, err
+	upload := multipartUpload{bucket: b, client: client, key: base + "multipart"}
+	scan := inventoryScan{bucket: b, client: client, base: base, isProbe: true}
+
+	completed, err := upload.probe(ctx, content)
+	if err == nil {
+		second := probeObject{object: completed}
+		err = b.verifyProbe(ctx, client, &second)
+		if err == nil {
+			return scan.cleanupProbes(ctx, [2]probeObject{first, second})
 		}
-	} else {
-		uploaded, err = b.put(ctx, client, objectWrite{key: key, owner: ownership, payload: content})
-		if err != nil {
-			return probeObject{}, b.probeWriteFailure(key, err)
+
+		if errors.Is(err, errMissingProbeVersion) ||
+			(errors.Is(err, providers.ErrObjectLock) && !second.object.hasImmutableVersion()) {
+			return b.probeFailure("READ_BACK", err)
+		}
+
+		err = b.probeFailure("READ_BACK", err)
+	}
+
+	if first.target.VersionID != "" {
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer stop()
+
+		if !scan.isProtected(cleanup, first) {
+			_ = scan.deleteObject(cleanup, first.target)
 		}
 	}
 
-	return probeObject{object: uploaded, owner: ownership}, nil
+	return err
 }
 
 type probeObject struct {
-	object              committedObject
-	owner               string
-	hasConfirmedVersion bool
+	object committedObject
+	target inventoryEntry
 }
 
 func (b *bucket) verifyProbe(ctx context.Context, client *s3.Client, probe *probeObject) error {
@@ -110,12 +80,13 @@ func (b *bucket) verifyProbe(ctx context.Context, client *s3.Client, probe *prob
 		return err
 	}
 
+	probe.target.Key = probe.object.key
 	version := probe.object.version
 	var readErr error
 
 	if version != "" {
 		readErr = b.readProbe(ctx, client, probe)
-		if readErr == nil && (probe.hasConfirmedVersion || version == "null") {
+		if readErr == nil && (probe.target.VersionID != "" || version == "null") {
 			return nil
 		}
 
@@ -173,11 +144,6 @@ func (probe *probeObject) checkReadback(response *http.Response) error {
 		return errInspectionUnavailable
 	}
 
-	owners := response.Header.Values("X-Amz-Meta-Probe-Owner")
-	if len(owners) != 1 || owners[0] != probe.owner {
-		return errProbeOwnership
-	}
-
 	content := []byte(connectionTestObjectContent)
 	stored, err := io.ReadAll(io.LimitReader(response.Body, int64(len(content)+1)))
 	if err != nil {
@@ -198,7 +164,10 @@ func (probe *probeObject) checkReadback(response *http.Response) error {
 		return errMissingVersion
 	}
 
-	probe.hasConfirmedVersion = probe.object.hasImmutableVersion()
+	if probe.object.hasImmutableVersion() {
+		probe.target.VersionID = version
+	}
+
 	return nil
 }
 
@@ -225,7 +194,7 @@ func (u *multipartUpload) probe(ctx context.Context, data []byte) (committedObje
 		return committedObject{}, u.bucket.probeFailure("INITIATE", err)
 	}
 
-	defer u.abort(ctx)
+	defer u.abort(ctx, 2*time.Second)
 
 	part, err := u.putPart(ctx, backupPart{number: 1, data: data})
 	if err != nil {

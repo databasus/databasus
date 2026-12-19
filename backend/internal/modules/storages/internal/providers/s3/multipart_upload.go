@@ -25,7 +25,6 @@ type multipartUpload struct {
 	client  *s3.Client
 	key     string
 	id      string
-	owner   string
 	options creationOptions
 }
 
@@ -38,7 +37,6 @@ func (u *multipartUpload) start(ctx context.Context) error {
 		Bucket:                    &u.bucket.settings.Bucket,
 		Key:                       &u.key,
 		StorageClass:              types.StorageClass(u.bucket.settings.StorageClass),
-		Metadata:                  probeMetadata(u.owner),
 		ObjectLockMode:            u.options.Mode,
 		ObjectLockRetainUntilDate: u.options.RetainUntilDate,
 	})
@@ -92,15 +90,11 @@ func (u *multipartUpload) complete(ctx context.Context, parts []types.CompletedP
 	}, nil
 }
 
-func (u *multipartUpload) abort(ctx context.Context) {
+func (u *multipartUpload) abort(ctx context.Context, timeout time.Duration) {
 	if u.id == "" {
 		return
 	}
 
-	timeout := s3DeleteTimeout
-	if u.owner != "" {
-		timeout = 2 * time.Second
-	}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 
@@ -156,7 +150,7 @@ func (u *multipartUpload) writeObject(ctx context.Context, stream backupStream) 
 		return objectSpan{}, false, fmt.Errorf("failed to initiate multipart upload for %s: %w", u.key, err)
 	}
 
-	defer u.abort(ctx)
+	defer u.abort(ctx, s3DeleteTimeout)
 
 	span := objectSpan{Key: u.key}
 	checksum := sha256.New()

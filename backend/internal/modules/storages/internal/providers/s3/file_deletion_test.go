@@ -189,6 +189,7 @@ func TestDeleteFile(t *testing.T) {
 
 					writeXMLResponse(w, 501, "<Error><Code>NotImplemented</Code></Error>")
 				case query.Has("versioning") && isR2:
+					assert.Equal(t, service != "R2 unverified", r.Header.Get("Cache-Control") == "no-cache")
 					assert.Equal(t, service != "R2 unverified", query.Has("X-Amz-Signature"))
 					assert.False(t, query.Has("x-id"))
 

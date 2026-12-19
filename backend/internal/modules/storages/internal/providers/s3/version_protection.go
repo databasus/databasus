@@ -52,6 +52,19 @@ func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry) 
 		return errors.New("S3 legal hold active or unknown")
 	}
 
+	until, err := d.bucket.getRetention(ctx, d.client, committedObject{key: entry.Key, version: entry.VersionID})
+	if err != nil {
+		return err
+	}
+
+	if until.After(d.bucket.provider.clock.Now()) {
+		return errors.New("S3 retention active or unknown")
+	}
+
+	return nil
+}
+
+func (b *bucket) getRetention(ctx context.Context, client *s3.Client, object committedObject) (time.Time, error) {
 	var retention struct {
 		XMLName xml.Name   `xml:"Retention"`
 		Unknown []struct{} `xml:",any"`
@@ -60,30 +73,33 @@ func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry) 
 		Until   xmlField `xml:"RetainUntilDate"`
 	}
 
-	retentionRequest := inspectResponse(d.client.GetObjectRetention, &s3.GetObjectRetentionInput{
-		Bucket: bucketName, Key: &entry.Key, VersionId: &entry.VersionID,
+	request := inspectResponse(client.GetObjectRetention, &s3.GetObjectRetentionInput{
+		Bucket: &b.settings.Bucket, Key: &object.key, VersionId: &object.version,
 	})
-	err = d.bucket.readInspection(ctx, retentionRequest, &retention)
+	err := b.readInspection(ctx, request, &retention)
 	if errors.Is(err, errUnsetPolicy) {
-		return nil
+		return time.Time{}, nil
 	}
 
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 
-	if len(retention.Unknown) > 0 || strings.TrimSpace(retention.Text) != "" {
-		return errors.New("invalid S3 retention policy")
+	if object.minimum.IsZero() {
+		if len(retention.Unknown) > 0 || strings.TrimSpace(retention.Text) != "" {
+			return time.Time{}, errors.New("invalid S3 retention policy")
+		}
+
+		if !retention.Mode.isPresent && !retention.Until.isPresent {
+			return time.Time{}, nil
+		}
 	}
 
-	if !retention.Mode.isPresent && !retention.Until.isPresent {
-		return nil
-	}
 	until, err := time.Parse(time.RFC3339, retention.Until.value)
-	if err != nil || (retention.Mode.value != "COMPLIANCE" && retention.Mode.value != "GOVERNANCE") ||
-		until.After(d.bucket.provider.clock.Now()) {
-		return errors.New("S3 retention active or unknown")
+	if err != nil ||
+		(retention.Mode.value != "COMPLIANCE" && (!object.minimum.IsZero() || retention.Mode.value != "GOVERNANCE")) {
+		return time.Time{}, errors.New("invalid S3 retention policy")
 	}
 
-	return nil
+	return until, nil
 }
