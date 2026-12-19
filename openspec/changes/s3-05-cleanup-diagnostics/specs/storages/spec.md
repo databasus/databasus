@@ -13,7 +13,7 @@ Both saved and draft S3 tests SHALL return `cleanupStatus` after successful read
 
 ### Requirement: Cleanup outcomes have a stable priority
 
-Databasus SHALL classify a refused delete of an exact probe version under verified, active requested retention as expected protection. Independent access denials take precedence, followed by incomplete evidence, expected protection and finally confirmed absence. An ordinary refusal SHALL NOT count as protection.
+Databasus SHALL classify a refused delete of an exact probe version under verified, active requested retention as expected protection. Independent access denials take precedence, followed by incomplete evidence, expected protection and finally confirmed absence. A refusal to delete an unprotected version or an unversioned key SHALL count as DENIED.
 
 #### Scenario: A denial and an unsafe removal coincide
 
@@ -37,15 +37,20 @@ Databasus SHALL classify a refused delete of an exact probe version under verifi
 - **THEN** both views show UNVERIFIED as a localized warning without claiming deletion failed or blocking save
 - **AND** a settings edit clears the result and invalidates save approval
 
+#### Scenario: Both probes pass on confirmed unversioned storage
+
+- **WHEN** the service accepts individual deletion by key and fresh discovery confirms both files and the original multipart upload are gone with versioning still absent
+- **THEN** saved and draft checks return `isConnected=true` and VERIFIED without a warning
+
 #### Scenario: Reads succeed without confirmed versions or known bucket history
 
-- **WHEN** both writes pass by key or without a response ID but cleanup cannot establish ordinary mode or complete a version inventory
+- **WHEN** both writes pass by key or without a response ID and cleanup cannot confirm unversioned storage
 - **THEN** saved and draft checks return `isConnected=true` with UNVERIFIED, or DENIED on an explicit cleanup access refusal
 - **AND** both views warn that expired backups may remain and saving the unchanged tested draft persists its settings
 
 #### Scenario: Protection works as requested
 
-- **WHEN** both probes have verified requested retention, discovery succeeds and only their exact version deletes return 403
+- **WHEN** both probes have verified requested retention, their exact version deletes return 403 and subsequent discovery confirms only the protected versions remain
 - **THEN** PROTECTED explains the delay without a cleanup warning
 - **AND** failed protection verification still blocks approval with the existing lock error
 
@@ -68,10 +73,10 @@ Saved and draft S3 tests SHALL verify requested protection first and use fresh `
 
 #### Scenario: A gateway cannot report versioning
 
-- **WHEN** a gateway omits version IDs, bucket inspection is unsupported, denied or inconclusive and there is neither requested protection nor evidence of version history
+- **WHEN** an unprotected test receives no version IDs and bucket history remains unknown after inspection
 - **THEN** both saved and draft checks succeed if the ordinary and multipart reads each match their own bytes and ownership metadata
 - **AND** missing metadata, the other write's token or different bytes fail the check
-- **AND** neither probe verified by key is deleted
+- **AND** neither key is deleted while the mode remains unknown
 
 #### Scenario: No version ID on potentially versioned storage
 
@@ -113,7 +118,7 @@ Saved and draft S3 tests SHALL verify requested protection first and use fresh `
 
 #### Scenario: A suspended bucket returns the literal `null` ID
 
-- **WHEN** an unprotected probe receives the literal `null` ID and its read by that ID returns matching content and ownership
+- **WHEN** a suspended bucket returns the literal `null` ID for an unprotected probe and the read by ID matches its content and ownership
 - **THEN** the replaceable probe can pass without an immutable version, but cannot be deleted
 - **AND** any returned version header must match the requested ID exactly once
 
@@ -140,6 +145,7 @@ Saved and draft S3 tests SHALL verify requested protection first and use fresh `
 - **WHEN** a probe has an issued non-null ID and either protection was requested or versioning is known to be enabled or suspended
 - **THEN** a missing response ID or unsupported version read fails without a key read or removal of that probe
 - **AND** unverifiable requested protection returns `OBJECT_LOCK_VERIFICATION_FAILED`
+- **AND** a structured HTTP 501 refusal on multipart readback retains the safe `NotImplemented` diagnostic
 
 #### Scenario: An exact read fails for another reason
 

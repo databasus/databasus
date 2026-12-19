@@ -8,7 +8,7 @@ Release CI requires only Neon in the storage provider group. A release can pass 
 
 - Require exact MinIO, Garage, R2 and Supabase results alongside Neon Object Storage in the existing storage provider group on both architectures.
 - Keep routine local cloud runs optional. Require a one-time Supabase development pass before making it mandatory in release CI.
-- Require direct evidence of stored files and an empty run prefix. Inconclusive cleanup fails.
+- Require VERIFIED and an empty prefix before backup writes. Verify stored files and final absence independently.
 
 ## Capabilities
 

@@ -2,7 +2,7 @@
 
 ## Context
 
-MinIO and Neon (neon_object_storage_test.go:24–47) and Garage (garage_object_storage_test.go:17–44) already call one cycle in backend/internal/modules/storages/internal/providers. It verifies both reads and checks leftovers (object_storage_file_cycle_test.go:30–66). 04-02 and 06 add optional hosted cycles. Only Neon is required in the storage group (.github/workflows/ci-release.yml:31–34,282–289).
+Neon, R2 and MinIO (neon_object_storage_test.go:24–90) and Garage (garage_object_storage_test.go:17–44) already call one cycle in backend/internal/modules/storages/internal/providers. It verifies both reads and checks leftovers (object_storage_file_cycle_test.go:30–66). 04-02 and 06 add optional hosted cycles. Only Neon is required in the storage group (.github/workflows/ci-release.yml:31–34,282–289).
 
 ## Goals / Non-Goals
 
@@ -10,9 +10,9 @@ Require the same release evidence for all five targets. Preserve the provider bo
 
 ## Decisions
 
-Reuse the independent inventory from 04-02, including the Supabase endpoint path from 06. Test that omitting the small object, manifest or any numbered part from the listing fails the cycle before deletion. This catches a wrong prefix even if later listings are empty. Keep the SHA-256 and length checks, both preflights, cancellation after a confirmed part, and absence checks before teardown. Enforce the same diagnostic rule on all five targets. Check the entire prefix again after isolated probe and failure cleanup.
+Reuse the independent inventory from 04-02, including the Supabase endpoint path from 06. Keep the exact comparison of the small object, manifest and numbered part in every cycle (object_storage_file_cycle_test.go:68–75). Omit the numbered part once to exercise the shared failure path before deletion, even if teardown succeeds. Keep the SHA-256 and length checks, both preflights, cancellation after a confirmed part, and absence checks before teardown. Use the shared check from 06 on all five targets. It requires VERIFIED and an empty run prefix before backup writes. Teardown can remove leftovers but cannot rescue a failed run.
 
-Use the overlapping MinIO child (neon_object_storage_test.go:50–78) as its required cycle. Both runs exercise the full lifecycle with distinct prefixes, independent failure records and final inventories. Give one run its own target copy with an empty region for real discovery and keep the other explicit. Remove the standalone case at lines 40–48 only after both configurations pass.
+In `TestNeonObjectStorageCycleOnContainer`, require the child `passes both runs and leaves nothing when two runs share a bucket`. Both runs exercise the full lifecycle with distinct prefixes, independent failure records and final inventories. Give one run its own target copy with an empty region for real discovery and keep the other explicit. Once both configurations pass, remove only its sibling `saves, reads and deletes files with nothing left behind on MinIO`.
 
 Add the MinIO, Garage, R2 and Supabase package and child pairs to the Neon declaration. Require `TestR2ObjectStorage/saves,_reads_and_deletes_files_with_nothing_left_behind_on_R2` in `./internal/modules/storages/internal/providers`. The runner already accepts multiple requirements (scripts/ci/ci_selection.py:36–48, scripts/testing/backend_runs.py:104–111). Reuse its uncached native serial race run on both architectures. Additional jobs would repeat the package.
 

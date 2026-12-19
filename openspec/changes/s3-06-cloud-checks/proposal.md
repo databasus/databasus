@@ -2,11 +2,11 @@
 
 ## Why
 
-Supabase can reject batch deletion. The shared file cycle must verify that backups disappear and distinguish an unsafe probe deletion from incomplete discovery.
+Supabase can reject batch deletion. The shared cycle removes leftover probes itself, so it can miss a failed connection cleanup.
 
 ## What Changes
 
-- Add a dedicated, never-versioned Supabase bucket to the shared cycle from 04-02 and check the cleanup diagnostics from 05.
+- Add a dedicated, never-versioned Supabase bucket to the shared cycle from 04-02 and require VERIFIED and independent proof of probe removal on every target.
 - Verify individual cleanup, detect hidden versions on MinIO and document recovery after an interrupted run.
 
 ## Capabilities
@@ -21,7 +21,7 @@ None.
 
 ## Impact
 
-Requires 04-02 and 05. Estimate 105 provider test lines and 20 lines for the guide and example settings. Change 07 requires both R2 and Supabase results in release CI.
+Requires 04-02 and 05. Estimate 125 provider test lines and 25 lines for the guide and example settings. Change 07 requires both R2 and Supabase results in release CI.
 
 Follow root and backend/AGENTS.md. No breaking changes.
 

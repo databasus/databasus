@@ -4,18 +4,17 @@
 
 ### Requirement: Managed S3 checks run the same cycle on R2 and Supabase
 
-Each configured target SHALL exercise ordinary S3 connection, byte-exact small and multipart reads, deletion preflight, deletion, cancellation and absence of backup data and uploads before teardown. Only VERIFIED or UNVERIFIED solely because complete discovery found replaceable probes unsafe to remove SHALL pass. Supabase SHALL follow the R2 skip and failure rules with its own settings.
+Each configured target SHALL exercise ordinary S3 connection, byte-exact small and multipart reads, deletion preflight, deletion, cancellation and absence of backup data and uploads before teardown. The shared cycle SHALL require VERIFIED and an independent empty probe inventory before saving backups. Supabase SHALL follow the R2 skip and failure rules with its own settings.
 
-#### Scenario: Two probes report the same public status
+#### Scenario: Probe cleanup is incomplete
 
-- **WHEN** a replaceable probe yields UNVERIFIED after full discovery and another yields UNVERIFIED after interrupted discovery
-- **THEN** only the first qualifies to pass, and only if actual backup removal and absence succeed
-- **AND** a timeout, surviving immutable probe or unavailable discovery fails the run even when the backup disappears
+- **WHEN** a connected test reports UNVERIFIED, DENIED, PROTECTED or no cleanup status
+- **THEN** the cycle fails before backup writes even if teardown later empties the prefix
 
-#### Scenario: Cleanup is refused
+#### Scenario: The connection result disagrees with the bucket
 
-- **WHEN** inspection or unprotected deletion explicitly denies access
-- **THEN** DENIED fails the managed run even if a replaceable probe also remains
+- **WHEN** the connection check reports VERIFIED but independent inspection finds a probe or unfinished upload or cannot prove absence
+- **THEN** the cycle fails before any test cleanup can hide the discrepancy
 
 #### Scenario: An endpoint changes its behavior
 
@@ -50,8 +49,26 @@ Supabase SHALL follow R2's credential isolation, prefix and teardown rules. Befo
 - **THEN** the operator must confirm `DISABLED` in the native Supabase bucket settings before writing or deleting anything
 - **AND** enabled, suspended or unknown status stops the procedure even if both S3 listings are empty
 
+#### Scenario: A Supabase run stops abruptly
+
+- **WHEN** a run starts writing to the dedicated bucket
+- **THEN** its exact non-secret prefix must already be retrievable from the checkout independently of buffered test output
+- **AND** the record survives process termination until cleanup is confirmed
+
 #### Scenario: Supabase refuses batch deletion
 
-- **WHEN** a run leaves ordinary probe objects or backup data under its prefix
+- **WHEN** a failed run leaves ordinary probe objects or backup data under its prefix
 - **THEN** teardown removes only those objects individually, rechecks the prefix and preserves any earlier failure
 - **AND** failure output contains neither credential, signed requests nor response bodies
+
+## MODIFIED Requirements
+
+### Requirement: R2 checks isolate credentials and objects
+
+Each R2 run SHALL validate the account endpoint before sending credentials, use a unique prefix and exclude credentials, signed requests and response bodies from logs, errors, outputs and retained files.
+
+#### Scenario: Runs overlap or fail
+
+- **WHEN** a run ends in success or failure on confirmed unversioned R2
+- **THEN** teardown removes any remaining owned objects, aborts only owned uploads and confirms the entire run prefix is empty
+- **AND** incomplete cleanup fails that run, preserves earlier failures and leaves other prefixes untouched
