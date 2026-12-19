@@ -2,7 +2,7 @@
 
 ## Context
 
-04-02 adds real R2 to the shared provider cycle (object_storage_file_cycle_test.go:30–66). 05 replaces immediate fixture cleanup with a check for visible probes and uploads (object_storage_run_test.go:195–219). The raw client currently drops endpoint paths (object_storage_target_test.go:40–64 in backend/internal/modules/storages/internal/providers).
+04-02 adds real R2 to the shared provider cycle (object_storage_file_cycle_test.go:30–66). Immediate fixture cleanup there can hide probes left by a successful connection test. The raw client currently drops endpoint paths (object_storage_target_test.go:40–64 in backend/internal/modules/storages/internal/providers).
 
 ## Goals / Non-Goals
 
@@ -12,9 +12,11 @@ Verify Supabase through the same provider cycle as R2. Leave release requirement
 
 Use the shared settings checks, inventory and sequential cleanup from 04-02 for Supabase. On disposable versioned MinIO, check separate prefixes for a version hidden by a marker and for a lone marker. Either must fail before teardown, as must incomplete inspection. A combined case alone could miss a check that ignores markers. Leave the versions and markers untouched until container disposal (backend/internal/lib/testcontainers/containers.go:173–181). This keeps hidden keys hidden without a second deletion protocol. R2 still fails on any history and leaves those objects alone. Add TEST_SUPABASE_S3_* for ENDPOINT, REGION, BUCKET, ACCESS_KEY and SECRET_KEY plus TEST_IS_SUPABASE_S3_REQUIRED. Validate the [hosted Supabase endpoint](https://supabase.com/docs/guides/storage/s3/authentication) before signing. Check the parsed host and exact base path. Preserve the path for both clients. A host-only listing can check the wrong destination.
 
-Extend the interrupted Garage run (garage_object_storage_test.go:46–78) with an unfinished upload. Reuse the proxy behind `startRemovalRefusingProxy` (neon_object_storage_test.go:305–313,327–343) with a predicate that flags batches and observes successful individual requests instead of refusing deletes. Use Garage credentials, region and path addressing from garage_object_storage_test.go:20–27. The MinIO proxy client hardcodes different credentials (object_storage_target_test.go:87–99). Any batch request already fails the test, so a separate gateway adds no coverage.
+Add an owned unfinished upload to the interrupted Garage run and the MinIO deletion refusal (garage_object_storage_test.go:46–78, neon_object_storage_test.go:209–229). Both use the same teardown. The MinIO proxy already rejects batches and allows upload aborts (neon_object_storage_test.go:305–313). Verify the remaining inventory instead of counting requests.
 
-Call the existing connection test without requesting Object Lock. Under 05 it returns an error unless both probes are removed. Stop on any error. Extend the independent check from 05 to the entire run prefix and required version history before backup writes. Reuse the inventory and history checks (object_storage_run_test.go:75–92,243–251). A cleanup pass here could hide a failed delete. Keep scoped teardown for failures, both backup deletion preflights, actual removal and independent absence checks.
+Include the target and operation in cycle failures, including preflight and inventory (object_storage_file_cycle_test.go:64–74). Keep the key for individual teardown failures. Reuse the R2 detail suppression for Supabase (object_storage_target_test.go:117). Credential substitution alone can leave signed requests and response content visible.
+
+Run the connection test without requesting Object Lock and stop on error. Change 05 permits protected probes when the bucket sets retention. The cycle requires actual absence. Replace immediate fixture cleanup with `findLeftovers` on the entire run prefix (object_storage_run_test.go:195–219). Keep history checks and inspect required versions. Stop before backup writes on any object, upload, marker or inconclusive result. Keep scoped teardown, both backup deletion preflights, actual removal and independent absence checks.
 
 Follow backend/AGENTS.md and docs/architecture.md:203–235,326–343.
 

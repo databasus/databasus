@@ -13,13 +13,15 @@ Each configured target SHALL exercise ordinary S3 connection, byte-exact small a
 
 #### Scenario: The connection result disagrees with the bucket
 
-- **WHEN** the connection check succeeds but independent inspection finds a probe or unfinished upload or cannot prove absence
-- **THEN** the cycle fails before any test cleanup can hide the discrepancy
+- **WHEN** the connection check succeeds but independent inspection finds any object or unfinished upload anywhere under the run prefix, or cannot prove absence
+- **THEN** the cycle fails before backup writes and before teardown, even if teardown later succeeds
+- **AND** this also applies to protected probes left by bucket defaults
 
 #### Scenario: An endpoint changes its behavior
 
 - **WHEN** a managed service stops accepting a required operation or leaves a file or upload behind
 - **THEN** the check fails naming the target and operation even if teardown later succeeds
+- **AND** failures and logs exclude credentials, signed requests and provider response bodies
 
 #### Scenario: A delete marker hides a backup version
 

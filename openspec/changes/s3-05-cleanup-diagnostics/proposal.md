@@ -6,8 +6,8 @@ S3 connection tests leave two files on unversioned storage. A successful read ca
 
 ## What Changes
 
-- **BREAKING** Remove best-effort cleanup from successful saved and draft S3 tests. Require confirmed removal unless explicitly requested Object Lock protects both probes.
-- Return cleanup failures through the existing connection error. Keep the draft available for another test and withhold Save.
+- **BREAKING** Remove best-effort cleanup from successful saved and draft S3 tests. Require confirmed removal or verified Object Lock protection of both versions, including retention inherited from the bucket.
+- Show the irreversible lock warning beside Backup lock. Use a neutral S3 failure message with a safe diagnostic. Keep the draft for retesting and withhold Save.
 
 ## Capabilities
 
@@ -24,10 +24,10 @@ None.
 
 Requires 01–03, 04-01 and 04-02 in order. Callers with write and read access alone can now see a failed test. Response fields and provider signatures stay unchanged.
 
-Estimate 145 backend, 30 UI, 28 translation, 265 test and 8 guide lines. Size rationale: reuse inventory, provider errors and form approval. The provider cycle checks for leftovers before teardown. Successful S3 fixtures need realistic listings. Tests must distinguish retained versions, failed cleanup and unrelated uploads.
+Estimate 160 backend, 30 UI, 14 translation, 260 test and 8 guide lines. Size rationale: reuse inventory, retention inspection and draft approval. Successful fixtures need complete listings. Tests must distinguish protected versions from permission failures and unrelated uploads.
 
 Follow root, `backend/AGENTS.md` and `frontend/AGENTS.md`.
 
 **Out of scope**
 
-- Save API changes, extra probes, backup deletion policy and new UI states.
+- Save API changes, extra probes, backup uploads, stored deadlines, deletion policy and new UI states. Independent provider checks belong to 06.

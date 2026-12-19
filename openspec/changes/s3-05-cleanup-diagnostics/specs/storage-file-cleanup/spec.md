@@ -4,7 +4,7 @@
 
 ### Requirement: A connection check owns only its probe version
 
-Cleanup SHALL delete only the exact test key under the configured prefix. It SHALL use the immutable version ID confirmed on readback when available. Otherwise, key-only deletion SHALL require both probes to pass and the same proof of unversioned storage as backup cleanup. Readback alone SHALL NOT establish bucket history or authorize backup removal. Only the verified requested protection exception in `storages` SHALL permit a refused delete to pass.
+Cleanup SHALL delete only the exact test key under the configured prefix. It SHALL use the immutable version ID confirmed on readback when available. Otherwise, key-only deletion SHALL require both probes to pass and the same proof of unversioned storage as backup cleanup. Readback alone SHALL NOT establish bucket history or authorize backup removal. Only the verified retention exception in `storages` SHALL permit a refused delete to pass.
 
 #### Scenario: Removal of an unprotected probe is allowed
 
@@ -43,13 +43,19 @@ Cleanup SHALL delete only the exact test key under the configured prefix. It SHA
 
 ### Requirement: S3 cleanup verifies both probes
 
-After both reads pass, the check SHALL delete confirmed versions directly and run bounded discovery before deleting by key. Only successful ordinary deletes and protected 403s SHALL trigger fresh bounded listings to verify removal or retention and absence of the original upload. The check SHALL NOT run whole-file deletion, queue cleanup, abort unrelated uploads, retry writes or bypass protection.
+After both reads pass, the check SHALL delete confirmed versions directly and run bounded discovery before deleting by key. It SHALL attempt both safe deletes first. Only two ordinary successes or two exact 403s with verified active retention SHALL trigger fresh bounded listings for both probes and the original upload. The check SHALL NOT run whole-file deletion, queue cleanup, abort unrelated uploads, retry writes or bypass protection.
 
 #### Scenario: A delete response already rules out success
 
-- **WHEN** an ordinary delete is refused or a delete under verified active requested retention is accepted
-- **THEN** the check fails without a confirmation listing for that attempt and still attempts any remaining safe deletion within the deadline
-- **AND** an accepted protected delete produces the lock error even if another cleanup operation fails
+- **WHEN** a delete response or the combined results rule out success
+- **THEN** the check still attempts any remaining safe deletion within the deadline and fails without inspecting inherited retention or listing for confirmation
+- **AND** an accepted delete under verified requested retention produces the lock error even if another cleanup operation fails
+
+#### Scenario: Both version deletes are refused
+
+- **WHEN** neither probe requested a minimum and both confirmed immutable version deletes return 403
+- **THEN** the test checks active retention on both exact versions before confirmation listings
+- **AND** if either check fails, the test fails without confirmation listings
 
 #### Scenario: The deletion mode is uncertain
 

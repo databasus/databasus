@@ -2,7 +2,7 @@
 
 ## Why
 
-Supabase can reject batch deletion. The independent check from 05 covers visible probes and uploads but misses versions hidden by delete markers.
+Supabase can reject batch deletion. The shared cycle cleans up probes before checking for leftovers, which can hide a failed delete.
 
 ## What Changes
 
@@ -21,7 +21,7 @@ None.
 
 ## Impact
 
-Requires 04-02 and 05. Estimate 125 provider test lines and 25 lines for the guide and example settings. Change 07 requires both R2 and Supabase results in release CI.
+Requires 04-02 and 05. Estimate 155 provider test lines and 25 lines for the guide and example settings. Change 07 requires both R2 and Supabase results in release CI.
 
 Follow root and backend/AGENTS.md. No breaking changes.
 

@@ -4,13 +4,14 @@
 
 ### Requirement: S3 cleanup determines connection approval
 
-After both reads, saved and draft S3 tests SHALL return HTTP 200 with `isConnected=true` only for confirmed removal without requested retention or confirmed protection with requested retention. Other cleanup outcomes SHALL return HTTP 200 with `isConnected=false` and a safe reason in `error`. Both views SHALL show the failure. Only a successful test of the current settings SHALL enable saving the draft. The response fields stay unchanged.
+After both reads, saved and draft S3 tests SHALL return HTTP 200 with `isConnected=true` only after confirming removal of both probes without a requested minimum or protection of both versions under the rules below. Other cleanup outcomes SHALL return HTTP 200 with `isConnected=false` and a safe reason in `error`. Both views SHALL show the failure. Only a successful test of the current settings SHALL enable saving the draft. The response fields stay unchanged.
 
 #### Scenario: An editor chooses a protection period
 
 - **WHEN** the editor shows the Backup lock field
 - **THEN** it explains that a minimum requires a bucket without a default protection period
-- **AND** leaving it empty uses bucket rules without checking a minimum and requires the bucket to allow test file deletion
+- **AND** leaving it empty uses bucket rules without requesting or verifying a minimum
+- **AND** the field visibly warns that even administrators cannot remove protected files early and that clearing days or cancelling edits leaves existing locks in place, including after the editor clears the field
 
 #### Scenario: An ordinary test completes
 
@@ -19,9 +20,9 @@ After both reads, saved and draft S3 tests SHALL return HTTP 200 with `isConnect
 
 #### Scenario: Cleanup fails after both reads
 
-- **WHEN** deletion is unsafe, refused without verified requested protection, or cannot be confirmed
+- **WHEN** deletion is unsafe, a refusal lacks verified active retention or cleanup cannot be confirmed
 - **THEN** both operations report a cleanup error without a multipart stage or a protection failure code
-- **AND** both views show localized retry and access guidance separately from the safe diagnostic
+- **AND** both views show a neutral localized failure message and retry guidance separately from the safe diagnostic, without assuming a permission or connectivity problem
 - **AND** the editor keeps the draft for retesting without offering Save and the saved check leaves settings unchanged
 
 #### Scenario: Protection does not explain another failure
@@ -36,7 +37,7 @@ After both reads, saved and draft S3 tests SHALL return HTTP 200 with `isConnect
 
 ### Requirement: Cleanup errors protect storage credentials
 
-Cleanup diagnostics SHALL identify the failed operation without exposing provider response content, object keys, credentials or signed requests.
+Cleanup diagnostics SHALL identify the failed operation, distinguish denied access from an inconclusive check and omit provider response content, object keys, credentials and signed requests.
 
 #### Scenario: A cleanup refusal echoes a secret
 
@@ -103,13 +104,24 @@ Saved and draft S3 tests SHALL verify requested protection first and use fresh `
 #### Scenario: A probe without an explicit minimum
 
 - **WHEN** a saved or unsaved S3 test has no minimum and the bucket applies its own retention
-- **THEN** the test verifies the written content without inspecting lock settings or sending retention headers
-- **AND** a refusal to delete fails the test even if the bucket enforces retention
+- **THEN** the test sends no retention headers and requires no bucket lock configuration lookup
+- **AND** after a 403 on each exact version, the test accepts active COMPLIANCE or GOVERNANCE retention confirmed on each of those versions under the same listing rules as requested protection
+
+#### Scenario: An unexplained refusal
+
+- **WHEN** a delete returns 403 without a requested minimum and either version lacks a confirmed immutable ID or its retention is absent, expired, unreadable or ambiguous
+- **THEN** the test fails with a cleanup error even if the bucket has a default or a different version is protected
+
+#### Scenario: Only one probe remains protected
+
+- **WHEN** no minimum was requested and one delete succeeds while the other returns 403 under inherited retention
+- **THEN** the test fails without inspecting retention or listing for confirmation because neither outcome applies to both probes
 
 #### Scenario: A protected test object
 
-- **WHEN** both exact versions have verified active retention requested in the tested settings, both deletes return 403 and fresh listings confirm the protected versions remain without the original upload
+- **WHEN** both exact versions have verified active retention, both deletes return 403 and fresh listings confirm the protected versions remain without the original upload
 - **THEN** the test succeeds without bypassing protection
+- **AND** an explicit minimum still requires verified COMPLIANCE for at least that period on each version and a bucket without a default
 
 #### Scenario: The service lacks Object Lock
 
