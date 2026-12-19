@@ -2,16 +2,16 @@
 
 ## Context
 
-backend/cmd/databasus/desktop_backups_test.go:24 covers engine round trips. docs/testing.md:20 calls for a distinct observable outcome.
+`desktop/tests/window.test.js:58` checks hiding and reopening the window. `backend/cmd/databasus/desktop_backups_test.go:24` covers manual backups. Neither checks that scheduled work continues while the window is hidden as required by `docs/architecture.md:336`.
 
 ## Goals / Non-Goals
 
-Prove the installed launcher keeps working with the window hidden. Keep the engine matrix in its existing suites.
+Exercise the packaged application offline. Leave engine compatibility to the Go suites.
 
 ## Decisions
 
-Run one scheduled encrypted backup against a pre-provisioned disposable PostgreSQL endpoint. Check the connected version and distinct restored rows. Share the window fixture. Starting Docker from the offline account would invalidate the check. Keep manual backup and other engine checks in the existing Go suites.
+Reuse `withWindow` from `desktop/tests/window.test.js:17` and `withPostgres` and `sql` from `desktop/tests/backend-cluster.js`. A separate temporary profile keeps the source and target databases isolated from Desktop's internal cluster. The fixture supplies the loopback port and password, so the operator needs no database setup or Docker access.
 
 ## Risks / Trade-offs
 
-One major cannot establish cross-version compatibility → use PostgreSQL 17 as a packaging smoke check only. No engine behavior changes.
+The smoke test covers only bundled PostgreSQL 17. It does not check connections to independently installed servers.

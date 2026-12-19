@@ -4,13 +4,18 @@
 
 | Changed | Tests it can break | Why |
 |---|---|---|
-| Packaged backup journey, disposable endpoint and offline instructions | test:offline | A hidden window or an external dependency could prevent scheduled work or restore |
+| Shared window fixture | Desktop window tests | Changes to launch or cleanup could break relaunch and recovery |
+| Offline test, package command and instructions | test:offline | A hidden window or missing tools could prevent backup or restore |
 
-Run `pnpm --dir desktop test:offline` separately on Linux x64 with no outbound network, Docker socket or system database clients in the application account. Supply a valid loopback port and credentials through the test harness only. Confirm PostgreSQL 17. Use unique source and target names, register cleanup immediately and seed identifiable rows. Keep the schedule disabled until the window is confirmed hidden. Enable it through the API. Require completion and an encrypted archive while still hidden. Reopen the window, restore that archive and compare the target rows with the source. Keep credentials out of assertions.
+On Linux x64, build with `mise run desktop:build` and run `pnpm --dir desktop test` for the shared fixture. Run `pnpm --dir desktop test:offline` separately with only loopback networking and no access to the Docker socket or system database clients.
+
+1. Start a separate temporary cluster from the package. Confirm PostgreSQL 17, seed identifiable rows in a unique source database and create an empty target with a distinct name. Keep credentials out of logs and assertions.
+2. Keep scheduling disabled until the window is confirmed hidden. Enable it through the API. Verify the backup completes with encryption while the window stays hidden.
+3. Reopen the window, restore that archive and compare target rows with the source. Stop the cluster and remove temporary profiles even on failure.
 
 ## Not selected
 
-No existing runner-selected code or tests change. Desktop has no repository selector. The new packaged check runs directly. Existing Go engine suites retain client version coverage. This check targets scheduling and the offline package only.
+Desktop has no repository selector, so both commands run directly. The Go engine suites cover other client versions and do not use the Desktop test fixtures.
 
 ## Selection
 
