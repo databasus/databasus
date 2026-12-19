@@ -22,13 +22,14 @@ Use dedicated private buckets shared by local and CI runs. Document setup, key r
 | [Cloudflare R2](https://developers.cloudflare.com/r2/buckets/bucket-locks/) | Unversioned, discover region | One-day rule only on `databasus_locked/` |
 | [Supabase Storage](https://supabase.com/docs/guides/storage/s3/compatibility) | Dedicated project with versioning off on the test bucket | None |
 | [Neon Object Storage](https://neon.com/docs/storage/s3-compatibility) | Dedicated project without versioning or locks | Stored configuration cannot prove enforcement |
+| [UpCloud Managed Object Storage](https://upcloud.com/docs/guides/connecting-to-an-object-storage-instance-s3cmd/) | Dedicated unversioned bucket, discover region | [Object Lock](https://upcloud.com/docs/products/managed-object-storage/object-locking/) requires separate closed beta access |
 | [AWS S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html) | Versioned general purpose bucket | Object Lock |
 
 Enable Object Lock without default retention. Defaults can retain probes and prevent explicit protection (`s3/object_lock.go:41–68`). Keep `databasus_e2e_` unlocked. Expire protected test objects after retention, including noncurrent versions and markers where supported. Configure stale upload expiry where supported except on Neon and Supabase.
 
 ### One shared cycle
 
-Use one cloud table for settings, routing, inventory and lock capabilities. Reuse `decideObjectStorageRun` and the existing cycle. Validate HTTPS hosts, region and exact paths before signing. Require port 443, reject userinfo, query, fragments, redirects and lookalikes. Use regional AWS and B2 endpoints. Preserve the [Supabase base path](https://supabase.com/docs/guides/storage/s3/authentication) in both clients.
+Use one cloud table for settings, routing, inventory and lock capabilities. Reuse `decideObjectStorageRun` and the existing cycle. Validate HTTPS hosts, region and exact paths before signing. Require port 443, reject userinfo, query, fragments, redirects and lookalikes. Use regional AWS and B2 endpoints. Use only the UpCloud S3 endpoint with the existing region discovery flow. Its IAM and STS endpoints serve different APIs. Preserve the [Supabase base path](https://supabase.com/docs/guides/storage/s3/authentication) in both clients.
 
 Share the settings decision across test packages. The R2 restart case in `backend/internal/modules/storages/s3_compliance_test.go:620–657` reads the environment independently. Pass only validated settings to storage creation and keep its existing restart assertions. CI credentials stay confined to the provider group.
 
@@ -58,4 +59,4 @@ Limit only independent client requests to three attempts including SDK retries. 
 
 Remove both per-service S3 flags from settings, examples, documentation and CI. The shared flag applies to all cloud cycles together. Keep the logical Neon database flag separate. Comment example settings so they cannot overwrite injected values.
 
-After the live pass, install repository secrets before enabling release CI for all seven targets. Reuse the serial group's required package and child pairs (`scripts/ci/ci_selection.py:36–48`, `scripts/testing/backend_runs.py:104–111`). Roll back workflow and tests together and leave expiry rules in place.
+After the live pass, install repository secrets before enabling release CI for all eight targets. Reuse the serial group's required package and child pairs (`scripts/ci/ci_selection.py:36–48`, `scripts/testing/backend_runs.py:104–111`). Roll back workflow and tests together and leave expiry rules in place.

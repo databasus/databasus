@@ -2,9 +2,9 @@
 
 ## ADDED Requirements
 
-### Requirement: Seven S3 targets prove the same file lifecycle
+### Requirement: Eight S3 targets prove the same file lifecycle
 
-Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storage and AWS S3 SHALL run the same ordinary Databasus cycle. Independent inspection of the configured bucket SHALL establish the contents of the entire run prefix before teardown. Any failed operation or incomplete evidence SHALL fail the cycle even if teardown succeeds.
+Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storage, UpCloud Managed Object Storage and AWS S3 SHALL run the same ordinary Databasus cycle. Independent inspection of the configured bucket SHALL establish the contents of the entire run prefix before teardown. Any failed operation or incomplete evidence SHALL fail the cycle even if teardown succeeds.
 
 #### Scenario: The connection test leaves a probe
 
@@ -73,7 +73,7 @@ Only requests owned by the independent test client SHALL have a three-attempt li
 
 ### Requirement: One flag requires all cloud S3 checks
 
-`mise run test` and `mise run test-change` SHALL load cloud settings from `.env`. Each of NEON, R2, SUPABASE, B2 and AWS uses `TEST_<service>_S3_` with ENDPOINT, BUCKET, ACCESS_KEY, SECRET_KEY and, except for R2, REGION. `TEST_IS_CLOUD_S3_REQUIRED` SHALL accept only `true`, `false` or empty. Setting it to `true` SHALL require all five. Both containers SHALL always run in the shared suite.
+`mise run test` and `mise run test-change` SHALL load cloud settings from `.env`. Each of NEON, R2, SUPABASE, B2, UPCLOUD and AWS uses `TEST_<service>_S3_` with ENDPOINT, BUCKET, ACCESS_KEY, SECRET_KEY and, except for R2 and UPCLOUD, REGION. `TEST_IS_CLOUD_S3_REQUIRED` SHALL accept only `true`, `false` or empty. Setting it to `true` SHALL require all six. Both containers SHALL always run in the shared suite.
 
 #### Scenario: Local settings are optional
 
@@ -115,6 +115,20 @@ Local and CI runs SHALL share dedicated test buckets. Each run SHALL use a uniqu
 
 - **WHEN** another run starts in that bucket
 - **THEN** it leaves the interrupted run's objects and uploads untouched regardless of age
+
+### Requirement: UpCloud uses the service S3 endpoint
+
+Both clients SHALL use `https://<service>.upcloudobjects.com` with one service DNS label, port 443 and no path beyond the root, userinfo, query or fragment. The ordinary cycle SHALL discover the region and verify the inventory of a dedicated unversioned bucket.
+
+#### Scenario: An UpCloud endpoint points to another API or host
+
+- **WHEN** the endpoint uses the IAM or STS port or path, or a lookalike host
+- **THEN** reject TEST_UPCLOUD_S3_ENDPOINT before signing or sending any request
+
+#### Scenario: UpCloud runs without a region setting
+
+- **WHEN** the four UpCloud connection settings are valid
+- **THEN** run the shared cycle using region discovery and require an empty final inventory of objects and unfinished uploads under the run prefix
 
 ### Requirement: Supabase uses a dedicated test bucket
 
@@ -174,7 +188,7 @@ Each R2 run SHALL validate the account endpoint before sending credentials, use 
 
 **Reason**: The shared cloud settings rule replaces the Neon-specific switch.
 
-**Migration**: Remove `TEST_IS_NEON_S3_REQUIRED`. Use `TEST_IS_CLOUD_S3_REQUIRED=true` to require all five clouds. Keep the existing Neon connection settings.
+**Migration**: Remove `TEST_IS_NEON_S3_REQUIRED`. Use `TEST_IS_CLOUD_S3_REQUIRED=true` to require all six clouds. Keep the existing Neon connection settings.
 
 ### Requirement: R2 settings follow the Neon skip policy
 
