@@ -536,6 +536,7 @@ The plan follows the implementation. An agent that finds an affected area the pl
 ### What runs separately
 
 - On Linux x64, run `mise run desktop:build`. In a graphical session launch with `IS_DISABLE_ANONYMOUS_TELEMETRY=true aa-exec -p playwright-chromium -- pnpm --dir desktop exec electron .`. Quit from the tray. After rebuilding, run the profile, PostgreSQL, backend and window tests with `aa-exec -p playwright-chromium -- xvfb-run -a pnpm --dir desktop test` (requires Xvfb and xauth). Both commands use the [Ubuntu AppArmor profile](how-to-setup-vm.md#browser-for-coding-agents). Omit the prefix on systems without user namespace restrictions. Development ignores `DATABASUS_INSTALLATION_METHOD`. Installed builds forward it to the backend.
+- To check scheduled backups after the Linux x64 build, run `aa-exec -p playwright-chromium -- xvfb-run -a pnpm --dir desktop test:offline`. The test uses bundled PostgreSQL 17, waits for an encrypted backup while the window is hidden, then reopens the window and compares the restored rows. Network access can stay enabled.
 - The rootful Podman subset (`mise run agent:e2e-podman`) needs its socket configured.
 - The filesystem suite (`mise run test-filesystem`) needs host support for NFS/CIFS and their mount clients.
 - Every suite can also run directly when checking a change that touches it. The [commands](#commands) below include hidden CI tasks, which remain callable by name.

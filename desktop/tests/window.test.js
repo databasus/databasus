@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { _electron } from "../../frontend/node_modules/@playwright/test/index.mjs";
-import { installation } from "./backend-cluster.js";
+import { installation, resources, sql, withPostgres } from "./backend-cluster.js";
 import { executable, isWindows } from "../src/tools.js";
 import { listen } from "./listener.js";
 
@@ -84,9 +84,14 @@ test("refocuses and isolates the same packaged window on relaunch", async (conte
   });
 });
 
-const account = { name: "Desktop", email: "owner@example.com", password: "desktop-password-123" };
+const polling = { interval: 500, timeout: 120000 };
+const account = {
+  name: "Desktop",
+  email: "owner@example.com",
+  password: "desktop-password-123",
+};
 
-async function prepareRecovery(page, context) {
+async function createWorkspace(page) {
   async function callApi({ path, body, method, token }) {
     const url = "/api/v1/" + path + (token ? "?token=" + encodeURIComponent(token) : "");
     const response = await fetch(url, {
@@ -113,7 +118,17 @@ async function prepareRecovery(page, context) {
   }
 
   const { id: workspaceId } = await request("workspaces", { name: "Original workspace" });
-  await request("storages", { workspaceId, name: "Archive", settings: { type: "LOCAL" } });
+  const { id: storageId } = await request("storages", {
+    workspaceId,
+    name: "Archive",
+    settings: { type: "LOCAL" },
+  });
+
+  return { request, download, key, workspaceId, storageId };
+}
+
+async function prepareRecovery(page, context) {
+  const { request, download, key, workspaceId } = await createWorkspace(page);
 
   async function getCompletedBackup() {
     const [latest] = (await request("instance-backups?limit=1")).items;
@@ -121,7 +136,7 @@ async function prepareRecovery(page, context) {
     return latest;
   }
 
-  const backup = await context.waitFor(getCompletedBackup, { interval: 500, timeout: 120000 });
+  const backup = await context.waitFor(getCompletedBackup, polling);
   const archiveToken = await request("instance-backups/" + backup.id + "/download-tokens", {
     copyId: backup.copies[0].id,
   });
@@ -176,4 +191,120 @@ test("restores the original workspace in the same packaged window", async (conte
       await page.getByText("Original workspace", { exact: true }).first().waitFor();
     });
   }
+});
+
+function prepareDatabases({ root, candidate }) {
+  assert.match(sql(root, "SHOW server_version", "postgres"), /^17\./);
+  sql(root, "CREATE DATABASE orders", "postgres");
+  sql(root, "CREATE DATABASE restored", "postgres");
+  sql(root, "CREATE TABLE notes AS VALUES (1, 'draft'), (2, 'paid')", "orders");
+
+  return {
+    type: "POSTGRES_LOGICAL",
+    host: "127.0.0.1",
+    port: candidate.postgresPort,
+    username: "postgres",
+    password: candidate.postgresPassword,
+    sslMode: "disable",
+    sshTunnel: { isEnabled: false },
+    cpuCount: 1,
+  };
+}
+
+async function scheduleHiddenBackup({ page, window, connection, context }) {
+  const { request, workspaceId, storageId } = await createWorkspace(page);
+  const { id } = await request("databases", {
+    workspaceId,
+    name: "Orders",
+    notifierIds: [],
+    settings: {
+      ...connection,
+      database: "orders",
+      includeSchemas: [],
+      excludeTables: [],
+      excludeTableData: [],
+      isSkipUserMappings: false,
+    },
+  });
+
+  const path = "backup-configs/" + id;
+  const config = await request(path);
+  assert.equal(config.isBackupsEnabled, false);
+
+  const hasReopened = await window.evaluateHandle((w) => {
+    w.close();
+
+    let hasShown = false;
+    w.once("show", () => {
+      hasShown = true;
+    });
+
+    return () => hasShown;
+  });
+  assert.equal(await window.evaluate((w) => w.isVisible()), false);
+
+  await request(
+    path,
+    {
+      isBackupsEnabled: true,
+      encryption: "ENCRYPTED",
+      storages: [{ storageId }],
+      settings: config.settings,
+    },
+    "PUT",
+  );
+
+  const backup = await context.waitFor(async () => {
+    const [latest] = (await request("logical-backups?databaseId=" + id)).items;
+    assert.equal(latest?.status, "COMPLETED");
+    return latest;
+  }, polling);
+
+  assert.equal(backup.encryption, "ENCRYPTED");
+  assert.equal(await hasReopened.evaluate((check) => check()), false);
+
+  return { request, backup };
+}
+
+test("offline restore uses the encrypted backup scheduled while the window is hidden", async (context) => {
+  using cluster = createHome();
+  using home = createHome();
+  const root = cluster.path;
+
+  await withPostgres(
+    async ({ candidate }) => {
+      const connection = prepareDatabases({ root, candidate });
+
+      await withWindow({ home }, async (page, desktop, reopen) => {
+        const window = await desktop.browserWindow(page);
+        const { request, backup } = await scheduleHiddenBackup({
+          page,
+          window,
+          connection,
+          context,
+        });
+
+        await reopen();
+        await context.waitFor(() => window.evaluate((w) => w.isVisible()).then(assert.ok));
+
+        const restore = await request("restores", {
+          backupId: backup.id,
+          target: {
+            ...connection,
+            database: "restored",
+            isExcludeExtensions: false,
+            isRestoreOwnership: false,
+            isRestorePrivileges: false,
+          },
+        });
+        await context.waitFor(async () => {
+          assert.equal((await request("restores/" + restore.id)).status, "COMPLETED");
+        }, polling);
+
+        const rows = "SELECT * FROM notes ORDER BY 1";
+        assert.equal(sql(root, rows, "restored"), sql(root, rows, "orders"));
+      });
+    },
+    { root, resources },
+  );
 });

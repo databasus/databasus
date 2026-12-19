@@ -5,9 +5,9 @@
 | Changed | Tests it can break | Why |
 |---|---|---|
 | Shared window fixture | Desktop window tests | Changes to launch or cleanup could break relaunch and recovery |
-| Offline test, package command and instructions | test:offline | A hidden window or missing tools could prevent backup or restore |
+| Scheduled backup test, package command and instructions | test:offline | A hidden window or missing tools could prevent backup or restore |
 
-On Linux x64, build with `mise run desktop:build` and run `pnpm --dir desktop test` for the shared fixture. Run `pnpm --dir desktop test:offline` separately with only loopback networking and no access to the Docker socket or system database clients.
+On Linux x64, build with `mise run desktop:build` and run `pnpm --dir desktop test` for the shared fixture. Run `pnpm --dir desktop test:offline` separately in the same environment.
 
 1. Start a separate temporary cluster from the package. Confirm PostgreSQL 17, seed identifiable rows in a unique source database and create an empty target with a distinct name. Keep credentials out of logs and assertions.
 2. Keep scheduling disabled until the window is confirmed hidden. Enable it through the API. Verify the backup completes with encryption while the window stays hidden.
