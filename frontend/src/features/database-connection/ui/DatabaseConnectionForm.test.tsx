@@ -330,7 +330,7 @@ describe('DatabaseConnectionForm', () => {
     stubClipboardUnavailable();
 
     fireEvent.click(screen.getByRole('button', { name: 'Parse from clipboard' }));
-    fireEvent.change(await screen.findByPlaceholderText('Paste your connection string here...'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Paste from clipboard' }), {
       target: { value: 'mysql://user:secret@pasted.example.com:3306/shop' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));

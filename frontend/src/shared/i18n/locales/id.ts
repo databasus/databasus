@@ -90,7 +90,6 @@ export const id: typeof en = {
       title: 'Tempel dari clipboard',
       submit: 'Kirim',
       description: 'Akses clipboard otomatis tidak tersedia. Tempel konten di bawah ini.',
-      placeholder: 'Tempel connection string di sini...',
     },
     oauthCallback: {
       failedTitle: 'Autentikasi gagal',
@@ -276,7 +275,7 @@ export const id: typeof en = {
     externalRegistrations: {
       title: 'Izinkan pendaftaran eksternal',
       description:
-        'Nonaktif secara bawaan. Jika aktif, siapa pun bisa membuat akun dari layar masuk. Jika nonaktif, orang baru bergabung lewat tautan undangan yang dibuat admin ruang kerja.',
+        'Nonaktif secara bawaan. Jika aktif, siapa pun bisa membuat akun dari layar masuk.',
     },
     memberInvitations: {
       title: 'Izinkan undangan dari anggota',

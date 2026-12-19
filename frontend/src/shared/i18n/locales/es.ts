@@ -111,7 +111,6 @@ export const es: typeof en = {
       submit: 'Aplicar',
       description:
         'El acceso automático al portapapeles no está disponible. Pegue el contenido a continuación.',
-      placeholder: 'Pegue aquí la cadena de conexión...',
     },
     oauthCallback: {
       failedTitle: 'Error de autenticación',
@@ -313,7 +312,7 @@ export const es: typeof en = {
     externalRegistrations: {
       title: 'Permitir registros externos',
       description:
-        'Desactivado por defecto. Si está activado, cualquier persona puede crear una cuenta desde la pantalla de inicio de sesión. Si está desactivado, las personas nuevas entran con enlaces de invitación que crean los administradores de los espacios de trabajo.',
+        'Desactivado por defecto. Si está activado, cualquier persona puede crear una cuenta desde la pantalla de inicio de sesión.',
     },
     memberInvitations: {
       title: 'Permitir invitaciones de miembros',

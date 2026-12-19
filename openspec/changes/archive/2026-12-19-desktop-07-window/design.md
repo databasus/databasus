@@ -28,7 +28,11 @@ Forward `DATABASUS_INSTALLATION_METHOD` to the backend only for installed builds
 
 ```text
 Databasus
-  [Existing application interface]
+  Add database → PostgreSQL → Connection → Continue
+  Settings → Allow external registrations [switch]
+    Off by default. When enabled, anyone can create an account from the sign-in screen.
+  Add member → Existing account → Add member (disabled on “No users found.”)
+  Paste from clipboard → Text field → Submit
 Tray
   Open Databasus (primary)
   Quit
@@ -36,6 +40,7 @@ Tray
 Databasus could not start / Databasus could not quit / Databasus stopped
   <failed stage and safe next step>
   The internal database may still be running. (if applicable)
-  Logs: <folder> (when available)
+  PostgreSQL log: <path>
+  Backend log: <path> (after backend launch)
   [Close] (primary)
 ```

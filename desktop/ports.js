@@ -1,5 +1,7 @@
 import { createServer } from "node:net";
 
+export const unavailablePorts = "Local ports busy. Free two ports in 47300–47499 on 127.0.0.1.";
+
 function isAvailable(port) {
   return new Promise((resolve, reject) => {
     const probe = createServer();
@@ -27,7 +29,7 @@ export async function selectPorts(saved, postgresPort) {
       port++;
     }
 
-    if (port > 47499) throw new Error("Too few free Desktop ports on 127.0.0.1");
+    if (port > 47499) throw new Error(unavailablePorts);
 
     ports[service] = port++;
   }

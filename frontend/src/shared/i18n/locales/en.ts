@@ -109,7 +109,6 @@ export const en = {
       title: 'Paste from clipboard',
       submit: 'Submit',
       description: 'Automatic clipboard access is not available. Please paste your content below.',
-      placeholder: 'Paste your connection string here...',
     },
     oauthCallback: {
       failedTitle: 'Authentication Failed',
@@ -302,7 +301,7 @@ export const en = {
     externalRegistrations: {
       title: 'Allow external registrations',
       description:
-        'Off by default. When enabled, anyone can create an account from the sign-in screen. When disabled, new people join through invitation links that workspace admins create.',
+        'Off by default. When enabled, anyone can create an account from the sign-in screen.',
     },
     memberInvitations: {
       title: 'Allow member invitations',

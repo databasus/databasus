@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import type { Database } from '@/entities/databases';
+import { useIsDesktop } from '@/entities/users';
 import { verificationAgentApi } from '@/entities/verification-agents';
 import { verificationRunsApi } from '@/pages/databases/verification/api/verificationRunsApi';
 import { type Verification } from '@/pages/databases/verification/model/verificationContract';
@@ -40,20 +41,19 @@ export const VerificationsComponent = ({ database, isCanManageDBs, scrollContain
 
   const [detailVerificationId, setDetailVerificationId] = useState<string | undefined>();
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const isServer = !useIsDesktop();
   const availability = useSessionQuery({
+    enabled: isServer,
     queryKey: ['verification-agent-count', database.workspaceId, database.id],
     queryFn: (signal) => verificationAgentApi.getAgentCount({ signal }),
   });
   useFixedQueryPolling({
     query: availability,
+    isEnabled: isServer,
     intervalMs: AGENT_AVAILABILITY_REFRESH_MS,
     shouldRunInBackground: true,
   });
-  const hasAgents = availability.error
-    ? undefined
-    : availability.data
-      ? availability.data.agentCount > 0
-      : undefined;
+  const hasNoAgents = !availability.error && availability.data?.agentCount === 0;
   const [cancellingVerificationId, setCancellingVerificationId] = useState<string | undefined>();
 
   const fetchVerificationsPage = async (after: string | undefined) => {
@@ -117,7 +117,7 @@ export const VerificationsComponent = ({ database, isCanManageDBs, scrollContain
 
       <p className="mt-2 max-w-2xl text-sm text-muted">{t('verification.runs.description')}</p>
 
-      {hasAgents === false && (
+      {hasNoAgents && (
         <Alert
           className="!mt-3 max-w-[400px]"
           color="warning"
