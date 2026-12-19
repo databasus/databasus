@@ -4,20 +4,33 @@
 
 | Changed | Tests it can break | Why |
 |---|---|---|
-| Managed scenarios, configuration and guide | ObjectStorage tests and TestKeyRedactor in the provider root | Run configured Supabase and the existing R2 cycle. Check partial, invalid, optional and required Supabase settings, encoding and redaction. Reject an unrelated host, a lookalike suffix and a wrong path before signing or sending requests. Verify both clients preserve the valid hosted path. Require actual backup absence. Retain Garage and Neon coverage. |
-| Probe cleanup | Shared ObjectStorage cycles | Require success without requested retention and independent absence before backup writes. Seed a leftover probe, a key outside the probe subdirectory and an unfinished upload in separate isolated runs. Fail before backup writes on each, interrupted discovery or denied deletion, even if teardown succeeds. Preserve neighbors and history checks. |
-| Independent inventory | TestNeonObjectStorageCycleOnContainer and R2 | Keep R2 restricted to confirmed unversioned storage. In one versioned MinIO bucket use two isolated prefixes. Hide a data version under a marker in one. In the other leave only a marker after deleting the exact data version. Verify each fixture by version listing and require an empty ordinary listing in each. Check each prefix independently and require two failures before teardown. Preserve both inventories and hidden keys until container disposal. Incomplete required version inspection must also fail. |
-| Individual teardown | TestGarageObjectStorage and TestNeonObjectStorageCycleOnContainer | Add an owned unfinished upload alongside the interrupted Garage probe. Require only the original failure, empty final inventory and unchanged neighbor bytes. In the existing MinIO delete refusal, keep the batch rejection and key assertion. Verify the refused object alone remains and the owned upload is aborted. |
-| Failure diagnostics | TestNeonObjectStorageCycleOnContainer | Exercise the managed detail policy in the MinIO refusal with synthetic credentials, a signed URL and distinctive response text in the error. Require the bucket, endpoint and operation in that failure. Exclude both keys, the signed request and response text from failures and logs. Check target and operation on inventory failure too. |
-| Interrupted run | One-time local check with the existing gateway | Hold the first write, read the exact prefix from the checkout’s `temp/supabase-runs/` and match it to the request. Accept the write, terminate the isolated test process abruptly before cleanup and recover the same prefix without test output. Verify the record excludes credentials. Clean that prefix and its record, leaving a concurrent run intact. Record the outcome here. |
-| Supabase setup and recovery | Review the procedure in docs/testing.md | Verify the guide explains project-wide key access and the dedicated project boundary. Require native `DISABLED` on the dedicated bucket at setup and again before recovery. With enabled, suspended or unreadable status, stop without writes, deletes, aborts or an absence claim despite empty S3 listings. For a confirmed stopped run use the prefix recorded before writing, exclude a live neighbor and verify both final listings. |
+| Shared cycle | ObjectStorage on all seven targets | Check empty prefix after connection, lengths, SHA-256, both preflights, exact keys including numbered parts before deletion, deletion and cancellation after a confirmed part. |
+| Inventory | MinIO, Garage and cloud cycles | Seed only a leftover probe to verify that backup writes stop. Inspect the entire prefix, including unfinished uploads, on every run. Reject incomplete pagination, inaccessible history or changed R2 evidence. |
+| Version inspection | Versioned MinIO | Fail independently on a hidden version with a marker and a lone marker despite empty visible listings. Overwrite an expected key with identical bytes. Confirm two versions without markers and otherwise correct inventory. Fail before deletion. |
+| Isolation | Garage interruption, MinIO refusal and overlap | Abort owned uploads in both failures. Preserve errors and neighbors. Only the refused key remains on MinIO. Reject unversioned batch cleanup. Require distinct MinIO prefixes and both region modes. Check each run's final inventory in shared teardown. |
+| Settings and diagnostics | TestDecideObjectStorageRun and TestKeyRedactor | Cover valid and invalid flags, optional skips, partial and missing required settings, routing, lookalikes and redaction for all five clouds. MinIO's wrong secret and one unreachable gateway must fail without skipping. Report target, operation and failed key without exposing credentials, encoded forms, signed URLs or response bodies. |
+| R2 settings | TestStorageFileCleanupCompliance | With otherwise complete R2 settings, reject an invalid shared flag before storage creation with zero outbound requests. Skip unconfigured optional R2. On live R2 keep cleanup pending after clearing the minimum and restarting. |
+| Supabase | TestObjectStorageGateway | Verify both base paths. Reject unsupported, denied, ambiguous or versioned replies even with empty listings. Incomplete preflight also stops all mutations. Check manual cleanup instructions preserve uncertain and concurrent prefixes. |
+| Protection | TestMinIOObjectStorageProtection, three hosted protection cases, TestCheckDeletion and TestDeleteFile | Require the active retention error from both operations alongside verified COMPLIANCE, deadline, version and intact bytes. Denied access, failed listings and unknown retention must not match. Require R2's exact 409 ObjectLockedByBucketPolicy. Reuse restart, deadline, partial removal and resumption coverage. |
+| Retries and compatibility | TestObjectStorageGateway and existing S3 regressions | Check transient recovery, three-attempt exhaustion including SDK retries, cancellation and no unsafe replay. Reuse TestSaveFileRetries, probes and deletion tests. Repeat each reproduced failure live. |
+| Workflow | scripts suite | Check eleven declarations, uncached serial race runs on both architectures, secret mapping, shared flag, commented examples, logical Neon isolation and publication prerequisites. Reuse `native_runner_selection_test.py:195–222` for missing and skipped children. Keep one shared CI fixture for failed and wrong-package results with passing peers and a failed process with all children passing. |
+
+## Development verification
+
+Pending task 3.1. Record date, target, child, connection, independent inventory, protection where applicable and verdict or safe failure stage. Include Supabase versioning and preflight evidence before writes. Keep secrets and raw output out. Verify cloud expiry separately.
 
 ## Not selected
 
-- No release trigger, engine, user interface or production client changes. Live tests may skip without settings locally. A local skip leaves hosted compatibility unverified. Release workflow checks belong to 07.
+Remove the MinIO cases that replace file contents or deny multipart listing before cancellation. The two diagnostics lose dedicated coverage. Skip artificial removal of a numbered part. The shared cycle still checks SHA-256, the exact inventory and an uploaded part before cancellation.
+
+No engines, UI, HTTP contracts or release triggers change. Local fixtures cannot certify native CI. Skips provide no hosted evidence. Interrupted Neon Object Storage and Supabase runs require manual cleanup.
 
 ## Selection
 
 ```tests
 backend ./internal/modules/storages/internal/providers -run Test.*ObjectStorage|TestKeyRedactor
+backend ./internal/modules/storages/internal/providers/s3 -run TestCheckDeletion|TestDeleteFile|TestTestConnection|TestSaveFile|TestOpenFile|TestEndpointRouting|TestDiscoverRegion|TestGateway
+backend ./internal/modules/storages -run TestStorageFileCleanup|TestS3Compliance|TestTestStorageProtection|TestS3MultipartProbe|TestS3Gateway
+backend ./internal/modules/storages/internal/files -run TestRunPass|TestClaimDue
+suite scripts
 ```

@@ -2,12 +2,14 @@
 
 ## Why
 
-Supabase can reject batch deletion. The shared cycle cleans up probes before checking for leftovers, which can hide a failed delete.
+Release CI requires only Neon. Test cleanup can hide failed deletes, and an empty listing can hide retained versions.
 
 ## What Changes
 
-- Add a dedicated, never-versioned Supabase bucket to the shared cycle from 04-02 and require a successful test without requested retention and independent proof of probe removal on every target.
-- Verify individual cleanup, detect hidden versions on MinIO and document recovery after an interrupted run.
+- Prepare dedicated buckets and run one file cycle on Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storage and AWS S3.
+- Inspect Supabase before writing and all buckets before teardown. Distinguish active retention from other deletion errors. Bound independent client retries and fix reproduced compatibility defects.
+- Each run cleans its own randomly named prefix. Remove timestamps and the Neon Object Storage sweep. Document manual cleanup after interruption.
+- **BREAKING** Replace `TEST_IS_NEON_S3_REQUIRED` and `TEST_IS_R2_S3_REQUIRED` with `TEST_IS_CLOUD_S3_REQUIRED` without aliases. Release CI requires all seven cycles and four protection checks on both architectures.
 
 ## Capabilities
 
@@ -17,14 +19,15 @@ None.
 
 ### Modified Capabilities
 
-- `managed-object-storage-tests` — Supabase and probe cleanup evidence.
+- `managed-object-storage-tests` defines the shared scenarios and settings.
+- `ci-pipeline` requires their results and isolates credentials.
 
 ## Impact
 
-Requires 04-02 and 05. Estimate 155 provider test lines and 25 lines for the guide and example settings. Change 07 requires both R2 and Supabase results in release CI.
+Follow root and backend/AGENTS.md. Estimate 300 provider test lines, 40 for compatibility fixes, 95 for workflow and CI tests and 45 for setup guidance and examples. CI needs 19 additional settings from repository secrets.
 
-Follow root and backend/AGENTS.md. No breaking changes.
+Size rationale: Reuse the file cycle, worker and transfer tests and CI runner. Further cuts risk losing version checks, lock refusals or missing-result detection. Measure after live verification.
 
 **Out of scope**
 
-- Changing release requirements, provisioning accounts, storing keys or running hosted checks on pull requests.
+Account and policy automation, secret storage in the repository, new release triggers, automatic Supabase crash recovery and changes to production retry or deletion guarantees.

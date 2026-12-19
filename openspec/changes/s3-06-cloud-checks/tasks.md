@@ -1,9 +1,24 @@
 # Tasks
 
-## 1. Extend the shared cycle
+## 1. Prepare test destinations
 
-- [ ] 1.1 Replace immediate probe cleanup with independent inspection of the entire run prefix after a successful test without requested retention. Stop before backup writes on leftovers or incomplete inspection. Cover visible objects, uploads, hidden versions and lone markers separately. Leave versioned MinIO fixtures for container disposal. Check upload cleanup after Garage interruption and MinIO delete refusal. Identify the target and operation in failures, including preflight and inventory. Verify sensitive details stay hidden. Run `go -C backend test -count=1 ./internal/modules/storages/internal/providers -run 'Test.*ObjectStorage'`.
+Live writes require the dedicated buckets, lock and expiry rules and scoped local credentials from design.md.
 
-## 2. Add Supabase
+- [ ] 1.1 Document setup, rotation and manual cleanup in docs/testing.md. Comment settings in .env.example. Replace per-cloud S3 flags with `TEST_IS_CLOUD_S3_REQUIRED`. Share validation between the provider table and the R2 restart case before storage creation. Verify refusals and restart with `mise exec -- go -C backend test -count=1 ./internal/modules/storages/internal/providers ./internal/modules/storages -run 'TestDecideObjectStorageRun|TestKeyRedactor|TestStorageFileCleanupCompliance'`.
 
-- [ ] 2.1 Reuse the shared settings checks and individual cleanup. Validate the hosted endpoint before authentication and preserve its path in both clients. Record the prefix before writing. Verify interrupted recovery as described in tests.md. Document project-wide key access, rotation, native `DISABLED` checks at setup and recovery, and scoped cleanup in docs/testing.md. Comment the examples in .env.example. Run `go -C backend test -count=1 ./internal/modules/storages/internal/providers -run 'Test.*ObjectStorage|TestKeyRedactor'` and `mise run backend:lint`.
+## 2. Share the lifecycle
+
+- [ ] 2.1 Inspect probes and complete inventories before teardown. Check each ordinary prefix again in shared teardown. Remove prefix timestamps, the Neon storage sweep and its tests, both diagnostic cases in tests.md and unused helpers. Keep overlapping MinIO cycles with explicit and discovered regions. Drop the standalone duplicate and the extra listings after both runs finish. Run `go -C backend test -count=1 ./internal/modules/storages/internal/providers -run 'TestGarageObjectStorage|TestNeonObjectStorageCycleOnContainer'`.
+- [ ] 2.2 Add B2, AWS and Supabase to the cycle. Check Supabase read-only before any write, preserve both clients' paths and limit independent retries. Verify locally with `go -C backend test -count=1 ./internal/modules/storages/internal/providers ./internal/modules/storages/internal/providers/s3 -run 'TestDecideObjectStorageRun|TestObjectStorageGateway|TestGateway|TestSaveFileRetries|TestDeleteFile|TestTestConnection'`.
+- [ ] 2.3 Add four protection cases. Distinguish active retention in preflight and deletion, verify R2's exact refusal and reuse deferred cleanup tests. Run `go -C backend test -count=1 ./internal/modules/storages/internal/providers ./internal/modules/storages/internal/providers/s3 ./internal/modules/storages ./internal/modules/storages/internal/files -run 'TestMinIOObjectStorageProtection|TestCheckDeletion|TestDeleteFile|TestStorageFileCleanupProtection|TestClaimDue|TestRunPass'`.
+
+## 3. Require verified results
+
+- [ ] 3.1 Reproduce and fix confirmed S3 defects with regression coverage. Repeat each failure live. Run `mise run backend:lint` and the seven-target command below. Record all eleven results in tests.md. Any missing, skipped or inconclusive check blocks rollout.
+- [ ] 3.2 Require all eleven children on both architectures in ci-release.yml. Scope secrets and the shared flag to the storage test step. Update docs/testing.md. Extend neon_secret_test.py and remove its missing and skipped child cases covered by the native runner. Run `mise exec -- python3 -m unittest discover -s scripts/ci/tests -t scripts -p '*_test.py'` and `mise run lint`.
+
+```sh
+mise exec -- env TEST_IS_CLOUD_S3_REQUIRED=true \
+  go -C backend test -v -count=1 -timeout 40m ./internal/modules/storages/internal/providers \
+  -run 'Test.*ObjectStorage|TestKeyRedactor'
+```
