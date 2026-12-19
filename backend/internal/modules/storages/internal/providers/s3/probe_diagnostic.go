@@ -78,7 +78,7 @@ func (b *bucket) probeFailure(stage string, err error) error {
 
 func (b *bucket) probeDiagnostic(err error) string {
 	switch {
-	case errors.Is(err, providers.ErrObjectLock):
+	case errors.Is(err, providers.ErrObjectLock) && getStatusCode(err) == 0:
 		return providers.ErrObjectLock.Error()
 	case errors.Is(err, context.DeadlineExceeded):
 		return "S3 request timed out"

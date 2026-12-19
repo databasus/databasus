@@ -56,6 +56,8 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 	t.Helper()
 	b.Requests = make(map[string]int)
 	b.Retention = make(map[string]time.Time)
+	owners := make(map[string]string)
+
 	var mu sync.Mutex
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b.RequestCount.Add(1)
@@ -155,6 +157,10 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 
 			w.WriteHeader(204)
 		case r.Method == http.MethodPost || r.Method == http.MethodPut:
+			if owner := r.Header.Get("X-Amz-Meta-Probe-Owner"); owner != "" {
+				owners[objectKey(r)] = owner
+			}
+
 			b.writeChunk(w, r)
 		case query.Has("versions") || query.Has("list-type") || query.Has("uploads"):
 			b.list(w, r)
@@ -201,6 +207,13 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 				return
 			}
 			if b.ReadContent != "" {
+				w.Header().Set("X-Amz-Meta-Probe-Owner", owners[key])
+
+				version := query.Get("versionId")
+				if version != "" && slices.Contains(b.Versions, S3Object{Key: key, ID: version}) {
+					w.Header().Set("X-Amz-Version-Id", version)
+				}
+
 				w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
 				w.Header().Set("Content-Type", "application/octet-stream")
 				_, _ = io.Copy(w, strings.NewReader(b.ReadContent))

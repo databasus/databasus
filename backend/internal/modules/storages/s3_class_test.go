@@ -155,6 +155,10 @@ func TestS3MultipartProbe(t *testing.T) {
 					parts.Add(1)
 				}
 				if r.Method == "DELETE" {
+					if scenario.name == "changed content" {
+						assert.NotEqual(t, currentKey, r.URL.Path)
+					}
+
 					if query.Has("uploadId") {
 						assert.Equal(t, currentKey, r.URL.Path)
 						assert.Equal(t, strings.TrimPrefix(currentKey, "/backups/"), query.Get("uploadId"))
@@ -163,6 +167,7 @@ func TestS3MultipartProbe(t *testing.T) {
 					w.WriteHeader(403)
 					return
 				}
+
 				if scenario.name == "new default" && query.Has("object-lock") && len(bucket.Versions)%2 == 1 {
 					_, _ = io.WriteString(
 						w,
@@ -170,11 +175,13 @@ func TestS3MultipartProbe(t *testing.T) {
 					)
 					return
 				}
+
 				if scenario.name == "changed content" && r.Method == "GET" && r.URL.Path == currentKey {
-					w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
-					_, _ = io.WriteString(w, "changed")
-					return
+					original := bucket.ReadContent
+					bucket.ReadContent = "changed"
+					defer func() { bucket.ReadContent = original }()
 				}
+
 				if scenario.status != 0 &&
 					((scenario.stage == "" && r.Method == "GET" && query.Has("versionId") && !query.Has("retention")) ||
 						(scenario.stage == "INITIATE" && query.Has("uploads")) ||

@@ -1,6 +1,7 @@
 package s3
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/minio/minio-go/v7"
@@ -112,7 +114,7 @@ func TestTestConnectionReplay(t *testing.T) {
 func TestTestConnectionMultipartFailure(t *testing.T) {
 	t.Parallel()
 
-	for _, failure := range []string{"timeout", "replacement", "refusal", "missing version ID"} {
+	for _, failure := range []string{"timeout", "unconfirmed timeout", "replacement", "refusal", "missing version ID"} {
 		t.Run("rejects the second file after "+failure, func(t *testing.T) {
 			t.Parallel()
 
@@ -154,7 +156,7 @@ func TestTestConnectionMultipartFailure(t *testing.T) {
 					w.WriteHeader(204)
 				case query.Has("partNumber"):
 					_, _ = io.Copy(io.Discard, r.Body)
-					if failure == "timeout" {
+					if strings.HasSuffix(failure, "timeout") {
 						<-r.Context().Done()
 						return
 					}
@@ -182,6 +184,10 @@ func TestTestConnectionMultipartFailure(t *testing.T) {
 					w.Header().Set("ETag", `"probe"`)
 				case r.Method == http.MethodGet:
 					mutex.Lock()
+					if firstKey == r.URL.Path && failure != "unconfirmed timeout" {
+						w.Header().Set("X-Amz-Version-Id", "first")
+					}
+
 					if failure == "missing version ID" {
 						assert.Equal(t, firstKey, r.URL.Path)
 						assert.Equal(t, "first", query.Get("versionId"))
@@ -208,9 +214,14 @@ func TestTestConnectionMultipartFailure(t *testing.T) {
 				return
 			}
 
-			assert.EqualValues(t, 1, deletions.Load())
+			if failure == "unconfirmed timeout" {
+				assert.Zero(t, deletions.Load())
+			} else {
+				assert.EqualValues(t, 1, deletions.Load())
+			}
+
 			switch failure {
-			case "timeout":
+			case "timeout", "unconfirmed timeout":
 				assert.Equal(t, "UPLOAD_PART", failureDetail.Stage)
 				assert.Contains(t, failureDetail.Diagnostic, "timed out")
 				assert.EqualValues(t, 1, aborts.Load())
@@ -275,7 +286,7 @@ func TestTestConnection(t *testing.T) {
 		{"names the missing bucket when the bucket does not exist", s3ProbeStub{putErrorCode: s3ErrCodeNoSuchBucket}, "does not exist"},
 		{"reports a denied write when credentials lack write access", s3ProbeStub{putErrorCode: s3ErrCodeAccessDenied}, "cannot write to"},
 		{"reports a denied read when credentials lack read access", s3ProbeStub{getErrorCode: s3ErrCodeAccessDenied}, "cannot read back from"},
-		{"reports the mismatch when the read returns different content", s3ProbeStub{servedContent: "corrupted"}, "different content"},
+		{"reports the mismatch when the read returns different content", s3ProbeStub{servedContent: "X" + connectionTestObjectContent[1:]}, "different content"},
 	} {
 		t.Run(failure.name, func(t *testing.T) {
 			t.Parallel()
@@ -425,6 +436,10 @@ func (exchange *probeExchange) handler(t *testing.T, scenario probeScenario) htt
 				owner = record.currentOwner
 			}
 
+			if scenario.version != "" {
+				w.Header().Set("X-Amz-Version-Id", scenario.version)
+			}
+
 			w.Header().Set("X-Amz-Meta-Probe-Owner", owner)
 			w.Header().Set("Content-Length", strconv.Itoa(len(connectionTestObjectContent)))
 			w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
@@ -468,41 +483,29 @@ type s3ProbeStub struct {
 func startS3ProbeServer(t *testing.T, stub s3ProbeStub) *httptest.Server {
 	t.Helper()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodPut:
-			if stub.putErrorCode != "" {
-				writeS3ErrorResponse(w, stub.putErrorCode)
-				return
-			}
+	bucket := &providertest.S3Bucket{ReadContent: cmp.Or(stub.servedContent, connectionTestObjectContent)}
 
-			w.Header().Set("ETag", `"probe"`)
-		case http.MethodGet:
-			if r.URL.Query().Has("versioning") {
-				writeXMLResponse(w, 200, "<VersioningConfiguration/>")
-				return
-			}
+	bucket.Commit = func(w http.ResponseWriter, key string) {
+		bucket.Versions = append(bucket.Versions, providertest.S3Object{Key: key, ID: "original"})
+		w.Header().Set("X-Amz-Version-Id", "original")
+	}
 
-			if stub.getErrorCode != "" {
-				writeS3ErrorResponse(w, stub.getErrorCode)
-				return
-			}
-
-			content := stub.servedContent
-			if content == "" {
-				content = connectionTestObjectContent
-			}
-
-			w.Header().Set("Content-Length", strconv.Itoa(len(content)))
-			w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
-			_, _ = w.Write([]byte(content))
-		case http.MethodDelete:
-			w.WriteHeader(http.StatusNoContent)
+	bucket.Respond = func(w http.ResponseWriter, r *http.Request) bool {
+		switch {
+		case r.Method == "PUT" && stub.putErrorCode != "":
+			writeS3ErrorResponse(w, stub.putErrorCode)
+		case r.Method == "GET" && stub.getErrorCode != "":
+			writeS3ErrorResponse(w, stub.getErrorCode)
+		case r.Method == "DELETE":
+			t.Error("unexpected probe removal")
+		default:
+			return false
 		}
-	}))
-	t.Cleanup(server.Close)
 
-	return server
+		return true
+	}
+
+	return bucket.Start(t)
 }
 
 func writeS3ErrorResponse(w http.ResponseWriter, code string) {
@@ -512,4 +515,190 @@ func writeS3ErrorResponse(w http.ResponseWriter, code string) {
 	}
 
 	writeXMLResponse(w, status, fmt.Sprintf("<Error><Code>%s</Code><Message>%s</Message></Error>", code, code))
+}
+
+func TestTestConnectionReadback(t *testing.T) {
+	t.Parallel()
+
+	for _, scenario := range []struct {
+		first, second, history string
+		canConnect             bool
+		reads                  int
+		removal                string
+	}{
+		{"absent", "unsupported", "", true, 3, ""},
+		{"unsupported", "absent", "Unversioned", true, 3, ""},
+		{"missing write", "exact", "", true, 2, "second"},
+		{"absent", "exact", "", true, 2, "second"},
+		{"exact", "unsupported", "", true, 3, "first"},
+		{"unsupported", "exact", "", true, 3, "second"},
+		{"exact", "absent", "", true, 2, "first"},
+		{"absent", "wrong", "", false, 2, ""},
+		{"unsupported", "denied", "", false, 3, ""},
+		{"exact", "absent", "Enabled", false, 2, "first"},
+		{"exact", "unsupported", "Enabled", false, 2, "first"},
+		{"absent", "exact", "Suspended", false, 1, ""},
+		{"unsupported", "exact", "Suspended", false, 1, ""},
+		{"absent", "exact", "protected", false, 1, ""},
+		{"unsupported", "exact", "protected", false, 1, ""},
+		{"wrong", "exact", "protected", false, 1, ""},
+		{"empty", "exact", "", false, 1, ""},
+		{"duplicate", "exact", "", false, 1, ""},
+		{"wrong", "exact", "", false, 1, ""},
+		{"no owner", "exact", "", false, 1, ""},
+		{"duplicate owner", "exact", "", false, 1, ""},
+		{"wrong owner", "exact", "", false, 1, ""},
+		{"fallback owner", "exact", "", false, 2, ""},
+		{"fallback content", "exact", "", false, 2, ""},
+		{"timeout", "exact", "", false, 1, ""},
+		{"other status", "exact", "", false, 1, ""},
+		{"exact", "unsupported", "protected", false, 2, "first"},
+		{"malformed", "exact", "", false, 1, ""},
+		{"other code", "exact", "", false, 1, ""},
+	} {
+		outcome := "rejects connection"
+		if scenario.canConnect {
+			outcome = "accepts connection"
+		}
+
+		history := cmp.Or(scenario.history, "unknown")
+		name := outcome + " with " + scenario.first + " then " + scenario.second + " and " + history + " history"
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			bucket := &providertest.S3Bucket{Versioning: scenario.history, HasObjectLock: true}
+			target := newStubBucket(t, bucket.Start(t))
+			if scenario.history == "protected" {
+				target.settings.ObjectLockDays = new(30)
+			}
+
+			keys := make(map[string]string)
+			var owner, version, mode, removal string
+			var reads int
+
+			bucket.Commit = func(w http.ResponseWriter, key string) {
+				assert.Less(t, len(keys), 2)
+
+				version, mode = "first", scenario.first
+				if len(keys) == 1 {
+					version, mode = "second", scenario.second
+				}
+
+				keys[version] = key
+
+				if mode != "missing write" {
+					w.Header().Set("X-Amz-Version-Id", version)
+				}
+
+				bucket.Retention[version] = time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+			}
+
+			bucket.Respond = func(w http.ResponseWriter, r *http.Request) bool {
+				query := r.URL.Query()
+				if value := r.Header.Get("X-Amz-Meta-Probe-Owner"); value != "" {
+					owner = value
+				}
+
+				if r.Method == "DELETE" {
+					assert.Empty(t, removal)
+					removal = query.Get("versionId")
+					assert.NotEmpty(t, removal)
+					assert.Equal(t, "/"+testBucketName+"/"+keys[removal], r.URL.Path)
+
+					w.WriteHeader(204)
+					return true
+				}
+
+				if r.Method != "GET" || query.Has("retention") || query.Has("versioning") || query.Has("object-lock") {
+					return false
+				}
+
+				reads++
+
+				if query.Has("versionId") {
+					assert.Equal(t, version, query.Get("versionId"))
+				} else {
+					assert.Contains(
+						t,
+						[]string{"unsupported", "missing write", "fallback owner", "fallback content"},
+						mode,
+					)
+				}
+
+				w.Header().Set("X-Amz-Meta-Probe-Owner", owner)
+				w.Header().Set("X-Amz-Version-Id", version)
+
+				content := connectionTestObjectContent
+
+				switch mode {
+				case "unsupported", "fallback owner", "fallback content":
+					if query.Has("versionId") {
+						writeXMLResponse(w, 501, "<Error><Code>NotImplemented</Code></Error>")
+						return true
+					}
+
+					if mode == "fallback owner" {
+						w.Header().Set("X-Amz-Meta-Probe-Owner", "different")
+					}
+
+					if mode == "fallback content" {
+						content = "corrupt"
+					}
+				case "timeout":
+					<-r.Context().Done()
+					return true
+				case "other status":
+					writeXMLResponse(w, 400, "<Error><Code>NotImplemented</Code></Error>")
+					return true
+				case "malformed":
+					writeXMLResponse(w, 501, "<Error><Code>NotImplemented</Code>")
+					return true
+				case "other code":
+					writeXMLResponse(w, 501, "<Error><Code>Other</Code></Error>")
+					return true
+				case "denied":
+					w.WriteHeader(403)
+					return true
+				case "absent", "missing write":
+					w.Header().Del("X-Amz-Version-Id")
+				case "wrong":
+					w.Header().Set("X-Amz-Version-Id", "different")
+				case "empty":
+					w.Header().Set("X-Amz-Version-Id", "")
+				case "duplicate":
+					w.Header().Add("X-Amz-Version-Id", version)
+				case "no owner":
+					w.Header().Del("X-Amz-Meta-Probe-Owner")
+				case "duplicate owner":
+					w.Header().Add("X-Amz-Meta-Probe-Owner", owner)
+				case "wrong owner":
+					w.Header().Set("X-Amz-Meta-Probe-Owner", "different")
+				}
+
+				_, _ = io.WriteString(w, content)
+				return true
+			}
+
+			err := target.provider.TestConnection(t.Context(), target.location())
+			bucket.WaitForRequests()
+
+			switch {
+			case scenario.canConnect:
+				require.NoError(t, err)
+			case scenario.history == "protected":
+				require.ErrorIs(t, err, providers.ErrObjectLock)
+			default:
+				require.Error(t, err)
+			}
+
+			if !scenario.canConnect && scenario.second == "unsupported" {
+				var failure *providers.MultipartProbeError
+				require.ErrorAs(t, err, &failure)
+				assert.Equal(t, "NotImplemented", failure.Diagnostic)
+			}
+
+			assert.Equal(t, scenario.reads, reads)
+			assert.Equal(t, scenario.removal, removal)
+		})
+	}
 }

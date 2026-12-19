@@ -746,7 +746,7 @@ If a continuation becomes invalid, the inventory changes or the deletion mode ch
 
 ### Requirement: A connection check owns only its probe version
 
-After successful verification, cleanup SHALL attempt to remove each probe by its immutable version ID inside the configured prefix. For unversioned keys and literal `null` versions, cleanup SHALL skip deletion unless the service can atomically restrict removal to the verified write. A missing ID on potentially versioned storage SHALL fail verification without deletion. A refusal SHALL leave successful verification unchanged.
+Cleanup SHALL attempt removal only at the written key in the configured prefix and only by an immutable ID confirmed on readback. It SHALL never create markers or delete literal `null` versions, probes verified by key or probes read without a response ID, even after a later failure. Readback SHALL NOT establish bucket history or authorize backup removal. A removal refusal SHALL leave successful verification unchanged.
 
 #### Scenario: Removal of an unprotected probe is allowed
 
@@ -765,5 +765,12 @@ After successful verification, cleanup SHALL attempt to remove each probe by its
 
 #### Scenario: Probe removal is unsafe
 
-- **WHEN** a potentially versioned bucket returns no version ID for a probe
+- **WHEN** a bucket with known version history returns no version ID for a probe
 - **THEN** verification fails, cleanup issues no delete request and earlier probes remain untouched
+
+#### Scenario: A probe passes without an exact version
+
+- **WHEN** a probe passes by key or by an ID read without a returned ID
+- **THEN** a later listing cannot authorize removal of that probe, even if it shows only one version
+- **AND** if the other upload succeeds, fails or is cancelled, cleanup still leaves the unconfirmed version alone and may abort only the known unfinished upload
+- **AND** without independent evidence for safe removal, backup cleanup stays pending

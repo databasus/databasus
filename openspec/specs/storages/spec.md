@@ -1142,17 +1142,23 @@ Saved and unsaved results SHALL identify the failed stage and preserve the provi
 
 ### Requirement: An S3 connection test verifies the requested protection
 
-Each upload in a saved or unsaved test SHALL use a fresh `connection-test-{uuid}` under the configured prefix. Tests SHALL verify each probe by its returned version ID. Without an ID they SHALL read by key only on confirmed unversioned storage without requested protection. Unverifiable protection SHALL fail the test. Refused removal alone SHALL NOT fail it. Tests SHALL NOT create markers or remove probes without verified ownership.
+Saved and draft S3 tests SHALL verify requested protection first and use fresh `connection-test-{uuid}` keys under the configured prefix. Try each issued ID first. Each read SHALL match the bytes and unique ownership metadata of its write. Only unprotected probes with no known version history may pass without confirming an issued non-null ID. Unverifiable protection SHALL fail the test. Removal refusal alone SHALL NOT fail it.
 
 #### Scenario: An unversioned service returns no version ID
 
-- **WHEN** a confirmed unversioned service accepts a probe without explicit protection
-- **THEN** the test can succeed by reading the unique key and verifying its content
-- **AND** a test requesting protection cannot succeed without verifying the exact protected version
+- **WHEN** a confirmed unversioned service accepts a probe without explicit protection and returns no ID
+- **THEN** read by key and require matching content and ownership metadata
+- **AND** if protection is requested instead, a missing or literal `null` write ID fails before readback
+
+#### Scenario: A gateway cannot report versioning
+
+- **WHEN** an unprotected test receives no IDs and bucket inspection is unsupported, denied or inconclusive
+- **THEN** both probes can pass by key unless there is evidence of history
+- **AND** missing or swapped ownership metadata fails the test
 
 #### Scenario: No version ID on potentially versioned storage
 
-- **WHEN** the service omits the version ID and the bucket is not confirmed unversioned
+- **WHEN** the bucket omits a probe ID and Databasus has confirmed that versioning is enabled or suspended
 - **THEN** verification fails without a key-only read or delete and the connection outcome is unsuccessful
 
 #### Scenario: A probe without an explicit minimum
@@ -1187,6 +1193,42 @@ Each upload in a saved or unsaved test SHALL use a fresh `connection-test-{uuid}
 
 - **WHEN** the multipart probe has a replaceable version and its content matches but its ownership value differs
 - **THEN** the test fails and leaves the replacement untouched
+
+#### Scenario: A suspended bucket returns the literal `null` ID
+
+- **WHEN** an unprotected probe receives the literal `null` ID and its read by that ID returns matching content and ownership
+- **THEN** the replaceable probe can pass without an immutable version, but cannot be deleted
+- **AND** any returned version header must match the requested ID exactly once
+
+#### Scenario: A version read appears successful
+
+- **WHEN** a successful read by ID returns a version header
+- **THEN** it must contain exactly one nonempty ID matching the requested ID, with matching bytes and exactly one matching owner
+- **AND** an empty, repeated or conflicting header fails verification without another read or removal
+
+#### Scenario: A version read returns 200 without a version header
+
+- **WHEN** a service such as Garage returns HTTP 200 without a version header for an issued non-null ID
+- **THEN** matching bytes and ownership suffice if protection was not requested and versioning is absent or unknown
+- **AND** use that response once without reading again by key or treating the ID as verified
+
+#### Scenario: A service issues an ID it cannot read
+
+- **WHEN** a service such as R2 returns a structured HTTP 501 `NotImplemented` on an unprotected read by ID with no known history
+- **THEN** read that key once and require the bytes and owner of that write
+- **AND** each probe must try its own issued ID regardless of how the other probe passed, without replaying either upload
+
+#### Scenario: A version must be confirmed
+
+- **WHEN** a probe has an issued non-null ID and either protection was requested or versioning is known to be enabled or suspended
+- **THEN** a missing response ID or unsupported version read fails without a key read or removal of that probe
+- **AND** unverifiable requested protection returns `OBJECT_LOCK_VERIFICATION_FAILED`
+- **AND** a structured HTTP 501 refusal on multipart readback retains the safe `NotImplemented` diagnostic
+
+#### Scenario: An exact read fails for another reason
+
+- **WHEN** a read is denied, times out, returns a malformed error, another code, different bytes or missing, duplicate or wrong ownership metadata
+- **THEN** verification fails without reading the latest object or deleting that probe
 
 ### Requirement: Protected probe failures have a stable outcome
 

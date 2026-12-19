@@ -85,6 +85,7 @@ Saved and draft S3 tests SHALL verify requested protection first and use fresh `
 - **WHEN** a probe has an issued non-null ID and either protection was requested or versioning is known to be enabled or suspended
 - **THEN** a missing response ID or unsupported version read fails without a key read or removal of that probe
 - **AND** unverifiable requested protection returns `OBJECT_LOCK_VERIFICATION_FAILED`
+- **AND** a structured HTTP 501 refusal on multipart readback retains the safe `NotImplemented` diagnostic
 
 #### Scenario: An exact read fails for another reason
 
