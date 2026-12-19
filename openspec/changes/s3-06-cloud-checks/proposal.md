@@ -2,11 +2,11 @@
 
 ## Why
 
-Supabase can reject batch deletion. The shared cycle removes leftover probes itself, so it can miss a failed connection cleanup.
+Supabase can reject batch deletion. The independent check from 05 covers visible probes and uploads but misses versions hidden by delete markers.
 
 ## What Changes
 
-- Add a dedicated, never-versioned Supabase bucket to the shared cycle from 04-02 and require VERIFIED and independent proof of probe removal on every target.
+- Add a dedicated, never-versioned Supabase bucket to the shared cycle from 04-02 and require a successful test without requested retention and independent proof of probe removal on every target.
 - Verify individual cleanup, detect hidden versions on MinIO and document recovery after an interrupted run.
 
 ## Capabilities

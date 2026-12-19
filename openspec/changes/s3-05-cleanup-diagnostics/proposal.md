@@ -2,13 +2,12 @@
 
 ## Why
 
-Connection tests leave both files on unversioned storage. Editors also cannot tell whether cleanup succeeded.
+S3 connection tests leave two files on unversioned storage. A successful read can hide missing permissions to list or delete expired backups.
 
 ## What Changes
 
-- Delete each probe by its confirmed version or, on confirmed unversioned storage, by its unique key. Verify removal with fresh listings.
-- Report cleanup separately after saved and draft S3 tests. Keep saving available with a clear warning when only cleanup is uncertain or denied.
-- Retain blocking failures for writing, reading and requested protection.
+- **BREAKING** Remove best-effort cleanup from successful saved and draft S3 tests. Require confirmed removal unless explicitly requested Object Lock protects both probes.
+- Return cleanup failures through the existing connection error. Keep the draft available for another test and withhold Save.
 
 ## Capabilities
 
@@ -18,15 +17,17 @@ None.
 
 ### Modified Capabilities
 
-- `storages` — Connection outcome and localized feedback.
-- `storage-file-cleanup` — Bounded deletion and verification of both probes.
+- `storage-file-cleanup` defines safe probe removal and verification.
+- `storages` uses that evidence to decide whether the test passes.
 
 ## Impact
 
-Requires 01–03, 04-01 and 04-02 in that order. Extend the response only. Estimate 180 backend lines, 55 UI, 42 translation, 200 test and 15 guide lines. Size rationale: reuse backup discovery, individual deletes and UI actions. One status covers both deletion modes. Both deltas are needed to verify removal and report it without blocking saves.
+Requires 01–03, 04-01 and 04-02 in order. Callers with write and read access alone can now see a failed test. Response fields and provider signatures stay unchanged.
 
-Follow root and `backend/AGENTS.md` and `frontend/AGENTS.md`. No breaking changes.
+Estimate 145 backend, 30 UI, 28 translation, 265 test and 8 guide lines. Size rationale: reuse inventory, provider errors and form approval. The provider cycle checks for leftovers before teardown. Successful S3 fixtures need realistic listings. Tests must distinguish retained versions, failed cleanup and unrelated uploads.
+
+Follow root, `backend/AGENTS.md` and `frontend/AGENTS.md`.
 
 **Out of scope**
 
-- Mandatory deletion rights, changing the save API, extra probes and changing retention policy.
+- Save API changes, extra probes, backup deletion policy and new UI states.

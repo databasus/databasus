@@ -2,68 +2,86 @@
 
 ## ADDED Requirements
 
-### Requirement: S3 connection results distinguish cleanup from readback
+### Requirement: S3 cleanup determines connection approval
 
-Both saved and draft S3 tests SHALL return `cleanupStatus` after successful readback of both probes. Values are `VERIFIED`, `DENIED`, `UNVERIFIED` and `PROTECTED`. A cleanup limitation alone SHALL keep HTTP 200 and `isConnected=true`. Failed connection checks and other storage types SHALL omit this field. Cleanup diagnostics SHALL NOT expose provider content, keys or signed requests.
+After both reads, saved and draft S3 tests SHALL return HTTP 200 with `isConnected=true` only for confirmed removal without requested retention or confirmed protection with requested retention. Other cleanup outcomes SHALL return HTTP 200 with `isConnected=false` and a safe reason in `error`. Both views SHALL show the failure. Only a successful test of the current settings SHALL enable saving the draft. The response fields stay unchanged.
 
-#### Scenario: Another provider passes or the S3 test fails
+#### Scenario: An editor chooses a protection period
 
-- **WHEN** a saved or draft test uses another provider or S3 readback fails
-- **THEN** the existing result and its approval rules remain unchanged and cleanupStatus is absent
+- **WHEN** the editor shows the Backup lock field
+- **THEN** it explains that a minimum requires a bucket without a default protection period
+- **AND** leaving it empty uses bucket rules without checking a minimum and requires the bucket to allow test file deletion
 
-### Requirement: Cleanup outcomes have a stable priority
+#### Scenario: An ordinary test completes
 
-Databasus SHALL classify a refused delete of an exact probe version under verified, active requested retention as expected protection. Independent access denials take precedence, followed by incomplete evidence, expected protection and finally confirmed absence. A refusal to delete an unprotected version or an unversioned key SHALL count as DENIED.
+- **WHEN** no retention was requested and fresh listings confirm both probes and the original multipart upload are gone after successful deletion
+- **THEN** both operations report success without an error and the editor allows saving the tested draft
 
-#### Scenario: A denial and an unsafe removal coincide
+#### Scenario: Cleanup fails after both reads
 
-- **WHEN** one discovery request is denied and either probe cannot be removed safely or is protected
-- **THEN** both operations return DENIED and warn about expired backups and permissions to list and delete files
+- **WHEN** deletion is unsafe, refused without verified requested protection, or cannot be confirmed
+- **THEN** both operations report a cleanup error without a multipart stage or a protection failure code
+- **AND** both views show localized retry and access guidance separately from the safe diagnostic
+- **AND** the editor keeps the draft for retesting without offering Save and the saved check leaves settings unchanged
 
-#### Scenario: Listing is temporarily unavailable
+#### Scenario: Protection does not explain another failure
 
-- **WHEN** a cleanup listing returns 429 or 503 after both reads pass and no independent access refusal occurs
-- **THEN** the result stays connected with UNVERIFIED and neither view suggests a permission change
+- **WHEN** both protected deletes return 403 but a listing is denied or incomplete, or the original upload remains
+- **THEN** both operations fail the test even though retention was verified
 
-#### Scenario: An editor can write but deletion is forbidden
+#### Scenario: An active lock fails to prevent removal
 
-- **WHEN** a draft verifies both probes but storage explicitly denies cleanup access
-- **THEN** the result reports DENIED and the editor warns that expired backups may remain while allowing save
-- **AND** a saved check gives the same warning in the selected language
+- **WHEN** the service accepts deletion of either version under verified active requested retention
+- **THEN** both operations fail with `OBJECT_LOCK_VERIFICATION_FAILED` even if both files disappear
 
-#### Scenario: The test cannot prove cleanup
+### Requirement: Cleanup errors protect storage credentials
 
-- **WHEN** there is no independent denial and either removal is unsafe or cleanup evidence is incomplete, including a 204 with a surviving version
-- **THEN** both views show UNVERIFIED as a localized warning without claiming deletion failed or blocking save
-- **AND** a settings edit clears the result and invalidates save approval
+Cleanup diagnostics SHALL identify the failed operation without exposing provider response content, object keys, credentials or signed requests.
 
-#### Scenario: Both probes pass on confirmed unversioned storage
+#### Scenario: A cleanup refusal echoes a secret
 
-- **WHEN** the service accepts individual deletion by key and fresh discovery confirms both files and the original multipart upload are gone with versioning still absent
-- **THEN** saved and draft checks return `isConnected=true` and VERIFIED without a warning
-
-#### Scenario: Reads succeed without confirmed versions or known bucket history
-
-- **WHEN** both writes pass by key or without a response ID and cleanup cannot confirm unversioned storage
-- **THEN** saved and draft checks return `isConnected=true` with UNVERIFIED, or DENIED on an explicit cleanup access refusal
-- **AND** both views warn that expired backups may remain and saving the unchanged tested draft persists its settings
-
-#### Scenario: Protection works as requested
-
-- **WHEN** both probes have verified requested retention, their exact version deletes return 403 and subsequent discovery confirms only the protected versions remain
-- **THEN** PROTECTED explains the delay without a cleanup warning
-- **AND** failed protection verification still blocks approval with the existing lock error
-
-#### Scenario: Cleanup succeeds
-
-- **WHEN** the service confirms safe removal and absence of both probes
-- **THEN** VERIFIED reports success for this test without promising future deletion of historical backups
+- **WHEN** a listing or deletion error contains credentials or a signed URL
+- **THEN** the response and logs omit those details
 
 ## MODIFIED Requirements
 
+### Requirement: S3 connection tests exercise both upload methods
+
+Saved and unsaved S3 tests SHALL verify a small ordinary write and then a small multipart upload under distinct unique keys in the configured prefix, using the same settings. Success SHALL require matching both reads and satisfying the probe cleanup rules in `storage-file-cleanup`, including when no class is specified. The first failed write or verification SHALL stop the test and return the failure through the existing connection result.
+
+#### Scenario: Both uploads succeed
+
+- **WHEN** the service accepts both writes and returns the correct content with any requested protection verified
+- **THEN** the test checks cleanup before reporting success
+- **AND** it creates no backup, manifest or additional test object
+
+#### Scenario: The single write or its verification fails
+
+- **WHEN** the first write is rejected or its content cannot be verified
+- **THEN** the test reports the failure without starting a multipart upload or substituting a class
+
+#### Scenario: Only multipart fails
+
+- **WHEN** the ordinary check succeeds but multipart initiation, part transfer, completion or readback fails
+- **THEN** the test returns `isConnected=false` and reports the failure even with the default class
+- **AND** the HTTP 200 result identifies the failed stage in `multipartStage` as `INITIATE`, `UPLOAD_PART`, `COMPLETE` or `READ_BACK`, respectively, and includes the safe provider diagnostic in `error`
+- **AND** both views show translated guidance for that stage, with the diagnostic separate from the guidance and no claim that the storage was unreachable
+- **AND** it preserves saved settings and secrets and never falls back to the ordinary check
+
+#### Scenario: The result has no multipart failure
+
+- **WHEN** a check succeeds, fails on the ordinary probe or tests another provider
+- **THEN** the result omits `multipartStage`
+
+#### Scenario: A multipart probe is interrupted
+
+- **WHEN** a test has an upload ID and fails or times out before confirmed completion
+- **THEN** Databasus makes a bounded attempt to abort that specific upload without replaying completion
+- **AND** an abort failure does not hide the original error or authorize deleting any object by key
+
 ### Requirement: An S3 connection test verifies the requested protection
 
-Saved and draft S3 tests SHALL verify requested protection first and use fresh `connection-test-{uuid}` keys under the configured prefix. Try each issued ID first. Each read SHALL match the bytes and unique ownership metadata of its write. Only unprotected probes with no known version history may pass without confirming an issued non-null ID. Unverifiable protection SHALL fail the test. Removal refusal alone SHALL NOT fail it.
+Saved and draft S3 tests SHALL verify requested protection first and use fresh `connection-test-{uuid}` keys under the configured prefix. Try each issued ID first. Each read SHALL match the bytes and unique ownership metadata of its write. Only unprotected probes with no known version history may pass readback without confirming an issued non-null ID. Unverifiable protection SHALL fail the test.
 
 #### Scenario: An unversioned service returns no version ID
 
@@ -73,10 +91,9 @@ Saved and draft S3 tests SHALL verify requested protection first and use fresh `
 
 #### Scenario: A gateway cannot report versioning
 
-- **WHEN** an unprotected test receives no version IDs and bucket history remains unknown after inspection
-- **THEN** both saved and draft checks succeed if the ordinary and multipart reads each match their own bytes and ownership metadata
+- **WHEN** an unprotected test receives no IDs and bucket inspection is unsupported, denied or inconclusive
+- **THEN** each read by key can pass with matching bytes and ownership, but unknown history at cleanup fails the test without deleting either key
 - **AND** missing metadata, the other write's token or different bytes fail the check
-- **AND** neither key is deleted while the mode remains unknown
 
 #### Scenario: No version ID on potentially versioned storage
 
@@ -87,12 +104,12 @@ Saved and draft S3 tests SHALL verify requested protection first and use fresh `
 
 - **WHEN** a saved or unsaved S3 test has no minimum and the bucket applies its own retention
 - **THEN** the test verifies the written content without inspecting lock settings or sending retention headers
-- **AND** refused removal alone does not fail the test
+- **AND** a refusal to delete fails the test even if the bucket enforces retention
 
 #### Scenario: A protected test object
 
-- **WHEN** verified active requested retention alone prevents removal of an exact protected probe
-- **THEN** the result is connected and PROTECTED without a cleanup warning or bypass
+- **WHEN** both exact versions have verified active retention requested in the tested settings, both deletes return 403 and fresh listings confirm the protected versions remain without the original upload
+- **THEN** the test succeeds without bypassing protection
 
 #### Scenario: The service lacks Object Lock
 
@@ -119,7 +136,7 @@ Saved and draft S3 tests SHALL verify requested protection first and use fresh `
 #### Scenario: A suspended bucket returns the literal `null` ID
 
 - **WHEN** a suspended bucket returns the literal `null` ID for an unprotected probe and the read by ID matches its content and ownership
-- **THEN** the replaceable probe can pass without an immutable version, but cannot be deleted
+- **THEN** readback can pass, but the replaceable version stays untouched and the test fails
 - **AND** any returned version header must match the requested ID exactly once
 
 #### Scenario: A version read appears successful
@@ -131,7 +148,7 @@ Saved and draft S3 tests SHALL verify requested protection first and use fresh `
 #### Scenario: A version read returns 200 without a version header
 
 - **WHEN** a service such as Garage returns HTTP 200 without a version header for an issued non-null ID
-- **THEN** matching bytes and ownership suffice if protection was not requested and versioning is absent or unknown
+- **THEN** matching bytes and ownership suffice for readback if protection was not requested and versioning is absent or unknown
 - **AND** use that response once without reading again by key or treating the ID as verified
 
 #### Scenario: A service issues an ID it cannot read
@@ -151,3 +168,17 @@ Saved and draft S3 tests SHALL verify requested protection first and use fresh `
 
 - **WHEN** a read is denied, times out, returns a malformed error, another code, different bytes or missing, duplicate or wrong ownership metadata
 - **THEN** verification fails without reading the latest object or deleting that probe
+
+### Requirement: Replaceable probes require independent ownership checks
+
+A literal `null` version ID and an unversioned key SHALL be treated as replaceable. Ordinary tests SHALL check a unique per-write ownership value independent of the content. They SHALL skip deletion if ownership cannot be established. After verification they SHALL attempt removal as specified in `storage-file-cleanup`. Identical bytes alone SHALL NOT establish ownership.
+
+#### Scenario: A suspended bucket replaces the probe
+
+- **WHEN** another writer replaces the null version with identical bytes but different ownership metadata before verification
+- **THEN** verification fails and the replacement remains untouched
+
+#### Scenario: The bucket rejects cleanup
+
+- **WHEN** a verified probe on unversioned storage cannot be removed
+- **THEN** the test fails without retrying the upload

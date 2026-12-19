@@ -8,7 +8,7 @@ MinIO, Garage, Neon Object Storage, R2 and Supabase SHALL run the same connectio
 
 #### Scenario: An ordinary file and a multipart file are saved
 
-- **WHEN** the ordinary connection check reports VERIFIED and an independent listing confirms the run prefix is empty
+- **WHEN** the connection test succeeds without requesting Object Lock and an independent listing confirms the run prefix is empty
 - **THEN** the provider saves both files, reads each back with matching length and SHA-256 and passes deletion preflight for each
 - **AND** an independent listing must show the small object, the streamed file's manifest and its data parts under this run's prefix before provider deletion
 

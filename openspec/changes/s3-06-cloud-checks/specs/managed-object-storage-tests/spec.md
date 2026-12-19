@@ -4,16 +4,16 @@
 
 ### Requirement: Managed S3 checks run the same cycle on R2 and Supabase
 
-Each configured target SHALL exercise ordinary S3 connection, byte-exact small and multipart reads, deletion preflight, deletion, cancellation and absence of backup data and uploads before teardown. The shared cycle SHALL require VERIFIED and an independent empty probe inventory before saving backups. Supabase SHALL follow the R2 skip and failure rules with its own settings.
+Each configured target SHALL exercise ordinary S3 connection, byte-exact small and multipart reads, deletion preflight, deletion, cancellation and absence of backup data and uploads before teardown. Before saving backups the cycle SHALL pass the connection test without requesting Object Lock and independently confirm an empty run prefix. Supabase SHALL follow the R2 skip and failure rules with its own settings.
 
 #### Scenario: Probe cleanup is incomplete
 
-- **WHEN** a connected test reports UNVERIFIED, DENIED, PROTECTED or no cleanup status
+- **WHEN** the connection test fails because deletion was refused or cleanup could not be confirmed
 - **THEN** the cycle fails before backup writes even if teardown later empties the prefix
 
 #### Scenario: The connection result disagrees with the bucket
 
-- **WHEN** the connection check reports VERIFIED but independent inspection finds a probe or unfinished upload or cannot prove absence
+- **WHEN** the connection check succeeds but independent inspection finds a probe or unfinished upload or cannot prove absence
 - **THEN** the cycle fails before any test cleanup can hide the discrepancy
 
 #### Scenario: An endpoint changes its behavior
@@ -27,6 +27,11 @@ Each configured target SHALL exercise ordinary S3 connection, byte-exact small a
 - **THEN** the cycle fails before teardown even if teardown succeeds
 - **AND** incomplete required version discovery cannot prove absence
 - **AND** on disposable versioned MinIO, the test leaves retained versions and markers untouched until container disposal
+
+#### Scenario: Only a delete marker remains
+
+- **WHEN** the ordinary listing is empty and the only remaining entry in the run prefix is a delete marker
+- **THEN** the cycle fails before teardown even though no data version remains
 
 #### Scenario: No remote settings are available
 

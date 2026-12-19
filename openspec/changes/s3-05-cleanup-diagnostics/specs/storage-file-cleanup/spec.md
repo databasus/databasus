@@ -4,7 +4,7 @@
 
 ### Requirement: A connection check owns only its probe version
 
-Cleanup SHALL delete only the exact test key under the configured prefix. It SHALL use the immutable version ID confirmed on readback when available. Otherwise, key-only deletion SHALL require both probes to pass and the same proof of unversioned storage as backup cleanup. Readback alone SHALL NOT establish bucket history or authorize backup removal. A removal refusal SHALL leave successful verification unchanged.
+Cleanup SHALL delete only the exact test key under the configured prefix. It SHALL use the immutable version ID confirmed on readback when available. Otherwise, key-only deletion SHALL require both probes to pass and the same proof of unversioned storage as backup cleanup. Readback alone SHALL NOT establish bucket history or authorize backup removal. Only the verified requested protection exception in `storages` SHALL permit a refused delete to pass.
 
 #### Scenario: Removal of an unprotected probe is allowed
 
@@ -14,13 +14,13 @@ Cleanup SHALL delete only the exact test key under the configured prefix. It SHA
 #### Scenario: A writer replaces a probe after verification
 
 - **WHEN** another writer overwrites the same unique key after successful readback on confirmed unversioned storage
-- **THEN** cleanup may delete the current object at that key without another ownership check
+- **THEN** cleanup may delete the replacement because it assumes exclusive use of that test key after readback
 
 #### Scenario: Concurrent probes remain isolated
 
 - **WHEN** concurrent tests write to an unversioned bucket or a suspended bucket returning the null ID
 - **THEN** each check uses a different key and never removes the other probe or creates a marker
-- **AND** a suspended bucket's null version remains untouched
+- **AND** a suspended bucket's null version remains untouched and cleanup fails
 
 #### Scenario: Probe removal is unsafe
 
@@ -41,33 +41,38 @@ Cleanup SHALL delete only the exact test key under the configured prefix. It SHA
 
 ## ADDED Requirements
 
-### Requirement: S3 cleanup diagnostics stay within the verified probes
+### Requirement: S3 cleanup verifies both probes
 
-After both probes pass, the check SHALL delete confirmed versions directly and run bounded discovery before deleting by key. It SHALL run fresh bounded discovery after each attempt, including refusals. VERIFIED SHALL require confirmed removal of both probes and absence of the original multipart upload. The check SHALL NOT run unrestricted backup deletion, abort unrelated uploads, retry writes or bypass protection.
+After both reads pass, the check SHALL delete confirmed versions directly and run bounded discovery before deleting by key. Only successful ordinary deletes and protected 403s SHALL trigger fresh bounded listings to verify removal or retention and absence of the original upload. The check SHALL NOT run whole-file deletion, queue cleanup, abort unrelated uploads, retry writes or bypass protection.
+
+#### Scenario: A delete response already rules out success
+
+- **WHEN** an ordinary delete is refused or a delete under verified active requested retention is accepted
+- **THEN** the check fails without a confirmation listing for that attempt and still attempts any remaining safe deletion within the deadline
+- **AND** an accepted protected delete produces the lock error even if another cleanup operation fails
 
 #### Scenario: The deletion mode is uncertain
 
 - **WHEN** discovery cannot establish unversioned storage for a probe without a confirmed immutable version, or the mode changes during key deletion
-- **THEN** the check stops key-only deletion and reports UNVERIFIED unless an independent denial takes priority
-- **AND** an empty ordinary listing alone cannot prove removal
+- **THEN** the check stops key-only deletion and fails even if the ordinary listing is empty
 
 #### Scenario: Another writer or an unfinished upload shares the prefix
 
-- **WHEN** discovery finds a second version, a neighboring key or a multipart upload
-- **THEN** cleanup leaves other versions, neighboring keys and unrelated uploads untouched
+- **WHEN** discovery finds another version, a neighboring key or an unrelated upload
+- **THEN** cleanup leaves each untouched and checks only the exact target keys or versions and the original upload
 
 #### Scenario: The completed upload is still listed
 
 - **WHEN** both probes disappear but the multipart probe key and its original upload ID remain listed
-- **THEN** absent an independent denial the check returns connected UNVERIFIED and does not abort any upload
+- **THEN** the test fails without aborting any upload
 - **AND** a different upload ID on the same key cannot by itself prevent confirmation or authorize an abort
 
 #### Scenario: An acknowledged deletion leaves a probe
 
 - **WHEN** deletion returns 204 but a fresh complete inventory still contains the test key on unversioned storage or the targeted version on versioned storage
-- **THEN** absent an independent denial, saved and draft checks return UNVERIFIED with `isConnected=true`
+- **THEN** the test fails even if the other probe was removed
 
-#### Scenario: A check times out
+#### Scenario: A cleanup request fails
 
-- **WHEN** readback succeeded, there was no independent denial and a cleanup call times out or returns an unexpected response
-- **THEN** the result identifies incomplete cleanup without repeating either upload or recording a backup deletion request
+- **WHEN** a cleanup request times out, returns 429 or 503, or discovery returns an incomplete or contradictory page
+- **THEN** the test reports that cleanup could not be confirmed without assuming a permission problem
