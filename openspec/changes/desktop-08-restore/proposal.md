@@ -2,12 +2,12 @@
 
 ## Why
 
-A local installation replacement needs a clear handoff when the backend gives up its listener.
+The packaged Desktop window needs coverage from confirming a Databasus backup import through signing in to the restored workspace.
 
 ## What Changes
 
-- **BREAKING** Finish an accepted Databasus recovery on Desktop when the user reopens the application. Preserve automatic live publication on Docker.
-- Apply after `desktop-07-window`. Use the numbered series in order. All baseline references use `21bf0ccd`.
+- Add one end-to-end recovery scenario to the existing window suite. Desktop stays open throughout recovery.
+- Apply after `desktop-07-window`. Build the Linux x64 package with `mise run desktop:build` before verification.
 
 ## Capabilities
 
@@ -15,13 +15,14 @@ A local installation replacement needs a clear handoff when the backend gives up
 None.
 
 ### Modified Capabilities
-- `databasus-recovery` — Desktop publication after relaunch.
+None.
 
 ## Impact
 
-Go recovery exit, pending operation compatibility, Desktop notice and existing recovery checks. Follow root `AGENTS.md` and `backend/AGENTS.md`.
+Only Desktop tests change. Follow root `AGENTS.md`. The series baseline is `21bf0ccd`.
 
-Budget 65 implementation + 105 test lines. Cap at 500 additions against the preceding step, including replacements, new files, build code, config and fixtures. Deletions are unlimited and give no credit. Exclude prose, generated lockfiles and vendored binaries. Split before exceeding the cap.
+Budget 100 test lines including setup and cleanup. Cap at 500 additions against the preceding step, including replacements and fixtures. Deletions give no credit. Split before exceeding the cap.
 
 **Out of scope**
-- New journal, live listener handover, changing archives or Docker behavior.
+- Changes to recovery, the launcher, HTTP port handling or the API.
+- Concurrent Quit and Apply, resuming with another build after a crash, and port ownership tests.
