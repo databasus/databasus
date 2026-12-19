@@ -2,12 +2,14 @@
 
 ## Why
 
-Windows needs the same offline behavior and private data guarantees under an ordinary local account.
+The Windows x64 package already builds, but its launcher relies on Linux permissions, locks and process checks. Windows users need a private workspace under an ordinary account.
 
 ## What Changes
 
-- Complete Windows x64 support for the shared launcher, including private storage, process checks and Unicode paths.
-- Apply after `desktop-09-wal`. Use the numbered series in order. All baseline references use `21bf0ccd`.
+- Prepare the current user's private profile once. Share the Electron launcher across Linux and Windows, including PostgreSQL reuse, shutdown and automatic WAL recovery.
+- Package the launcher source tree separately from tests. Use the same build for PostgreSQL, backend and window tests. Give Desktop its own Playwright dependency.
+- **BREAKING** Replace the four Desktop test scripts with `pnpm --dir desktop test`. Integration tests now require a current package for the host.
+- Apply after `desktop-09-wal`. The series baseline is `21bf0ccd`.
 
 ## Capabilities
 
@@ -19,9 +21,10 @@ None.
 
 ## Impact
 
-Windows adapters, native packaging and shared platform scenarios. Follow root `AGENTS.md`.
+Root `AGENTS.md` applies. Estimate 350 additions for Desktop including Linux extraction, source moves, packaging and dependencies, 130 for tests and 15 for guidance. Measure moves against step 09 and keep one change within 500 additions.
 
-Budget 205 implementation + 75 test lines. Cap at 500 additions against the preceding step, including replacements, new files, build code, config and fixtures. Deletions are unlimited and give no credit. Exclude prose, generated lockfiles and vendored binaries. Split before exceeding the cap.
+Size rationale: Reusing the package removes the test installation and separate Go build. Node discovers tests. The remaining platform checks protect secrets and prevent a second writer after launcher exit.
 
 **Out of scope**
-- Separate Windows launcher, administrator privileges, installation services, Windows ARM.
+- Shared profiles across OS accounts, Go and CLI changes, helper processes, custom native modules, installers, services, elevation and Windows ARM.
+- VM automation and CI workflow changes.
