@@ -16,6 +16,10 @@ Reject a missing key or upload ID even on a foreign entry, a broken continuation
 
 Repeat through the actual provider using temporary local Go tests and dedicated settings. Isolate fresh random prefixes. Use the versioned AWS bucket with Object Lock enabled and no default retention. Verify that preflight permits deletion of an unlocked version. Delete it and independently confirm that no version or delete marker remains. On Neon, hold a neighboring upload open throughout removal and verify its original part and ID. Record dated results here without secrets. Remove only owned disposable data and verify listings.
 
+On 2026-12-19, the AWS check passed. The provider accepted and removed an unlocked object. Independent version listings confirmed no versions or delete markers remained.
+
+On 2026-12-19, the Neon check passed. Preflight and deletion preserved the neighboring upload ID and its part number, size and ETag. After aborting the test upload, independent listings showed no objects or uploads under the random prefix.
+
 ## Not selected
 
 Keep active retention coverage local here. The live AWS COMPLIANCE check belongs to `s3-06-cloud-checks`, which verifies the refusal, version, deadline and bytes without duplicating a one-day protected write.

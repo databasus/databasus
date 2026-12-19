@@ -65,13 +65,17 @@ func (b *bucket) checkInspection(response *http.Response, output any) error {
 		}
 
 		if query.Has("versionId") {
+			if (query.Has("legal-hold") || query.Has("retention")) &&
+				(response.StatusCode == http.StatusBadRequest || response.StatusCode == http.StatusNotFound) &&
+				hasCode("NoSuchObjectLockConfiguration") {
+				return errUnsetPolicy
+			}
+
 			if response.StatusCode == http.StatusNotFound {
 				return errMissingVersion
 			}
-			if response.StatusCode == http.StatusBadRequest && hasCode("NoSuchObjectLockConfiguration") {
-				return errUnsetPolicy
-			}
 		}
+
 		if response.StatusCode == http.StatusNotImplemented && hasCode("NotImplemented") {
 			if strings.HasPrefix(response.Header.Get("Server"), "Garage/2.") &&
 				response.Request.URL.Scheme == "https" &&

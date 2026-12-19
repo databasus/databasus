@@ -145,6 +145,8 @@ func TestDeleteFile(t *testing.T) {
 		})
 	}
 
+	const foreignUpload = "<Upload><Key>another</Key><UploadId>neighbor</UploadId></Upload>"
+
 	for _, listing := range []struct {
 		name, service, uploadFields string
 		canDelete                   bool
@@ -160,7 +162,12 @@ func TestDeleteFile(t *testing.T) {
 		{"rejects deletion when R2 returns malformed evidence", "R2 malformed", "<Prefix>backup</Prefix>", false},
 		{"accepts a missing multipart prefix from Neon", "Neon", "", true},
 		{"rejects a conflicting multipart prefix from Neon", "Neon", "<Prefix>another</Prefix>", false},
-		{"rejects a foreign upload from Neon", "Neon", "<Upload><Key>another</Key><UploadId>id</UploadId></Upload>", false},
+		{"keeps a neighboring upload when Neon paginates without a prefix", "Neon concurrent", "", true},
+		{"rejects a foreign upload with a scoped Neon listing", "Neon", "<Prefix>backup</Prefix>" + foreignUpload, false},
+		{"rejects a Neon upload without a key", "Neon", "<Upload><UploadId>id</UploadId></Upload>", false},
+		{"rejects a foreign Neon upload without an ID", "Neon", "<Upload><Key>another</Key></Upload>", false},
+		{"rejects a Neon continuation without a key", "Neon incomplete", "<NextUploadIdMarker>neighbor</NextUploadIdMarker>", false},
+		{"requires a multipart prefix with a Neon gateway", "Neon gateway unversioned", "", false},
 		{"requires a multipart prefix from Garage", "Garage", "", false},
 		{"removes the file without version operations on Garage", "Garage", "<Prefix>backup</Prefix>", true},
 		{"keeps cleanup pending with a gateway on a Neon host", "Neon gateway", "<Prefix>backup</Prefix>", false},
@@ -176,6 +183,13 @@ func TestDeleteFile(t *testing.T) {
 			bucket := &providertest.S3Bucket{Versions: []providertest.S3Object{{Key: "backup"}, neighbor}}
 			if conflict != "" {
 				bucket.Versions = append(bucket.Versions, providertest.S3Object{Key: "backup.parts"})
+			}
+
+			hasConcurrentUpload := service == "Neon concurrent"
+			hasScannedAfterRemoval := false
+			neighborUpload := providertest.S3Object{Key: "another", ID: "neighbor"}
+			if hasConcurrentUpload {
+				bucket.Uploads = []providertest.S3Object{neighborUpload, {Key: "backup.part000001", ID: "owned"}}
 			}
 
 			hasRefused := false
@@ -205,17 +219,43 @@ func TestDeleteFile(t *testing.T) {
 						body := "<Error><Code>InvalidArgument</Code><Message>" + message + "</Message></Error>"
 						writeXMLResponse(w, 400, body)
 					}
+				case query.Has("versioning") && (hasConcurrentUpload || service == "Neon gateway unversioned"):
+					writeXMLResponse(w, 200, "<VersioningConfiguration/>")
 				case query.Has("versioning"):
 					if service == "Garage" {
 						w.Header().Set("Server", "Garage/2.4.0")
 					}
 					writeXMLResponse(w, 501, "<Error><Code>NotImplemented</Code></Error>")
 				case query.Has("uploads"):
-					writeXMLResponse(
-						w,
-						200,
-						"<ListMultipartUploadsResult>"+listing.uploadFields+"<IsTruncated>false</IsTruncated></ListMultipartUploadsResult>",
+					assert.Equal(t, "backup", query.Get("prefix"))
+
+					fields := listing.uploadFields
+					isTruncated := false
+					switch {
+					case hasConcurrentUpload && !query.Has("key-marker"):
+						fields = foreignUpload + "<NextKeyMarker>another</NextKeyMarker><NextUploadIdMarker>neighbor</NextUploadIdMarker>"
+						isTruncated = true
+					case hasConcurrentUpload:
+						assert.Equal(t, neighborUpload.Key, query.Get("key-marker"))
+						assert.Equal(t, neighborUpload.ID, query.Get("upload-id-marker"))
+
+						if len(bucket.Uploads) > 1 {
+							fields = "<Upload><Key>backup.part000001</Key><UploadId>owned</UploadId></Upload>"
+						} else if len(bucket.Deleted) > 0 {
+							hasScannedAfterRemoval = true
+						}
+					case service == "Neon incomplete" && query.Has("upload-id-marker"):
+						fields = ""
+					case service == "Neon incomplete":
+						isTruncated = true
+					}
+
+					body := fmt.Sprintf(
+						"<ListMultipartUploadsResult>%s<IsTruncated>%t</IsTruncated></ListMultipartUploadsResult>",
+						fields,
+						isTruncated,
 					)
+					writeXMLResponse(w, 200, body)
 				case r.Method == http.MethodDelete && conflict != "" && len(bucket.Deleted) == 1 && !hasRefused:
 					hasRefused = true
 					writeXMLResponse(w, 409, "<Error><Code>"+conflict+"</Code></Error>")
@@ -249,11 +289,11 @@ func TestDeleteFile(t *testing.T) {
 				}
 			}
 
-			if service == "Neon" || service == "Neon gateway" {
+			if strings.HasPrefix(service, "Neon") {
 				target.settings.Endpoint = "https://br-example.storage.c-9.us-east-2.aws.neon.tech"
 			}
 
-			if service == "Neon gateway" {
+			if strings.HasPrefix(service, "Neon gateway") {
 				target.settings.Endpoint += "/gateway"
 			}
 
@@ -265,13 +305,24 @@ func TestDeleteFile(t *testing.T) {
 
 			assert.Equal(t, listing.canDelete, preflightErr == nil)
 			require.Empty(t, bucket.Deleted)
+			require.Empty(t, bucket.Aborted)
+
+			if hasConcurrentUpload {
+				require.Positive(t, bucket.Requests["upload-id-marker"])
+				clear(bucket.Requests)
+			}
 
 			access.Checkpoint = new(savedCleanup)
 
 			err := target.provider.DeleteFile(t.Context(), access)
 			bucket.WaitForRequests()
 
+			if service == "Neon gateway unversioned" {
+				require.GreaterOrEqual(t, bucket.Requests["uploads"], 2)
+			}
+
 			if !listing.canDelete {
+				require.Empty(t, bucket.Aborted)
 				require.Error(t, err)
 				require.Empty(t, bucket.Deleted)
 				return
@@ -297,6 +348,12 @@ func TestDeleteFile(t *testing.T) {
 
 			require.NoError(t, err)
 			require.Equal(t, []providertest.S3Object{neighbor}, bucket.Versions)
+
+			if hasConcurrentUpload {
+				require.Equal(t, []string{"owned"}, bucket.Aborted)
+				require.Equal(t, []providertest.S3Object{neighborUpload}, bucket.Uploads)
+				require.True(t, hasScannedAfterRemoval)
+			}
 		})
 	}
 
@@ -650,7 +707,10 @@ func TestDeleteFileRequiresProtectionEvidence(t *testing.T) {
 		{"the header contradicts the bucket policy", "object-lock", "AccessDenied", "<Error><Code>" + absent + "</Code></Error>", 404},
 		{"the document contradicts the header", "object-lock", absent, "<Error><Code>AccessDenied</Code></Error>", 404},
 		{"the document is incomplete", "object-lock", absent, "<Error>", 404},
-		{"the hold header contradicts the policy", "legal-hold", "AccessDenied", "<Error><Code>NoSuchObjectLockConfiguration</Code></Error>", 400},
+		{"the hold header contradicts the policy", "legal-hold", "AccessDenied", unsetPolicyError, 400},
+		{"the missing hold conflicts with a header", "legal-hold", "AccessDenied", unsetPolicyError, 404},
+		{"the hold error is incomplete", "legal-hold", "", "<Error><Code>NoSuchObjectLockConfiguration</Code>", 404},
+		{"the hold lookup reports a missing key", "legal-hold", "", "<Error><Code>NoSuchKey</Code></Error>", 404},
 		{"the hold status conflicts with an error header", "legal-hold", "AccessDenied", "<LegalHold><Status>OFF</Status></LegalHold>", 200},
 		{"the hold response lists objects", "legal-hold", "", "<ListBucketResult/>", 200},
 		{"the version listing returns file bytes", "versions", "", "backup bytes", 200},
@@ -676,13 +736,18 @@ func TestDeleteFileRequiresProtectionEvidence(t *testing.T) {
 			}
 
 			target := newStubBucket(t, remote.Start(t))
+			access := target.access("backup")
 
-			err := target.provider.DeleteFile(t.Context(), target.access("backup"))
+			require.Error(t, target.provider.CheckDeletion(t.Context(), access))
+
+			err := target.provider.DeleteFile(t.Context(), access)
 
 			remote.WaitForRequests()
 
 			require.Error(t, err)
 			assert.Zero(t, remote.Requests["delete"])
+			assert.Empty(t, remote.Deleted)
+			assert.Empty(t, remote.Aborted)
 
 			if scenario.query == "object-lock" {
 				assert.Positive(t, remote.Requests["legal-hold"])

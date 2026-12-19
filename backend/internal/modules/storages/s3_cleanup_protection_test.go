@@ -1,6 +1,8 @@
 package storages_test
 
 import (
+	"fmt"
+	"io"
 	"net/http"
 	"testing"
 	"time"
@@ -105,32 +107,44 @@ func TestStorageFileCleanupProtection(t *testing.T) {
 		})
 	}
 
-	t.Run("waits for retention to expire when legal hold is unset", func(t *testing.T) {
-		t.Parallel()
-		worker := queuedBackup(t, firstChunk, lastChunk)
-		worker.PageSize = 2
-		worker.Markers = []s3Object{hidden}
-		worker.Retention[lastChunk.ID] = worker.app.Clock.Now().Add(90 * time.Minute)
-		checkedRetention := false
-		worker.Before = func(r *http.Request) int {
-			query := r.URL.Query()
-			if query.Has("legal-hold") {
-				return http.StatusBadRequest
-			}
-			if query.Has("retention") && query.Get("versionId") == lastChunk.ID {
-				checkedRetention = true
-			}
-			return 0
-		}
+	for _, status := range []int{400, 404} {
+		t.Run(fmt.Sprintf("waits for retention to expire when legal hold returns %d", status), func(t *testing.T) {
+			t.Parallel()
+			worker := queuedBackup(t, firstChunk, lastChunk)
+			worker.PageSize = 2
+			worker.Markers = []s3Object{hidden}
+			worker.Retention[lastChunk.ID] = worker.app.Clock.Now().Add(90 * time.Minute)
+			hasCheckedRetention := false
+			worker.Respond = func(w http.ResponseWriter, r *http.Request) bool {
+				query := r.URL.Query()
+				if query.Has("legal-hold") {
+					w.WriteHeader(status)
+					_, _ = io.WriteString(w, "<Error><Code>NoSuchObjectLockConfiguration</Code></Error>")
+					return true
+				}
 
-		worker.run(t)
-		worker.requireProtected(t)
-		require.True(t, checkedRetention)
-		worker.restart(t)
-		worker.requireProtected(t)
-		worker.restart(t)
-		worker.requireRemoved(t)
-	})
+				if query.Has("retention") && query.Get("versionId") == lastChunk.ID {
+					hasCheckedRetention = true
+				}
+
+				return false
+			}
+
+			worker.run(t)
+
+			worker.requireProtected(t)
+			require.True(t, hasCheckedRetention)
+			require.Equal(t, []s3Object{firstChunk, lastChunk}, worker.Versions)
+
+			worker.restart(t)
+
+			worker.requireProtected(t)
+
+			worker.restart(t)
+
+			worker.requireRemoved(t)
+		})
+	}
 
 	t.Run("keeps all chunks when the last checked version gains a hold between attempts", func(t *testing.T) {
 		t.Parallel()

@@ -26,12 +26,23 @@ const retentionRule = "<Rule><DefaultRetention><Mode>COMPLIANCE</Mode><Days>90</
 
 func TestSaveFileCompliance(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"normal", "dial refusal", "dial timeout", "response timeout", "governance", "lost response", "missing version", "null version", "denied lookup", "ignored headers", "short deadline", "new default", "safe refusal", "short retry", "ordinary"} {
+	for _, scenario := range []string{"normal", "dial refusal", "dial timeout", "response timeout", "governance", "lost response", "missing version", "null version", "denied lookup", "ignored headers", "unset retention", "short deadline", "new default", "safe refusal", "short retry", "ordinary"} {
 		t.Run("checks the committed version with "+scenario, func(t *testing.T) {
 			t.Parallel()
 			var puts, checks, reads atomic.Int32
 			bucket := &providertest.S3Bucket{HasObjectLock: true}
 			target := newStubBucket(t, bucket.Start(t))
+			bucket.Respond = func(w http.ResponseWriter, r *http.Request) bool {
+				if scenario != "unset retention" || !r.URL.Query().Has("retention") {
+					return false
+				}
+
+				reads.Add(1)
+				assert.Equal(t, "written", r.URL.Query().Get("versionId"))
+
+				writeXMLResponse(w, 404, unsetPolicyError)
+				return true
+			}
 			bucket.Before = func(r *http.Request) int {
 				query := r.URL.Query()
 				switch {
@@ -109,12 +120,16 @@ func TestSaveFileCompliance(t *testing.T) {
 				payload = strings.Repeat("x", defaultInnerPartSize)
 			}
 			err := target.provider.SaveFile(t.Context(), target.access("wal"), strings.NewReader(payload))
-			if scenario == "dial refusal" || scenario == "normal" || scenario == "safe refusal" ||
-				scenario == "dial timeout" || scenario == "ordinary" {
+
+			switch scenario {
+			case "dial refusal", "normal", "safe refusal", "dial timeout", "ordinary":
 				require.NoError(t, err)
-			} else {
+			case "unset retention":
+				require.ErrorIs(t, err, providers.ErrObjectLock)
+			default:
 				require.Error(t, err)
 			}
+
 			switch scenario {
 			case "response timeout", "lost response", "null version", "missing version", "new default", "ordinary":
 				require.Zero(t, reads.Load())

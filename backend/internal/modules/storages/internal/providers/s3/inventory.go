@@ -204,7 +204,8 @@ func (d *inventoryScan) readPage(ctx context.Context, state *deletionInventory) 
 	if err := d.bucket.readInspection(ctx, request, &page); err != nil {
 		return err
 	}
-	// Neon omits Prefix from multipart listings. Each upload key still has to match below.
+
+	// Neon can return bucket-wide uploads and continuation keys when it omits Prefix.
 	isOmittedNeonPrefix := state.IsMultipart && !page.Prefix.isPresent && d.bucket.isVerifiedNeonEndpoint(d.client)
 	if page.XMLName.Local != root || (page.Prefix.value != d.base && !isOmittedNeonPrefix) {
 		return errors.New("unconfirmed S3 inventory")
@@ -238,8 +239,13 @@ func (d *inventoryScan) readPage(ctx context.Context, state *deletionInventory) 
 		next.ID = page.NextToken.value
 		next.Key = ""
 	}
+
+	isValidKey := func(key string) bool {
+		return key != "" && (isOmittedNeonPrefix || strings.HasPrefix(key, d.base))
+	}
+
 	if isTruncated &&
-		(next == cursor || next.ID == "" || (root != "ListBucketResult" && !strings.HasPrefix(next.Key, d.base))) {
+		(next == cursor || next.ID == "" || (root != "ListBucketResult" && !isValidKey(next.Key))) {
 		return errors.New("invalid S3 continuation")
 	}
 
@@ -254,7 +260,7 @@ func (d *inventoryScan) readPage(ctx context.Context, state *deletionInventory) 
 		{page.Uploads, &state.Uploads, "ListMultipartUploadsResult"},
 	} {
 		for _, entry := range group.entries {
-			if group.kind != root || !strings.HasPrefix(entry.Key, d.base) ||
+			if group.kind != root || !isValidKey(entry.Key) ||
 				(entry.VersionID != "") != (root == "ListVersionsResult") ||
 				(entry.UploadID != "") != state.IsMultipart {
 				return errors.New("invalid S3 inventory entry")

@@ -3,14 +3,75 @@ package s3
 import (
 	"net/http"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/modules/storages/internal/providers/providertest"
 )
 
+const unsetPolicyError = "<Error><Code>NoSuchObjectLockConfiguration</Code></Error>"
+
 func TestCheckDeletion(t *testing.T) {
 	t.Parallel()
+
+	t.Run("allows removal when both policies are unset after active retention", func(t *testing.T) {
+		t.Parallel()
+
+		version := providertest.S3Object{Key: "backup", ID: "immutable"}
+		bucket := &providertest.S3Bucket{
+			Versioning:    "Enabled",
+			HasObjectLock: true,
+			Versions:      []providertest.S3Object{version},
+		}
+		bucket.Respond = func(w http.ResponseWriter, r *http.Request) bool {
+			query := r.URL.Query()
+			if !query.Has("legal-hold") && !query.Has("retention") {
+				return false
+			}
+
+			assert.Equal(t, version.ID, query.Get("versionId"))
+
+			if query.Has("retention") && len(bucket.Retention) > 0 {
+				return false
+			}
+
+			writeXMLResponse(w, 404, unsetPolicyError)
+			return true
+		}
+
+		target := newStubBucket(t, bucket.Start(t))
+		access := target.access(version.Key)
+		bucket.Retention[version.ID] = time.Now().Add(time.Hour)
+
+		require.Error(t, target.provider.CheckDeletion(t.Context(), access))
+		bucket.WaitForRequests()
+
+		require.Positive(t, bucket.Requests["retention"])
+
+		clear(bucket.Retention)
+		clear(bucket.Requests)
+
+		require.NoError(t, target.provider.CheckDeletion(t.Context(), access))
+		bucket.WaitForRequests()
+
+		require.Positive(t, bucket.Requests["legal-hold"])
+		require.Positive(t, bucket.Requests["retention"])
+		require.Empty(t, bucket.Deleted)
+		require.Empty(t, bucket.Aborted)
+
+		clear(bucket.Requests)
+
+		require.NoError(t, target.provider.DeleteFile(t.Context(), access))
+		bucket.WaitForRequests()
+
+		require.Positive(t, bucket.Requests["legal-hold"])
+		require.Positive(t, bucket.Requests["retention"])
+		require.Equal(t, []providertest.S3Object{version}, bucket.Deleted)
+		require.Empty(t, bucket.Versions)
+		require.Empty(t, bucket.Markers)
+	})
 
 	for _, scenario := range []struct {
 		name    string

@@ -88,9 +88,6 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 		if b.Before != nil {
 			if status := b.Before(r); status != 0 {
 				w.WriteHeader(status)
-				if status == 400 && query.Has("legal-hold") {
-					_, _ = io.WriteString(w, "<Error><Code>NoSuchObjectLockConfiguration</Code></Error>")
-				}
 				if status == 404 {
 					_, _ = io.WriteString(w, "<Error><Code>NoSuchKey</Code></Error>")
 				}
