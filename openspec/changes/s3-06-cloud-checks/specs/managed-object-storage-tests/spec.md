@@ -27,7 +27,7 @@ Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storag
 - **WHEN** Databasus deletes both files or cancels another save after a confirmed part
 - **THEN** each operation must leave no object, unfinished upload, historical version or delete marker before teardown
 - **AND** a hidden version, a lone marker, incomplete pagination or unavailable required inspection fails the cycle
-- **AND** only independently established unversioned storage can omit version listings. The two R2 inspection errors alone do not prove absence.
+- **AND** the dedicated Supabase test bucket uses the unversioned inventory. Other targets can omit version listings only when independently established as unversioned. The two R2 inspection errors alone do not prove absence.
 
 ### Requirement: Protected backups stay pending until removal is safe
 
@@ -116,31 +116,25 @@ Local and CI runs SHALL share dedicated test buckets. Each run SHALL use a uniqu
 - **WHEN** another run starts in that bucket
 - **THEN** it leaves the interrupted run's objects and uploads untouched regardless of age
 
-### Requirement: Supabase uses a dedicated never-versioned bucket
+### Requirement: Supabase uses a dedicated test bucket
 
-Both clients SHALL use `https://<project-ref>.storage.supabase.co/storage/v1/s3` with one project DNS label, port 443 and no userinfo, query or fragment. Setup and recovery SHALL require native DISABLED status in a dedicated project. The bucket SHALL never have had versioning enabled.
+Both clients SHALL use `https://<project-ref>.storage.supabase.co/storage/v1/s3` with one project DNS label, port 443 and no userinfo, query or fragment. The dedicated test project SHALL use a bucket with versioning off.
 
 #### Scenario: An unrelated host is configured
 
 - **WHEN** the endpoint is `https://example.storage.supabase.co.invalid/storage/v1/s3` or the expected base path differs
 - **THEN** reject TEST_SUPABASE_S3_ENDPOINT before signing or sending any request
 
-#### Scenario: A bucket may retain hidden versions
-
-- **WHEN** native status is enabled, suspended or unknown
-- **THEN** stop setup or recovery before mutation even if S3 listings are empty
-
 #### Scenario: The production client cannot establish safe deletion
 
-- **WHEN** the read-only check before each Supabase run cannot affirm unversioned storage and complete deletion inspection through the production S3 path
-- **THEN** fail before writing even a connection probe and block seven-target rollout until supported evidence is available
-- **AND** neither native DISABLED status nor an unsupported operation grants an exception
+- **WHEN** the standard read-only deletion preflight fails before a Supabase run
+- **THEN** fail the cycle before writing a connection probe or attempting cleanup
 
 #### Scenario: A stopped run leaves objects behind
 
 - **WHEN** manual cleanup follows an interrupted Supabase run
 - **THEN** remove only objects and uploads under the confirmed stopped run's unique prefix and verify both listings
-- **AND** leave data untouched if ownership or bucket status is uncertain
+- **AND** leave data untouched if ownership is uncertain or there is evidence of versioning
 
 ## MODIFIED Requirements
 

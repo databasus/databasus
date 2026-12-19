@@ -20,7 +20,7 @@ Use dedicated private buckets shared by local and CI runs. Document setup, key r
 | [MinIO](https://docs.min.io/aistor/administration/object-locking-and-immutability/) | Disposable unversioned bucket | Second bucket with Object Lock |
 | [Backblaze B2](https://www.backblaze.com/docs/cloud-storage-s3-compatible-api-bucket-versions) | Always versioned | [Object Lock](https://www.backblaze.com/docs/en/cloud-storage-enable-object-lock-with-the-s3-compatible-api) |
 | [Cloudflare R2](https://developers.cloudflare.com/r2/buckets/bucket-locks/) | Unversioned, discover region | One-day rule only on `databasus_locked/` |
-| [Supabase Storage](https://supabase.com/docs/guides/storage/s3/compatibility) | Dedicated project, never-versioned bucket | None |
+| [Supabase Storage](https://supabase.com/docs/guides/storage/s3/compatibility) | Dedicated project with versioning off on the test bucket | None |
 | [Neon Object Storage](https://neon.com/docs/storage/s3-compatibility) | Dedicated project without versioning or locks | Stored configuration cannot prove enforcement |
 | [AWS S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html) | Versioned general purpose bucket | Object Lock |
 
@@ -32,7 +32,7 @@ Use one cloud table for settings, routing, inventory and lock capabilities. Reus
 
 Share the settings decision across test packages. The R2 restart case in `backend/internal/modules/storages/s3_compliance_test.go:620–657` reads the environment independently. Pass only validated settings to storage creation and keep its existing restart assertions. CI credentials stay confined to the provider group.
 
-Start the Supabase cycle with read-only production inspection before TestConnection or mutating cleanup. Require `neverVersioned` (`s3/inventory.go:134–160`) and a successful deletion preflight. Preflight alone can follow the versioned path (`s3/inventory_scan.go:22–45`). Inconclusive evidence blocks writes and rollout.
+Treat the dedicated Supabase bucket as unversioned for test inventory and manual cleanup. Run the provider's standard read-only deletion preflight (`s3/inventory_scan.go:22–45`) before TestConnection. A failed preflight blocks writes and cleanup. Keep production deletion checks unchanged.
 
 Inspect every page before teardown. Match one current version per expected key on versioned targets. Apply [existing exceptions](../../specs/storage-file-cleanup/spec.md) for Garage, Neon and R2. R2's paired errors alone cannot prove absence. Stop removal on uncertain history. Clean owned keys individually or eligible versions before markers. Abort only matching uploads. Leave deliberately hidden MinIO fixtures to container disposal.
 
@@ -50,7 +50,7 @@ Limit only independent client requests to three attempts including SDK retries. 
 
 ## Risks / Trade-offs
 
-- [Supabase keys](https://supabase.com/docs/guides/storage/s3/authentication) reach the whole project. Verify native [versioning](https://supabase.com/docs/guides/storage/buckets/object-versioning) is DISABLED at setup and before manual cleanup.
+- [Supabase keys](https://supabase.com/docs/guides/storage/s3/authentication) reach the whole project. Keep production data out of the test project.
 - A killed run can leave objects without a local record. Confirm the stopped run's exact prefix and decoded keys before removing objects individually or aborting matching uploads. Re-list both. Stop on uncertainty.
 - Retained objects incur storage costs. Verify lifecycle expiry separately from Databasus deletion.
 

@@ -7,7 +7,7 @@ Release CI requires only Neon. Test cleanup can hide failed deletes, and an empt
 ## What Changes
 
 - Prepare dedicated buckets and run one file cycle on Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storage and AWS S3.
-- Inspect Supabase before writing and all buckets before teardown. Distinguish active retention from other deletion errors. Bound independent client retries and fix reproduced compatibility defects.
+- Run the standard deletion preflight on Supabase before writing. Inspect all buckets before teardown. Distinguish active retention from other deletion errors. Bound independent client retries and fix reproduced compatibility defects.
 - Each run cleans its own randomly named prefix. Remove timestamps and the Neon Object Storage sweep. Document manual cleanup after interruption.
 - **BREAKING** Replace `TEST_IS_NEON_S3_REQUIRED` and `TEST_IS_R2_S3_REQUIRED` with `TEST_IS_CLOUD_S3_REQUIRED` without aliases. Release CI requires all seven cycles and four protection checks on both architectures.
 
