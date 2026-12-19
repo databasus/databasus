@@ -30,8 +30,12 @@ async function launch() {
 
     if (process.defaultApp || !app.isPackaged) delete process.env.DATABASUS_INSTALLATION_METHOD;
 
+    const startup = new AbortController();
     app.on("window-all-closed", () => {});
-    app.on("before-quit", (event) => event.preventDefault());
+    app.on("before-quit", (event) => {
+      event.preventDefault();
+      startup.abort();
+    });
 
     await app.whenReady();
 
@@ -59,7 +63,7 @@ async function launch() {
       message = "The internal database could not start. Check the database log and disk space.";
     }
 
-    await withPostgres(runBackend, { root, resources, onProfileReady });
+    await withPostgres(runBackend, { root, resources, onProfileReady, signal: startup.signal });
 
     app.exit();
   } catch (error) {

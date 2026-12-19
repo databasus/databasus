@@ -20,7 +20,18 @@ A missing WAL segment can prevent Desktop from opening its internal PostgreSQL d
 
 ## Impact
 
-Desktop launcher, process ownership checks, PostgreSQL integration test and startup documentation under root `AGENTS.md`. Estimate 75 implementation lines, 45 test lines and 5 documentation lines.
+Change baseline: 5d20ef7f3d21736279f07b154fe700b6d7aad858
+
+Owned paths:
+- desktop/build.js
+- desktop/main.cjs
+- desktop/postgres-recovery.js
+- desktop/postgres.test.js
+- desktop/postgres.js
+- desktop/postgres-owner.js
+- desktop/recovery.js
+
+Desktop launcher, process ownership checks and PostgreSQL integration test under root `AGENTS.md`. Estimate 75 implementation lines and 45 test lines.
 
 **Out of scope**
 - Pre-reset copies, persistent warnings, attempt history, rebuilding the cluster or checking application data after reset.

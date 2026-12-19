@@ -1,4 +1,5 @@
 import { clusterProblem, conflict } from "./postgres-owner.js";
+import { uncertainRecovery } from "./postgres-recovery.js";
 import { invalidSettings } from "./settings.js";
 import { unavailablePorts } from "./ports.js";
 
@@ -6,7 +7,8 @@ export function getRecoveryMessage({ message: reason }, fallback) {
   if (reason.startsWith("PostgreSQL shutdown uncertain"))
     return "The internal database may still be running. Check PostgreSQL before restarting.";
 
-  if ([invalidSettings, unavailablePorts, clusterProblem, conflict].includes(reason)) return reason;
+  const messages = [invalidSettings, unavailablePorts, clusterProblem, conflict, uncertainRecovery];
+  if (messages.includes(reason)) return reason;
 
   if (reason === "Desktop backend failed at profile")
     return "Cannot access the profile. Check the data and temporary directories and their permissions.";

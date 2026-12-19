@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { hasSafeFile, prepareDirectory, withProfile } from "./profile.js";
 import { conflict, getServer } from "./postgres-owner.js";
+import { recoverPostgres } from "./postgres-recovery.js";
 
 const execute = promisify(execFile);
 
@@ -31,9 +32,11 @@ function prepareLog(root) {
   prepareDirectory(join(root, "logs"));
   const log = join(root, "logs/postgres.log");
   if (!hasSafeFile(log)) fs.closeSync(fs.openSync(log, "wx", 0o600));
+
+  return log;
 }
 
-function inspectPostgres({ root, saved }, { resources = process.resourcesPath, signal }) {
+function inspectPostgres({ root, saved, lock }, { resources = process.resourcesPath, signal }) {
   const arch = process.arch === "arm64" ? "arm" : "x64";
   const tools = join(resources, "assets/tools", arch, "postgresql/postgresql-17");
   const bin = join(tools, "lib/postgresql/17/bin");
@@ -50,8 +53,13 @@ function inspectPostgres({ root, saved }, { resources = process.resourcesPath, s
 
     if (getServer({ root, saved: candidate, bin }) !== owner) throw new Error(conflict);
 
-    prepareLog(root);
+    const log = prepareLog(root);
     if (owner) return;
+
+    if (saved) {
+      await recoverPostgres({ root, saved, bin, lock, log, signal });
+      if (getServer({ root, saved, bin })) throw new Error(conflict);
+    }
 
     signal?.throwIfAborted();
     const options = `-h 127.0.0.1 -p ${candidate.postgresPort} -k '' -c jit=off`;

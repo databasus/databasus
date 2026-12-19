@@ -206,7 +206,12 @@ Desktop SHALL initialize PostgreSQL 17 only in a fresh profile with a random pas
 
 #### Scenario: Start after an interruption
 - **WHEN** a completed installation reopens
-- **THEN** reuse its verified surviving process or start the stopped cluster with ordinary crash recovery, keeping the data and password
+- **THEN** reuse its verified surviving process or try ordinary crash recovery on the stopped cluster
+- **AND** keep the data and password when reuse or ordinary recovery succeeds
+
+#### Scenario: Ordinary recovery fails to open the stopped cluster
+- **WHEN** PostgreSQL cannot open the stopped cluster during ordinary recovery
+- **THEN** follow `desktop-wal-recovery`, which allows one forced reset with possible data loss
 
 ### Requirement: Refuse uncertain process ownership
 

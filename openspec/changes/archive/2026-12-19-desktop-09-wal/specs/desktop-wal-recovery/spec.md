@@ -29,6 +29,10 @@ Desktop MUST first open the initialized, stopped internal cluster in single-user
 - **WHEN** setup fails, ownership is uncertain, the probe cannot start, is cancelled or times out, or the server cannot bind a port
 - **THEN** report the failure without triggering a WAL reset
 
+#### Scenario: The reset is still running at the deadline or on Quit
+- **WHEN** the reset has not exited within one minute or the user quits during reset
+- **THEN** report uncertain completion and stop startup without killing the reset
+
 #### Scenario: The launcher exits during reset
 - **WHEN** another launch tries to open the profile while the reset is still running
 - **THEN** refuse access until the reset exits

@@ -185,7 +185,24 @@ test("preserves one authenticated cluster across conflicts, crashes and port cha
   await refuse();
   assert.ok(!fs.existsSync(cluster));
   fs.renameSync(cluster + ".saved", cluster);
+
+  const resetCount = () => read(log).match(/Forcing WAL reset/g)?.length ?? 0;
+  let segment;
+  await open(() => {
+    verify("1\n2");
+    sql("checkpoint");
+    segment = sql("select pg_walfile_name(pg_current_wal_insert_lsn())");
+  });
+  assert.equal(resetCount(), 0);
+
+  fs.unlinkSync(join(cluster, "pg_wal", segment));
   await open(() => verify("1\n2"));
+
+  assert.equal(resetCount(), 1);
+  assert.match(read(log), /data loss/i);
+
+  await open(() => verify("1\n2"));
+  assert.equal(resetCount(), 1);
 });
 
 for (const scenario of ["directory", "file", "failure", "cancel"]) {

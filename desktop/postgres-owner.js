@@ -57,12 +57,12 @@ export function getServer({ root, saved, bin }) {
 function getOwnerId({ path, cluster, saved, bin }) {
   const file = join(path, "postmaster.pid");
   const [id, directory, , port, , , , status] = hasSafeFile(file) ? read(file).split("\n") : [];
-  const processPath = "/proc/" + id;
+  if (id && (!/^-?[1-9]\d*$/.test(id) || directory !== path)) throw new Error(conflict);
 
-  if (id && (!/^[1-9]\d*$/.test(id) || directory !== path)) throw new Error(conflict);
-
-  if (id && fs.existsSync(processPath)) {
+  const processPath = "/proc/" + id?.replace(/^-/, "");
+  if (id && fs.statSync(processPath, { throwIfNoEntry: false })) {
     if (
+      id.startsWith("-") ||
       !usesCluster(processPath, cluster) ||
       fs.readlinkSync(processPath + "/exe") !== join(bin, "postgres") ||
       Number(port) !== saved.postgresPort ||
