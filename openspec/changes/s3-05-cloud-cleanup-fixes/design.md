@@ -18,9 +18,9 @@ Keep independent policy checks in `version_protection.go:29–90`. Unset retenti
 
 ### Filter only prefixless Neon upload pages
 
-Reuse the certificate-verified HTTPS Neon root check and omitted-prefix condition in `inventory.go:162–169,207–276`, independently of versioning mode. Continue requesting the prefix. Allow unrelated nonempty keys and nonempty key/upload marker pairs on those pages alone. Keep cursor progress, echo, truncation and entry validation before filtering. Follow every page, even one containing only neighbors. Retain the existing exact file match for both discovery and rechecks.
+Keep requesting the file prefix. On verified Neon multipart pages that omit it, allow any nonempty key in entries and continuation pairs, regardless of versioning mode. Use the existing endpoint and prefix checks (`inventory.go:162–169,207–210`). Validate entries and pagination before the existing exact file match (`inventory.go:213–276`). Follow even a page of unrelated uploads. Discovery and rechecks share this path.
 
-Rejecting the page stalls cleanup. Skipping validation could hide a malformed owned upload. A separate bucket sweep could abort another writer.
+Rejecting neighbors stalls cleanup. Filtering before validation can hide malformed uploads. A bucket sweep could abort another writer.
 
 ## Risks / Trade-offs
 
