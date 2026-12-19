@@ -1,48 +1,34 @@
 ## Purpose
 
-Defines when Desktop can recover its own database automatically after a loss of power and how users can find the preserved copy.
+Define how Desktop starts its internal database when PostgreSQL cannot replay its write-ahead log (WAL).
 
 ## ADDED Requirements
 
-### Requirement: Require an explicit WAL error from the current startup
+### Requirement: Attempt one WAL reset when the internal database cannot open
 
-Desktop MUST try ordinary startup first. It MAY reset the write-ahead log only for a stopped, fully initialized private cluster when that startup fails. Messages from that attempt MUST explicitly report a missing or invalid checkpoint or required REDO record to authorize a reset.
+Desktop MUST first open the initialized, stopped internal cluster in single-user mode for ordinary recovery. If that open fails and the cluster is confirmed idle, Desktop MUST log the risk of data loss, force one WAL reset and start the server once if the reset succeeds. Desktop MUST exclude competing launches until the reset exits.
 
-#### Scenario: Ordinary recovery works
-- **WHEN** PostgreSQL can replay its log
-- **THEN** retain committed data without resetting or creating a pre-reset cluster copy
+#### Scenario: Ordinary recovery succeeds
+- **WHEN** PostgreSQL can replay the WAL after a crash
+- **THEN** preserve committed changes and start without a reset
 
-#### Scenario: The current startup does not establish WAL damage
-- **WHEN** the current attempt's messages cannot be isolated or contain no eligible WAL error
-- **THEN** report startup failure without resetting, even if earlier entries in the same log report WAL damage
+#### Scenario: Single-user recovery was interrupted
+- **WHEN** the next launch confirms that the interrupted process exited and the cluster is idle
+- **THEN** try ordinary recovery even if the interrupted process left its PID file behind
 
-#### Scenario: Recovery would be unsafe
-- **WHEN** setup or shutdown is uncertain, or the current attempt reports a permission or I/O error
-- **THEN** refuse reset even if the log also reports a checkpoint or REDO error
+#### Scenario: A required WAL segment is missing
+- **WHEN** PostgreSQL cannot open the cluster and the reset succeeds
+- **THEN** continue normal startup on the same cluster with the existing password, without a confirmation prompt or a recovery copy
 
-### Requirement: Preserve the installation before a reset
+#### Scenario: Recovery fails
+- **WHEN** the reset or the subsequent server start fails
+- **THEN** report startup failure and stop before starting the backend
+- **AND** keep the same cluster and make no further reset attempt in this launch
 
-Desktop MUST save a complete, independent and private pre-reset cluster copy and a durable warning before reset. Competing launches MUST remain excluded until reset exits. Retain the pre-reset cluster copy after every attempt. Warn about loss or inconsistency with copy and log locations until acknowledged, including after failure or interruption.
+#### Scenario: The failure occurs outside database opening
+- **WHEN** setup fails, ownership is uncertain, the probe cannot start, is cancelled or times out, or the server cannot bind a port
+- **THEN** report the failure without triggering a WAL reset
 
-#### Scenario: Preparation fails
-- **WHEN** saving the copy or pending warning fails
-- **THEN** preserve the original log and report the failed stage without starting a reset
-
-#### Scenario: The current startup reports WAL damage
-- **WHEN** ordinary recovery fails with an eligible WAL error and preparation succeeds without cancellation
-- **THEN** attempt one automatic reset and, on success, one restart unless quitting
-- **AND** never reset again in that launch or repeat an unresolved attempt on a subsequent launch
-
-#### Scenario: Resolve a reset attempt
-- **WHEN** a reset attempt is pending
-- **THEN** only confirmed successful application startup resolves it, even if the reset itself succeeded
-- **AND** acknowledgement dismisses only the warning and never authorizes another reset
-
-#### Scenario: Failure or interruption
-- **WHEN** reset or the next startup fails, times out or is interrupted
-- **THEN** preserve the unacknowledged warning across launches and report the failed stage when possible
-- **AND** bound the wait without killing an active reset, report uncertain completion and skip further startup on Quit
-
-#### Scenario: An earlier Databasus recovery lost its database switch
-- **WHEN** after reset the active database does not match the latest completed Databasus recovery
-- **THEN** refuse access and scheduled work, preserve the pre-reset cluster copy and report the inconsistent installation
+#### Scenario: The launcher exits during reset
+- **WHEN** another launch tries to open the profile while the reset is still running
+- **THEN** refuse access until the reset exits

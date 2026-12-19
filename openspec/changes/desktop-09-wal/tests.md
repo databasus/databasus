@@ -4,32 +4,25 @@
 
 | Changed | Tests it can break | Why |
 |---|---|---|
-| Replay, reset, copies, glossary and operator guide | test:window and test:postgres | Missing WAL must be distinguished from ordinary crash recovery |
-| Packaged reset utility | test:window | A successful reset and restart of the damaged cluster exercise the bundled pg_resetwal and PostgreSQL together |
-| Recovered installation consistency | TestDesktopProfile, TestPublishedState, TestInterruptedPublication, TestStartupRecoveryConsumption, TestServerLifecycle and test:window | Desktop must still finish an accepted recovery on startup. A marker mismatch after reset must prevent readiness and scheduled work |
-| Shutdown, profile lock and warning | test:backend, test:window and interruption experiment | Orderly shutdown and launcher death must drain accepted work and retain the lock through cleanup. Relaunch must respect an active reset and preserve warnings |
+| PostgreSQL startup and documented reset policy | test:postgres | A reset could discard healthy WAL or fail to reopen the same cluster |
+| Profile lock and service startup | test:backend, test:window | A competing launch could write during reset or the backend could start too early |
 
-On Linux x64, rebuild the changed launcher and backend with `mise run desktop:build`. Then run `pnpm --dir desktop test:postgres`, `pnpm --dir desktop test:backend` and [the packaged window suite](../../../docs/testing.md#what-runs-separately) with `aa-exec -p playwright-chromium -- pnpm --dir desktop test:window`.
+On Linux x64 prepare the tools with `python3 scripts/desktop_tools.py`. Extend `pnpm --dir desktop test:postgres` on its disposable cluster. Check no reset during intact crash replay and ownership conflicts. After a checkpoint and shutdown, remove the required WAL segment. Require one logged reset, successful SQL with the original credentials and checkpointed rows, then a clean reopen without another reset.
 
-Extend step 04's intact-WAL crash journey with rows before and after a checkpoint. Verify no pre-reset cluster copy or reset. Checkpoint, crash again and remove the required segment. Snapshot remaining WAL. With an unwritable destination require a newly appended checkpoint or REDO error in `postgres.log`, a copy-stage error, unchanged WAL and no reset. Restore access and verify one automatic reset, retained private copy, rows, key and warning across Quit and reopen until acknowledged.
+Run these one-time experiments on disposable profiles. Always release held processes in cleanup.
 
-Use disposable copies for these isolated experiments and observe the actual processes.
+- Pause a real single-user probe on intact WAL after it writes a negative PID. In separate runs cancel it, let it time out, and kill the launcher followed by the probe. In the last run verify refusal while the probe lives and leave its stale file in place. Each time require zero resets and no backend before exit, then reopen without reset and read the committed rows.
+- Pause the reset before it changes the cluster. Kill the launcher and verify a competing launch cannot modify the profile until reset exits.
+- Separately force a reset failure and a server start failure after reset. Check one attempt, startup failure and no backend in each case. Force a port conflict after a healthy probe and check zero resets.
 
-- Leave an earlier checkpoint error in the same `postgres.log` and fail startup with invalid configuration. Separately deny read access to a required WAL segment. Require zero resets and unchanged WAL in both cases.
-- Reuse the missing-segment failure with a writable destination. Before the launcher reads the new entries, replace the log with a copy containing the same error to invalidate the boundary. Separately append a permission or I/O error alongside the real checkpoint error, one case each. Real access failures can abort before both messages appear. Require refusal before copying, zero resets and unchanged WAL in every case. The unmodified failure must reach recovery.
-- Hold the reset at entry. Verify an independent complete pre-reset cluster copy and durable warning already exist. Kill the launcher and attempt a competing launch. Require refusal without modification until reset exits. Release the held process in cleanup. Reopen and check the warning with both paths.
-- Repeat with Quit during a held reset. Check bounded unsuccessful exit with an uncertain-completion message, no restart and a surviving locked reset. On failure verify retention, warning on reopen and no second reset despite acknowledgement. After a successful reset force application startup to fail. Verify exactly one restart. Acknowledge the warning and reproduce the eligible WAL failure on reopen. Require no further reset until the application starts successfully.
-- In TestPublishedState exercise the post-migration check with a matching key. Reject a different operation marker and accept the matching marker.
-- Continue step 08's `test:window` scenario after verifying the original workspace name. Quit Desktop and use the same disposable profile for the WAL reset. With a reset unresolved, keep the key, change only the active marker and leave a scheduled backup due. Reopen Desktop and observe the backend control channel through exit. Require an inconsistency error, no readiness, no backup run and retention of the pre-reset copy. Restore the matching marker and reopen. Require readiness and observe the due backup start.
+Run `mise run desktop:build`, `pnpm --dir desktop test:backend` and `aa-exec -p playwright-chromium -- pnpm --dir desktop test:window` to verify normal startup and shutdown.
 
 ## Not selected
 
-Exclude the Docker named-volume upgrade in TestRecoveryCycle. Only Desktop with an unresolved WAL reset runs the new comparison, after migrations. The shared pre-migration path stays unchanged. No user database engine is involved. Desktop commands run separately.
+Desktop tests run separately. Only the bundled PostgreSQL 17 is affected. Docker, Go recovery, external engines and browser code are unchanged. Native Windows coverage follows in step 10.
 
 ## Selection
 
 ```tests
-backend ./cmd/databasus -run '^TestDesktopProfile$/^resumes_only_a_confirmed_recovery$'
-backend ./internal/modules/instancebackups/internal/recovery -run '^(TestPublishedState|TestInterruptedPublication|TestStartupRecoveryConsumption)$'
-backend ./internal/app -run '^TestServerLifecycle$'
+none
 ```

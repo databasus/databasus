@@ -2,28 +2,26 @@
 
 ## Why
 
-Ordinary replay can fail when power loss destroys a required log record.
+A missing WAL segment can prevent Desktop from opening its internal PostgreSQL database after a crash.
 
 ## What Changes
 
-- Attempt one automatic WAL reset only when PostgreSQL reports a missing or invalid checkpoint or required REDO record during this startup. Ignore earlier entries in the shared log. Keep a protected copy and a persistent warning about possible data loss.
-- Apply after `desktop-08-restore`. Use the numbered series in order. All baseline references use `21bf0ccd`.
+- Follow Docker's startup policy. If PostgreSQL cannot open the stopped cluster in single-user mode, force one WAL reset and start the server normally. Stop on failure.
+- Accept possible data loss or inconsistency to resume work automatically. Record the reset in the PostgreSQL log.
+- Apply after `desktop-08-restore`. The series baseline is `21bf0ccd`.
 
 ## Capabilities
 
 ### New Capabilities
-- `desktop-wal-recovery` — Emergency recovery of the private database.
+- `desktop-wal-recovery` — One automatic WAL reset per Desktop launch.
 
 ### Modified Capabilities
-None.
+- `runtime-configuration` — Preserve data on ordinary recovery and allow a forced reset only when opening the stopped cluster fails.
 
 ## Impact
 
-Launcher recovery branch, shutdown, warning, Go verification of the recovered installation and real damaged-cluster journey. Follow root `AGENTS.md` and `backend/AGENTS.md`.
-
-Size rationale: Reuse the step 04 log and crash journey. Skipping checks for stale errors or interrupted resets could allow an unnecessary or repeated reset.
-
-Budget 205 implementation + 125 test lines. Cap at 500 additions against the preceding step, including replacements, new files, build code, config and fixtures. Deletions are unlimited and give no credit. Exclude prose, generated lockfiles and vendored binaries. Split before exceeding the cap.
+Desktop launcher, process ownership checks, PostgreSQL integration test and startup documentation under root `AGENTS.md`. Estimate 75 implementation lines, 45 test lines and 5 documentation lines.
 
 **Out of scope**
-- User databases, resetting on generic errors, repeated repair attempts or deleting saved copies.
+- Pre-reset copies, persistent warnings, attempt history, rebuilding the cluster or checking application data after reset.
+- Changes to user databases, Docker, the Go backend or backup import.

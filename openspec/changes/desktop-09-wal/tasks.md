@@ -1,6 +1,6 @@
 # Tasks
 
-## 1. Recover after power loss
+## 1. Start the private database after WAL loss
 
-- [ ] 1.1 Extend `test:window` with step 04's crash journey. Verify ordinary replay before removing the required segment. Check refusal with stale, uncertain or mixed diagnostics or an unwritable copy destination. Verify recovery, preserved rows, key and warning across restart. Continue step 08's test on the same restored profile to verify that a marker mismatch blocks readiness and scheduled work.
-- [ ] 1.2 Isolate each startup's appended messages in `postgres.log`. Require explicit WAL damage before reset. Implement durable attempt state, private copy, pending warning and bounded shutdown under the lock. Check the completed publication after migrations only for unresolved Desktop resets. Verify marker mismatch in TestPublishedState. Define Internal WAL reset and Pre-reset cluster copy in docs/glossary.md, distinguishing the copy from a Databasus archive. Document backup limits, possible inconsistency and safe manual next steps. After changing the launcher and backend, run `mise run desktop:build` before `aa-exec -p playwright-chromium -- pnpm --dir desktop test:window`. Run the other Desktop checks and interruption experiment in tests.md and `mise run lint`.
+- [ ] 1.1 Extend the crash scenario in `desktop/postgres.test.js`. Verify ordinary replay without reset, then remove a required WAL segment from the stopped test cluster. Reproduce the startup failure with `pnpm --dir desktop test:postgres`.
+- [ ] 1.2 Add the single-user open and one locked reset to Desktop startup. Recognize stale single-user PID files on reopen. Document the trigger, data loss risk and failure behavior in `docs/architecture.md`. Run the Desktop checks and interruption experiments in `tests.md` and `mise run desktop:lint`.
