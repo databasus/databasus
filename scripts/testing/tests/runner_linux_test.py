@@ -1,3 +1,4 @@
+import ctypes
 import fcntl
 import json
 import os
@@ -933,6 +934,20 @@ while true; do sleep 1; done
         self.assertIn("docker rm -f container-of-run", docker_calls)
         self.assertIn("docker network rm network-of-run", docker_calls)
         self.assertIn("docker volume rm -f volume-of-run", docker_calls)
+
+    def test_an_interrupt_delivered_to_a_worker_stops_the_run(self) -> None:
+        self.write_plan("backend ./internal/lib/ordinary")
+        script = self.start_change_script({"STUB_GO_TEST_SECONDS": "60"})
+        self.wait_for_call("go selection")
+
+        threads = Path(f"/proc/{script.pid}/task")
+        worker = min(int(path.name) for path in threads.iterdir() if int(path.name) != script.pid)
+        self.assertEqual(ctypes.CDLL(None).tgkill(script.pid, worker, signal.SIGINT), 0)
+
+        exit_status, _, stderr = self.finish_script(script)
+        self.assertEqual(exit_status, 130, stderr)
+        self.assertIsNone(self.find_call("go finished"))
+        self.assertIsNotNone(self.find_call("docker rm -f container-of-run"))
 
     def test_an_interrupt_removes_descendant_resources_with_the_root_run_label(self) -> None:
         script = self.start_script(
