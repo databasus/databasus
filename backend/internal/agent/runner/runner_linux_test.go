@@ -118,6 +118,7 @@ func assertRetryLogAttribution(t *testing.T, logs *bytes.Buffer, job retryJob) {
 	decoder := json.NewDecoder(logs)
 	var plannedJobID any
 	var hasRetry, hasSchemaWarning bool
+
 	for decoder.More() {
 		var record map[string]any
 		require.NoError(t, decoder.Decode(&record))
