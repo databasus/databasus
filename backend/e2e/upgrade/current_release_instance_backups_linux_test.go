@@ -56,7 +56,7 @@ func checkInstanceNotRecovered(ctx context.Context, api *apiClient) error {
 		return fmt.Errorf("read the Databasus backup status after the upgrade: %w", err)
 	}
 
-	if status.PendingOnboardingSteps == nil || slices.Contains(status.PendingOnboardingSteps, "SETUP_CHOICE") {
+	if !slices.Equal(status.PendingOnboardingSteps, []string{"MASTER_KEY", "SERVER_LOSS", "CLOUD_LOSS"}) {
 		return fmt.Errorf("unexpected onboarding steps after upgrade: %v", status.PendingOnboardingSteps)
 	}
 

@@ -135,6 +135,13 @@ func writeUpgradeData(t *testing.T, api *apiClient, sourceHostPort int) (written
 
 	api.previousBearerToken = signUp.Token
 
+	for _, step := range []string{"LANGUAGE", "SETUP_CHOICE"} {
+		err = api.send(ctx, http.MethodPut, "/onboarding-steps/"+step, map[string]bool{"isCompleted": true}, nil)
+		if err != nil {
+			return writtenUpgradeData{}, fmt.Errorf("complete onboarding step %s before the upgrade: %w", step, err)
+		}
+	}
+
 	var workspace previousCreatedItem
 
 	err = api.post(ctx, "/workspaces", previousWorkspaceRequest{Name: workspaceName}, &workspace)
