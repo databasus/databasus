@@ -9,18 +9,14 @@ import { platform } from "./platform.js";
 export const { prepareDirectory, hasSafeFile } = platform;
 export const busy = "This profile is still in use. Wait a moment and open Databasus again.";
 
-export async function withProfile(operation, override, onBusy) {
+export async function withProfile(operation, override, claimInstance) {
   const root = platform.prepareProfileRoot(platform.getProfileDirectory(override));
-  const browser = join(root, "browser");
-  const lock = platform.lockProfile(root);
-  if (lock === undefined) {
-    if (onBusy && fs.lstatSync(browser, { throwIfNoEntry: false })) {
-      prepareDirectory(browser);
-      if (!onBusy(browser)) return;
-    }
-    throw new Error(busy);
-  }
+  if (claimInstance && !claimInstance(root)) return;
 
+  const lock = platform.lockProfile(root);
+  if (lock === undefined) throw new Error(busy);
+
+  const browser = join(root, "browser");
   let isActive = true;
   try {
     const path = join(root, "desktop.json");

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,32 +14,84 @@ function createHome() {
   return mkdtempDisposableSync(join(isWindows ? process.env.LOCALAPPDATA : tmpdir(), "Desktop é "));
 }
 
-async function withWindow({ home, shouldRelaunch = false }, run) {
+function getBackendPids(home) {
+  if (isWindows) {
+    const query = `Get-CimInstance Win32_Process -Filter "Name='databasus.exe'" -ErrorAction Stop |
+      Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:DESKTOP_TEST_PROFILE) } |
+      Select-Object -ExpandProperty ProcessId`;
+    const pids = execFileSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", query],
+      {
+        env: { ...process.env, DESKTOP_TEST_PROFILE: join(home.path, "Databasus") },
+        encoding: "utf8",
+      },
+    );
+
+    return pids.match(/\d+/g)?.map(Number) ?? [];
+  }
+
+  const processes = execFileSync("ps", ["-ww", "-C", "databasus", "-o", "pid=,args="], {
+    encoding: "utf8",
+  });
+
+  return processes
+    .split("\n")
+    .filter((line) => line.includes("--desktop-profile " + join(home.path, "databasus")))
+    .map((line) => Number.parseInt(line, 10));
+}
+
+async function withWindow({ context, home, isLogin = false }, run) {
   const options = {
+    args: isLogin ? ["--autostart"] : [],
     executablePath: executable(join(installation, "electron")),
-    env: { ...process.env, LOCALAPPDATA: home.path, HOME: home.path, XDG_DATA_HOME: home.path },
+    env: {
+      ...process.env,
+      DATABASUS_DESKTOP_TEST: "1",
+      LOCALAPPDATA: home.path,
+      HOME: home.path,
+      XDG_DATA_HOME: home.path,
+    },
     chromiumSandbox: true,
     locale: "en-US",
   };
   const desktop = await _electron.launch(options);
 
-  async function reopen() {
-    const second = spawn(options.executablePath, {
+  async function reopen(args = []) {
+    await using launch = await desktop.evaluateHandle(({ app }) => {
+      const request = { hasArrived: false };
+      app.once("second-instance", () => {
+        request.hasArrived = true;
+      });
+
+      return request;
+    });
+
+    const second = spawn(options.executablePath, args, {
       env: options.env,
       stdio: "ignore",
       timeout: 30000,
     });
+
     assert.deepEqual(await once(second, "exit"), [0, null]);
+    await context.waitFor(() => launch.evaluate((request) => request.hasArrived).then(assert.ok));
+  }
+
+  async function getWindow() {
+    const page = await desktop.firstWindow({ timeout: 120000 });
+    await page.waitForURL("http://127.0.0.1/**");
+
+    const window = await desktop.browserWindow(page);
+    if (!isLogin) {
+      await context.waitFor(() => window.evaluate((w) => w.isVisible()).then(assert.ok));
+    }
+
+    return { page, window };
   }
 
   const child = desktop.process();
   try {
-    if (shouldRelaunch) await reopen();
-
-    const page = await desktop.firstWindow({ timeout: 120000 });
-    await page.waitForURL("http://127.0.0.1/**");
-
-    await run(page, desktop, reopen);
+    await run({ desktop, getWindow, reopen });
   } finally {
     using _deadline = setTimeout(() => child.kill("SIGKILL"), 30000);
 
@@ -49,23 +101,84 @@ async function withWindow({ home, shouldRelaunch = false }, run) {
   }
 }
 
+test("keeps login hidden until a manual launch", async (context) => {
+  using home = createHome();
+  await withWindow({ context, home, isLogin: true }, async ({ desktop, getWindow, reopen }) => {
+    await using visibility = await desktop.evaluateHandle(({ app, BrowserWindow }) => {
+      if (BrowserWindow.getAllWindows().length) throw new Error("Missed window creation");
+
+      const startup = { hasShown: false };
+      app.once("browser-window-created", (_, window) => {
+        startup.hasShown = window.isVisible();
+        window.once("show", () => {
+          startup.hasShown = true;
+        });
+      });
+
+      return startup;
+    });
+
+    const { window } = await getWindow();
+
+    await reopen(["--autostart"]);
+
+    assert.equal(await visibility.evaluate((startup) => startup.hasShown), false);
+    assert.equal(await window.evaluate((w) => w.isVisible()), false);
+
+    await reopen();
+
+    await context.waitFor(() => window.evaluate((w) => w.isFocused()).then(assert.ok));
+
+    await reopen(["--autostart"]);
+
+    assert.ok(await window.evaluate((w) => w.isVisible()));
+    assert.equal(desktop.windows().length, 1);
+  });
+});
+
 test("refocuses and isolates the same packaged window on relaunch", async (context) => {
   const connections = [];
   await using listener = await listen(0, connections);
   const foreign = "http://127.0.0.1:" + listener.address().port;
 
   using home = createHome();
-  await withWindow({ home, shouldRelaunch: true }, async (page, desktop, reopen) => {
-    const window = await desktop.browserWindow(page);
+  await withWindow({ context, home, isLogin: true }, async ({ desktop, getWindow, reopen }) => {
+    let navigation;
+    await desktop.context().route(
+      "http://127.0.0.1/",
+      (route) => {
+        navigation = route;
+      },
+      { times: 1 },
+    );
+    await context.waitFor(() => assert.ok(navigation), polling);
+
+    let originalBackends;
+    try {
+      originalBackends = getBackendPids(home);
+      assert.equal(originalBackends.length, 1);
+
+      await reopen();
+    } finally {
+      await navigation.continue();
+    }
+
+    const { page, window } = await getWindow();
+
     await context.waitFor(() => window.evaluate((w) => w.isFocused()).then(assert.ok));
+    assert.deepEqual(getBackendPids(home), originalBackends);
+
     await window.evaluate((w) => w.close());
+
     assert.equal(await window.evaluate((w) => w.isVisible()), false);
 
     await reopen();
+
     await context.waitFor(() =>
       window.evaluate((w) => w.isVisible() && w.isFocused()).then(assert.ok),
     );
     assert.equal(desktop.windows()[0], page);
+    assert.deepEqual(getBackendPids(home), originalBackends);
     assert.ok(await page.evaluate(async () => (await fetch("/")).ok));
 
     const prefs = await window.evaluate((w) => w.webContents.getLastWebPreferences());
@@ -150,7 +263,9 @@ async function prepareRecovery(page, context) {
 
 test("restores the original workspace in the same packaged window", async (context) => {
   using home = createHome();
-  await withWindow({ home }, async (page) => {
+  await withWindow({ context, home }, async ({ getWindow }) => {
+    const { page } = await getWindow();
+
     const { archive, key } = await prepareRecovery(page, context);
     await page.goto("http://127.0.0.1/databasus-settings");
 
@@ -187,7 +302,9 @@ test("restores the original workspace in the same packaged window", async (conte
   });
 
   if (isWindows) {
-    await withWindow({ home }, async (page) => {
+    await withWindow({ context, home }, async ({ getWindow }) => {
+      const { page } = await getWindow();
+
       await page.getByText("Original workspace", { exact: true }).first().waitFor();
     });
   }
@@ -275,8 +392,8 @@ test("offline restore uses the encrypted backup scheduled while the window is hi
     async ({ candidate }) => {
       const connection = prepareDatabases({ root, candidate });
 
-      await withWindow({ home }, async (page, desktop, reopen) => {
-        const window = await desktop.browserWindow(page);
+      await withWindow({ context, home }, async ({ getWindow, reopen }) => {
+        const { page, window } = await getWindow();
         const { request, backup } = await scheduleHiddenBackup({
           page,
           window,
@@ -285,6 +402,7 @@ test("offline restore uses the encrypted backup scheduled while the window is hi
         });
 
         await reopen();
+
         await context.waitFor(() => window.evaluate((w) => w.isVisible()).then(assert.ok));
 
         const restore = await request("restores", {

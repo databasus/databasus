@@ -22,6 +22,19 @@ None.
 
 ## Impact
 
+Change baseline: 8871386cd8a28d19de2b50bac58fe3acaae0f594
+
+Owned paths:
+
+- desktop/src/main.cjs
+- desktop/src/profile.js
+- desktop/src/window.js
+- desktop/src/autostart.js
+- desktop/src/platform/linux.js
+- desktop/tests/window.test.js
+- desktop/README.md
+- docs/architecture.md
+
 Part 02 follows `01-desktop-windows-wal-recovery`. Rebuild Desktop before testing. Root `AGENTS.md` applies. Estimate 80 launcher lines, 45 test lines and 8 documentation lines. The launcher must elect one instance before profile preparation so a concurrent launch cannot displace it.
 
 **Out of scope** — Frontend, backend, scheduler, sleep handling, logout hooks, services before login, installers, update mechanics and VM automation.
