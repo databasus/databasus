@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } fr
 import { useTranslation } from 'react-i18next';
 
 import { type Database, DatabaseType, databaseApi, isPostgresType } from '@/entities/databases';
+import { useIsDesktop } from '@/entities/users';
 import { HealthcheckAttemptsComponent } from '@/pages/databases/healthcheck/ui';
 import { getDatabaseTab } from '@/pages/databases/lib/getDatabaseTab';
 import { LogicalBackupsComponent } from '@/pages/databases/logical-backups/ui/LogicalBackupsComponent';
@@ -47,6 +48,7 @@ export const DatabaseComponent = ({
   isCanManageDBs,
 }: Props) => {
   const { t } = useTranslation();
+  const isServer = !useIsDesktop();
   const isActive = useSessionGuard();
   const navigationIntent = useNavigationIntent();
   const latestNavigationIntent = useLatestRef(navigationIntent);
@@ -101,7 +103,8 @@ export const DatabaseComponent = ({
     onDatabaseChanged(changedDatabase);
   };
 
-  const isVerifiableDatabase = database !== undefined && isPostgresType(database.settings.type);
+  const isVerifiableDatabase =
+    isServer && database !== undefined && isPostgresType(database.settings.type);
   const isPhysicalDatabase = database?.settings.type === DatabaseType.POSTGRES_PHYSICAL;
   const isMonitoringShown = database !== undefined && isMonitoringTabShown(database);
   const shownTab = database ? getDatabaseTab(database, currentTab) : currentTab;

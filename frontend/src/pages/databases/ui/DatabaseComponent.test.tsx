@@ -12,6 +12,7 @@ import {
   PhysicalDatabaseBackupType,
   createDefaultDatabaseSettings,
 } from '@/entities/databases';
+import { DesktopContext } from '@/entities/users';
 // @vitest-environment happy-dom
 import { DatabaseTestScreen as DatabaseComponent } from '@/pages/databases/ui/test/DatabaseTestScreen';
 import { verificationRunsApi } from '@/pages/databases/verification/api/verificationRunsApi';
@@ -700,6 +701,37 @@ describe('DatabaseComponent backup configuration answers', () => {
     status: 'COMPLETED' as const,
     attemptCount: 1,
     createdAt: '2026-10-27T10:00:00Z',
+  });
+
+  it('keeps logical backups and restores without verification controls on Desktop', async () => {
+    const database = buildScreenDatabase('orders', DatabaseType.POSTGRES_LOGICAL);
+    declareSavedScreen([database], logicalSettings);
+    server.use(
+      mockApi.get('/logical-backups', 200, {
+        totalUsageMb: 12,
+        items: [
+          { ...buildCompletedBackup(database.id), verificationStatus: 'VERIFIED_SUCCESSFUL' },
+        ],
+      }),
+    );
+
+    const { user } = renderScreen(
+      <DesktopContext value>
+        <DatabaseComponent {...databaseScreenProps} databaseId={database.id} />
+      </DesktopContext>,
+    );
+    await screen.findAllByText('Successful');
+
+    expect(screen.queryByRole('tab', { name: 'Verifications' })).toBeNull();
+    expect(screen.queryAllByText('Verified')).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: /^Verify restore/ })).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: 'Restore from backup' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Download backup file/ })).toHaveLength(2);
+
+    await user.click(screen.getByRole('tab', { name: 'Config' }));
+
+    expect(screen.getByText('Healthcheck settings')).toBeTruthy();
+    expect(screen.queryByText('Restore verification')).toBeNull();
   });
 
   it('starts the check of the chosen backup, reports it and opens the Verifications tab after Queue check is accepted', async () => {

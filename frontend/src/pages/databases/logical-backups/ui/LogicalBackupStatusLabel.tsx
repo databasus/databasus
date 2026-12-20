@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, CircleX, Lock, RefreshCw } from 'lucide-react
 import { useTranslation } from 'react-i18next';
 
 import { BackupEncryption } from '@/entities/backup-configs';
+import { useIsDesktop } from '@/entities/users';
 import type { LogicalBackup } from '@/pages/databases/logical-backups/model/logicalBackupContract';
 import {
   LogicalBackupStatus,
@@ -21,6 +22,7 @@ interface Props {
 
 export const LogicalBackupStatusLabel = ({ backup, onShowError }: Props) => {
   const { t } = useTranslation();
+  const isServer = !useIsDesktop();
 
   const renderStatus = () => {
     const { status } = backup;
@@ -93,6 +95,7 @@ export const LogicalBackupStatusLabel = ({ backup, onShowError }: Props) => {
   const verificationLabelKey =
     LOGICAL_BACKUP_VERIFICATION_STATUS_LABEL_KEYS[backup.verificationStatus];
   const isVerificationShown =
+    isServer &&
     backup.verificationStatus !== LogicalBackupVerificationStatus.NOT_VERIFIED &&
     badgeStyle &&
     verificationLabelKey;

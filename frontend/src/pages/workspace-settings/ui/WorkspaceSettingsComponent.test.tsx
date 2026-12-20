@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { User } from '@/entities/users';
+import { DesktopContext, type User } from '@/entities/users';
 import type { Workspace } from '@/entities/workspaces';
 import { WorkspaceSettingsComponent } from '@/pages/workspace-settings/ui/WorkspaceSettingsComponent';
 import { activateSession } from '@/shared/auth';
@@ -39,6 +39,24 @@ const mockChildren = () =>
   );
 
 describe('WorkspaceSettingsComponent', () => {
+  it('keeps owner controls and audit logs without members on Desktop', async () => {
+    server.use(
+      mockApi.get('/workspaces/{workspaceId}', 200, workspace),
+      mockApi.get('/audit-events', 200, { items: [] }),
+    );
+
+    renderScreen(
+      <DesktopContext value>
+        <WorkspaceSettingsComponent selectedWorkspace={workspace} user={user} />
+      </DesktopContext>,
+    );
+
+    expect(await screen.findByDisplayValue(workspace.name)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete workspace' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Audit Logs' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Users' })).toBeNull();
+  });
+
   it.each(['Cancel', 'Escape', 'Close'])(
     'sends no deletion when %s dismisses confirmation during the prerequisite read',
     async (dismissal) => {

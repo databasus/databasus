@@ -6,7 +6,7 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { databaseApi } from '@/entities/databases';
 import type { InstanceSettings, User } from '@/entities/users';
-import { UserRole } from '@/entities/users';
+import { UserRole, useIsDesktop } from '@/entities/users';
 import { type Workspace, WorkspaceRole, workspaceApi } from '@/entities/workspaces';
 import { WorkspaceAuditLogsComponent } from '@/pages/workspace-settings/ui/WorkspaceAuditLogsComponent';
 import { WorkspaceMembersComponent } from '@/pages/workspace-settings/ui/WorkspaceMembersComponent';
@@ -178,6 +178,7 @@ export function WorkspaceSettingsComponent({
     workspace: Workspace;
     revision: number;
   }>();
+  const isServer = !useIsDesktop();
   const isInstanceAdmin = user.role === UserRole.ADMIN;
   const canEdit =
     isInstanceAdmin ||
@@ -348,14 +349,16 @@ export function WorkspaceSettingsComponent({
                   )}
                 </div>
 
-                <div className="max-w-2xl border-b border-border pb-6">
-                  <WorkspaceMembersComponent
-                    selectedWorkspace={selectedWorkspace}
-                    user={user}
-                    instanceSettings={instanceSettings}
-                    onUnavailable={handleUnavailable}
-                  />
-                </div>
+                {isServer && (
+                  <div className="max-w-2xl border-b border-border pb-6">
+                    <WorkspaceMembersComponent
+                      selectedWorkspace={selectedWorkspace}
+                      user={user}
+                      instanceSettings={instanceSettings}
+                      onUnavailable={handleUnavailable}
+                    />
+                  </div>
+                )}
 
                 {canDelete && (
                   <div className="max-w-2xl border-b border-border pb-6">
