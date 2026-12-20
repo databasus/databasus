@@ -229,8 +229,7 @@ func createLeftoverAttemptContainer(t *testing.T, engine *client.Client, agentID
 
 func startSleepingContainer(t *testing.T, engine *client.Client, name string, labels map[string]string) string {
 	t.Helper()
-	strayImage := getPinnedVerificationImage(t, "18")
-	ensureLocalImage(t, engine, strayImage)
+	strayImage := getLocalImageID(t, engine, getPinnedVerificationImage(t, "18"))
 
 	instance, err := engine.ContainerCreate(
 		t.Context(),
