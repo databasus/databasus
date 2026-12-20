@@ -14,13 +14,7 @@ import { ArrowRightLeft, Plus, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
-import {
-  type InstanceSettings,
-  type User,
-  UserRole,
-  useIsDesktop,
-  userManagementApi,
-} from '@/entities/users';
+import { type InstanceSettings, type User, UserRole, userManagementApi } from '@/entities/users';
 import {
   type AssignableWorkspaceRole,
   WORKSPACE_ROLE_LABEL_KEYS,
@@ -145,9 +139,8 @@ export function WorkspaceMembersComponent({
   const canManageAdmins = isInstanceAdmin || isOwner;
   const canTransferOwnership = canManageAdmins;
 
-  const canViewInvitations = !useIsDesktop() && canManageMembers;
   const canInvite =
-    canViewInvitations && (isInstanceAdmin || !!instanceSettings?.isAllowMemberInvitations);
+    canManageMembers && (isInstanceAdmin || !!instanceSettings?.isAllowMemberInvitations);
   const isInvitationEmailOffered =
     !!instanceSettings?.isEmailConfigured && !!instanceSettings.isPublicUrlConfigured;
 
@@ -155,7 +148,7 @@ export function WorkspaceMembersComponent({
     queryKey: ['workspace-invitations', selectedWorkspace.id],
     queryFn: (signal) =>
       workspaceInvitationApi.listAllInvitations(selectedWorkspace.id, { signal }),
-    enabled: canViewInvitations,
+    enabled: canManageMembers,
   });
   const invitations = invitationsQuery.data ?? [];
 

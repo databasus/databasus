@@ -172,7 +172,7 @@ export function InstanceSettingsPage({
               <div>
                 <Loader role="status" />
               </div>
-            ) : settings ? (
+            ) : isServer && settings ? (
               <div className="max-w-lg text-sm">
                 <div className="space-y-6">
                   <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
@@ -198,7 +198,7 @@ export function InstanceSettingsPage({
                       />
                     </div>
                   </div>
-                  {isServer && !formSettings.isAllowExternalRegistrations && (
+                  {!formSettings.isAllowExternalRegistrations && (
                     <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
                       <div className="min-w-0 flex-1">
                         <div className="font-medium text-content">
@@ -352,21 +352,23 @@ export function InstanceSettingsPage({
             ) : null}
           </div>
 
-          <div className="mt-3 text-sm text-muted">
-            <Trans
-              i18nKey="settings.readMore"
-              components={{
-                docsLink: (
-                  <a
-                    href={getWebsitePageUrl('accessManagementGlobalSettings', locale)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="!text-accent"
-                  />
-                ),
-              }}
-            />
-          </div>
+          {isServer && (
+            <div className="mt-3 text-sm text-muted">
+              <Trans
+                i18nKey="settings.readMore"
+                components={{
+                  docsLink: (
+                    <a
+                      href={getWebsitePageUrl('accessManagementGlobalSettings', locale)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="!text-accent"
+                    />
+                  ),
+                }}
+              />
+            </div>
+          )}
           {isServer && (
             <div className="my-8 max-w-2xl">
               <h2 className="mb-3 text-xl font-bold">{t('settings.healthcheck.title')}</h2>

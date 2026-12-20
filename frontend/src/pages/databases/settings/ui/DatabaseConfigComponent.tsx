@@ -16,6 +16,7 @@ import {
   isPostgresType,
   isSlotWalLimitMissingError,
 } from '@/entities/databases';
+import { useIsDesktop } from '@/entities/users';
 import { SlotWalLimitDialog } from '@/features/database-connection';
 import { EditLogicalBackupConfigSection } from '@/pages/databases/backup-config/ui/EditLogicalBackupConfigSection';
 import { EditPhysicalBackupConfigSection } from '@/pages/databases/backup-config/ui/EditPhysicalBackupConfigSection';
@@ -89,6 +90,7 @@ export const DatabaseConfigComponent = ({
   });
 
   const { t } = useTranslation();
+  const isServer = !useIsDesktop();
   const notify = useFeedback();
   const isActive = useSessionGuard();
   const databaseNameId = useId();
@@ -275,7 +277,7 @@ export const DatabaseConfigComponent = ({
     });
 
   const isPhysicalDatabase = database.settings.type === DatabaseType.POSTGRES_PHYSICAL;
-  const isVerifiableDatabase = isPostgresType(database.settings.type);
+  const isVerifiableDatabase = isServer && isPostgresType(database.settings.type);
   const isSectionEditable = isCanManageDBs && editingSection === undefined;
   const isNameUnsaved = nameDraft !== database.name;
   const physicalBackupConfig =

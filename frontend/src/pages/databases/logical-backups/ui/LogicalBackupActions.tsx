@@ -2,6 +2,7 @@ import { CircleX, CloudUpload, Download, ShieldCheck, Trash2 } from 'lucide-reac
 import { useTranslation } from 'react-i18next';
 
 import { DatabaseType } from '@/entities/databases';
+import { useIsDesktop } from '@/entities/users';
 import type { LogicalBackup } from '@/pages/databases/logical-backups/model/logicalBackupContract';
 import { LogicalBackupStatus } from '@/pages/databases/logical-backups/model/LogicalBackupStatus';
 import { RowActionButton } from '@/pages/databases/ui/RowActionButton';
@@ -45,6 +46,7 @@ interface Props {
 
 export const LogicalBackupActions = ({ backup, actions }: Props) => {
   const { t } = useTranslation();
+  const isServer = !useIsDesktop();
 
   const { cancellingBackupId, deletingBackupId, downloadingBackupId, verifyingBackupId } = actions;
 
@@ -86,16 +88,18 @@ export const LogicalBackupActions = ({ backup, actions }: Props) => {
     <div className="flex flex-wrap gap-2">
       {deleteButton}
 
-      {actions.isCanManageDBs && actions.databaseType === DatabaseType.POSTGRES_LOGICAL && (
-        <RowActionButton
-          title={t('backups.logical.list.actions.verifyRestore')}
-          icon={<ShieldCheck size={18} />}
-          className="!text-accent"
-          isPending={verifyingBackupId === backup.id}
-          isDisabled={Boolean(verifyingBackupId)}
-          onClick={() => actions.onVerify(backup.id)}
-        />
-      )}
+      {isServer &&
+        actions.isCanManageDBs &&
+        actions.databaseType === DatabaseType.POSTGRES_LOGICAL && (
+          <RowActionButton
+            title={t('backups.logical.list.actions.verifyRestore')}
+            icon={<ShieldCheck size={18} />}
+            className="!text-accent"
+            isPending={verifyingBackupId === backup.id}
+            isDisabled={Boolean(verifyingBackupId)}
+            onClick={() => actions.onVerify(backup.id)}
+          />
+        )}
 
       {!DOWNLOAD_ONLY_TYPES.has(actions.databaseType) && (
         <RowActionButton
