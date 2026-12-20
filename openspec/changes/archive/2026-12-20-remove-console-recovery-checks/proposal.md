@@ -21,6 +21,19 @@ None.
 
 ## Impact
 
+Change baseline: cac6175df606bc035c76b42e45d203aec3b081dc
+
+Owned paths:
+- backend/cmd/databasus/main.go
+- backend/cmd/databasus/binary_test.go
+- backend/cmd/databasus/desktop_recovery_test.go
+- backend/internal/app/lifecycle.go
+- backend/internal/app/lifecycle_test.go
+- backend/internal/modules/instancebackups/module.go
+- backend/internal/modules/instancebackups/internal/recovery/startup.go
+- backend/internal/modules/instancebackups/internal/recovery/publisher_test.go
+- docs/architecture.md
+
 Desktop stage 09, part 01 of 04. Start here with the standard backend test environment. Follow root and `backend/AGENTS.md`. Estimate 12 added or replaced lines across Go, tests and `docs/architecture.md`, mostly deletions.
 
 **Out of scope**

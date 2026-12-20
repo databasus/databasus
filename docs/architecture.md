@@ -306,6 +306,8 @@ PostgreSQL switches databases in one transaction. If the switch fails, the origi
 
 If the key cannot be installed after the database switch, the server refuses requests and retains the staged key for the next start.
 
+Console commands do not read the recovery journal or compare the master key with its recorded value. Run commands that open the internal database only outside recovery. After an interruption, start the server and let recovery finish first. Otherwise, a command could update a database about to be replaced or use the wrong key.
+
 Recovery revokes old sessions and tokens and marks unfinished work as interrupted. The snapshot's deletion requests may be stale, so recovery drops them instead of risking deletion of files still in use. Physical backups start a new chain because the old local WAL queue is gone.
 
 The [recovered instance](../openspec/specs/databasus-recovery/spec.md) resumes schedules and writes immediately. The old instance must be stopped first, or both can write to the same storages and databases.

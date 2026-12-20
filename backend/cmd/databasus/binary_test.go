@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
@@ -66,117 +65,6 @@ func TestBinary(t *testing.T) {
 	testplatform.Require(t, "cmd/databasus")
 	t.Run("checks every engine before opening the database", checkStartupClients)
 	t.Run("rejects an unsupported architecture before probing clients or connecting", checkUnsupportedTarget)
-	const (
-		liveKey     = "the master key installed by the latest publication"
-		keyError    = "the master key file is not the one published"
-		unfinished  = "start the server alone to finish it"
-		operationID = "7c7a5025-2cfe-462f-8aa9-5c9672861563"
-	)
-
-	withKey := fmt.Sprintf(`{"publishedKeySha256":"%x"}`, sha256.Sum256([]byte(liveKey)))
-	withOperation := func(phase string, isAccepted bool) string {
-		return fmt.Sprintf(
-			`{"publishedKeySha256":"%x","operation":{"id":"%s","origin":"UPLOAD","phase":"%s","isApplyAccepted":%t}}`,
-			sha256.Sum256([]byte(liveKey)),
-			operationID,
-			phase,
-			isAccepted,
-		)
-	}
-
-	for _, scenario := range []struct {
-		name           string
-		journal        string
-		key            string
-		unreadableFile string
-		diagnostic     string
-	}{
-		{
-			name:    "refuses initialization when the journal cannot be read",
-			journal: withKey, unreadableFile: "journal.json", diagnostic: "read the recovery journal",
-		},
-		{
-			name:    "refuses initialization when the journal cannot be decoded",
-			journal: "{", diagnostic: "the recovery journal is not readable",
-		},
-		{
-			name:    "requires server startup after apply is accepted",
-			journal: withOperation("IMPORTED", true), diagnostic: unfinished,
-		},
-		{
-			name:    "reports unfinished publication before a key mismatch",
-			journal: withOperation("PUBLISHING", false), key: "changed", diagnostic: unfinished,
-		},
-		{
-			name:    "requires server startup when completed recovery awaits cleanup",
-			journal: withOperation("COMPLETED", false), diagnostic: unfinished,
-		},
-		{
-			name:    "preserves staged files when a preparation has no accepted apply",
-			journal: withOperation("PREPARING", false), key: liveKey,
-		},
-		{
-			name:    "refuses initialization without the published key",
-			journal: withKey, diagnostic: keyError,
-		},
-		{
-			name:    "refuses initialization when the published key is unreadable",
-			journal: withKey, key: liveKey, unreadableFile: "secret.key", diagnostic: keyError,
-		},
-		{
-			name:    "refuses initialization with a changed published key",
-			journal: withKey, key: "changed", diagnostic: keyError,
-		},
-	} {
-		t.Run(scenario.name, func(t *testing.T) {
-			t.Parallel()
-			host := newOperatorHost(t)
-			databaseDsn := testdb.OpenEmpty(t)
-			directory := filepath.Join(host.dataDirectory, "instance-recovery")
-			operation := filepath.Join(directory, "operations", operationID)
-			require.NoError(t, os.MkdirAll(operation, 0o700))
-			keyPath := filepath.Join(host.dataDirectory, "secret.key")
-			files := map[string]string{
-				filepath.Join(directory, "journal.json"):     scenario.journal,
-				filepath.Join(operation, "archive.dbbackup"): "staged archive",
-				filepath.Join(operation, "master.key"):       "staged key",
-			}
-			if scenario.key != "" {
-				files[keyPath] = scenario.key
-			}
-
-			for path, content := range files {
-				require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-				if filepath.Base(path) == scenario.unreadableFile {
-					require.NoError(t, os.Chmod(path, 0))
-				}
-			}
-
-			command := runBinary(t, host, newDatabaseEnvironment(databaseDsn), "--list-admins")
-
-			if scenario.diagnostic == "" {
-				require.Zero(t, command.exitCode, command.output)
-				assert.Contains(t, command.output, "database migrations completed successfully")
-			} else {
-				require.NotZero(t, command.exitCode, command.output)
-				assert.Contains(t, command.output, scenario.diagnostic)
-				if scenario.diagnostic == unfinished {
-					assert.NotContains(t, command.output, keyError)
-				}
-				requireNoMigrationRan(t, databaseDsn, command)
-				if scenario.key == "" {
-					assert.NoFileExists(t, keyPath)
-				}
-			}
-
-			for path, content := range files {
-				if filepath.Base(path) == scenario.unreadableFile {
-					require.NoError(t, os.Chmod(path, 0o600))
-				}
-				assert.Equal(t, []byte(content), readHostFile(t, path))
-			}
-		})
-	}
 
 	t.Run("reports the healthcheck outcome without any setting", func(t *testing.T) {
 		binaryRun := runBinary(t, newOperatorHost(t), nil, healthcheckSubcommand)

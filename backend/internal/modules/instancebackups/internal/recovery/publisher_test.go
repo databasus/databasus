@@ -72,10 +72,6 @@ func TestInterruptedPublication(t *testing.T) {
 				initializedTarget.checkFailedRestart(t, operationID)
 			}
 
-			consoleErr := CheckConsoleStartup(initializedTarget.journal, initializedTarget.secretKeyPath)
-			if initializedTarget.readJournal(t).IsPublicationUnfinished() {
-				require.ErrorIs(t, consoleErr, ErrPublicationUnfinished)
-			}
 			err := initializedTarget.newStartup(t, sourceArchive{}).OpenForServer(t.Context())
 
 			require.NoError(t, err)
@@ -168,10 +164,8 @@ func TestPublishedState(t *testing.T) {
 		)
 
 		serverErr := recoveredTarget.newStartup(t, sourceArchive{}).OpenForServer(t.Context())
-		consoleErr := CheckConsoleStartup(recoveredTarget.journal, recoveredTarget.secretKeyPath)
 
 		require.ErrorIs(t, serverErr, ErrPublishedKeyMismatch)
-		require.ErrorIs(t, consoleErr, ErrPublishedKeyMismatch)
 	})
 }
 
