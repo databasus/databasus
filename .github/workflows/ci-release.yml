@@ -894,7 +894,7 @@ jobs:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
           cache: false
-          install_args: 'go python'
+          install_args: 'go python jq'
 
       - name: Select required tests before preparation
         run: python scripts/run_tests.py --prepare-job agent-e2e-podman
@@ -919,6 +919,17 @@ jobs:
           sudo setfacl -m u:"$USER":rw /run/podman/podman.sock
           sudo podman version
           sudo podman info --format '{{.Host.OCIRuntime.Name}}'
+
+      - name: Pull pinned verification images before the parallel Podman scenarios
+        env:
+          PLATFORM: ${{ matrix.arch == 'amd64' && 'linux-x64' || 'linux-arm64' }}
+        run: |
+          for major in 18 19; do
+            version=$(jq -er --arg major "$major" '.[$major]' backend/internal/agent/container/postgres_versions.json)
+            digest=$(jq -er --arg version "$version" --arg platform "$PLATFORM" \
+              '.images["databasus/verification-postgres:" + $version].platforms[$platform]' backend/internal/lib/testimages/images.json)
+            sudo podman pull "docker.io/databasus/verification-postgres@$digest"
+          done
 
       - name: Run e2e tests on Podman
         run: mise run test-group agent-e2e-podman
