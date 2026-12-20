@@ -85,7 +85,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 60s
+      start_period: 180s
       start_interval: 1s
 
   recovery-engine:
@@ -104,7 +104,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 60s
+      start_period: 180s
       start_interval: 1s
 
   recovery:
