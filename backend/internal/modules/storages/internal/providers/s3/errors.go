@@ -57,6 +57,8 @@ func (failure responseError) Error() string {
 	switch {
 	case failure.Code == "InvalidStorageClass":
 		return "The storage class is not supported"
+	case failure.Code == s3ErrCodeNoSuchBucket:
+		return "The specified bucket does not exist"
 	case failure.StatusCode == 403 || failure.Code == s3ErrCodeAccessDenied:
 		return cmp.Or(failure.Message, "Access Denied")
 	default:

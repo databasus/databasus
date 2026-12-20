@@ -80,6 +80,7 @@ class BackendTestPreparationTest(unittest.TestCase):
                     '    print(f"/usr/lib/test-architecture-linux-gnu/{library}.so.6")\n'
                     'if command == "go":\n'
                     '    assert Path.cwd().name == "backend"\n'
+                    '    assert "http2client=0" in os.environ.get("GODEBUG", "").split(",")\n'
                     'if command == "timeout":\n'
                     "    sys.exit(subprocess.run(sys.argv[2:], check=False).returncode)\n"
                 )
