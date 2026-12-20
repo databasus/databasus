@@ -84,7 +84,7 @@ func Open(ctx context.Context, spec OpenSpec) (*Session, error) {
 		isConnectionLost: atomic.Bool{},
 	}
 
-	session.stopClosingOnEnd = context.AfterFunc(ctx, session.Close)
+	session.stopClosingOnEnd = context.AfterFunc(ctx, session.closeClients)
 
 	go session.runKeepalive(spec.KeepaliveInterval, spec.KeepaliveTimeout)
 
@@ -122,12 +122,13 @@ func (s *Session) ExplainFailure(callErr error) error {
 
 // Close ends the SFTP client and the SSH connection. Calling it again does nothing.
 func (s *Session) Close() {
+	s.stopClosingOnEnd()
+	s.closeClients()
+}
+
+func (s *Session) closeClients() {
 	s.closeOnce.Do(func() {
 		close(s.done)
-
-		if s.stopClosingOnEnd != nil {
-			s.stopClosingOnEnd()
-		}
 
 		// The SSH connection closes first: sftp.Client.Close waits for its receive loop, which ends only
 		// when the connection does, so the other order hangs on a silent network.
