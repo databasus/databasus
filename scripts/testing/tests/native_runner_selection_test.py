@@ -410,28 +410,38 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
         self.assertIn("required check ./arithmetic:TestSum/adds excluded", result.stderr)
         self.assertFalse((self.root / "databasus-ci-tests.json").exists())
 
-    def test_cpu_only_sibling_does_not_start_postgres(self) -> None:
+    def prepare_repository_package(self, package: str) -> None:
         use_repository_backend(self.backend)
-        self.plan.write_text(
-            make_plan(
-                "backend ./internal/modules/backups/internal/pipeline -run '^TestNewPostgresqlSizeEstimate$'"
-            )
+
+        # A cold backend build can exhaust the runner's deadline before the selected test starts.
+        subprocess.run(
+            ["go", "test", "-c", "-o", os.devnull, package],
+            cwd=self.backend,
+            env=self.environment,
+            check=True,
+            timeout=600,
         )
+
+    def test_cpu_only_sibling_does_not_start_postgres(self) -> None:
+        package = "./internal/modules/backups/internal/pipeline"
+        self.prepare_repository_package(package)
+        self.plan.write_text(make_plan(f"backend {package} -run '^TestNewPostgresqlSizeEstimate$'"))
+
         result = self.invoke("--change", "example")
+
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("[database]", result.stdout)
         self.assertIn("executed ", result.stdout)
 
     def test_required_neon_without_credentials_is_an_error_at_subtest_depth(self) -> None:
-        package = "internal/modules/backups/e2e/postgresql/neon"
+        package = "./internal/modules/backups/e2e/postgresql/neon"
+        self.prepare_repository_package(package)
         self.plan.write_text(
             make_plan(
-                "backend ./"
-                + package
-                + " -run '^TestBackupAndRestoreOnNeon$/^restores_every_backup_of_the_owner_and_a_limited_user_into_a_new_database_and_over_the_source$'"
+                f"backend {package} -run '^TestBackupAndRestoreOnNeon$/^restores_every_backup_of_the_owner_and_a_limited_user_into_a_new_database_and_over_the_source$'"
             )
         )
-        use_repository_backend(self.backend)
+
         self.environment.pop("TEST_NEON_DATABASE_URL", None)
         for setting in (None, "false", "true"):
             with self.subTest(required=setting):

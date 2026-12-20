@@ -490,6 +490,8 @@ jobs:
         with:
           cache: go
 
+      - *download-backend-modules
+
       - name: Build Desktop
         if: matrix.arch == 'amd64'
         run: |
