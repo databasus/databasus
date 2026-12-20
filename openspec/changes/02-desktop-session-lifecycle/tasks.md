@@ -2,4 +2,4 @@
 
 ## 1. Launch Desktop in the background
 
-- [ ] 1.1 Have Electron create a missing startup entry on Windows and Linux and preserve existing entries. Isolate development and tests, log failures and distinguish login from manual launches throughout startup. Preserve early requests to show the window and ordinary Quit. Document startup in `desktop/README.md`. Run `mise run desktop:lint`, build once with `mise run desktop:build` and use that build for the existing platform, relaunch and hidden-window checks in tests.md.
+- [ ] 1.1 Claim the Electron instance before locking the profile and document the order in `docs/architecture.md`. Enable sign-in startup on each packaged primary launch on Windows and Linux. Write the Linux entry directly after safety checks. Protect unrelated files, isolate development and tests, and warn on reported failures. Start hidden at sign-in and honor manual launches throughout startup. Document re-enabling and manual recovery in `desktop/README.md`. Extend the hidden startup and relaunch checks in `desktop/tests/window.test.js`. Run `mise run desktop:lint`, build once with `mise run desktop:build` and run the direct checks in `tests.md`.

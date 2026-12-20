@@ -2,22 +2,26 @@
 
 ## Context
 
-Root `AGENTS.md` and `docs/architecture.md:338-344` place window and service ownership in the launcher. It claims the profile before startup (`desktop/src/main.cjs:17-35`). It currently subscribes to relaunches only after navigation and always shows the window (`desktop/src/window.js:49-73`).
+Root `AGENTS.md` applies. The launcher takes the profile lock before claiming the Electron instance. A concurrent launch can win the instance lock while the profile is busy, leaving both processes unable to start (`desktop/src/profile.js:12-34`, `desktop/src/main.cjs:17-27`). Relaunch handling starts only after navigation (`desktop/src/window.js:49-69`).
 
 ## Goals / Non-Goals
 
-Keep one profile, one window and one startup path. Leave graceful Quit intact. Let the OS end the session without adding delays or logout handlers.
+Keep one startup path. Leave Quit, OS logout and recovery unchanged.
 
 ## Decisions
 
-On each primary packaged launch, Electron checks the user's OS startup entry. Create it only when absent. Leave existing entries untouched, including disabled ones. A deleted entry returns on next launch. Log errors without secrets and continue. The OS entry is the only state. No settings file, background retry or account lookup is needed. Skip development and automated tests to protect real login items (`desktop/tests/window.test.js:17-33`).
+After validating the private profile root, use it as the [Electron instance lock directory](https://github.com/electron/electron/blob/v45.7.0/shell/browser/api/electron_api_app.cc#L1031-L1069). Subscribe to relaunches immediately. A secondary launch forwards its intent and exits. Remove the competing lock request from the busy path. Only the primary takes the profile lock. If a surviving backend holds it, report the existing busy error without preparing settings or browser storage. Under the profile lock, set both browser paths to the verified browser directory before Electron is ready. Document this order in `docs/architecture.md:342`.
 
-Use the current executable with a fixed `--autostart` argument. On Windows query the current user's `Run` value by the stable name `Databasus` through the existing Windows bindings (`desktop/src/platform/windows.js:5-7`). [Electron 45.7.0](https://github.com/electron/electron/blob/v45.7.0/shell/browser/browser_win.cc#L175-L196) filters login items by executable path but [writes by name](https://github.com/electron/electron/blob/v45.7.0/shell/browser/browser_win.cc#L611-L641). Preserve any existing value and its enabled state regardless of path. Create only on confirmed absence. Log lookup or write errors and skip further changes.
+Each packaged primary instance registers the current executable with `--autostart`. Registering on launch covers unpacked builds without an installer, account lookup or saved preference. Skip development and explicitly opt packaged tests out of registration, including child launches (`desktop/tests/window.test.js:17-33`). A temporary profile alone cannot isolate OS settings.
 
-On Linux create an [XDG autostart entry](https://specifications.freedesktop.org/autostart/latest/) under the user's configuration home. Use [desktop entry escaping](https://specifications.freedesktop.org/desktop-entry/latest/exec-variables.html), including literal percent signs. Avoid shell commands.
+On Windows use [Electron's login item API](https://www.electronjs.org/docs/latest/api/app#appsetloginitemsettingssettings-macos-windows) to enable the per-user `Databasus` entry. No registry lookup is needed. Warn on reported errors and continue. [Electron 45.7.0](https://github.com/electron/electron/blob/v45.7.0/shell/browser/browser_win.cc#L611-L643) does not report every registry failure.
 
-Listen for manual launches as soon as the primary process claims the window. Remember a request to show it until ready. A login launch never changes existing visibility. Hiding after showing would flash the workspace. Document login behavior in `desktop/README.md`.
+On Linux write the user's [XDG autostart entry](https://specifications.freedesktop.org/autostart/latest/) directly so no temporary file leaves the profile. Use [desktop entry escaping](https://specifications.freedesktop.org/desktop-entry/latest/exec-variables.html), including literal percent signs. Check parent directories and apply the safety rules in `desktop/src/platform/linux.js:15-57`. Open without following links or truncating. Verify the open file is regular, user-owned, singly linked and writable only by its owner before truncating and writing through the same descriptor.
+
+Remember a manual request until navigation finishes, then show and focus the window. Ignore secondary login requests. Showing and then hiding the window would flash the workspace.
 
 ## Risks / Trade-offs
 
-Assume one trusted OS user. Local services start even before initial account setup. On a shared machine another local user could claim the first administrator account. Forced logout can interrupt work. Part 01 and existing backup recovery handle restart. Autostart depends on a stable executable path. Verify installed upgrades and removal with their installers in later stages.
+- Disabling startup in the OS lasts until Desktop starts again. Document this in `desktop/README.md`.
+- An interrupted write on Linux can prevent automatic startup. Launching Desktop manually rewrites the entry.
+- Services can start before account setup. Assume one trusted OS user because another local user could claim the first administrator account.
