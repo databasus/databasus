@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -46,6 +47,8 @@ func (b *bucket) readInspection(ctx context.Context, request responseInspection,
 	return decision
 }
 
+var b2Endpoint = regexp.MustCompile(`^https://s3\.[a-z0-9-]+\.backblazeb2\.com(:443)?/?$`)
+
 func (b *bucket) checkInspection(response *http.Response, output any) error {
 	if response.StatusCode != http.StatusOK {
 		query := response.Request.URL.Query()
@@ -54,9 +57,9 @@ func (b *bucket) checkInspection(response *http.Response, output any) error {
 			Code    xmlField
 		}
 
-		hasCode := func(code string) bool {
-			return hasConsistentErrorHeaders(response, code) && decodeInspection(response.Body, &failure) == nil &&
-				failure.Code.value == code
+		hasCode := func(codes ...string) bool {
+			return decodeInspection(response.Body, &failure) == nil && slices.Contains(codes, failure.Code.value) &&
+				hasConsistentErrorHeaders(response, failure.Code.value)
 		}
 
 		if response.StatusCode == http.StatusNotFound && query.Has("object-lock") &&
@@ -65,9 +68,16 @@ func (b *bucket) checkInspection(response *http.Response, output any) error {
 		}
 
 		if query.Has("versionId") {
+			unsetCodes := []string{"NoSuchObjectLockConfiguration"}
+
+			if response.StatusCode == http.StatusNotFound && !b.settings.IsSkipTLSVerify &&
+				b2Endpoint.MatchString(b.settings.Endpoint) {
+				unsetCodes = append(unsetCodes, "ObjectLockConfigurationNotFoundError")
+			}
+
 			if (query.Has("legal-hold") || query.Has("retention")) &&
 				(response.StatusCode == http.StatusBadRequest || response.StatusCode == http.StatusNotFound) &&
-				hasCode("NoSuchObjectLockConfiguration") {
+				hasCode(unsetCodes...) {
 				return errUnsetPolicy
 			}
 

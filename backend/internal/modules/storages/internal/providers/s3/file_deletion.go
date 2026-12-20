@@ -223,7 +223,7 @@ func (d *inventoryScan) deleteObject(ctx context.Context, target inventoryEntry)
 	}
 
 	if isLocked {
-		return fmt.Errorf("object %s: %w (%s)", target.Key, errDeleteRefused, lockCode)
+		return fmt.Errorf("object %s: %w", target.Key, ErrBucketLock)
 	}
 
 	switch response.StatusCode {

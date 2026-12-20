@@ -509,7 +509,7 @@ Deletion SHALL cover only the requested base key, its own manifest, exact number
 
 ### Requirement: S3 distinguishes an unset protection policy from a missing version
 
-For a version-specific legal hold or retention lookup, deletion preflight and cleanup SHALL accept HTTP 400 or 404 with an unambiguous S3 error code `NoSuchObjectLockConfiguration` as evidence that only the queried policy is unset. Neither operation SHALL infer version absence, bucket configuration or permission to bypass other protection checks from this error.
+For a version-specific legal hold or retention lookup, deletion preflight and cleanup SHALL accept HTTP 400 or 404 with an unambiguous S3 error code `NoSuchObjectLockConfiguration` as evidence that only the queried policy is unset. On verified regional HTTPS B2 endpoints only, HTTP 404 with unambiguous `ObjectLockConfigurationNotFoundError` SHALL establish the same fact. Both operations SHALL retain all other checks.
 
 #### Scenario: An unlocked AWS version has neither policy
 
@@ -523,9 +523,15 @@ For a version-specific legal hold or retention lookup, deletion preflight and cl
 
 #### Scenario: A 404 cannot establish an unset policy
 
-- **WHEN** a policy lookup returns a missing key or version, an incomplete error, conflicting codes or another 404
+- **WHEN** a policy lookup returns a missing key or version, an incomplete error, conflicting codes or any other 404
 - **THEN** preflight blocks removal and cleanup makes no committed deletion on that evidence
 - **AND** a missing version requires fresh discovery
+
+#### Scenario: An ordinary version on B2 has no protection
+
+- **WHEN** B2 returns the verified policy-specific 404 for both lookups
+- **THEN** cleanup may remove the eligible version
+- **AND** an active hold or retention still blocks deletion even if the other lookup reports an unset policy
 
 ### Requirement: Neon multipart ownership survives concurrent uploads
 

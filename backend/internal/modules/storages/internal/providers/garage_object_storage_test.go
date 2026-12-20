@@ -3,7 +3,6 @@ package providers_test
 import (
 	"io"
 	"testing"
-	"time"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -26,19 +25,18 @@ func TestGarageObjectStorage(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	target := newObjectStorageTarget(t, objectStorageSpec{
-		endpoint:  "http://" + address,
-		region:    "",
-		bucket:    containers.GarageBucket,
-		accessKey: server.AccessKey,
-		secretKey: server.SecretKey,
-		rawClient: rawClient,
-	})
+	target := newObjectStorageTarget(t, providertest.Cloud{
+		Endpoint:  "http://" + address,
+		Region:    "",
+		Bucket:    containers.GarageBucket,
+		AccessKey: server.AccessKey,
+		SecretKey: server.SecretKey,
+	}, rawClient)
 
 	t.Run("removes backup files and unfinished uploads after cancellation", func(t *testing.T) {
 		t.Parallel()
 
-		run := startObjectStorageRun(t, target, time.Now())
+		run := startObjectStorageRun(t, target)
 
 		runObjectStorageFileCycle(t, run)
 	})
@@ -46,7 +44,7 @@ func TestGarageObjectStorage(t *testing.T) {
 	t.Run("removes only its own probes after failure", func(t *testing.T) {
 		t.Parallel()
 
-		neighbor := startObjectStorageRun(t, target, time.Now())
+		neighbor := startObjectStorageRun(t, target)
 		neighborKey := neighbor.prefix + "keep"
 		original := []byte("neighbor")
 		putRawObject(t, target, neighborKey, original)
@@ -55,14 +53,15 @@ func TestGarageObjectStorage(t *testing.T) {
 		var failedRun *objectStorageRun
 
 		recorder.RunWithCleanups(func(reporter testreport.Reporter) {
-			failedRun = startObjectStorageRun(reporter, target, time.Now())
+			failedRun = startObjectStorageRun(reporter, target)
 			putRawObject(reporter, target, failedRun.prefix+"probe/file", []byte("probe"))
+			startRawMultipartUpload(t, target, failedRun.prefix+"upload")
 			reporter.Fatalf("interrupted check")
 		})
 
 		require.Equal(t, []string{"interrupted check"}, recorder.GetFailures())
 
-		leftovers, err := findLeftovers(t.Context(), target, failedRun.prefix)
+		leftovers, err := failedRun.getInventory(t.Context())
 		require.NoError(t, err)
 
 		require.Empty(t, leftovers)

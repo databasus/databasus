@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -153,6 +154,7 @@ func TestDeleteFile(t *testing.T) {
 	}{
 		{"removes ordinary objects when R2 rejects the signing parameter", "R2", "<Prefix>backup</Prefix>", true},
 		{"confirms absence after R2 recovers from a temporary refusal", "R2 temporary", "<Prefix>backup</Prefix>", true},
+		{"reports a refused deletion when R2 returns HTTP 403", "R2 forbidden", "<Prefix>backup</Prefix>", true},
 		{"resumes partial removal after a bucket lock on R2", "R2 locked", "<Prefix>backup</Prefix>", true},
 		{"requires version discovery after an ambiguous conflict on R2", "R2 conflict", "<Prefix>backup</Prefix>", true},
 		{"rejects deletion when R2 names another parameter", "R2 x-id", "<Prefix>backup</Prefix>", false},
@@ -256,6 +258,8 @@ func TestDeleteFile(t *testing.T) {
 						isTruncated,
 					)
 					writeXMLResponse(w, 200, body)
+				case r.Method == http.MethodDelete && service == "R2 forbidden":
+					writeXMLResponse(w, 403, "<Error><Code>ObjectLockedByBucketPolicy</Code></Error>")
 				case r.Method == http.MethodDelete && conflict != "" && len(bucket.Deleted) == 1 && !hasRefused:
 					hasRefused = true
 					writeXMLResponse(w, 409, "<Error><Code>"+conflict+"</Code></Error>")
@@ -265,23 +269,11 @@ func TestDeleteFile(t *testing.T) {
 				return true
 			}
 
-			server := httptest.NewTLSServer(bucket.Start(t).Config.Handler)
-			t.Cleanup(server.Close)
-			target := newStubBucket(t, server)
-			serverTransport, hasTransport := server.Client().Transport.(*http.Transport)
-			require.True(t, hasTransport)
-			transport := serverTransport.Clone()
-			transport.TLSClientConfig.ServerName = "example.com"
-			transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
-				return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
-			}
-
-			target.provider.transports.verifying = transport
-			t.Cleanup(transport.CloseIdleConnections)
+			target := newVerifiedTestBucket(t, bucket)
 
 			if isR2 {
 				target.settings.Endpoint = "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com"
-				target.provider.transports.skippingCheck = transport
+				target.provider.transports.skippingCheck = target.provider.transports.verifying
 				target.settings.IsSkipTLSVerify = service == "R2 unverified"
 
 				if service == "R2" {
@@ -316,6 +308,14 @@ func TestDeleteFile(t *testing.T) {
 
 			err := target.provider.DeleteFile(t.Context(), access)
 			bucket.WaitForRequests()
+
+			assert.Equal(t, service == "R2 locked", errors.Is(err, ErrBucketLock))
+
+			if service == "R2 forbidden" {
+				require.ErrorIs(t, err, errDeleteRefused)
+				require.Empty(t, bucket.Deleted)
+				return
+			}
 
 			if service == "Neon gateway unversioned" {
 				require.GreaterOrEqual(t, bucket.Requests["uploads"], 2)
@@ -709,10 +709,12 @@ func TestDeleteFileRequiresProtectionEvidence(t *testing.T) {
 		{"the document is incomplete", "object-lock", absent, "<Error>", 404},
 		{"the hold header contradicts the policy", "legal-hold", "AccessDenied", unsetPolicyError, 400},
 		{"the missing hold conflicts with a header", "legal-hold", "AccessDenied", unsetPolicyError, 404},
+		{"the endpoint is not B2", "legal-hold", "", "<Error><Code>ObjectLockConfigurationNotFoundError</Code></Error>", 404},
 		{"the hold error is incomplete", "legal-hold", "", "<Error><Code>NoSuchObjectLockConfiguration</Code>", 404},
 		{"the hold lookup reports a missing key", "legal-hold", "", "<Error><Code>NoSuchKey</Code></Error>", 404},
 		{"the hold status conflicts with an error header", "legal-hold", "AccessDenied", "<LegalHold><Status>OFF</Status></LegalHold>", 200},
 		{"the hold response lists objects", "legal-hold", "", "<ListBucketResult/>", 200},
+		{"the retention lookup is denied", "retention", "", "<Error><Code>AccessDenied</Code></Error>", 403},
 		{"the version listing returns file bytes", "versions", "", "backup bytes", 200},
 	} {
 		t.Run("keeps the version when "+scenario.name, func(t *testing.T) {
@@ -722,6 +724,11 @@ func TestDeleteFileRequiresProtectionEvidence(t *testing.T) {
 				Versioning: "Enabled", HasObjectLock: true, Held: "old",
 				Versions: []providertest.S3Object{{Key: "backup", ID: "old"}},
 			}
+
+			if scenario.query == "retention" {
+				remote.Held = ""
+			}
+
 			remote.Respond = func(w http.ResponseWriter, r *http.Request) bool {
 				if !r.URL.Query().Has(scenario.query) {
 					return false
@@ -738,13 +745,19 @@ func TestDeleteFileRequiresProtectionEvidence(t *testing.T) {
 			target := newStubBucket(t, remote.Start(t))
 			access := target.access("backup")
 
-			require.Error(t, target.provider.CheckDeletion(t.Context(), access))
+			preflightErr := target.provider.CheckDeletion(t.Context(), access)
+
+			require.Error(t, preflightErr)
+			require.NotErrorIs(t, preflightErr, ErrActiveRetention)
 
 			err := target.provider.DeleteFile(t.Context(), access)
 
 			remote.WaitForRequests()
 
 			require.Error(t, err)
+			require.NotErrorIs(t, err, ErrActiveRetention)
+			assert.Positive(t, remote.Requests[scenario.query])
+			assert.Equal(t, []providertest.S3Object{{Key: "backup", ID: "old"}}, remote.Versions)
 			assert.Zero(t, remote.Requests["delete"])
 			assert.Empty(t, remote.Deleted)
 			assert.Empty(t, remote.Aborted)
@@ -754,4 +767,26 @@ func TestDeleteFileRequiresProtectionEvidence(t *testing.T) {
 			}
 		})
 	}
+}
+
+func newVerifiedTestBucket(t *testing.T, bucket *providertest.S3Bucket) *testBucket {
+	t.Helper()
+
+	bucket.IsTLS = true
+	server := bucket.Start(t)
+	target := newStubBucket(t, server)
+
+	serverTransport, hasTransport := server.Client().Transport.(*http.Transport)
+	require.True(t, hasTransport)
+
+	transport := serverTransport.Clone()
+	transport.TLSClientConfig.ServerName = "example.com"
+	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+
+	target.provider.transports.verifying = transport
+	t.Cleanup(transport.CloseIdleConnections)
+
+	return target
 }

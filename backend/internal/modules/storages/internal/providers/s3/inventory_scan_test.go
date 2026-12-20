@@ -16,8 +16,20 @@ const unsetPolicyError = "<Error><Code>NoSuchObjectLockConfiguration</Code></Err
 func TestCheckDeletion(t *testing.T) {
 	t.Parallel()
 
-	t.Run("allows removal when both policies are unset after active retention", func(t *testing.T) {
-		t.Parallel()
+	const (
+		awsEndpoint    = "https://s3.us-east-1.amazonaws.com"
+		b2TestEndpoint = "https://s3.us-east-005.backblazeb2.com"
+		b2UnsetPolicy  = "<Error><Code>ObjectLockConfigurationNotFoundError</Code></Error>"
+	)
+
+	type policyCase struct {
+		name, endpoint, body    string
+		status                  int
+		isUnverified, canDelete bool
+	}
+
+	checkPolicy := func(t *testing.T, scenario policyCase) {
+		t.Helper()
 
 		version := providertest.S3Object{Key: "backup", ID: "immutable"}
 		bucket := &providertest.S3Bucket{
@@ -26,7 +38,10 @@ func TestCheckDeletion(t *testing.T) {
 			Versions:      []providertest.S3Object{version},
 		}
 		bucket.Respond = func(w http.ResponseWriter, r *http.Request) bool {
+			assert.True(t, scenario.canDelete || r.Method != http.MethodDelete)
+
 			query := r.URL.Query()
+
 			if !query.Has("legal-hold") && !query.Has("retention") {
 				return false
 			}
@@ -37,15 +52,31 @@ func TestCheckDeletion(t *testing.T) {
 				return false
 			}
 
-			writeXMLResponse(w, 404, unsetPolicyError)
+			writeXMLResponse(w, scenario.status, scenario.body)
 			return true
 		}
 
-		target := newStubBucket(t, bucket.Start(t))
+		target := newVerifiedTestBucket(t, bucket)
+		target.settings.Endpoint = scenario.endpoint
+		target.settings.IsSkipTLSVerify = scenario.isUnverified
+		target.provider.transports.skippingCheck = target.provider.transports.verifying
 		access := target.access(version.Key)
+
+		if !scenario.canDelete {
+			require.Error(t, target.provider.CheckDeletion(t.Context(), access))
+			require.Error(t, target.provider.DeleteFile(t.Context(), access))
+			bucket.WaitForRequests()
+
+			require.Positive(t, bucket.Requests["legal-hold"])
+			require.Empty(t, bucket.Deleted)
+			require.Equal(t, []providertest.S3Object{version}, bucket.Versions)
+			return
+		}
+
 		bucket.Retention[version.ID] = time.Now().Add(time.Hour)
 
-		require.Error(t, target.provider.CheckDeletion(t.Context(), access))
+		require.ErrorIs(t, target.provider.CheckDeletion(t.Context(), access), ErrActiveRetention)
+		require.ErrorIs(t, target.provider.DeleteFile(t.Context(), access), ErrActiveRetention)
 		bucket.WaitForRequests()
 
 		require.Positive(t, bucket.Requests["retention"])
@@ -71,7 +102,21 @@ func TestCheckDeletion(t *testing.T) {
 		require.Equal(t, []providertest.S3Object{version}, bucket.Deleted)
 		require.Empty(t, bucket.Versions)
 		require.Empty(t, bucket.Markers)
-	})
+	}
+
+	for _, scenario := range []policyCase{
+		{"allows removal after AWS retention ends", awsEndpoint, unsetPolicyError, 404, false, true},
+		{"allows removal after B2 retention ends", b2TestEndpoint, b2UnsetPolicy, 404, false, true},
+		{"keeps the version when AWS returns the B2 code", awsEndpoint, b2UnsetPolicy, 404, false, false},
+		{"keeps the version when B2 returns HTTP 400", b2TestEndpoint, b2UnsetPolicy, 400, false, false},
+		{"keeps the version without B2 certificate verification", b2TestEndpoint, b2UnsetPolicy, 404, true, false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+
+			checkPolicy(t, scenario)
+		})
+	}
 
 	for _, scenario := range []struct {
 		name    string

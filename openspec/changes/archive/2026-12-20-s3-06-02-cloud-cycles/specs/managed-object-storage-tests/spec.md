@@ -29,49 +29,6 @@ Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storag
 - **AND** a hidden version, a lone marker, incomplete pagination or unavailable required inspection fails the cycle
 - **AND** the dedicated Supabase test bucket uses the unversioned inventory. Other targets can omit version listings only when independently established as unversioned. The two R2 inspection errors alone do not prove absence.
 
-### Requirement: Protected backups stay pending until removal is safe
-
-Separate protected runs SHALL verify explicit per-version COMPLIANCE retention on MinIO, B2 and AWS S3 and a native prefix lock on R2. Only confirmed protection SHALL count as an expected refusal. The application cleanup checks SHALL prove deferral, restart and eventual deletion without bypassing protection.
-
-#### Scenario: A version is protected
-
-- **WHEN** Databasus writes with a one-day minimum on an Object Lock bucket without default retention
-- **THEN** independent reads confirm the exact immutable versions, content, mode and minimum deadline
-- **AND** preflight and deletion must each identify active retention, leaving the file intact without a new marker
-
-#### Scenario: An unrelated error leaves a protected file intact
-
-- **WHEN** either operation reports denied access, incomplete inventory or uncertain protection
-- **THEN** the protection check fails even if the version still reads back intact
-
-#### Scenario: R2 refuses a locked key
-
-- **WHEN** an ordinary write without S3 retention succeeds under the locked R2 prefix and Databasus attempts to delete that key
-- **THEN** require HTTP 409 `ObjectLockedByBucketPolicy` from that delete and confirm the original content remains readable
-- **AND** a failure before deletion, a permissions error or a different conflict fails the check
-- **AND** earlier removal of an unlocked part cannot establish completion
-
-#### Scenario: Cleanup resumes
-
-- **WHEN** a recorded deadline blocks a claim or the provider reports active protection
-- **THEN** the request survives restart and no protected version is removed
-- **AND** once protection ends a fresh attempt removes the remaining file, confirms absence and clears the request
-
-### Requirement: Cloud retries preserve failure evidence
-
-Only requests owned by the independent test client SHALL have a three-attempt limit including its client retries, with increasing backoff inside the deadline. Only transient failures on safe reads or conclusively uncommitted repeatable operations qualify. The harness SHALL preserve production retry and replay rules and SHALL NOT retry a provider call or a failed cycle.
-
-#### Scenario: A response is lost
-
-- **WHEN** an independent inspection read times out or the service throttles a test listing
-- **THEN** retry within budget and fail on exhaustion
-- **AND** never replay an uncertain write, multipart completion or ambiguous delete
-
-#### Scenario: The provider violates the contract
-
-- **WHEN** authentication, authorization, content, inventory or protection evidence fails
-- **THEN** report the target and operation immediately without retrying the assertion
-
 ### Requirement: One flag requires all cloud S3 checks
 
 `mise run test` and `mise run test-change` SHALL load cloud settings from `.env`. Each of NEON, R2, SUPABASE, B2, UPCLOUD and AWS uses `TEST_<service>_S3_` with ENDPOINT, BUCKET, ACCESS_KEY, SECRET_KEY and, except for R2 and UPCLOUD, REGION. `TEST_IS_CLOUD_S3_REQUIRED` SHALL accept only `true`, `false` or empty. Setting it to `true` SHALL require all six. Both containers SHALL always run in the shared suite.
@@ -201,7 +158,7 @@ Each R2 run SHALL validate the account endpoint before sending credentials, use 
 #### Scenario: A protected run ends
 
 - **WHEN** the native lock still applies
-- **THEN** only explicitly verified locked objects may remain in the separate protected prefix until expiry
+- **THEN** only explicitly verified locked objects may remain in the separate protected prefix when the test ends
 
 ## REMOVED Requirements
 

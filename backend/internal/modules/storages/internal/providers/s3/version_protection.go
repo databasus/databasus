@@ -58,7 +58,7 @@ func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry) 
 	}
 
 	if until.After(d.bucket.provider.clock.Now()) {
-		return errors.New("S3 retention active or unknown")
+		return ErrActiveRetention
 	}
 
 	return nil

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -23,7 +22,6 @@ import (
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/modules/storages"
 	"databasus-backend/internal/modules/storages/internal/providers/providertest"
-	"databasus-backend/internal/modules/storages/internal/providers/s3"
 	"databasus-backend/migrations"
 )
 
@@ -622,18 +620,12 @@ func TestStorageFileCleanupCompliance(t *testing.T) {
 	t.Run("keeps cleanup pending after clearing the minimum on R2", func(t *testing.T) {
 		t.Parallel()
 
-		//nolint:forbidigo // The live cycle validates the full test configuration.
-		get := os.Getenv
-		endpoint := get("TEST_R2_S3_ENDPOINT")
-		if endpoint == "" {
-			t.Skip("TEST_R2_S3_ENDPOINT is unset")
-		}
-		require.True(t, s3.IsR2Endpoint(endpoint))
+		cloud := providertest.RequireCloud(t, "R2")
 
 		tm := newTeam(t)
 		settings := apiclient.S3StorageSettings{
-			S3Endpoint: &endpoint, S3Bucket: get("TEST_R2_S3_BUCKET"),
-			S3AccessKey: new(get("TEST_R2_S3_ACCESS_KEY")), S3SecretKey: new(get("TEST_R2_S3_SECRET_KEY")),
+			S3Endpoint: &cloud.Endpoint, S3Bucket: cloud.Bucket,
+			S3AccessKey: &cloud.AccessKey, S3SecretKey: &cloud.SecretKey,
 			ObjectLockDays: new(1), S3Prefix: new("databasus_e2e_" + uuid.NewString()),
 		}
 		saved := apptest.CreateStorage(t, tm.owner, tm.workspace.Id, newS3Settings(t, settings))

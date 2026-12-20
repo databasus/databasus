@@ -286,24 +286,28 @@ docker volume ls --filter label=databasus.k3s-fixture
 
 These commands also list fixtures active in other worktrees. Before removing anything, identify the killed run's fixture IDs and filter by `label=databasus.k3s-fixture=<fixture ID>`. Do not remove another run's resources.
 
-## Cloudflare R2 tests
+## Cloud S3 tests
 
-Use a dedicated unversioned bucket without production data or bucket locks. Scope an Object Read and Write token to this bucket. Copy the commented R2 settings from [`.env.example`](../.env.example) into `.env`. Set `TEST_R2_S3_ENDPOINT` to `https://<32-hex-account-id>.r2.cloudflarestorage.com`, then fill in the bucket and both keys. Rotate both keys together, verify the new pair and revoke the old token.
+Use dedicated private test buckets shared with CI. Copy the commented settings from [`.env.example`](../.env.example) to `.env` and uncomment only the services you use. Keep the example commented so mise preserves injected values. Run `mise exec -- go -C backend test -count=1 -v ./internal/modules/storages/internal/providers -run 'Test.*ObjectStorage'`. Garage and MinIO run locally. With `TEST_IS_CLOUD_S3_REQUIRED` unset, empty or `false`, only completely unconfigured services skip. Set it to `true` to require all six. Partial settings and other flag values fail.
 
-Run `mise exec -- go -C backend test -count=1 -v ./internal/modules/storages/internal/providers -run ^TestR2ObjectStorage$`. With all four settings empty the test skips unless `TEST_IS_R2_S3_REQUIRED=true`. Partial configuration fails. Each run removes only its own prefix and stops on uncertain version history. Configure lifecycle rules to expire objects and abort unfinished uploads under `databasus_e2e_` after interrupted runs.
+Prefix each endpoint below with `https://` and use port 443. Grant bucket location, versioning and inventory reads, object read, write and deletion, and multipart operations including listing parts and aborting uploads. On versioned buckets include version and marker listing and deletion, Object Lock configuration, retention and legal hold reads and explicit retention writes. Keep administration separate. Rotate both keys together in local settings and repository secrets, verify the new credentials, then revoke the old pair.
+
+| Service | Endpoint and bucket setup |
+|---|---|
+| AWS | `s3.<region>.amazonaws.com`. Use the same keys and region for two different buckets. Enable versioning and Object Lock without default retention on `TEST_AWS_S3_BUCKET`. Never enable versioning on `TEST_AWS_S3_PLAIN_BUCKET`. |
+| B2 | `s3.<region>.backblazeb2.com`. Enable Object Lock without default retention. |
+| R2 | `<32-hex-account-id>.r2.cloudflarestorage.com`. Use an unversioned bucket and an Object Read and Write token scoped to that bucket. Set a [one-day native lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/) only on `databasus_locked/`. |
+| UpCloud | `<service>.upcloudobjects.com`. Use the S3 port and an unversioned bucket. Like R2, this service uses region discovery. |
+| Neon | `<branch>.storage.c-<number>.<region>.aws.neon.tech`. Use a dedicated Neon project with no production data, versioning or locks. |
+| Supabase | `<project-ref>.storage.supabase.co/storage/v1/s3`. Keys cover the project. Use a dedicated project and confirm versioning and locks are off before testing. |
+
+Keep `databasus_e2e_` unlocked. Protected test files can remain in the bucket after retention ends. Tests leave cloud lifecycle settings unchanged.
+
+Each run cleans only its random prefix. After interruption, confirm the run stopped and identify its exact prefix. Age alone cannot establish ownership. List all pages of objects and incomplete uploads, plus versions and markers on versioned buckets. On Supabase use object and upload listings only. A version request can return an ordinary listing. Decode URL-encoded keys once, accounting for SDK decoding. Stop on uncertain ownership, history or protection. Abort only matching uploads by key and ID. Delete eligible keys individually, or exact versions before markers. Re-list to confirm removal. Leave protected data until expiry.
 
 ## Neon tests
 
-Two tests reach an external service, Neon, because a managed service behaves in ways a container does not reproduce:
-
-- **The backup test** backs up and restores a database of a real Neon project through the API.
-- **The storage test** saves, reads and deletes files in Neon Object Storage through the S3 storage provider, including a multipart file and a cancelled save. It exists because a managed object storage service may reject request details that MinIO accepts.
-
-Each test also runs against a container, PostgreSQL or MinIO, so its own logic is checked without Neon.
-
-Both use a dedicated Neon project that holds no production data. Each run marks what it creates and removes it at the end. It also sweeps what killed runs left behind, so parallel runs share one project.
-
-Without the Neon settings, a test skips locally. In CI its group requires the settings, so a missing secret fails the check. For local runs, uncomment the relevant Neon entries from [`.env.example`](../.env.example) in `.env` and fill them in. Keep them commented in the example because mise would overwrite CI values with empty strings. [`scripts/ci/tests/neon_secret_test.py`](../scripts/ci/tests/neon_secret_test.py) lists which CI group receives which secret.
+Use a dedicated Neon project with no production data. The logical backup test creates databases and roles, backs up and restores the test database and sweeps abandoned test databases across the project. Set `TEST_NEON_DATABASE_URL` locally. CI requires it with `TEST_IS_NEON_REQUIRED=true` in the logical group. [Neon Object Storage](#cloud-s3-tests) uses separate settings and manual recovery after interruption.
 
 ## Databasus recovery-cycle tests
 
@@ -550,7 +554,7 @@ CI repeats local verification on clean runners. The [release workflow](../.githu
 - Unsupported server images follow the [shared exclusion policy](../backend/internal/lib/testcontainers/unavailable_images.json). Those versions still run where images exist, and container-free refusal checks remain on ARM. Other image failures are fatal.
 - Image-based suites consume candidates built for the tested commit and architecture. Host, engine and candidate architecture are checked before scenarios. Publishing rebuilds the image from the same Dockerfile with the release version chosen after checks, so the published image differs from the tested candidate.
 - Podman and network-filesystem tests need suitable hosts. Local fixture checks do not prove mounted-filesystem behavior.
-- The `logical` and `storage-providers` groups need repository secrets for the [Neon tests](#neon-tests). [`scripts/ci/tests/neon_secret_test.py`](../scripts/ci/tests/neon_secret_test.py) names them per group.
+- The `logical` group requires the [Neon database](#neon-tests). Supply all 29 [cloud S3 settings](#cloud-s3-tests) as repository secrets for the `storage-providers` test step. It sets `TEST_IS_CLOUD_S3_REQUIRED=true`. Each architecture requires [nine file cycles and four protection checks](../scripts/ci/tests/neon_secret_test.py) before version selection. A skipped or missing check or a failing process blocks publication.
 - Backend CI uses race detection. Add `-race` to a direct local command when reproducing a reported race. Routine local runs omit it for speed.
 - Python quality and dependency checks gate both release and development publication. Offline dependency checks do not establish release age or replace locked installation.
 

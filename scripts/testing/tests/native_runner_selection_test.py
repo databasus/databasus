@@ -195,30 +195,94 @@ func TestFailure(t *testing.T){
     def test_ci_requires_a_passing_child_even_when_the_parent_passes(self) -> None:
         source = self.package / "sum_test.go"
         source.write_text("""package arithmetic
-import "testing"
-func TestSum(t *testing.T){
-    t.Run("adds",func(t *testing.T){})
-    t.Run("offline",func(t *testing.T){t.Skip("service unavailable")})
+import ("os"; "testing")
+
+func TestMain(m *testing.M) {
+    status := m.Run()
+    if status == 0 && os.Getenv("CHILD_MODE") == "exit" {
+        os.Exit(1)
+    }
+
+    os.Exit(status)
+}
+
+func TestSum(t *testing.T) {
+    mode := os.Getenv("CHILD_MODE")
+    t.Run("peer", func(t *testing.T){
+        if mode == "skip-peer" {
+            t.Skip("service unavailable")
+        }
+    })
+
+    if mode == "missing" || mode == "wrong-package" {
+        return
+    }
+
+    t.Run("adds", func(t *testing.T){
+        switch mode {
+        case "skip":
+            t.Skip("service unavailable")
+        case "fail":
+            t.Fatal("failed child")
+        }
+    })
+}
+""")
+        other = self.backend / "neighbor"
+        other.mkdir()
+        (other / "sum_test.go").write_text("""
+package neighbor
+import ("os"; "testing")
+
+func TestSum(t *testing.T) {
+    if os.Getenv("CHILD_MODE") == "wrong-package" {
+        t.Run("adds", func(t *testing.T){})
+    }
 }
 """)
         self.environment.update(GITHUB_ACTIONS="true", GITHUB_JOB="job", RUNNER_TEMP=str(self.root))
-        for test, can_prepare, can_pass in (
-            ("TestUnknown/adds", False, False),
-            ("TestSum/old", True, False),
-            ("TestSum/offline", True, False),
-            ("TestSum/adds", True, True),
-        ):
-            with self.subTest(test=test):
-                self.environment["REQUIRED_TESTS"] = "./arithmetic:" + test
-                prepared = self.invoke("--prepare-job", "other")
-                self.assertEqual(prepared.returncode == 0, can_prepare, prepared.stderr)
-                if not can_prepare:
-                    self.assertIn("missing or excluded", prepared.stderr)
+        self.environment["REQUIRED_TESTS"] = "./arithmetic:TestUnknown/adds"
+        prepared = self.invoke("--prepare-job", "other")
+        self.assertNotEqual(prepared.returncode, 0)
+        self.assertIn("missing or excluded", prepared.stderr)
+
+        self.environment["REQUIRED_TESTS"] = "./arithmetic:TestSum/peer ./arithmetic:TestSum/adds"
+        prepared = self.invoke("--prepare-job", "other")
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+
+        durations = self.root / "durations.tsv"
+        self.environment["DURATIONS_FILE"] = str(durations)
+        diagnostic = "required CI check did not pass: databasus-backend/arithmetic TestSum/"
+
+        for mode in ("missing", "wrong-package", "skip", "skip-peer", "fail", "exit", "pass"):
+            with self.subTest(mode=mode):
+                self.environment["CHILD_MODE"] = mode
+
+                completed = self.invoke("--group", "other")
+                records = durations.read_text()
+
+                self.assertEqual(completed.returncode == 0, mode == "pass", completed.stderr)
+
+                if mode == "skip-peer":
+                    self.assertIn("arithmetic\tTestSum/peer\tskip\t", records)
+                    self.assertIn("arithmetic\tTestSum/adds\tpass\t", records)
+                    self.assertIn(diagnostic + "peer", completed.stderr.splitlines())
+                    self.assertNotIn(diagnostic + "adds", completed.stderr)
                     continue
-                result = self.invoke("--group", "other")
-                self.assertEqual(result.returncode == 0, can_pass, result.stderr)
-                if not can_pass:
-                    self.assertIn("required CI check did not pass", result.stderr)
+
+                self.assertNotIn(diagnostic + "peer", completed.stderr)
+                self.assertIn("arithmetic\tTestSum/peer\tpass\t", records)
+
+                if mode == "wrong-package":
+                    self.assertIn("neighbor\tTestSum/adds\tpass\t", records)
+
+                if mode == "exit":
+                    self.assertIn("arithmetic\tTestSum/adds\tpass\t", records)
+                    self.assertNotIn("\tfail\t", records)
+                    self.assertNotIn("required CI check did not pass", completed.stderr)
+                elif mode != "pass":
+                    self.assertIn(diagnostic + "adds", completed.stderr.splitlines())
+
         self.environment["GITHUB_JOB"] = "unrelated"
         self.assertIn("differs from preflight", self.invoke("--group", "other").stderr)
 

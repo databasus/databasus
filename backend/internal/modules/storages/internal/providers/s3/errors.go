@@ -25,6 +25,9 @@ var (
 	errGarageVersioningUnsupported = errors.New("versioning unsupported on Garage 2")
 	errDeleteRefused               = errors.New("S3 refused deletion")
 
+	ErrBucketLock      = fmt.Errorf("%w (ObjectLockedByBucketPolicy)", errDeleteRefused)
+	ErrActiveRetention = errors.New("S3 retention active")
+
 	errNoObjectLock    = errors.New("S3 bucket has no object lock configuration")
 	errUnsetPolicy     = errors.New("S3 object lock policy unset")
 	errMissingUploadID = errors.New("S3 did not return a multipart upload ID")

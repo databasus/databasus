@@ -2,248 +2,145 @@ package providers_test
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
-	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/hashicorp/go-retryablehttp"
 	"github.com/minio/minio-go/v7"
 
 	"databasus-backend/internal/lib/testreport"
 	"databasus-backend/internal/modules/storages/internal/providers/s3"
 )
 
-const (
-	objectPrefixMarker = "databasus_e2e_"
-	// abandonedPrefixAge leaves a younger marked prefix alone, because another run may still use it.
-	abandonedPrefixAge   = time.Hour
-	objectCleanupTimeout = 2 * time.Minute
-)
-
-// objectPrefixPattern reads the creation time from a run's key prefix: the marker, the Unix time and
-// a random part unique to the run.
-var objectPrefixPattern = regexp.MustCompile(`^databasus_e2e_(\d+)_[0-9a-f]+/`)
-
-// objectStorageRun owns one key prefix of a shared bucket. Concurrent runs never touch each other's
-// prefixes, and a later run can sweep what a killed run left behind.
 type objectStorageRun struct {
 	hasBlockedRemoval bool
 	target            objectStorageTarget
 	prefix            string
+	final             *runInventory
 }
 
-// startObjectStorageRun registers the cleanup before the run writes anything, so the cleanup also
-// runs after a failed test.
-func startObjectStorageRun(
-	reporter testreport.Reporter,
-	target objectStorageTarget,
-	startedAt time.Time,
-) *objectStorageRun {
+func startObjectStorageRun(reporter testreport.Reporter, target objectStorageTarget) *objectStorageRun {
 	reporter.Helper()
 
-	randomPart := make([]byte, 6)
-	_, _ = rand.Read(randomPart)
-
-	run := &objectStorageRun{
-		target: target,
-		prefix: fmt.Sprintf("%s%d_%s/", objectPrefixMarker, startedAt.Unix(), hex.EncodeToString(randomPart)),
-	}
-
+	run := &objectStorageRun{target: target, prefix: "databasus_e2e_" + uuid.NewString() + "/"}
 	reporter.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(reporter.Context()), objectCleanupTimeout)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(reporter.Context()), 2*time.Minute)
 		defer cancel()
 
-		run.checkHistory(ctx, reporter)
-
-		for _, failure := range removeEverythingUnder(ctx, target, run.prefix) {
-			reporter.Errorf("cleanup of run %s: %s", run.prefix, failure)
-		}
-
-		if target.isR2 {
-			run.reportLeftovers(ctx, reporter, "teardown")
-		}
+		run.cleanup(ctx, reporter)
 	})
 
 	return run
 }
 
-// reportLeftovers fails naming every object and incomplete upload left under the run's prefix after
-// stage.
-func (r *objectStorageRun) reportLeftovers(ctx context.Context, reporter testreport.Reporter, stage string) {
+func (r *objectStorageRun) inspect(ctx context.Context, reporter testreport.Reporter) runInventory {
 	reporter.Helper()
 
-	leftovers, err := findLeftovers(ctx, r.target, r.prefix)
-	if err != nil {
-		reporter.Errorf("could not list what %s left in %s: %s",
-			stage, r.target.describe(), r.target.redactor.redact(err.Error()))
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
 
+	r.checkHistory(ctx, reporter)
+
+	inventory, err := r.getInventory(ctx)
+	if err != nil {
+		reporter.Fatalf(
+			"inventory under %s in %s failed",
+			r.prefix,
+			r.target.describe(),
+		)
+	}
+
+	return inventory
+}
+
+func (r *objectStorageRun) checkCancellation(ctx context.Context, reporter testreport.Reporter) {
+	reporter.Helper()
+
+	inventory := r.inspect(ctx, reporter)
+	r.final = &inventory
+
+	inventory.requireEmpty(reporter, "cancelling a save", r.target)
+}
+
+func (inventory runInventory) requireEmpty(reporter testreport.Reporter, stage string, target objectStorageTarget) {
+	reporter.Helper()
+
+	if len(inventory.objects)+len(inventory.uploads) > 0 {
+		reporter.Fatalf("after %s, %v remains in %s", stage, inventory.getEntries(), target.describe())
+	}
+}
+
+func (r *objectStorageRun) cleanup(ctx context.Context, reporter testreport.Reporter) {
+	reporter.Helper()
+
+	if r.hasBlockedRemoval {
 		return
 	}
 
-	for _, leftover := range leftovers {
-		reporter.Errorf("after %s, %s remains in %s", stage, leftover, r.target.describe())
-	}
-}
-
-// sweepAbandonedObjectStoragePrefixes removes the marked prefixes older than abandonedPrefixAge,
-// which a run killed before its cleanup left behind. It never touches a key outside a marked prefix.
-// A failed removal is only logged, because another run's sweep may be removing the same object.
-func sweepAbandonedObjectStoragePrefixes(reporter testreport.Reporter, target objectStorageTarget, now time.Time) {
-	reporter.Helper()
-
-	ctx := reporter.Context()
-	abandonedPrefixes := map[string]struct{}{}
-
-	for object := range target.rawClient.ListObjects(ctx, target.settings.Bucket, minio.ListObjectsOptions{
-		Prefix:    objectPrefixMarker,
-		Recursive: true,
-	}) {
-		if object.Err != nil {
-			reporter.Logf("sweep could not list %s: %s", target.describe(), target.redactor.redact(object.Err.Error()))
-
-			return
-		}
-
-		if prefix, isAbandoned := getAbandonedPrefix(object.Key, now); isAbandoned {
-			abandonedPrefixes[prefix] = struct{}{}
-		}
+	target := r.target
+	if r.final == nil || target.isR2 {
+		inventory := r.inspect(ctx, reporter)
+		r.final = &inventory
 	}
 
-	uploads, err := listIncompleteUploadsUnder(ctx, target, objectPrefixMarker)
-	if err != nil {
-		reporter.Logf("sweep could not list uploads of %s: %s", target.describe(), target.redactor.redact(err.Error()))
-
+	if len(r.final.objects)+len(r.final.uploads) == 0 {
 		return
 	}
 
-	for _, upload := range uploads {
-		if prefix, isAbandoned := getAbandonedPrefix(upload.Key, now); isAbandoned {
-			abandonedPrefixes[prefix] = struct{}{}
-		}
-	}
-
-	for prefix := range abandonedPrefixes {
-		for _, failure := range removeEverythingUnder(ctx, target, prefix) {
-			reporter.Logf("sweep: %s", failure)
-		}
-	}
-}
-
-func getAbandonedPrefix(key string, now time.Time) (string, bool) {
-	match := objectPrefixPattern.FindStringSubmatch(key)
-	if match == nil {
-		return "", false
-	}
-
-	createdAtUnix, err := strconv.ParseInt(match[1], 10, 64)
-	if err != nil {
-		return "", false
-	}
-
-	return match[0], now.Sub(time.Unix(createdAtUnix, 0)) > abandonedPrefixAge
-}
-
-// removeEverythingUnder removes every object and aborts every incomplete upload under prefix, and
-// names each one it could not remove.
-func removeEverythingUnder(ctx context.Context, target objectStorageTarget, prefix string) []string {
 	bucket := target.settings.Bucket
-
-	var failures []string
-
-	report := func(operation string, err error) {
-		message := target.redactor.redact(err.Error())
-		failures = append(failures, fmt.Sprintf("could not %s in %s: %s", operation, target.describe(), message))
-	}
-
-	options := minio.ListObjectsOptions{Prefix: prefix, Recursive: true}
-	for object := range target.rawClient.ListObjectsIter(ctx, bucket, options) {
-		if object.Err != nil {
-			report("list objects under "+prefix, object.Err)
-			break
-		}
-
-		if !strings.HasPrefix(object.Key, prefix) {
-			failures = append(failures, "object outside "+prefix)
-			continue
-		}
-
-		if err := target.rawClient.RemoveObject(ctx, bucket, object.Key, minio.RemoveObjectOptions{}); err != nil {
-			report("remove object "+object.Key, err)
+	client := minio.Core{Client: target.cleanupClient}
+	for _, upload := range r.final.uploads {
+		if err := client.AbortMultipartUpload(ctx, bucket, upload.Key, upload.UploadID); err != nil {
+			reporter.Errorf("could not abort upload of %s in %s", upload.Key, target.describe())
 		}
 	}
 
-	coreClient := &minio.Core{Client: target.rawClient}
-	uploads, err := listIncompleteUploadsUnder(ctx, target, prefix)
-	if err != nil {
-		report("list uploads under "+prefix, err)
-	}
+	hasFailed := false
+	for _, isMarker := range []bool{false, true} {
+		for _, object := range r.final.objects {
+			if object.IsDeleteMarker != isMarker || isMarker && hasFailed {
+				continue
+			}
 
-	for _, upload := range uploads {
-		if err := coreClient.AbortMultipartUpload(ctx, bucket, upload.Key, upload.UploadID); err != nil {
-			report("abort upload "+upload.UploadID+" of "+upload.Key, err)
+			if target.isVersioned && !isMarker {
+				access := getFileAccess(target.getLocation(r.prefix), strings.TrimPrefix(object.Key, r.prefix))
+				if err := target.provider.CheckDeletion(ctx, access); err != nil {
+					hasFailed = true
+					reporter.Errorf("cannot confirm eligibility of %s in %s", object.Key, target.describe())
+					continue
+				}
+			}
+
+			options := minio.RemoveObjectOptions{VersionID: object.VersionID}
+			if err := client.RemoveObject(ctx, bucket, object.Key, options); err != nil {
+				hasFailed = true
+				reporter.Errorf("could not remove %s in %s", object.Key, target.describe())
+			}
 		}
 	}
 
-	return failures
-}
-
-func findLeftovers(ctx context.Context, target objectStorageTarget, prefix string) ([]string, error) {
-	var leftovers []string
-
-	for object := range target.rawClient.ListObjects(ctx, target.settings.Bucket, minio.ListObjectsOptions{
-		Prefix:    prefix,
-		Recursive: true,
-	}) {
-		if object.Err != nil {
-			return nil, object.Err
-		}
-
-		leftovers = append(leftovers, "object "+object.Key)
-	}
-
-	uploads, err := listIncompleteUploadsUnder(ctx, target, prefix)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, upload := range uploads {
-		leftovers = append(leftovers, fmt.Sprintf("incomplete upload %s of %s", upload.UploadID, upload.Key))
-	}
-
-	return leftovers, nil
-}
-
-// listIncompleteUploadsUnder lists every incomplete upload of the bucket and keeps those under prefix,
-// because MinIO answers a listing by prefix only for an exact object key.
-func listIncompleteUploadsUnder(
-	ctx context.Context,
-	target objectStorageTarget,
-	prefix string,
-) ([]minio.ObjectMultipartInfo, error) {
-	var uploads []minio.ObjectMultipartInfo
-
-	for upload := range target.rawClient.ListIncompleteUploads(ctx, target.settings.Bucket, "", true) {
-		if upload.Err != nil {
-			return nil, upload.Err
-		}
-
-		if strings.HasPrefix(upload.Key, prefix) {
-			uploads = append(uploads, upload)
-		}
-	}
-
-	return uploads, nil
+	r.inspect(ctx, reporter).requireEmpty(reporter, "teardown", target)
 }
 
 func (r *objectStorageRun) checkHistory(ctx context.Context, reporter testreport.Reporter) {
 	reporter.Helper()
 
-	if r.target.isR2 && (r.hasBlockedRemoval || !r.hasUnsupportedQuery(ctx, url.Values{"versioning": {""}}) ||
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+
+	target := r.target
+	if !target.isR2 && (target.service != "" && target.service != "SUPABASE" || target.isVersioned) {
+		versioning, err := target.rawClient.GetBucketVersioning(ctx, target.settings.Bucket)
+		if err != nil || target.isVersioned != versioning.Enabled() || versioning.Suspended() {
+			r.hasBlockedRemoval = true
+			reporter.Fatalf("unconfirmed versioning under %s in %s, stopping cleanup", r.prefix, target.describe())
+		}
+	}
+
+	if target.isR2 && (r.hasBlockedRemoval || !r.hasUnsupportedQuery(ctx, url.Values{"versioning": {""}}) ||
 		!r.hasUnsupportedQuery(ctx, url.Values{"versions": {""}, "prefix": {r.prefix}})) {
 		r.hasBlockedRemoval = true
 		reporter.Fatalf("R2 versioning or history is unconfirmed under %s, stopping cleanup", r.prefix)
@@ -257,8 +154,12 @@ func (r *objectStorageRun) hasUnsupportedQuery(ctx context.Context, query url.Va
 		return false
 	}
 
-	request := http.Request{Method: http.MethodGet, URL: signed, Header: http.Header{}}
-	response, err := http.DefaultTransport.RoundTrip(request.WithContext(ctx))
+	request, err := retryablehttp.NewRequestWithContext(ctx, http.MethodGet, signed.String(), nil)
+	if err != nil {
+		return false
+	}
+
+	response, err := newInspectionClient().Do(request)
 	if err != nil {
 		return false
 	}

@@ -1,9 +1,7 @@
 package providers_test
 
 import (
-	"cmp"
 	"fmt"
-	"net/url"
 	"testing"
 
 	"github.com/google/uuid"
@@ -21,14 +19,19 @@ import (
 // objectStorageTarget is one bucket the object storage scenario writes to: the S3 provider with the
 // settings the storage form saves, and a raw client that lists and removes what the scenario leaves.
 type objectStorageTarget struct {
-	isR2      bool
-	provider  *s3.Provider
-	settings  s3.Settings
-	rawClient *minio.Client
-	redactor  keyRedactor
+	isR2, isVersioned bool
+	service           string
+	cleanupClient     *minio.Client
+	provider          *s3.Provider
+	settings          s3.Settings
+	rawClient         *minio.Client
 }
 
 func (target objectStorageTarget) describe() string {
+	if target.service != "" && target.service != "NEON" {
+		return target.service
+	}
+
 	return fmt.Sprintf("bucket %s at %s", target.settings.Bucket, target.settings.Endpoint)
 }
 
@@ -39,28 +42,17 @@ func (target objectStorageTarget) getLocation(prefix string) providers.Location 
 	return providers.Location{StorageID: uuid.New(), Settings: settings}
 }
 
-func newManagedObjectStorageTarget(t *testing.T, settings objectStorageSettings) objectStorageTarget {
+func newManagedObjectStorageTarget(t *testing.T, settings providertest.Cloud) objectStorageTarget {
 	t.Helper()
 
-	endpointURL, err := url.Parse(settings.endpoint)
-	require.NoError(t, err, "parse storage endpoint")
+	rawClient, cleanup := newCloudClients(t, settings)
 
-	rawClient, err := minio.New(endpointURL.Host, &minio.Options{
-		Creds:        credentials.NewStaticV4(settings.accessKey, settings.secretKey, ""),
-		Secure:       endpointURL.Scheme != "http",
-		Region:       cmp.Or(settings.region, "auto"),
-		BucketLookup: minio.BucketLookupPath,
-	})
-	require.NoError(t, err)
+	target := newObjectStorageTarget(t, settings, rawClient)
+	target.service = settings.Service
+	target.isVersioned = settings.Service == "AWS" || settings.Service == "B2"
+	target.cleanupClient = cleanup
 
-	return newObjectStorageTarget(t, objectStorageSpec{
-		endpoint:  settings.endpoint,
-		region:    settings.region,
-		bucket:    settings.bucket,
-		accessKey: settings.accessKey,
-		secretKey: settings.secretKey,
-		rawClient: rawClient,
-	})
+	return target
 }
 
 // startMinioObjectStorageTarget is the scenario's twin on a MinIO container, configured the same way.
@@ -72,14 +64,13 @@ func startMinioObjectStorageTarget(t *testing.T, secretKey string) objectStorage
 	address := providertest.GetAddress(containers.StartMinioContainer(t).Endpoint)
 	rawClient := createTestBucket(t, address)
 
-	return newObjectStorageTarget(t, objectStorageSpec{
-		endpoint:  "http://" + address,
-		region:    containers.MinioRegion,
-		bucket:    testBucketName,
-		accessKey: containers.MinioRootUser,
-		secretKey: secretKey,
-		rawClient: rawClient,
-	})
+	return newObjectStorageTarget(t, providertest.Cloud{
+		Endpoint:  "http://" + address,
+		Region:    containers.MinioRegion,
+		Bucket:    testBucketName,
+		AccessKey: containers.MinioRootUser,
+		SecretKey: secretKey,
+	}, rawClient)
 }
 
 // withRawClientThrough sends the target's own listing and removal through address, such as a proxy
@@ -88,36 +79,26 @@ func (target objectStorageTarget) withRawClientThrough(t *testing.T, address str
 	t.Helper()
 
 	rawClient, err := minio.New(address, &minio.Options{
-		Creds:  credentials.NewStaticV4(containers.MinioRootUser, containers.MinioRootPassword, ""),
-		Secure: false,
-		Region: containers.MinioRegion,
+		Creds:      credentials.NewStaticV4(containers.MinioRootUser, containers.MinioRootPassword, ""),
+		Secure:     false,
+		Region:     containers.MinioRegion,
+		MaxRetries: 1,
 	})
 	require.NoError(t, err)
 
 	target.rawClient = rawClient
+	target.cleanupClient = rawClient
 
 	return target
 }
 
-type objectStorageSpec struct {
-	endpoint  string
-	region    string
-	bucket    string
-	accessKey string
-	secretKey string
-	rawClient *minio.Client
-}
-
-func newObjectStorageTarget(t *testing.T, spec objectStorageSpec) objectStorageTarget {
+func newObjectStorageTarget(t *testing.T, spec providertest.Cloud, rawClient *minio.Client) objectStorageTarget {
 	t.Helper()
 
 	fieldEncryptor := providertest.NewFieldEncryptor(t)
-	isR2 := s3.IsR2Endpoint(spec.endpoint)
-	redactor := newKeyRedactor(spec.accessKey, spec.secretKey)
-	redactor.shouldOmitDetails = isR2
 
 	return objectStorageTarget{
-		isR2: isR2,
+		isR2: s3.IsR2Endpoint(spec.Endpoint),
 		provider: s3.New(
 			s3.Deps{
 				MaxPartsPerObject: 0,
@@ -127,17 +108,17 @@ func newObjectStorageTarget(t *testing.T, spec objectStorageSpec) objectStorageT
 			},
 		),
 		settings: s3.Settings{
-			Bucket:               spec.bucket,
-			Region:               spec.region,
-			AccessKey:            providertest.Encrypt(t, fieldEncryptor, spec.accessKey),
-			SecretKey:            providertest.Encrypt(t, fieldEncryptor, spec.secretKey),
-			Endpoint:             spec.endpoint,
+			Bucket:               spec.Bucket,
+			Region:               spec.Region,
+			AccessKey:            providertest.Encrypt(t, fieldEncryptor, spec.AccessKey),
+			SecretKey:            providertest.Encrypt(t, fieldEncryptor, spec.SecretKey),
+			Endpoint:             spec.Endpoint,
 			Prefix:               "",
 			IsVirtualHostedStyle: false,
 			IsSkipTLSVerify:      false,
 			StorageClass:         "",
 		},
-		rawClient: spec.rawClient,
-		redactor:  redactor,
+		rawClient:     rawClient,
+		cleanupClient: rawClient,
 	}
 }

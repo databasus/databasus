@@ -36,7 +36,7 @@ const (
 	s3TLSHandshakeTimeout = 30 * time.Second
 	s3DeleteTimeout       = 30 * time.Second
 
-	s3ConnectionTestTimeout = 10 * time.Second
+	s3ConnectionTestTimeout = 30 * time.Second
 
 	connectionTestObjectName    = "connection-test"
 	connectionTestObjectContent = "databasus connection test"

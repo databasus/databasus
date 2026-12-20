@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/lib/clock"
+	"databasus-backend/internal/modules/storages/internal/providers/providertest"
 )
 
 func TestSaveFile(t *testing.T) {
@@ -201,23 +202,20 @@ func TestSaveFile(t *testing.T) {
 		fileName := uuid.NewString()
 		bucketName := testedBucket.settings.Bucket
 		// With 10 MiB objects, cancellation at 17 MiB leaves one committed chunk and a second upload in progress.
-		source := &cancelAfterReader{
-			payload:  generateBytes(30 * 1024 * 1024),
-			cancelAt: 17 * 1024 * 1024,
-			cancel: func() {
-				defer cancel()
-				var committed []string
-				for version := range rawClient.ListObjects(t.Context(), bucketName, minio.ListObjectsOptions{Prefix: fileName, WithVersions: true, Recursive: true}) {
-					require.NoError(t, version.Err)
-					assert.NotEmpty(t, version.VersionID)
-					assert.False(t, version.IsDeleteMarker)
-					committed = append(committed, version.Key)
-				}
+		source := providertest.NewCancelAfterReader(generateBytes(30<<20), 17<<20, func() {
+			defer cancel()
 
-				assert.Equal(t, []string{fileName + ".part000001"}, committed)
-				require.True(t, rawClient.hasIncompleteUpload(t, fileName+".part000002"))
-			},
-		}
+			var committed []string
+			for version := range rawClient.ListObjects(t.Context(), bucketName, minio.ListObjectsOptions{Prefix: fileName, WithVersions: true, Recursive: true}) {
+				require.NoError(t, version.Err)
+				assert.NotEmpty(t, version.VersionID)
+				assert.False(t, version.IsDeleteMarker)
+				committed = append(committed, version.Key)
+			}
+
+			assert.Equal(t, []string{fileName + ".part000001"}, committed)
+			require.True(t, rawClient.hasIncompleteUpload(t, fileName+".part000002"))
+		})
 
 		err := testedBucket.provider.SaveFile(ctx, testedBucket.access(fileName), source)
 		require.ErrorIs(t, err, context.Canceled)
@@ -312,29 +310,4 @@ func TestSaveFile(t *testing.T) {
 		reassembledBytes := testedBucket.readWholeFile(t, fileName)
 		assert.Equal(t, persistedBytes, reassembledBytes)
 	})
-}
-
-// cancelAfterReader serves data and cancels its context once cancelAt bytes have been read, to
-// simulate a backup cancelled partway through a chunked upload.
-type cancelAfterReader struct {
-	payload  []byte
-	pos      int
-	cancelAt int
-	cancel   context.CancelFunc
-}
-
-func (r *cancelAfterReader) Read(p []byte) (int, error) {
-	if r.pos >= len(r.payload) {
-		return 0, io.EOF
-	}
-
-	n := copy(p, r.payload[r.pos:])
-	r.pos += n
-
-	if r.cancel != nil && r.pos >= r.cancelAt {
-		r.cancel()
-		r.cancel = nil
-	}
-
-	return n, nil
 }

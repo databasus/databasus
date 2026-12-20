@@ -30,6 +30,7 @@ type S3Bucket struct {
 	RequestCount               atomic.Int32
 	Versions, Markers, Uploads []S3Object
 	HasObjectLock              bool
+	IsTLS                      bool
 	Held                       string
 	Retention                  map[string]time.Time
 	Versioning                 string
@@ -234,8 +235,15 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 			b.Connections.Add(1)
 		}
 	}
-	server.Start()
+
+	if b.IsTLS {
+		server.StartTLS()
+	} else {
+		server.Start()
+	}
+
 	t.Cleanup(server.Close)
+
 	return server
 }
 

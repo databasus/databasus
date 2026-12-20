@@ -1,5 +1,3 @@
-import json
-import os
 import re
 import subprocess
 import sys
@@ -8,8 +6,9 @@ import unittest
 from dataclasses import dataclass
 from pathlib import Path
 
-from testing.tests.runner_project import create_project, get_environment
+from testing.tests.runner_project import get_environment
 
+from ci.pattern_match import get_required_match
 from ci.workflow_jobs import get_jobs, get_steps
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -22,19 +21,18 @@ class GroupSecrets:
     required_variable: str
 
 
-# Each Neon test receives its secrets and its required flag only in the group that runs it.
 GROUP_SECRETS = (
     GroupSecrets("logical", ("TEST_NEON_DATABASE_URL",), "TEST_IS_NEON_REQUIRED"),
     GroupSecrets(
         "storage-providers",
-        (
-            "TEST_NEON_S3_ENDPOINT",
-            "TEST_NEON_S3_REGION",
-            "TEST_NEON_S3_BUCKET",
-            "TEST_NEON_S3_ACCESS_KEY",
-            "TEST_NEON_S3_SECRET_KEY",
-        ),
-        "TEST_IS_NEON_S3_REQUIRED",
+        tuple(
+            f"TEST_{service}_S3_{field}"
+            for service in ("NEON", "AWS", "B2", "R2", "SUPABASE", "UPCLOUD")
+            for field in ("ENDPOINT", "BUCKET", "REGION", "ACCESS_KEY", "SECRET_KEY")
+            if field != "REGION" or service not in ("R2", "UPCLOUD")
+        )
+        + ("TEST_AWS_S3_PLAIN_BUCKET",),
+        "TEST_IS_CLOUD_S3_REQUIRED",
     ),
 )
 GROUP_CONDITIONED_VALUE = re.compile(
@@ -90,6 +88,8 @@ class NeonSecretsTest(unittest.TestCase):
 
         for group_secrets in GROUP_SECRETS:
             self.assertIn(group_secrets.group, self.groups)
+            outside_step = self.workflow.replace(self.go_test_step, "", 1)
+            self.assertNotRegex(outside_step, rf"(?m)^\s*{group_secrets.required_variable}\s*:")
 
             for group in self.groups:
                 is_owning_group = group == group_secrets.group
@@ -109,16 +109,21 @@ class NeonSecretsTest(unittest.TestCase):
 
                     self.assertEqual("'true'" if is_owning_group else "''", is_required)
 
-    def test_mise_preserves_the_neon_settings_supplied_by_the_job(self) -> None:
+    def test_mise_preserves_the_settings_supplied_by_the_job(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             checkout = Path(directory)
             for name in ("mise.toml", "mise.lock", ".env.example"):
                 (checkout / name).write_bytes((ROOT / name).read_bytes())
             (checkout / ".env").write_bytes((ROOT / ".env.example").read_bytes())
 
+            examples = (checkout / ".env.example").read_text().splitlines()
             for group in GROUP_SECRETS:
                 with self.subTest(group=group.group):
                     variables = (*group.secret_variables, group.required_variable)
+
+                    for variable in variables:
+                        self.assertIn(f"# {variable}=", examples)
+
                     result = subprocess.run(
                         [
                             "mise",
@@ -149,91 +154,45 @@ class NeonSecretsTest(unittest.TestCase):
             for step in get_steps(self.job)
             if "Select required tests before preparation" in step
         )
-        self.assertIn("REQUIRED_TESTS: >-", self.job.split("    steps:", 1)[0])
+
         self.assertIn("scripts/run_tests.py --prepare-job ${{ matrix.group }}", step)
-        declarations = self.job.split("REQUIRED_TESTS: >-", 1)[1].strip().splitlines()[:2]
-        for group, check in {
-            "logical": "./internal/modules/backups/e2e/postgresql/neon:TestBackupAndRestoreOnNeon/restores_every_backup_of_the_owner_and_a_limited_user_into_a_new_database_and_over_the_source",
-            "storage-providers": "./internal/modules/storages/internal/providers:TestNeonObjectStorage/saves,_reads_and_deletes_files_with_nothing_left_behind_on_Neon",
+
+        block = get_required_match(
+            r"^      REQUIRED_TESTS: >-\n((?:        [^\n]+\n)+)",
+            self.job.split("    steps:", 1)[0],
+            re.M,
+        )
+        declarations = [line.strip() for line in block.group(1).splitlines()]
+
+        provider = "./internal/modules/storages/internal/providers:"
+        children = [
+            "TestGarageObjectStorage/removes_backup_files_and_unfinished_uploads_after_cancellation",
+            "TestNeonObjectStorageCycleOnContainer/passes_both_runs_and_leaves_nothing_when_two_runs_share_a_bucket",
+            "TestMinIOObjectStorageProtection/retains_the_original_version_with_explicit_compliance",
+            *(
+                "TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_" + name
+                for name in ("AWS", "AWS_plain", "R2", "B2", "NEON", "SUPABASE", "UPCLOUD")
+            ),
+            *(
+                "TestCloudObjectStorageProtection/preserves_the_backup_when_deletion_is_locked_on_"
+                + name
+                for name in ("AWS", "B2", "R2")
+            ),
+        ]
+
+        for group, checks in {
+            "logical": [
+                "./internal/modules/backups/e2e/postgresql/neon:TestBackupAndRestoreOnNeon/restores_every_backup_of_the_owner_and_a_limited_user_into_a_new_database_and_over_the_source"
+            ],
+            "storage-providers": [provider + child for child in children],
         }.items():
             for arch in ("amd64", "arm64"):
                 with self.subTest(group=group, arch=arch):
                     self.assertIn(f"- group: {group}\n            arch: {arch}", self.job)
-                    required = [
-                        evaluate_for_group(line.strip(), group).strip("'") for line in declarations
-                    ]
-                    checks = list(filter(bool, required))
-                    self.assertEqual(checks, [check])
-            self.check_required_result(group, check)
 
-    def check_required_result(self, group: str, check: str) -> None:
-        package, child = check.split(":")
-        parent = child.split("/")[0]
-        path = "databasus-backend/" + package[2:]
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            target = create_project(root) / package
-            target.mkdir(parents=True)
-            (target / "neon_test.go").write_text(
-                f'package neon; import "testing"; func {parent}(t *testing.T){{}}'
-            )
-            env = {
-                **get_environment(root),
-                "CI": "true",
-                "GITHUB_ACTIONS": "true",
-                "GITHUB_JOB": "test-backend",
-                "RUNNER_TEMP": directory,
-                "DURATIONS_FILE": "",
-            }
-            command = [sys.executable, "scripts/run_tests.py"]
-            for required in (package + ":TestUnknown", check):
-                prepared = subprocess.run(
-                    [*command, "--prepare-job", group],
-                    env={**env, "REQUIRED_TESTS": required},
-                    cwd=root,
-                    text=True,
-                    capture_output=True,
-                    timeout=60,
-                )
-                self.assertEqual(prepared.returncode == 0, required == check, prepared.stderr)
-            env["REQUIRED_TESTS"] = check
-            binary = root / "bin"
-            binary.mkdir()
-            go = binary / "go"
-            go.write_text(
-                '#!/bin/sh\ncase "$3" in list) exit 0;; test) cat events;; *) exit 99;; esac\n'
-            )
-            go.chmod(0o755)
-            env["PATH"] = str(binary) + os.pathsep + env["PATH"]
-            for action in ("missing", "wrong-package", "skip", "fail", "pass"):
-                with self.subTest(group=group, action=action):
-                    events = [{"Action": "pass", "Package": path, "Test": parent}]
-                    if action != "missing":
-                        wrong = action == "wrong-package"
-                        events.insert(
-                            0,
-                            {
-                                "Action": "pass" if wrong else action,
-                                "Package": path + "/wrong" if wrong else path,
-                                "Test": child,
-                            },
-                        )
-                    (root / "events").write_text(
-                        "".join(json.dumps(event) + "\n" for event in events)
-                    )
-                    result = subprocess.run(
-                        [*command, "--group", group],
-                        env=env,
-                        cwd=root,
-                        capture_output=True,
-                        text=True,
-                        timeout=30,
-                    )
-                    self.assertEqual(result.returncode == 0, action == "pass", result.stderr)
-                    if action != "pass":
-                        self.assertIn(
-                            "required CI check did not pass: " + path + " " + child, result.stderr
-                        )
+            required = [evaluate_for_group(line, group).strip("'") for line in declarations]
+
+            self.assertCountEqual(filter(bool, required), checks)
 
 
 if __name__ == "__main__":

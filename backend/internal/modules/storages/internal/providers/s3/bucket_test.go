@@ -413,10 +413,10 @@ func TestGatewayTransfers(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	key := prefix + "cancelled.part000001"
-	source := &cancelAfterReader{payload: large, cancelAt: 7 << 20, cancel: func() {
+	source := providertest.NewCancelAfterReader(large, 7<<20, func() {
 		cancel()
 		assert.True(t, raw.hasIncompleteUpload(t, key))
-	}}
+	})
 
 	err = target.provider.SaveFile(ctx, target.access("cancelled"), source)
 

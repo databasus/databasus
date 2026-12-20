@@ -2,7 +2,6 @@ package providers_test
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -21,49 +20,52 @@ import (
 	"databasus-backend/internal/modules/storages/internal/providers/providertest"
 )
 
-// TestNeonObjectStorage checks the S3 storage against a real managed object storage service, which
-// MinIO cannot stand in for. It needs the TEST_NEON_S3_* settings of a dedicated bucket.
-func TestNeonObjectStorage(t *testing.T) {
+func TestCloudObjectStorage(t *testing.T) {
 	t.Parallel()
 
-	t.Run("saves, reads and deletes files with nothing left behind on Neon", func(t *testing.T) {
-		t.Parallel()
-		target := newManagedObjectStorageTarget(t, requireObjectStorageSettings(t, "NEON"))
-		sweepAbandonedObjectStoragePrefixes(t, target, time.Now())
+	for _, service := range []string{"NEON", "R2", "SUPABASE", "B2", "UPCLOUD", "AWS", "AWS plain"} {
+		t.Run("leaves no backups or uploads after cancellation on "+service, func(t *testing.T) {
+			t.Parallel()
 
-		run := startObjectStorageRun(t, target, time.Now())
+			cloud := providertest.RequireCloud(t, strings.TrimSuffix(service, " plain"))
+			if service == "AWS plain" {
+				cloud.Bucket = cloud.PlainBucket
+				cloud.Service = service
+			}
 
-		runObjectStorageFileCycle(t, run)
-	})
-}
+			target := newManagedObjectStorageTarget(t, cloud)
 
-func TestR2ObjectStorage(t *testing.T) {
-	t.Parallel()
-
-	t.Run("saves, reads and deletes files with nothing left behind on R2", func(t *testing.T) {
-		t.Parallel()
-
-		target := newManagedObjectStorageTarget(t, requireObjectStorageSettings(t, "R2"))
-
-		runObjectStorageFileCycle(t, startObjectStorageRun(t, target, time.Now()))
-	})
+			runObjectStorageFileCycle(t, startObjectStorageRun(t, target))
+		})
+	}
 }
 
 func TestNeonObjectStorageCycleOnContainer(t *testing.T) {
 	t.Parallel()
 
-	t.Run("saves, reads and deletes files with nothing left behind on MinIO", func(t *testing.T) {
-		t.Parallel()
-		target := startMinioObjectStorageTarget(t, containers.MinioRootPassword)
-		target.settings.Region = ""
-		run := startObjectStorageRun(t, target, time.Now())
+	const refusedSecretKey = "refused-secret-key"
+	refused := startMinioObjectStorageTarget(t, refusedSecretKey)
 
-		runObjectStorageFileCycle(t, run)
-	})
+	newTarget := func(t *testing.T, bucket string) objectStorageTarget {
+		t.Helper()
+
+		options := minio.MakeBucketOptions{Region: containers.MinioRegion}
+		require.NoError(t, refused.rawClient.MakeBucket(t.Context(), bucket, options))
+
+		return newObjectStorageTarget(t, providertest.Cloud{
+			Endpoint: refused.settings.Endpoint, Region: containers.MinioRegion, Bucket: bucket,
+			AccessKey: containers.MinioRootUser, SecretKey: containers.MinioRootPassword,
+		}, refused.rawClient)
+	}
 
 	t.Run("passes both runs and leaves nothing when two runs share a bucket", func(t *testing.T) {
 		t.Parallel()
-		target := startMinioObjectStorageTarget(t, containers.MinioRootPassword)
+
+		target := newTarget(t, "overlap")
+		abandonedPrefix := fmt.Sprintf("databasus_e2e_%d_aa11/", time.Now().Add(-2*time.Hour).Unix())
+		putRawObject(t, target, abandonedPrefix+"file", []byte("abandoned"))
+		uploadID := startRawMultipartUpload(t, target, abandonedPrefix+"upload")
+
 		recorders := []*testreport.Recorder{testreport.NewRecorder(t), testreport.NewRecorder(t)}
 		runs := make([]*objectStorageRun, len(recorders))
 
@@ -72,7 +74,12 @@ func TestNeonObjectStorageCycleOnContainer(t *testing.T) {
 		for runIndex, recorder := range recorders {
 			waitGroup.Go(func() {
 				recorder.RunWithCleanups(func(reporter testreport.Reporter) {
-					runs[runIndex] = startObjectStorageRun(reporter, target, time.Now())
+					shared := target
+					if runIndex == 1 {
+						shared.settings.Region = ""
+					}
+
+					runs[runIndex] = startObjectStorageRun(reporter, shared)
 					runObjectStorageFileCycle(reporter, runs[runIndex])
 				})
 			})
@@ -86,66 +93,50 @@ func TestNeonObjectStorageCycleOnContainer(t *testing.T) {
 			assert.Empty(t, recorder.GetFailures())
 		}
 
-		for _, run := range runs {
-			leftovers, err := findLeftovers(t.Context(), target, run.prefix)
-			require.NoError(t, err)
-			assert.Empty(t, leftovers)
-		}
-	})
+		abandoned := &objectStorageRun{target: target, prefix: abandonedPrefix}
 
-	t.Run("fails naming the file and digest when content reads back different", func(t *testing.T) {
-		t.Parallel()
-		target := startMinioObjectStorageTarget(t, containers.MinioRootPassword)
-		run := startObjectStorageRun(t, target, time.Now())
-		savedContent := generateObjectStorageContent(singleObjectFileSize)
-		saveObjectStorageFile(t, run, smallFileName, savedContent)
-		putRawObject(t, target, run.prefix+smallFileName, []byte("different content"))
-		recorder := testreport.NewRecorder(t)
+		verifyReadBack(t, abandoned, "file", []byte("abandoned"))
 
-		recorder.RunWithCleanups(func(reporter testreport.Reporter) {
-			verifyReadBack(reporter, run, smallFileName, savedContent)
-		})
+		inventory := abandoned.inspect(t.Context(), t)
 
-		failures := recorder.GetFailures()
-		require.Len(t, failures, 1)
-		assert.Contains(t, failures[0], smallFileName)
-		assert.Contains(t, failures[0], "SHA-256")
+		require.Len(t, inventory.uploads, 1)
+		require.Equal(t, uploadID, inventory.uploads[0].UploadID)
+		require.Equal(t, abandonedPrefix+"upload", inventory.uploads[0].Key)
 	})
 
 	t.Run("fails naming each object and upload left under the prefix", func(t *testing.T) {
 		t.Parallel()
-		target := startMinioObjectStorageTarget(t, containers.MinioRootPassword)
-		var checks atomic.Int32
+
+		target := newTarget(t, "leftovers")
+
+		var hasDeniedHistory atomic.Bool
 		proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch {
-			case checks.Add(1) == 1:
-				w.WriteHeader(403)
-			case r.URL.Query().Has("versioning"):
-				w.WriteHeader(400)
-				_, _ = fmt.Fprint(w, "<Error><Code>InvalidArgument</Code><Message>X-Amz-Algorithm</Message></Error>")
-			default:
-				w.WriteHeader(501)
-				_, _ = fmt.Fprint(w, "<Error><Code>NotImplemented</Code></Error>")
-			}
+			assert.Equal(t, http.MethodGet, r.Method)
+			assert.True(t, r.URL.Query().Has("versioning"))
+			assert.False(t, hasDeniedHistory.Swap(true), "unexpected request after history denial")
+
+			w.WriteHeader(http.StatusForbidden)
 		}))
 		t.Cleanup(proxy.Close)
 
 		inspector := target.withRawClientThrough(t, strings.TrimPrefix(proxy.URL, "http://"))
 		inspector.isR2 = true
+		inspector.cleanupClient = target.cleanupClient
 		recorder := testreport.NewRecorder(t)
 		var run *objectStorageRun
 		var strayUploadID string
 
 		recorder.RunWithCleanups(func(reporter testreport.Reporter) {
-			run = startObjectStorageRun(reporter, target, time.Now())
+			run = startObjectStorageRun(reporter, target)
 			putRawObject(reporter, target, run.prefix+"stray-object", []byte("stray"))
 			strayUploadID = startRawMultipartUpload(t, target, run.prefix+"stray-upload")
 
-			run.reportLeftovers(t.Context(), reporter, "deleting the files")
+			reporter.Cleanup(func() {
+				run.target = inspector
+				run.checkHistory(t.Context(), reporter)
+			})
 
-			run.target = inspector
-
-			run.checkHistory(t.Context(), reporter)
+			run.checkCancellation(t.Context(), reporter)
 		})
 
 		failures := strings.Join(recorder.GetFailures(), "\n")
@@ -153,22 +144,28 @@ func TestNeonObjectStorageCycleOnContainer(t *testing.T) {
 		assert.Contains(t, failures, strayUploadID)
 		assert.Contains(t, failures, run.prefix+"stray-upload")
 		assert.Contains(t, failures, "stopping cleanup")
+		assert.True(t, hasDeniedHistory.Load())
 
-		leftovers, err := findLeftovers(t.Context(), target, run.prefix)
+		run.target = target
+		leftovers, err := run.getInventory(t.Context())
 		require.NoError(t, err)
 
-		upload := "incomplete upload " + strayUploadID + " of " + run.prefix + "stray-upload"
-		assert.ElementsMatch(t, []string{"object " + run.prefix + "stray-object", upload}, leftovers)
+		require.Len(t, leftovers.objects, 1)
+		require.Equal(t, run.prefix+"stray-object", leftovers.objects[0].Key)
+		require.Len(t, leftovers.uploads, 1)
+		require.Equal(t, strayUploadID, leftovers.uploads[0].UploadID)
+		require.Equal(t, run.prefix+"stray-upload", leftovers.uploads[0].Key)
 	})
 
 	t.Run("fails naming the endpoint and bucket without either key when the secret key is refused", func(t *testing.T) {
 		t.Parallel()
-		const refusedSecretKey = "refused-secret-key"
-		target := startMinioObjectStorageTarget(t, refusedSecretKey)
+
+		target := refused
+		target.service = "NEON"
 		recorder := testreport.NewRecorder(t)
 
 		recorder.RunWithCleanups(func(reporter testreport.Reporter) {
-			run := startObjectStorageRun(reporter, target, time.Now())
+			run := startObjectStorageRun(reporter, target)
 			runObjectStorageFileCycle(reporter, run)
 		})
 
@@ -184,111 +181,44 @@ func TestNeonObjectStorageCycleOnContainer(t *testing.T) {
 		assert.NotContains(t, logLines, containers.MinioRootUser)
 	})
 
-	t.Run(
-		"fails naming the storage error when the uploaded parts cannot be listed before the cancel",
-		func(t *testing.T) {
-			t.Parallel()
-			target := startMinioObjectStorageTarget(t, containers.MinioRootPassword)
-			refusingTarget := target.withRawClientThrough(t, startUploadListingRefusingProxy(t, target))
-			run := startObjectStorageRun(t, target, time.Now())
-			refusingRun := &objectStorageRun{target: refusingTarget, prefix: run.prefix}
-			recorder := testreport.NewRecorder(t)
-
-			recorder.RunWithCleanups(func(reporter testreport.Reporter) {
-				cancelObjectStorageSave(reporter, refusingRun)
-			})
-
-			failures := strings.Join(recorder.GetFailures(), "\n")
-			assert.Contains(t, failures, "could not list the uploaded parts")
-			assert.Contains(t, failures, refusingTarget.describe())
-			assert.Contains(t, failures, "Access Denied")
-			assert.NotContains(t, failures, "abort went unchecked")
-		},
-	)
-
 	t.Run("fails naming the key when cleanup cannot remove it", func(t *testing.T) {
 		t.Parallel()
-		target := startMinioObjectStorageTarget(t, containers.MinioRootPassword)
+
+		target := newTarget(t, "refused-delete")
 		refusingTarget := target.withRawClientThrough(t, startRemovalRefusingProxy(t, target))
 		recorder := testreport.NewRecorder(t)
 
 		var run *objectStorageRun
 
 		recorder.RunWithCleanups(func(reporter testreport.Reporter) {
-			run = startObjectStorageRun(reporter, refusingTarget, time.Now())
+			run = startObjectStorageRun(reporter, refusingTarget)
 			putRawObject(reporter, target, run.prefix+"kept-object", []byte("kept"))
+			startRawMultipartUpload(t, target, run.prefix+"upload")
+			reporter.Fatalf("interrupted")
 		})
 
-		t.Cleanup(func() { removeEverythingUnder(context.WithoutCancel(t.Context()), target, run.prefix) })
+		inventory := run.inspect(t.Context(), t)
+
+		inventory.requireSingleObject(t, run.prefix+"kept-object")
 
 		failures := strings.Join(recorder.GetFailures(), "\n")
+		assert.Contains(t, failures, "interrupted")
 		assert.Contains(t, failures, run.prefix+"kept-object")
 	})
 }
 
-func TestSweepAbandonedNeonObjectStoragePrefixes(t *testing.T) {
-	t.Parallel()
-
-	t.Run("removes prefixes older than an hour and keeps younger and unmarked keys", func(t *testing.T) {
-		t.Parallel()
-		target := startMinioObjectStorageTarget(t, containers.MinioRootPassword)
-		now := time.Now()
-		abandonedPrefix := getMarkedPrefix(now.Add(-2*time.Hour), "aa11")
-		youngPrefix := getMarkedPrefix(now.Add(-5*time.Minute), "bb22")
-		putRawObject(t, target, abandonedPrefix+"file", []byte("abandoned"))
-		startRawMultipartUpload(t, target, abandonedPrefix+"upload")
-		putRawObject(t, target, youngPrefix+"file", []byte("young"))
-		putRawObject(t, target, "unmarked/file", []byte("unmarked"))
-
-		sweepAbandonedObjectStoragePrefixes(t, target, now)
-
-		abandonedLeftovers, err := findLeftovers(t.Context(), target, abandonedPrefix)
-		require.NoError(t, err)
-		assert.Empty(t, abandonedLeftovers)
-
-		youngLeftovers, err := findLeftovers(t.Context(), target, youngPrefix)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"object " + youngPrefix + "file"}, youngLeftovers)
-
-		unmarkedLeftovers, err := findLeftovers(t.Context(), target, "unmarked/")
-		require.NoError(t, err)
-		assert.Equal(t, []string{"object unmarked/file"}, unmarkedLeftovers)
-	})
-
-	t.Run("logs a failed removal and lets the run continue", func(t *testing.T) {
-		t.Parallel()
-		target := startMinioObjectStorageTarget(t, containers.MinioRootPassword)
-		refusingTarget := target.withRawClientThrough(t, startRemovalRefusingProxy(t, target))
-		abandonedPrefix := getMarkedPrefix(time.Now().Add(-2*time.Hour), "cc33")
-		putRawObject(t, target, abandonedPrefix+"file", []byte("abandoned"))
-		recorder := testreport.NewRecorder(t)
-		isRunContinued := false
-
-		recorder.RunWithCleanups(func(reporter testreport.Reporter) {
-			sweepAbandonedObjectStoragePrefixes(reporter, refusingTarget, time.Now())
-			isRunContinued = true
-		})
-
-		assert.True(t, isRunContinued)
-		assert.Empty(t, recorder.GetFailures())
-		assert.Contains(t, strings.Join(recorder.GetLogLines(), "\n"), abandonedPrefix+"file")
-	})
-}
-
-func getMarkedPrefix(createdAt time.Time, randomPart string) string {
-	return fmt.Sprintf("%s%d_%s/", objectPrefixMarker, createdAt.Unix(), randomPart)
-}
-
 // putRawObject takes a reporter, so a body that a recorder runs on a goroutine of its own reports a
 // failed write through the recorder instead of failing the test off its goroutine.
-func putRawObject(reporter testreport.Reporter, target objectStorageTarget, key string, content []byte) {
+func putRawObject(reporter testreport.Reporter, target objectStorageTarget, key string, content []byte) string {
 	reporter.Helper()
 
-	_, err := target.rawClient.PutObject(reporter.Context(), target.settings.Bucket, key,
+	stored, err := target.rawClient.PutObject(reporter.Context(), target.settings.Bucket, key,
 		bytes.NewReader(content), int64(len(content)), minio.PutObjectOptions{})
 	if err != nil {
-		reporter.Fatalf("could not put %s into %s: %s", key, target.describe(), target.redactor.redact(err.Error()))
+		reporter.Fatalf("could not put %s into %s", key, target.describe())
 	}
+
+	return stored.VersionID
 }
 
 func startRawMultipartUpload(t *testing.T, target objectStorageTarget, key string) string {
@@ -312,18 +242,6 @@ func startRemovalRefusingProxy(t *testing.T, target objectStorageTarget) string 
 	})
 }
 
-// startUploadListingRefusingProxy answers every listing of multipart uploads and of their parts
-// with AccessDenied, and passes every other request to the target.
-func startUploadListingRefusingProxy(t *testing.T, target objectStorageTarget) string {
-	t.Helper()
-
-	return startAccessDeniedProxy(t, target, func(r *http.Request) bool {
-		query := r.URL.Query()
-
-		return r.Method == http.MethodGet && (query.Has("uploads") || query.Has("uploadId"))
-	})
-}
-
 func startAccessDeniedProxy(t *testing.T, target objectStorageTarget, isRefusable func(r *http.Request) bool) string {
 	t.Helper()
 
@@ -338,4 +256,78 @@ func startAccessDeniedProxy(t *testing.T, target objectStorageTarget, isRefusabl
 	})
 
 	return strings.TrimPrefix(proxy.URL, "http://")
+}
+
+func TestNeonObjectStorageCycleOnContainerHistory(t *testing.T) {
+	t.Parallel()
+
+	shared := startMinioObjectStorageTarget(t, containers.MinioRootPassword)
+	shared.isVersioned = true
+
+	for scenario, count := range map[string]int{
+		"lone marker": 1, "hidden version": 2, "leftover probe": 1, "duplicate content": 4,
+	} {
+		t.Run("stops before deletion with "+scenario, func(t *testing.T) {
+			t.Parallel()
+
+			target := shared
+			bucket := strings.ReplaceAll(scenario, " ", "-")
+			target.settings.Bucket = bucket
+			client := target.rawClient
+			ctx := t.Context()
+
+			require.NoError(t, client.MakeBucket(ctx, bucket, minio.MakeBucketOptions{Region: containers.MinioRegion}))
+			require.NoError(t, client.EnableVersioning(ctx, bucket))
+
+			run := &objectStorageRun{target: target, prefix: "run/"}
+			key := run.prefix + smallFileName
+			switch scenario {
+			case "duplicate content":
+				var hasCopied atomic.Bool
+				copyOnRead := func(r *http.Request) bool {
+					if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/"+key) && !hasCopied.Swap(true) {
+						dst := minio.CopyDestOptions{Bucket: bucket, Object: key, ReplaceMetadata: true}
+						src := minio.CopySrcOptions{Bucket: bucket, Object: key}
+
+						_, err := client.CopyObject(ctx, dst, src)
+
+						assert.NoError(t, err)
+					}
+
+					return false
+				}
+
+				run.target.settings.Endpoint = "http://" + startAccessDeniedProxy(t, target, copyOnRead)
+			case "leftover probe":
+				key = run.prefix + "probe/connection-test-leftover/single"
+				putRawObject(t, target, key, []byte("probe"))
+			default:
+				version := putRawObject(t, target, key, []byte("original"))
+				require.NoError(t, client.RemoveObject(ctx, bucket, key, minio.RemoveObjectOptions{}))
+
+				if scenario == "lone marker" {
+					options := minio.RemoveObjectOptions{VersionID: version}
+					require.NoError(t, client.RemoveObject(ctx, bucket, key, options))
+				}
+			}
+
+			recorder := testreport.NewRecorder(t)
+
+			recorder.RunWithCleanups(func(reporter testreport.Reporter) {
+				runObjectStorageFileCycle(reporter, run)
+			})
+
+			failures := strings.Join(recorder.GetFailures(), "\n")
+
+			require.Contains(t, failures, key)
+
+			inventory := run.inspect(ctx, t)
+
+			require.Len(t, inventory.objects, count)
+
+			if scenario == "duplicate content" {
+				require.Contains(t, failures, "older version")
+			}
+		})
+	}
 }
