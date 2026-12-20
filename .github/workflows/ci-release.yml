@@ -255,7 +255,8 @@ jobs:
         name: Prepare locked Go modules
         run: |
           cd backend
-          go mod tidy -diff
+          # A proxy GOAWAY can interrupt concurrent module downloads on the same HTTP/2 connection.
+          GODEBUG=http2client=0 go mod tidy -diff
 
       - &create-backend-test-environment
         name: Create .env file for testing
@@ -382,10 +383,7 @@ jobs:
         with:
           cache: go
 
-      - name: Prepare locked Go modules
-        run: |
-          cd backend
-          go mod tidy -diff
+      - *download-backend-modules
 
       - name: Verify Go module checksums
         run: |
@@ -491,6 +489,8 @@ jobs:
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
         with:
           cache: go
+
+      - *download-backend-modules
 
       - name: Build Desktop
         if: matrix.arch == 'amd64'
@@ -857,10 +857,7 @@ jobs:
         with:
           cache: go
 
-      - name: Prepare locked Go modules
-        run: |
-          cd backend
-          go mod tidy -diff
+      - *download-backend-modules
 
       - name: Run Go tests
         run: mise run test-group agent-test

@@ -27,7 +27,12 @@ type cleanupWorker struct {
 
 func newCleanupWorker(t *testing.T) *cleanupWorker {
 	t.Helper()
-	tm := newTeam(t, apptest.WithS3MaxPartsPerObject(1))
+	// A single claim can cover a thousand sequential deletes with persisted checkpoints.
+	tm := newTeam(t,
+		apptest.WithS3MaxPartsPerObject(1),
+		apptest.WithStorageFileTimings(storages.ProductionFileTimings()),
+	)
+
 	bucket := &providertest.S3Bucket{HasObjectLock: true}
 	id := createCleanupStorage(t, tm, bucket.Start(t).URL)
 	return &cleanupWorker{
