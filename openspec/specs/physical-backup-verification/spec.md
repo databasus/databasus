@@ -173,7 +173,7 @@ PostgreSQL treats a corrupted WAL record as the end of the log and finishes reco
 
 ### Requirement: A physical verification reports a summary of the restored cluster
 
-After the restore finishes, the agent SHALL connect to every cluster database that allows connections and is not a template, and SHALL report their number, total size, and the number of schemas and tables. A failed connection to such a database SHALL fail the verification. The verification SHALL report the restore moment: the restore set's latest restorable moment for an automatic verification, the backup completion time for a backup verification and the fixed moment for a WAL verification.
+After restore, the agent SHALL connect to each non-template database that allows connections and report their count, total size, schema and table counts. All summary reads SHALL follow the required read policy in `backup-verification`. A final connection failure SHALL fail verification. The reported restore time SHALL be the set's latest restorable moment for automatic runs, backup completion for backup checks or the fixed target for WAL checks.
 
 #### Scenario: A cluster with three databases
 
@@ -184,6 +184,17 @@ After the restore finishes, the agent SHALL connect to every cluster database th
 
 - **WHEN** one of the databases of the restored cluster refuses a connection because its catalog is corrupted
 - **THEN** the verification fails with an error about connecting to that database
+
+#### Scenario: The connection for the initial cluster read times out
+
+- **WHEN** the connection to identify the restored cluster's superuser times out once and then succeeds
+- **THEN** the agent continues checking recovery, the WAL position and the database list in the same cluster
+
+#### Scenario: One database needs a second attempt
+
+- **WHEN** the agent has checked the first database and the connection to the second times out once before succeeding
+- **THEN** it keeps the first result and counts each eligible database exactly once
+- **AND** it still checks page checksums after clean shutdown when enabled
 
 ### Requirement: Page checksums are checked when the source has them
 
@@ -455,12 +466,18 @@ If the disk estimate of a physical verification is larger than the agent's free 
 
 ### Requirement: A physical verification separates broken backups from agent-side failures
 
-The verification SHALL report as a backup failure: a manifest mismatch, a chain assembly error, a restore error, an early end of WAL, a failed database connection and a checksum mismatch. It SHALL report as an agent-side failure, which the server retries: an unavailable verification image or an image without `zstd`, an interrupted restore set stream, a vanished container and a reached disk budget. Running out of space in the recovery script SHALL count as a reached disk budget.
+The verification SHALL report a manifest mismatch, chain assembly error, restore error, early end of WAL, final database connection failure or checksum mismatch as a backup failure. It SHALL report an unavailable verification image, an image without `zstd`, an interrupted restore set stream, a vanished container or a reached disk budget as an agent-side failure, which the server retries. Running out of space in the recovery script SHALL count as a reached disk budget.
 
 #### Scenario: The restore set changed while being read
 
 - **WHEN** retention removes an artifact of the restore set while the agent reads it
 - **THEN** the attempt ends with an agent-side failure, and the verification is retried with a fresh restore set
+
+#### Scenario: A database connection times out three times
+
+- **WHEN** all three connection attempts for one database time out in an active verification within its disk budget
+- **THEN** the verification fails with a connection error naming that database
+- **AND** the server does not automatically repeat the restore
 
 ### Requirement: A storage is not removed while a verification reads its set
 

@@ -16,17 +16,12 @@ context: |
   to both.
 
   Conventions that shape planning:
-  - Use the shortest clear, complete text. Never pad it. Check new prose
-    for repetition above roughly 150 words for a proposal, 300 for design,
-    150 for tasks, 250 for a test plan or 500 across all spec deltas.
-    Ignore templates, commands, sketches and unchanged contract text.
-    Word counts alone never block a change or require justification.
-    Preserve safeguards, verification and all required scenarios. Schema
-    limits still apply, including 500 characters per new requirement description.
-  - Load the repository Humanizer skill once per context, before the first
-    OpenSpec message or action, as AGENTS.md says, and apply its embedded
-    mode to all agent-authored prose. Preserve exact
-    commands, paths, identifiers, schemas, templates, quotations and facts.
+  - Follow the Humanizer preflight in AGENTS.md. Apply its technical writing
+    guidance to every artifact. Check the explanation first, then edit the
+    wording. Remove repetition and irrelevant detail without targeting a word
+    count. Preserve exact commands, identifiers, templates, contract language,
+    safeguards, verification and required scenarios. Respect schema limits,
+    including 500 characters per new requirement description.
   - Run mise run doctor before writing or applying a change, and stop and
     show the user the output if it fails, as the "Environment check before
     a change" section of AGENTS.md says.
@@ -61,23 +56,19 @@ rules:
     - >-
       Above 300 lines, remove unnecessary work and estimate again. Only if 301–500 remain, use "Size rationale: <reason>" in Impact to explain what you tried to cut and which guarantee or check further cuts would lose. Above 500 split by outcome without losing distinct checks. Only a preapproved behavior-preserving refactor may exceed 500. Declare it in Impact with "Behavior-preserving refactor: yes" on its own line.
     - When splitting work into changes, choose an implementation order that respects dependencies. Number every part consecutively in that order (01-, 02-, 03- and so on). Relate each part to the goal and list its build and verification prerequisites.
-    - Humanize all prose in embedded mode before writing the artifact.
     - Name the module AGENTS.md files the change answers to.
     - Include an explicit out-of-scope list; scope creep is the main failure mode here.
     - Mark anything that breaks existing callers, schemas, configs or APIs as BREAKING, and say what gets deleted rather than kept as a shim.
   specs:
-    - Humanize all prose in embedded mode before writing the artifact.
     - State behavior a user or a downstream system can observe. No Go types, React components, file paths or library names.
     - Security-relevant behavior gets its own requirement, not a footnote.
   design:
-    - Humanize all prose in embedded mode before writing the artifact.
     - For each decision, name the alternatives rejected and why. A decision with no alternatives listed is a description, not a decision.
     - Ground claims about current state in file:line references.
     - Ground architecture decisions in docs/architecture.md and the module AGENTS.md architecture rules. A decision that changes the architecture changes docs/architecture.md in the same change.
     - Say which module AGENTS.md rules the approach is constrained by.
     - When the change adds or changes a screen, a dialog or visible copy, write design.md even if nothing else calls for it, with a "## Screens" section holding a screen sketch of each new or changed screen and dialog - its elements in order, the primary action and the visible English texts - judged against the product-design skill.
   tasks:
-    - Humanize all prose in embedded mode before writing the artifact.
     - Start verification planning with user journeys and integration scenarios. Follow "Which tests to keep" in docs/testing.md before proposing a unit test.
     - Each task's verification is a local command the agent runs itself, never "should work". Valid checks are mise run e2e:browser, mise run agent:e2e, mise run backend:test-upgrade, mise run e2e:unit, mise run e2e:lifecycle, a direct Go test command or frontend test runner call that repeats the tests the task touches, mise run lint or a module lint task such as mise run backend:lint, go -C backend build ./cmd/verification-agent, pnpm lint, pnpm typecheck, pnpm build, or an automated test that pins the behavior.
     - Every task is one the agent can complete and verify on its own. Every task closes without the user stepping in. Keep these out of tasks and out of other tasks' verification, including a final verification task - the Docker filesystem suite (mise run test-filesystem), deploys, CI pipeline runs, any check that needs a push, and manual app runs or browser clicking.
@@ -86,7 +77,6 @@ rules:
     - End the task list at the pre-commit boundary. The change is complete when implementation, required documentation, verification and mandatory review are finished, and the working tree is ready to commit.
     - Never add tasks for committing, pushing, creating or updating a pull request, requesting pull request review, merging, or any later Git or repository-hosting workflow. Completion status updates must be ready for inclusion in the same commit as the implementation.
   tests:
-    - Humanize all prose in embedded mode before writing the artifact.
     - Plan E2E and integration scenarios first. Apply "Which tests to keep" in docs/testing.md and justify any new unit test by the boundary a real scenario cannot reasonably exercise.
     - Follow the "Test plans" section of docs/testing.md for the selector format, the suite names and the selectors a plan never uses.
     - Give every area the impact map lists the tests it can break and why, and every exclusion a reason that holds for the planned code.

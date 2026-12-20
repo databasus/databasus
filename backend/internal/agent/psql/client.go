@@ -6,6 +6,7 @@ package psql
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -43,12 +44,7 @@ func NewSessionClient(runner containerexec.Runner, conn dbconn.Conn, sessionSett
 
 // QueryValue returns the single value of a query that yields one row with one column.
 func (c *Client) QueryValue(ctx context.Context, sql string, statementTimeout time.Duration) (string, error) {
-	stdout, err := c.run(ctx, []string{sql}, statementTimeout)
-	if err != nil {
-		return "", err
-	}
-
-	return strings.TrimSuffix(stdout, "\n"), nil
+	return c.run(ctx, []string{sql}, statementTimeout)
 }
 
 // ExecStatements runs the statements one after another in one psql call; the first failing
@@ -72,22 +68,94 @@ func (c *Client) CheckReady(ctx context.Context) error {
 	return err
 }
 
-func (c *Client) run(ctx context.Context, statements []string, statementTimeout time.Duration) (string, error) {
-	execCtx, cancel := context.WithTimeout(ctx, statementTimeout+execGrace)
-	defer cancel()
+type command struct {
+	args, env []string
+	timeout   time.Duration
+}
 
-	execResult, err := c.runner.Exec(execCtx, c.buildCommand(statements), nil, c.buildEnv(statementTimeout))
+type RequiredRead struct {
+	Logger           *slog.Logger
+	StatementTimeout time.Duration
+}
+
+func (c *Client) QueryRequiredValue(ctx context.Context, sql string, read RequiredRead) (string, error) {
+	const connectionLimit = 30 * time.Second
+	const timeoutMessage = `psql: error: connection to server at "%s", port %d failed: timeout expired`
+
+	cmd := command{
+		args:    c.buildCommand([]string{sql}),
+		env:     append(c.buildEnv(read.StatementTimeout, int(connectionLimit/time.Second)), "LC_ALL=C"),
+		timeout: connectionLimit + read.StatementTimeout + execGrace,
+	}
+	diagnostic := fmt.Sprintf(timeoutMessage, c.conn.Host, c.conn.Port)
+
+	for attempt := 1; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+
+		started := time.Now()
+		response, err := c.executeCommand(ctx, cmd)
+		if err != nil {
+			return "", err
+		}
+
+		isConnectionTimeout := response.ExitCode == 2 && response.Stdout == "" &&
+			strings.TrimSuffix(response.Stderr, "\n") == diagnostic
+		if attempt == 3 || !isConnectionTimeout {
+			return getQueryValue(response)
+		}
+
+		elapsed := time.Since(started)
+
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+
+		read.Logger.WarnContext(ctx, "retrying postgresql connection",
+			slog.String("database", c.conn.Database),
+			slog.Int("attempt", attempt+1),
+			slog.String("reason", "connection timeout"),
+			slog.Int64("elapsed_ms", elapsed.Milliseconds()),
+		)
+	}
+}
+
+func (c *Client) run(ctx context.Context, statements []string, statementTimeout time.Duration) (string, error) {
+	response, err := c.executeCommand(ctx, command{
+		args:    c.buildCommand(statements),
+		env:     c.buildEnv(statementTimeout, connectTimeoutSeconds),
+		timeout: statementTimeout + execGrace,
+	})
 	if err != nil {
-		return "", fmt.Errorf("run psql: %w", err)
+		return "", err
 	}
 
+	return getQueryValue(response)
+}
+
+func (c *Client) executeCommand(ctx context.Context, cmd command) (containerexec.Result, error) {
+	execCtx, cancel := context.WithTimeout(ctx, cmd.timeout)
+	defer cancel()
+
+	response, err := c.runner.Exec(execCtx, cmd.args, nil, cmd.env)
+	if err != nil {
+		return containerexec.Result{}, fmt.Errorf("run psql: %w", err)
+	}
+
+	return response, execCtx.Err()
+}
+
+func getQueryValue(execResult containerexec.Result) (string, error) {
 	if execResult.ExitCode != 0 {
 		return "", fmt.Errorf(
 			"%w with exit code %d: %s", ErrQueryFailed, execResult.ExitCode, strings.TrimSpace(execResult.Stderr),
 		)
 	}
 
-	return execResult.Stdout, nil
+	return strings.TrimSuffix(execResult.Stdout, "\n"), nil
 }
 
 func (c *Client) buildCommand(statements []string) []string {
@@ -107,7 +175,7 @@ func (c *Client) buildCommand(statements []string) []string {
 	return cmd
 }
 
-func (c *Client) buildEnv(statementTimeout time.Duration) []string {
+func (c *Client) buildEnv(statementTimeout time.Duration, connectSeconds int) []string {
 	options := []string{fmt.Sprintf("-c statement_timeout=%d", statementTimeout.Milliseconds())}
 	for _, setting := range c.sessionSettings {
 		options = append(options, "-c "+setting)
@@ -115,7 +183,7 @@ func (c *Client) buildEnv(statementTimeout time.Duration) []string {
 
 	return []string{
 		"PGPASSWORD=" + c.conn.Password,
-		"PGCONNECT_TIMEOUT=" + strconv.Itoa(connectTimeoutSeconds),
+		"PGCONNECT_TIMEOUT=" + strconv.Itoa(connectSeconds),
 		"PGOPTIONS=" + strings.Join(options, " "),
 	}
 }

@@ -34,6 +34,7 @@ func newSharedTransport(isSkipTLSVerify bool) *http.Transport {
 		DialContext: (&net.Dialer{
 			Timeout: s3ConnectTimeout,
 		}).DialContext,
+		DisableCompression:    true,
 		TLSHandshakeTimeout:   s3TLSHandshakeTimeout,
 		ResponseHeaderTimeout: s3ResponseTimeout,
 		IdleConnTimeout:       s3IdleConnTimeout,

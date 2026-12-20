@@ -95,7 +95,7 @@ func RunDaemon(ctx context.Context, cfg *config.Config, agentVersion string, isD
 			Pool:                   pool,
 			Spawner:                containerManagerSpawner{containerManager: containerManager},
 			Restorer:               restore.NewRestorer(log),
-			StatsCollector:         verifier.NewVerifier(log),
+			StatsCollector:         verifier.StatsCollector{},
 			Heartbeat:              heartbeater,
 			Logger:                 log,
 			Group:                  group,

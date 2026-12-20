@@ -1,8 +1,6 @@
 package app
 
 import (
-	"crypto/sha256"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -35,23 +33,6 @@ func TestServerLifecycle(t *testing.T) {
 		require.NoError(t, readErr)
 		assert.Equal(t, generatedKey, keyAfter)
 		assert.Equal(t, appliedBefore, readAppliedMigrations(t, databaseDsn))
-	})
-
-	t.Run("checks recovery before parsing the database connection for a console command", func(t *testing.T) {
-		environment := newTestEnvironment(t, testdb.Open(t))
-		environment.Config.DatabaseDsn = "invalid"
-		directory := environment.Config.RecoveryStateDirectory
-		require.NoError(t, os.MkdirAll(directory, 0o700))
-		key := []byte("the key installed by the last recovery")
-		require.NoError(t, os.WriteFile(environment.Config.SecretKeyPath, key, 0o600))
-		path := filepath.Join(directory, "journal.json")
-		journal := fmt.Sprintf(`{"publishedKeySha256":"%x"}`, sha256.Sum256(key))
-		require.NoError(t, os.WriteFile(path, []byte(journal), 0o600))
-
-		require.NoError(t, CheckConsoleStartup(environment))
-
-		require.NoError(t, os.WriteFile(path, []byte(`{"operation":{"phase":"PUBLISHING"}}`), 0o600))
-		require.ErrorContains(t, CheckConsoleStartup(environment), "start the server")
 	})
 
 	t.Run("ignores obsolete lock files when starting with an existing journal", func(t *testing.T) {

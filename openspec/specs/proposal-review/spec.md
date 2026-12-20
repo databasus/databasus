@@ -198,6 +198,27 @@ For each planned unit test, the test simplification reviewer SHALL check whether
 - **WHEN** a rare low-impact failure permits a safe retry and the value of an expensive permanent fixture is unclear
 - **THEN** the test simplification reviewer reports `scope` with the cost and lost evidence for the user to decide during planning
 
+### Requirement: Independent review of proposal clarity
+
+A separate parallel reviewer SHALL assess the proposal for a junior developer without project knowledge before reading the other planning artifacts for wording. Withhold the conversation and other reviewers' findings. Use only the change's documents as evidence. Keep this assignment separate on repeats and limit rechecks to its prior findings and subsequent edits.
+
+#### Scenario: The design supplies the missing explanation
+- **WHEN** only the design explains how a test can pass despite a failed deletion
+- **THEN** the reviewer reports a blocking `gap` in the proposal identifying the missing connection and why it matters
+
+#### Scenario: The wording allows two interpretations
+- **WHEN** a task leaves it unclear whether deleting a backup also deletes its stored files
+- **THEN** report a `gap` with the passage and the consequence of misreading it
+- **AND** suggest wording only when the documents establish the intended meaning
+
+#### Scenario: The text is clear but could read more smoothly
+- **WHEN** a wording change would improve style without clarifying meaning
+- **THEN** at most report a nonblocking `minor` finding
+
+#### Scenario: The author edits the proposal after a blocked review
+- **WHEN** clarity and requirements both reported blockers
+- **THEN** the clarity reviewer receives its own findings and the changed paths while the joint reviewer rechecks the other findings
+
 ### Requirement: Independent planning decisions
 Full proposal review SHALL cover all deltas and the proposal in parallel, read-only. Related checks may share a reviewer. Each receives common rules and only its assignments, including repeat guidance for completed roles on partial retry. Coverage and test design SHALL remain independent of savings. Test simplification seeks cheaper fixtures, combinations and deletions preserving evidence. Volume alone never blocks.
 

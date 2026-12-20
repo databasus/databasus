@@ -443,17 +443,25 @@ The agent SHALL isolate the patch. Both reviews SHALL count and report final add
 - **THEN** automatic and manual review both report 501 without checking consent or blocking on size
 - **AND** the agent proceeds only if it verifies explicit user approval before work began. Otherwise it splits the refactor.
 
-### Requirement: Concise planning artifacts
+### Requirement: Planning artifacts explain the decision
 
-The agent SHALL use the shortest clear, complete text and MUST NOT pad it. Check for repetition above roughly 150 words for proposals, 300 for design, 150 for tasks, 250 for test plans and 500 across all deltas. Ignore templates, commands, sketches and unchanged contract text. Exceeding these word counts alone MUST NOT block a change or require justification. Schema limits still apply. Preserve safeguards, verification and required scenarios.
+The proposal SHALL explain the problem and solution to a junior developer without project knowledge. Describe today's behavior, who is affected, the conditions, known causes and consequences. Explain how the approach addresses the need, why it fits and what material risks or limits remain. A reader MUST NOT need the conversation, code or other artifacts to understand the decision.
+
+#### Scenario: Cleanup hides a failed deletion
+- **WHEN** a storage test checks for leftover files only after its own cleanup
+- **THEN** the proposal explains how cleanup can hide a deletion failure and why inspecting storage before cleanup detects it
 
 #### Scenario: A short proposal already covers the decision
-- **WHEN** a 40-word proposal covers every required point
+- **WHEN** a short proposal covers every required point
 - **THEN** the agent leaves it short
+
+### Requirement: Edit planning prose without changing meaning
+
+The author SHALL check each artifact's explanation before editing the wording. Remove repetition and irrelevant detail without targeting word counts. Preserve conditions, uncertainty, limitations, safeguards, verification, required scenarios and exact identifiers. Schema limits still apply.
 
 #### Scenario: An existing requirement spans many scenarios
 - **WHEN** a delta must reproduce a long requirement to change one outcome
-- **THEN** preserve all applicable scenarios and assess only new prose for brevity
+- **THEN** preserve all applicable scenarios and edit only the new prose
 
 ### Requirement: Check active consent before acting
 

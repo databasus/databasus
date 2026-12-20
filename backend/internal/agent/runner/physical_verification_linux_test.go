@@ -100,6 +100,29 @@ func TestPhysicalVerification(t *testing.T) {
 		assert.Equal(t, "17", run.spawner.requests[0].PgMajor)
 	})
 
+	t.Run("keeps the first database after a timeout on the second", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			cluster := newHealthyClusterContainer()
+			cluster.timeoutsByDatabase = map[string]int{"postgres": 1}
+
+			report := runJobWithRetry(t, cluster, physicalJob())
+
+			require.Equal(t, agentclient.VerificationReportStatusCOMPLETED, report.Status)
+			assert.Len(t, cluster.findExecs("recovery script"), 1)
+
+			attempts := cluster.getQueriesByDatabase()
+			assert.Len(t, attempts["app"], 1)
+			require.Len(t, attempts["postgres"], 2)
+			assert.Equal(t, attempts["postgres"][0], attempts["postgres"][1])
+
+			assert.Equal(t, new(int64(16_000_000)), report.DBSizeBytesAfterRestore)
+			assert.Equal(t, new(3), report.SchemaCount)
+			assert.Equal(t, new(5), report.TableCount)
+			assert.Len(t, cluster.findExecs("pg_checksums"), 1)
+		})
+	})
+
 	t.Run("runs the steps in order with the bundle and the script under the measured directory", func(t *testing.T) {
 		t.Parallel()
 		job := physicalJob()
@@ -173,39 +196,34 @@ func TestPhysicalVerification(t *testing.T) {
 	t.Run("learns the bootstrap superuser as the assigned role with settings any role may pass", func(t *testing.T) {
 		t.Parallel()
 		cluster := newHealthyClusterContainer()
+		cluster.timeoutsByDatabase = map[string]int{"template1": 1}
 		cluster.bootstrapSuperuser = "cluster_owner"
 
-		run := runPhysicalJob(t.Context(), t, cluster, physicalJob())
+		synctest.Test(t, func(t *testing.T) {
+			run := runPhysicalJob(t.Context(), t, cluster, physicalJob())
+			assert.Equal(t, agentclient.VerificationReportStatusCOMPLETED, requireOnlyReport(t, run.apiClient).Status)
+		})
 
-		queries := run.cluster.findExecs("psql")
-		require.NotEmpty(t, queries)
-		assert.Equal(t, "replicator", getFlagValue(queries[0].cmd, "-U"))
-		assert.Equal(t, "template1", getFlagValue(queries[0].cmd, "-d"))
-		assert.Equal(
-			t,
-			"-c statement_timeout=300000 -c local_preload_libraries= -c search_path=pg_catalog",
-			getEnvValue(queries[0].env, "PGOPTIONS"),
-		)
-		for _, query := range queries[1:] {
+		var bootstrap []recordedClusterExec
+		for _, query := range cluster.findExecs("psql") {
+			assert.Contains(t, query.env, "PGCONNECT_TIMEOUT=30")
+
+			if strings.Contains(getFlagValue(query.cmd, "-c"), "oid = 10") {
+				bootstrap = append(bootstrap, query)
+				continue
+			}
+
 			assert.Equal(t, "cluster_owner", getFlagValue(query.cmd, "-U"))
-			assert.Equal(
-				t,
-				"-c statement_timeout=300000 -c session_preload_libraries= -c local_preload_libraries= "+
-					"-c event_triggers=off -c search_path=pg_catalog",
-				getEnvValue(query.env, "PGOPTIONS"),
-			)
+			assert.Equal(t, "-c statement_timeout=300000 -c session_preload_libraries= -c local_preload_libraries= "+
+				"-c event_triggers=off -c search_path=pg_catalog", getEnvValue(query.env, "PGOPTIONS"))
 		}
 
-		queriedDatabases := []string{}
-		for _, query := range queries {
-			queriedDatabases = append(queriedDatabases, getFlagValue(query.cmd, "-d"))
-		}
-
-		assert.Equal(
-			t,
-			[]string{"template1", "template1", "template1", "template1", "app", "postgres"},
-			queriedDatabases,
-		)
+		require.Len(t, bootstrap, 2)
+		assert.Equal(t, bootstrap[0], bootstrap[1])
+		assert.Equal(t, "replicator", getFlagValue(bootstrap[0].cmd, "-U"))
+		assert.Equal(t, "template1", getFlagValue(bootstrap[0].cmd, "-d"))
+		assert.Equal(t, "-c statement_timeout=300000 -c local_preload_libraries= -c search_path=pg_catalog",
+			getEnvValue(bootstrap[0].env, "PGOPTIONS"))
 	})
 
 	t.Run(
@@ -307,6 +325,24 @@ func TestPhysicalVerification(t *testing.T) {
 		require.NotNil(t, report.FailureDiagnostic)
 		assert.Contains(t, report.FailureDiagnostic.Output, "has size 8192 on disk")
 		assert.Empty(t, run.cluster.findExecs("pg_ctl start"))
+	})
+
+	t.Run("names the database after three connection timeouts", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			cluster := newHealthyClusterContainer()
+			cluster.timeoutsByDatabase = map[string]int{"app": 3}
+
+			run := runPhysicalJob(t.Context(), t, cluster, physicalJob())
+
+			report := requireOnlyReport(t, run.apiClient)
+			assert.Equal(t, agentclient.VerificationReportStatusFAILED, report.Status)
+			require.NotNil(t, report.PgRestoreExitCode)
+			require.NotNil(t, report.FailMessage)
+			assert.Contains(t, *report.FailMessage, `database "app"`)
+			assert.Contains(t, *report.FailMessage, "timeout expired")
+			assert.Len(t, cluster.getQueriesByDatabase()["app"], 3)
+		})
 	})
 
 	t.Run("reports a backup failure naming the database when a restored database refuses the connection",

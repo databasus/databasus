@@ -254,7 +254,7 @@ type fakeStats struct {
 	err   error
 }
 
-func (s *fakeStats) CollectStats(context.Context, containerexec.Runner, dbconn.Conn) (verifier.Stats, error) {
+func (s *fakeStats) CollectStats(context.Context, verifier.StatsRequest) (verifier.Stats, error) {
 	return s.stats, s.err
 }
 

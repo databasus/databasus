@@ -306,6 +306,8 @@ PostgreSQL switches databases in one transaction. If the switch fails, the origi
 
 If the key cannot be installed after the database switch, the server refuses requests and retains the staged key for the next start.
 
+Console commands do not read the recovery journal or compare the master key with its recorded value. Run commands that open the internal database only outside recovery. After an interruption, start the server and let recovery finish first. Otherwise, a command could update a database about to be replaced or use the wrong key.
+
 Recovery revokes old sessions and tokens and marks unfinished work as interrupted. The snapshot's deletion requests may be stale, so recovery drops them instead of risking deletion of files still in use. Physical backups start a new chain because the old local WAL queue is gone.
 
 The [recovered instance](../openspec/specs/databasus-recovery/spec.md) resumes schedules and writes immediately. The old instance must be stopped first, or both can write to the same storages and databases.
@@ -337,7 +339,7 @@ Each Desktop profile has separate browser storage and one sandboxed window. Clos
 
 On exit, the launcher stops the backend before PostgreSQL. If the launcher crashes, the backend cancels startup or tries to finish active work. It has 15 seconds to exit. During normal shutdown the launcher forces termination after 16 seconds.
 
-The launcher locks the profile before preparing browser storage and settings. The backend inherits this lock so that a new launcher cannot write until it exits. On Linux the single-user PostgreSQL probe and WAL reset also inherit the lock. Windows relies on ordinary PostgreSQL recovery. If that fails, startup stops without forcing a WAL reset. Check the database log. Recovery from backup may be necessary. The Electron instance lock lets a second launch focus the original window.
+The launcher claims the Electron instance lock in the verified profile root before taking the profile lock. A second launch forwards its intent and exits. A manual launch requests the window even during startup. The launcher must hold the profile lock before preparing browser storage and settings. The backend inherits this lock so that a new launcher cannot write until it exits. On both platforms the single-user PostgreSQL probe and WAL reset also inherit the lock. If ordinary recovery fails on an idle cluster, the launcher logs the data loss risk before one forced WAL reset. Windows requires evidence of a WAL recovery error from the current probe because termination codes alone are ambiguous. A reset can leave inconsistent data. Check the database log. Recovery from backup may be necessary.
 
 Linux checks file ownership and permissions. Windows requires a local profile with an owner-only access control list and rejects redirected storage. Both check the process account, executable, data directory and listening socket before reusing or stopping PostgreSQL. If the launcher cannot confirm shutdown, it exits unsuccessfully and keeps the profile settings. Check the process using the profile and close it normally before retrying. Never remove a live server’s PID file.
 

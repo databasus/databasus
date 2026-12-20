@@ -3,9 +3,9 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { isWindows } from "../src/tools.js";
+import { getTools, isWindows } from "../src/tools.js";
 import { withProfile } from "../src/profile.js";
-import { resources, sql, withPostgres } from "./backend-cluster.js";
+import { resources, saved as loadSettings, sql, withPostgres } from "./backend-cluster.js";
 import { observeResets } from "./resets.js";
 
 const temporaryHome = () => fs.mkdtempDisposableSync(join(process.env.LOCALAPPDATA, "Desktop é "));
@@ -54,7 +54,7 @@ test("rejects unsafe Windows roots, permissions and junctions", windows, async (
 });
 
 test(
-  "refuses conflicting ownership and missing WAL on Windows without resetting",
+  "rejects conflicting owners and resets WAL only after ordinary Windows recovery fails",
   windows,
   async (context) => {
     const home = temporaryHome();
@@ -88,15 +88,52 @@ test(
       fs.writeFileSync(pid, record, "latin1");
     }
 
+    const password = loadSettings(root).postgresPassword;
+    function verifyRows() {
+      assert.equal(sql(root, "select id from commits order by id", "postgres", password), "1\r\n2");
+    }
+
+    let isStopped = false;
+    await assert.rejects(
+      open(() => {
+        assert.equal(fs.readFileSync(pid, "latin1"), record);
+        sql(root, "insert into commits values (2)", "postgres");
+
+        execFileSync(join(getTools(resources), "bin/pg_ctl.exe"), [
+          "stop",
+          "-D",
+          cluster,
+          "-m",
+          "immediate",
+          "-w",
+        ]);
+        isStopped = true;
+      }),
+      /shutdown uncertain/,
+    );
+    assert.ok(isStopped);
+
     let segment;
     await open(() => {
-      assert.equal(fs.readFileSync(pid, "latin1"), record);
+      verifyRows();
       sql(root, "checkpoint", "postgres");
       segment = sql(root, "select pg_walfile_name(pg_current_wal_insert_lsn())", "postgres");
     });
-    fs.unlinkSync(join(cluster, "pg_wal", segment));
-    await assert.rejects(open(assert.fail), /PostgreSQL control failed/);
-    assert.ok(saved.equals(fs.readFileSync(settings)));
     assert.equal(resets(), 0);
+
+    const wal = join(cluster, "pg_wal", segment);
+    fs.truncateSync(wal);
+
+    await assert.rejects(open(assert.fail), /recovery interrupted/);
+    assert.equal(resets(), 0);
+
+    fs.unlinkSync(wal);
+    await open(verifyRows);
+
+    assert.equal(resets(), 1);
+    assert.match(fs.readFileSync(join(root, "logs/postgres.log"), "utf8"), /data loss/i);
+
+    await open(verifyRows);
+    assert.equal(resets(), 1);
   },
 );

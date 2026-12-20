@@ -73,7 +73,7 @@ function inspectPostgres({ root, saved, lock }, { resources = process.resourcesP
     const log = prepareLog(root);
     if (owner) return;
 
-    if (saved && !isWindows) {
+    if (saved) {
       await recoverPostgres({ root, saved, bin, lock, log, signal });
       if (getServer({ root, saved, bin })) throw new Error(conflict);
     }

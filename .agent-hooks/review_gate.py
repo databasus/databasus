@@ -58,6 +58,8 @@ Actions:
                  changed; like documentation, it lists only the matching files this request changed.
   implementation Reviews each completed change edited in the request from its change baseline.
   proposal       Runs strict validation and reviews each completed proposal across its deltas.
+                 Clarity reviews proposal.md first without the conversation. It then checks
+                 wording across the change and stays separate on repeats.
                  Quick checks keep unfinished work and unrelated edits. Both full reviews
                  repeat only unresolved findings and subsequent edits. Neither runs verification.
   doctor         Reports whether Python, git, openspec and the selected reviewer CLI are found.
@@ -1147,6 +1149,16 @@ Agent response:
 """
 
 
+def build_clarity_prompt(proposal: Path, repeat_details: str) -> str:
+    instructions = (HOOKS_DIR / "clarity-prompt.md").read_text()
+    return f"""{instructions}
+Role: clarity
+Proposal: {proposal}
+{get_unreviewed_files_note()}
+
+{repeat_details}"""
+
+
 def format_repeat_details(full_review: FullReview, target: ReviewTarget, role: str) -> str:
     previous = target.state["reviewed_files_by_role"][role]
     changed_since_review = get_paths_changed_since(previous, target.files)
@@ -1176,6 +1188,9 @@ def build_review_jobs(
         allowed = {issue["category"] for issue in partial["repeat review"]}
         roles = {"repeat review": tuple(sorted(allowed.union(*roles.values())))}
 
+    if full_review.gate == "proposal":
+        roles["clarity"] = ("gap", "minor")
+
     paths = get_reviewed_paths(sorted(target.files))
     scope = f"git diff {target.revision} -- <listed paths>" if target.revision else "Change files"
     details = f"{scope}:\n{format_paths(paths)}"
@@ -1189,19 +1204,26 @@ def build_review_jobs(
         if role in previous:
             if previous[role] == target.files and role not in retry:
                 continue
+
             instructions = format_repeat_details(full_review, target, role)
-            if role not in ("repeat review", "code-shape"):
+            if role not in ("repeat review", "code-shape", "clarity"):
                 repeat = get_role_instructions(full_review.gate, "repeat review")
                 instructions = f"Repeat only your assignment.\n{repeat}\n{instructions}"
 
-        if role == "code-shape":
+        categories = allowed + full_review.non_blocking_categories
+        if role == "clarity":
+            proposal = change_dir.relative_to(session.root) / "proposal.md"
+            prompt = build_clarity_prompt(proposal, instructions)
+            categories = allowed
+        elif role == "code-shape":
             prompt = build_review_prompt(session, role, code, target.revision)
             prompt += instructions
         else:
             context = f"Allowed blockers: {', '.join(allowed)}\n{details}\n{instructions}"
             prompt = build_full_review_prompt(session, full_review, change_dir, role, context)
-        categories = allowed + full_review.non_blocking_categories
+
         jobs.append(ReviewJob(change_dir.name, role, prompt, categories))
+
     return jobs
 
 
@@ -1432,9 +1454,10 @@ def review_targets(
                 )
         elif blocker_count:
             known_blockers += blocker_count
-            shape = role_results.get("code-shape", ([], None))[0]
-            joint = [issue for issue in findings if issue not in shape]
-            groups = {"repeat review": joint, "code-shape": shape}
+            independent_role = "clarity" if full_review.gate == "proposal" else "code-shape"
+            independent = role_results.get(independent_role, ([], None))[0]
+            joint = [issue for issue in findings if issue not in independent]
+            groups = {"repeat review": joint, independent_role: independent}
             reviewed = dict.fromkeys(groups, target.files)
             save_state(state_path, {"partial_findings": groups, "reviewed_files_by_role": reviewed})
         else:

@@ -461,7 +461,9 @@ func (r *Runner) collectVerificationStats(
 ) (verifier.Stats, bool) {
 	restoredDatabaseConn := spec.Container.GetInContainerConn()
 
-	stats, err := r.verifier.CollectStats(spec.JobContext, spec.Container, restoredDatabaseConn)
+	stats, err := r.verifier.CollectStats(spec.JobContext, verifier.StatsRequest{
+		Exec: spec.Container, Conn: restoredDatabaseConn, Logger: spec.Logger,
+	})
 	if err != nil {
 		if spec.ReportIfDiskLimitHit() {
 			return stats, false

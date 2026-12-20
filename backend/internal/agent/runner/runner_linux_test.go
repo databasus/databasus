@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -83,6 +84,64 @@ func fakeContainerWith(conn dbconn.Conn) *fakeContainer {
 
 func okSpawner() *fakeSpawner {
 	return &fakeSpawner{container: fakeContainerWith(testConn())}
+}
+
+func runJobWithRetry(
+	t *testing.T,
+	cluster *fakeClusterContainer,
+	job *agentclient.VerificationAssignment,
+) agentclient.VerificationReport {
+	t.Helper()
+	apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
+	spawner := &fakeSpawner{container: cluster}
+	runner := newTestRunner(t, apiClient, spawner, &fakeRestorer{}, verifier.StatsCollector{}, newFakeRegistrar())
+
+	var logs bytes.Buffer
+	runner.log = slog.New(slog.NewJSONHandler(&logs, nil))
+
+	runner.executeJob(t.Context(), job)
+
+	report := requireOnlyReport(t, apiClient)
+	hasSchemaWarning := report.Physical == nil && report.Status == agentclient.VerificationReportStatusCOMPLETED
+	assertRetryLogAttribution(t, &logs, retryJob{job.VerificationID, hasSchemaWarning})
+
+	return report
+}
+
+type retryJob struct {
+	verificationID   uuid.UUID
+	hasSchemaWarning bool
+}
+
+func assertRetryLogAttribution(t *testing.T, logs *bytes.Buffer, job retryJob) {
+	t.Helper()
+	decoder := json.NewDecoder(logs)
+	var plannedJobID any
+	var hasRetry, hasSchemaWarning bool
+
+	for decoder.More() {
+		var record map[string]any
+		require.NoError(t, decoder.Decode(&record))
+
+		switch {
+		case record["parallel_jobs"] != nil:
+			plannedJobID = record["job_id"]
+		case record["reason"] == "connection timeout":
+			hasRetry = true
+		case record["statistic"] == "tier 2 schema count unavailable":
+			hasSchemaWarning = true
+		default:
+			continue
+		}
+
+		require.NotEmpty(t, plannedJobID)
+		assert.Equal(t, plannedJobID, record["job_id"])
+		assert.Equal(t, jobName, record["job_name"])
+		assert.Equal(t, job.verificationID.String(), record["verification_id"])
+	}
+
+	assert.True(t, hasRetry)
+	assert.Equal(t, job.hasSchemaWarning, hasSchemaWarning)
 }
 
 func TestExecuteJob(t *testing.T) {
@@ -414,6 +473,56 @@ func TestExecuteJob(t *testing.T) {
 			assert.NotContains(t, *report.FailMessage, testConn().Password)
 		},
 	)
+
+	for _, probe := range []struct {
+		name     string
+		timeouts int
+		exitCode *int
+	}{
+		{"reports the recovered size without a probe after one connection timeout", 1, new(0)},
+		{"rejects the backup when the probe succeeds after three size timeouts", 3, new(0)},
+		{"reports agent failure when the probe times out after three size timeouts", 4, nil},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				cluster := newHealthyClusterContainer()
+				cluster.timeoutsByDatabase = map[string]int{"postgres": probe.timeouts}
+
+				report := runJobWithRetry(t, cluster, postgresJob())
+
+				attempts := map[string]int{}
+				queries := cluster.findExecs("psql")
+				for _, query := range queries {
+					sql := getFlagValue(query.cmd, "-c")
+					attempts[sql]++
+
+					if sql != verifier.DBSizeSQL {
+						assert.Contains(t, query.env, "PGCONNECT_TIMEOUT=5")
+					}
+				}
+
+				assert.Equal(t, probe.exitCode, report.PgRestoreExitCode)
+
+				if probe.timeouts >= 3 {
+					assert.Equal(t, agentclient.VerificationReportStatusFAILED, report.Status)
+					require.Equal(t, map[string]int{verifier.DBSizeSQL: 3, "SELECT 1": 1}, attempts)
+					assert.Equal(t, "SELECT 1", getFlagValue(queries[len(queries)-1].cmd, "-c"))
+
+					return
+				}
+
+				require.Equal(t, agentclient.VerificationReportStatusCOMPLETED, report.Status)
+				assert.Equal(t, new(int64(10485760)), report.DBSizeBytesAfterRestore)
+				assert.Equal(t, new(0), report.SchemaCount)
+				assert.Equal(t, new(3), report.TableCount)
+				assert.Equal(t, 2, attempts[verifier.DBSizeSQL])
+				assert.Equal(t, 1, attempts[verifier.SchemaCountSQL])
+				assert.Zero(t, attempts["SELECT 1"])
+			})
+		})
+	}
+
 	t.Run("reports completed with stats when every stage succeeds", func(t *testing.T) {
 		t.Parallel()
 

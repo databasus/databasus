@@ -97,6 +97,12 @@ func getHealthyDatabaseResults() map[string]containerexec.Result {
 	}
 }
 
+func collectTestStats(t *testing.T, exec *scriptedExecRunner) (Stats, error) {
+	t.Helper()
+	job := StatsRequest{Exec: exec, Conn: testConn(), Logger: slog.New(slog.DiscardHandler)}
+	return StatsCollector{}.CollectStats(t.Context(), job)
+}
+
 func TestCollectStats(t *testing.T) {
 	t.Parallel()
 
@@ -104,7 +110,7 @@ func TestCollectStats(t *testing.T) {
 		t.Parallel()
 		exec := &scriptedExecRunner{results: getHealthyDatabaseResults()}
 
-		stats, err := NewVerifier(slog.New(slog.DiscardHandler)).CollectStats(t.Context(), exec, testConn())
+		stats, err := collectTestStats(t, exec)
 
 		require.NoError(t, err)
 		assert.Equal(t, Stats{
@@ -123,7 +129,7 @@ func TestCollectStats(t *testing.T) {
 		t.Parallel()
 		exec := &scriptedExecRunner{results: getHealthyDatabaseResults()}
 
-		_, err := NewVerifier(slog.New(slog.DiscardHandler)).CollectStats(t.Context(), exec, testConn())
+		_, err := collectTestStats(t, exec)
 
 		require.NoError(t, err)
 		analyzeTimeout := computeAnalyzeTimeout(10485760, analyzeTimeoutMax)
@@ -141,7 +147,7 @@ func TestCollectStats(t *testing.T) {
 		delete(results, DBSizeSQL)
 		exec := &scriptedExecRunner{results: results}
 
-		_, err := NewVerifier(slog.New(slog.DiscardHandler)).CollectStats(t.Context(), exec, testConn())
+		_, err := collectTestStats(t, exec)
 
 		require.ErrorContains(t, err, "tier 1 database size")
 	})
@@ -153,7 +159,7 @@ func TestCollectStats(t *testing.T) {
 		delete(results, fkCountSQL)
 		exec := &scriptedExecRunner{results: results}
 
-		stats, err := NewVerifier(slog.New(slog.DiscardHandler)).CollectStats(t.Context(), exec, testConn())
+		stats, err := collectTestStats(t, exec)
 
 		require.NoError(t, err)
 		assert.Zero(t, stats.SchemaCount)
@@ -168,7 +174,7 @@ func TestCollectStats(t *testing.T) {
 		delete(results, "ANALYZE")
 		exec := &scriptedExecRunner{results: results}
 
-		stats, err := NewVerifier(slog.New(slog.DiscardHandler)).CollectStats(t.Context(), exec, testConn())
+		stats, err := collectTestStats(t, exec)
 
 		require.NoError(t, err)
 		assert.Nil(t, stats.TableStats)
@@ -181,7 +187,7 @@ func TestCollectStats(t *testing.T) {
 		results[tableStatsSQL] = answer("[]")
 		exec := &scriptedExecRunner{results: results}
 
-		stats, err := NewVerifier(slog.New(slog.DiscardHandler)).CollectStats(t.Context(), exec, testConn())
+		stats, err := collectTestStats(t, exec)
 
 		require.NoError(t, err)
 		assert.Empty(t, stats.TableStats)

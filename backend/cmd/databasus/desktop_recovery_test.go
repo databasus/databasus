@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -86,32 +85,6 @@ func checkDesktopRecovery(t *testing.T) {
 	require.NotNil(t, pending.Operation)
 	pending.Operation.IsApplyAccepted = true
 	require.NoError(t, journal.Write(pending))
-	accepted := readHostFile(t, journalPath)
-
-	inputs := map[string][]byte{}
-	for _, name := range []string{"master.key", "archive.dbbackup"} {
-		path := filepath.Join(operations, id.String(), name)
-		inputs[path] = readHostFile(t, path)
-	}
-	accounts := listAccountRows(t, dsn)
-	observer := newConnectionObserver(t)
-	settingsPath := filepath.Join(host.profile, "desktop.json")
-	profileSettings := readHostFile(t, settingsPath)
-	writeDesktopSettings(t, host.profile, observer.port, 4005)
-	for _, args := range [][]string{{"--new-password=rotated-password-456", "--email=" + email}, {"--list-admins"}} {
-		output, err := host.command(t, args...).CombinedOutput()
-		require.Error(t, err)
-		require.Contains(t, string(output), "start the server alone to finish it")
-		require.Equal(t, accounts, listAccountRows(t, dsn))
-		require.Equal(t, accepted, readHostFile(t, journalPath))
-		for path, content := range inputs {
-			require.True(t, bytes.Equal(content, readHostFile(t, path)))
-		}
-		require.Equal(t, key, readHostFile(t, keyPath))
-	}
-
-	observer.requireNoConnections(t)
-	require.NoError(t, os.WriteFile(settingsPath, profileSettings, 0o600))
 
 	restoreMarker := filepath.Join(host.markers, "pg_restore.internal")
 	checkPublished := func() *apiclient.ClientWithResponses {

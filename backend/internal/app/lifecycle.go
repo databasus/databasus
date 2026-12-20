@@ -48,10 +48,6 @@ func PublishAcceptedRecovery(
 	return instancebackups.PublishAcceptedRecovery(ctx, deps, isDrained)
 }
 
-func CheckConsoleStartup(environment *Environment) error {
-	return instancebackups.CheckConsoleStartup(environment.recoveryJournal, environment.Config.SecretKeyPath)
-}
-
 func newStartupDeps(environment *Environment) (instancebackups.StartupDeps, error) {
 	bundle, err := database.ReadMigrationBundle(migrations.Files)
 	if err != nil {

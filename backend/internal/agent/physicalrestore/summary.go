@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"databasus-backend/internal/agent/dbconn"
@@ -59,17 +60,18 @@ type DatabaseSummary struct {
 // Summarize reads what the restored cluster holds once its recovery has ended. A database that
 // refuses the agent's connection or query is a *DatabaseError; a cluster still in recovery is
 // ErrStillInRecovery.
-func (c *Cluster) Summarize(ctx context.Context, assignedRole string) (Summary, error) {
+func (c *Cluster) Summarize(ctx context.Context, assignedRole string, logger *slog.Logger) (Summary, error) {
+	read := psql.RequiredRead{Logger: logger, StatementTimeout: summaryQueryTimeout}
 	assignedRoleClient := c.newClient(assignedRole, bootstrapDatabase, getAssignedRoleSessionSettings())
 
-	superuser, err := assignedRoleClient.QueryValue(ctx, bootstrapSuperuserSQL, summaryQueryTimeout)
+	superuser, err := assignedRoleClient.QueryRequiredValue(ctx, bootstrapSuperuserSQL, read)
 	if err != nil {
 		return Summary{}, getDatabaseError(bootstrapDatabase, err)
 	}
 
 	superuserClient := c.newClient(superuser, bootstrapDatabase, getSuperuserSessionSettings())
 
-	isInRecovery, err := superuserClient.QueryValue(ctx, isInRecoverySQL, summaryQueryTimeout)
+	isInRecovery, err := superuserClient.QueryRequiredValue(ctx, isInRecoverySQL, read)
 	if err != nil {
 		return Summary{}, getDatabaseError(bootstrapDatabase, err)
 	}
@@ -78,19 +80,20 @@ func (c *Cluster) Summarize(ctx context.Context, assignedRole string) (Summary, 
 		return Summary{}, ErrStillInRecovery
 	}
 
-	reachedLsn, err := superuserClient.QueryValue(ctx, reachedLsnSQL, summaryQueryTimeout)
+	reachedLsn, err := superuserClient.QueryRequiredValue(ctx, reachedLsnSQL, read)
 	if err != nil {
 		return Summary{}, getDatabaseError(bootstrapDatabase, err)
 	}
 
-	databaseNames, err := c.listDatabaseNames(ctx, superuserClient)
+	databaseNames, err := listDatabaseNames(ctx, superuserClient, read)
 	if err != nil {
 		return Summary{}, err
 	}
 
+	session := summarySession{cluster: c, role: superuser, read: read}
 	databases := make([]DatabaseSummary, 0, len(databaseNames))
 	for _, databaseName := range databaseNames {
-		database, err := c.summarizeDatabase(ctx, superuser, databaseName)
+		database, err := session.summarizeDatabase(ctx, databaseName)
 		if err != nil {
 			return Summary{}, err
 		}
@@ -101,8 +104,8 @@ func (c *Cluster) Summarize(ctx context.Context, assignedRole string) (Summary, 
 	return Summary{ReachedLsn: reachedLsn, Databases: databases}, nil
 }
 
-func (c *Cluster) listDatabaseNames(ctx context.Context, superuserClient *psql.Client) ([]string, error) {
-	namesJSON, err := superuserClient.QueryValue(ctx, databaseNamesSQL, summaryQueryTimeout)
+func listDatabaseNames(ctx context.Context, client *psql.Client, read psql.RequiredRead) ([]string, error) {
+	namesJSON, err := client.QueryRequiredValue(ctx, databaseNamesSQL, read)
 	if err != nil {
 		return nil, getDatabaseError(bootstrapDatabase, err)
 	}
@@ -115,10 +118,16 @@ func (c *Cluster) listDatabaseNames(ctx context.Context, superuserClient *psql.C
 	return databaseNames, nil
 }
 
-func (c *Cluster) summarizeDatabase(ctx context.Context, superuser, databaseName string) (DatabaseSummary, error) {
-	databaseClient := c.newClient(superuser, databaseName, getSuperuserSessionSettings())
+type summarySession struct {
+	cluster *Cluster
+	role    string
+	read    psql.RequiredRead
+}
 
-	summaryJSON, err := databaseClient.QueryValue(ctx, databaseSummarySQL, summaryQueryTimeout)
+func (s summarySession) summarizeDatabase(ctx context.Context, databaseName string) (DatabaseSummary, error) {
+	databaseClient := s.cluster.newClient(s.role, databaseName, getSuperuserSessionSettings())
+
+	summaryJSON, err := databaseClient.QueryRequiredValue(ctx, databaseSummarySQL, s.read)
 	if err != nil {
 		return DatabaseSummary{}, getDatabaseError(databaseName, err)
 	}

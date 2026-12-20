@@ -1105,7 +1105,7 @@ class FullReviewTest(FullReviewAssertions, SummaryAssertions):
             repo.submit_prompt("/opsx:propose add-gadgets" if gate == "proposal" else "Implement")
             if gate == "proposal":
                 repo.write_proposal((), test_plan=make_test_plan(selector))
-                reviewers = ["Role: tests", "Role: simplification"]
+                reviewers = ["Role: tests", "Role: simplification", "Role: clarity"]
             else:
                 repo.write_change(("widgets", "parts"), "- [x] done")
                 repo.write_change(("gizmos",), "- [x] done", "add-gizmos")
@@ -1322,6 +1322,40 @@ class FullReviewTest(FullReviewAssertions, SummaryAssertions):
 class RepeatReviewTest(SummaryAssertions):
     review_client = "codex"
 
+    def test_clarity_receives_only_its_own_context_on_initial_and_repeat_review(self) -> None:
+        repo = HookRepository(self)
+        repo.submit_prompt("The cleanup runs before inspection")
+        repo.write_proposal()
+        proposal = f"{PROPOSAL}/proposal.md"
+        repo.write(f"{PROPOSAL}/design.md", "The cleanup removes leftover files")
+        repo.set_role_findings(
+            clarity=[finding("gap", "Missing cause", proposal)],
+            requirements=[finding("mismatch", "Conflicting rules")],
+        )
+
+        report = repo.stop("proposal", message="Cleanup masks deletion errors")["reason"]
+        self.assertIn("[gap]", report)
+        initial_prompt = repo.role_prompt("clarity")
+        self.assertNotIn(f"{PROPOSAL}/design.md", initial_prompt)
+
+        repo.clear_calls()
+        repo.write(proposal, "Cleanup can hide files that the deletion test missed.")
+        repo.set_role_findings(clarity=[finding("minor", "Prefer active voice", proposal)])
+
+        response = repo.stop("proposal", message="Cleanup masks deletion errors")
+        self.assertIn("accepted the proposal", response["reason"])
+
+        repeat_prompt = repo.role_prompt("clarity")
+        self.assertIn("Missing cause", repeat_prompt)
+        self.assertNotIn("Missing cause", repo.role_prompt("repeat review"))
+
+        for prompt in (initial_prompt, repeat_prompt):
+            self.assertIn(proposal, prompt)
+            self.assertNotIn("The cleanup runs before inspection", prompt)
+            self.assertNotIn("Cleanup masks deletion errors", prompt)
+            self.assertNotIn("The cleanup removes leftover files", prompt)
+            self.assertNotIn("Conflicting rules", prompt)
+
     def test_confines_recheck_to_findings_and_subsequent_edits_then_reopens_after_acceptance(
         self,
     ) -> None:
@@ -1374,9 +1408,17 @@ class RepeatReviewTest(SummaryAssertions):
             repo.submit_prompt(recovered)
             repo.write(path, "- [ ] Verify setup\n")
             advice = finding("scope" if gate == "proposal" else "minor", "Leave setup manual")
-            repo.set_reviewer_result({"findings": [advice]})
+            repo.set_role_findings(**{"repeat review": [advice]})
+
             response = repo.stop(gate, message="Shared setup")
-            [call] = repo.reviewer_calls()
+            calls = repo.reviewer_calls()
+
+            if gate == "proposal":
+                self.assertIn(path, repo.role_prompt("clarity"))
+                self.assertCountEqual(repo.full_roles(), ["clarity", "repeat review"])
+                calls = [call for call in calls if "Role: repeat review" in call["prompt"]]
+
+            [call] = calls
             self.assertEqual(call["name"], "codex")
             self.assertEqual(call["effort_env"], "medium")
             for evidence in ("Role: repeat review", "Missing setup", "Shared setup"):

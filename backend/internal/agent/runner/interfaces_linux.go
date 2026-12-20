@@ -50,7 +50,7 @@ type Restorer interface {
 }
 
 type StatsCollector interface {
-	CollectStats(ctx context.Context, exec containerexec.Runner, conn dbconn.Conn) (verifier.Stats, error)
+	CollectStats(ctx context.Context, request verifier.StatsRequest) (verifier.Stats, error)
 }
 
 // Registrar is the heartbeat registry seam: register before any container

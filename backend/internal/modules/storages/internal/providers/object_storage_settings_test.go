@@ -14,6 +14,7 @@ func TestDecideObjectStorageRun(t *testing.T) {
 
 	const flag = "TEST_IS_CLOUD_S3_REQUIRED"
 	for service, host := range map[string]string{
+		"GCS":           "storage.googleapis.com",
 		"NEON":          "br-test.storage.c-9.us-east-2.aws.neon.tech",
 		"AWS":           "s3.us-east-2.amazonaws.com",
 		"B2_RESTRICTED": "s3.us-east-2.backblazeb2.com",
@@ -38,6 +39,8 @@ func TestDecideObjectStorageRun(t *testing.T) {
 
 				require.NotNil(t, cloud)
 				require.Contains(t, problem, variable)
+				require.NotContains(t, problem, "dummy-access-id")
+				require.NotContains(t, problem, "dummy-secret-key")
 			}
 
 			for _, value := range []string{"", "false", "true", "1", "TRUE"} {
@@ -90,6 +93,15 @@ func TestDecideObjectStorageRun(t *testing.T) {
 				delete(vars, prefix+"REGION")
 			}
 
+			if service == "GCS" {
+				vars[prefix+"REGION"] = "invalid.region"
+
+				requireInvalid(prefix + "REGION")
+
+				vars[prefix+"REGION"] = "auto"
+				vars[prefix+"ENDPOINT"] = endpoint + ":443/"
+			}
+
 			vars[flag] = "bad"
 
 			requireInvalid(flag)
@@ -108,7 +120,7 @@ func TestDecideObjectStorageRun(t *testing.T) {
 			domain, _, _ := strings.Cut(host, "/")
 			for _, invalid := range []string{
 				endpoint + ".org", endpoint + "/iam", endpoint + "/sts", "https://" + domain + ":444",
-				"http://" + host, "https://user@" + host, endpoint + "?", endpoint + "#",
+				"http://" + host, "https://dummy-access-id:dummy-secret-key@" + host, endpoint + "?", endpoint + "#",
 				"https://" + domain + ".invalid/storage/v1/s3",
 			} {
 				vars[prefix+"ENDPOINT"] = invalid

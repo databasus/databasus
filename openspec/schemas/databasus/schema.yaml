@@ -1,7 +1,6 @@
-# A fork of the spec-driven schema of OpenSpec 1.17.0. Besides its name and description, it differs in
-# two places only: the `tests` artifact after `tasks`, and `apply.requires`, which also requires it. After an OpenSpec
-# upgrade, compare the package's spec-driven schema and templates with this copy and carry its changes
-# over. docs/testing.md, "Test plans", owns the format of the test plan.
+# After an OpenSpec upgrade, compare the upstream spec-driven schema and templates
+# with this fork of 1.17.0. Preserve the proposal guidance and the tests artifact
+# required after tasks and before apply. See docs/testing.md, "Test plans".
 name: databasus
 version: 1
 description: Databasus OpenSpec workflow - proposal → specs → design → tasks → tests
@@ -11,11 +10,14 @@ artifacts:
     description: Initial proposal document outlining the change
     template: proposal.md
     instruction: |
-      Create the proposal document that establishes WHY this change is needed.
+      Write for a junior developer who knows programming but has never seen this project.
+      The proposal must explain the decision without the conversation, code or other
+      artifacts. Introduce project terms where they matter. Use a concrete example
+      when it makes a cause or consequence easier to see.
 
       Sections:
-      - **Why**: 1-2 sentences on the problem or opportunity. What problem does this solve? Why now?
-      - **What Changes**: Bullet list of changes. Be specific about new capabilities, modifications, or removals. Mark breaking changes with **BREAKING**.
+      - **Why**: Describe what happens today, who is affected and when. Explain the cause and its consequences. Distinguish an unknown cause from a confirmed one. For a new capability, explain the unmet need.
+      - **What Changes**: Explain how the proposed approach addresses that need and why it fits. Describe the resulting behavior, important limitations and risks. List specific additions, changes or removals. Mark breaking changes with **BREAKING**.
       - **Capabilities**: Identify which specs will be created or modified:
         - **New Capabilities**: List capabilities being introduced. Each becomes a new `specs/<capability-path>/spec.md`. Name each capability for a durable system behavior (for example, `user-auth`), not the work in this change (for example, `add-login-endpoint`). Choose a cohesive boundary that can own related requirements as the system evolves; avoid broad catch-all capabilities. Use kebab-case for path segments you introduce (e.g., `user-auth` or `identity/user-auth`) and follow the project's existing spec organization.
         - **Modified Capabilities**: List existing capabilities whose REQUIREMENTS are changing. Only include if spec-level behavior changes (not just implementation details). Each needs a delta spec file. Use the exact existing path under `openspec/specs/`. Leave empty if no requirement changes.
@@ -45,10 +47,8 @@ artifacts:
       behavior, so if behavior does not change, no spec should change either.
       Do not invent a requirement just to satisfy validation.
 
-      Keep it concise (1-2 pages). Focus on the "why" not the "how" -
-      implementation details belong in design.md.
-
-      This is the foundation - specs, design, and tasks all build on this.
+      Leave implementation details and the full comparison of alternatives to design.md.
+      A simple change can take only a few sentences. Avoid repeating the explanation.
     requires: []
 
   - id: specs

@@ -63,52 +63,53 @@ type Stats struct {
 	FKCount     int
 }
 
-type Verifier struct {
-	analyzeTimeoutMax time.Duration
-	log               *slog.Logger
+type StatsCollector struct{}
+
+type StatsRequest struct {
+	Exec   containerexec.Runner
+	Conn   dbconn.Conn
+	Logger *slog.Logger
 }
 
-func NewVerifier(log *slog.Logger) *Verifier {
-	return &Verifier{analyzeTimeoutMax: analyzeTimeoutMax, log: log}
-}
-
-func (v *Verifier) CollectStats(ctx context.Context, exec containerexec.Runner, conn dbconn.Conn) (Stats, error) {
-	client := psql.NewClient(exec, conn)
+func (StatsCollector) CollectStats(ctx context.Context, job StatsRequest) (Stats, error) {
+	client := psql.NewClient(job.Exec, job.Conn)
 
 	var stats Stats
 
-	dbSizeBytes, err := queryInt(ctx, client, DBSizeSQL)
+	dbSizeBytes, err := parseInt(client.QueryRequiredValue(ctx, DBSizeSQL, psql.RequiredRead{
+		Logger: job.Logger, StatementTimeout: queryTimeout,
+	}))
 	if err != nil {
 		return Stats{}, fmt.Errorf("tier 1 database size: %w", err)
 	}
 
 	stats.DBSizeBytes = dbSizeBytes
-	stats.SchemaCount = int(v.queryOptionalInt(ctx, client, SchemaCountSQL, "tier 2 schema count unavailable"))
-	stats.TableCount = int(v.queryOptionalInt(ctx, client, TableCountSQL, "tier 3 table count unavailable"))
-	stats.TableStats = v.collectTableStats(ctx, client, stats.DBSizeBytes)
-	stats.FKCount = int(v.queryOptionalInt(ctx, client, fkCountSQL, "tier 5 fk metadata unavailable"))
+	stats.SchemaCount = job.queryOptionalInt(ctx, client, statistic{SchemaCountSQL, "tier 2 schema count unavailable"})
+	stats.TableCount = job.queryOptionalInt(ctx, client, statistic{TableCountSQL, "tier 3 table count unavailable"})
+	stats.TableStats = job.collectTableStats(ctx, client, dbSizeBytes)
+	stats.FKCount = job.queryOptionalInt(ctx, client, statistic{fkCountSQL, "tier 5 fk metadata unavailable"})
 
 	return stats, nil
 }
 
 // Best-effort: any failure yields nil, never an error — a large DB whose
 // ANALYZE exceeds the budget is expected, not a verification failure.
-func (v *Verifier) collectTableStats(ctx context.Context, client *psql.Client, dbSizeBytes int64) []TableStat {
-	analyzeTimeout := computeAnalyzeTimeout(dbSizeBytes, v.analyzeTimeoutMax)
+func (r StatsRequest) collectTableStats(ctx context.Context, client *psql.Client, dbSizeBytes int64) []TableStat {
+	analyzeTimeout := computeAnalyzeTimeout(dbSizeBytes, analyzeTimeoutMax)
 	if err := client.ExecStatements(ctx, []string{"ANALYZE"}, analyzeTimeout); err != nil {
-		v.log.WarnContext(ctx, "tier 4 skipped: ANALYZE failed or timed out", slog.Any("error", err))
+		r.Logger.WarnContext(ctx, "tier 4 skipped: ANALYZE failed or timed out", slog.Any("error", err))
 		return nil
 	}
 
 	tableStatsJSON, err := client.QueryValue(ctx, tableStatsSQL, queryTimeout)
 	if err != nil {
-		v.log.WarnContext(ctx, "tier 4 table stats unavailable", slog.Any("error", err))
+		r.Logger.WarnContext(ctx, "tier 4 table stats unavailable", slog.Any("error", err))
 		return nil
 	}
 
 	tableStats := []TableStat{}
 	if err := json.Unmarshal([]byte(tableStatsJSON), &tableStats); err != nil {
-		v.log.WarnContext(ctx, "tier 4 table stats unreadable", slog.Any("error", err))
+		r.Logger.WarnContext(ctx, "tier 4 table stats unreadable", slog.Any("error", err))
 		return nil
 	}
 
@@ -125,8 +126,7 @@ func IsRestoredDatabaseAlive(ctx context.Context, exec containerexec.Runner, con
 	return psql.NewClient(exec, conn).CheckReady(probeCtx) == nil
 }
 
-func queryInt(ctx context.Context, client *psql.Client, sql string) (int64, error) {
-	value, err := client.QueryValue(ctx, sql, queryTimeout)
+func parseInt(value string, err error) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
@@ -139,14 +139,19 @@ func queryInt(ctx context.Context, client *psql.Client, sql string) (int64, erro
 	return number, nil
 }
 
-func (v *Verifier) queryOptionalInt(ctx context.Context, client *psql.Client, sql, label string) int64 {
-	number, err := queryInt(ctx, client, sql)
+type statistic struct {
+	sql, label string
+}
+
+func (r StatsRequest) queryOptionalInt(ctx context.Context, client *psql.Client, query statistic) int {
+	number, err := parseInt(client.QueryValue(ctx, query.sql, queryTimeout))
 	if err != nil {
-		v.log.WarnContext(ctx, "optional statistic unavailable", slog.Any("statistic", label), slog.Any("error", err))
+		r.Logger.WarnContext(ctx, "optional statistic unavailable",
+			slog.String("statistic", query.label), slog.Any("error", err))
 		return 0
 	}
 
-	return number
+	return int(number)
 }
 
 // computeAnalyzeTimeout scales the ANALYZE budget with database size: a flat
