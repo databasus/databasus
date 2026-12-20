@@ -25,7 +25,7 @@ type S3Object struct {
 
 // MinIO cannot schedule failures and inventory changes between individual requests.
 type S3Bucket struct {
-	activeRequests             sync.WaitGroup
+	activeRequests             sync.RWMutex
 	Connections                atomic.Int32
 	RequestCount               atomic.Int32
 	Versions, Markers, Uploads []S3Object
@@ -62,9 +62,10 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 
 	var mu sync.Mutex
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b.activeRequests.RLock()
+		defer b.activeRequests.RUnlock()
+
 		b.RequestCount.Add(1)
-		b.activeRequests.Add(1)
-		defer b.activeRequests.Done()
 
 		if b.WaitForReads != nil && r.Method == http.MethodGet && objectKey(r) != "" {
 			select {
@@ -259,7 +260,8 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 
 // After a disconnect the client can return before the server finishes the request.
 func (b *S3Bucket) WaitForRequests() {
-	b.activeRequests.Wait()
+	b.activeRequests.Lock()
+	b.activeRequests.Unlock() //nolint:staticcheck // SA2001: the exclusive lock only waits for active handlers to release their read locks.
 }
 
 func writeResult(w http.ResponseWriter, root string, result any) {
