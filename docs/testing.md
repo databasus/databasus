@@ -288,7 +288,7 @@ These commands also list fixtures active in other worktrees. Before removing any
 
 ## Cloud S3 tests
 
-Use dedicated private test buckets shared with CI. Copy the commented settings from [`.env.example`](../.env.example) to `.env` and uncomment only the services you use. Keep the example commented so mise preserves injected values. Run `mise exec -- go -C backend test -count=1 -v ./internal/modules/storages/internal/providers -run 'Test.*ObjectStorage'`. Garage and MinIO run locally. With `TEST_IS_CLOUD_S3_REQUIRED` unset, empty or `false`, only completely unconfigured services skip. Set it to `true` to require all six. Partial settings and other flag values fail.
+Use dedicated private test buckets shared with CI. Copy the commented settings from [`.env.example`](../.env.example) to `.env` and uncomment only the services you use. Keep the example commented so mise preserves injected values. Run `mise exec -- go -C backend test -count=1 -v ./internal/modules/storages/internal/providers -run 'Test.*ObjectStorage'`. Garage and MinIO run locally. With `TEST_IS_CLOUD_S3_REQUIRED` unset, empty or `false`, only completely unconfigured services skip. Set it to `true` to require all eight configurations across seven clouds, including restricted B2. Partial settings and other flag values fail.
 
 Prefix each endpoint below with `https://` and use port 443. Grant bucket location, versioning and inventory reads, object read, write and deletion, and multipart operations including listing parts and aborting uploads. On versioned buckets include version and marker listing and deletion, Object Lock configuration, retention and legal hold reads and explicit retention writes. Keep administration separate. Rotate both keys together in local settings and repository secrets, verify the new credentials, then revoke the old pair.
 
@@ -298,13 +298,14 @@ Prefix each endpoint below with `https://` and use port 443. Grant bucket locati
 | B2 | `s3.<region>.backblazeb2.com`. Enable Object Lock without default retention. |
 | B2 restricted | Use a separate private bucket with Object Lock disabled. Set `TEST_B2_RESTRICTED_S3_*` with a Read and Write key scoped to this bucket in the B2 console. Omit the Object Lock permissions above. Use separate keys for local runs and CI. |
 | R2 | `<32-hex-account-id>.r2.cloudflarestorage.com`. Use an unversioned bucket and an Object Read and Write token scoped to that bucket. Set a [one-day native lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/) only on `databasus_locked/`. |
+| GCS | `storage.googleapis.com` with signing region `auto`. Use a private bucket that has never had versioning enabled. Disable soft delete and retention. Use HMAC keys for a dedicated service account with Storage Object User and Storage Bucket Viewer on this bucket only. |
 | UpCloud | `<service>.upcloudobjects.com`. Use the S3 port and an unversioned bucket. Like R2, this service uses region discovery. |
 | Neon | `<branch>.storage.c-<number>.<region>.aws.neon.tech`. Use a dedicated Neon project with no production data, versioning or locks. |
 | Supabase | `<project-ref>.storage.supabase.co/storage/v1/s3`. Keys cover the project. Use a dedicated project and confirm versioning and locks are off before testing. |
 
 Keep `databasus_e2e_` unlocked. Protected test files can remain in the bucket after retention ends. Tests leave cloud lifecycle settings unchanged.
 
-Each run cleans only its random prefix. After interruption, confirm the run stopped and identify its exact prefix. Age alone cannot establish ownership. List all pages of objects and incomplete uploads, plus versions and markers on versioned buckets. On Supabase use object and upload listings only. A version request can return an ordinary listing. Decode URL-encoded keys once, accounting for SDK decoding. Stop on uncertain ownership, history or protection. Abort only matching uploads by key and ID. Delete eligible keys individually, or exact versions before markers. Re-list to confirm removal. Leave protected data until expiry.
+Each run cleans only its random prefix. After interruption, confirm the run stopped and identify its exact prefix. Age alone cannot establish ownership. List all pages of objects and incomplete uploads, plus versions and markers on versioned buckets. On Supabase and GCS use object and upload listings only. A version request can return an ordinary listing. Decode URL-encoded keys once, accounting for SDK decoding. Stop on uncertain ownership, history or protection. Abort only matching uploads by key and ID. Delete eligible keys individually, or exact versions before markers. Re-list to confirm removal. Leave protected data until expiry.
 
 ## Neon tests
 
@@ -555,7 +556,7 @@ CI repeats local verification on clean runners. The [release workflow](../.githu
 - Unsupported server images follow the [shared exclusion policy](../backend/internal/lib/testcontainers/unavailable_images.json). Those versions still run where images exist, and container-free refusal checks remain on ARM. Other image failures are fatal.
 - Image-based suites consume candidates built for the tested commit and architecture. Host, engine and candidate architecture are checked before scenarios. Publishing rebuilds the image from the same Dockerfile with the release version chosen after checks, so the published image differs from the tested candidate.
 - Podman and network-filesystem tests need suitable hosts. Local fixture checks do not prove mounted-filesystem behavior.
-- The `logical` group requires the [Neon database](#neon-tests). Supply the [cloud S3 settings](#cloud-s3-tests) as repository secrets for the `storage-providers` test step. It sets `TEST_IS_CLOUD_S3_REQUIRED=true`. Each architecture must pass the [required storage checks](../scripts/ci/tests/neon_secret_test.py) before version selection. A skipped or missing check or a failing process blocks publication.
+- The `logical` group requires the [Neon database](#neon-tests). Supply the [cloud S3 settings](#cloud-s3-tests) as repository secrets for the `storage-providers` test step. Before rollout, add all five `TEST_GCS_S3_*` secrets from the example by name, using dedicated test values. The step sets `TEST_IS_CLOUD_S3_REQUIRED=true`. Each architecture must pass the [required storage checks](../scripts/ci/tests/neon_secret_test.py) before version selection. A skipped or missing check or a failing process blocks publication.
 - Backend CI uses race detection. Add `-race` to a direct local command when reproducing a reported race. Routine local runs omit it for speed.
 - Python quality and dependency checks gate both release and development publication. Offline dependency checks do not establish release age or replace locked installation.
 

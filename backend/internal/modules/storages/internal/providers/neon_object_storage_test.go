@@ -23,7 +23,7 @@ import (
 func TestCloudObjectStorage(t *testing.T) {
 	t.Parallel()
 
-	for _, service := range []string{"NEON", "R2", "SUPABASE", "B2", "B2_RESTRICTED", "UPCLOUD", "AWS", "AWS plain"} {
+	for _, service := range []string{"NEON", "R2", "SUPABASE", "B2", "B2_RESTRICTED", "UPCLOUD", "GCS", "AWS", "AWS plain"} {
 		t.Run("leaves no backups or uploads after cancellation on "+service, func(t *testing.T) {
 			t.Parallel()
 

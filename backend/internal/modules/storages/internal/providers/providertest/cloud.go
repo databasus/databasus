@@ -79,6 +79,7 @@ func GetCloud(service string, getVariable func(string) string) (*Cloud, string) 
 	}
 
 	endpoints := map[string]string{
+		"GCS":      `storage\.googleapis\.com(:443)?/?`,
 		"NEON":     label + `\.storage\.c-[0-9]+\.` + cloud.Region + `\.aws\.neon\.tech(:443)?/?`,
 		"B2":       `s3\.` + cloud.Region + `\.backblazeb2\.com(:443)?/?`,
 		"AWS":      `s3\.` + cloud.Region + `\.amazonaws\.com(:443)?/?`,
