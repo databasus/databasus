@@ -236,7 +236,7 @@ Desktop SHALL initialize PostgreSQL 17 only in a fresh profile with a random pas
 
 #### Scenario: Ordinary recovery fails to open the stopped cluster
 - **WHEN** PostgreSQL cannot open the stopped cluster during ordinary recovery
-- **THEN** follow `desktop-wal-recovery`. Linux attempts one forced reset with possible data loss. Windows stops startup without resetting WAL.
+- **THEN** follow `desktop-wal-recovery`. On both platforms a forced reset can lose data.
 
 ### Requirement: Refuse uncertain process ownership
 

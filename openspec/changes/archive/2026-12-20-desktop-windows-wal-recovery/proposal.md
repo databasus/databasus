@@ -25,3 +25,11 @@ None.
 Part 01 precedes background login. Rebuild the Desktop packages and verify bundled PostgreSQL 17 on Windows x64 and Linux x64. Root `AGENTS.md` applies. Estimate 55 launcher lines, 35 test lines and 5 architecture lines.
 
 **Out of scope** — User databases, Docker, backup import, pre-reset copies, installer changes and new dependencies.
+
+Change baseline: f7c5da66093caabfb1a98232adc65e7e0e7f7af8
+
+Owned paths:
+- desktop/tests/windows.test.js
+- desktop/src/postgres-recovery.js
+- desktop/src/postgres.js
+- docs/architecture.md
