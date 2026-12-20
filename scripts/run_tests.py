@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 import uuid
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 
 from ci.ci_selection import get_job_selection, native_platform, prepare_job
@@ -87,6 +87,14 @@ def run_upgrade(execution: Execution, image_task: Future[str]) -> None:
         )
 
 
+def wait_for_result[T](task: Future[T]) -> T:
+    # Python runs signal handlers on the main thread even when a worker receives the signal.
+    while not task.done():
+        wait([task], timeout=0.1)
+
+    return task.result()
+
+
 def run_suites(execution: Execution, selection: Selection) -> None:
     names = selection.suites
     independent = {
@@ -145,7 +153,7 @@ def run_suites(execution: Execution, selection: Selection) -> None:
         if "upgrade" in names:
             pending.append(pool.submit(run_upgrade, execution, image_task))
         if crashed:
-            crashed.result()
+            wait_for_result(crashed)
         if "lifecycle-interruption-checks" in names:
             execution.run(
                 "lifecycle-interruption-checks",
@@ -169,7 +177,7 @@ def run_suites(execution: Execution, selection: Selection) -> None:
                         [*lifecycle, "--without-crashed-run-probes", "--shard", f"{index}/7"],
                     )
                 )
-        image = image_task.result()
+        image = wait_for_result(image_task)
         if "e2e-browser" in names and image:
             pending.append(
                 browsers.submit(
@@ -197,7 +205,7 @@ def run_suites(execution: Execution, selection: Selection) -> None:
                     environment=execution.storage_environment,
                 )
         for future in pending:
-            future.result()
+            wait_for_result(future)
 
 
 def report_revision(execution: Execution) -> str:
