@@ -262,8 +262,8 @@ class NativeReleaseTest(unittest.TestCase):
             ),
             (
                 "test-e2e-browser-lifecycle",
-                "    timeout-minutes: 30",
-                "    if: always()\n    timeout-minutes: 30",
+                "    strategy:",
+                "    if: always()\n    strategy:",
                 "required suite can be skipped",
             ),
         ]

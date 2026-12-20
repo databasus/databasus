@@ -3,13 +3,13 @@ package e2e_test
 import (
 	"context"
 	"errors"
-	"io"
 	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/google/uuid"
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/require"
@@ -69,8 +69,8 @@ func (a *agentProcess) provideVerificationImage(t *testing.T, engine *client.Cli
 	case err != nil:
 		t.Fatalf("select the verification image of PostgreSQL %s: %v", pinnedVersion, err)
 	default:
-		ensureLocalImage(t, engine, pinnedImage)
-		tagImage(t, engine, pinnedImage, agentImage)
+		imageID := getLocalImageID(t, engine, pinnedImage)
+		tagImage(t, engine, imageID, agentImage)
 	}
 
 	return agentImage
@@ -107,19 +107,22 @@ func buildVerificationImage(t *testing.T, image, major, pinnedVersion string) {
 	require.NoError(t, err, string(output))
 }
 
-func ensureLocalImage(t *testing.T, engine *client.Client, image string) {
+func getLocalImageID(t *testing.T, engine *client.Client, image string) string {
 	t.Helper()
 
-	if _, err := engine.ImageInspect(t.Context(), image); err == nil {
-		return
+	local, err := engine.ImageInspect(t.Context(), image)
+	if cerrdefs.IsNotFound(err) {
+		download, pullErr := engine.ImagePull(t.Context(), image, client.ImagePullOptions{})
+		require.NoError(t, pullErr)
+		require.NoError(t, download.Wait(t.Context()), "pull %s", image)
+
+		local, err = engine.ImageInspect(t.Context(), image)
 	}
 
-	download, err := engine.ImagePull(t.Context(), image, client.ImagePullOptions{})
 	require.NoError(t, err)
-	_, err = io.Copy(io.Discard, download)
-	closeErr := download.Close()
-	require.NoError(t, err)
-	require.NoError(t, closeErr)
+	require.NotEmpty(t, local.ID)
+
+	return local.ID
 }
 
 // tagImage adds a tag and removes it when the test ends. Removing a tag never
