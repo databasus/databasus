@@ -34,6 +34,7 @@ jobs:
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestGarageObjectStorage/removes_backup_files_and_unfinished_uploads_after_cancellation' || '' }}
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestNeonObjectStorageCycleOnContainer/passes_both_runs_and_leaves_nothing_when_two_runs_share_a_bucket' || '' }}
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_NEON' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_GCS' || '' }}
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_R2' || '' }}
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_SUPABASE' || '' }}
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_B2' || '' }}
@@ -296,10 +297,15 @@ jobs:
           TEST_NEON_DATABASE_URL: ${{ matrix.group == 'logical' && secrets.TEST_NEON_DATABASE_URL || '' }}
           TEST_IS_NEON_REQUIRED: ${{ matrix.group == 'logical' && 'true' || '' }}
           TEST_NEON_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_ENDPOINT || '' }}
+          TEST_GCS_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_GCS_S3_ENDPOINT || '' }}
           TEST_NEON_S3_REGION: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_REGION || '' }}
+          TEST_GCS_S3_REGION: ${{ matrix.group == 'storage-providers' && secrets.TEST_GCS_S3_REGION || '' }}
           TEST_NEON_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_BUCKET || '' }}
+          TEST_GCS_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_GCS_S3_BUCKET || '' }}
           TEST_NEON_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_ACCESS_KEY || '' }}
+          TEST_GCS_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_GCS_S3_ACCESS_KEY || '' }}
           TEST_NEON_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_SECRET_KEY || '' }}
+          TEST_GCS_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_GCS_S3_SECRET_KEY || '' }}
           TEST_R2_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_R2_S3_ENDPOINT || '' }}
           TEST_R2_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_R2_S3_BUCKET || '' }}
           TEST_R2_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_R2_S3_ACCESS_KEY || '' }}

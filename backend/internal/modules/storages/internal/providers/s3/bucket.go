@@ -30,6 +30,8 @@ type bucket struct {
 }
 
 const (
+	gcsHost = "storage.googleapis.com"
+
 	s3ConnectTimeout      = 30 * time.Second
 	s3ResponseTimeout     = 30 * time.Second
 	s3IdleConnTimeout     = 90 * time.Second
@@ -101,8 +103,18 @@ type clientParams struct {
 }
 
 func (params clientParams) newClient(region string, maxAttempts int) *s3.Client {
+	options := []func(*middleware.Stack) error{protectResponseErrors}
+
+	if strings.EqualFold(params.endpoint.Hostname(), gcsHost) {
+		// Google changes Accept-Encoding before verifying the signature.
+		options = append(options, func(stack *middleware.Stack) error {
+			_, err := stack.Finalize.Remove("DisableAcceptEncodingGzip")
+			return err
+		})
+	}
+
 	return s3.New(s3.Options{
-		APIOptions:                 []func(*middleware.Stack) error{protectResponseErrors},
+		APIOptions:                 options,
 		BaseEndpoint:               aws.String(params.endpoint.String()),
 		Region:                     region,
 		EndpointResolverV2:         bucketEndpoint{address: params.endpoint, isVirtual: params.isVirtual},
@@ -143,7 +155,7 @@ func (b *bucket) getClientParams() (clientParams, error) {
 	host := strings.ToLower(address.Hostname())
 	isAWS := strings.HasPrefix(host, "s3") &&
 		(strings.HasSuffix(host, ".amazonaws.com") || strings.HasSuffix(host, ".amazonaws.com.cn"))
-	canUseVirtualHosting := isAWS || host == "storage.googleapis.com" || strings.HasSuffix(host, ".aliyuncs.com")
+	canUseVirtualHosting := isAWS || host == gcsHost || strings.HasSuffix(host, ".aliyuncs.com")
 	hasPath := address.Path != "" && address.Path != "/"
 	if hasPath || (address.Scheme == "https" && strings.Contains(name, ".")) {
 		canUseVirtualHosting = false

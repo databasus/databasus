@@ -240,6 +240,7 @@ func TestObjectStorageGatewayRefusals(t *testing.T) {
 		{"blocks writes and cleanup when plain AWS versioning is enabled", "AWS plain", "Enabled"},
 		{"blocks writes and cleanup when plain AWS versioning is suspended", "AWS plain", "Suspended"},
 		{"blocks writes and cleanup when AWS denies the versioning request", "AWS plain", "denied"},
+		{"blocks writes and cleanup when GCS denies the versioning request", "GCS", "denied"},
 		{"blocks writes and cleanup when Supabase returns an ordinary listing for versions", "SUPABASE", "Enabled"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
