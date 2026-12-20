@@ -46,7 +46,7 @@ func (r *Runner) verifyPhysicalSet(ctx context.Context, spec verificationRestore
 
 	restoreDurationMs := time.Since(restoreStartedAt).Milliseconds()
 
-	summary, err := cluster.Summarize(spec.JobContext, assigned.Username)
+	summary, err := cluster.Summarize(spec.JobContext, assigned.Username, spec.Logger)
 	if err != nil {
 		r.reportClusterSummaryFailure(ctx, spec, err, restoreDurationMs)
 
