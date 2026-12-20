@@ -100,7 +100,7 @@ func getHealthyDatabaseResults() map[string]containerexec.Result {
 func collectTestStats(t *testing.T, exec *scriptedExecRunner) (Stats, error) {
 	t.Helper()
 	job := StatsRequest{Exec: exec, Conn: testConn(), Logger: slog.New(slog.DiscardHandler)}
-	return Collector{}.CollectStats(t.Context(), job)
+	return StatsCollector{}.CollectStats(t.Context(), job)
 }
 
 func TestCollectStats(t *testing.T) {

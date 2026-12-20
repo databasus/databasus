@@ -94,7 +94,7 @@ func runJobWithRetry(
 	t.Helper()
 	apiClient := &fakeAPI{downloadBody: []byte("ARCHIVE")}
 	spawner := &fakeSpawner{container: cluster}
-	runner := newTestRunner(t, apiClient, spawner, &fakeRestorer{}, verifier.Collector{}, newFakeRegistrar())
+	runner := newTestRunner(t, apiClient, spawner, &fakeRestorer{}, verifier.StatsCollector{}, newFakeRegistrar())
 
 	var logs bytes.Buffer
 	runner.log = slog.New(slog.NewJSONHandler(&logs, nil))

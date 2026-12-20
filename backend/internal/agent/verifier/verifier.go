@@ -63,7 +63,7 @@ type Stats struct {
 	FKCount     int
 }
 
-type Collector struct{}
+type StatsCollector struct{}
 
 type StatsRequest struct {
 	Exec   containerexec.Runner
@@ -71,7 +71,7 @@ type StatsRequest struct {
 	Logger *slog.Logger
 }
 
-func (Collector) CollectStats(ctx context.Context, job StatsRequest) (Stats, error) {
+func (StatsCollector) CollectStats(ctx context.Context, job StatsRequest) (Stats, error) {
 	client := psql.NewClient(job.Exec, job.Conn)
 
 	var stats Stats
