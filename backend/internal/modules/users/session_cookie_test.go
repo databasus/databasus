@@ -6,9 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"net/http"
-	"strings"
 	"testing"
-	"unicode"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -168,7 +166,7 @@ func TestSessionCookie(t *testing.T) {
 			assert.Len(t, decodedToken, 32)
 			assert.NotContains(t, string(decodedToken), admin.UserID.String())
 			assert.NotContains(t, token, admin.UserID.String())
-			assert.False(t, isReadableText(decodedToken))
+			assert.NotContains(t, string(decodedToken), string(admin.UserID[:]))
 		}
 	})
 
@@ -267,11 +265,4 @@ func requireSessionCookie(t *testing.T, response *http.Response) *http.Cookie {
 	require.NotEmpty(t, sessionCookie.Value)
 
 	return sessionCookie
-}
-
-// A random token does not read as text.
-func isReadableText(decoded []byte) bool {
-	return strings.IndexFunc(string(decoded), func(character rune) bool {
-		return !unicode.IsPrint(character)
-	}) == -1
 }
