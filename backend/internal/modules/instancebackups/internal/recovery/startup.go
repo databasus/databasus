@@ -120,24 +120,6 @@ func (s *Startup) OpenForServer(ctx context.Context) error {
 	return nil
 }
 
-func CheckConsoleStartup(store *JournalStore, secretKeyPath string) error {
-	if err := store.directory.Ensure(); err != nil {
-		return err
-	}
-
-	journal, err := store.Read()
-	if err != nil {
-		return err
-	}
-
-	if journal.IsPublicationUnfinished() {
-		return fmt.Errorf("%w: stop every Databasus process and start the server alone to finish it",
-			ErrPublicationUnfinished)
-	}
-
-	return checkPublishedKey(journal, secretKeyPath)
-}
-
 // resolveUnfinished finishes an operation that reached publication or whose apply was accepted,
 // and discards any other, which never changed the active database or key.
 //

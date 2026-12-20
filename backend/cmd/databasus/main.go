@@ -205,12 +205,6 @@ func runConsoleCommand(
 ) int {
 	defer flushLogs(ctx, environment)
 
-	if err := app.CheckConsoleStartup(environment); err != nil {
-		environment.Logging.GetLogger().ErrorContext(ctx, "failed to start the application", slog.Any("error", err))
-
-		return 1
-	}
-
 	application, err := app.New(ctx, environment)
 	if err != nil {
 		environment.Logging.GetLogger().ErrorContext(ctx, "failed to start the application", slog.Any("error", err))

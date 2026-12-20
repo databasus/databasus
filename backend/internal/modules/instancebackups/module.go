@@ -89,10 +89,6 @@ func PublishAcceptedRecovery(ctx context.Context, deps StartupDeps, isDrained bo
 	return startup.PublishAccepted(ctx, isDrained)
 }
 
-func CheckConsoleStartup(journal *RecoveryJournal, secretKeyPath string) error {
-	return recovery.CheckConsoleStartup(journal, secretKeyPath)
-}
-
 func newStartup(deps StartupDeps) (*recovery.Startup, error) {
 	server, err := deps.getConnection()
 	if err != nil {
