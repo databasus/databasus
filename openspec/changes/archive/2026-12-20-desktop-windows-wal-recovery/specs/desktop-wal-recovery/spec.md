@@ -18,6 +18,10 @@ On Linux and Windows, Desktop MUST first open the initialized, stopped internal 
 - **WHEN** the next launch confirms that the interrupted process exited and the cluster is idle
 - **THEN** try ordinary recovery even if the interrupted process left its PID file behind
 
+#### Scenario: Windows cannot confirm the cause of an opening failure
+- **WHEN** a WAL file access error precedes a checkpoint failure or the current diagnostics are inconclusive
+- **THEN** stop Windows startup without resetting WAL
+
 #### Scenario: A required WAL segment is missing
 - **WHEN** PostgreSQL cannot open the cluster and the reset succeeds
 - **THEN** continue normal startup on the same cluster with the existing password, without a confirmation prompt or a recovery copy
