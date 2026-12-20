@@ -42,6 +42,8 @@ export function createWorkspace(resources) {
   });
 
   function show() {
+    if (!tray || window.isDestroyed()) return;
+
     if (window.isMinimized()) window.restore();
     window.show();
   }
@@ -64,15 +66,11 @@ export function createWorkspace(resources) {
     ]);
 
     tray.setContextMenu(menu);
-    app.on("second-instance", show);
-
-    show();
   }
 
   async function close() {
     if (window.isDestroyed()) return;
 
-    app.off("second-instance", show);
     tray?.destroy();
     session.webRequest.onBeforeRequest((_, answer) => answer({ cancel: true }));
     session.flushStorageData();
@@ -81,5 +79,5 @@ export function createWorkspace(resources) {
     await session.cookies.flushStore();
   }
 
-  return { open, close };
+  return { open, show, close };
 }

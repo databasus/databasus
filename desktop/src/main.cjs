@@ -1,6 +1,7 @@
 const { once } = require("node:events");
 const { join, resolve } = require("node:path");
 const { app, dialog } = require("electron");
+const { enableAutostart } = require("./autostart.js");
 const { withProfile } = require("./profile.js");
 const { getRecoveryMessage } = require("./recovery.js");
 const { withPostgres } = require("./postgres.js");
@@ -14,17 +15,29 @@ async function launch() {
   let workspace;
   const quit = once(app, "before-quit");
 
-  function claimWindow(browser) {
-    app.setPath("userData", browser);
-    app.setPath("sessionData", browser);
+  let shouldShow = !process.argv.includes("--autostart");
 
-    return app.requestSingleInstanceLock();
+  function claimInstance(root) {
+    app.setPath("userData", root);
+
+    if (!app.requestSingleInstanceLock({ shouldShow })) return false;
+
+    app.on("second-instance", (_event, _args, _directory, intent) => {
+      if (!intent?.shouldShow) return;
+
+      shouldShow = true;
+      workspace?.show();
+    });
+
+    return true;
   }
 
   async function start(profile) {
     const { root } = profile;
     logs = join(root, "logs/postgres.log");
-    if (!claimWindow(profile.browser)) return;
+
+    app.setPath("userData", profile.browser);
+    app.setPath("sessionData", profile.browser);
 
     const resources = process.defaultApp
       ? resolve(__dirname, `../../temp/desktop/${process.platform}-${process.arch}/resources`)
@@ -41,10 +54,14 @@ async function launch() {
 
     await app.whenReady();
 
+    enableAutostart(app);
+
     async function runWindow({ address }) {
       message = "The window could not open. Restart Databasus. If it recurs, check the logs.";
       workspace = createWorkspace(resources);
       await workspace.open(address);
+
+      if (shouldShow) workspace.show();
 
       title = "Databasus stopped";
       message = "The local service stopped. Check the logs before restarting Databasus.";
@@ -66,7 +83,7 @@ async function launch() {
   }
 
   try {
-    await withProfile(start, undefined, claimWindow);
+    await withProfile(start, undefined, claimInstance);
     app.exit();
   } catch (error) {
     await app.whenReady();

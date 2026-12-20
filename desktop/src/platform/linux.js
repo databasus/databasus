@@ -14,12 +14,16 @@ export function getProfileDirectory(override) {
 }
 
 export function prepareProfileRoot(root = getProfileDirectory()) {
+  return prepareDirectoryTree(root, true);
+}
+
+function prepareDirectoryTree(root, isPrivate) {
   if (root === "/") throw new Error("Unsafe Desktop profile root");
 
   let path = "/";
   for (const directory of root.split("/").slice(1)) {
     path = join(path, directory);
-    prepareDirectory(path, path === root);
+    prepareDirectory(path, isPrivate && path === root);
   }
 
   return root;
@@ -44,16 +48,37 @@ export function hasSafeFile(path, { isSecret = true } = {}) {
   const entry = fs.lstatSync(path, { throwIfNoEntry: false });
   if (!entry) return false;
 
+  checkFile(entry, isSecret);
+  return true;
+}
+
+function checkFile(entry, isSecret) {
   if (
     !entry.isFile() ||
     entry.uid !== process.getuid() ||
     entry.nlink !== 1 ||
     (isSecret ? (entry.mode & 0o777) !== 0o600 : (entry.mode & 0o022) !== 0)
   ) {
-    throw new Error("Unsafe Desktop file: " + path);
+    throw new Error("Unsafe Desktop file");
   }
+}
 
-  return true;
+export function writeAutostartEntry(contents) {
+  const { XDG_CONFIG_HOME, HOME } = process.env;
+  const config = isAbsolute(XDG_CONFIG_HOME ?? "") ? XDG_CONFIG_HOME : join(HOME, ".config");
+  if (!isAbsolute(config)) throw new Error("Invalid configuration directory");
+
+  const directory = prepareDirectoryTree(join(config, "autostart"), false);
+  const path = join(directory, "databasus.desktop");
+  const { O_CREAT, O_WRONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  const file = fs.openSync(path, O_CREAT | O_WRONLY | O_NOFOLLOW | O_NONBLOCK, 0o600);
+  try {
+    checkFile(fs.fstatSync(file), false);
+    fs.ftruncateSync(file);
+    fs.writeFileSync(file, contents);
+  } finally {
+    fs.closeSync(file);
+  }
 }
 
 export function lockProfile(root) {

@@ -1,3 +1,11 @@
+# Start Desktop at sign-in
+
+Each time you start packaged Databasus on Windows or Linux, it enables startup for your OS account, even if you previously disabled or removed the entry. At sign-in, scheduled backups run in the background. Launch Databasus again or choose Open Databasus from the tray to see the window.
+
+If registration fails or you move the application, fully quit Databasus and start it again to refresh the entry. Closing the window keeps the application running. Choose Quit from the tray, or sign out of the OS if there is no tray.
+
+Finish setting up the first administrator before leaving Desktop running on a shared computer.
+
 # Recover account access
 
 Run the bundled Go binary from the Desktop installation directory as the profile owner. On Linux use `./resources/databasus`. In Windows PowerShell use `.\resources\databasus.exe` with the same flags.
