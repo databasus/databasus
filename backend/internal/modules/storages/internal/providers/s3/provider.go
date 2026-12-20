@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 
+	"databasus-backend/internal/lib/apierror"
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/crypto"
 	io_utils "databasus-backend/internal/lib/iox"
@@ -31,6 +32,7 @@ type Provider struct {
 // partLayout is how a file is split into objects. Tests shrink it, because rolling at the production
 // 4800 MiB object boundary would need about 5 GiB per case.
 type partLayout struct {
+	maxPreparedSize   int64
 	innerPartSize     int
 	maxPartsPerObject int
 }
@@ -82,12 +84,22 @@ func (p *Provider) Validate(settings providers.Settings) error {
 		return providers.NewInvalidSettingError("s3Bucket", "is required")
 	}
 
+	var fields []apierror.FieldError
+
+	if _, problem := s3Settings.getValidatedEndpoint(); problem != nil {
+		fields = append(fields, *problem)
+	}
+
 	if s3Settings.AccessKey == "" {
-		return providers.NewInvalidSettingError("s3AccessKey", "is required")
+		fields = append(fields, apierror.FieldError{Field: "settings.s3AccessKey", Detail: "is required"})
 	}
 
 	if s3Settings.SecretKey == "" {
-		return providers.NewInvalidSettingError("s3SecretKey", "is required")
+		fields = append(fields, apierror.FieldError{Field: "settings.s3SecretKey", Detail: "is required"})
+	}
+
+	if len(fields) > 0 {
+		return apierror.NewInvalidFieldsProblem(fields)
 	}
 
 	return nil

@@ -34,3 +34,11 @@ export {
   expectRestoredSignIn,
   isRestoredSignInExpected,
 } from '@/entities/instance-backups/model/restoredSignInNotice';
+export {
+  buildBackup,
+  buildRecovery,
+  buildSettings,
+  buildStatus,
+  localChoice,
+  s3Choice,
+} from '@/entities/instance-backups/instanceBackups.fixture';

@@ -114,6 +114,17 @@ func TestS3Compliance(t *testing.T) {
 		)
 		require.Equal(t, deadline, retained)
 		require.True(t, testSavedStorage(t, tm.owner, storage.Id).IsConnected)
+
+		versions := 0
+		for object := range bucket.client.ListObjects(ctx, name, minio.ListObjectsOptions{Prefix: "connection-test-", Recursive: true, WithVersions: true}) {
+			require.NoError(t, object.Err)
+			require.False(t, object.IsDeleteMarker)
+			require.NotEmpty(t, object.VersionID)
+			versions++
+		}
+
+		require.Equal(t, 4, versions)
+
 		file.FileName = "ordinary"
 		tm.app.PublishStorageFile(t, file, strings.NewReader("ordinary"))
 		var hasDeadline bool
@@ -156,6 +167,7 @@ func TestS3Compliance(t *testing.T) {
 
 func TestStorageFileCleanupDestination(t *testing.T) {
 	t.Parallel()
+
 	t.Run("retains the original binding when the address changes during deletion", func(t *testing.T) {
 		t.Parallel()
 		tm := newTeam(t)
@@ -373,6 +385,7 @@ func TestS3SettingsRevisions(t *testing.T) {
 				if r.Method == http.MethodDelete {
 					return 403
 				}
+
 				if (r.Method == http.MethodPut && !r.URL.Query().Has("partNumber")) || r.URL.Query().Has("uploads") {
 					writes.Add(1)
 					assert.True(t, strings.HasPrefix(r.URL.Path, "/different/"))
@@ -441,11 +454,11 @@ func TestTestStorageProtection(t *testing.T) {
 					"retention": "<Mode>GOVERNANCE</Mode><RetainUntilDate>2099-01-01T00:00:00Z</RetainUntilDate>",
 				}
 			}
-			var committed s3Object
+			versionsByPath := make(map[string]string)
 			checkVersion := func(r *http.Request) {
-				assert.NotEmpty(t, committed.ID)
-				assert.Equal(t, "/backups/"+committed.Key, r.URL.Path)
-				assert.Equal(t, committed.ID, r.URL.Query().Get("versionId"))
+				version := versionsByPath[r.URL.Path]
+				assert.NotEmpty(t, version)
+				assert.Equal(t, version, r.URL.Query().Get("versionId"))
 			}
 			bucket.Before = func(r *http.Request) int {
 				query := r.URL.Query()
@@ -466,13 +479,13 @@ func TestTestStorageProtection(t *testing.T) {
 					if scenario == "denied lookup" {
 						return 403
 					}
-				case r.Method == "GET":
+				case r.Method == "GET" && !query.Has("prefix"):
 					reads.Add(1)
 					checkVersion(r)
 				case r.Method == "DELETE":
 					deletes.Add(1)
 					checkVersion(r)
-					return 403
+					delete(versionsByPath, r.URL.Path)
 				}
 				return 0
 			}
@@ -494,10 +507,12 @@ func TestTestStorageProtection(t *testing.T) {
 					)
 					return
 				}
-				committed = s3Object{Key: key, ID: "original"}
+				committed := s3Object{Key: key, ID: "original"}
 				if scenario == "ordinary" || scenario == "protected" {
 					committed.ID = fmt.Sprintf("version-%d", len(bucket.Versions)+1)
 				}
+				assert.NotContains(t, versionsByPath, "/backups/"+key)
+				versionsByPath["/backups/"+key] = committed.ID
 				bucket.Versions = append(bucket.Versions, committed)
 				deadline := tm.app.Clock.Now().AddDate(1, 0, 0)
 				switch scenario {
@@ -572,7 +587,8 @@ func TestTestStorageProtection(t *testing.T) {
 			require.Equal(t, storage, getStorage(t, tm.owner, storage.Id))
 			if scenario == "ordinary" {
 				require.Empty(t, bucket.Requests["object-lock"])
-				require.Zero(t, bucket.Requests["retention"])
+				require.Empty(t, bucket.Versions)
+				require.EqualValues(t, 4, deletes.Load())
 			}
 			switch {
 			case strings.HasSuffix(scenario, "default") || scenario == "unreadable configuration" ||
@@ -585,7 +601,12 @@ func TestTestStorageProtection(t *testing.T) {
 			}
 			if scenario == "ordinary" || scenario == "protected" {
 				require.EqualValues(t, 4, reads.Load())
-				require.EqualValues(t, 4, deletes.Load())
+				require.Equal(t, 4, bucket.Requests["retention"])
+
+				if scenario == "protected" {
+					require.Zero(t, deletes.Load())
+					require.Zero(t, bucket.Requests["prefix"])
+				}
 			} else {
 				require.Zero(t, reads.Load())
 				require.Zero(t, deletes.Load())
@@ -596,6 +617,37 @@ func TestTestStorageProtection(t *testing.T) {
 
 func TestStorageFileCleanupCompliance(t *testing.T) {
 	t.Parallel()
+	t.Run("keeps cleanup pending after clearing the minimum on R2", func(t *testing.T) {
+		t.Parallel()
+
+		cloud := providertest.RequireCloud(t, "R2")
+
+		tm := newTeam(t)
+		settings := apiclient.S3StorageSettings{
+			S3Endpoint: &cloud.Endpoint, S3Bucket: cloud.Bucket,
+			S3AccessKey: &cloud.AccessKey, S3SecretKey: &cloud.SecretKey,
+			ObjectLockDays: new(1), S3Prefix: new("databasus_e2e_" + uuid.NewString()),
+		}
+		saved := apptest.CreateStorage(t, tm.owner, tm.workspace.Id, newS3Settings(t, settings))
+		file := storages.StoredFileReference{StorageID: saved.Id, FileName: "backup"}
+
+		require.Error(t, tm.app.WriteStorageFile(t.Context(), file, strings.NewReader("protected")))
+
+		settings.ObjectLockDays = nil
+		edit := apiclient.StorageUpdate{Name: saved.Name, Settings: newS3Settings(t, settings)}
+		require.Equal(t, 200, updateStorage(t, tm.owner, saved.Id, edit).StatusCode())
+
+		tm.app.RestartModules(t)
+		tm.app.Clock.Advance(time.Hour)
+		require.NoError(t, tm.app.RunJobPassWithContext(t.Context(), "storage_file_deletion"))
+
+		const query = `SELECT last_error FROM storages_pending_file_deletions JOIN storages_file_destinations
+            USING(storage_id,file_name) WHERE storage_id=? AND requires_lock AND protected_until IS NULL`
+		var reason string
+		tm.app.QuerySQL(t, &reason, query, saved.Id)
+		require.Contains(t, reason, "S3 inspection unsupported")
+	})
+
 	for _, scenario := range []string{"lost response", "null ID", "missing ID", "third chunk failed", "lost chunk", "null chunk", "missing chunk", "lost manifest", "null manifest", "missing manifest", "default before manifest", "default before second chunk", "default before chunk retry", "published"} {
 		t.Run("retains protected versions across restart after "+scenario, func(t *testing.T) {
 			t.Parallel()
@@ -695,6 +747,7 @@ func TestStorageFileCleanupCompliance(t *testing.T) {
 			}
 			bucket.Before = nil
 			bucket.DefaultRule = ""
+
 			worker.restart(t)
 			worker.requireProtected(t)
 			if len(bucket.Versions) > 1 || scenario == "default before second chunk" ||
@@ -719,6 +772,24 @@ func TestStorageFileCleanupCompliance(t *testing.T) {
 				require.Empty(t, bucket.Requests)
 			}
 			tm.app.Clock.Advance(100 * 24 * time.Hour)
+
+			if scenario == "published" {
+				settings.ObjectLockDays = nil
+				edit := apiclient.StorageUpdate{Name: saved.Name, Settings: newS3Settings(t, settings)}
+
+				require.Equal(t, 200, updateStorage(t, tm.owner, id, edit).StatusCode())
+
+				bucket.DeniedReads = []string{"retention"}
+
+				worker.restart(t)
+
+				require.Positive(t, bucket.Requests["retention"])
+				worker.requireProtected(t)
+				require.Len(t, bucket.Versions, 3)
+
+				bucket.DeniedReads = nil
+			}
+
 			worker.finish(t)
 			worker.requireRemoved(t)
 		})
@@ -870,11 +941,23 @@ func TestS3Publication(t *testing.T) {
 				require.Zero(t, failed.Receipt)
 				require.Zero(t, writes.Load())
 				setDays(nil)
-				clear(bucket.Requests)
+
+				protectionLookups := func() [3]int {
+					bucket.WaitForRequests()
+					return [3]int{
+						bucket.Requests["object-lock"],
+						bucket.Requests["retention"],
+						bucket.Requests["legal-hold"],
+					}
+				}
+				beforeWrite := protectionLookups()
+
 				file.FileName = "ordinary"
 				tm.app.PublishStorageFile(t, file, strings.NewReader("success"))
+
 				require.EqualValues(t, 1, writes.Load())
-				require.Empty(t, bucket.Requests)
+				require.Equal(t, beforeWrite, protectionLookups())
+
 				tm.app.RestartModules(t)
 				var retained time.Time
 				tm.app.QuerySQL(

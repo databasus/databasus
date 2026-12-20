@@ -109,7 +109,6 @@ export const en = {
       title: 'Paste from clipboard',
       submit: 'Submit',
       description: 'Automatic clipboard access is not available. Please paste your content below.',
-      placeholder: 'Paste your connection string here...',
     },
     oauthCallback: {
       failedTitle: 'Authentication Failed',
@@ -302,7 +301,7 @@ export const en = {
     externalRegistrations: {
       title: 'Allow external registrations',
       description:
-        'Off by default. When enabled, anyone can create an account from the sign-in screen. When disabled, new people join through invitation links that workspace admins create.',
+        'Off by default. When enabled, anyone can create an account from the sign-in screen.',
     },
     memberInvitations: {
       title: 'Allow member invitations',
@@ -2545,6 +2544,16 @@ export const en = {
       deleted: 'deleted',
     },
   },
+  setupChoice: {
+    title: 'How would you like to start?',
+    continueSetup: 'Continue Databasus setup',
+    recover: 'Recover Databasus from backup',
+    later: 'You can also recover from a backup later in Databasus settings.',
+    fileHint: 'Choose the .dbbackup file from your backup storage.',
+    combine: 'How to combine a split backup',
+    saveKey:
+      'This also replaces your current master key. Save it first if you need to open backups from this installation.',
+  },
   instanceRecovery: {
     open: 'Recover from backup',
     form: {
@@ -2562,7 +2571,8 @@ export const en = {
       upload: 'Upload and check',
       uploading: 'Uploading the file...',
       preparing: 'Checking and preparing the Databasus backup...',
-      ready: 'The Databasus backup is ready to replace this installation.',
+      ready:
+        'Stop the old Databasus server before continuing. Otherwise both servers will run the same backups.',
       snapshot: 'Snapshot of {{time}}, made by Databasus {{version}}.',
       releaseMismatch:
         'This file was made by Databasus {{sourceRelease}}, and this installation runs {{runningRelease}}. Recover it with Databasus {{sourceRelease}}.',
@@ -2578,7 +2588,7 @@ export const en = {
       description:
         'Current accounts, settings and backup history are replaced by the snapshot. Your current session ends, and you sign in with an account from the Databasus backup.',
       confirmReplacement: 'I understand that the current state of this installation is replaced',
-      submit: 'Replace',
+      submit: 'Replace this installation',
     },
     discardedCleanup:
       'Unfinished file writes and deletions of the old instance were discarded instead of repeated: {{count}}. Their files may need manual cleanup.',
@@ -2591,13 +2601,14 @@ export const en = {
       masterKeyInvalid: 'The master key does not decrypt this Databasus backup file.',
       releaseMismatch: 'The Databasus backup was made by another Databasus release.',
       schemaIncompatible:
-        'The Databasus backup does not match the database schema of this release.',
-      insufficientDiskSpace:
-        'The server does not have enough free disk space to prepare the recovery.',
-      importFailed: 'The Databasus backup could not be imported.',
-      expired: 'The prepared recovery expired before it was applied.',
-      quiescenceFailed: 'Databasus could not stop its work to publish the recovery.',
-      interrupted: 'The recovery was interrupted.',
+        'This backup requires the Databasus build that created it. Use that build or choose another backup.',
+      insufficientDiskSpace: 'Free up space on the Databasus server and try again.',
+      importFailed:
+        'Databasus could not import this backup. Upload it again or choose another backup.',
+      expired: 'The recovery expired. Upload the backup again.',
+      quiescenceFailed:
+        'Databasus could not stop all running tasks. Your installation is unchanged. Wait for the tasks to finish, then upload the backup again.',
+      interrupted: 'Recovery was interrupted. Upload the backup again.',
     },
   },
   authenticatorApp: {
@@ -2732,19 +2743,14 @@ export const en = {
       read: 'The second test file could not be verified. Ask your storage administrator to check read access and whether the file changed.',
     },
     lock: {
-      testWarning:
-        'Even administrators cannot delete these files until protection ends. Cancelling edits will leave them in the bucket.',
-      label: 'Protect new backups from deletion (days)',
-      hint: 'Set days only if the bucket has no default period. Leave empty to use bucket rules without checking a minimum.',
+      label: 'Backup lock',
+      days: 'days',
+      hint: 'Set days only if the bucket has no default protection period. Leave empty to use bucket rules without checking a minimum.',
       invalid: 'Enter a whole number of days greater than zero.',
       tooLong: 'This period is too long. Enter fewer days.',
       warning:
         'Even administrators cannot delete protected files early. Clearing this setting or cancelling edits leaves existing locks in place.',
-      probe:
-        'The bucket may keep up to two test files. You may need to remove them after protection ends.',
-      confirm: 'Create two protected test files in {{bucket}}?',
       minimum: 'Minimum deletion protection in days: {{days}}',
-      create: 'Create protected test files',
       rules: 'Deletion protection follows bucket rules',
       failed:
         'Could not verify protection for the requested period (days: {{days}}). Ask your storage administrator to check bucket defaults and permissions.',
@@ -2819,7 +2825,7 @@ export const en = {
       title: 'Connection test successful!',
       description: 'Storage connection tested successfully',
     },
-    connectionTestFailed: 'The storage could not be reached: {{error}}',
+    connectionTestFailed: 'Storage test failed: {{error}}',
     transfer: {
       title: 'Transfer storage to another workspace',
       blockedByDatabases:
@@ -2890,6 +2896,15 @@ export const en = {
           notNeonCredentials: 'The text is not a Neon Object Storage credentials block',
           guide: 'How to use with Neon Object Storage?',
         },
+        invalidHost: 'Enter the S3 server address.',
+        invalidScheme: 'Start the address with http:// or https://.',
+        removeCredentials: 'Remove @ and any username or password before it.',
+        removeSuffix: 'Remove ? or # and everything after it.',
+        invalidPath:
+          'Use one slash between path parts and at most one at the end. Use only English letters, digits and -._~. A path part cannot be just . or ..',
+        disableVirtualHosting: 'Turn off “Use virtual-hosted style” in Advanced settings.',
+        invalidRegion:
+          'Enter an AWS region such as us-east-1, or leave Region blank for automatic detection.',
         endpointTooltip: 'Custom S3-compatible endpoint URL (optional, leave empty for AWS S3)',
         prefixTooltip:
           "Optional prefix for all object keys (e.g., 'backups/' or 'my_team/'). May not work with some S3-compatible storages. Cannot be changed after creation (otherwise backups will be lost).",

@@ -6,7 +6,6 @@ import (
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
-// TestResult is the outcome of a connection test. Error is empty when the storage was reached.
 type TestResult struct {
 	MultipartStage string
 	IsLockFailure  bool

@@ -2,197 +2,35 @@ package s3
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
+	"time"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
-type deletionInventory struct {
-	Destination      [32]byte         `json:"destination"`
-	IsUnversioned    bool             `json:"is_unversioned"`
-	IsMultipart      bool             `json:"is_multipart"`
-	IsComplete       bool             `json:"is_complete"`
-	IsDeleting       bool             `json:"is_deleting"`
-	Data             []inventoryEntry `json:"data"`
-	Markers          []inventoryEntry `json:"markers"`
-	Uploads          []inventoryEntry `json:"uploads"`
-	Cursor           inventoryCursor  `json:"scan_cursor"`
-	HasDeletedKeys   bool             `json:"has_deleted_keys"`
-	RequiresVersions bool             `json:"requires_versions"`
-	IsFinalRecheck   bool             `json:"is_final_recheck"`
-	IsRechecking     bool             `json:"is_rechecking"`
-	VerifiedData     int              `json:"verified_data"`
-	VerifiedMarkers  int              `json:"verified_markers"`
-	VerifiedUploads  int              `json:"verified_uploads"`
-	PendingPages     []pageCheck      `json:"pending_pages"`
-}
-
 type fileDeletion struct {
-	hasResumed bool
-	bucket     *bucket
-	client     *minio.Client
-	base       string
-	checkpoint providers.CleanupCheckpoint
-	state      deletionInventory
+	*inventoryScan
 }
 
 func (b *bucket) deleteFile(ctx context.Context, access providers.FileAccess) error {
 	ctx, cancel := context.WithTimeout(ctx, s3DeleteTimeout)
 	defer cancel()
 
-	deletion, err := b.prepareDeletion(ctx, access)
+	scan, err := b.newInventoryScan(ctx, access)
 	if err != nil {
 		return err
 	}
+
+	deletion := fileDeletion{inventoryScan: scan}
 	return deletion.run(ctx)
-}
-
-func (p *Provider) CheckDeletion(ctx context.Context, access providers.FileAccess) error {
-	ctx, cancel := context.WithTimeout(ctx, s3DeleteTimeout)
-	defer cancel()
-
-	target, err := p.newBucket(access.Settings)
-	if err != nil {
-		return err
-	}
-	scan, err := target.prepareDeletion(ctx, access)
-	if err != nil {
-		return err
-	}
-	if err = scan.discover(ctx); err != nil {
-		return err
-	}
-	if scan.state.IsUnversioned {
-		return scan.confirmOrdinaryMode(ctx)
-	}
-	return scan.checkProtection(ctx)
-}
-
-func (b *bucket) prepareDeletion(ctx context.Context, access providers.FileAccess) (*fileDeletion, error) {
-	// Only the worker can retry an ambiguous key-only deletion after checking for hidden versions.
-	client, err := b.getClientWithAttempts(ctx, 1)
-	if err != nil {
-		return nil, err
-	}
-
-	deletion := fileDeletion{
-		bucket:     b,
-		client:     client,
-		base:       b.buildObjectKey(access.FileName),
-		checkpoint: access.Checkpoint,
-	}
-	if err = deletion.resume(ctx); err != nil {
-		return nil, err
-	}
-
-	return &deletion, nil
-}
-
-func (d *fileDeletion) resume(ctx context.Context) error {
-	settings := d.bucket.settings
-	address := fmt.Sprintf(
-		"%s\x00%s\x00%s\x00%t",
-		d.client.EndpointURL(),
-		settings.Bucket,
-		d.base,
-		settings.IsVirtualHostedStyle,
-	)
-	destination := sha256.Sum256([]byte(address))
-	d.state.Destination = destination
-	if d.checkpoint != nil {
-		progress, found, err := d.checkpoint.Load(ctx)
-		if err != nil {
-			return err
-		}
-		if found {
-			d.hasResumed = true
-			if err = json.Unmarshal(progress, &d.state); err != nil {
-				return err
-			}
-			if d.state.Destination != destination {
-				return errors.New("S3 cleanup destination changed")
-			}
-		}
-	}
-
-	mode := d.bucket.inspectVersioning(ctx, d.client)
-	if d.state.IsDeleting && d.state.IsUnversioned {
-		return d.requireVersions(ctx)
-	}
-	if mode == versionHistory && !d.state.RequiresVersions {
-		return d.requireVersions(ctx)
-	}
-	unversioned := mode == neverVersioned && !d.state.RequiresVersions
-	if d.state.IsDeleting || unversioned != d.state.IsUnversioned {
-		d.state.IsUnversioned = unversioned
-		return d.reset(ctx)
-	}
-	state := &d.state
-	if !state.isValid() {
-		return errors.Join(errors.New("invalid deletion checkpoint"), d.reset(ctx))
-	}
-
-	// A previous claim's completed scan cannot authorize deletion or prove absence.
-	if state.IsRechecking && state.IsComplete && len(state.PendingPages) == 0 {
-		return d.reset(ctx)
-	}
-	return nil
-}
-
-func (state *deletionInventory) isValid() bool {
-	return state.VerifiedData >= 0 && state.VerifiedData <= len(state.Data) &&
-		state.VerifiedMarkers >= 0 && state.VerifiedMarkers <= len(state.Markers) &&
-		state.VerifiedUploads >= 0 && state.VerifiedUploads <= len(state.Uploads) &&
-		(!state.IsComplete || state.IsMultipart)
-}
-
-func (d *fileDeletion) save(ctx context.Context) error { return d.saveInventory(ctx, d.state) }
-
-func (d *fileDeletion) saveInventory(ctx context.Context, inventory deletionInventory) error {
-	if d.checkpoint == nil {
-		return nil
-	}
-	progress, err := json.Marshal(inventory)
-	if err != nil {
-		return err
-	}
-
-	return d.checkpoint.Save(ctx, progress)
-}
-
-func (d *fileDeletion) reset(ctx context.Context) error {
-	d.hasResumed = false
-	d.state = deletionInventory{
-		Destination:      d.state.Destination,
-		IsUnversioned:    d.state.IsUnversioned,
-		RequiresVersions: d.state.RequiresVersions,
-		HasDeletedKeys:   d.state.HasDeletedKeys,
-	}
-	return d.save(ctx)
-}
-
-func (d *fileDeletion) requireVersions(ctx context.Context) error {
-	d.state.RequiresVersions = true
-	d.state.IsUnversioned = false
-	return d.reset(ctx)
-}
-
-func (d *fileDeletion) confirmOrdinaryMode(ctx context.Context) error {
-	switch d.bucket.inspectVersioning(ctx, d.client) {
-	case neverVersioned:
-		return nil
-	case versionHistory:
-		return errors.Join(errors.New("S3 versioning changed"), d.requireVersions(ctx))
-	case versioningUnknown, inspectionRefused:
-		return errInspectionUnavailable
-	}
-	return errInspectionUnavailable
 }
 
 func (d *fileDeletion) run(ctx context.Context) error {
@@ -229,12 +67,12 @@ func (d *fileDeletion) run(ctx context.Context) error {
 		if len(entries) == 0 {
 			entries = state.Markers
 		}
-		if err := d.removeBatches(ctx, state, entries); err != nil {
+		if err := d.removeEntries(ctx, state, entries); err != nil {
 			return err
 		}
 
 		if len(state.Data) > 0 {
-			// A mode change means the batch created markers instead of removing data.
+			// A mode change means the delete may have created markers instead of removing data.
 			hasDeletedData = state.IsUnversioned == d.state.IsUnversioned
 		} else if len(entries) > 0 {
 			hasDeletedMarkers = true
@@ -254,8 +92,8 @@ func (d *fileDeletion) confirmAbsence(ctx context.Context) error {
 	if err := d.requireVersions(ctx); err != nil {
 		return err
 	}
-	mode := d.bucket.inspectVersioning(ctx, d.client)
-	if mode == inspectionRefused && ctx.Err() == nil {
+	mode := d.inspectVersioning(ctx)
+	if (mode == inspectionRefused || mode == versioningDenied) && ctx.Err() == nil {
 		d.state.RequiresVersions = false
 		return errors.Join(errInspectionUnavailable, d.save(ctx))
 	}
@@ -272,130 +110,199 @@ func (d *fileDeletion) abortUploads(ctx context.Context, uploads []inventoryEntr
 	if err := d.reset(ctx); err != nil {
 		return err
 	}
-	core := minio.Core{Client: d.client}
+
 	for _, upload := range uploads {
-		if err := core.AbortMultipartUpload(ctx, d.bucket.settings.Bucket, upload.Key, upload.UploadID); err != nil {
+		if _, err := d.client.AbortMultipartUpload(
+			ctx,
+			&s3.AbortMultipartUploadInput{
+				Bucket:   &d.bucket.settings.Bucket,
+				Key:      &upload.Key,
+				UploadId: &upload.UploadID,
+			},
+		); err != nil {
 			return errors.New("failed to abort incomplete S3 upload")
 		}
 	}
 	return nil
 }
 
-func (d *fileDeletion) removeBatches(ctx context.Context, state deletionInventory, entries []inventoryEntry) error {
+func (d *fileDeletion) removeEntries(ctx context.Context, state deletionInventory, entries []inventoryEntry) error {
+	if state.IsUnversioned {
+		return d.removeKeys(ctx, entries)
+	}
+
+	state.IsDeleting = true
 	for batch := range slices.Chunk(entries, 1000) {
-		if d.state.IsUnversioned {
-			if err := d.confirmOrdinaryMode(ctx); err != nil {
-				return err
-			}
-		}
-		state.IsDeleting = true
-		state.HasDeletedKeys = d.state.HasDeletedKeys
 		if err := d.saveInventory(ctx, state); err != nil {
 			return err
 		}
 
-		createdMarker, err := d.remove(ctx, batch)
-		switch {
-		case createdMarker:
-			return errors.Join(err, d.requireVersions(ctx))
-		case errors.Is(err, errDeleteRefused):
-			return errors.Join(err, d.reset(ctx))
-		case err != nil:
+		if err := d.removeVersions(ctx, batch); err != nil {
+			if errors.Is(err, errDeleteRefused) {
+				return errors.Join(err, d.reset(ctx))
+			}
+
 			return err
 		}
+
 		if err := d.reset(ctx); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
-func (d *fileDeletion) discover(ctx context.Context) error {
-	if d.state.IsRechecking {
-		return d.recheckInventory(ctx)
-	}
-	for {
-		if d.state.IsComplete {
-			if !d.hasResumed {
-				return nil
-			}
-			d.state.beginRecheck()
-			if err := d.save(ctx); err != nil {
-				return err
-			}
-			return d.recheckInventory(ctx)
+func (d *fileDeletion) removeKeys(ctx context.Context, entries []inventoryEntry) error {
+	for _, entry := range entries {
+		if err := d.confirmOrdinaryMode(ctx); err != nil {
+			return err
 		}
 
-		if err := d.listPage(ctx, &d.state); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			if errors.Is(err, errInspectionUnavailable) {
-				return err
-			}
-			return errors.Join(err, d.reset(ctx))
+		// Leave time to record the acknowledgement before the claim expires.
+		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < time.Second {
+			return context.DeadlineExceeded
 		}
-		if err := d.save(ctx); err != nil {
+
+		if err := d.removeKey(ctx, entry.Key); err != nil || d.state.RequiresVersions {
 			return err
 		}
 	}
+
+	return nil
 }
 
-func (d *fileDeletion) remove(ctx context.Context, entries []inventoryEntry) (bool, error) {
+func (d *fileDeletion) removeKey(ctx context.Context, key string) error {
+	inFlight := deletionInventory{
+		Destination: d.state.Destination, HasDeletedKeys: d.state.HasDeletedKeys,
+		IsUnversioned: true, IsComplete: true, IsMultipart: true, IsDeleting: true,
+	}
+	if err := d.saveInventory(ctx, inFlight); err != nil {
+		return err
+	}
+
+	err := d.deleteObject(ctx, inventoryEntry{Key: key})
+	switch {
+	case errors.Is(err, errMissingVersion):
+		return d.requireVersions(ctx)
+	case errors.Is(err, errPermissionDenied):
+		return errors.Join(fmt.Errorf("object %s: %w (%s)", key, errDeleteRefused, s3ErrCodeAccessDenied), d.reset(ctx))
+	case errors.Is(err, errDeleteRefused):
+		return errors.Join(err, d.reset(ctx))
+	case err != nil:
+		return err
+	}
+
+	d.state.HasDeletedKeys = true
+
+	return d.reset(ctx)
+}
+
+func (d *inventoryScan) deleteObject(ctx context.Context, target inventoryEntry) error {
+	request := inspectResponse(d.client.DeleteObject, &s3.DeleteObjectInput{
+		Bucket: &d.bucket.settings.Bucket, Key: &target.Key, VersionId: optionalValue(target.VersionID),
+	})
+
+	var response *http.Response
+	const lockCode = "ObjectLockedByBucketPolicy"
+	isLocked := false
+	err := request(ctx, func(reply *http.Response) {
+		response = reply
+		isLocked = reply.StatusCode == http.StatusConflict && d.isVerifiedR2() &&
+			HasS3Error(reply, lockCode)
+	})
+	if err != nil {
+		return errors.New("unconfirmed S3 deletion")
+	}
+
+	markers := response.Header.Values("X-Amz-Delete-Marker")
+	versions := response.Header.Values("X-Amz-Version-Id")
+	if len(markers) > 1 || (len(markers) == 1 && markers[0] != "false") ||
+		(versions != nil && (len(versions) != 1 || target.VersionID == "" || versions[0] != target.VersionID)) {
+		return errMissingVersion
+	}
+
+	if isLocked {
+		return fmt.Errorf("object %s: %w", target.Key, ErrBucketLock)
+	}
+
+	switch response.StatusCode {
+	case http.StatusNoContent:
+		return nil
+	case http.StatusForbidden, http.StatusUnauthorized:
+		return errPermissionDenied
+	default:
+		return fmt.Errorf("unconfirmed S3 deletion: HTTP %d", response.StatusCode)
+	}
+}
+
+func (d *fileDeletion) removeVersions(ctx context.Context, entries []inventoryEntry) error {
 	pending := make(map[inventoryEntry]bool, len(entries))
-	objects := make(chan minio.ObjectInfo, len(entries))
+	objects := make([]types.ObjectIdentifier, 0, len(entries))
 	for _, entry := range entries {
 		pending[entry] = true
-		objects <- minio.ObjectInfo{Key: entry.Key, VersionID: entry.VersionID}
+		objects = append(objects, types.ObjectIdentifier{Key: &entry.Key, VersionId: &entry.VersionID})
 	}
-	close(objects)
 
-	var firstErr error
-	createdMarker := false
-	hasUnknownOutcome := false
-	count := 0
-	for outcome := range d.client.RemoveObjectsWithResult(ctx, d.bucket.settings.Bucket, objects, minio.RemoveObjectsOptions{}) {
-		count++
-		if d.state.IsUnversioned && (outcome.DeleteMarker || outcome.DeleteMarkerVersionID != "") {
-			createdMarker = true
+	reply, err := d.client.DeleteObjects(
+		ctx,
+		&s3.DeleteObjectsInput{Bucket: &d.bucket.settings.Bucket, Delete: &types.Delete{Objects: objects}},
+		func(options *s3.Options) {
+			options.APIOptions = append(options.APIOptions, smithyhttp.AddContentChecksumMiddleware)
+		},
+	)
+	if err != nil {
+		if status := getStatusCode(err); status == 401 || status == 403 {
+			return errDeleteRefused
 		}
-		entry := inventoryEntry{Key: outcome.ObjectName, VersionID: outcome.ObjectVersionID}
+
+		return errors.New("unconfirmed S3 deletion")
+	}
+
+	confirm := func(entry inventoryEntry) bool {
 		if !pending[entry] {
-			hasUnknownOutcome = true
-			if firstErr == nil {
-				firstErr = errors.New("unexpected S3 deletion result")
-			}
-		} else if d.state.IsUnversioned && outcome.Err == nil {
-			d.state.HasDeletedKeys = true
+			return false
 		}
+
 		delete(pending, entry)
-		if outcome.Err == nil {
+		return true
+	}
+
+	for _, deleted := range reply.Deleted {
+		if !confirm(inventoryEntry{Key: aws.ToString(deleted.Key), VersionID: aws.ToString(deleted.VersionId)}) {
+			return errors.New("unexpected S3 deletion result")
+		}
+	}
+
+	var refusal error
+	for _, failure := range reply.Errors {
+		entry := inventoryEntry{Key: aws.ToString(failure.Key), VersionID: aws.ToString(failure.VersionId)}
+		if !confirm(entry) {
+			return errors.New("unexpected S3 deletion result")
+		}
+
+		switch aws.ToString(failure.Code) {
+		case s3ErrCodeNoSuchKey:
 			continue
-		}
-		response := minio.ToErrorResponse(outcome.Err)
-		code := response.Code
-		if code == s3ErrCodeNoSuchKey {
-			continue
-		}
-		if code != s3ErrCodeAccessDenied && response.StatusCode != 401 && response.StatusCode != 403 {
-			hasUnknownOutcome = true
-		}
-		if firstErr == nil {
-			firstErr = fmt.Errorf(
-				"object %s: S3 deletion failed (%s)",
-				outcome.ObjectName,
-				code,
-			)
+		case s3ErrCodeAccessDenied:
+			if refusal == nil {
+				refusal = errors.Join(
+					errDeleteRefused,
+					fmt.Errorf("object %s: S3 deletion failed (%s)", entry.Key, s3ErrCodeAccessDenied),
+				)
+			}
+		default:
+			return errors.New("unconfirmed S3 deletion")
 		}
 	}
-	if count != len(entries) || len(pending) > 0 {
-		return createdMarker, errors.Join(errors.New("incomplete S3 deletion response"), firstErr)
+
+	if len(pending) > 0 || len(reply.Deleted)+len(reply.Errors) != len(entries) {
+		return errors.New("incomplete S3 deletion response")
 	}
-	if firstErr != nil {
-		if hasUnknownOutcome {
-			return createdMarker, firstErr
-		}
-		return createdMarker, errors.Join(errDeleteRefused, firstErr)
+
+	if refusal != nil {
+		return refusal
 	}
-	return createdMarker, ctx.Err()
+
+	return ctx.Err()
 }

@@ -1,0 +1,21 @@
+{
+  "name": "databasus-desktop",
+  "private": true,
+  "type": "module",
+  "main": "src/main.cjs",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 --test-skip-pattern=\"^offline\"",
+    "test:offline": "node --test --test-name-pattern=\"^offline\" tests/window.test.js",
+    "format": "oxfmt",
+    "lint": "oxfmt --check && oxlint"
+  },
+  "devDependencies": {
+    "@electron-internal/extract-zip": "1.0.11",
+    "@electron/get": "5.1.0",
+    "electron": "45.7.0",
+    "koffi": "3.5.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0"
+  },
+  "packageManager": "pnpm@12.27.0"
+}

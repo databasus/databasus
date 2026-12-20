@@ -336,7 +336,9 @@ Kerentanan yang sudah diperbaiki dipublikasikan sebagai advisory, beserta CVE bi
 
 Isi jumlah hari hanya jika Object Lock aktif tanpa durasi bawaan. Databasus memverifikasi perlindungan COMPLIANCE yang tidak bisa dibatalkan untuk setiap versi sejak unggahan dimulai. Jika kosong, aturan bucket berlaku dan perlindungan diperiksa saat penghapusan. Jeda unggahan dan pengujian lalu tunggu hingga selesai sebelum mengubah aturan. Durasi eksplisit dapat menimpa aturan baru antara pemeriksaan dan penulisan.
 
-Izinkan pembacaan konfigurasi dan versi, pembacaan dan pengaturan durasi, pengambilan daftar dan penghapusan versi serta pemeriksaan Legal Hold. Jika Anda menetapkan jumlah hari minimum dan Databasus tidak dapat memastikan apakah S3 menyimpan objek, penulisan gagal dan pembersihan tetap tertunda. Jika kolom kosong dan respons hilang, Databasus dapat mencoba lagi dan berhasil menyelesaikan unggahan. Jika respons hilang, file terkunci atau file pengganti bisa ikut terhapus, hapus file uji setelah masa perlindungan berakhir.
+Izinkan Databasus membaca konfigurasi Object Lock, masa retensi, dan status Legal Hold, menetapkan masa retensi, serta melihat daftar versi, membaca, dan menghapus versi. Jika tidak ada masa retensi minimum saat pengunggahan, Databasus dapat menghapus entri katalog meskipun S3 menolak atau tidak mendukung pemeriksaan kebijakan tersebut. Jika ada penguncian yang tidak terdeteksi, sebagian file bisa tertinggal di bucket dan backup tidak bisa dipulihkan lagi.
+
+Jika kamu menetapkan jumlah hari minimum dan Databasus tidak dapat memastikan apakah S3 menyimpan objek, penulisan gagal dan pembersihan tetap tertunda. Jika kolom kosong dan respons hilang, Databasus dapat mencoba lagi dan berhasil menyelesaikan unggahan. Jika respons hilang, file terkunci atau file pengganti bisa ikut terhapus, hapus file uji setelah masa perlindungan berakhir.
 
 Sebelum memperbarui, cocokkan file dan antrean penghapusan dengan tujuan saat ini. Tujuan lama tidak dapat dipulihkan dan versi di bucket yang salah bisa terhapus permanen. Migrasi mencatat tujuan saat ini untuk file yang ada dan penghapusan tertunda tanpa riwayat alamat.
 
@@ -349,3 +351,6 @@ Proyek ini menggunakan lisensi Apache 2.0 License. Lihat file [LICENSE](../../LI
 ## 💬 Komunitas
 
 Bergabunglah dengan komunitas besar developer, DBA, dan engineer DevOps kami. Mari berdiskusi bersama kami di Telegram [@databasus_community](https://t.me/databasus_community) dan [Discord](https://databasus.com/discord).
+
+- [Databasus di Wiki resmi PostgreSQL](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool)
+- [Databasus di CNCF Landscape](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus)

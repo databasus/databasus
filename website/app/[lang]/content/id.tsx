@@ -242,7 +242,7 @@ export default function Index() {
                 name: "Seberapa besar adopsi Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus memiliki lebih dari 2,6 juta Docker pulls dan 9,2k GitHub stars. Sebagai perbandingan, pgBackRest memiliki sekitar 4,5k stars, WAL-G sekitar 4,3k dan Barman sekitar 3,3k. Ini menjadikan Databasus alat backup database terpopuler di GitHub.",
+                  text: "Databasus memiliki lebih dari 2,6 juta Docker pulls dan 9,2k GitHub stars. Sebagai perbandingan, pgBackRest memiliki sekitar 4,5k stars, WAL-G sekitar 4,3k dan Barman sekitar 3,3k. Ini menjadikan Databasus alat backup database terpopuler di GitHub. Wiki resmi PostgreSQL dan CNCF Landscape mencantumkan Databasus sebagai alat backup PostgreSQL.",
                 },
               },
               {
@@ -1200,6 +1200,26 @@ export default function Index() {
                 answer={
                   <>
                     Databasus memiliki lebih dari 2,6 juta Docker pulls dan 9,2k GitHub stars. Sebagai perbandingan, pgBackRest memiliki sekitar 4,5k stars, WAL-G sekitar 4,3k dan Barman sekitar 3,3k. Ini menjadikan Databasus alat backup database terpopuler di GitHub.
+                    <br />
+                    <br />
+                    <a
+                      href="https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      Wiki resmi PostgreSQL
+                    </a>{" "}
+                    dan{" "}
+                    <a
+                      href="https://landscape.cncf.io/?item=app-definition-and-development--database--databasus"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      CNCF Landscape
+                    </a>{" "}
+                    mencantumkan Databasus sebagai alat backup PostgreSQL.
                     <br />
                     <br />
                     Databasus diterima dalam program open source Anthropic dan OpenAI sebagai proyek

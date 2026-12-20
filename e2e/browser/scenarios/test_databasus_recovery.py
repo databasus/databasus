@@ -9,7 +9,7 @@ from playwright.sync_api import Locator, Page, expect
 
 BACKUP_MILLISECONDS = 300_000
 RESTORE_MILLISECONDS = 300_000
-ARCHIVE_FILE_NAME = "databasus-recovery.dbsbackup"
+ARCHIVE_FILE_NAME = "databasus-recovery.dbbackup"
 WRONG_MASTER_KEY = "this-is-not-the-source-master-key-at-all"
 
 
@@ -144,9 +144,18 @@ def _prepare_replacement(page: Page, archive: bytes, master_key: str) -> Locator
     _upload(page, archive, master_key)
     replacement = page.get_by_role("dialog", name="Replace this installation")
     expect(
-        replacement.get_by_text("The Databasus backup is ready to replace this installation.")
+        replacement.get_by_text(
+            "Stop the old Databasus server before continuing. Otherwise both servers will run the same backups."
+        )
     ).to_be_visible(timeout=RESTORE_MILLISECONDS)
     return replacement
+
+
+def _assert_pending_choice(page: Page) -> None:
+    status = call_api(page, "GET", "/api/v1/instance-backup-statuses")
+    pending = status["pendingOnboardingSteps"]
+    assert isinstance(pending, list)
+    assert pending[:2] == ["SETUP_CHOICE", "MASTER_KEY"]
 
 
 class TestDatabasusRecovery:
@@ -160,10 +169,10 @@ class TestDatabasusRecovery:
         target = recovery_target_page
         temporary_root = Account(f"target-{uuid.uuid4()}@example.com", uuid.uuid4().hex, True)
         open_application(target)
-        register_first_account(target, temporary_root)
-        target.goto("/databasus-settings")
+        register_first_account(target, temporary_root, stop_at_choice=True)
+        _assert_pending_choice(target)
 
-        _open_recovery(target)
+        target.get_by_role("button", name="Recover Databasus from backup", exact=True).click()
         _upload(target, source.archive, WRONG_MASTER_KEY)
         expect(
             target.get_by_text(
@@ -171,24 +180,26 @@ class TestDatabasusRecovery:
             )
         ).to_be_visible(timeout=RESTORE_MILLISECONDS)
 
+        _assert_pending_choice(target)
         replacement = _prepare_replacement(target, source.archive, source.master_key)
         replacement.get_by_role("button", name="Cancel", exact=True).click()
         expect(replacement).to_be_hidden(timeout=RESTORE_MILLISECONDS)
+        _assert_pending_choice(target)
         target_workspaces = _get_items(call_api(target, "GET", "/api/v1/workspaces?limit=100"))
         assert source.workspace_name not in [item.get("name") for item in target_workspaces]
 
-        _open_recovery(target)
+        target.get_by_role("button", name="Recover Databasus from backup", exact=True).click()
         replacement = _prepare_replacement(target, source.archive, source.master_key)
         replacement.get_by_role(
             "checkbox", name="I understand that the current state of this installation is replaced"
         ).check()
-        replacement.get_by_role("button", name="Replace", exact=True).click()
+        replacement.get_by_role("button", name="Replace this installation", exact=True).click()
 
         expect(
             target.get_by_text("Databasus was recovered from a backup.", exact=False)
         ).to_be_visible(timeout=RESTORE_MILLISECONDS)
 
-        sign_in(target, instance_admin)
+        sign_in(target, instance_admin, should_complete_onboarding=False)
         recovered_workspaces = _get_items(call_api(target, "GET", "/api/v1/workspaces?limit=100"))
         assert source.workspace_name in [item.get("name") for item in recovered_workspaces]
         expect(
@@ -196,7 +207,14 @@ class TestDatabasusRecovery:
         ).to_have_count(0)
         expect(target.get_by_role("button", name="Activate", exact=True)).to_have_count(0)
         status = call_api(target, "GET", "/api/v1/instance-backup-statuses")
+        assert status["pendingOnboardingSteps"] == []
         assert "isRecoveryPaused" not in status
         recovery = status.get("recovery")
         assert isinstance(recovery, dict)
         assert recovery.get("status") == "COMPLETED"
+
+        target.goto("/databasus-settings")
+        _open_recovery(target)
+        replacement = _prepare_replacement(target, source.archive, source.master_key)
+        replacement.get_by_role("button", name="Cancel", exact=True).click()
+        expect(replacement).to_be_hidden(timeout=RESTORE_MILLISECONDS)

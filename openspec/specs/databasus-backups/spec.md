@@ -110,7 +110,7 @@ One finished encrypted dump SHALL be delivered independently to every destinatio
 
 History SHALL show the source version, the snapshot time, the overall result and, for each destination, the last successful copy and the sanitized error. After a restart, interrupted operations stop appearing to be running. Retention SHALL delete only expired Databasus backup objects of this installation, separately in each current destination. In each destination it keeps the newest successful copy until a newer one appears there. Retention SHALL NOT delete backups of user databases. When a storage stops being a destination, the archives in it SHALL remain untouched, including when the storage itself is deleted. Copies in an existing storage that stopped being a destination remain available for download. After a storage is deleted, its history entries SHALL be shown as unavailable rather than as available copies.
 
-Each destination SHALL also preserve the entries and download actions of expired protected or unverified copies until `backup-deletion-protection` permits cleanup. Downloads require a readable destination. Eligibility SHALL be independent for every archive in the destination and across destinations.
+Each destination SHALL also preserve the entries and download actions of expired copies whose protection is confirmed or unresolved under `backup-deletion-protection`. Downloads require a readable destination. Eligibility SHALL be independent for every archive in the destination and across destinations.
 
 #### Scenario: A failed run follows an older successful copy
 
@@ -149,20 +149,26 @@ Each destination SHALL also preserve the entries and download actions of expired
 
 #### Scenario: A protected archive has a newer replacement
 
-- **WHEN** an expired archive has a newer successful replacement in two destinations but remains locked in one
+- **WHEN** an expired archive has a newer successful replacement in two destinations and inspection confirms a lock in one and clears the other
 - **THEN** only the unlocked expired copy is removed and both newest copies stay available
 
 #### Scenario: The destination is offline
 
-- **WHEN** inspection of an expired archive with a newer replacement fails
+- **WHEN** inspection of an expired archive with a newer replacement remains unresolved because the destination is offline
 - **THEN** the archive and download action remain listed even though downloading can fail
 - **AND** a later successful check confirming no protection permits cleanup
 
 #### Scenario: Three archives in one destination
 
-- **WHEN** one expired archive is held, another expired archive is unprotected and a newer successful copy exists
+- **WHEN** inspection confirms a hold on one expired archive, clears another expired archive and finds a newer successful copy
 - **THEN** only the unprotected expired archive is removed and both remaining archives retain their download actions
 - **AND** both downloads succeed when their current archive objects are readable
+
+#### Scenario: An expired ordinary archive has restricted policy reads
+
+- **WHEN** a destination has a newer successful copy and only the restricted policy reads permitted by `storage-file-cleanup` fail for an otherwise eligible expired copy
+- **THEN** retention removes the expired copy's download action and queues its file for cleanup even if an external hold is hidden
+- **AND** the newest copy remains downloadable and other destinations retain their independent eligibility checks
 
 ### Requirement: An upgrade chooses the mode by the number of storages
 

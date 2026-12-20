@@ -29,6 +29,7 @@ export const WEBSITE_PAGES = {
   },
   passwordListAdmins: { path: 'password', anchor: 'list-admins', isTranslated: true },
   restoreVerification: { path: 'restore-verification', isTranslated: true },
+  faqRecovery: { path: 'faq', anchor: 'recover-databasus', isTranslated: true },
   faqLocalhost: { path: 'faq/localhost', isTranslated: true },
   faqSupabase: { path: 'faq/supabase', isTranslated: true },
   storagesCloudflareR2: { path: 'storages/cloudflare-r2', isTranslated: true },

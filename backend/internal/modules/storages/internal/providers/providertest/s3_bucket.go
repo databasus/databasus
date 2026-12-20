@@ -1,6 +1,8 @@
 package providertest
 
 import (
+	"crypto/md5"
+	"encoding/base64"
 	"encoding/xml"
 	"io"
 	"net"
@@ -28,20 +30,25 @@ type S3Bucket struct {
 	RequestCount               atomic.Int32
 	Versions, Markers, Uploads []S3Object
 	HasObjectLock              bool
+	IsTLS                      bool
 	Held                       string
 	Retention                  map[string]time.Time
 	Versioning                 string
 	PageSize                   int
 
+	DeniedReads     []string
 	ListingOverride map[string]string
 	PolicyOverride  map[string]string
+	Respond         func(http.ResponseWriter, *http.Request) bool
 	Before          func(*http.Request) int
 	AfterDelete     func()
 	Commit          func(http.ResponseWriter, string)
 	DefaultRule     string
 	ReadContent     string
+	WaitForReads    <-chan struct{}
 	DenyDelete      func(S3Object) bool
 	KeepVersion     string
+	MissingVersion  string
 	MarkerSignal    string
 	Deleted         []S3Object
 	Aborted         []string
@@ -52,11 +59,21 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 	t.Helper()
 	b.Requests = make(map[string]int)
 	b.Retention = make(map[string]time.Time)
+
 	var mu sync.Mutex
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b.RequestCount.Add(1)
 		b.activeRequests.Add(1)
 		defer b.activeRequests.Done()
+
+		if b.WaitForReads != nil && r.Method == http.MethodGet && objectKey(r) != "" {
+			select {
+			case <-b.WaitForReads:
+			case <-r.Context().Done():
+				return
+			}
+		}
+
 		mu.Lock()
 		defer mu.Unlock()
 		assert.Empty(t, r.Header.Get("X-Amz-Bypass-Governance-Retention"))
@@ -65,18 +82,21 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 		for field := range query {
 			b.Requests[field]++
 		}
+
+		if b.Respond != nil && b.Respond(w, r) {
+			return
+		}
+
 		if b.Before != nil {
 			if status := b.Before(r); status != 0 {
 				w.WriteHeader(status)
-				if status == 400 && query.Has("legal-hold") {
-					_, _ = io.WriteString(w, "<Error><Code>NoSuchObjectLockConfiguration</Code></Error>")
-				}
 				if status == 404 {
 					_, _ = io.WriteString(w, "<Error><Code>NoSuchKey</Code></Error>")
 				}
 				return
 			}
 		}
+
 		for operation, body := range b.PolicyOverride {
 			if query.Has(operation) {
 				if operation == "object-lock" {
@@ -86,6 +106,14 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 				writeResult(w, root, struct {
 					Body string `xml:",innerxml"`
 				}{body})
+				return
+			}
+		}
+
+		for _, operation := range b.DeniedReads {
+			if r.Method == http.MethodGet && query.Has(operation) {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = io.WriteString(w, "<Error><Code>AccessDenied</Code></Error>")
 				return
 			}
 		}
@@ -111,6 +139,43 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 				return
 			}
 			b.Uploads = withoutObject(b.Uploads, upload)
+			w.WriteHeader(204)
+		case r.Method == http.MethodDelete:
+			obj := S3Object{Key: objectKey(r), ID: query.Get("versionId")}
+			b.Deleted = append(b.Deleted, obj)
+
+			if b.DenyDelete != nil && b.DenyDelete(obj) {
+				w.WriteHeader(403)
+				return
+			}
+
+			switch {
+			case obj.ID != "":
+				if obj.ID != b.KeepVersion {
+					b.Versions = withoutObject(b.Versions, obj)
+				}
+			case b.MarkerSignal == "" || b.MarkerSignal == "false":
+				b.Versions = slices.DeleteFunc(b.Versions, func(v S3Object) bool { return v.Key == obj.Key })
+			default:
+				b.Markers = append(b.Markers, S3Object{Key: obj.Key, ID: "hidden"})
+			}
+
+			switch b.MarkerSignal {
+			case "DeleteMarkerVersionId":
+				w.Header().Set("X-Amz-Version-Id", "hidden")
+			case "DeleteMarker":
+				w.Header().Set("X-Amz-Delete-Marker", "true")
+			case "conflicting":
+				w.Header().Add("X-Amz-Delete-Marker", "false")
+				w.Header().Add("X-Amz-Delete-Marker", "true")
+			case "false", "malformed":
+				w.Header().Set("X-Amz-Delete-Marker", b.MarkerSignal)
+			}
+
+			if b.AfterDelete != nil {
+				b.AfterDelete()
+			}
+
 			w.WriteHeader(204)
 		case r.Method == http.MethodPost || r.Method == http.MethodPut:
 			b.writeChunk(w, r)
@@ -159,6 +224,11 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 				return
 			}
 			if b.ReadContent != "" {
+				version := query.Get("versionId")
+				if version != "" && slices.Contains(b.Versions, S3Object{Key: key, ID: version}) {
+					w.Header().Set("X-Amz-Version-Id", version)
+				}
+
 				w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
 				w.Header().Set("Content-Type", "application/octet-stream")
 				_, _ = io.Copy(w, strings.NewReader(b.ReadContent))
@@ -175,8 +245,15 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 			b.Connections.Add(1)
 		}
 	}
-	server.Start()
+
+	if b.IsTLS {
+		server.StartTLS()
+	} else {
+		server.Start()
+	}
+
 	t.Cleanup(server.Close)
+
 	return server
 }
 
@@ -240,12 +317,16 @@ func (b *S3Bucket) list(w http.ResponseWriter, r *http.Request) {
 			func(version S3Object) bool { return hasKey(b.Markers, version.Key) },
 		)
 	}
+
+	prefix := query.Get("prefix")
+	objects = slices.DeleteFunc(objects, func(obj S3Object) bool { return !strings.HasPrefix(obj.Key, prefix) })
+
 	for operation, body := range b.ListingOverride {
 		if query.Has(operation) {
 			writeResult(w, root, struct {
 				Prefix string
 				Body   string `xml:",innerxml"`
-			}{"backup", body})
+			}{prefix, body})
 			return
 		}
 	}
@@ -275,7 +356,7 @@ func (b *S3Bucket) list(w http.ResponseWriter, r *http.Request) {
 		NextUploadID          string `xml:"NextUploadIdMarker,omitempty"`
 		NextContinuationToken string `xml:",omitempty"`
 		Objects               []listedObject
-	}{Prefix: "backup", IsTruncated: b.PageSize > 0 && len(objects) > b.PageSize}
+	}{Prefix: prefix, IsTruncated: b.PageSize > 0 && len(objects) > b.PageSize}
 	if page.IsTruncated {
 		objects = objects[:b.PageSize]
 		last := objects[len(objects)-1]
@@ -319,7 +400,19 @@ func (b *S3Bucket) remove(t *testing.T, w http.ResponseWriter, r *http.Request) 
 	var batch struct {
 		Objects []S3Object `xml:"Object"`
 	}
-	if err := xml.NewDecoder(r.Body).Decode(&batch); err != nil {
+	payload, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Errorf("cannot read S3 delete: %v", err)
+		w.WriteHeader(400)
+		return
+	}
+
+	// S3-compatible servers may require Content-MD5 for batch deletion.
+	// nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
+	digest := md5.Sum(payload)
+	assert.Equal(t, base64.StdEncoding.EncodeToString(digest[:]), r.Header.Get("Content-MD5"))
+
+	if err := xml.Unmarshal(payload, &batch); err != nil {
 		t.Errorf("invalid S3 delete: %v", err)
 		w.WriteHeader(400)
 		return
@@ -327,19 +420,20 @@ func (b *S3Bucket) remove(t *testing.T, w http.ResponseWriter, r *http.Request) 
 	assert.NotEmpty(t, batch.Objects)
 	assert.LessOrEqual(t, len(batch.Objects), 1000)
 	type outcome struct {
-		XMLName      xml.Name
-		Key          string
-		VersionID    string `xml:"VersionId,omitempty"`
-		Code         string `xml:",omitempty"`
-		Message      string `xml:",omitempty"`
-		DeleteMarker bool   `xml:",omitempty"`
-		MarkerID     string `xml:"DeleteMarkerVersionId,omitempty"`
+		XMLName   xml.Name
+		Key       string
+		VersionID string `xml:"VersionId,omitempty"`
+		Code      string `xml:",omitempty"`
+		Message   string `xml:",omitempty"`
 	}
 	var reply struct{ Results []outcome }
 	for _, obj := range batch.Objects {
+		assert.NotEmpty(t, obj.ID, "only exact versions can be deleted in batches")
+
 		b.Deleted = append(b.Deleted, obj)
 		result := outcome{Key: obj.Key, VersionID: obj.ID}
 		result.XMLName.Local = "Deleted"
+
 		if b.DenyDelete != nil && b.DenyDelete(obj) {
 			result.XMLName.Local = "Error"
 			result.Code = "AccessDenied"
@@ -347,21 +441,17 @@ func (b *S3Bucket) remove(t *testing.T, w http.ResponseWriter, r *http.Request) 
 			reply.Results = append(reply.Results, result)
 			continue
 		}
-		switch {
-		case obj.ID == "" && b.MarkerSignal != "":
-			b.Markers = append(b.Markers, S3Object{Key: obj.Key, ID: "hidden"})
-			switch b.MarkerSignal {
-			case "DeleteMarker":
-				result.DeleteMarker = true
-			case "DeleteMarkerVersionId":
-				result.MarkerID = "hidden"
+
+		if obj.ID != b.KeepVersion {
+			if obj.ID == b.MissingVersion {
+				result.XMLName.Local = "Error"
+				result.Code = "NoSuchKey"
 			}
-		case obj.ID == "":
-			b.Versions = slices.DeleteFunc(b.Versions, func(v S3Object) bool { return v.Key == obj.Key })
-		case obj.ID != b.KeepVersion:
+
 			b.Versions = withoutObject(b.Versions, obj)
 			b.Markers = withoutObject(b.Markers, obj)
 		}
+
 		reply.Results = append(reply.Results, result)
 	}
 	if b.AfterDelete != nil {

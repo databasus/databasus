@@ -11,14 +11,18 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Installation method | How Databasus was installed, such as a Docker container, a Helm release or a Desktop package. |
 | Installation type | The running mode, processor architecture and installation method reported by the API and telemetry. |
 | Installation mode | Desktop or Docker. It determines where settings and data live and which clients must be installed. The application mode (development or production) controls development behavior separately. |
+| Desktop distribution | An unpacked application directory containing Electron, the application entry, the UI, the backend and the Desktop tool bundle for one platform. |
+| Managed Desktop backend | The server process that the Desktop launcher starts and stops. |
+| Desktop backend readiness | A one-time confirmation that the backend passed its client checks, started the application and bound the selected loopback address. Health checks report later failures. |
 | Desktop profile | The private directory that holds one Desktop installation’s settings and mutable state. Application resources live beside the executable and can be replaced during an update. |
+| Desktop profile lock | Exclusive access to a profile during service and data operations. The lock does not control window activation. |
 | Database | A user's database that Databasus connects to and backs up. A Files database, which is a set of files and directories on a server, is also a database. The term never means Databasus's own database. |
 | Internal database | The PostgreSQL database that holds Databasus's own accounts, settings, encrypted credentials and backup catalog. |
 | Engine | A kind of database Databasus supports: PostgreSQL, MySQL, MariaDB, MongoDB, SQLite or Files. The term also names the code in `internal/engines` that drives it. |
 | Storage | A place where backups are kept: local disk, S3, NAS, Azure Blob, FTP or SFTP. |
 | S3 destination | The endpoint, region, addressing style, bucket and prefix of a stored file. The resource address for secret reuse covers only the endpoint. |
 | Probe revision | The identifier of the non-secret settings displayed for a saved S3 connection test. It identifies no object version. |
-| Backup deletion protection | A catalog check before manual deletion or removal under a backup retention policy. The policy selects candidates. The check keeps a backup available if S3 Object Lock protects any selected version or Databasus cannot verify protection. A pending deletion records the separate obligation to remove a file. |
+| Backup deletion protection | A catalog check before manual deletion or removal under a backup retention policy. It keeps the backup available if a selected version has a known lock or a required protection check fails. A pending deletion records the separate obligation to remove a file. |
 | Object Lock | Provider protection of individual versions. Backup retention determines which backups Databasus selects for removal. Active-write protection excludes ongoing uploads from cleanup. |
 | Verified retention deadline | Latest confirmed expiry across a file’s objects. A missing or elapsed deadline still requires a removal check. |
 | S3 object version | One stored revision of a key. Permanent deletion by version ID removes that revision. |
@@ -162,6 +166,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Databasus backup incident | One unresolved protection problem, such as a failed, partially saved, overdue or stopped Databasus backup. It carries the state of its system-mail delivery and reminders. It differs from notifications about user databases, which go through workspace notifiers. |
 | Databasus recovery | An operation that replaces the instance's internal state and master key with a Databasus backup and its separately saved key. The instance then runs its work at once. A recovery starts either from mounted files at startup or from an archive file uploaded by root admin. It restores no user database and copies no backup files. |
 | Schema identity | The digest of a release's migration bundle, together with the migration versions applied in a database. A Databasus backup records it, and recovery compares it with the running release. |
+| Setup choice | After language selection, root admin can continue Databasus setup or start recovery. Opening recovery leaves this step pending. |
 | Download token | A single-use token that lets the browser download one logical backup. |
 | Restore target | The database a restore writes into, given with its connection settings and restore options. |
 | Connection draft | The connection settings being entered in the interface, before they are sent. They can belong to a new database, a saved database or a restore target. |
@@ -175,6 +180,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 
 | Term | Meaning |
 | --- | --- |
+| Numbered change series | A group of OpenSpec changes whose proposals explicitly place them in dependency order and name each member’s prerequisites. Each active name starts with a two-digit sequence and a hyphen, as in `02-orders-api`. The remaining name, `orders-api`, is the stable suffix used in references and archives. |
 | Release gate | The set of CI checks a commit on `main` must pass before a version is selected. |
 | Required CI check | A suite, group, shard or individual test that a job declares independently of platform filtering and must verify successfully on that platform. |
 | Severity gate | The release gate job that reads CodeQL alerts by severity and stops the release on an open critical one. |
@@ -187,6 +193,10 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Smoke check | One start-and-probe check of a running image. |
 | CodeQL alert | A result of the static analysis, which can be dismissed on GitHub. |
 | Secret scan finding | A gitleaks result, which can only be allowlisted in `.gitleaksignore`. |
+| Change budget | The allowance for added or replaced lines across one OpenSpec change. Review time has a separate limit. |
+| Change baseline | The Git revision before implementation, fixed across requests, commits and review retries. |
+| Owned paths | Repository-relative files assigned to one change, including additions, deletions and both sides of renames. Other edits stay outside the comparison. |
+| Scoped patch | All committed and pending edits to a change’s owned paths since its change baseline, plus its own OpenSpec artifacts. Only the subset eligible for the change budget counts toward its size. |
 | Review client | The CLI that runs AI reviews and apply consultations: `codex` or `claude`. It is selected explicitly or by the active agent environment. |
 | Review profile | The model selection, reasoning effort, review contract and execution policy of a review. Together they identify which full-review findings and acceptance can be reused. |
 | Screen sketch | A plain ASCII drawing of one new or changed screen or dialog in the `## Screens` section of an OpenSpec change's design. It shows the elements in order, the primary action and the visible English texts, so the interface can be judged before code exists. |
@@ -199,7 +209,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Engine source | An engine's handle on one user database, built from plain connection settings with the secrets in clear text. |
 | Ignorable error | A `pg_restore` error that a restore or verification still counts as success, under a rule the caller chooses. |
 | Client tool bundle | The vendored client tools of one engine version: their directory and the commands they must hold. |
-| Desktop tool bundle | All logical backup and restore clients for one Desktop platform, the internal PostgreSQL server, both remote SQLite readers, runtime libraries, server resources and redistribution materials. |
+| Desktop tool bundle | All logical backup and restore clients for one Desktop platform, the internal PostgreSQL server, both remote SQLite readers, runtime libraries and server resources. |
 | API contract | The user API contract (`backend/api/openapi.yaml`) describes the SPA and script operations. The agent API contract (`backend/api/agent.yaml`) describes the verification agent operations. Each generates its servers and clients, and the user contract also generates frontend types. |
 | Problem | The RFC 9457 error body that every operation of the contract answers with. |
 | Error code | The machine-readable cause in a `Problem`, such as `not_found`. The frontend uses it to choose the text it shows. |
@@ -238,7 +248,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 
 | Term | Meaning |
 | --- | --- |
-| Dependency verification | Checks of known local pins, related declarations and committed client hashes. Native package managers verify their own locked graphs and downloaded content. The updater reviews release age, upstream changes and compatibility. |
+| Dependency verification | Checks of known local pins and related declarations. Native package managers verify their own locked graphs and downloaded content. The updater reviews release age, upstream changes and compatibility. |
 | Release hold | The normal waiting period used when selecting a dependency update. The upgrade guide defines its duration. It also defines how the updater reports missing age information or a departure from that period. |
 
 The [dependency upgrade guide](how-to-upgrade-deps.md) describes the procedure, sources and verification limits.

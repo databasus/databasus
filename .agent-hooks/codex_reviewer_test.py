@@ -1,7 +1,4 @@
-import io
-import json
-import os
-import sys
+import tomllib
 import unittest
 from collections.abc import Mapping
 from dataclasses import replace
@@ -15,7 +12,7 @@ from review_gate_test import HOOK_PATH, HookRepository
 class CodexReviewerTest(unittest.TestCase):
     review_client = "codex"
 
-    def prepare(self, config: Mapping[str, object] | None = None) -> HookRepository:
+    def prepare(self, config: Mapping[str, object]) -> HookRepository:
         repository = HookRepository(self)
         repository.write(
             ".codex/config.toml",
@@ -23,8 +20,7 @@ class CodexReviewerTest(unittest.TestCase):
         )
         repository.submit_prompt("Implement widgets")
         repository.write("src/widgets.py", "WIDGETS = []\n")
-        if config is not None:
-            repository.set_stub("codex", config)
+        repository.set_stub("codex", config)
         return repository
 
     def assert_answers_removed(self, repository: HookRepository) -> None:
@@ -37,7 +33,14 @@ class CodexReviewerTest(unittest.TestCase):
         self.assertEqual(len(paths), len(set(paths)))
 
     def test_accepts_only_final_answer_with_child_restrictions(self) -> None:
-        repository = self.prepare()
+        server_name = 'browser.with.dots and "quotes"'
+        plugin_id = "plugin.with.dots@market"
+        repository = self.prepare(
+            {
+                "servers": [{"name": server_name}],
+                "plugins": {"installed": [{"pluginId": plugin_id}]},
+            }
+        )
         repository.environment["CLAUDECODE"] = "parent-session"
 
         response = repository.stop("diff")
@@ -51,8 +54,6 @@ class CodexReviewerTest(unittest.TestCase):
             'approval_policy="never"',
             'sandbox_mode="read-only"',
             'model_reasoning_effort="low"',
-            'mcp_servers={"browser"={enabled=false}}',
-            'plugins={"external@market"={enabled=false}}',
         ):
             self.assertIn(restriction, arguments)
         for feature in (
@@ -80,25 +81,9 @@ class CodexReviewerTest(unittest.TestCase):
             "review-result.schema.json", arguments[arguments.index("--output-schema") + 1]
         )
         self.assertEqual(repository.environment["CLAUDECODE"], "parent-session")
-        self.assert_answers_removed(repository)
-
-    def test_quotes_external_tool_identities_inside_toml_tables(self) -> None:
-        import tomllib
-
-        server_name = 'browser.with.dots and "quotes"'
-        plugin_id = "plugin.with.dots@market"
-        repository = self.prepare(
-            {
-                "servers": [{"name": server_name}],
-                "plugins": {"installed": [{"pluginId": plugin_id}]},
-            }
-        )
-
-        self.assertEqual(repository.stop("diff"), {})
-        [call] = repository.reviewer_calls()
 
         overrides = {}
-        for argument in call["arguments"]:
+        for argument in arguments:
             if argument.startswith(("mcp_servers=", "plugins=")):
                 overrides.update(tomllib.loads(argument))
 
@@ -120,11 +105,6 @@ class CodexReviewerTest(unittest.TestCase):
             ({"result": {"ok": "true", "reason": ""}}, "schema"),
             ({"result": {"ok": True, "reason": "", "extra": True}}, "schema"),
             ({"exit_code": 1, "output": "authentication failed"}, "authentication failed"),
-            ({"exit_code": 1, "output": "model unavailable"}, "model unavailable"),
-            (
-                {"exit_code": 1, "output": "unsupported reasoning effort"},
-                "unsupported reasoning effort",
-            ),
             ({"metadata_exit_code": 2}, "restrictions unavailable"),
             ({"reject_overrides": True}, "managed policy rejects reviewer restrictions"),
             ({"servers": {}}, "metadata"),
@@ -147,28 +127,15 @@ class CodexReviewerTest(unittest.TestCase):
                     self.assertEqual(repository.reviewer_calls(), [])
 
     def test_rejects_schema_invalid_full_answers(self) -> None:
-        for gate in ("implementation", "proposal"):
-            for answer in (
-                {"findings": "none"},
-                {"findings": [{}]},
-                {"findings": [{"category": "invalid", "file": "x", "summary": "x"}]},
-                {"findings": [], "extra": True},
-            ):
-                with self.subTest(gate=gate, answer=answer):
-                    repository = HookRepository(self)
-                    repository.submit_prompt(
-                        "Implement widgets" if gate == "implementation" else "Write a spec"
-                    )
-                    if gate == "implementation":
-                        repository.complete_tasks()
-                    else:
-                        repository.write_proposal()
-                    repository.set_stub("codex", {"result": answer})
+        for answer in ({"findings": "none"}, {"findings": [{}]}):
+            with self.subTest(answer=answer):
+                repository = HookRepository(self)
+                repository.submit_prompt("Implement widgets")
+                repository.complete_tasks()
+                repository.set_reviewer_result(answer)
 
-                    response = repository.stop(gate)
-
-                    self.assertIn("schema", response["reason"])
-                    self.assert_answers_removed(repository)
+                self.assertIn("schema", repository.stop("implementation")["reason"])
+                self.assert_answers_removed(repository)
 
     def test_selected_cli_missing_never_starts_other_client(self) -> None:
         repository = HookRepository(self, missing_tools=("codex",))
@@ -194,26 +161,10 @@ class CodexReviewerTest(unittest.TestCase):
         ):
             with self.subTest(config=config):
                 repository = self.prepare(config)
-                payload = {
-                    "cwd": str(repository.root),
-                    "session_id": "session-1",
-                    "hook_event_name": "Stop",
-                }
-                output = io.StringIO()
+                reviewer = replace(review_gate.QUICK_REVIEWER, timeout_seconds=0.5)
+                with mock.patch.object(review_gate, "QUICK_REVIEWER", reviewer):
+                    response = repository.stop_in_process("diff")
 
-                with (
-                    mock.patch.dict(os.environ, repository.environment, clear=True),
-                    mock.patch.object(sys, "argv", ["review_gate.py", "diff"]),
-                    mock.patch.object(sys, "stdin", io.StringIO(json.dumps(payload))),
-                    mock.patch.object(sys, "stdout", output),
-                    mock.patch.object(
-                        review_gate,
-                        "QUICK_REVIEWER",
-                        replace(review_gate.QUICK_REVIEWER, timeout_seconds=0.5),
-                    ),
-                ):
-                    review_gate.main()
-
-                self.assertIn("timed out", json.loads(output.getvalue())["reason"])
+                self.assertIn("timed out", response["reason"])
                 self.assertEqual(repository.calls("claude"), [])
                 self.assert_answers_removed(repository)

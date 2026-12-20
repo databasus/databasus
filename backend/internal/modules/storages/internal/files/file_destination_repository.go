@@ -44,13 +44,18 @@ func (r *PendingDeletionRepository) recordDeadline(
 	return nil
 }
 
+type fileDestination struct {
+	providers.FileDestination
+	HasRequestedLock bool `gorm:"column:requires_lock"`
+}
+
 func (r *PendingDeletionRepository) getDestination(
 	ctx context.Context,
 	reference StoredFileReference,
-) (providers.FileDestination, bool, error) {
-	var address providers.FileDestination
+) (fileDestination, bool, error) {
+	var address fileDestination
 	result := database.Conn(ctx, r.db).Raw(`
- SELECT endpoint, region, bucket, prefix, is_virtual_hosted_style
+ SELECT endpoint, region, bucket, prefix, is_virtual_hosted_style, requires_lock
  FROM storages_file_destinations
  WHERE storage_id = ? AND file_name = ?`, reference.StorageID, reference.FileName).Scan(&address)
 	return address, result.RowsAffected == 1, result.Error

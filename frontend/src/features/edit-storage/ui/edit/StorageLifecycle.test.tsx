@@ -476,10 +476,9 @@ describe('S3 protection', () => {
     isVirtualHostedStyle: false,
     isSkipTlsVerify: false,
   };
-  const duration = () => screen.getByLabelText('Protect new backups from deletion (days)');
+  const duration = () => screen.getByLabelText('Backup lock');
   const changeDays = (value: string) => fireEvent.change(duration(), { target: { value } });
   const test = () => fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
-  const confirm = () => fireEvent.click(screen.getByText('Create protected test files'));
   const save = () => screen.queryByRole('button', { name: 'Save' });
   const warning =
     /Even administrators cannot delete protected files early. Clearing this setting or cancelling edits leaves existing locks in place/;
@@ -493,6 +492,8 @@ describe('S3 protection', () => {
       }
       const advanced = screen.getByRole('button', { name: 'Advanced settings' });
       fireEvent.click(advanced);
+      await view.user.type(duration(), '23d');
+      expect(duration()).toHaveProperty('value', '23');
       changeDays('9999999');
       expect(screen.getByText('This period is too long. Enter fewer days.')).toBeTruthy();
       expect(advanced).toHaveProperty('disabled', true);
@@ -503,8 +504,8 @@ describe('S3 protection', () => {
       changeDays('30');
       expect(advanced).toHaveProperty('disabled', false);
       fireEvent.click(advanced);
-      expect(screen.queryByLabelText('Protect new backups from deletion (days)')).toBeNull();
-      expect(screen.getByText(warning)).toBeTruthy();
+      expect(screen.queryByLabelText('Backup lock')).toBeNull();
+      expect(screen.queryByText(warning)).toBeNull();
     },
   );
   it('saves and reloads a minimum and later removes it without resending credentials', async () => {
@@ -518,20 +519,23 @@ describe('S3 protection', () => {
     const view = renderScreen(
       <EditStorageComponent {...props} editingStorage={saved} onChanged={persisted} />,
     );
-    expect(screen.getByText(/The bucket may keep up to two test files/)).toBeTruthy();
+    expect(screen.queryByText(/The bucket may keep up to two test files/)).toBeNull();
     fireEvent.click(screen.getByText('Advanced settings'));
-    expect(
-      screen.getByText(
-        'Set days only if the bucket has no default period. Leave empty to use bucket rules without checking a minimum.',
-      ),
-    ).toBeTruthy();
+    const hint =
+      'Set days only if the bucket has no default protection period. Leave empty to use bucket rules without checking a minimum.';
+    expect(screen.queryByText(hint)).toBeNull();
+    const info = screen.getByRole('button', { name: hint });
+    await view.user.hover(info);
+    expect(await screen.findByText(hint)).toBeTruthy();
+    expect(screen.getByText(warning)).toBeTruthy();
+    await view.user.unhover(info);
+    expect(screen.getByText('days')).toBeTruthy();
     changeDays('0');
     fireEvent.click(screen.getByText('Advanced settings'));
     expect(screen.getByText(/Enter a whole number/)).toBeTruthy();
     changeDays('30');
     test();
-    await screen.findByText(/Cancelling edits will leave them in the bucket/);
-    confirm();
+    expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
     await waitFor(() => expect(persisted).toHaveBeenCalledWith(protectedStorage));
     view.rerender(
@@ -545,7 +549,11 @@ describe('S3 protection', () => {
     expect(duration()).toHaveProperty('value', '30');
     server.use(mockApi.put('/storages/{storageId}', 200, saved));
     changeDays('');
-    expect(screen.getByText(warning)).toBeTruthy();
+    expect(screen.queryByText(warning)).toBeNull();
+    const savedInfo = screen.getByRole('button', { name: hint });
+    await view.user.hover(savedInfo);
+    expect(await screen.findByText(warning)).toBeTruthy();
+    await view.user.unhover(savedInfo);
     await testAndSave();
     await waitFor(() => expect(persisted).toHaveBeenCalledWith(saved));
     view.rerender(
@@ -564,7 +572,7 @@ describe('S3 protection', () => {
     }
   });
   it.each(['duration', 'bucket'])(
-    'cancels the queued probe after a %s edit in the confirmation turn',
+    'cancels the queued probe after a %s edit before dispatch',
     async (field) => {
       server.use(mockApi.post('/storage-tests', 200, { isConnected: true }));
       renderScreen(
@@ -573,10 +581,8 @@ describe('S3 protection', () => {
           editingStorage={{ ...local, settings: { ...settings, objectLockDays: 30 } }}
         />,
       );
-      test();
-      await screen.findByText('Create protected test files');
       await act(async () => {
-        confirm();
+        test();
         if (field === 'duration') changeDays('60');
         else
           fireEvent.change(screen.getByDisplayValue('archive'), {
@@ -586,10 +592,6 @@ describe('S3 protection', () => {
       expect(server.getRequests()).toHaveLength(0);
       expect(save()).toBeNull();
       test();
-      expect((await screen.findByRole('dialog')).textContent).toContain(
-        field === 'bucket' ? 'replacement' : '60',
-      );
-      confirm();
       await screen.findByRole('button', { name: 'Save' });
       expect(server.getRequests()).toHaveLength(1);
     },
@@ -605,8 +607,6 @@ describe('S3 protection', () => {
     );
     changeDays('40');
     test();
-    await screen.findByText('Create protected test files');
-    confirm();
     await waitFor(() => expect(server.getRequests()).toHaveLength(1));
     changeDays('60');
     await act(async () => {
@@ -622,8 +622,6 @@ describe('S3 protection', () => {
     expect(save()).toBeNull();
     server.use(mockApi.post('/storage-tests', 200, { isConnected: true }));
     test();
-    expect((await screen.findByRole('dialog')).textContent).toContain('60');
-    confirm();
     await screen.findByRole('button', { name: 'Save' });
     expect(server.getRequests()).toHaveLength(2);
   });

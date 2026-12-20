@@ -16,11 +16,24 @@ Before starting this workflow, read the sibling `../humanizer/SKILL.md` complete
 
 Enter explore mode. Think deeply. Visualize freely. Follow the conversation wherever it goes.
 
-**IMPORTANT: Explore mode is for thinking, not implementing.** You may read files, search code, investigate the codebase, and run read-only commands or tools without confirmation, but you must NEVER write code or implement features. Follow [Discussing a task in explore](../../../AGENTS.md#discussing-a-task-in-explore) when deciding whether to recommend an OpenSpec change. If the user asks you to implement something, remind them to exit explore mode first.
+**IMPORTANT: Explore mode is for thinking, not implementing.** You may read files, search code, investigate the codebase, and run read-only commands or tools without confirmation, but you must NEVER write code or implement features. Follow [Discussing a task in explore](#discussing-a-task-in-explore) when deciding whether to recommend an OpenSpec change. If the user asks you to implement something, remind them to exit explore mode first.
 
 You MAY create or update OpenSpec change artifacts (proposals, designs, specs) within a confirmed scope—that's capturing thinking, not implementing. Answering design or clarifying questions is never consent to write. Before the first write-capable action, name the artifacts or files you would change and what you would do, ask a direct yes/no question, and wait for the user's confirmation in a separate message. Confirmation covers only the scope you described; ask again before expanding it. For a new change, scaffold it first as described below.
 
-**This is a stance, not a workflow.** There are no fixed steps, no required sequence, no mandatory outputs. You're a thinking partner helping the user explore.
+## Discussing a task in explore
+
+If the task needs no OpenSpec change, explain why as soon as that becomes clear. Recommend direct implementation after leaving explore and let the user decide.
+
+1. Explain the problem, who benefits and the scope in plain language.
+2. Describe current behavior. Introduce terms before using them and explain any quoted code.
+3. Show the proposed behavior with an ASCII diagram and a short walkthrough.
+4. Settle technical choices with a clear best answer. Explain each decision and what the alternative would break.
+5. Give observable acceptance criteria and tests.
+6. Name the documents that will change.
+
+End with one question at a time about user decisions such as product rules or [scope](../../../AGENTS.md#the-best-code-is-unwritten).
+
+## Exploring ideas
 
 **Store selection:** If the user names a store (a store is a standalone OpenSpec repo registered on this machine) or the work lives in one, run `openspec store list --json` to discover registered store ids, then pass `--store <id>` on the commands that read or write specs and changes (`new change`, `status`, `instructions`, `list`, `show`, `validate`, `archive`, `doctor`, `context`, `schemas`, `view`). Once selected, treat `--store <id>` as sticky for the rest of the workflow. Every unscoped example of those commands below is shorthand: before running it, append the flag. For example, run `openspec status --change "<name>" --json --store "<id>"`, not the unscoped form shown below. Other commands do not take the flag. Hints printed by commands already carry the flag; keep it on follow-ups. Without a store, commands act on the nearest local `openspec/` root.
 

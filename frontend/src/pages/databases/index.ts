@@ -1,1 +1,1 @@
-export { DatabasesPage } from '@/pages/databases/ui/DatabasesPage';
+export { DatabasesComponent as DatabasesPage } from '@/pages/databases/ui/DatabasesComponent';

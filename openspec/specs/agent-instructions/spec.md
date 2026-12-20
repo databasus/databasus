@@ -45,15 +45,19 @@ The root `AGENTS.md` SHALL name the place for each of these kinds of information
 - **THEN** the reason is written in `docs/architecture.md` next to the rule it explains, and no separate decision record is created
 
 ### Requirement: The diff reviewer checks edits to agent instructions
-The diff reviewer SHALL check every edit to agent instructions against the requirement "What belongs in agent instructions". When an edit adds an inventory of what exists, a statement about the current state of code, a description of how something works or a retelling of another document, the reviewer SHALL reject the turn and name the place to move that information to. An edit that adds or changes a rule of agent behavior MUST NOT be rejected under this criterion.
+Each edit SHALL be checked once against “What belongs in agent instructions”. The full documentation reviewer owns instruction edits in the completed implementation under review. The quick diff reviewer owns unfinished and unrelated edits in the request. The owner SHALL reject inventories, descriptions of current code or internal mechanisms and retellings of other documents, naming where the information belongs. A rule changing agent behavior MUST NOT be rejected on this basis.
 
 #### Scenario: An edit adds an inventory
-- **WHEN** the agent adds "the backend currently has features X and Y" to a module doc
-- **THEN** the diff reviewer rejects the turn and says that the state of the code is visible in the code
+- **WHEN** an unfinished change lists current backend features in a module instruction file
+- **THEN** the quick diff reviewer rejects the inventory and points to the code
 
 #### Scenario: An edit adds a rule
-- **WHEN** the agent adds a rule that changes agent behavior to `AGENTS.md`
-- **THEN** the diff reviewer does not reject the turn under the instruction content criterion
+- **WHEN** an edit to agent instructions adds a rule that changes agent behavior
+- **THEN** the assigned reviewer accepts it under the instruction content criterion
+
+#### Scenario: A completed change contains an inventory
+- **WHEN** a completed implementation includes an earlier instruction edit listing current backend features
+- **THEN** full documentation review reports a `docs` finding pointing to the code and the quick diff reviewer skips that edit
 
 ### Requirement: Shared documentation explains lasting concepts and reader procedures
 

@@ -9,34 +9,18 @@ description: Write, change, run and review tests in Databasus. Covers how to nam
 
 ## The main rules
 
+Apply [Which tests to keep](../../../docs/testing.md#which-tests-to-keep) before adding a fixture, requesting another test or removing coverage.
+
 - Test what a caller observes: an HTTP operation, an engine against a real server, or a screen. Internal functions are covered through that surface.
 - Would removing the behavior make the test fail? Would a different implementation of the same contract still pass?
 - Never mock our own database, modules or services. A module's test builds the real modules it depends on.
-- A bug fix starts with a test that reproduces the bug. Run it on the unfixed code and see it fail for the reason the bug describes, then fix the code and see it pass.
+- Start each bug fix with a test that reproduces the bug. Reuse an existing one if it fails for the reported reason. Confirm the failure before the fix and a pass afterward.
 - Run every test you wrote or changed and see it pass. A package that only compiled has not passed; say so in the report.
 
 ## Names
 
-A test name has two parts: what is tested and the scenario.
-
-- The Go function names what is tested, in Go style: `TestCreateStorage`, `TestRestoreBackup`.
-- Each scenario is a sentence in `t.Run`, even when the function has only one scenario. The sentence is lowercase, has no period and uses the present tense. It states the result first, then the condition, which starts with `when`, `with`, `without`, `after` or `before`.
-
-```go
-func TestDeleteStorage(t *testing.T) {
-	t.Parallel()
-
-	t.Run("deletes storage when no backup uses it", func(t *testing.T) {
-		t.Parallel()
-		// ...
-	})
-
-	t.Run("returns 409 when a backup is stored in it", func(t *testing.T) {
-		t.Parallel()
-		// ...
-	})
-}
-```
+- A single Go case can name the operation and scenario without `t.Run`, as in `TestGetStorageReturnsNotFoundForAnotherWorkspace`.
+- When grouping cases, name the Go function after the operation and give each `t.Run` a lowercase sentence without a period. State the result in the present tense, then the condition starting with `when`, `with`, `without`, `after` or `before`.
 
 A table test puts the sentence into the `name` field. In Vitest, `describe` names the component or page and `it` holds the sentence. Variables inside a test are named after the domain, such as `createdStorage` or `secondMember`. Never name them `got`, `want`, `result` or `data`. `expectedStatus` in a case table is fine.
 
@@ -44,34 +28,11 @@ A table test puts the sentence into the `name` field. In Vitest, `describe` name
 
 A module's tests live in its root directory in package `<module>_test` and reach the module only through its HTTP operations.
 
-```go
-func TestGetStorage(t *testing.T) {
-	t.Parallel()
-
-	t.Run("returns 404 when storage belongs to another workspace", func(t *testing.T) {
-		t.Parallel()
-		app := apptest.New(t)
-		owner := app.SignUp(t)
-		stranger := app.SignUp(t)
-		storage := owner.CreateLocalStorage(t, owner.CreateWorkspace(t))
-
-		response, err := stranger.Client.GetStorageWithResponse(t.Context(), storage.Id)
-
-		require.NoError(t, err)
-		require.Equal(t, http.StatusNotFound, response.StatusCode())
-	})
-}
-```
-
 - Call operations through the client from `apptest`, which checks every response against the contract. Use a raw `http.Client` only for a request the contract cannot describe, such as malformed JSON.
 - Create data through the API. Direct SQL is allowed only for a state the API cannot create, for data the API does not return, and to clean up outside the test's own database.
-- Extract a helper as soon as a second test repeats the same setup.
-- Cover every operation for these cases:
-  - the successful case;
-  - invalid input;
-  - a request without a session;
-  - a request from a member of another workspace, or from a member whose role is too low;
-  - conflicts of state, such as deleting a storage that holds backups or creating a duplicate.
+- Extract setup only when it simplifies callers. Two short setups can stay inline when that keeps the inputs clear.
+- Cover the outcomes the change can affect. Consider success, invalid input, missing authentication, workspace and role restrictions, and state conflicts such as duplicate creation.
+- A shared access check must fail if the route under test loses protection. See how the [storage access tests](../../../backend/internal/modules/storages/access_test.go) compare responses for missing storage and storage in another workspace.
 - A background job does not run on its own in the test application. Run its pass explicitly, and move the clock instead of waiting for the schedule.
 
 ## Frontend screen tests
@@ -82,7 +43,8 @@ Use the real screen and domain APIs; replace only their HTTP boundary. Use the [
 - Declare each request's explicit method and finite pathname. Do not hide dependencies behind blanket handlers or silence unexpected-request failures.
 - Prefer user-event and accessible role/name queries. Select the locale, theme and router entry the scenario needs through the renderer; use the app-level wrapper for complete-app tests.
 - Hold overlapping work with controlled responses and release each response explicitly. Advance fake clocks only for time-dependent behavior, and wait for an observable processing signal before asserting that no further request, state update or error occurs.
-- Cover reset, stale success/error, unmount and setup-cleanup-setup when changing an asynchronous hook. Verify timer and listener cleanup and callbacks that use the latest options.
+- Check the async outcomes the change can affect. A wording change alone needs only the failure message check. If the change affects which response wins, show that a stale success or error cannot overwrite a newer result.
+- Check affected lifecycle behavior such as reset, unmount, setup after cleanup, timer and listener cleanup, and callbacks using the latest options.
 - Prove harness failures through an isolated runner, checking both nonzero exit and the intended diagnostic. Remove temporary files and terminate child processes on timeout or failure.
 - Unmount before pending responses settle. Restore every global override and browser state the test changes; do not rely on the next test to repair them. A failed test receives the same cleanup.
 
@@ -121,7 +83,7 @@ After you interrupt a run, remove only what that run left behind. Never prune Do
 
 ## Before handing the work over
 
-- Each test names what it tests and describes its scenario in a sentence.
+- Test names identify the behavior and scenario.
 - New behavior is covered at the right layer.
 - Data is prepared through the API. Direct SQL appears only where nothing else works.
 - Nothing of ours is mocked, and no test sleeps.

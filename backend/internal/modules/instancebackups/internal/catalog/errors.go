@@ -39,6 +39,7 @@ var (
 		Detail: "the download token is unknown, used or expired",
 		Errors: nil,
 	}
+	errSpoolSize        = errors.New("the local backup size differs from the recorded size")
 	errSpoolFileMissing = errors.New("the Databasus backup spool file is missing")
 )
 

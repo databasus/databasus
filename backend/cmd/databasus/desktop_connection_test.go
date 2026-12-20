@@ -43,9 +43,13 @@ func checkDesktopConnection(t *testing.T) {
 	}
 
 	require.NoError(t, os.Remove(settingsPath))
-	output, err := host.commandContext(ctx).CombinedOutput()
+	command := host.commandContext(ctx)
+	attachLauncher(t, command)
+
+	output, err := command.CombinedOutput()
 	require.Error(t, err)
 	require.Contains(t, string(output), "read desktop.json")
+	require.NotContains(t, string(output), "desktop: ready")
 	require.NotContains(t, string(output), "http server listening")
 	require.NoFileExists(t, settingsPath)
 	require.NoDirExists(t, host.dataDirectory)
@@ -71,12 +75,15 @@ func checkDesktopConnection(t *testing.T) {
 		require.NoError(t, os.WriteFile(settingsPath, []byte(failure.settings), 0o600))
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 		command := host.commandContext(ctx)
+		attachLauncher(t, command)
+
 		output, err := command.CombinedOutput()
 		waitErr := ctx.Err()
 		cancel()
 		require.NoError(t, waitErr)
 		require.Error(t, err)
 		require.Contains(t, string(output), failure.diagnostic)
+		require.NotContains(t, string(output), "desktop: ready")
 		requireNoMigrationRan(t, fallback, binaryRun{output: string(output)})
 		for _, log := range []string{string(output), string(readHostFile(t, filepath.Join(host.dataDirectory, "databasus.log")))} {
 			require.NotContains(t, log, "wrong-profile-password")

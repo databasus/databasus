@@ -6,14 +6,15 @@ package onboarding
 type Step string
 
 const (
-	StepLanguage   Step = "LANGUAGE"
-	StepMasterKey  Step = "MASTER_KEY"
-	StepServerLoss Step = "SERVER_LOSS"
-	StepCloudLoss  Step = "CLOUD_LOSS"
+	StepLanguage    Step = "LANGUAGE"
+	StepSetupChoice Step = "SETUP_CHOICE"
+	StepMasterKey   Step = "MASTER_KEY"
+	StepServerLoss  Step = "SERVER_LOSS"
+	StepCloudLoss   Step = "CLOUD_LOSS"
 )
 
 // A release adds a step where it belongs, and an upgraded installation then shows it without the
 // steps completed before.
 func getOrderedSteps() []Step {
-	return []Step{StepLanguage, StepMasterKey, StepServerLoss, StepCloudLoss}
+	return []Step{StepLanguage, StepSetupChoice, StepMasterKey, StepServerLoss, StepCloudLoss}
 }

@@ -5,29 +5,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"strings"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-// chunkedManifest lists, in order, the objects a single logical file was split into, with each
-// object's size and sha256. It is written LAST, after every part object is durably committed.
-//
-// Why a manifest instead of just probing {fileName}.part1, .part2, ... until a key 404s:
-//
-//  1. The bytes we store are an encrypted stream with no end-of-stream marker.
-//     Probe-until-404 cannot tell a complete backup from one whose final part
-//     failed to upload, was truncated, or was reaped by lifecycle rules: it would stop at the gap
-//     and hand the restore a silently short, corrupt stream. TotalSize plus the per-part list and
-//     sha256 let GetFile reject a missing/short/corrupted part BEFORE the restore starts, turning
-//     silent data loss into a hard error.
-//  2. Because the manifest is written last, its presence is the atomic "backup is complete" marker.
-//     A crash mid-upload leaves part objects but no manifest, which GetFile treats as a hard error
-//     (it finds neither manifest nor single object) rather than a valid N-part backup.
-//  3. It immunizes reads against S3 eventual consistency: a transient 404 on a middle part can no
-//     longer be misread as the end of the stream.
+const (
+	manifestSuffix  = ".parts"
+	partSuffix      = ".part"
+	partIndexDigits = 6
+	manifestVersion = 1
+)
+
+// The encrypted stream has no end marker. Publishing the manifest last lets
+// readers distinguish a missing chunk from EOF and verify checksums as they read.
 type chunkedManifest struct {
 	Version   int          `json:"version"`
 	TotalSize int64        `json:"totalSize"`
@@ -66,31 +58,14 @@ func manifestObjectKey(baseKey string) string {
 	return baseKey + manifestSuffix
 }
 
-func (b *bucket) writeManifest(
-	ctx context.Context,
-	logger *slog.Logger,
-	client *minio.Client,
-	baseKey string,
-	manifest chunkedManifest,
-) error {
+func (f *fileUpload) writeManifest(ctx context.Context, manifest chunkedManifest) error {
 	body, err := json.Marshal(manifest)
 	if err != nil {
 		return fmt.Errorf("failed to marshal chunk manifest: %w", err)
 	}
 
-	opts := b.putObjectOptions()
-	opts.SendContentMd5 = true
-	opts.ContentType = "application/json"
-
-	manifestKey := manifestObjectKey(baseKey)
-
-	err = b.putObject(
-		ctx,
-		logger,
-		client,
-		objectUpload{request: s3Request{name: "put_manifest", objectKey: manifestKey}, data: body, options: opts},
-	)
-	if err != nil {
+	request := s3Request{name: "put_manifest", objectKey: manifestObjectKey(f.baseKey), contentType: "application/json"}
+	if err = f.putObject(ctx, request, body); err != nil {
 		return fmt.Errorf("failed to write chunk manifest: %w", err)
 	}
 
@@ -99,29 +74,24 @@ func (b *bucket) writeManifest(
 
 func (b *bucket) readManifest(
 	ctx context.Context,
-	client *minio.Client,
+	client *s3.Client,
 	baseKey string,
 ) (chunkedManifest, bool, error) {
 	var manifest chunkedManifest
 
 	manifestKey := manifestObjectKey(baseKey)
 
-	_, err := client.StatObject(ctx, b.settings.Bucket, manifestKey, minio.StatObjectOptions{})
+	object, err := client.GetObject(ctx, &s3.GetObjectInput{Bucket: &b.settings.Bucket, Key: &manifestKey})
 	if err != nil {
-		if minio.ToErrorResponse(err).StatusCode == http.StatusNotFound {
+		if getStatusCode(err) == http.StatusNotFound {
 			return manifest, false, nil
 		}
 
-		return manifest, false, fmt.Errorf("failed to stat chunk manifest: %w", err)
-	}
-
-	object, err := client.GetObject(ctx, b.settings.Bucket, manifestKey, minio.GetObjectOptions{})
-	if err != nil {
 		return manifest, false, fmt.Errorf("failed to read chunk manifest: %w", err)
 	}
-	defer func() { _ = object.Close() }()
+	defer func() { _ = object.Body.Close() }()
 
-	body, err := io.ReadAll(object)
+	body, err := io.ReadAll(object.Body)
 	if err != nil {
 		return manifest, false, fmt.Errorf("failed to read chunk manifest: %w", err)
 	}

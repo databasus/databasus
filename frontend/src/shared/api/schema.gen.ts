@@ -3472,13 +3472,13 @@ export interface components {
             type: "S3";
             /** @description The bucket */
             s3Bucket: string;
-            /** @description The region of the bucket, absent to look it up */
+            /** @description Omit or leave empty for discovery. With no endpoint, discovery uses https://s3.amazonaws.com and a supplied region selects https://s3.<region>.amazonaws.com. In that case the region must be a single DNS label of 1–63 ASCII letters or digits with internal hyphens allowed. Invalid labels produce a field error on `settings.s3Region`. */
             s3Region?: string;
             /** @description The access key ID */
             s3AccessKey?: string;
             /** @description The secret access key */
             s3SecretKey?: string;
-            /** @description The endpoint of a service compatible with S3, absent for AWS */
+            /** @description Omit or leave empty for AWS. Supply a host with optional port and HTTP or HTTPS scheme (default HTTPS). User information, queries and fragments are forbidden, even when empty. A base path requires path-style addressing. Each segment must contain only ASCII letters, digits or `-._~` and cannot be empty, `.` or `..`. One trailing slash is optional. Changing the endpoint requires both keys again. Create, update and draft tests reject invalid addresses before contact with HTTP 400 `invalid_request` on `settings.s3Endpoint` or `settings.s3Region`, together with any missing key fields. An authorized saved test with a current revision returns HTTP 200 with `isConnected=false` for an invalid address without contacting the provider. */
             s3Endpoint?: string;
             /** @description The prefix of every stored object, fixed when the storage is created */
             s3Prefix?: string;
@@ -4428,10 +4428,10 @@ export interface components {
             expiresAt: string;
         };
         /**
-         * @description A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+         * @description A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `SETUP_CHOICE` completes only on continuing setup. Opening recovery leaves it pending. Completing a pending key before a pending choice returns 409. `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
          * @enum {string}
          */
-        OnboardingStep: "LANGUAGE" | "MASTER_KEY" | "SERVER_LOSS" | "CLOUD_LOSS";
+        OnboardingStep: "LANGUAGE" | "SETUP_CHOICE" | "MASTER_KEY" | "SERVER_LOSS" | "CLOUD_LOSS";
         /** @description Whether root admin completed an onboarding step */
         OnboardingStepCompletion: {
             /** @description `true` records the step as completed; `false` is refused */

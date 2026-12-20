@@ -74,7 +74,7 @@ Follow [Blank lines separate logical steps](../AGENTS.md#blank-lines-separate-lo
 
 Always use `BrowserClipboard` (`shared/lib/BrowserClipboard.ts`) for clipboard operations. Never call `navigator.clipboard` directly.
 
-- **Copy:** call `BrowserClipboard.copyToClipboard(text)`. It uses `navigator.clipboard`, with an `execCommand('copy')` fallback for non-secure contexts such as plain HTTP.
+- Call `BrowserClipboard.copyToClipboard(text)` to copy text.
 - **Paste:**
   1. Check `BrowserClipboard.isClipboardApiAvailable()` first.
   2. If it is available, use `BrowserClipboard.readFromClipboard()`.

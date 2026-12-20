@@ -93,7 +93,7 @@ func (s *Service) CompleteStep(ctx context.Context, actor users.Actor, step Step
 		switch step {
 		case StepMasterKey:
 			return s.keyExport.AcknowledgeCurrentKey(txCtx, actor)
-		case StepLanguage, StepServerLoss, StepCloudLoss:
+		case StepLanguage, StepSetupChoice, StepServerLoss, StepCloudLoss:
 			return s.completions.insertIfMissing(txCtx, step, s.clock.Now())
 		}
 

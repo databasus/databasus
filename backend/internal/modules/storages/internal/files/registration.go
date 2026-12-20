@@ -13,8 +13,9 @@ type LocalFileRegistering struct {
 }
 
 type SelectedFile struct {
-	Reference StoredFileReference
-	Selection LocalFileRegistering
+	PreparedSizeBytes *int64
+	Reference         StoredFileReference
+	Selection         LocalFileRegistering
 }
 
 type RegistrationHandler func(context.Context, LocalFileRegistering) error

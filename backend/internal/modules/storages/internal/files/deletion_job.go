@@ -218,13 +218,13 @@ func (j *DeletionJob) deleteFromProvider(ctx context.Context, pending PendingDel
 		return fmt.Errorf("locate storage for deletion: %w", err)
 	}
 
+	access := located.getFileAccess(pending.FileName, j.logger)
 	if settings, ok := located.Location.Settings.(boundSettings); ok {
-		if err = j.store.checkDestination(ctx, pending.GetReference(), settings); err != nil {
+		if access.HasRequestedLock, err = j.store.checkDestination(ctx, pending.GetReference(), settings); err != nil {
 			return err
 		}
 	}
 
-	access := located.getFileAccess(pending.FileName, j.logger)
 	access.Checkpoint = deletionCheckpoint{store: j.store, pending: pending}
 	if err = located.Provider.DeleteFile(ctx, access); err != nil {
 		return err
@@ -241,7 +241,9 @@ func (j *DeletionJob) deleteFromProvider(ctx context.Context, pending PendingDel
 	if !ok {
 		return errDestinationChanged
 	}
-	return j.store.checkDestination(ctx, pending.GetReference(), settings)
+
+	_, err = j.store.checkDestination(ctx, pending.GetReference(), settings)
+	return err
 }
 
 func (j *DeletionJob) reportSummary(ctx context.Context) {

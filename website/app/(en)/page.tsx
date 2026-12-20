@@ -251,7 +251,7 @@ export default function Index() {
                 name: "What is the adoption level of Databasus?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus has over 2.6 million Docker pulls and 9.2k GitHub stars. For comparison, pgBackRest has around 4.5k stars, WAL-G around 4.3k and Barman about 3.3k, which makes Databasus the most popular database backup tool on GitHub.",
+                  text: "Databasus has over 2.6 million Docker pulls and 9.2k GitHub stars. For comparison, pgBackRest has around 4.5k stars, WAL-G around 4.3k and Barman about 3.3k, which makes Databasus the most popular database backup tool on GitHub. Databasus is listed as a backup tool on the official PostgreSQL Wiki and in the CNCF Landscape.",
                 },
               },
               {
@@ -1424,6 +1424,27 @@ export default function Index() {
                 answer={
                   <>
                     Databasus has over 2.6 million Docker pulls and 9.2k GitHub stars. For comparison, pgBackRest has around 4.5k stars, WAL-G around 4.3k and Barman about 3.3k, which makes Databasus the most popular database backup tool on GitHub.
+                    <br />
+                    <br />
+                    Databasus is listed as a backup tool on the{" "}
+                    <a
+                      href="https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      official PostgreSQL Wiki
+                    </a>{" "}
+                    and in the{" "}
+                    <a
+                      href="https://landscape.cncf.io/?item=app-definition-and-development--database--databasus"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      CNCF Landscape
+                    </a>
+                    .
                     <br />
                     <br />
                     It has been accepted into the open-source programs of

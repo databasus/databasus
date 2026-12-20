@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
+	"net/http"
 	"net/url"
 	"strings"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
 type inventoryEntry struct {
@@ -69,13 +71,70 @@ type versioningMode int
 const (
 	versioningUnknown versioningMode = iota
 	inspectionRefused
+	versioningDenied
 	neverVersioned
 	versionHistory
 )
 
-func (b *bucket) inspectVersioning(ctx context.Context, client *minio.Client) versioningMode {
+func (d *inventoryScan) isVerifiedR2() bool {
+	return !d.bucket.settings.IsSkipTLSVerify && IsR2Endpoint(*d.client.Options().BaseEndpoint)
+}
+
+func (d *inventoryScan) inspectVersioning(ctx context.Context) versioningMode {
+	if !d.isVerifiedR2() {
+		return d.bucket.inspectVersioning(ctx, d.client)
+	}
+
+	options := d.client.Options()
+	credentials, err := options.Credentials.Retrieve(ctx)
+	if err != nil {
+		return versioningUnknown
+	}
+
+	// R2 denies header authentication and rejects x-id before evaluating versioning.
+	endpoint := strings.TrimSuffix(*options.BaseEndpoint, "/") + "/" + d.bucket.settings.Bucket
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?versioning=&X-Amz-Expires=60", nil)
+	if err != nil {
+		return versioningUnknown
+	}
+
+	signed, _, err := v4.NewSigner().
+		PresignHTTP(ctx, credentials, request, "UNSIGNED-PAYLOAD", "s3", options.Region, d.bucket.provider.clock.Now())
+	if err != nil {
+		return versioningUnknown
+	}
+
+	request.URL, err = url.Parse(signed)
+	if err != nil {
+		return versioningUnknown
+	}
+
+	// Checks on either side of a delete can have identical signed URLs within one second.
+	request.Header.Set("Cache-Control", "no-cache")
+	response, err := options.HTTPClient.Do(request)
+	if err != nil {
+		return versioningUnknown
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	switch {
+	case response.StatusCode == 400 && HasS3Error(response, "InvalidArgument"):
+		return neverVersioned
+	case response.StatusCode == http.StatusForbidden:
+		return versioningDenied
+	case isInspectionRefused(response.StatusCode):
+		return inspectionRefused
+	case response.StatusCode == 200:
+		return versionHistory
+	default:
+		return versioningUnknown
+	}
+}
+
+func (b *bucket) inspectVersioning(ctx context.Context, client *s3.Client) versioningMode {
 	var config bucketVersioning
-	err := b.readInspection(ctx, client, s3Inspection{query: url.Values{"versioning": {""}}, output: &config})
+	request := inspectResponse(client.GetBucketVersioning, &s3.GetBucketVersioningInput{Bucket: &b.settings.Bucket})
+	err := b.readInspection(ctx, request, &config)
 	if err == nil {
 		if config.Status.value == "Enabled" || config.Status.value == "Suspended" {
 			return versionHistory
@@ -84,6 +143,10 @@ func (b *bucket) inspectVersioning(ctx context.Context, client *minio.Client) ve
 			return neverVersioned
 		}
 		return versioningUnknown
+	}
+
+	if errors.Is(err, errPermissionDenied) {
+		return versioningDenied
 	}
 
 	if errors.Is(err, errInspectionRefused) {
@@ -96,58 +159,63 @@ func (b *bucket) inspectVersioning(ctx context.Context, client *minio.Client) ve
 	return versioningUnknown
 }
 
-func (b *bucket) isVerifiedNeonEndpoint(client *minio.Client) bool {
-	endpoint := client.EndpointURL()
+func (b *bucket) isVerifiedNeonEndpoint(client *s3.Client) bool {
+	endpoint, _ := url.Parse(*client.Options().BaseEndpoint)
 	host := endpoint.Hostname()
 	return endpoint.Scheme == "https" && !b.settings.IsSkipTLSVerify &&
+		(endpoint.Path == "" || endpoint.Path == "/") &&
 		strings.Contains(host, ".storage.") && strings.HasSuffix(host, ".neon.tech")
 }
 
-func (d *fileDeletion) listPage(ctx context.Context, state *deletionInventory) error {
+func (d *inventoryScan) readPage(ctx context.Context, state *deletionInventory) error {
 	cursor := state.Cursor
-	query := url.Values{"prefix": {d.base}}
+	bucketName := &d.bucket.settings.Bucket
 	root := "ListVersionsResult"
+	var request responseInspection
+	var keyMarker, uploadMarker, versionMarker, continuationToken string
+
 	switch {
 	case state.IsMultipart:
 		root = "ListMultipartUploadsResult"
-		query.Set("uploads", "")
-		if cursor.Key != "" {
-			query.Set("key-marker", cursor.Key)
-			query.Set("upload-id-marker", cursor.ID)
-		}
+		keyMarker, uploadMarker = cursor.Key, cursor.ID
+		request = inspectResponse(d.client.ListMultipartUploads, &s3.ListMultipartUploadsInput{
+			Bucket:         bucketName,
+			Prefix:         &d.base,
+			KeyMarker:      optionalValue(keyMarker),
+			UploadIdMarker: optionalValue(uploadMarker),
+		})
 	case state.IsUnversioned:
 		root = "ListBucketResult"
-		query.Set("list-type", "2")
-		if cursor.ID != "" {
-			query.Set("continuation-token", cursor.ID)
-		}
+		continuationToken = cursor.ID
+		request = inspectResponse(d.client.ListObjectsV2, &s3.ListObjectsV2Input{
+			Bucket: bucketName, Prefix: &d.base, ContinuationToken: optionalValue(continuationToken),
+		})
 	default:
-		query.Set("versions", "")
-		if cursor.Key != "" {
-			query.Set("key-marker", cursor.Key)
-			query.Set("version-id-marker", cursor.ID)
-		}
+		keyMarker, versionMarker = cursor.Key, cursor.ID
+		request = inspectResponse(d.client.ListObjectVersions, &s3.ListObjectVersionsInput{
+			Bucket:          bucketName,
+			Prefix:          &d.base,
+			KeyMarker:       optionalValue(keyMarker),
+			VersionIdMarker: optionalValue(versionMarker),
+		})
 	}
 
 	var page inventoryPage
-	if err := d.bucket.readInspection(ctx, d.client, s3Inspection{query: query, output: &page}); err != nil {
+	if err := d.bucket.readInspection(ctx, request, &page); err != nil {
 		return err
 	}
-	// Neon omits Prefix from multipart listings. Each upload key still has to match below.
+
+	// Neon can return bucket-wide uploads and continuation keys when it omits Prefix.
 	isOmittedNeonPrefix := state.IsMultipart && !page.Prefix.isPresent && d.bucket.isVerifiedNeonEndpoint(d.client)
 	if page.XMLName.Local != root || (page.Prefix.value != d.base && !isOmittedNeonPrefix) {
 		return errors.New("unconfirmed S3 inventory")
 	}
 
-	for parameter, marker := range map[string]xmlField{
-		"key-marker":         page.KeyMarker,
-		"version-id-marker":  page.VersionMarker,
-		"upload-id-marker":   page.UploadMarker,
-		"continuation-token": page.ContinuationToken,
-	} {
-		if marker.isPresent && marker.value != query.Get(parameter) {
-			return errors.New("S3 listing returned a different cursor")
-		}
+	if (page.KeyMarker.isPresent && page.KeyMarker.value != keyMarker) ||
+		(page.UploadMarker.isPresent && page.UploadMarker.value != uploadMarker) ||
+		(page.VersionMarker.isPresent && page.VersionMarker.value != versionMarker) ||
+		(page.ContinuationToken.isPresent && page.ContinuationToken.value != continuationToken) {
+		return errors.New("S3 listing returned a different cursor")
 	}
 
 	truncation := strings.TrimSpace(page.IsTruncated.value)
@@ -171,8 +239,13 @@ func (d *fileDeletion) listPage(ctx context.Context, state *deletionInventory) e
 		next.ID = page.NextToken.value
 		next.Key = ""
 	}
+
+	isValidKey := func(key string) bool {
+		return key != "" && (isOmittedNeonPrefix || strings.HasPrefix(key, d.base))
+	}
+
 	if isTruncated &&
-		(next == cursor || next.ID == "" || (root != "ListBucketResult" && !strings.HasPrefix(next.Key, d.base))) {
+		(next == cursor || next.ID == "" || (root != "ListBucketResult" && !isValidKey(next.Key))) {
 		return errors.New("invalid S3 continuation")
 	}
 
@@ -187,12 +260,14 @@ func (d *fileDeletion) listPage(ctx context.Context, state *deletionInventory) e
 		{page.Uploads, &state.Uploads, "ListMultipartUploadsResult"},
 	} {
 		for _, entry := range group.entries {
-			if group.kind != root || !strings.HasPrefix(entry.Key, d.base) ||
+			if group.kind != root || !isValidKey(entry.Key) ||
 				(entry.VersionID != "") != (root == "ListVersionsResult") ||
 				(entry.UploadID != "") != state.IsMultipart {
 				return errors.New("invalid S3 inventory entry")
 			}
-			if entry.Key == d.base || entry.Key == manifestObjectKey(d.base) || isPartObjectKey(d.base, entry.Key) {
+
+			if d.isProbe || entry.Key == d.base || entry.Key == manifestObjectKey(d.base) ||
+				isPartObjectKey(d.base, entry.Key) {
 				*group.target = append(*group.target, entry)
 			}
 		}
@@ -204,7 +279,7 @@ func (d *fileDeletion) listPage(ctx context.Context, state *deletionInventory) e
 	state.Cursor = next
 	if !isTruncated {
 		state.Cursor = inventoryCursor{}
-		state.IsComplete = state.IsMultipart
+		state.IsComplete = d.isProbe || state.IsMultipart
 		state.IsMultipart = true
 	}
 	return nil

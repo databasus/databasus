@@ -19,11 +19,12 @@ import (
 )
 
 type StorageInspections struct {
-	Requests    atomic.Int64
-	IsRefused   atomic.Bool
-	shouldPause atomic.Bool
-	started     chan struct{}
-	release     func()
+	Requests           atomic.Int64
+	IsRefused          atomic.Bool
+	IsPolicyRestricted atomic.Bool
+	shouldPause        atomic.Bool
+	started            chan struct{}
+	release            func()
 }
 
 func (namespace StorageNamespace) ObserveInspections(t *testing.T, owner Session) *StorageInspections {
@@ -42,7 +43,11 @@ func (namespace StorageNamespace) ObserveInspections(t *testing.T, owner Session
 				return
 			}
 		}
-		if checks.IsRefused.Load() && r.Method == http.MethodGet {
+
+		query := r.URL.Query()
+		isPolicy := query.Has("object-lock") || query.Has("retention") || query.Has("legal-hold")
+
+		if r.Method == http.MethodGet && (checks.IsRefused.Load() || isPolicy && checks.IsPolicyRestricted.Load()) {
 			writeAccessDenied(w)
 			return
 		}

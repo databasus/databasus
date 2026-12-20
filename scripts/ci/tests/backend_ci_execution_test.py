@@ -211,6 +211,16 @@ class BackendCiExecutionTest(unittest.TestCase):
                         [f"{packages[0]}\tTestSelected\t{action}\t4.50"],
                     )
 
+                    if group == "storage-providers" and not failing_package:
+                        self.assertEqual(len(step_run.calls), 1)
+                        command = step_run.calls[0]
+                        for flag in ("-p=1", "-parallel=1", "-count=1", "-race"):
+                            self.assertIn(flag, command)
+
+                        self.assertEqual(
+                            [arg for arg in command if arg.startswith("databasus-")], packages
+                        )
+
     def test_uploads_the_durations_of_each_architecture_and_group_even_after_a_failure(
         self,
     ) -> None:
@@ -226,20 +236,6 @@ class BackendCiExecutionTest(unittest.TestCase):
         self.assertIn("uses: actions/upload-artifact@", upload_step)
         self.assertIn("name: backend-durations-${{ matrix.arch }}-${{ matrix.group }}", upload_step)
         self.assertIn("path: ${{ runner.temp }}/backend-durations.tsv", upload_step)
-
-    def test_runs_storage_providers_once_without_fallthrough(self) -> None:
-        status, calls, diagnostic = self.run_backend_step(
-            BackendCiStepSpec(group="storage-providers", packages=[PROVIDER_PACKAGE])
-        )
-
-        self.assertEqual(status, 0, diagnostic)
-        self.assertEqual(len(calls), 1)
-        self.assertIn("-p=1", calls[0])
-        self.assertIn("-parallel=1", calls[0])
-        self.assertIn("-race", calls[0])
-        self.assertEqual(
-            [arg for arg in calls[0] if arg.startswith("databasus-")], [PROVIDER_PACKAGE]
-        )
 
     def test_runs_each_group_selection_once_with_bounded_parallelism(self) -> None:
         for group in (

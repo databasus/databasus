@@ -79,21 +79,26 @@ func (s *Store) canDelete(ctx context.Context, located LocatedStorage, ref Store
 	}
 
 	checker, ok := located.Provider.(deletionChecker)
-	return ok && s.checkDestination(ctx, ref, settings) == nil &&
-		checker.CheckDeletion(ctx, located.getFileAccess(ref.FileName, s.logger)) == nil
+	access := located.getFileAccess(ref.FileName, s.logger)
+	hasRequestedLock, err := s.checkDestination(ctx, ref, settings)
+	access.HasRequestedLock = hasRequestedLock
+
+	return ok && err == nil && checker.CheckDeletion(ctx, access) == nil
 }
 
 func (s *Store) checkDestination(
 	ctx context.Context,
 	ref StoredFileReference,
 	settings boundSettings,
-) error {
+) (bool, error) {
 	address, isFound, err := s.repository.getDestination(ctx, ref)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if !isFound || !settings.MatchesDestination(address) {
-		return errDestinationChanged
+
+	if !isFound || !settings.MatchesDestination(address.FileDestination) {
+		return false, errDestinationChanged
 	}
-	return nil
+
+	return address.HasRequestedLock, nil
 }

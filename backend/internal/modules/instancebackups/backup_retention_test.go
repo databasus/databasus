@@ -127,7 +127,7 @@ func TestApplyInstanceBackupRetention(t *testing.T) {
 				},
 			)
 			require.NoError(t, err)
-			owner.requireNoPendingDeletions(t, remote.StorageID)
+			owner.requireQueuedFiles(t, remote.StorageID)
 			owner.App.RunJobPass(t, storageFileDeletionJob)
 			require.True(t, getCopy(t, owner.getBackup(t, oldest.Id), remote.StorageID).IsDownloadable)
 			remote.RequireFile(t, owner.getStoredFileName(t, oldest, remote.StorageID))
@@ -169,22 +169,18 @@ func TestApplyInstanceBackupRetention(t *testing.T) {
 			getCopy(t, owner.getBackup(t, middle.Id), storageID).Status,
 		)
 		require.True(t, getCopy(t, owner.getBackup(t, middle.Id), storageID).IsDownloadable)
-		owner.requireNoPendingDeletions(t, storageID)
+		owner.requireQueuedFiles(t, storageID)
 
 		middleName := owner.getStoredFileName(t, middle, storageID)
 		checks.IsRefused.Store(false)
+
 		owner.App.RunJobPass(t, retentionJob)
-		var queued []string
-		owner.App.QuerySQL(
-			t,
-			&queued,
-			"SELECT file_name FROM storages_pending_file_deletions WHERE storage_id=?",
-			storageID,
-		)
-		require.Equal(t, []string{middleName}, queued)
+
+		owner.requireQueuedFiles(t, storageID, middleName)
+
 		owner.App.RunJobPass(t, storageFileDeletionJob)
 		namespace.RequireFileAbsent(t, middleName)
-		owner.requireNoPendingDeletions(t, storageID)
+		owner.requireQueuedFiles(t, storageID)
 		require.Equal(
 			t,
 			apiclient.InstanceBackupCopyStatusDELETED,
@@ -199,6 +195,15 @@ func TestApplyInstanceBackupRetention(t *testing.T) {
 		require.Equal(t, last, download(owner.getBackup(t, newest.Id), local))
 		require.Equal(t, first, download(owner.getBackup(t, oldest.Id), storageID))
 		require.Equal(t, last, download(owner.getBackup(t, newest.Id), storageID))
+
+		checks.IsPolicyRestricted.Store(true)
+
+		owner.App.RunJobPass(t, retentionJob)
+
+		require.False(t, getCopy(t, owner.getBackup(t, oldest.Id), storageID).IsDownloadable)
+		require.True(t, getCopy(t, owner.getBackup(t, newest.Id), storageID).IsDownloadable)
+		owner.requireQueuedFiles(t, storageID, name)
+
 		namespace.SetLegalHold(t, name, minio.LegalHoldDisabled)
 	})
 	t.Run("deletes expired copies but keeps the newest stored copy of a destination", func(t *testing.T) {
@@ -289,11 +294,13 @@ func (o instanceOwner) selectRetainedDestinations(t *testing.T, retentionDays in
 	require.NotNil(t, response.JSON200, string(response.Body))
 }
 
-func (o instanceOwner) requireNoPendingDeletions(t *testing.T, storageID uuid.UUID) {
+func (o instanceOwner) requireQueuedFiles(t *testing.T, storageID uuid.UUID, names ...string) {
 	t.Helper()
-	var pending int
-	o.App.QuerySQL(t, &pending, "SELECT count(*) FROM storages_pending_file_deletions WHERE storage_id=?", storageID)
-	require.Zero(t, pending)
+
+	var queued []string
+	o.App.QuerySQL(t, &queued, "SELECT file_name FROM storages_pending_file_deletions WHERE storage_id=?", storageID)
+
+	require.ElementsMatch(t, names, queued)
 }
 
 func (o instanceOwner) getStoredFileName(t *testing.T, backup apiclient.InstanceBackup, storageID uuid.UUID) string {

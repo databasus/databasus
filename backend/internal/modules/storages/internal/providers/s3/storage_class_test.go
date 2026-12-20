@@ -48,7 +48,7 @@ func TestStorageClass(t *testing.T) {
 			} else {
 				require.NoError(t, uploadError)
 				require.NoError(t, connectionError)
-				assert.Equal(t, "payload", string(readWholeFile(t, testedBucket, "payload")))
+				assert.Equal(t, "payload", string(testedBucket.readWholeFile(t, "payload")))
 			}
 
 			writes := proxy.GetWrites()
@@ -88,7 +88,7 @@ func TestStorageClass(t *testing.T) {
 				t,
 				target.provider.SaveFile(t.Context(), target.access("payload"), strings.NewReader(content)),
 			)
-			require.Equal(t, content, string(readWholeFile(t, target, "payload")))
+			require.Equal(t, content, string(target.readWholeFile(t, "payload")))
 			require.NoError(t, target.provider.TestConnection(t.Context(), target.location()))
 			writes := proxy.GetWrites()
 			var operations []string

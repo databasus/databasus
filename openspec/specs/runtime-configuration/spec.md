@@ -170,13 +170,97 @@ Desktop SHALL use the current user's local application data on Windows and the `
 - **WHEN** the user's data directory cannot be determined and no override is given
 - **THEN** the process reports a profile error and exits nonzero without falling back to the working directory or server defaults.
 
+### Requirement: Private Desktop profile preparation
+
+The launcher MUST establish owner-only storage for settings, logs and browser data before writing secrets. It SHALL preserve an owner-controlled regular `.env` with one link inside the private profile, including mode `0644`. The backend handles telemetry read failures.
+
+#### Scenario: Refuse unsafe storage
+- **WHEN** the selected profile, browser session data directory or sensitive destination is redirected or accessible to another account
+- **THEN** refuse access before writing through it and leave the destination unchanged
+
+#### Scenario: Reject damaged settings
+- **WHEN** settings are unreadable, invalid or ambiguous, including duplicate or incorrectly cased fields
+- **THEN** name the settings problem without displaying secrets or replacing the file
+
+### Requirement: Desktop selects free ports
+
+The launcher SHALL prefer saved free ports and choose distinct replacements from 47300 through 47499 on IPv4 loopback for stopped services. It MUST NOT contact a competing listener.
+
+Every reassignment MUST preserve the password and publish the settings atomically only after confirming the switch is safe.
+
+#### Scenario: First launch
+- **WHEN** the launcher prepares a fresh profile and is authorized to publish
+- **THEN** atomically publish valid desktop.json settings with two distinct available IPv4 loopback ports in 47300–47499 and a random nonempty password
+
+#### Scenario: An application owns a saved port
+- **WHEN** one stopped service's saved port is occupied
+- **THEN** retain the other free port and password, and propose a free replacement without publishing it until safe to switch
+
+#### Scenario: No pair is available
+- **WHEN** there are too few free ports
+- **THEN** report the conflict before launching services or changing settings
+
+### Requirement: Windows Desktop runs under an ordinary account
+
+Windows x64 Desktop SHALL provide the same single-instance and shutdown protections as Linux under an ordinary account. Installation and profile paths MUST support spaces and Unicode.
+
+#### Scenario: Open and reopen from a Unicode path
+- **WHEN** the installation and profile paths contain spaces and Unicode and the user starts the relocated application, quits and reopens it
+- **THEN** run the bundled services and reopen the same private workspace without writing beside the executable
+
+#### Scenario: Reopen after the launcher exits
+- **WHEN** the launcher exits while the backend finishes an accepted request
+- **THEN** refuse competing launches before changing the profile or starting services and explain that the profile is in use and the user can try again shortly
+- **AND** allow reopening once the profile is released
+
+### Requirement: Windows Desktop uses private local resources
+
+The Windows launcher MUST require a fully qualified local application data root and owner-only access to private profile data.
+
+#### Scenario: Reject an invalid default location
+- **WHEN** the launcher's `LOCALAPPDATA` is missing, empty, relative, drive-less or nonlocal
+- **THEN** refuse startup before changing the filesystem
+
+#### Scenario: Reject insecure Windows storage
+- **WHEN** the profile, browser session directory or a sensitive destination is redirected or accessible to another account
+- **THEN** refuse before creating secrets and leave the destination, any redirection target and their permissions untouched
+
+### Requirement: The launcher manages one private PostgreSQL server
+
+Desktop SHALL initialize PostgreSQL 17 only in a fresh profile with a random password, password authentication and IPv4 loopback access only. Desktop MUST disable JIT on every managed start. It MUST protect and remove temporary credentials even on failure or cancellation.
+
+#### Scenario: Start after an interruption
+- **WHEN** a completed installation reopens
+- **THEN** reuse its verified surviving process or try ordinary crash recovery on the stopped cluster
+- **AND** keep the data and password when reuse or ordinary recovery succeeds
+
+#### Scenario: Ordinary recovery fails to open the stopped cluster
+- **WHEN** PostgreSQL cannot open the stopped cluster during ordinary recovery
+- **THEN** follow `desktop-wal-recovery`. Linux attempts one forced reset with possible data loss. Windows stops startup without resetting WAL.
+
+### Requirement: Refuse uncertain process ownership
+
+Desktop MUST restrict shutdown to the verified process for its data directory. Before every new server start or database port change, it MUST confirm that no PostgreSQL process is using that directory.
+
+#### Scenario: Conflicting ownership evidence
+- **WHEN** a process has a mismatched executable, data directory or port
+- **THEN** report the conflict, preserve settings and neither reuse nor stop that process or start a second writer
+
+#### Scenario: The PID file is missing and the saved port is free or occupied
+- **WHEN** a PostgreSQL process still uses the data directory or its status is uncertain
+- **THEN** leave the settings unchanged, start no second writer and report how to retry
+
+#### Scenario: Quit or startup failure
+- **WHEN** the Desktop backend has exited or never started
+- **THEN** stop the verified PostgreSQL process within a bounded wait or report uncertain shutdown and exit unsuccessfully
+
 ### Requirement: Desktop reads ports and password supplied by Electron
 
-After argument validation, Desktop startup and database-opening commands SHALL read the selected profile's `desktop.json`. `backendPort` and `postgresPort` SHALL be distinct integers from 1 through 65535. `postgresPassword` SHALL be a nonempty string without NUL. The backend builds its connection string and runs in production mode. The storage probe needs only the directory.
+The Desktop server SHALL require the internal launcher mode and an open control pipe. After argument validation, managed Desktop startup and database-opening commands SHALL read the selected profile's `desktop.json`. `backendPort` and `postgresPort` SHALL be distinct integers from 1 through 65535. `postgresPassword` SHALL be a nonempty string without NUL. The backend builds its connection string and runs in production mode. The storage probe needs only the directory.
 
 #### Scenario: Electron starts the backend without arguments
 
-- **WHEN** Electron prepares the default profile with `backendPort=4105` and `postgresPort=5438`, starts PostgreSQL and launches a complete installation without arguments or `DATABASE_DSN`
+- **WHEN** a backend integration fixture supplies `backendPort=4105` and `postgresPort=5438` in the default profile and launches the installed backend in Electron mode with a control pipe and no arguments or `DATABASE_DSN`
 - **THEN** the backend uses the profile password for `databasus` at `127.0.0.1:5438` and serves the UI and API at `127.0.0.1:4105`.
 
 #### Scenario: Electron has not created settings
@@ -189,6 +273,23 @@ After argument validation, Desktop startup and database-opening commands SHALL r
 - **WHEN** startup or a database command encounters unreadable or malformed `desktop.json`, a missing field or an invalid value
 - **THEN** it reports a profile error and exits nonzero before connecting or listening.
 - **AND** The file remains unchanged and server settings are ignored.
+
+#### Scenario: Standalone invocation
+- **WHEN** someone starts the Desktop server without the internal mode or without its control pipe
+- **THEN** refuse before database access and explain how to open Desktop through the launcher
+
+### Requirement: Desktop reports service lifetime to its launcher
+
+The managed server SHALL signal readiness only for its own bound loopback address after checking logical clients and starting the application. The launcher MUST bound startup and shutdown waits and keep credentials out of diagnostics.
+
+#### Scenario: Startup fails
+- **WHEN** a required logical client fails or another application takes the selected HTTP port
+- **THEN** identify the failed stage and affected tool or port without declaring readiness or contacting the other application
+
+#### Scenario: Control is lost
+- **WHEN** the launcher exits or closes the channel during startup or ordinary service
+- **THEN** cancel remaining startup, stop accepting work and drain active operations within the shutdown deadline
+- **AND** keep competing launches excluded through shutdown and exit within the deadline, releasing the profile on exit
 
 ### Requirement: Server settings cannot affect Desktop
 
@@ -222,6 +323,22 @@ Desktop SHALL consult the selected profile's recovery journal at startup. Prepar
 
 - **WHEN** Apply was accepted but database or key replacement or cleanup is unfinished
 - **THEN** Desktop completes outstanding steps from the journal without repeating imports or completed replacements.
+
+### Requirement: Desktop creates a missing internal database
+
+On every managed launch, after resolving pending recovery, Desktop SHALL create `databasus` if absent from the selected profile's PostgreSQL cluster. It MUST reuse an existing database. Both paths SHALL use the same schema migrations and master key handling as Docker.
+
+#### Scenario: The cluster has no application database
+- **WHEN** Desktop starts with a fresh cluster or reopens a valid profile whose cluster lacks `databasus`
+- **THEN** it creates the database and reaches readiness without manual setup
+
+#### Scenario: Reopen an existing installation
+- **WHEN** Desktop restarts after a user creates an account
+- **THEN** the account remains available and the master key is unchanged
+
+#### Scenario: Database setup fails
+- **WHEN** Desktop cannot check for or create the database
+- **THEN** startup fails without reporting readiness or switching to another cluster
 
 ### Requirement: Users can disable anonymous reporting in the Desktop profile
 

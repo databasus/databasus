@@ -1,0 +1,6 @@
+minimumReleaseAge: 10080
+supportedArchitectures:
+  os: [current, win32]
+  cpu: [current, x64]
+allowBuilds:
+  koffi@3.5.0: false

@@ -31,7 +31,20 @@ jobs:
     env:
       REQUIRED_TESTS: >-
         ${{ matrix.group == 'logical' && './internal/modules/backups/e2e/postgresql/neon:TestBackupAndRestoreOnNeon/restores_every_backup_of_the_owner_and_a_limited_user_into_a_new_database_and_over_the_source' || '' }}
-        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestNeonObjectStorage/saves,_reads_and_deletes_files_with_nothing_left_behind_on_Neon' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestGarageObjectStorage/removes_backup_files_and_unfinished_uploads_after_cancellation' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestNeonObjectStorageCycleOnContainer/passes_both_runs_and_leaves_nothing_when_two_runs_share_a_bucket' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_NEON' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_R2' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_SUPABASE' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_B2' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_B2_RESTRICTED' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_UPCLOUD' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_AWS' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_AWS_plain' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestMinIOObjectStorageProtection/retains_the_original_version_with_explicit_compliance' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorageProtection/preserves_the_backup_when_deletion_is_locked_on_B2' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorageProtection/preserves_the_backup_when_deletion_is_locked_on_R2' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorageProtection/preserves_the_backup_when_deletion_is_locked_on_AWS' || '' }}
     # 22.04 runs Linux 6.8. ubuntu-24.04 moved to Linux 7.0, where mongod 9.0 exits at startup:
     # its kernel check reads Ubuntu's 7.0.0 release string as an rseq-incompatible kernel
     # (SERVER-121912, SERVER-136848).
@@ -286,7 +299,36 @@ jobs:
           TEST_NEON_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_BUCKET || '' }}
           TEST_NEON_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_ACCESS_KEY || '' }}
           TEST_NEON_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_NEON_S3_SECRET_KEY || '' }}
-          TEST_IS_NEON_S3_REQUIRED: ${{ matrix.group == 'storage-providers' && 'true' || '' }}
+          TEST_R2_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_R2_S3_ENDPOINT || '' }}
+          TEST_R2_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_R2_S3_BUCKET || '' }}
+          TEST_R2_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_R2_S3_ACCESS_KEY || '' }}
+          TEST_R2_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_R2_S3_SECRET_KEY || '' }}
+          TEST_AWS_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_AWS_S3_ENDPOINT || '' }}
+          TEST_AWS_S3_REGION: ${{ matrix.group == 'storage-providers' && secrets.TEST_AWS_S3_REGION || '' }}
+          TEST_AWS_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_AWS_S3_BUCKET || '' }}
+          TEST_AWS_S3_PLAIN_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_AWS_S3_PLAIN_BUCKET || '' }}
+          TEST_AWS_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_AWS_S3_ACCESS_KEY || '' }}
+          TEST_AWS_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_AWS_S3_SECRET_KEY || '' }}
+          TEST_B2_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_S3_ENDPOINT || '' }}
+          TEST_B2_S3_REGION: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_S3_REGION || '' }}
+          TEST_B2_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_S3_BUCKET || '' }}
+          TEST_B2_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_S3_ACCESS_KEY || '' }}
+          TEST_B2_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_S3_SECRET_KEY || '' }}
+          TEST_B2_RESTRICTED_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_RESTRICTED_S3_ENDPOINT || '' }}
+          TEST_B2_RESTRICTED_S3_REGION: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_RESTRICTED_S3_REGION || '' }}
+          TEST_B2_RESTRICTED_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_RESTRICTED_S3_BUCKET || '' }}
+          TEST_B2_RESTRICTED_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_RESTRICTED_S3_ACCESS_KEY || '' }}
+          TEST_B2_RESTRICTED_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_RESTRICTED_S3_SECRET_KEY || '' }}
+          TEST_SUPABASE_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_SUPABASE_S3_ENDPOINT || '' }}
+          TEST_SUPABASE_S3_REGION: ${{ matrix.group == 'storage-providers' && secrets.TEST_SUPABASE_S3_REGION || '' }}
+          TEST_SUPABASE_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_SUPABASE_S3_BUCKET || '' }}
+          TEST_SUPABASE_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_SUPABASE_S3_ACCESS_KEY || '' }}
+          TEST_SUPABASE_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_SUPABASE_S3_SECRET_KEY || '' }}
+          TEST_UPCLOUD_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_UPCLOUD_S3_ENDPOINT || '' }}
+          TEST_UPCLOUD_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_UPCLOUD_S3_BUCKET || '' }}
+          TEST_UPCLOUD_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_UPCLOUD_S3_ACCESS_KEY || '' }}
+          TEST_UPCLOUD_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_UPCLOUD_S3_SECRET_KEY || '' }}
+          TEST_IS_CLOUD_S3_REQUIRED: ${{ matrix.group == 'storage-providers' && 'true' || '' }}
           # The durations of every finished test; backend:refresh-shard-weights reads the arm64 ones.
           DURATIONS_FILE: ${{ runner.temp }}/backend-durations.tsv
         run: |
@@ -413,7 +455,7 @@ jobs:
   test-scripts:
     name: test-scripts (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    # A cold run cross-compiles Desktop tools for three targets before the native runner tests.
+    # A cold run builds Desktop for three targets before the native runner tests.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -449,6 +491,13 @@ jobs:
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
         with:
           cache: go
+
+      - name: Build Desktop
+        if: matrix.arch == 'amd64'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf
+          mise run desktop:build
 
       - name: Test development scripts
         run: mise run test-group scripts

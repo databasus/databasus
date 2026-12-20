@@ -125,6 +125,7 @@ func (s *Store) WriteSelectedFile(
 		return WriteReceipt{}, fmt.Errorf("locate storage for write: %w", err)
 	}
 	access := located.getFileAccess(reference.FileName, s.logger)
+	access.PreparedSizeBytes = target.PreparedSizeBytes
 	exclusive, isExclusive := located.Provider.(providers.ExclusiveWriter)
 	settings, requiresDestination := access.Settings.(boundSettings)
 	newRegistration := func() Registration {

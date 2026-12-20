@@ -2,22 +2,22 @@ package s3
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"encoding/xml"
 	"errors"
-	"fmt"
 	"io"
-	"regexp"
-	"strings"
-	"syscall"
+	"net/http"
+	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/google/uuid"
-	"github.com/minio/minio-go/v7"
 
-	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/modules/storages/internal/providers"
 )
 
-// Backup credentials can intentionally deny deletion, so removal is best effort.
 func (b *bucket) testConnection(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s3ConnectionTestTimeout)
 	defer cancel()
@@ -27,214 +27,184 @@ func (b *bucket) testConnection(ctx context.Context) error {
 		return err
 	}
 
-	if err = b.checkProbe(ctx, client, false); err != nil {
-		return err
-	}
-	return b.checkProbe(ctx, client, true)
-}
-
-func (b *bucket) checkProbe(ctx context.Context, client *minio.Client, isMultipart bool) error {
-	key := b.buildObjectKey(connectionTestObjectName + "-" + uuid.NewString())
+	base := b.buildObjectKey(connectionTestObjectName + "-" + uuid.NewString() + "/")
 	content := []byte(connectionTestObjectContent)
-	ownership := uuid.NewString()
-	var options minio.PutObjectOptions
-	var uploaded minio.UploadInfo
-	var err error
-
-	if isMultipart {
-		upload := multipartUpload{bucket: b, core: &minio.Core{Client: client}, key: key, owner: ownership}
-		uploaded, err = upload.probe(ctx, content)
-		if err != nil {
-			return err
-		}
-		options = upload.options
-	} else {
-		options = b.putObjectOptions()
-		options.SendContentMd5 = true
-		options.UserMetadata = map[string]string{"Probe-Owner": ownership}
-		if err = b.prepareCreation(ctx, client, &options); err != nil {
-			return err
-		}
-
-		uploaded, err = client.PutObject(
-			ctx,
-			b.settings.Bucket,
-			key,
-			bytes.NewReader(content),
-			int64(len(content)),
-			options,
-		)
-		if err != nil {
-			if b.settings.ObjectLockDays != nil && isLockProbeFailure(err) {
-				return providers.ErrObjectLock
-			}
-			if errors.Is(err, context.DeadlineExceeded) {
-				return fmt.Errorf("failed to connect to the bucket. Please check params: %w", context.DeadlineExceeded)
-			}
-			switch minio.ToErrorResponse(err).Code {
-			case s3ErrCodeNoSuchBucket:
-				return fmt.Errorf("bucket '%s' does not exist", b.settings.Bucket)
-			case s3ErrCodeAccessDenied:
-				return fmt.Errorf("credentials cannot write to '%s' in bucket '%s'", key, b.settings.Bucket)
-			}
-			if cause, ok := errors.AsType[syscall.Errno](err); ok {
-				return fmt.Errorf("failed to upload test file to S3: %w", cause)
-			}
-			return fmt.Errorf("failed to upload test file to S3: %s", b.probeDiagnostic(err))
-		}
+	single, err := b.put(ctx, client, objectWrite{key: base + "single", payload: content})
+	if err != nil {
+		return b.probeWriteFailure(base+"single", err)
 	}
 
-	err = b.verifyProbe(
-		ctx,
-		client,
-		probeObject{
-			object: committedObject{key: key, version: uploaded.VersionID, minimum: options.RetainUntilDate},
-			owner:  ownership,
-		},
-	)
+	first := probeObject{object: single}
+	if err = b.verifyProbe(ctx, client, &first); err != nil {
+		return b.probeReadFailure(single.key, err)
+	}
+
+	upload := multipartUpload{bucket: b, client: client, key: base + "multipart"}
+	scan := inventoryScan{bucket: b, client: client, base: base, isProbe: true}
+
+	completed, err := upload.probe(ctx, content)
 	if err == nil {
-		return nil
+		second := probeObject{object: completed}
+		err = b.verifyProbe(ctx, client, &second)
+		if err == nil {
+			return scan.cleanupProbes(ctx, [2]probeObject{first, second})
+		}
+
+		if errors.Is(err, errMissingProbeVersion) ||
+			(errors.Is(err, providers.ErrObjectLock) && !second.object.hasImmutableVersion()) {
+			return b.probeFailure("READ_BACK", err)
+		}
+
+		err = b.probeFailure("READ_BACK", err)
 	}
-	if isMultipart {
-		return b.probeFailure("READ_BACK", err)
+
+	if first.target.VersionID != "" {
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer stop()
+
+		if !scan.isProtected(cleanup, first) {
+			_ = scan.deleteObject(cleanup, first.target)
+		}
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("failed to connect to the bucket. Please check params: %w", context.DeadlineExceeded)
-	}
-	if response, ok := errors.AsType[minio.ErrorResponse](err); ok && response.Code == s3ErrCodeAccessDenied {
-		return fmt.Errorf("%w from '%s', so restores would fail", errProbeReadDenied, key)
-	}
-	if errors.Is(err, providers.ErrObjectLock) {
-		return providers.ErrObjectLock
-	}
-	return fmt.Errorf("failed to read test file from S3: %s", b.probeDiagnostic(err))
+
+	return err
 }
 
 type probeObject struct {
 	object committedObject
-	owner  string
+	target inventoryEntry
 }
 
-func (b *bucket) verifyProbe(ctx context.Context, client *minio.Client, probe probeObject) error {
-	key, version, ownership := probe.object.key, probe.object.version, probe.owner
-	content := []byte(connectionTestObjectContent)
-	if err := b.verifyCommit(
-		ctx,
-		client,
-		probe.object,
-	); err != nil {
+func (b *bucket) verifyProbe(ctx context.Context, client *s3.Client, probe *probeObject) error {
+	if err := b.verifyCommit(ctx, client, probe.object); err != nil {
 		return err
-	}
-	if version == "" && b.inspectVersioning(ctx, client) != neverVersioned {
-		return errMissingProbeVersion
 	}
 
-	core := minio.Core{Client: client}
-	object, _, headers, err := core.GetObject(ctx, b.settings.Bucket, key, minio.GetObjectOptions{VersionID: version})
+	probe.target.Key = probe.object.key
+	version := probe.object.version
+	var readErr error
+
+	if version != "" {
+		readErr = b.readProbe(ctx, client, probe)
+		if readErr == nil && (probe.target.VersionID != "" || version == "null") {
+			return nil
+		}
+
+		isUnsupported := getStatusCode(readErr) == http.StatusNotImplemented &&
+			getErrorCode(readErr) == "NotImplemented"
+		if !probe.object.minimum.IsZero() &&
+			(readErr == nil || errors.Is(readErr, errMissingVersion) || isUnsupported) {
+			return errors.Join(providers.ErrObjectLock, readErr)
+		}
+
+		if readErr != nil && !isUnsupported {
+			return readErr
+		}
+	}
+
+	if b.inspectVersioning(ctx, client) == versionHistory {
+		if version == "" {
+			return errMissingProbeVersion
+		}
+
+		return cmp.Or(readErr, errMissingVersion)
+	}
+
+	if version != "" && readErr == nil {
+		return nil
+	}
+
+	byKey := *probe
+	byKey.object.version = ""
+	return b.readProbe(ctx, client, &byKey)
+}
+
+func (b *bucket) readProbe(ctx context.Context, client *s3.Client, probe *probeObject) error {
+	request := inspectResponse(client.GetObject, &s3.GetObjectInput{
+		Bucket: &b.settings.Bucket, Key: &probe.object.key, VersionId: optionalValue(probe.object.version),
+	})
+
+	var verification error
+	err := request(ctx, func(response *http.Response) {
+		verification = probe.checkReadback(response)
+	})
 	if err != nil {
 		return err
 	}
-	defer func() { _ = object.Close() }()
-	stored, err := io.ReadAll(io.LimitReader(object, int64(len(content)+1)))
-	if err != nil {
-		return err
+
+	return verification
+}
+
+func (probe *probeObject) checkReadback(response *http.Response) error {
+	if response.StatusCode != http.StatusOK {
+		return probeResponseFailure(response)
 	}
+
+	if !hasConsistentErrorHeaders(response, "") {
+		return errInspectionUnavailable
+	}
+
+	content := []byte(connectionTestObjectContent)
+	stored, err := io.ReadAll(io.LimitReader(response.Body, int64(len(content)+1)))
+	if err != nil {
+		return safeTransportError(err)
+	}
+
 	if !bytes.Equal(stored, content) {
 		return errProbeContent
 	}
-	if version == "" || version == "null" {
-		if headers.Get("X-Amz-Meta-Probe-Owner") != ownership {
-			return errProbeOwnership
-		}
-		// An ETag cannot distinguish a replacement with identical bytes.
+
+	versions := response.Header.Values("X-Amz-Version-Id")
+	version := probe.object.version
+	if len(versions) == 0 {
 		return nil
 	}
-	_ = client.RemoveObject(ctx, b.settings.Bucket, key, minio.RemoveObjectOptions{VersionID: version})
+
+	if len(versions) != 1 || versions[0] == "" || version != "" && versions[0] != version {
+		return errMissingVersion
+	}
+
+	if probe.object.hasImmutableVersion() {
+		probe.target.VersionID = version
+	}
+
 	return nil
 }
 
-func (u *multipartUpload) probe(ctx context.Context, data []byte) (minio.UploadInfo, error) {
+func probeResponseFailure(response *http.Response) error {
+	var failure struct {
+		XMLName       xml.Name `xml:"Error"`
+		Code, Message xmlField
+	}
+
+	status := response.StatusCode
+	if decodeInspection(response.Body, &failure) != nil || !hasConsistentErrorHeaders(response, failure.Code.value) {
+		return responseError{StatusCode: status}
+	}
+
+	return responseError{
+		StatusCode: status,
+		Code:       getResponseCode(failure.Code.value),
+		Message:    getSafeMessage(failure.Message.value),
+	}
+}
+
+func (u *multipartUpload) probe(ctx context.Context, data []byte) (committedObject, error) {
 	if err := u.start(ctx); err != nil {
-		return minio.UploadInfo{}, u.bucket.probeFailure("INITIATE", err)
+		return committedObject{}, u.bucket.probeFailure("INITIATE", err)
 	}
 
-	part, err := u.putPart(ctx, 1, data)
+	defer u.abort(ctx, 2*time.Second)
+
+	part, err := u.putPart(ctx, backupPart{number: 1, data: data})
 	if err != nil {
-		u.abort(ctx)
-		return minio.UploadInfo{}, u.bucket.probeFailure("UPLOAD_PART", err)
+		return committedObject{}, u.bucket.probeFailure("UPLOAD_PART", err)
 	}
 
-	result, err := u.complete(ctx, []minio.CompletePart{{PartNumber: 1, ETag: part.ETag}})
+	completed, err := u.complete(ctx, []types.CompletedPart{{PartNumber: aws.Int32(1), ETag: part.ETag}})
 	if err != nil {
-		u.abort(ctx)
-		return minio.UploadInfo{}, u.bucket.probeFailure("COMPLETE", err)
+		return committedObject{}, u.bucket.probeFailure("COMPLETE", err)
 	}
-	return result, nil
+
+	return completed, nil
 }
-
-func (b *bucket) probeFailure(stage string, err error) error {
-	isLockFailure := errors.Is(err, providers.ErrObjectLock)
-	if stage == "INITIATE" && b.settings.ObjectLockDays != nil && !isLockFailure {
-		if response, ok := errors.AsType[minio.ErrorResponse](err); ok && response.StatusCode < 500 {
-			switch response.Code {
-			case s3ErrCodeAccessDenied, "InvalidRequest", "InvalidArgument":
-				isLockFailure = probeProtectionReason.MatchString(response.Message)
-			case "InvalidObjectLockConfiguration",
-				"ObjectLockConfigurationNotFoundError",
-				"InvalidRetentionPeriod":
-				isLockFailure = true
-			}
-		}
-	}
-	return &providers.MultipartProbeError{
-		Stage:         stage,
-		Diagnostic:    b.probeDiagnostic(err),
-		IsLockFailure: isLockFailure,
-	}
-}
-
-func (b *bucket) probeDiagnostic(err error) string {
-	switch {
-	case errors.Is(err, providers.ErrObjectLock):
-		return providers.ErrObjectLock.Error()
-	case errors.Is(err, context.DeadlineExceeded):
-		return "S3 request timed out"
-	case errors.Is(err, errMissingUploadID),
-		errors.Is(err, errMissingProbeVersion),
-		errors.Is(err, errProbeContent),
-		errors.Is(err, errProbeOwnership):
-		return err.Error()
-	}
-
-	response, ok := errors.AsType[minio.ErrorResponse](err)
-	if !ok {
-		return "S3 did not return a valid response"
-	}
-
-	// A provider can echo signed headers, credentials or URLs in either XML field.
-	params, paramsErr := b.getClientParams()
-	if paramsErr != nil {
-		return "S3 request failed"
-	}
-	safe := func(value string) bool {
-		return value != "" && !strings.Contains(value, params.accessKey) &&
-			!strings.Contains(value, params.secretKey) &&
-			logging.Redact(value) == value
-	}
-	reason := fmt.Sprintf("S3 returned HTTP %d", response.StatusCode)
-	if probeCode.MatchString(response.Code) && safe(response.Code) {
-		reason = response.Code
-	}
-	if probeMessage.MatchString(response.Message) && safe(response.Message) {
-		return reason + ": " + response.Message
-	}
-	return reason
-}
-
-var (
-	probeProtectionReason = regexp.MustCompile(
-		`(?i)\b((put|get)objectretention|retention|retain-until-date|object[ -]?lock)\b`,
-	)
-	probeCode    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,63}$`)
-	probeMessage = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9 .,()'-]{0,255}$`)
-)

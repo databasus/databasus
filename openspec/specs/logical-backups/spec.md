@@ -52,7 +52,7 @@ After policy selection, retention SHALL also keep backups blocked under `backup-
 
 #### Scenario: A protected copy does not use a count slot
 
-- **WHEN** the policy keeps one of three completed backups older than one hour and the middle backup is protected
+- **WHEN** the policy keeps one of three completed backups older than one hour and `backup-deletion-protection` confirms protection on the middle backup
 - **THEN** retention requests deletion only for the oldest backup and keeps the newest and the protected backup
 - **AND** after release the next pass removes the middle backup
 
@@ -87,12 +87,12 @@ Deleting a logical backup SHALL remove it from the backup list and SHALL request
 
 #### Scenario: A backup stays restorable during a legal hold
 
-- **WHEN** a member with delete permission tries to delete a backup with a legal hold on one stored copy
+- **WHEN** a member with delete permission tries to delete a backup and `backup-deletion-protection` confirms a legal hold on one stored copy
 - **THEN** the request returns 409 and restoring the backup still returns the original records
 
 #### Scenario: A protected backup is still copying
 
-- **WHEN** a user tries to delete a backup while a stored copy is protected and another copy is being written
+- **WHEN** a user tries to delete a backup while another copy is being written and `backup-deletion-protection` confirms protection on a stored copy
 - **THEN** the request returns 409 and the same upload can finish without a new attempt or a deletion request
 
 #### Scenario: A restore reads the backup

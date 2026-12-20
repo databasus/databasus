@@ -13,7 +13,8 @@ import {
   buildStatus,
   localChoice,
   s3Choice,
-} from '@/pages/instance-settings/ui/instance-backups/instanceBackups.fixture';
+} from '@/entities/instance-backups';
+import { DesktopContext, type InstanceSettings } from '@/entities/users';
 import { InstanceBackupsSection } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupsSection';
 import { InstanceSettingsPage } from '@/pages/instance-settings/ui/InstanceSettingsPage';
 import { API_BASE_PATH } from '@/shared/api';
@@ -29,6 +30,16 @@ import { LanguageThemeControlComponent } from '@/shared/ui';
 const server = setUpMockApi();
 const dictionary = DICTIONARIES.en;
 const text = dictionary.instanceBackups;
+
+const serverSettings: InstanceSettings = {
+  isAllowExternalRegistrations: false,
+  isAllowMemberInvitations: false,
+  isMemberAllowedToCreateWorkspaces: false,
+  twoFactorRequirement: 'OFF',
+  isEmailConfigured: true,
+  installationType: 'server-x64-docker',
+  isPublicUrlConfigured: false,
+};
 
 const s3Destination: InstanceBackupDestinationHealth = {
   storageId: s3Choice.storageId,
@@ -137,15 +148,7 @@ describe('InstanceBackupsSection', () => {
   it('shows the section only to root admin', async () => {
     activateSession({ userId: 'admin' });
     server.use(
-      mockApi.get('/instance-settings', 200, {
-        isAllowExternalRegistrations: false,
-        isAllowMemberInvitations: false,
-        isMemberAllowedToCreateWorkspaces: false,
-        twoFactorRequirement: 'OFF',
-        isEmailConfigured: true,
-        installationType: 'server-x64-docker',
-        isPublicUrlConfigured: false,
-      }),
+      mockApi.get('/instance-settings', 200, serverSettings),
       mockApi.get('/verification-agents', 200, { items: [] }),
       mockApi.get('/audit-events', 200, { items: [] }),
     );
@@ -165,6 +168,33 @@ describe('InstanceBackupsSection', () => {
     renderScreen(<InstanceSettingsPage isRootAdmin />);
 
     expect(await screen.findByRole('heading', { name: text.title })).toBeTruthy();
+  });
+
+  it('keeps backups, mail and audit logs without access controls on Desktop', async () => {
+    activateSession({ userId: 'admin' });
+    server.use(
+      mockApi.get('/instance-settings', 200, {
+        ...serverSettings,
+        isEmailConfigured: false,
+        installationType: 'desktop-x64-dev',
+      }),
+      mockApi.get('/audit-events', 200, { items: [] }),
+    );
+    useSectionResponses();
+
+    renderScreen(
+      <DesktopContext value>
+        <InstanceSettingsPage isRootAdmin />
+      </DesktopContext>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Mail server' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: text.title })).toBeTruthy();
+    expect(screen.getByText('Audit Logs')).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Allow external registrations' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Allow member invitations' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Members can create workspaces' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Require 2FA' })).toBeNull();
   });
 
   describe('on a new installation', () => {
@@ -1386,15 +1416,7 @@ describe('InstanceBackupsSection', () => {
     it('moves focus to the mail server section when Configure SMTP is chosen', async () => {
       activateSession({ userId: 'root' });
       server.use(
-        mockApi.get('/instance-settings', 200, {
-          isAllowExternalRegistrations: false,
-          isAllowMemberInvitations: false,
-          isMemberAllowedToCreateWorkspaces: false,
-          twoFactorRequirement: 'OFF',
-          isEmailConfigured: false,
-          installationType: 'server-x64-docker',
-          isPublicUrlConfigured: false,
-        }),
+        mockApi.get('/instance-settings', 200, { ...serverSettings, isEmailConfigured: false }),
         mockApi.get('/verification-agents', 200, { items: [] }),
         mockApi.get('/audit-events', 200, { items: [] }),
       );

@@ -1148,10 +1148,11 @@ func (e NotificationTrigger) Valid() bool {
 
 // Defines values for OnboardingStep.
 const (
-	OnboardingStepCLOUDLOSS  OnboardingStep = "CLOUD_LOSS"
-	OnboardingStepLANGUAGE   OnboardingStep = "LANGUAGE"
-	OnboardingStepMASTERKEY  OnboardingStep = "MASTER_KEY"
-	OnboardingStepSERVERLOSS OnboardingStep = "SERVER_LOSS"
+	OnboardingStepCLOUDLOSS   OnboardingStep = "CLOUD_LOSS"
+	OnboardingStepLANGUAGE    OnboardingStep = "LANGUAGE"
+	OnboardingStepMASTERKEY   OnboardingStep = "MASTER_KEY"
+	OnboardingStepSERVERLOSS  OnboardingStep = "SERVER_LOSS"
+	OnboardingStepSETUPCHOICE OnboardingStep = "SETUP_CHOICE"
 )
 
 // Valid indicates whether the value is a known member of the OnboardingStep enum.
@@ -1164,6 +1165,8 @@ func (e OnboardingStep) Valid() bool {
 	case OnboardingStepMASTERKEY:
 		return true
 	case OnboardingStepSERVERLOSS:
+		return true
+	case OnboardingStepSETUPCHOICE:
 		return true
 	default:
 		return false
@@ -4287,7 +4290,7 @@ type OAuthSignInRequest struct {
 	RedirectUri string `json:"redirectUri"`
 }
 
-// OnboardingStep A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
+// OnboardingStep A step of root admin's onboarding. `LANGUAGE` asks to choose the interface language, `SETUP_CHOICE` completes only on continuing setup. Opening recovery leaves it pending. Completing a pending key before a pending choice returns 409. `MASTER_KEY` asks to save the master key, `SERVER_LOSS` explains recovery after the Databasus server is lost, and `CLOUD_LOSS` explains keeping backups in two clouds
 type OnboardingStep string
 
 // OnboardingStepCompletion Whether root admin completed an onboarding step
@@ -4806,13 +4809,13 @@ type S3StorageSettings struct {
 	// S3Bucket The bucket
 	S3Bucket string `json:"s3Bucket"`
 
-	// S3Endpoint The endpoint of a service compatible with S3, absent for AWS
+	// S3Endpoint Omit or leave empty for AWS. Supply a host with optional port and HTTP or HTTPS scheme (default HTTPS). User information, queries and fragments are forbidden, even when empty. A base path requires path-style addressing. Each segment must contain only ASCII letters, digits or `-._~` and cannot be empty, `.` or `..`. One trailing slash is optional. Changing the endpoint requires both keys again. Create, update and draft tests reject invalid addresses before contact with HTTP 400 `invalid_request` on `settings.s3Endpoint` or `settings.s3Region`, together with any missing key fields. An authorized saved test with a current revision returns HTTP 200 with `isConnected=false` for an invalid address without contacting the provider.
 	S3Endpoint *string `json:"s3Endpoint,omitempty"`
 
 	// S3Prefix The prefix of every stored object, fixed when the storage is created
 	S3Prefix *string `json:"s3Prefix,omitempty"`
 
-	// S3Region The region of the bucket, absent to look it up
+	// S3Region Omit or leave empty for discovery. With no endpoint, discovery uses https://s3.amazonaws.com and a supplied region selects https://s3.<region>.amazonaws.com. In that case the region must be a single DNS label of 1–63 ASCII letters or digits with internal hyphens allowed. Invalid labels produce a field error on `settings.s3Region`.
 	S3Region *string `json:"s3Region,omitempty"`
 
 	// S3SecretKey The secret access key

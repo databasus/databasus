@@ -23,8 +23,6 @@ interface Props {
   ) => void;
 }
 
-// PostgreSQL maps to the logical type as a tentative default; the backup-type
-// (logical vs physical) is chosen on the next step.
 const databaseEngineTypes = [
   DatabaseType.POSTGRES_LOGICAL,
   DatabaseType.MYSQL,

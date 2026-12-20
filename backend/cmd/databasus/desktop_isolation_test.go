@@ -66,7 +66,13 @@ func checkDesktopIsolation(t *testing.T) {
 	checkRefusal := func(diagnostic string) {
 		t.Helper()
 		for _, args := range [][]string{nil, {"--list-admins"}, {"--test-storage"}} {
-			output, err := primary.commandContext(ctx, args...).CombinedOutput()
+			command := primary.commandContext(ctx, args...)
+
+			if len(args) == 0 {
+				attachLauncher(t, command)
+			}
+
+			output, err := command.CombinedOutput()
 			require.Error(t, err)
 			require.Contains(t, string(output), diagnostic)
 			require.NotContains(t, string(output), "storage test passed")

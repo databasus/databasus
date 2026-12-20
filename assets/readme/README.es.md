@@ -335,7 +335,9 @@ Las vulnerabilidades corregidas se publican como avisos, con CVE cuando se asign
 
 Indique días solo en un bucket con Object Lock activo y sin plazo predeterminado. Databasus verifica la protección irreversible COMPLIANCE de cada versión desde el inicio de la carga. Si deja el campo vacío, se aplican las reglas del bucket y la protección se comprueba al borrar. Pause las cargas y pruebas y espere a que terminen antes de cambiar las reglas. Un plazo explícito puede anular una regla nueva entre la consulta y la escritura.
 
-Permita leer la configuración y las versiones, consultar y fijar plazos, listar y borrar versiones y consultar Legal Hold. Si indica un mínimo de días y Databasus no puede confirmar que S3 guardó el objeto, la escritura falla y la limpieza queda pendiente. Si deja el campo vacío y se pierde la respuesta, Databasus puede reintentar la carga y completarla. Si se pierde la respuesta, hay un bloqueo o no se puede borrar con seguridad un archivo reemplazable, elimine los archivos de prueba tras vencer la protección.
+Permita consultar la configuración de Object Lock, los plazos de retención y el estado de Legal Hold, fijar los plazos y listar, leer y borrar versiones. Si no fijó un plazo mínimo al subir la copia de seguridad, Databasus puede eliminarla del catálogo aunque S3 deniegue o no admita esas consultas. Un bloqueo oculto puede dejar archivos en el bucket e impedir definitivamente la restauración.
+
+Si indica un mínimo de días y Databasus no puede confirmar que S3 guardó el objeto, la escritura falla y la limpieza queda pendiente. Si deja el campo vacío y se pierde la respuesta, Databasus puede reintentar la carga y completarla. Si se pierde la respuesta, hay un bloqueo o no se puede borrar con seguridad un archivo reemplazable, elimine los archivos de prueba tras vencer la protección.
 
 Antes de actualizar, coteje los archivos y borrados pendientes con el destino actual. No se pueden reconstruir destinos anteriores y podrían borrarse versiones del bucket equivocado de forma permanente. La migración registra el destino actual de los archivos y borrados pendientes sin historial de direcciones.
 
@@ -348,3 +350,6 @@ Este proyecto está publicado bajo la licencia Apache 2.0. Consulte el archivo [
 ## 💬 Comunidad
 
 Únase a nuestra gran comunidad de desarrolladores, DBA e ingenieros DevOps. Converse con nosotros en Telegram [@databasus_community](https://t.me/databasus_community) y en [Discord](https://databasus.com/discord).
+
+- [Databasus en la wiki oficial de PostgreSQL](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool)
+- [Databasus en el catálogo CNCF Landscape](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus)

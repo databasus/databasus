@@ -2,13 +2,18 @@
 
 ## Purpose
 
-Defines a maintainer-led dependency upgrade procedure and bounded automated checks for known pins, coordinated versions and local artifact integrity.
+Defines a maintainer-led dependency upgrade procedure and bounded automated checks for known pins and required platform records.
 
 ## Requirements
 
 ### Requirement: Maintainers have one upgrade procedure
 
 The repository SHALL provide a guide usable by people and agents covering application and website packages, development tools, test dependencies, workflow actions, container inputs, database clients and verification extensions. It SHALL identify authoritative manifests and official sources, explain release selection and coordinated changes, require a reviewable plan before implementation, and describe functional checks and the final report. The updater SHALL review release notes, compatibility, security and end-of-life status, including newly introduced dependency surfaces. Host prerequisites, first-party images and intentionally historical fixtures SHALL be distinguished from current third-party inputs.
+
+#### Scenario: A runtime version changes
+
+- **WHEN** a maintainer updates a runtime, package manager or verification image
+- **THEN** the maintainer checks related versions across the relevant manifests, builds, catalogs and test environments during the update
 
 #### Scenario: An agent prepares an update
 
@@ -48,22 +53,22 @@ Application and development-tool installations SHALL consume their authoritative
 
 ### Requirement: Local verification checks known declarations without network access
 
-The repository SHALL expose one offline dependency-check command callable from the root and application subdirectories. Its documented scope SHALL consist of known dependency declarations and recorded local artifacts. It SHALL check exact tool pins and required lock presence, full third-party action commit pins, third-party image digests, related version consistency and local vendored-file hashes and executable permissions. It SHALL reject malformed known records, missing required platform records, checksum mismatches and conflicting declarations with actionable diagnostics and a nonzero exit. It SHALL NOT install tools, query publication services, download artifacts or modify source files, locks or the index.
+One offline command SHALL check mise tool pins and locks, static single-line workflow tool lists, action commits and image digests from the root and application subdirectories. Reject missing platform records, malformed pins and undeclared tools with actionable errors and a nonzero exit. Never hash local tools, install, download, query services or modify files or the index.
 
 #### Scenario: Local verification runs from a subdirectory
 
 - **WHEN** the command runs from an application subdirectory without network access and with its normal runtime available
-- **THEN** it checks the same known declarations and local artifacts as a root invocation and leaves the working tree and index unchanged
+- **THEN** it checks the same known declarations as a root invocation and leaves the working tree and index unchanged
 
-#### Scenario: A browser version disagrees with its image
+#### Scenario: A workflow requests an undeclared tool
 
-- **WHEN** a known package, runtime or browser-image declaration conflicts with its related pins
-- **THEN** verification fails and identifies the conflicting declarations
+- **WHEN** a workflow requests an unknown mise tool or a version outside its declarations
+- **THEN** verification fails and identifies the workflow and tool
 
 #### Scenario: A local vendored client changes
 
-- **WHEN** a recorded executable or private library has different bytes or an executable loses its required permission
-- **THEN** verification fails and identifies the affected file without rewriting the expected record
+- **WHEN** a local client file changes or disappears
+- **THEN** offline verification reads the declarations without scanning the tool directory. A missing command can fail during copying or execution.
 
 #### Scenario: A new dependency surface is introduced
 
@@ -73,21 +78,26 @@ The repository SHALL expose one offline dependency-check command callable from t
 
 ### Requirement: Direct downloads are verified before consumption
 
-Client refreshes and standalone binary downloads SHALL verify content against a recorded expected cryptographic checksum before extraction, installation or execution. The updater SHALL obtain checksum information from official sources, review available vendor signatures through standard tools, and preserve source URLs and release identities. A local hash alone SHALL NOT be presented as publisher authentication. A mismatch SHALL fail without automatically replacing the expected digest. Existing source-distribution equality requirements for vendored clients SHALL remain in force.
+The person or agent updating database tools SHALL download the inputs, check each new or cached file against its reviewed checksum before extraction and review available publisher signatures. Use official sources and preserve release identities and URLs. A local digest alone cannot authenticate a publisher. Preserve existing vendor equality requirements. Database tool scripts and CI SHALL trust prepared files without checksum comparisons. Other standalone binary downloads SHALL still verify the recorded checksum before extraction, installation or execution.
 
 #### Scenario: A release archive is replaced
 
-- **WHEN** downloaded client or extension bytes differ from the expected checksum
-- **THEN** extraction or installation fails without accepting the replacement
+- **WHEN** a new or cached database tool archive differs from the expected checksum
+- **THEN** the updater stops before extraction without replacing the expected digest.
+
+#### Scenario: A standalone extension differs from its pin
+
+- **WHEN** a downloaded extension differs from its recorded checksum
+- **THEN** installation fails before consuming the replacement.
 
 ### Requirement: Related client inputs stay coordinated across architectures
 
-Client refreshes SHALL keep sibling tools and supported architectures on the same recorded release/build family and retain executable permissions. Known client records SHALL cover shipped executables and private libraries. A documented historical architecture absence SHALL remain explicit and SHALL NOT excuse a missing record on a supported architecture.
+The person or agent updating clients SHALL keep sibling tools and supported architectures on the same release and build family and retain executable permissions. Client records SHALL cover shipped executables and private libraries. Document historical architecture exceptions explicitly.
 
 #### Scenario: Only one supported architecture is refreshed
 
 - **WHEN** the recorded client builds disagree between supported architectures
-- **THEN** local verification rejects the partial refresh
+- **THEN** the maintainer resolves the conflicting releases or build families before replacing any files.
 
 ### Requirement: Verification reports its actual guarantees
 
@@ -100,59 +110,28 @@ The command SHALL identify its checked scope and independently detectable failur
 
 ### Requirement: The shared upgrade guide covers Desktop dependencies
 
-The dependency upgrade guide SHALL cover all three Desktop targets. It includes prebuilt internal servers, logical backup clients, runtime dependencies, any required preparation images and redistribution materials. It identifies authoritative records and explains how to check releases, coordinate and pin versions and verify relocated bundles. It distinguishes system prerequisites from distributed files.
+The guide SHALL identify the client, server, runtime and source records for all three targets. It distinguishes system prerequisites from distributed files and explains how to select coordinated releases, prepare verified inputs and build without a standalone relocation check.
 
 #### Scenario: Applying a PostgreSQL 17 patch to the internal server
 
-- **WHEN** a maintainer updates the internal PostgreSQL 17 server to the next patch
-- **THEN** the guide identifies shared client files, each target's server distribution, runtime dependencies, licenses, source materials and required restart checks.
+- **WHEN** the internal server is updated
+- **THEN** the guide identifies each platform's server package, shared clients, runtime dependencies and sources.
 
 #### Scenario: A vendor independently updates a shared dependency
 
-- **WHEN** a vendor replaces a runtime component required by multiple tools
-- **THEN** the guide helps the maintainer identify all affected targets, verify provenance, update integrity records and repeat relocation checks.
-
-### Requirement: Offline verification covers Desktop preparation records
-
-Without network, cache or built bundles, the verifier SHALL check local files, required clients and servers, declared package architectures, credential-free HTTPS, exact versions and checksum consistency. It SHALL distinguish local checks from downloads and target execution. Assembly checks archive layouts, library coverage and redistribution materials against the actual files.
-
-#### Scenario: A server record is missing for one architecture
-
-- **WHEN** the Linux arm64 server record is missing and the x64 record is valid
-- **THEN** offline verification fails and identifies the affected target and missing component.
-
-#### Scenario: A required client line disappears from all archive records
-
-- **WHEN** a required client line is absent from both Linux inventories, the corresponding local files and the Windows ZIP records
-- **THEN** offline verification identifies the missing line using a backend command inventory independent of those records
-- **AND** the offline check runs without invoking Go.
-
-#### Scenario: Two records conflict
-
-- **WHEN** a Desktop reference conflicts with the recorded version or checksum of the same vendor file
-- **THEN** verification fails and identifies both conflicting records without modifying them
-- **AND** for conflicting checksums of a Windows ZIP, the report names the archive and both line numbers in the Windows client archive inventory.
-
-#### Scenario: A private library and its record are both missing
-
-- **WHEN** either Linux target lacks both the file and the declaration for either of MySQL 26's two private cryptographic libraries
-- **THEN** offline verification fails and identifies the target, client and missing library, even when the shared Linux runtime supplies that library.
-
-#### Scenario: A fresh checkout has no download cache
-
-- **WHEN** a maintainer checks complete and valid records before downloading Desktop archives
-- **THEN** the command validates local data without downloading archives or claiming successful tool execution.
+- **WHEN** a shared runtime component changes
+- **THEN** the guide identifies affected targets, provenance checks, records to update and the common build command.
 
 ### Requirement: Desktop releases agree across operating systems
 
-Offline verification SHALL require the same upstream release across targets for each shared database client line and the internal server. Documented OS-specific package revisions of the same upstream release are allowed. Existing architecture checks within each build family remain in force.
+The maintainer SHALL select the same upstream release across targets for each shared database client line and the internal server. Documented OS-specific package revisions of the same upstream release are allowed.
 
 #### Scenario: Separate archives contain different releases of one component
 
 - **WHEN** Windows and Linux records for one client line specify different upstream releases, such as MariaDB 12.3.3 and 12.3.4
-- **THEN** offline verification exits nonzero and reports the component, both targets and both releases even if each archive record is valid in isolation.
+- **THEN** the maintainer reports the component, both targets and both releases and stops before installing the tools.
 
 #### Scenario: Platform builds share an upstream release
 
 - **WHEN** all targets use one verified upstream release with documented OS-specific package identifiers
-- **THEN** offline verification accepts those identifiers and checks the hashes and build families according to each platform's rules.
+- **THEN** the maintainer accepts the platform revisions and checks each platform's archive records and build families.

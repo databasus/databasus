@@ -32,7 +32,9 @@ func checkDesktopClient(invocation toolstub.Invocation) {
 		os.Exit(93)
 	}
 	if len(args) > 0 && args[0] == "--version" {
-		appendTo(marker+".version", strings.NewReader("checked\n"))
+		_, relative, _ := strings.CutLast(filepath.ToSlash(spec.Forward), "/tools/")
+		appendTo(marker+".version", strings.NewReader(relative+"\n"))
+
 		return
 	}
 	file := os.Getenv("PGPASSFILE")

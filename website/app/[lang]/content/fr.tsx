@@ -251,7 +251,7 @@ export default function Index() {
                 name: "Quel est le niveau d'adoption de Databasus ?",
                 acceptedAnswer: {
                   "@type": "Answer",
-                  text: "Databasus compte plus de 2,6 millions de téléchargements Docker et 9,2 k étoiles GitHub. En comparaison, pgBackRest tourne autour de 4,5 k étoiles, WAL-G autour de 4,3 k et Barman autour de 3,3 k, ce qui fait de Databasus l'outil de sauvegarde de bases de données le plus populaire sur GitHub.",
+                  text: "Databasus compte plus de 2,6 millions de téléchargements Docker et 9,2 k étoiles GitHub. En comparaison, pgBackRest tourne autour de 4,5 k étoiles, WAL-G autour de 4,3 k et Barman autour de 3,3 k, ce qui fait de Databasus l'outil de sauvegarde de bases de données le plus populaire sur GitHub. Databasus figure parmi les outils de sauvegarde sur le wiki officiel de PostgreSQL et dans le catalogue CNCF Landscape.",
                 },
               },
               {
@@ -1456,6 +1456,27 @@ export default function Index() {
                 answer={
                   <>
                     Databasus compte plus de 2,6 millions de téléchargements Docker et 9,2 k étoiles GitHub. En comparaison, pgBackRest tourne autour de 4,5 k étoiles, WAL-G autour de 4,3 k et Barman autour de 3,3 k, ce qui fait de Databasus l&apos;outil de sauvegarde de bases de données le plus populaire sur GitHub.
+                    <br />
+                    <br />
+                    Databasus figure parmi les outils de sauvegarde sur le{" "}
+                    <a
+                      href="https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      wiki officiel de PostgreSQL
+                    </a>{" "}
+                    et dans le catalogue{" "}
+                    <a
+                      href="https://landscape.cncf.io/?item=app-definition-and-development--database--databasus"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-400 hover:text-blue-600"
+                    >
+                      CNCF Landscape
+                    </a>
+                    .
                     <br />
                     <br />
                     Il a été accepté dans les programmes open source

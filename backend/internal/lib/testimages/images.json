@@ -119,6 +119,13 @@
       },
       "reference": "docker.io/dperson/samba:latest@sha256:66088b78a19810dd1457a8f39340e95e663c728083efa5fe7dc0d40b2478e869"
     },
+    "dxflrs/garage:v2.6.0": {
+      "platforms": {
+        "linux-arm64": "sha256:5de822389154e6c59bf8906097ec1ed48adcc9d159f08f8691b73654e2573a4b",
+        "linux-x64": "sha256:353a3f29291482faa51ef34de76508e0df448d37842eeeef5f0b69a5f9274eb3"
+      },
+      "reference": "docker.io/dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013"
+    },
     "edoburu/pgbouncer:v1.26.1-p0": {
       "reference": "docker.io/edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624",
       "platforms": {

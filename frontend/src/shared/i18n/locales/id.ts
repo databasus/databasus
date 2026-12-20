@@ -90,7 +90,6 @@ export const id: typeof en = {
       title: 'Tempel dari clipboard',
       submit: 'Kirim',
       description: 'Akses clipboard otomatis tidak tersedia. Tempel konten di bawah ini.',
-      placeholder: 'Tempel connection string di sini...',
     },
     oauthCallback: {
       failedTitle: 'Autentikasi gagal',
@@ -276,7 +275,7 @@ export const id: typeof en = {
     externalRegistrations: {
       title: 'Izinkan pendaftaran eksternal',
       description:
-        'Nonaktif secara bawaan. Jika aktif, siapa pun bisa membuat akun dari layar masuk. Jika nonaktif, orang baru bergabung lewat tautan undangan yang dibuat admin ruang kerja.',
+        'Nonaktif secara bawaan. Jika aktif, siapa pun bisa membuat akun dari layar masuk.',
     },
     memberInvitations: {
       title: 'Izinkan undangan dari anggota',
@@ -2455,6 +2454,16 @@ export const id: typeof en = {
       deleted: 'dihapus',
     },
   },
+  setupChoice: {
+    title: 'Bagaimana ingin memulai?',
+    continueSetup: 'Lanjutkan penyiapan Databasus',
+    recover: 'Pulihkan Databasus dari backup',
+    later: 'Anda juga dapat memulihkan backup nanti di pengaturan Databasus.',
+    fileHint: 'Pilih file .dbbackup dari penyimpanan backup.',
+    combine: 'Cara menggabungkan bagian backup',
+    saveKey:
+      'Kunci master saat ini juga akan diganti. Simpan dahulu jika perlu membuka backup dari instalasi ini.',
+  },
   instanceRecovery: {
     open: 'Pulihkan dari backup',
     form: {
@@ -2472,7 +2481,8 @@ export const id: typeof en = {
       upload: 'Unggah dan periksa',
       uploading: 'Mengunggah file...',
       preparing: 'Memeriksa dan menyiapkan backup Databasus...',
-      ready: 'Backup Databasus siap menggantikan instalasi ini.',
+      ready:
+        'Hentikan server Databasus lama sebelum melanjutkan. Jika tidak, kedua server akan menjalankan backup yang sama.',
       snapshot: 'Snapshot {{time}}, dibuat oleh Databasus {{version}}.',
       releaseMismatch:
         'File ini dibuat oleh Databasus {{sourceRelease}}, sedangkan instalasi ini menjalankan {{runningRelease}}. Pulihkan dengan Databasus {{sourceRelease}}.',
@@ -2488,7 +2498,7 @@ export const id: typeof en = {
       description:
         'Akun, pengaturan, dan riwayat backup saat ini diganti dengan isi snapshot. Sesi saat ini berakhir, lalu masuk kembali dengan akun dari backup Databasus.',
       confirmReplacement: 'Saya paham bahwa kondisi instalasi ini saat ini akan diganti',
-      submit: 'Ganti',
+      submit: 'Ganti instalasi ini',
     },
     discardedCleanup:
       'Penulisan dan penghapusan file yang belum selesai dari instance lama dibuang, bukan diulang: {{count}}. File-file tersebut mungkin perlu dibersihkan secara manual.',
@@ -2499,14 +2509,15 @@ export const id: typeof en = {
       archiveIncomplete: 'File backup Databasus tidak lengkap.',
       masterKeyInvalid: 'Kunci master tidak dapat mendekripsi file backup Databasus ini.',
       releaseMismatch: 'Backup Databasus dibuat oleh rilis Databasus yang lain.',
-      schemaIncompatible: 'Backup Databasus tidak cocok dengan skema database rilis ini.',
-      insufficientDiskSpace:
-        'Server tidak memiliki cukup ruang disk kosong untuk menyiapkan pemulihan.',
-      importFailed: 'Backup Databasus tidak dapat diimpor.',
-      expired: 'Pemulihan yang sudah disiapkan kedaluwarsa sebelum diterapkan.',
+      schemaIncompatible:
+        'Gunakan versi build Databasus yang membuat backup ini atau pilih backup lain.',
+      insufficientDiskSpace: 'Kosongkan ruang di server Databasus lalu coba lagi.',
+      importFailed:
+        'Databasus tidak dapat mengimpor backup ini. Unggah kembali atau pilih backup lain.',
+      expired: 'Pemulihan telah kedaluwarsa. Unggah kembali backup.',
       quiescenceFailed:
-        'Databasus tidak dapat menghentikan pekerjaannya untuk menerapkan pemulihan.',
-      interrupted: 'Pemulihan terhenti.',
+        'Databasus tidak dapat menghentikan semua tugas. Instalasi tetap utuh. Tunggu hingga tugas selesai lalu unggah kembali backup.',
+      interrupted: 'Pemulihan terhenti. Unggah kembali backup.',
     },
   },
   authenticatorApp: {
@@ -2642,19 +2653,14 @@ export const id: typeof en = {
       read: 'File uji kedua gagal diverifikasi. Minta administrator memeriksa izin baca dan apakah file berubah.',
     },
     lock: {
-      testWarning:
-        'Administrator pun tidak dapat menghapus file ini sebelum perlindungan berakhir. Jika perubahan dibatalkan, file tetap berada di bucket.',
-      label: 'Lindungi backup baru dari penghapusan (hari)',
-      hint: 'Isi hanya jika bucket tidak memiliki durasi bawaan. Kosongkan untuk mengikuti aturan bucket tanpa memeriksa durasi minimum.',
+      label: 'Kunci backup',
+      days: 'hari',
+      hint: 'Isi jumlah hari hanya jika bucket tidak memiliki masa perlindungan bawaan. Kosongkan untuk mengikuti aturan bucket tanpa memeriksa durasi minimum.',
       invalid: 'Masukkan jumlah hari berupa bilangan bulat positif.',
       tooLong: 'Durasi terlalu lama. Kurangi jumlah hari.',
       warning:
         'Bahkan administrator tidak dapat menghapus file lebih awal. Mengosongkan kolom atau membatalkan perubahan tidak mencabut perlindungan yang ada.',
-      probe:
-        'Hingga dua file uji mungkin tersisa di bucket. Anda mungkin perlu menghapusnya setelah perlindungan berakhir.',
-      confirm: 'Buat dua file uji terlindungi di {{bucket}}?',
       minimum: 'Perlindungan minimum dari penghapusan dalam hari: {{days}}',
-      create: 'Buat file uji terlindungi',
       rules: 'Perlindungan mengikuti aturan bucket',
       failed:
         'Tidak dapat memverifikasi durasi perlindungan (hari: {{days}}). Minta administrator memeriksa durasi bawaan dan izin.',
@@ -2720,7 +2726,7 @@ export const id: typeof en = {
       openDatabasusBackups: 'Buka backup Databasus',
     },
     actions: { testConnection: 'Uji koneksi' },
-    connectionTestFailed: 'Penyimpanan tidak dapat dijangkau: {{error}}',
+    connectionTestFailed: 'Pengujian penyimpanan gagal: {{error}}',
     connectionTestSucceeded: {
       title: 'Uji koneksi berhasil!',
       description: 'Koneksi penyimpanan berhasil diuji',
@@ -2795,6 +2801,16 @@ export const id: typeof en = {
           notNeonCredentials: 'Teks ini bukan blok kredensial Neon Object Storage',
           guide: 'Bagaimana cara menggunakan Neon Object Storage?',
         },
+        invalidHost: 'Masukkan alamat server S3.',
+        invalidScheme: 'Awali alamat dengan http:// atau https://.',
+        removeCredentials: 'Hapus @ beserta nama pengguna atau kata sandi di depannya.',
+        removeSuffix: 'Hapus tanda ? atau # dan semua karakter setelahnya.',
+        invalidPath:
+          'Pisahkan bagian jalur dengan satu garis miring dan gunakan paling banyak satu di akhir. Gunakan hanya huruf A-Z dan a-z, angka, serta karakter -._~. Tiap bagian tidak boleh hanya berupa satu atau dua titik.',
+        disableVirtualHosting:
+          'Di “Pengaturan lanjutan”, hapus centang “Gunakan gaya virtual-hosted”.',
+        invalidRegion:
+          'Masukkan wilayah AWS seperti us-east-1 atau kosongkan kolom ini untuk deteksi otomatis.',
         endpointTooltip:
           'URL endpoint khusus yang kompatibel dengan S3 (opsional, kosongkan untuk AWS S3)',
         prefixTooltip:

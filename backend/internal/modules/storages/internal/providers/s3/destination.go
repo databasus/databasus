@@ -27,18 +27,29 @@ func (s Settings) MatchesDestination(original providers.FileDestination) bool {
 	return current.Endpoint != "" && current == original
 }
 
-func (s Settings) getAddress() string {
+func getAWSHost(region string) string {
+	return "s3." + region + ".amazonaws.com"
+}
+
+func (s Settings) parseEndpoint() (*url.URL, error) {
 	endpoint := s.Endpoint
 	if endpoint == "" {
-		endpoint = "s3." + s.Region + ".amazonaws.com"
+		endpoint = getAWSHost(s.Region)
 	}
-	if !strings.Contains(endpoint, "://") {
+
+	if !strings.Contains(endpoint, ":/") {
 		endpoint = "https://" + endpoint
 	}
-	address, err := url.Parse(endpoint)
+
+	return url.Parse(endpoint)
+}
+
+func (s Settings) getAddress() string {
+	address, err := s.parseEndpoint()
 	if err != nil || address.Hostname() == "" {
 		return ""
 	}
+
 	address.User = nil
 	address.RawQuery = ""
 	address.Fragment = ""

@@ -335,7 +335,9 @@ Les vulnérabilités corrigées sont publiées sous forme d’avis, avec un CVE 
 
 Indiquez une durée uniquement si Object Lock est actif sans durée par défaut. Databasus vérifie la protection irréversible COMPLIANCE de chaque version dès le début de l’envoi. Un champ vide applique les règles du bucket avec vérification à la suppression. Suspendez les envois et les tests et attendez leur fin avant de modifier les règles. La durée explicite peut remplacer une règle ajoutée entre la vérification et l’écriture.
 
-Autorisez la lecture des paramètres et des versions, la lecture et la définition des durées, la liste et la suppression des versions et la vérification de Legal Hold. Si vous indiquez une durée minimale et que Databasus ne peut pas confirmer que S3 a enregistré l’objet, l’écriture échoue et le nettoyage reste en attente. Si vous laissez le champ vide et que la réponse se perd, Databasus peut réessayer et terminer le transfert. En cas de réponse perdue, de verrouillage ou de risque de supprimer un fichier remplacé, supprimez les fichiers de test après expiration.
+Autorisez la consultation des paramètres Object Lock, des durées de rétention et du statut Legal Hold, la définition des durées ainsi que la lecture, la liste et la suppression des versions. Si vous n’avez pas fixé de durée minimale lors de l’envoi, Databasus peut retirer la sauvegarde du catalogue même si S3 refuse ces consultations ou ne les prend pas en charge. Un verrou invisible peut laisser des fichiers dans le bucket et rendre la restauration définitivement impossible.
+
+Si vous indiquez une durée minimale et que Databasus ne peut pas confirmer que S3 a enregistré l’objet, l’écriture échoue et le nettoyage reste en attente. Si vous laissez le champ vide et que la réponse se perd, Databasus peut réessayer et terminer le transfert. En cas de réponse perdue, de verrouillage ou de risque de supprimer un fichier remplacé, supprimez les fichiers de test après expiration.
 
 Avant la mise à jour, vérifiez la destination des fichiers et suppressions en attente. Les anciennes destinations sont inconnues et des versions du mauvais bucket pourraient être définitivement supprimées. Pour les fichiers et les suppressions en attente sans historique des adresses, la migration enregistre la destination actuelle.
 
@@ -348,3 +350,6 @@ Ce projet est distribué sous licence Apache 2.0 - voir le fichier [LICENSE](../
 ## 💬 Communauté
 
 Rejoignez notre grande communauté de développeurs, de DBA et d'ingénieurs DevOps. Discutez avec nous sur Telegram [@databasus_community](https://t.me/databasus_community) et sur [Discord](https://databasus.com/discord).
+
+- [Databasus sur le wiki officiel de PostgreSQL](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool)
+- [Databasus dans le catalogue CNCF Landscape](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus)

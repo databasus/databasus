@@ -92,7 +92,7 @@ func TestPhysicalStorageWriteIncidents(t *testing.T) {
 
 	t.Run("names A and its error in the failed-backup notification when A refuses the full", func(t *testing.T) {
 		t.Parallel()
-		const storageARefusal = "Bucket of A refuses the request"
+		const storageARefusal = "Access denied"
 		incident := newWalIncident(t, false)
 		incident.storageA.MakeUnavailableWithMessage(t, incident.team.Owner, storageARefusal)
 
@@ -126,8 +126,6 @@ func TestPhysicalStorageWriteIncidents(t *testing.T) {
 			failureNotification := incident.waitForNotification(t, "Physical INCR failed")
 			assert.Contains(t, failureNotification, incident.getStorageName(t, incident.storageA.StorageID))
 			assert.Contains(t, failureNotification, "STORAGE_READ_FAILED")
-			// The parent is read with a stat, a HEAD request whose refusal has no body, so the S3
-			// client names the refusal by its status instead of the provider's message.
 			assert.Contains(t, failureNotification, "Access Denied")
 			assert.NotContains(t, failureNotification, incident.getStorageName(t, storageB.StorageID))
 		},

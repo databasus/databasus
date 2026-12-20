@@ -1,5 +1,0 @@
-OpenSSL 3.5.5 (libcrypto and libssl)
-Copyright (c) 1998-2026 The OpenSSL Project Authors
-Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson
-Apache License 2.0. See OpenSSL-3.5.9-LICENSE.txt.
-https://github.com/openssl/openssl/tree/openssl-3.5.5

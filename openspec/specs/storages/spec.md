@@ -128,7 +128,7 @@ For saved S3 tests the client SHALL supply the `probeRevision` returned with the
 
 - **WHEN** an editor changes the bucket, enables protection or increases the minimum after a viewer loads the settings
 - **THEN** testing the stale view returns 409 without a provider call
-- **AND** the interface reloads the storage and requires a fresh action and any applicable confirmation before a new test
+- **AND** the interface reloads the storage and requires a fresh action before a new test
 
 #### Scenario: A client omits the revision
 
@@ -428,7 +428,8 @@ While the resource address of a saved storage in the edit form differs from the 
 #### Scenario: Endpoint returned to the saved value
 
 - **WHEN** a member changes the endpoint of a saved S3 storage in the form and then restores its saved value
-- **THEN** the message disappears, and the test control is available
+- **THEN** the address-change messages disappear and stored keys can be reused
+- **AND** the test control is available only if the settings are valid, so restoring an invalid saved endpoint keeps testing disabled
 
 #### Scenario: Address returned after a secret was typed
 
@@ -1008,7 +1009,7 @@ Without an explicit minimum, Databasus SHALL leave bucket rules in effect and se
 
 - **WHEN** an ordinary upload inherits retention or a legal hold and the writer cannot inspect protection
 - **THEN** the upload can succeed with no protection lookup or invented deadline
-- **AND** removal must still wait for verified clearance
+- **AND** removal follows the restricted policy rules in `storage-file-cleanup` and stops on any known active protection
 
 ### Requirement: Evidence identifies the original destination
 
@@ -1047,12 +1048,13 @@ For backups, copies and connection tests, Databasus SHALL send a configured none
 
 ### Requirement: S3 connection tests exercise both upload methods
 
-Saved and unsaved S3 tests SHALL verify a small ordinary write and then a small multipart upload under distinct unique keys in the configured prefix, using the same settings. Success SHALL require reading back and matching both files, including when no class is specified. The first failed write or verification SHALL stop the test and return the failure through the existing connection result.
+Each saved or draft S3 test SHALL create one fresh `connection-test-{uuid}/` prefix under the configured prefix. It SHALL verify a small ordinary write to `single` then a small multipart upload to `multipart` with the same settings and no ownership token. Success SHALL require matching both reads and satisfying `storage-file-cleanup`, including with no class specified. The first failed write or verification SHALL stop the test and return the failure through the existing connection result.
 
 #### Scenario: Both uploads succeed
 
 - **WHEN** the service accepts both writes and returns the correct content with any requested protection verified
-- **THEN** the test reports success after completing and reading the multipart object
+- **THEN** the test checks cleanup before reporting success
+- **AND** both keys share the same run UUID and every subsequent or concurrent test uses a different UUID
 - **AND** it creates no backup, manifest or additional test object
 
 #### Scenario: The single write or its verification fails
@@ -1088,6 +1090,48 @@ Each S3 test SHALL send each probe creation, part and completion request at most
 - **WHEN** a versioned bucket with default retention stores the ordinary PUT and loses its response during a test without an explicit minimum
 - **THEN** the check fails after one PUT, only one version remains and no multipart upload or removal starts
 
+### Requirement: S3 cleanup requires consistent protection evidence
+
+A successful response of the wrong kind SHALL NOT count as version or protection evidence. A contradictory header and body SHALL NOT establish that Object Lock is absent.
+
+#### Scenario: Inspection is inconclusive
+
+- **WHEN** a gateway accepts signed requests but cannot prove the bucket has never been versioned
+- **THEN** cleanup stays pending unless a complete version inventory permits safe version-specific removal
+
+#### Scenario: A gateway ignores query parameters
+
+- **WHEN** version or lock inspection returns a normal object listing or file bytes with status 200
+- **THEN** that response proves neither absence nor protection and cannot authorize deletion
+- **AND** enabled or suspended versioning still requires complete version checks
+
+#### Scenario: The lock response contradicts itself
+
+- **WHEN** a header claims Object Lock is absent but the document disagrees or is malformed, or the document claims absence but a header disagrees
+- **THEN** cleanup checks protection on every relevant version and defers the file if any check is inconclusive
+
+### Requirement: S3 failures omit signed addresses and secrets
+
+Databasus SHALL keep credentials, signatures and signed addresses out of errors, persisted diagnostics and logs. A redirect SHALL NOT forward credentials. Safe error classification and retry behavior SHALL remain available.
+
+#### Scenario: An operation fails
+
+- **WHEN** a read, write, probe or deletion returns a refusal or redirect that echoes secrets, including gateway credentials
+- **THEN** the API, stored errors and logs exclude the sensitive values and signed URL
+- **AND** the error still distinguishes temporary refusal, denied access and failed protection verification
+
+#### Scenario: A successful GET fails during streaming
+
+- **WHEN** a malformed trailer interrupts a manifest or object read
+- **THEN** the read error and any retry logs omit the trailer content
+
+#### Scenario: HTTP success contains a failure
+
+- **WHEN** a multipart completion returns an error document or a batch contains a failed deletion under HTTP 200
+- **THEN** the affected operation fails with a sanitized cause
+- **AND** a multipart probe preserves the standard S3 completion error code when available
+- **AND** a partial deletion remains pending
+
 ### Requirement: Multipart diagnostics protect secrets
 
 Saved and unsaved results SHALL identify the failed stage and preserve the provider diagnostic when safe. Diagnostics and logs SHALL exclude credentials, request headers and signed URLs. If no safe provider message exists, the result SHALL give a safe reason for the failure. Failures to establish requested protection SHALL keep `OBJECT_LOCK_VERIFICATION_FAILED` and the existing protection guidance.
@@ -1099,29 +1143,55 @@ Saved and unsaved results SHALL identify the failed stage and preserve the provi
 
 ### Requirement: An S3 connection test verifies the requested protection
 
-Saved and unsaved tests SHALL verify each distinct probe by returned version ID when available. Without an ID they SHALL read by unique key only on confirmed unversioned storage without requested protection. Unverifiable requested protection SHALL fail the test. A refused removal alone SHALL NOT fail a test. Tests SHALL NOT create markers or remove probes without verified ownership.
+Saved and draft S3 tests SHALL verify requested protection first. Try each issued ID first. Each read SHALL match the written bytes. Only probes with neither a requested minimum nor known version history may pass without confirming an issued non-null ID. Unverifiable requested protection SHALL fail the test. Without a minimum, confirmed removal of both probes can substitute for unverifiable inherited retention.
 
 #### Scenario: An unversioned service returns no version ID
 
-- **WHEN** a confirmed unversioned service accepts a probe without explicit protection
-- **THEN** the test can succeed by reading the unique key and verifying its content
-- **AND** a test requesting protection cannot succeed without verifying the exact protected version
+- **WHEN** a confirmed unversioned service accepts a probe without explicit protection and returns no ID
+- **THEN** read by key and require matching content
+- **AND** if protection is requested instead, a missing or literal `null` write ID fails before readback
+
+#### Scenario: A gateway cannot report versioning
+
+- **WHEN** an unprotected test receives no IDs and bucket inspection is unsupported, denied or inconclusive
+- **THEN** each read by key can pass with matching bytes, but unknown history at cleanup fails the test without deleting either key
+- **AND** different bytes fail the check
 
 #### Scenario: No version ID on potentially versioned storage
 
-- **WHEN** the service omits the version ID and the bucket is not confirmed unversioned
+- **WHEN** the bucket omits a probe ID and Databasus has confirmed that versioning is enabled or suspended
 - **THEN** verification fails without a key-only read or delete and the connection outcome is unsuccessful
 
 #### Scenario: A probe without an explicit minimum
 
 - **WHEN** a saved or unsaved S3 test has no minimum and the bucket applies its own retention
-- **THEN** the test verifies the written content without inspecting lock settings or sending retention headers
-- **AND** refused removal alone does not fail the test
+- **THEN** the test sends no retention headers and requires no bucket lock configuration lookup
+- **AND** the test accepts inherited COMPLIANCE or GOVERNANCE only with a future retention deadline on each confirmed immutable version
+
+#### Scenario: Inherited protection cannot be verified
+
+- **GIVEN** no minimum was requested
+- **WHEN** either probe lacks a confirmed immutable ID or its retention is absent, expired, unreadable or ambiguous
+- **THEN** neither a bucket default nor protection on a different version establishes active retention for that probe
+- **AND** the test can pass only through confirmed removal of both probes
+
+#### Scenario: Retention inspection is denied but removal succeeds
+
+- **GIVEN** no minimum was requested and retention inspection is denied for both exact versions
+- **WHEN** both deletions succeed and a single complete listing confirms the run prefix is empty
+- **THEN** saved and draft tests report success
+
+#### Scenario: Only one probe remains protected
+
+- **WHEN** only one probe has verified active inherited retention
+- **THEN** the test leaves that version untouched and attempts removal of the other probe only if safe
+- **AND** the test fails with a cleanup error without confirmation listings
 
 #### Scenario: A protected test object
 
-- **WHEN** a test verifies a protected probe but cannot remove it
-- **THEN** the refusal alone does not fail the test, no bypass is used and the interface explains that the object may need later cleanup
+- **WHEN** both exact versions have verified active retention, whether requested or inherited
+- **THEN** both operations succeed without listing or deleting either version
+- **AND** an explicit minimum still requires verified COMPLIANCE for at least that period on each version and a bucket without a default
 
 #### Scenario: The service lacks Object Lock
 
@@ -1130,7 +1200,7 @@ Saved and unsaved tests SHALL verify each distinct probe by returned version ID 
 
 #### Scenario: A newer version with identical content exists
 
-- **WHEN** an independent writer deliberately uploads identical bytes to the unique probe key before the read and only that newer version has the requested protection
+- **WHEN** the returned version lacks the requested protection and only a newer version with identical bytes has it
 - **THEN** verification of the original returned version fails and the newer version remains untouched
 
 #### Scenario: Only the second file lacks the requested protection
@@ -1139,11 +1209,48 @@ Saved and unsaved tests SHALL verify each distinct probe by returned version ID 
 - **THEN** the saved or unsaved test returns `isConnected=false` with `OBJECT_LOCK_VERIFICATION_FAILED` without replay or bypass
 - **AND** the result identifies the second verification with `multipartStage=READ_BACK` and provides a safe diagnostic separately from the lock guidance
 - **AND** the first file's version and retention cannot establish protection for the second file
+- **AND** the test makes no attempt to delete the protected first version
 
 #### Scenario: Another writer replaces the multipart probe
 
-- **WHEN** the multipart probe has a replaceable version and its content matches but its ownership value differs
-- **THEN** the test fails and leaves the replacement untouched
+- **WHEN** another writer overwrites the unversioned multipart key with identical bytes before readback
+- **THEN** readback cannot distinguish the replacement and the usual key deletion rules apply
+
+#### Scenario: A suspended bucket returns the literal `null` ID
+
+- **WHEN** a suspended bucket returns the literal `null` ID for an unprotected probe and the read by ID matches its content
+- **THEN** readback can pass, but the replaceable version stays untouched and the test fails
+- **AND** any returned version header must match the requested ID exactly once
+
+#### Scenario: A version read appears successful
+
+- **WHEN** a successful read by ID returns a version header
+- **THEN** it must contain exactly one nonempty ID matching the requested ID and the response body must match the written bytes
+- **AND** an empty, repeated or conflicting header fails verification without another read or removal
+
+#### Scenario: A version read returns 200 without a version header
+
+- **WHEN** a service such as Garage returns HTTP 200 without a version header for an issued non-null ID
+- **THEN** matching bytes suffice for readback if protection was not requested and versioning is absent or unknown
+- **AND** use that response once without reading again by key or treating the ID as verified
+
+#### Scenario: A service issues an ID it cannot read
+
+- **WHEN** a service such as R2 returns a structured HTTP 501 `NotImplemented` on an unprotected read by ID with no known history
+- **THEN** read that key once and require the bytes of that write
+- **AND** each probe must try its own issued ID regardless of how the other probe passed, without replaying either upload
+
+#### Scenario: A version must be confirmed
+
+- **WHEN** a probe has an issued non-null ID and either protection was requested or versioning is known to be enabled or suspended
+- **THEN** a missing response ID or unsupported version read fails without a key read or removal of that probe
+- **AND** unverifiable requested protection returns `OBJECT_LOCK_VERIFICATION_FAILED`
+- **AND** a structured HTTP 501 refusal on multipart readback retains the safe `NotImplemented` diagnostic
+
+#### Scenario: An exact read fails for another reason
+
+- **WHEN** a read is denied, times out, returns a malformed error, another code or different bytes
+- **THEN** verification fails without reading the latest object or deleting that probe
 
 ### Requirement: Protected probe failures have a stable outcome
 
@@ -1155,54 +1262,196 @@ For both saved and unsaved tests, failure to establish the requested protection 
 - **THEN** both operations return the same lock failure outcome without changing saved settings
 - **AND** a missing or replaceable ID causes no object read or deletion
 
-### Requirement: Replaceable probes require independent ownership checks
+### Requirement: S3 tests run directly from the displayed settings
 
-A literal `null` version ID and an unversioned key SHALL be treated as replaceable. Ordinary tests SHALL check a unique per-write ownership value independent of the content. They SHALL skip deletion if ownership cannot be established or the provider cannot condition removal on the verified object. Identical bytes alone SHALL NOT establish ownership.
+Both S3 test actions SHALL start the test without a warning about test files or a confirmation dialog, regardless of the minimum. Both views SHALL translate lock failures by code. The editor SHALL show them by the test action. Unsaved probes SHALL use the current draft. Editing the settings SHALL invalidate an earlier successful test.
 
-#### Scenario: A suspended bucket replaces the probe
+#### Scenario: Enter a protection period
 
-- **WHEN** another writer replaces the null version with identical bytes but different ownership metadata before verification
-- **THEN** verification fails and the replacement remains untouched
-
-#### Scenario: Safe removal is unavailable
-
-- **WHEN** an ordinary replaceable probe verifies successfully but the service cannot enforce the removal condition
-- **THEN** the test succeeds and leaves the probe in place without an unconditional delete
-
-### Requirement: The test action discloses persistent files
-
-Both S3 test actions SHALL warn that up to two test files may remain even without a minimum. Protected probes SHALL require one confirmation covering both files and naming the bucket and minimum days. Both views SHALL translate lock failures by code. The editor SHALL show them by the test action. Unsaved probes SHALL send only the confirmed draft. Edits SHALL revoke confirmation and prior approval.
+- **WHEN** an editor types `23d` into the optional days field in Advanced settings
+- **THEN** the field shows `23` and aligns with the other settings
+- **AND** the field accepts only digits and can be cleared to use bucket rules
 
 #### Scenario: Invalid protection period
 
 - **WHEN** an editor tries to collapse Advanced settings while the duration is invalid
 - **THEN** the disclosure is disabled and the field and validation error remain visible
 
-#### Scenario: Refresh a stale confirmation
+#### Scenario: Refresh stale settings
 
 - **WHEN** a saved probe is rejected because the settings changed
-- **THEN** a neutral status explains that settings are refreshing, then the refreshed settings show a neutral notice and the user can confirm them again
+- **THEN** a neutral status explains that settings are refreshing, then the refreshed settings show a neutral notice and the user can test them again
 - **AND** a failed refresh offers Retry and prevents testing and editing until the settings load
 - **AND** during a retry the refresh status replaces the previous error and Retry button
 - **AND** the settings editor cannot open during a saved S3 test
 - **AND** an open rename cannot be saved while the S3 test is pending, keeps its draft name through a conflict and saves it with the refreshed settings
 
-#### Scenario: A viewer cancels the saved test
+#### Scenario: A viewer tests a protected storage
 
-- **WHEN** a viewer cancels confirmation of a protected probe
-- **THEN** no request is sent and no file is created
-
-#### Scenario: An editor tests an unsaved duration
-
-- **WHEN** an editor opens the confirmation for an unsaved test with a 30-day minimum
-- **THEN** the primary action names the protected test files and the dialog explains that both files can remain protected for at least 30 days even if the editor later cancels editing
+- **WHEN** a viewer tests a saved storage with a 30-day minimum
+- **THEN** one click starts the test using the displayed settings revision
 
 #### Scenario: The draft changes before submission
 
-- **WHEN** an editor confirms 30 days for bucket A and changes the bucket to B or changes the duration before dispatch
-- **THEN** the stale confirmation sends nothing and the editor must test the new draft with fresh confirmation before saving
+- **WHEN** an editor starts a test for bucket A and changes the bucket or the duration before dispatch
+- **THEN** the stale request is cancelled and the editor must test the new draft before saving
 
-#### Scenario: Testing without a requested minimum
+### Requirement: Downloadable Databasus backups in S3
 
-- **WHEN** a member views either S3 test action without an explicit minimum
-- **THEN** the warning explains that up to two files may remain and no protected-write confirmation is required
+S3 and compatible destinations SHALL store new encrypted Databasus backups up to and including 5 GiB as a single .dbbackup object. The stored size must match the prepared archive.
+
+#### Scenario: Multipart upload
+
+- **WHEN** a Databasus archive exceeds 16 MiB and fits the limit
+- **THEN** downloading the object directly yields the same archive as downloading from history
+
+#### Scenario: Larger archives
+
+- **WHEN** a Databasus backup exceeds 5 GiB
+- **THEN** keep numbered parts and the .parts manifest, with existing read and deletion behavior
+
+### Requirement: S3 endpoints can include a base path
+
+With path-style addressing Databasus SHALL use the configured HTTP or HTTPS base path exactly once before the bucket for saved and draft checks, ordinary and multipart writes, reads, inspection, cancellation and deletion. Before normalization each segment SHALL be nonempty, differ from `.` and `..` and contain only ASCII letters, digits or `-._~`. One trailing slash is optional. Omitted schemes SHALL default to HTTPS for hosts and gateways. Host-only addressing stays unchanged.
+
+#### Scenario: An editor specifies HTTP
+
+- **WHEN** an editor uses `http://gateway.example.com:9000/s3` with path-style addressing
+- **THEN** saved and draft checks, transfers and cleanup use HTTP on port 9000 with `/s3` before the bucket
+
+#### Scenario: An editor omits the scheme
+
+- **WHEN** an editor uses `gateway.example.com/storage/v1/s3` with path-style addressing
+- **THEN** validation, saved and draft checks and transfers use the same HTTPS destination as the explicit HTTPS form
+- **AND** changing the saved endpoint text still requires fresh keys
+
+#### Scenario: An S3 gateway is mounted below the root
+
+- **WHEN** a confirmed unversioned gateway requires a path such as `/storage/v1/s3` and verifies signatures against the full path
+- **THEN** both connection checks, a small file, a multipart file and a cancelled upload complete in the configured prefix
+- **AND** ordinary cleanup succeeds without a multi-object request
+
+### Requirement: S3 gateway destinations remain isolated
+
+Databasus SHALL honor proxy settings for both schemes and TLS verification settings for HTTPS. It SHALL isolate region lookups by full endpoint and bucket and require fresh keys for a changed endpoint. It SHALL NOT send cleanup to another path.
+
+#### Scenario: Two paths share an authority
+
+- **WHEN** endpoints share the host, port and bucket but have different paths and regions
+- **THEN** each uses its own region and credentials and an explicit region skips discovery
+
+#### Scenario: The path changes during cleanup
+
+- **WHEN** a pending deletion or checkpoint belongs to a different gateway path
+- **THEN** the request remains pending without contacting the replacement, even for region discovery
+- **AND** existing inventory, cursors and mandatory checks remain intact
+
+### Requirement: S3 endpoint validation prevents unsafe submissions
+
+The server SHALL enforce endpoint rules before contact. Validation errors and logs SHALL omit the submitted address and its secrets. Validate both configured and derived addresses. Signed request parameters remain supported.
+
+#### Scenario: The endpoint could change the destination
+
+- **WHEN** an explicit endpoint has no host, uses a single slash after a scheme, has a scheme other than HTTP or HTTPS, includes user information (even a username alone), a query or a fragment (even an empty `?` or `#`), or a base path uses virtual hosting, an empty interior segment, dot or double-dot segment, escapes, backslashes, other reserved characters or repeated trailing slashes
+- **THEN** the server rejects use before contact, including for previously saved invalid addresses
+- **AND** direct create, update and draft test requests return HTTP 400 `invalid_request` for `settings.s3Endpoint` without creating or changing storage
+
+#### Scenario: The endpoint defaults to AWS
+
+- **WHEN** the endpoint is empty
+- **THEN** an absent or empty Region uses HTTPS at `s3.amazonaws.com` for region discovery
+- **AND** subsequent operations use the validated regional AWS host, including when AWS supplies a region hint on redirect. The client never follows the redirect URL
+- **AND** a nonempty Region selects only `https://s3.<region>.amazonaws.com` with a single 1–63 character ASCII DNS label containing letters, digits or internal hyphens
+- **AND** an invalid label rejects create, update and draft tests with HTTP 400 `invalid_request` on `settings.s3Region` before contact or persistence, including drafts using stored keys
+
+#### Scenario: An invalid address change also lacks keys
+
+- **WHEN** an editor submits an invalid new endpoint without keys in an update or a draft test of a saved storage
+- **THEN** the same 400 response identifies `settings.s3Endpoint` and each missing key field
+- **AND** the stored address and credentials stay intact and no connection is made
+
+#### Scenario: An existing storage has an invalid address
+
+- **WHEN** a member reads a storage with an invalid endpoint or derived AWS address
+- **THEN** the saved endpoint and region remain visible and the separate S3 keys remain omitted
+- **AND** an authorized saved test with the current probe revision returns HTTP 200 with `isConnected=false` and a safe error before provider contact
+
+### Requirement: S3 forms prevent unsafe submissions
+
+The settings form SHALL independently enforce the server endpoint rules. It SHALL show one immediate localized correction beside the offending Endpoint or Region field, omit the submitted value from errors and prevent testing and saving invalid drafts.
+
+#### Scenario: An editor tests and saves an HTTP gateway
+
+- **WHEN** an editor enters a valid path-style endpoint such as `http://gateway.example.com:9000/s3` and supplies both keys and a bucket
+- **THEN** the form allows a connection test and sends the same HTTP URL when testing and saving after success
+
+#### Scenario: An editor enters an invalid endpoint
+
+- **WHEN** an editor types or pastes an invalid endpoint in new or saved settings
+- **THEN** the form identifies the offending part, including a missing host or unsupported scheme, without sending a test or save request
+- **AND** if the default AWS address is invalid, the correction beside Region offers an example and automatic detection
+- **AND** correction clears the error and preserves the draft
+- **AND** changing the saved address requires both keys again and a successful retest before saving
+
+#### Scenario: An editor corrects an address template
+
+- **WHEN** an editor enters `https://{account}.example.com` or `https:/host`
+- **THEN** the form blocks submission and asks for a server address or the correct `http://` or `https://` prefix respectively
+- **AND** a valid scoped IPv6 address such as `http://[fe80::1%25eth0]:9000` can be tested unchanged
+
+#### Scenario: An editor leaves a colon before a path
+
+- **WHEN** an editor enters a host with an empty port before a path, such as `192.168.1.10:/s3`
+- **THEN** the form requests an HTTP or HTTPS prefix and blocks submission
+- **AND** adding either prefix allows testing with otherwise valid settings
+
+#### Scenario: Only virtual hosting prevents a gateway connection
+
+- **WHEN** an editor enables virtual hosting on a saved, valid HTTPS gateway path
+- **THEN** the form immediately directs the editor to turn off virtual hosting in Advanced settings
+- **AND** reverting that option without changing the saved endpoint allows testing with the stored keys
+
+### Requirement: S3 cleanup determines connection approval
+
+After both reads, saved and draft S3 tests SHALL return HTTP 200 with `isConnected=true` only after confirming removal of both probes without a requested minimum or protection of both versions under the rules below. Other cleanup outcomes SHALL return HTTP 200 with `isConnected=false` and a safe reason in `error`. Both views SHALL show the failure. Only a successful test of the current settings SHALL enable saving the draft. The response fields stay unchanged.
+
+#### Scenario: An ordinary test completes
+
+- **WHEN** no retention was requested and a single complete listing confirms the run prefix is empty after successful deletion
+- **THEN** both operations report success without an error and the editor allows saving the tested draft
+
+#### Scenario: Cleanup fails after both reads
+
+- **WHEN** deletion is unsafe or refused, or cleanup cannot be confirmed
+- **THEN** both operations report a cleanup error without a multipart stage or a protection failure code
+- **AND** `error` reports one failed operation and advises checking permissions for a reported denial or checking storage for an inconclusive result before retesting
+- **AND** the existing alert shows this diagnostic inline after the shared localized prefix
+- **AND** the editor keeps the draft for retesting without offering Save and the saved check leaves settings unchanged
+
+#### Scenario: Versioning inspection fails
+
+- **WHEN** versioning cannot be confirmed before the pair of key deletes
+- **THEN** the error names the versioning check and distinguishes a denied request from throttling or an outage
+
+#### Scenario: The bucket rejects cleanup
+
+- **WHEN** a verified probe on unversioned storage cannot be removed
+- **THEN** the test fails without retrying the upload
+
+### Requirement: Generic storage test failures
+
+For every storage provider, saved and draft tests SHALL introduce a generic failure with the localized equivalent of `Storage test failed: {{error}}`. The diagnostic SHALL remain unchanged.
+
+#### Scenario: A test fails after connecting
+
+- **WHEN** the storage accepts a connection but a later operation fails with a generic test error
+- **THEN** the message identifies the failed test and includes the reason without claiming that the storage was unreachable
+
+### Requirement: Cleanup errors protect storage credentials
+
+Cleanup diagnostics SHALL identify a failed operation, distinguish denial from uncertainty for that operation and omit provider response content, object keys, credentials and signed requests.
+
+#### Scenario: A cleanup refusal echoes a secret
+
+- **WHEN** a listing or deletion error contains credentials or a signed URL
+- **THEN** the response and logs omit those details

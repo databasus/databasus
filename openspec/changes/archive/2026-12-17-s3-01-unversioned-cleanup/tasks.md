@@ -1,0 +1,12 @@
+# Tasks
+
+## 1. Confirm ordinary cleanup
+
+- [x] 1.1 In S3Bucket return an empty versioning configuration, both IDs on batch deletion and 501 on version listing. Preserve the separate identity and missing-prefix cases. Start with a failing TestDeleteFile covering a small file, manifest, parts and adjacent keys. Verify with `go -C backend test -count=1 ./internal/modules/storages/internal/providers/s3`.
+- [x] 1.2 Split single signed deletes with marker detection from version batches after shared ownership and protection checks. Keep discovery resumable and persist compact per-key progress. Replace the 1,000-key marker expectation with an immediate stop on the first marker. Test sequential acknowledgement then refusal and forbid another key request after a marker and verify cancellation, malformed responses, hidden versions and timeouts with `go -C backend test -count=1 ./internal/modules/storages/internal/providers/s3`.
+
+## 2. Resume pending work
+
+- [x] 2.1 Exercise lost replies, refusals after progress, mode changes, short claims and old checkpoints across worker restarts. In the 1,001-part retry case check bounded in-flight records and interrupt after 1,000 acknowledgements. Verify fresh discovery and removal of only the remaining part. Extend TestStorageFileCleanupRetry to assert zero batch and version requests, requireRemoved and no further deletion on the next pass. After a legacy mixed refusal retry only the remaining key without version calls on confirmed ordinary storage. For an unresolved marker require version listing, persisted 501 inspection failure, pending work and intact neighbor. Document reconciliation limits in docs/architecture.md under Stored files. Run `go -C backend test -count=1 ./internal/modules/storages -run 'TestS3|TestStorageFileCleanup|TestTestStorage'` and `go -C backend test -count=1 ./internal/modules/backups -run '^(TestDeleteLogicalBackup|TestLogicalBackupRetention)$/^(refuses_deletion|keeps_both_copies|keeps_all_copies|removes_a_backup_stored|keeps_the_newest|removes_the_two_oldest|removes_an_expired_backup)'` and `mise run backend:lint`.
+
+- [x] 2.2 Extend HoldNextDeletion to hold individual object DELETEs excluding multipart aborts (`uploadId`) and retain batch interception. Check `go -C backend test -count=1 ./internal/modules/storages -run '^(TestAbandonStorageCleanup|TestDeleteStorageRegistrationRace)$'` and `go -C backend test -count=1 ./internal/modules/backups -run '^TestStorageCleanupLifecycle$'`.

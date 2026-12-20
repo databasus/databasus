@@ -111,7 +111,6 @@ export const es: typeof en = {
       submit: 'Aplicar',
       description:
         'El acceso automático al portapapeles no está disponible. Pegue el contenido a continuación.',
-      placeholder: 'Pegue aquí la cadena de conexión...',
     },
     oauthCallback: {
       failedTitle: 'Error de autenticación',
@@ -313,7 +312,7 @@ export const es: typeof en = {
     externalRegistrations: {
       title: 'Permitir registros externos',
       description:
-        'Desactivado por defecto. Si está activado, cualquier persona puede crear una cuenta desde la pantalla de inicio de sesión. Si está desactivado, las personas nuevas entran con enlaces de invitación que crean los administradores de los espacios de trabajo.',
+        'Desactivado por defecto. Si está activado, cualquier persona puede crear una cuenta desde la pantalla de inicio de sesión.',
     },
     memberInvitations: {
       title: 'Permitir invitaciones de miembros',
@@ -2615,6 +2614,16 @@ export const es: typeof en = {
       deleted: 'eliminada',
     },
   },
+  setupChoice: {
+    title: '¿Cómo quiere empezar?',
+    continueSetup: 'Continuar la configuración de Databasus',
+    recover: 'Recuperar Databasus desde una copia de seguridad',
+    later: 'También puede recuperar una copia más tarde en la configuración de Databasus.',
+    fileHint: 'Elija el archivo .dbbackup de su almacenamiento de copias de seguridad.',
+    combine: 'Cómo unir las partes de una copia',
+    saveKey:
+      'También se sustituirá la clave maestra actual. Guárdela antes si necesita abrir copias de esta instalación.',
+  },
   instanceRecovery: {
     open: 'Recuperar desde una copia de seguridad',
     form: {
@@ -2634,7 +2643,8 @@ export const es: typeof en = {
       upload: 'Subir y comprobar',
       uploading: 'Subiendo el archivo...',
       preparing: 'Comprobando y preparando la copia de seguridad de Databasus...',
-      ready: 'La copia de seguridad de Databasus está lista para sustituir esta instalación.',
+      ready:
+        'Detenga el servidor anterior de Databasus antes de continuar. De lo contrario, ambos servidores harán las mismas copias.',
       snapshot: 'Instantánea del {{time}}, creada con Databasus {{version}}.',
       releaseMismatch:
         'Este archivo se creó con Databasus {{sourceRelease}} y esta instalación ejecuta {{runningRelease}}. Recupérelo con Databasus {{sourceRelease}}.',
@@ -2650,7 +2660,7 @@ export const es: typeof en = {
       description:
         'Las cuentas, la configuración y el historial de copias de seguridad actuales se sustituyen por la instantánea. Su sesión actual termina y deberá entrar con una cuenta de la copia de seguridad de Databasus.',
       confirmReplacement: 'Entiendo que el estado actual de esta instalación se sustituirá',
-      submit: 'Sustituir',
+      submit: 'Sustituir esta instalación',
     },
     discardedCleanup:
       'Las escrituras y eliminaciones de archivos sin terminar de la instancia anterior se descartaron en lugar de repetirse: {{count}}. Puede que tenga que limpiar esos archivos manualmente.',
@@ -2663,14 +2673,13 @@ export const es: typeof en = {
       masterKeyInvalid:
         'La clave maestra no descifra este archivo de copia de seguridad de Databasus.',
       releaseMismatch: 'La copia de seguridad de Databasus se creó con otra versión de Databasus.',
-      schemaIncompatible:
-        'La copia de seguridad de Databasus no coincide con el esquema de base de datos de esta versión.',
-      insufficientDiskSpace:
-        'El servidor no tiene suficiente espacio libre en disco para preparar la recuperación.',
-      importFailed: 'No se pudo importar la copia de seguridad de Databasus.',
-      expired: 'La recuperación preparada caducó antes de aplicarse.',
-      quiescenceFailed: 'Databasus no pudo detener su trabajo para aplicar la recuperación.',
-      interrupted: 'La recuperación se interrumpió.',
+      schemaIncompatible: 'Use la compilación de Databasus que creó esta copia o elija otra copia.',
+      insufficientDiskSpace: 'Libere espacio en el servidor de Databasus y vuelva a intentarlo.',
+      importFailed: 'Databasus no pudo importar esta copia. Vuelva a subirla o elija otra.',
+      expired: 'La recuperación ha caducado. Vuelva a subir la copia.',
+      quiescenceFailed:
+        'Databasus no pudo detener todas las tareas. La instalación sigue intacta. Espere a que terminen y vuelva a subir la copia.',
+      interrupted: 'Se interrumpió la recuperación. Vuelva a subir la copia.',
     },
   },
   authenticatorApp: {
@@ -2810,19 +2819,14 @@ export const es: typeof en = {
       read: 'No se pudo verificar el segundo archivo de prueba. Pida al administrador que revise los permisos de lectura y compruebe si el archivo ha cambiado.',
     },
     lock: {
-      testWarning:
-        'Ni los administradores pueden borrar estos archivos hasta que venza la protección. Si cancela los cambios, seguirán en el bucket.',
-      label: 'Proteger las nuevas copias contra el borrado (días)',
-      hint: 'Indique los días solo si el bucket no tiene un plazo predeterminado. Deje el campo vacío para usar sus reglas sin verificar un mínimo.',
+      label: 'Bloqueo de copias',
+      days: 'días',
+      hint: 'Indique los días solo si el bucket no tiene un periodo de protección predeterminado. Deje el campo vacío para usar las reglas del bucket sin verificar un mínimo.',
       invalid: 'Introduzca un número entero de días mayor que cero.',
       tooLong: 'El plazo es demasiado largo. Reduzca el número de días.',
       warning:
         'Ni los administradores pueden borrar los archivos antes de tiempo. Vaciar el campo o cancelar los cambios conserva los bloqueos existentes.',
-      probe:
-        'En el bucket pueden quedar hasta dos archivos de prueba. Quizá deba borrarlos cuando venza la protección.',
-      confirm: '¿Crear dos archivos de prueba protegidos en {{bucket}}?',
       minimum: 'Protección mínima contra el borrado en días: {{days}}',
-      create: 'Crear archivos de prueba protegidos',
       rules: 'El bucket determina la protección contra el borrado',
       failed:
         'No se pudo verificar el plazo (días: {{days}}). Pida al administrador que revise el plazo predeterminado y los permisos.',
@@ -2898,7 +2902,7 @@ export const es: typeof en = {
       title: 'La conexión funciona',
       description: 'Conexión con el almacenamiento comprobada',
     },
-    connectionTestFailed: 'No se pudo conectar con el almacenamiento: {{error}}',
+    connectionTestFailed: 'La prueba del almacenamiento falló: {{error}}',
     transfer: {
       title: 'Transferir el almacenamiento a otro espacio de trabajo',
       blockedByDatabases:
@@ -2971,6 +2975,15 @@ export const es: typeof en = {
           notNeonCredentials: 'El texto no es un bloque de credenciales de Neon Object Storage',
           guide: '¿Cómo usarlo con Neon Object Storage?',
         },
+        invalidHost: 'Introduzca la dirección del servidor S3.',
+        invalidScheme: 'Empiece la dirección con http:// o https://.',
+        removeCredentials: 'Elimine la @ y el nombre de usuario o la contraseña que la precedan.',
+        removeSuffix: 'Elimine el signo ? o # y todo lo que le siga.',
+        invalidPath:
+          'Separe los segmentos con una sola barra y deje como máximo una al final. Use solo letras de A a Z y de a a z, dígitos y los caracteres -._~. Un segmento no puede constar solo de uno o dos puntos.',
+        disableVirtualHosting: 'En «Ajustes avanzados», desmarque «Usar URL virtual-hosted».',
+        invalidRegion:
+          'Introduzca una región de AWS, como us-east-1, o deje el campo vacío para detectarla automáticamente.',
         endpointTooltip:
           'URL de un endpoint compatible con S3 (opcional; déjelo vacío para AWS S3)',
         prefixTooltip:

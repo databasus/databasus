@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -12,19 +11,6 @@ import (
 )
 
 func main() {
-	if len(os.Args) == 3 && os.Args[1] == "--check" {
-		root, err := clienttools.GetDesktopRoot(os.Args[2])
-		if err == nil {
-			ctx := context.Background() //nolint:forbidigo // This standalone command owns the root context.
-			err = clienttools.NewChecker(bundles.GetRequirements(root, true)).GetHealthError(ctx)
-		}
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
-	}
-
 	commands, err := getCommands(os.Args[1:])
 	if err == nil {
 		err = json.NewEncoder(os.Stdout).Encode(commands)
@@ -41,7 +27,7 @@ func getCommands(args []string) (map[string][]string, error) {
 	}
 
 	if len(args) != 2 {
-		return nil, fmt.Errorf("usage: desktopclients [OS ARCH] or --check DIR")
+		return nil, fmt.Errorf("usage: desktopclients [OS ARCH]")
 	}
 
 	root, err := clienttools.GetPlatformDirectory(args[0], args[1])

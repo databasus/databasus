@@ -9,6 +9,7 @@ import { LanguageStep } from '@/pages/master-key-onboarding/ui/LanguageStep';
 import { MasterKeyStep } from '@/pages/master-key-onboarding/ui/MasterKeyStep';
 import type { StepProgress } from '@/pages/master-key-onboarding/ui/OnboardingStepFrame';
 import { RecoveryStep } from '@/pages/master-key-onboarding/ui/RecoveryStep';
+import { SetupChoiceStep } from '@/pages/master-key-onboarding/ui/SetupChoiceStep';
 import { useSessionMutation } from '@/shared/api';
 import { useSessionGuard } from '@/shared/auth';
 import { useScreenHeight } from '@/shared/hooks';
@@ -30,7 +31,10 @@ export function MasterKeyOnboardingPage({ status, onCompleted }: Props) {
   const [completionError, setCompletionError] = useState<unknown>();
 
   const completeMutation = useSessionMutation({
-    mutationFn: (step: OnboardingStep) => onboardingStepApi.complete(step),
+    mutationFn: async (step: OnboardingStep) => {
+      await onboardingStepApi.complete(step);
+      if (isCurrent() && isLast) await onCompleted();
+    },
   });
 
   const step = steps[stepIndex];
@@ -45,8 +49,7 @@ export function MasterKeyOnboardingPage({ status, onCompleted }: Props) {
       await completeMutation.mutateAsync(step);
       if (!isCurrent()) return;
 
-      if (isLast) await onCompleted();
-      else setStepIndex(stepIndex + 1);
+      if (!isLast) setStepIndex(stepIndex + 1);
     } catch (failure: unknown) {
       if (isCurrent()) setCompletionError(failure);
     } finally {
@@ -72,8 +75,11 @@ export function MasterKeyOnboardingPage({ status, onCompleted }: Props) {
       <BrandNavbar shouldHideControlsOnMobile />
 
       {step === 'LANGUAGE' && <LanguageStep key={step} progress={progress} />}
+      {step === 'SETUP_CHOICE' && (
+        <SetupChoiceStep progress={progress} isCodeRequired={status.isConfirmationCodeRequired} />
+      )}
       {step === 'MASTER_KEY' && <MasterKeyStep key={step} status={status} progress={progress} />}
-      {step !== 'LANGUAGE' && step !== 'MASTER_KEY' && (
+      {(step === 'SERVER_LOSS' || step === 'CLOUD_LOSS') && (
         <RecoveryStep key={step} story={step} progress={progress} />
       )}
     </div>

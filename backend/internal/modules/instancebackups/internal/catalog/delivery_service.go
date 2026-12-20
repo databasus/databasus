@@ -85,7 +85,7 @@ func (s *Service) deliver(ctx context.Context, dueCopy Copy, namespace uuid.UUID
 		return err
 	}
 
-	receipt, err := s.upload(ctx, *backup.SpoolPath, storages.StoredFileReference{
+	receipt, err := s.upload(ctx, backup, storages.StoredFileReference{
 		StorageID: destination.StorageID,
 		FileName:  fileName,
 	})
@@ -110,10 +110,10 @@ func (s *Service) deliver(ctx context.Context, dueCopy Copy, namespace uuid.UUID
 
 func (s *Service) upload(
 	ctx context.Context,
-	spoolPath string,
+	backup Backup,
 	reference storages.StoredFileReference,
 ) (storages.WriteReceipt, error) {
-	file, err := os.Open(spoolPath)
+	file, err := os.Open(*backup.SpoolPath)
 	if errors.Is(err, fs.ErrNotExist) {
 		return storages.WriteReceipt{}, errSpoolFileMissing
 	}
@@ -124,7 +124,21 @@ func (s *Service) upload(
 
 	defer func() { _ = file.Close() }()
 
-	return s.storages.WriteFile(ctx, reference, file)
+	info, err := file.Stat()
+	if err != nil {
+		return storages.WriteReceipt{}, fmt.Errorf("stat backup before delivery: %w", err)
+	}
+
+	size := info.Size()
+	if backup.SizeBytes != nil && *backup.SizeBytes != size {
+		return storages.WriteReceipt{}, errSpoolSize
+	}
+
+	return s.storages.WriteSelectedFile(
+		ctx,
+		storages.SelectedFile{Reference: reference, PreparedSizeBytes: &size},
+		file,
+	)
 }
 
 // publish confirms the uploaded file only while its storage is still the destination the copy was

@@ -22,7 +22,8 @@ interface Props {
   isWide: boolean;
   actionLabel: string;
   isActionDisabled: boolean;
-  children: ReactNode;
+  children?: ReactNode;
+  secondaryAction?: ReactNode;
 }
 
 export function OnboardingStepFrame({
@@ -33,6 +34,7 @@ export function OnboardingStepFrame({
   isWide,
   actionLabel,
   isActionDisabled,
+  secondaryAction,
   children,
 }: Props) {
   const { t } = useTranslation();
@@ -78,6 +80,11 @@ export function OnboardingStepFrame({
             '--mantine-color-disabled': 'var(--button-bg)',
             '--mantine-color-disabled-color': 'var(--button-color)',
           }}
+          styles={{
+            root: { height: 'auto', minHeight: '2.25rem', paddingBlock: '0.5rem' },
+            inner: { height: 'auto' },
+            label: { whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.4 },
+          }}
           variant="filled"
           fullWidth
           disabled={isActionDisabled}
@@ -86,6 +93,7 @@ export function OnboardingStepFrame({
         >
           {actionLabel}
         </Button>
+        {secondaryAction}
       </div>
     </main>
   );

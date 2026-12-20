@@ -13,22 +13,21 @@ class QuickReviewResult(TypedDict):
 
 
 class HookState(TypedDict, total=False):
-    baseline: str
-    baseline_paths: list[str]
+    tree: str
+    revision: str
     baseline_files: dict[str, str]
-    openspec_files: dict[str, str]
     prompt: str
+    turn_id: str
+    feedback: str
     blocks: int
     unresolved: int | str
     stage: str
     unparsed_plans: int
     stalled_repeats: int
     accepted: str
-    findings: list[Finding]
     partial_findings: dict[str, list[Finding]]
     reviewed_files_by_role: dict[str, dict[str, str]]
     unavailable_roles: list[str]
-    reviewed_files: dict[str, str]
 
 
 def is_string_map(value: object) -> TypeGuard[dict[str, str]]:
@@ -50,22 +49,19 @@ def is_finding_list(value: object) -> TypeGuard[list[Finding]]:
 def is_hook_state(value: object) -> TypeGuard[HookState]:
     if not isinstance(value, dict):
         return False
+    strings = ("turn_id", "feedback", "revision", "tree", "prompt", "accepted", "stage")
     for key, item in value.items():
-        if key in ("baseline", "prompt", "accepted", "stage") and not isinstance(item, str):
+        if key in strings and not isinstance(item, str):
             return False
         if key in ("blocks", "stalled_repeats", "unparsed_plans") and not isinstance(item, int):
             return False
         if key == "unresolved" and not isinstance(item, (int, str)):
             return False
-        if key in ("baseline_files", "openspec_files", "reviewed_files") and not is_string_map(
-            item
-        ):
+        if key == "baseline_files" and not is_string_map(item):
             return False
-        if key in ("baseline_paths", "unavailable_roles") and (
+        if key == "unavailable_roles" and (
             not isinstance(item, list) or not all(isinstance(path, str) for path in item)
         ):
-            return False
-        if key == "findings" and not is_finding_list(item):
             return False
         if key == "partial_findings" and (
             not isinstance(item, dict)

@@ -30,7 +30,8 @@ func Open(ctx context.Context, dsn string) (*gorm.DB, error) {
 	sqlDB.SetMaxIdleConns(maxConnections)
 
 	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
-		Logger: gormLogger.Default.LogMode(gormLogger.Silent),
+		DisableAutomaticPing: true,
+		Logger:               gormLogger.Default.LogMode(gormLogger.Silent),
 	})
 	if err != nil {
 		_ = sqlDB.Close()

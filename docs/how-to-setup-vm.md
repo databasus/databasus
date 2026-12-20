@@ -44,7 +44,7 @@ Two words are used throughout this guide:
  +----------------------------------------------+
 ```
 
-This guide ends with a guest ready for work: the project's tools installed, the commit hook in place and the app running. The [commands of daily work](../AGENTS.md#development-environment) are listed in `AGENTS.md`.
+This guide ends with a guest ready for work: the project's tools installed, the commit hook in place and the app running. See [mise tasks](../mise.toml) for daily commands.
 
 ## Requirements
 
@@ -460,7 +460,7 @@ cd ~/databasus
 mise install --locked --include-task-tools
 ```
 
-`--locked` installs exactly the versions recorded in `mise.lock`, so every command resolves to the pinned version.
+`--locked` installs the tool versions recorded in `mise.lock`. The postinstall hook installs the JavaScript dependencies from their lockfiles. If mise reports a postinstall warning, run `mise run dev:dependencies` to see and resolve the installation error.
 
 Install the commit hook once per clone:
 
@@ -504,7 +504,6 @@ Run the sandbox check again as your ordinary user after loading the profile.
 Coding agents check pages through the `chrome-devtools` MCP server, which drives a Chromium inside the guest. `BROWSER_HEADLESS` in `.env` chooses whether it runs headless or as a visible window. Install the Chromium build of the Playwright version the frontend pins:
 
 ```sh
-pnpm --dir frontend install
 pnpm --dir frontend exec playwright install --with-deps --no-shell chromium
 ```
 

@@ -6,18 +6,19 @@ Defines how an agent finishes work in this repository: it refactors the code it 
 ## Requirements
 
 ### Requirement: The agent refactors touched code within the change
-When code the change touches stands in the way of the change or breaks the rules of the module docs or `docs/architecture.md`, the agent SHALL refactor it while implementing the change, without asking the user and without a separate task for later. The agent's summary MUST NOT list refactoring suggestions for code inside the change. The summary SHALL name only a refactoring that goes beyond the change, together with what it would cost, because such a refactoring needs the user's agreement first.
+
+The agent SHALL prefer deletion and reuse, and make the local changes needed for the requested behavior and applicable rules. It SHALL extract an abstraction only when existing callers become simpler. Unrelated repairs stay outside the change. Wider refactoring requires the user's agreement on scope and cost. The summary MUST NOT defer necessary local cleanup as suggestions.
 
 #### Scenario: Duplicated code in a touched function
-- **WHEN** the agent edits a function and finds that it duplicates a helper next to it
-- **THEN** the agent replaces the duplicate with the helper in the same change, and its summary lists no refactoring suggestion about it
+- **WHEN** a nearby helper already implements the same rule for the same inputs
+- **THEN** the agent uses it in the change without leaving that cleanup for later
 
 #### Scenario: A rework beyond the change
-- **WHEN** the agent finds that a module the change does not touch needs a larger rework
-- **THEN** the agent does not do the rework, and its summary names it with its cost for the user to decide
+- **WHEN** a broader redesign would also change unrelated callers
+- **THEN** the agent leaves it out and describes its cost for the user to decide
 
 ### Requirement: The user summary describes the result, not the review
-After a review hook blocked the turn and the agent fixed or rejected the findings, the summary the user reads SHALL describe the final state of the result: what was done, which decisions were made, which checks passed, what remains and the next step. The summary MUST NOT retell review rounds, the findings or the fixes made for them. After a quick check blocks a finished change, the agent's next reply SHALL be such a summary. After a quick check blocks a plan, the agent SHALL revise the plan and show it again. After a full review blocks the turn, whether a reviewer found problems or a check before the reviewers failed, the agent's next reply SHALL be one short line about its fixes that names every rejected finding with the reason, because the repeat review reads that reply; the summary comes once the full review accepts the result.
+After a review hook blocked the turn and the agent fixed or rejected the findings, the summary the user reads SHALL describe the final state of the result: what was done, which decisions were made, which checks passed, what remains and the next step. The summary MUST NOT retell review rounds, resolved findings or fixes. After full implementation review, state acceptance and report any outstanding advice or decisions. After a quick check blocks a finished change, the agent's next reply SHALL be such a summary. After a quick check blocks a plan, the agent SHALL revise the plan and show it again. After a full review blocks the turn, whether a reviewer found problems or a check before the reviewers failed, the agent's next reply SHALL be one short line about its fixes that names every rejected finding with the reason, because the repeat review reads that reply; the summary comes once the full review accepts the result.
 
 #### Scenario: The diff check blocks a turn
 - **WHEN** the diff check blocks the turn because a test is missing, and the agent adds the test and finishes the turn again
@@ -36,12 +37,14 @@ After a review hook blocked the turn and the agent fixed or rejected the finding
 - **THEN** the agent's reply is one short line about the fix
 
 ### Requirement: The pack command archives and commits a finished change
-When the user asks to pack a change, in whatever language the request is written, and every task of the change is checked, the agent SHALL archive the change with its delta specs synced into the main specs, and commit the implementation, the main specs and the archived change in one commit whose message follows the repository's commit format. The request SHALL count as the user's consent to the sync and to that commit, so the agent does not ask about either again. The agent MUST NOT include changes it did not make within the user's requests, and MUST NOT push. When a task of the change is unchecked, the agent MUST NOT sync, archive or commit anything, and SHALL name the unchecked tasks to the user.
+A pack request in any language authorizes sync and one commit without further confirmation. Before writing, the agent SHALL verify that every task is checked, all declared prerequisites are archived and the normalized archive destination is free. If a check fails, the agent SHALL name unchecked tasks or other obstacles and leave the working tree and history unchanged.
 
-In a linked worktree, the agent SHALL also merge the pack commit into the local `develop` branch; the request SHALL count as consent to that merge. The agent SHALL resolve conflicts itself and rerun the tests of the packages they touched. It SHALL ask the user only about a critical conflict that the code and specs do not settle, or when another agent's uncommitted changes block the merge, and SHALL abort the merge before asking.
+Once these checks pass, the agent SHALL sync the delta specs into the main specs, archive the change and commit the implementation, main specs and archive together using the repository’s commit format. The agent MUST NOT include edits it did not make within the user’s requests or push the commit.
+
+In a linked worktree, the agent SHALL also merge the pack commit into the local `develop` branch. The request SHALL count as consent to that merge. The agent SHALL resolve conflicts itself and rerun the tests of the packages they touched. It SHALL ask the user only about a critical conflict that the code and specs do not settle, or when another agent's uncommitted changes block the merge, and SHALL abort the merge before asking.
 
 #### Scenario: Pack a finished change
-- **WHEN** every task of a change is checked and the user writes "pack"
+- **WHEN** all tasks are checked, all prerequisites are archived, the archive destination is free and the user writes "pack"
 - **THEN** the main specs contain the change's requirements, the change sits in the archive, and one new commit holds the code, the specs and the archive, with nothing pushed
 
 #### Scenario: Pack an unfinished change
@@ -49,11 +52,11 @@ In a linked worktree, the agent SHALL also merge the pack commit into the local 
 - **THEN** the main specs, the change directory and the Git history stay as they were, and the agent names the two unchecked tasks
 
 #### Scenario: Another agent's edit in the working tree
-- **WHEN** the user asks to pack a change while the working tree also holds an edit the agent did not make
+- **WHEN** the user requests packing, task, dependency and destination checks pass, and the working tree holds an unrelated edit
 - **THEN** the commit leaves that edit out, and it stays uncommitted in the working tree
 
 #### Scenario: Pack in a linked worktree
-- **WHEN** every task of a change is checked and the user writes "pack" in a linked worktree
+- **WHEN** all tasks are checked, all prerequisites are archived, the archive destination is free and the user writes "pack" in a linked worktree
 - **THEN** the local `develop` branch contains the pack commit, with nothing pushed
 
 #### Scenario: A merge conflict the code resolves
@@ -63,6 +66,26 @@ In a linked worktree, the agent SHALL also merge the pack commit into the local 
 #### Scenario: A critical conflict with no clear answer
 - **WHEN** merging the pack commit into `develop` hits a critical conflict that neither the code nor the specs settle
 - **THEN** the agent aborts the merge, `develop` stays as it was, and the agent asks the user
+
+### Requirement: Archive a numbered series
+
+Agent-driven archive and pack SHALL check dependency order and refuse collisions before sync or any write. Strip the leading number only for declared series members at the destination. Preserve dates, ordinary names and each operation’s existing prerequisites and sync rules. Only pack authorizes a commit and applicable local merge.
+
+#### Scenario: A prerequisite is still active
+- **WHEN** a later member is ready but an earlier change it depends on remains active
+- **THEN** archive and pack identify the prerequisite and leave both changes and the main specs untouched
+
+#### Scenario: Stable archive name
+- **WHEN** the user archives or packs 02-orders-api after its prerequisites are archived and the destination check passes
+- **THEN** its dated archive ends in orders-api and active siblings keep their names
+
+#### Scenario: Standalone archive
+- **WHEN** the user requests archive alone and all archive checks pass
+- **THEN** the normalized archive is created without a commit or merge
+
+#### Scenario: Archive collision
+- **WHEN** that day's destination already exists
+- **THEN** the agent reports the collision and leaves the archive, active change, main specs and history untouched
 
 ### Requirement: The user sees and owns what the agent runs
 The agent SHALL run tests, linters and builds as ordinary foreground commands, so the user sees which command runs and that the agent is working. When the agent starts the backend, the frontend or another long-lived process to check its work, it SHALL stop that process before it finishes the task. Long-lived processes the user wants running are started by the user.
@@ -199,30 +222,43 @@ The agent's own browser SHALL run headless unless the developer asks otherwise. 
 - **AND** the error the client reports names `BROWSER_HEADLESS`
 
 ### Requirement: The quick architecture check covers the HTTP contract
-The quick architecture check SHALL check a plan that adds or changes an HTTP operation, and a finished turn that edits an HTTP contract file under `backend/api/`, against the repository's API design skill, in addition to `docs/architecture.md`. It SHALL reject the plan or the turn for each broken rule and name the rule of the API design skill.
+Architecture review SHALL apply the API design skill alongside the architecture rules to plans adding or changing HTTP operations and to eligible HTTP contract edits. The full architecture reviewer owns this decision for each completed proposal or implementation under review. The quick architecture check owns it for unfinished or unrelated work in the request. Each violation SHALL block once and name the broken rule. Generated files and the user API contract remain excluded from reviewer input.
 
 #### Scenario: A contract edit that breaks an API rule
-- **WHEN** a turn adds an operation to `backend/api/openapi.yaml` whose error responses do not use the error format the API design skill requires
-- **THEN** the quick architecture check rejects the turn and names the rule of the API design skill
+- **WHEN** an unfinished change adds an agent API operation with the wrong error format
+- **THEN** the quick architecture check rejects the edit and names the API design rule
 
 #### Scenario: A plan with a new operation
-- **WHEN** a plan proposes an HTTP operation that lists a collection without the pagination the API design skill requires
-- **THEN** the quick architecture check rejects the plan and names the pagination rule
+- **WHEN** a plan omits required pagination for a collection
+- **THEN** quick architecture rejects an unfinished plan or full architecture reports a `mismatch` on a completed proposal, naming the pagination rule
 
 #### Scenario: A turn without contract edits
-- **WHEN** a turn changes only Go files outside `backend/api/` and adds no HTTP operation
-- **THEN** the quick architecture check judges the turn against `docs/architecture.md` and the module docs only
+- **WHEN** the request changes only Go code outside the contracts, proposes no HTTP operation and triggers no full review
+- **THEN** quick architecture checks only the architecture and module rules
+
+#### Scenario: The completed change includes an earlier contract edit
+- **WHEN** a completed change includes a committed agent API operation with the wrong error format
+- **THEN** full architecture reports an `architecture` finding naming the rule, and no quick check repeats that decision
 
 ### Requirement: The quick code-shape check reviews how new code is split
-When a finished turn changes a Go or TypeScript source file of the backend, the verification agent, the frontend or the website, the quick code-shape check SHALL review the code the turn added or changed on two counts. First, the split: each new file and each new function holds one concept, and a turn that adds a second, unrelated concept to an existing file moves it into a file of its own. Second, the names and comments that the rules of the repository govern. For each broken rule the check SHALL return an advisory finding, name the file or the unit and the rule, and suggest the split or the name that follows the rule. The check SHALL NOT judge where code belongs across packages, modules and layers, which the quick architecture check judges. It SHALL NOT flag an addition to a file whose content the architecture document or a module doc fixes, such as the public contract file of a module or the errors file of a package. It SHALL NOT flag concepts that were already mixed in a file before the turn.
+The separate `code-shape` check SHALL block completion for violations of the rules on logical units, blank lines, names or comments in changed source, scripts and tests. It covers Go, TypeScript, TSX, CJS and MJS files in the backend, verification agent, Desktop, frontend and website. It SHALL identify the location, rule and correction. It SHALL respect prescribed file contents and ignore personal preferences and unrelated existing code.
+
+#### Scenario: Manual review finds a code-shape violation
+- **WHEN** the full implementation review accepts a change but `code-shape` rejects it
+- **THEN** `mise run review` reports the violation and exits with code 1
+
+#### Scenario: A build script runs two steps together
+- **WHEN** a new Desktop build script places staging immediately after archive verification without a blank line
+- **THEN** the check blocks the turn and identifies where to separate the two steps
+- **AND** after the agent fixes the spacing the check reviews the correction
 
 #### Scenario: A new file holds two concepts
 - **WHEN** a turn adds a source file that holds a token store and an unrelated mail template renderer
-- **THEN** the quick code-shape check reports an advisory finding, names the file and the rule, and suggests a file for each concept
+- **THEN** the quick code-shape check blocks the turn, names the file and the rule, and suggests a file for each concept
 
 #### Scenario: A new function does two things
 - **WHEN** a turn adds a function that validates a request and also sends the notification mail
-- **THEN** the quick code-shape check reports an advisory finding, names the function and the rule, and suggests a function for each concept
+- **THEN** the quick code-shape check blocks the turn, names the function and the rule, and suggests a function for each concept
 
 #### Scenario: An event added to the public contract of a module
 - **WHEN** a turn adds an event to the file that holds a module's whole public contract, as the architecture document requires
@@ -230,7 +266,7 @@ When a finished turn changes a Go or TypeScript source file of the backend, the 
 
 #### Scenario: A new concept appended to an existing file
 - **WHEN** a turn adds a rate limiter to an existing file that holds only a request ID middleware
-- **THEN** the quick code-shape check reports an advisory finding and suggests moving the rate limiter into a file of its own
+- **THEN** the quick code-shape check blocks the turn and suggests moving the rate limiter into a file of its own
 
 #### Scenario: An edit inside a file that was already mixed
 - **WHEN** a turn changes one function in a file that already held two concepts before the turn, and adds no new concept to it
@@ -242,7 +278,7 @@ When a finished turn changes a Go or TypeScript source file of the backend, the 
 
 #### Scenario: A comment that restates the code
 - **WHEN** a turn adds a comment above a function that only says what the function does
-- **THEN** the quick code-shape check reports an advisory finding and suggests a name for the function that makes the comment redundant
+- **THEN** the quick code-shape check blocks the turn and suggests a name for the function that makes the comment redundant
 
 ### Requirement: Every agent reads the module rules of the code it changes
 Before the agent changes a file under a folder that holds its own `AGENTS.md`, it SHALL read that `AGENTS.md`, unless the file is already in its context. A folder whose rules extend another module's rules SHALL name that module's `AGENTS.md`, and the agent SHALL read both. The rule SHALL hold for every client, including one that loads only the `AGENTS.md` files on the path from the repository root to the directory it was started in.
@@ -283,19 +319,19 @@ During apply the agent SHALL resolve routine questions itself. When a decision i
 - **AND** it asks the user only if the decision needs information, a decision or authorization that only the user can supply
 
 ### Requirement: The quick interface check reviews frontend edits
-The quick interface check SHALL review changes to frontend files that render the interface, frontend style sheets and interface dictionaries against the product design skill, with or without an OpenSpec change. It SHALL block violations that can be fixed within agreed behavior, name the affected screen or text and the rule, and suggest a fix. It SHALL report proposals to change agreed behavior, including decisions in the approved design, as advice for the user to decide.
+Reviewers SHALL apply the product design skill to UI files, frontend styles and interface dictionaries. Automatic quick checks cover only current-request edits outside full review, including unfinished work. Full review covers each completed change’s scoped patch once. Both SHALL block violations fixable within agreed behavior, name the affected screen or text and rule, and suggest a fix. Changes to agreed behavior or approved design remain advice for the user.
 
 #### Scenario: A turn adds a second button for one action
 - **WHEN** a turn adds a header button that opens a second way to add a member next to the existing one, and the agreed behavior does not require both
-- **THEN** the quick interface check rejects the turn, names the screen and the rule, and suggests one entry point
+- **THEN** the interface reviewer rejects the turn, names the screen and the rule, and suggests one entry point
 
 #### Scenario: An approved design requires two entry points for one action
 - **WHEN** the approved design requires opening the member invitation action from both the header and the empty state, and the turn implements that design
-- **THEN** the quick interface check reports any proposal to remove an entry point as advice and does not reject the turn on that basis
+- **THEN** the interface reviewer reports any proposal to remove an entry point as advice and does not reject the turn on that basis
 
 #### Scenario: A turn changes only copy
 - **WHEN** a turn changes only an interface dictionary and the new label names the mechanism instead of the user's task
-- **THEN** the quick interface check rejects the turn and suggests a label in the words of the task
+- **THEN** the interface reviewer rejects the turn and suggests a label in the words of the task
 
 #### Scenario: A turn without interface files
 - **WHEN** a turn changes only backend code, frontend test files or documentation
@@ -306,16 +342,21 @@ The quick interface check SHALL review changes to frontend files that render the
 - **THEN** the quick interface check does not start
 
 #### Scenario: A turn next to an earlier interface edit
-- **WHEN** one component file was changed before the request and the turn changes another component file
+- **WHEN** an unfinished change edits one component before the request and another during it
 - **THEN** the quick interface check starts and reviews only the file the turn changed
 
 #### Scenario: A preference without a rule
 - **WHEN** the only remark about a turn is a wording preference that no rule of the skill backs
-- **THEN** the quick interface check accepts the turn
+- **THEN** the interface reviewer accepts the turn
 
 #### Scenario: Code shape stays with its own check
 - **WHEN** a turn adds a component file that holds two unrelated components whose screens follow every rule of the product design skill
-- **THEN** the quick interface check does not report the split, and the quick code-shape check judges it
+- **THEN** the interface reviewer does not report the split, and the quick code-shape check judges it
+
+#### Scenario: A completed change spans requests
+- **WHEN** a change commits one component in an earlier request and edits a second on completion
+- **THEN** a single interface assessment covers both components, with no duplicate quick check
+- **AND** an unrelated component edited in the same request receives only its own automatic quick check
 
 ### Requirement: A proposal that changes the interface sketches its screens
 When an OpenSpec change adds or changes a screen, a dialog or visible copy, its design document SHALL hold a screen sketch of every new or changed screen and dialog: a plain ASCII drawing showing its elements in order, the primary action and the visible English texts. The change SHALL write the design document for this reason alone, even when nothing else calls for one.
@@ -331,3 +372,114 @@ When an OpenSpec change adds or changes a screen, a dialog or visible copy, its 
 #### Scenario: A backend-only proposal
 - **WHEN** the agent writes a change that touches no screen, dialog or visible copy
 - **THEN** the design document is not required for a screen sketch
+
+### Requirement: Tests earn their maintenance cost
+
+The agent SHALL select cases by affected behavior and structure tests for ease of maintenance. Reuse existing evidence first. Extend the nearest integration or end-to-end scenario only for an uncovered outcome. Justify a new fixture or unit test by the remaining risk. Preserve required access, integrity, duplicate-effect, cleanup and regression checks. If costly recovery or testing has uncertain value, the agent SHALL ask the user during planning.
+
+#### Scenario: Extra structure obscures a simple test
+- **WHEN** a single Go case needs no grouping or two short setups are clearer inline
+- **THEN** the agent may omit the subtest or shared setup helper
+
+#### Scenario: Only the error message changes
+- **WHEN** an async hook changes only the message shown on failure
+- **THEN** the agent checks that message without adding unrelated lifecycle cases
+
+#### Scenario: One assertion is sufficient
+- **WHEN** the existing restore journey can read back a known record but checks only completion
+- **THEN** the agent adds the record assertion there and omits the duplicate fixture
+
+#### Scenario: A rare failure is safe to retry
+- **WHEN** a speculative read failure already has an actionable error and safe retry, and a costly simulation has uncertain value
+- **THEN** the plan explains the cost, likely harm and missing evidence for the user to decide before building it
+
+### Requirement: Small independently verifiable changes
+
+Before proposing or splitting work, the agent SHALL simplify the whole solution and stop if existing behavior suffices. Preserve agreed guarantees. Plan and estimate one independently verifiable outcome per change. Prefer one capability and up to 100 lines with no minimum. Justify coupled deltas. Split remaining work above 500 unless the user preapproved a behavior-preserving refactor. Number parts 01-, 02- and so on in dependency order with prerequisites.
+
+#### Scenario: A plan or implementation exceeds 300 lines
+- **WHEN** the estimate or measured patch exceeds 300 lines, even with an earlier rationale
+- **THEN** the agent SHALL try to remove unnecessary work and measure again, preserving agreed outcomes and distinct regression checks
+- **AND** only if 301–500 lines remain, explain what reduction was tried and which guarantee or check further cuts would lose
+
+#### Scenario: An existing operation meets the request
+- **WHEN** an existing action already delivers the requested outcome with all agreed guarantees
+- **THEN** the agent shows how to use it and proposes no changes
+
+#### Scenario: Two small unrelated fixes
+- **WHEN** a restore fix and a scheduling fix together need fewer than 100 lines
+- **THEN** the agent plans each separately with its own verification
+
+#### Scenario: An oversized feature
+- **WHEN** a feature still needs 501 lines including translations after removing unnecessary work
+- **THEN** each numbered part builds and verifies its own outcome in dependency order, separating refactoring, backend and frontend when useful
+
+#### Scenario: A coupled change
+- **WHEN** two linked contracts need 350 lines and splitting would leave an unusable intermediate state
+- **THEN** the plan explains both the size and the need for both deltas
+
+### Requirement: Measure the entire change
+
+The agent SHALL isolate the patch. Both reviews SHALL count and report final additions on owned paths since the baseline, staged or not. Count replacements once. Give no deletion credit. Exclude only main specs, change artifacts, generated output, dependency locks and the user API contract. Report binaries separately. Block 301–500 without rationale and over 500 unless declared a behavior-preserving refactor. The agent SHALL verify prior chat consent or split oversized refactors.
+
+#### Scenario: The user API contract
+- **WHEN** a change edits the user API contract alongside a handwritten dependency manifest
+- **THEN** both reviews count only the manifest additions
+
+#### Scenario: A shared file
+- **WHEN** another change adds 20 lines to a file where this change adds 490
+- **THEN** the agent rejects the mixed comparison until the 20 lines are in the baseline or outside the submitted patch
+
+#### Scenario: Several requests and commits
+- **WHEN** 250 committed replacements and 250 additions including staged, unstaged and new files survive alongside 2,000 deletions and regenerated output
+- **THEN** both entry points report 500 lines and request simplification and remeasurement before a size rationale
+
+#### Scenario: A change exceeds its estimate
+- **WHEN** a bug fix estimated at 290 lines reaches 350 without justification or grows to 501 despite a rationale
+- **THEN** both reviews request simplification first. At 350, justify only what still exceeds 300 after remeasurement. At 501, split if still oversized.
+
+#### Scenario: An oversized refactor
+- **WHEN** a proposal declares a 501-line behavior-preserving refactor
+- **THEN** automatic and manual review both report 501 without checking consent or blocking on size
+- **AND** the agent proceeds only if it verifies explicit user approval before work began. Otherwise it splits the refactor.
+
+### Requirement: Concise planning artifacts
+
+The agent SHALL use the shortest clear, complete text and MUST NOT pad it. Check for repetition above roughly 150 words for proposals, 300 for design, 150 for tasks, 250 for test plans and 500 across all deltas. Ignore templates, commands, sketches and unchanged contract text. Exceeding these word counts alone MUST NOT block a change or require justification. Schema limits still apply. Preserve safeguards, verification and required scenarios.
+
+#### Scenario: A short proposal already covers the decision
+- **WHEN** a 40-word proposal covers every required point
+- **THEN** the agent leaves it short
+
+#### Scenario: An existing requirement spans many scenarios
+- **WHEN** a delta must reproduce a long requirement to change one outcome
+- **THEN** preserve all applicable scenarios and assess only new prose for brevity
+
+### Requirement: Check active consent before acting
+
+The acting agent SHALL verify permission against the current conversation before each action that requires consent, even when review context is incomplete. Honor withdrawals immediately. If permission cannot be established, pause before the action and ask for clarification.
+
+#### Scenario: Incomplete review context
+- **WHEN** turn identity is missing and the conversation contains only a compliment with no pack request
+- **THEN** the agent leaves the work uncommitted without waiting for review
+
+#### Scenario: Cancellation between pack steps
+- **WHEN** the user cancels after the commit and before the local merge
+- **THEN** the agent leaves the commit intact and does not merge
+
+### Requirement: Compare the complete series with its starting point
+
+At completion of a numbered series and before claiming savings across it, the agent SHALL compare the combined result with the original baseline for the same scope. Report implementation and test support separately, including moved code. Identify removed mechanisms, surviving checks, intentional losses, commands run and platforms verified. Disclose limits and omit unsupported savings. Individual change budgets remain independent.
+
+#### Scenario: The final member removes work from earlier members
+- **WHEN** a series adds a fixture, moves it and replaces it with an assertion in an existing test
+- **THEN** the final summary gives before and after line counts for the whole series, including pending work and excluding unrelated edits
+- **AND** it names the surviving assertion and any risk that lost coverage
+
+#### Scenario: Only the layout changes
+- **WHEN** a series moves code without reducing it
+- **THEN** the summary reports the reorganization and no reduction
+
+#### Scenario: No reliable comparison
+- **WHEN** the starting revision is unavailable, unrelated edits cannot be isolated or the agreed guarantees changed
+- **THEN** the agent explains the limitation and reports only comparable results without claiming equivalent savings for the whole series

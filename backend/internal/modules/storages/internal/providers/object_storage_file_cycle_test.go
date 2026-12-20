@@ -6,7 +6,9 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
+	"time"
 
 	"github.com/minio/minio-go/v7"
 
@@ -33,16 +35,36 @@ const (
 func runObjectStorageFileCycle(reporter testreport.Reporter, run *objectStorageRun) {
 	reporter.Helper()
 
+	ctx := reporter.Context()
 	target := run.target
 	location := target.getLocation(run.prefix)
 
+	if target.service == "SUPABASE" {
+		if err := target.provider.CheckDeletion(ctx, getFileAccess(location, smallFileName)); err != nil {
+			run.hasBlockedRemoval = true
+			reporter.Fatalf("Supabase deletion preflight failed before connection probe")
+		}
+	}
+
+	run.checkHistory(ctx, reporter)
+
 	probeLocation := target.getLocation(run.prefix + "probe/")
-	if err := target.provider.TestConnection(reporter.Context(), probeLocation); err != nil {
-		reporter.Fatalf("connection test of %s failed: %s", target.describe(), target.redactor.redact(err.Error()))
+	started := time.Now()
+	if err := target.provider.TestConnection(ctx, probeLocation); err != nil {
+		phase := "connection"
+		if probe, ok := errors.AsType[*providers.MultipartProbeError](err); ok {
+			phase = probe.Stage
+		}
+
+		reporter.Fatalf(
+			"%s test of %s failed after %s",
+			phase,
+			target.describe(),
+			time.Since(started),
+		)
 	}
-	for _, failure := range removeEverythingUnder(reporter.Context(), target, run.prefix+"probe/") {
-		reporter.Errorf("probe cleanup: %s", failure)
-	}
+
+	run.inspect(ctx, reporter).requireEmpty(reporter, "connection test", target)
 
 	for _, savedFile := range []struct {
 		name string
@@ -54,19 +76,30 @@ func runObjectStorageFileCycle(reporter testreport.Reporter, run *objectStorageR
 		content := generateObjectStorageContent(savedFile.size)
 		saveObjectStorageFile(reporter, run, savedFile.name, content)
 		verifyReadBack(reporter, run, savedFile.name, content)
-	}
 
-	for _, fileName := range []string{smallFileName, multiPieceFileName} {
-		if err := target.provider.DeleteFile(reporter.Context(), getFileAccess(location, fileName)); err != nil {
-			reporter.Fatalf("delete of %s from %s failed: %s",
-				fileName, target.describe(), target.redactor.redact(err.Error()))
+		if err := target.provider.CheckDeletion(ctx, getFileAccess(location, savedFile.name)); err != nil {
+			reporter.Fatalf("deletion preflight failed for %s in %s", savedFile.name, target.describe())
 		}
 	}
 
-	run.reportLeftovers(reporter, "deleting the files")
+	run.requireBackupInventory(reporter)
+
+	for index, fileName := range []string{smallFileName, multiPieceFileName} {
+		if index > 0 || target.isR2 {
+			run.checkHistory(ctx, reporter)
+		}
+
+		if err := target.provider.DeleteFile(reporter.Context(), getFileAccess(location, fileName)); err != nil {
+			reporter.Fatalf("delete of %s from %s failed",
+				fileName, target.describe())
+		}
+	}
+
+	run.inspect(ctx, reporter).requireEmpty(reporter, "deleting the files", target)
 
 	cancelObjectStorageSave(reporter, run)
-	run.reportLeftovers(reporter, "cancelling a save")
+
+	run.checkCancellation(ctx, reporter)
 }
 
 func saveObjectStorageFile(reporter testreport.Reporter, run *objectStorageRun, fileName string, content []byte) {
@@ -76,8 +109,8 @@ func saveObjectStorageFile(reporter testreport.Reporter, run *objectStorageRun, 
 	fileAccess := getFileAccess(target.getLocation(run.prefix), fileName)
 
 	if err := target.provider.SaveFile(reporter.Context(), fileAccess, bytes.NewReader(content)); err != nil {
-		reporter.Fatalf("save of %s (%d bytes) to %s failed: %s",
-			fileName, len(content), target.describe(), target.redactor.redact(err.Error()))
+		reporter.Fatalf("save of %s (%d bytes) to %s failed",
+			fileName, len(content), target.describe())
 	}
 }
 
@@ -90,10 +123,9 @@ func verifyReadBack(reporter testreport.Reporter, run *objectStorageRun, fileNam
 	openedFile, err := target.provider.OpenFile(reporter.Context(), fileAccess)
 	if err != nil {
 		reporter.Fatalf(
-			"open of %s from %s failed: %s",
+			"open of %s from %s failed",
 			fileName,
 			target.describe(),
-			target.redactor.redact(err.Error()),
 		)
 	}
 
@@ -103,8 +135,8 @@ func verifyReadBack(reporter testreport.Reporter, run *objectStorageRun, fileNam
 
 	readSize, err := io.Copy(readHasher, openedFile)
 	if err != nil {
-		reporter.Fatalf("read of %s from %s failed after %d bytes: %s",
-			fileName, target.describe(), readSize, target.redactor.redact(err.Error()))
+		reporter.Fatalf("read of %s from %s failed after %d bytes",
+			fileName, target.describe(), readSize)
 	}
 
 	savedDigest := sha256.Sum256(savedContent)
@@ -131,16 +163,14 @@ func cancelObjectStorageSave(reporter testreport.Reporter, run *objectStorageRun
 
 	var partListingErr error
 
-	source := &cancellingReader{
-		content:     generateObjectStorageContent(cancelledFileSize),
-		offset:      0,
-		cancelAfter: cancelledAfterBytes,
-		isCancelled: false,
-		cancel: func() {
+	source := providertest.NewCancelAfterReader(
+		generateObjectStorageContent(cancelledFileSize),
+		cancelledAfterBytes,
+		func() {
 			isPartUploadedBeforeCancel, partListingErr = hasUploadedPartFor(ctx, target, cancelledFileKey)
 			cancel()
 		},
-	}
+	)
 
 	if err := target.provider.SaveFile(ctx, fileAccess, source); err == nil {
 		reporter.Errorf(
@@ -151,8 +181,8 @@ func cancelObjectStorageSave(reporter testreport.Reporter, run *objectStorageRun
 	}
 
 	if partListingErr != nil {
-		reporter.Errorf("could not list the uploaded parts of %s in %s before cancelling its save: %s",
-			cancelledSaveFileName, target.describe(), target.redactor.redact(partListingErr.Error()))
+		reporter.Errorf("could not list the uploaded parts of %s in %s before cancelling its save",
+			cancelledSaveFileName, target.describe())
 
 		return
 	}
@@ -169,6 +199,9 @@ func cancelObjectStorageSave(reporter testreport.Reporter, run *objectStorageRun
 // hasUploadedPartFor reports whether an open multipart upload of a part object of the file already
 // holds an uploaded part, so the abort that follows the cancel has data to remove.
 func hasUploadedPartFor(ctx context.Context, target objectStorageTarget, fileKey string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+
 	uploads, err := listIncompleteUploadsUnder(ctx, target, fileKey)
 	if err != nil {
 		return false, err
@@ -182,7 +215,7 @@ func hasUploadedPartFor(ctx context.Context, target objectStorageTarget, fileKey
 			return false, err
 		}
 
-		if len(listedParts.ObjectParts) > 0 {
+		if upload.Key == fileKey+".part000001" && len(listedParts.ObjectParts) > 0 {
 			return true, nil
 		}
 	}
@@ -201,27 +234,32 @@ func generateObjectStorageContent(size int) []byte {
 	return content
 }
 
-// cancellingReader cancels the save once cancelAfter bytes were read, while more content remains.
-type cancellingReader struct {
-	content     []byte
-	offset      int
-	cancelAfter int
-	cancel      func()
-	isCancelled bool
-}
+func (run *objectStorageRun) requireBackupInventory(reporter testreport.Reporter) {
+	reporter.Helper()
 
-func (r *cancellingReader) Read(buffer []byte) (int, error) {
-	if r.offset >= r.cancelAfter && !r.isCancelled {
-		r.isCancelled = true
-		r.cancel()
+	inventory := run.inspect(reporter.Context(), reporter)
+	multipart := run.prefix + multiPieceFileName
+	missing := map[string]bool{
+		multipart + ".part000001":  true,
+		multipart + ".parts":       true,
+		run.prefix + smallFileName: true,
 	}
 
-	if r.offset >= len(r.content) {
-		return 0, io.EOF
+	for _, object := range inventory.objects {
+		if !object.IsDeleteMarker && (object.VersionID == "" || object.IsLatest) {
+			delete(missing, object.Key)
+
+			if run.target.service == "B2_RESTRICTED" && object.Key == run.prefix+smallFileName {
+				for _, policy := range []string{"object-lock", "legal-hold", "retention"} {
+					if !run.target.isPolicyDenied(reporter.Context(), object, policy) {
+						reporter.Fatalf("unconfirmed restricted B2 denial for %s", policy)
+					}
+				}
+			}
+		}
 	}
 
-	readCount := copy(buffer, r.content[r.offset:])
-	r.offset += readCount
-
-	return readCount, nil
+	if len(missing) != 0 || len(inventory.objects) != 3 || len(inventory.uploads) != 0 {
+		reporter.Fatalf("unexpected backup inventory under %s: %v", run.prefix, inventory.getEntries())
+	}
 }

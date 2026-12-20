@@ -137,31 +137,125 @@ func TestStorageFileCleanupRetry(t *testing.T) {
 		})
 	}
 
-	for _, signal := range []string{"", "DeleteMarker"} {
-		name := "one successful delete"
-		if signal != "" {
-			name = "one new marker"
+	t.Run("releases cleanup without batches or version listing after individual deletes", func(t *testing.T) {
+		t.Parallel()
+		worker := ordinaryBackup(t, firstChunk, lastChunk)
+		worker.MarkerSignal = "false"
+		worker.Uploads = []s3Object{{Key: "backup", ID: "unfinished"}}
+
+		worker.run(t)
+
+		worker.requireRemoved(t)
+		require.Zero(t, worker.Requests["delete"])
+		require.Zero(t, worker.Requests["versions"])
+		require.Equal(t, []s3Object{{Key: firstChunk.Key}, {Key: lastChunk.Key}}, worker.Deleted)
+
+		worker.restart(t)
+
+		require.Len(t, worker.Deleted, 2)
+	})
+
+	t.Run("preserves a legacy marker checkpoint when version listing is unavailable", func(t *testing.T) {
+		t.Parallel()
+		neighbor := s3Object{Key: "backup2", ID: "other"}
+		worker := ordinaryBackup(t, firstChunk, lastChunk, neighbor)
+		worker.MarkerSignal = "DeleteMarker"
+		worker.Before = refuse("versions")
+		worker.DenyDelete = func(obj s3Object) bool { return obj.Key == lastChunk.Key }
+
+		worker.run(t)
+
+		require.Equal(t, []s3Object{{Key: firstChunk.Key}}, worker.Deleted)
+
+		worker.Before = func(r *http.Request) int {
+			if r.URL.Query().Has("versions") {
+				return http.StatusNotImplemented
+			}
+
+			return 0
 		}
-		t.Run("retains the permission failure after a mixed batch with "+name, func(t *testing.T) {
+
+		worker.restart(t)
+
+		require.Positive(t, worker.Requests["versions"])
+		require.True(t, worker.pending(t))
+
+		var cause string
+		worker.app.QuerySQL(
+			t,
+			&cause,
+			"SELECT last_error FROM storages_pending_file_deletions WHERE storage_id=?",
+			worker.file.StorageID,
+		)
+		require.Contains(t, cause, "inspection")
+		require.Contains(t, cause, "HTTP 501")
+		require.Len(t, worker.Deleted, 1)
+		require.Contains(t, worker.Versions, neighbor)
+	})
+
+	t.Run("requires version discovery after an ambiguous delete response", func(t *testing.T) {
+		t.Parallel()
+		worker := ordinaryBackup(t, firstChunk, lastChunk)
+		attempts := 0
+		worker.Before = func(r *http.Request) int {
+			if r.Method == http.MethodDelete {
+				attempts++
+				return http.StatusAccepted
+			}
+
+			return 0
+		}
+
+		worker.run(t)
+
+		worker.requireProtected(t)
+		require.Equal(t, 1, attempts)
+
+		worker.Before = nil
+
+		worker.restart(t)
+
+		worker.requireRemoved(t)
+		require.Positive(t, worker.Requests["versions"])
+		require.Equal(t, []s3Object{firstChunk, lastChunk}, worker.Deleted)
+	})
+
+	for _, recovery := range []string{"restored permission", "expiration and denied inspection"} {
+		t.Run("resumes a partial refusal after "+recovery, func(t *testing.T) {
 			t.Parallel()
 			worker := ordinaryBackup(t, firstChunk, lastChunk)
-			worker.MarkerSignal = signal
 			worker.DenyDelete = func(obj s3Object) bool { return obj.Key == lastChunk.Key }
+
 			worker.run(t)
+
 			worker.requireRefusal(t)
-			require.Len(t, worker.Deleted, 2)
+			require.Equal(t, []s3Object{{Key: firstChunk.Key}, {Key: lastChunk.Key}}, worker.Deleted)
+
+			var hasOrdinaryProgress bool
+			worker.app.QuerySQL(t, &hasOrdinaryProgress,
+				`SELECT is_unversioned AND has_deleted_keys AND NOT requires_versions AND NOT is_deleting
+                 FROM storages_file_cleanup_checkpoints`)
+			require.True(t, hasOrdinaryProgress)
 
 			worker.DenyDelete = nil
-			if signal == "" {
+			worker.Deleted = nil
+
+			if recovery == "expiration and denied inspection" {
 				worker.Versioning = ""
-				worker.Versions = nil // The remaining object expired before the next attempt.
+				worker.Versions = nil
 			}
+
 			worker.restart(t)
+
 			worker.requireRemoved(t)
-			require.Positive(t, worker.Requests["versions"])
 			require.Positive(t, worker.Requests["uploads"])
-			if signal == "" {
-				require.Len(t, worker.Deleted, 2)
+
+			if recovery == "restored permission" {
+				require.Zero(t, worker.Requests["versions"])
+				require.Equal(t, []s3Object{{Key: lastChunk.Key}}, worker.Deleted)
+			} else {
+				require.Positive(t, worker.Requests["versions"])
+				require.Empty(t, worker.Deleted)
 			}
 		})
 	}
@@ -183,7 +277,7 @@ func TestStorageFileCleanupRetry(t *testing.T) {
 		require.Equal(t, []s3Object{hidden}, worker.Deleted)
 	})
 
-	t.Run("skips removed chunks after permission restoration and interruption between batches", func(t *testing.T) {
+	t.Run("skips removed chunks after permission restoration and interruption between deletes", func(t *testing.T) {
 		t.Parallel()
 		worker := ordinaryBackup(t)
 		for index := 1; index <= 1001; index++ {
@@ -196,17 +290,48 @@ func TestStorageFileCleanupRetry(t *testing.T) {
 		require.Len(t, worker.Versions, 1001)
 
 		worker.DenyDelete = nil
-		worker.AfterDelete = func() { worker.Before = func(*http.Request) int { worker.cancel(); return 503 } }
+		worker.Deleted = nil
+		var checkpoints []bool
+		worker.AfterDelete = func() {
+			if len(worker.Deleted) == 1 || len(worker.Deleted) == 1000 {
+				var isCompact bool
+				worker.app.QuerySQL(
+					t,
+					&isCompact,
+					`SELECT is_unversioned AND is_deleting AND cardinality(destination)=32
+                        AND has_deleted_keys=? AND cardinality(data)+cardinality(markers)=0
+                        AND cardinality(uploads)+cardinality(pending_pages)=0
+                     FROM storages_file_cleanup_checkpoints`,
+					len(worker.Deleted) > 1,
+				)
+				checkpoints = append(checkpoints, isCompact)
+			}
+
+			if len(worker.Deleted) == 1000 {
+				worker.interruptOn("versioning", worker.Requests["versioning"]+1)
+			}
+		}
+
 		worker.restart(t)
+
 		require.True(t, worker.pending(t))
 		require.Len(t, worker.Versions, 1)
+		require.Equal(t, []bool{true, true}, checkpoints)
 
 		remaining := worker.Versions[0]
 		worker.Before = nil
-		worker.AfterDelete = nil
+		hasRediscovered := false
+		worker.AfterDelete = func() {
+			hasRediscovered = worker.Requests["list-type"] > 0 && worker.Requests["uploads"] > 0
+		}
 		worker.Deleted = nil
+
 		worker.restart(t)
+
 		worker.requireRemoved(t)
+		require.True(t, hasRediscovered)
+		require.GreaterOrEqual(t, worker.Requests["list-type"], 2)
+		require.Zero(t, worker.Requests["versions"])
 		require.Equal(t, []s3Object{remaining}, worker.Deleted)
 	})
 }

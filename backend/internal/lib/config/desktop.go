@@ -164,3 +164,7 @@ func getDesktopTelemetryOptOut(profile string) (bool, string) {
 
 	return isDisabled, ""
 }
+
+func IsDesktopLaunch() bool {
+	return os.Getenv("DATABASUS_DESKTOP_LAUNCH") == "1"
+}

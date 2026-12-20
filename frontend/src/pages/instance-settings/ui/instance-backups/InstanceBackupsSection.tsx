@@ -13,6 +13,7 @@ import {
   useRefreshInstanceBackupStatus,
 } from '@/entities/instance-backups';
 import type { Workspace } from '@/entities/workspaces';
+import { InstanceRecoveryDialog } from '@/features/instance-recovery';
 import { InstanceBackupHistory } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupHistory';
 import { InstanceBackupMailNotice } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupMailNotice';
 import { InstanceBackupModeSwitch } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupModeSwitch';
@@ -20,7 +21,6 @@ import { InstanceBackupSettingsForm } from '@/pages/instance-settings/ui/instanc
 import { InstanceBackupSettingsView } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupSettingsView';
 import { InstanceBackupStatusBlock } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupStatusBlock';
 import { MasterKeyDialog } from '@/pages/instance-settings/ui/instance-backups/MasterKeyDialog';
-import { InstanceRecoveryDialog } from '@/pages/instance-settings/ui/instance-backups/recovery/InstanceRecoveryDialog';
 import { useSessionQuery } from '@/shared/api';
 import { useSession } from '@/shared/auth';
 import { translateApiError } from '@/shared/i18n';

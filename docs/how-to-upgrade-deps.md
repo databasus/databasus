@@ -1,238 +1,170 @@
 # Upgrading dependencies
 
-Databasus uses software maintained by other projects: libraries, development tools, container images and database clients. These are its **dependencies**. Updating them brings fixes and improvements, but can also change behavior or break a build.
-
-A dependency update means choosing a suitable release, recording its exact version and checking that Databasus still works with it. Some versions appear in several places, such as local development settings, CI workflows and Dockerfiles. Those declarations need to agree.
-
-Two kinds of files usually describe a package installation:
-
-- A **manifest**, such as `package.json` or `go.mod`, declares the dependencies the project needs.
-- A **lock file**, such as `pnpm-lock.yaml`, records the exact versions to install, including dependencies required by other packages. Those indirect dependencies are also called **transitive dependencies**.
-
-Go uses `go.mod` and `go.sum` to select module versions and verify downloaded content.
-
-**The person or agent preparing the update is responsible for choosing releases and checking compatibility.** Read the maintainers' release notes and security notices. Package managers check that the recorded dependencies and downloaded content agree. `mise run verify-deps` catches common mistakes in version declarations and committed client files. Neither check proves that every dependency is old enough or safe.
+**Agree on a plan before editing.** List affected files, proposed versions, compatibility changes, end-of-life (EOL) releases, deferred migrations and checks. Review upstream release notes and security notices, including new dependencies. Preserve other contributors' work. Publish only with separate approval.
 
 ## Inventory and sources
 
-Start with the files below. Check every area affected by the requested update, including any dependencies it adds. **Do not rely on automated checks to discover every dependency.** Review affected files outside this list too.
+Update related pins together across development, CI, containers and both architectures. Check for additional references outside this table. Keep historical fixtures on the database lines they test. Handle host prerequisites, operator-selected images and Databasus test builds separately.
 
-| Area | Files that record the dependencies | Official source |
+| Area | Records | Official sources |
 | --- | --- | --- |
-| Backend | `backend/go.mod`, `go.sum` | Go module and checksum services; official project releases |
-| Go development tools | `tools/go/<tool>/go.mod`, `go.sum`; compiler in `mise.toml` | The tool's official repository and Go services |
-| Frontend and API generator | `frontend/package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | npm registry and official project releases |
-| Website | `website/package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | npm registry and official project releases |
-| Development tools | `mise.toml`, `mise.lock`, referenced `.mise/locks/` sidecars | Vendor releases and the registry used by the mise backend |
-| pnpm installation | `tools/pnpm/package.json`, `package-lock.json`; mise's `pnpm` declaration and backend alias | Official pnpm GitHub binaries for mise; the official pnpm npm package for containers |
-| Python browser tests | `e2e/browser/pyproject.toml`, `uv.lock` | PyPI and official project releases |
-| Browser environment | `frontend/browser/environment.json`, browser Dockerfile and Compose configuration | Node distributions and Microsoft Playwright images |
-| CI installer and actions | `tools/dependencies/mise-bootstrap.json`, workflow action commit pins | Official project releases and repositories |
-| Build/test images | Dockerfiles, Compose files, `backend/internal/lib/testimages/images.json` | The publisher's container registry |
-| Desktop tool bundles | [Extracted files and SHA256 inventories](../assets/desktop/), [runtime records](../tools/dependencies/desktop.json), shared database client pins below, SQLite reader modules in `backend/go.mod` and `go.sum` | Debian bookworm and security package indices, PGDG, EDB and the client vendors below |
-| Database clients | `assets/tools/README.md`, files under `assets/tools/`, `tools/dependencies/clients.json`, `tools/dependencies/windows-clients.txt` | PGDG, Oracle MySQL, MariaDB archives and MongoDB Database Tools |
-| Verification extensions | Verification Dockerfile and its `vectorchord.sha256` | PGDG apt; VectorChord GitHub releases: the Pigsty fork `pgsty/vchord` for PostgreSQL 15 and newer, the original `tensorchord/VectorChord` for 14 |
-
-This procedure covers dependencies from other projects. Treat these separately:
-
-- Images built from Databasus for testing.
-- Runtime images selected by operators.
-- Software required on the host.
-
-**Keep supported database versions intact.** Some test fixtures use older releases to check compatibility with them. Keep each fixture on the release line it tests. Do not upgrade it just to make version declarations easier to manage.
-
-## Plan before editing
-
-1. Inspect the working tree and preserve other contributors' changes.
-2. Find the current versions and suitable releases. Read official release notes and security notices. Check required runtime versions, compatibility with other packages and every place that declares a related version.
-3. **Agree the upgrade scope before editing.** Explain the selected versions, breaking changes and required checks. List major-version migrations left for later. Flag dependencies that have reached end of life (EOL), which means their maintainers no longer support them.
-4. Update manifests with their package managers and commit the matching lock files. Update related runtime, package and image versions together. Keep the records for both supported architectures in sync.
-5. Review installation scripts changed by the update. Check this procedure for obsolete commands or unnecessary work. Fix routine defects within the agreed scope; propose broader process changes separately.
+| Backend and Go tools | `go.mod` and `go.sum` in `backend/` and `tools/go/<tool>/`, compiler in `mise.toml` | Project releases, Go module and checksum services |
+| Frontend, API generator and website | `package.json`, `pnpm-workspace.yaml` and `pnpm-lock.yaml` in `frontend/` and `website/` | npm, project releases |
+| Development tools | `mise.toml`, `mise.lock`, referenced `.mise/locks/` files | Vendor releases, mise backend registries |
+| pnpm | `mise.toml` declaration and backend alias, `tools/pnpm/{package.json,package-lock.json}` | pnpm GitHub binaries for mise, npm package for containers |
+| Browser tests | `e2e/browser/{pyproject.toml,uv.lock}`, `frontend/browser/environment.json`, browser Dockerfile and Compose files | PyPI, Node.js, Microsoft Playwright images |
+| CI | `tools/dependencies/mise-bootstrap.json`, workflow action commit pins | Project releases and repositories |
+| Images | Dockerfiles, Compose files, [test catalog](../backend/internal/lib/testimages/images.json) | Publisher's container registry |
+| Database clients | [Linux files](../assets/tools/), [clients.json](../tools/dependencies/clients.json), [windows-clients.txt](../tools/dependencies/windows-clients.txt) | PGDG, EDB, Oracle MySQL, MariaDB, MongoDB Database Tools |
+| Desktop application | `desktop/package.json`, `pnpm-workspace.yaml` and `pnpm-lock.yaml` | npm, [Electron releases](https://releases.electronjs.org/) |
+| Desktop | [Extracted files](../assets/desktop/), [desktop.json](../tools/dependencies/desktop.json), client records, backend Go modules for SQLite | Debian bookworm and security indices, client vendors |
+| Verification extensions | [Dockerfile and vectorchord.sha256](../backend/cmd/verification-agent/images/postgres/) | PGDG, GitHub releases of `pgsty/vchord` for PostgreSQL 15+ and `tensorchord/VectorChord` for 14 |
 
 ## Check release dates
 
-**Wait before selecting a new release.** The normal waiting periods are:
+Choose the newest eligible patch on the agreed line. Count complete days from official publication. Coupled updates use the longer period.
 
 | Dependency | Waiting period after publication |
 | --- | --- |
 | Packages, development tools and GitHub Actions | Seven complete days |
 | Container images, database clients and standalone verification extensions | Fourteen complete days |
 
-Use the longer period when several dependencies must be updated together. Package managers' minimum-age settings help filter releases where supported.
+Use supported age filters and automated update cooldowns. Check publication dates yourself, including exact pins, new transitive dependencies and security updates. For images, use the digest's publication date. Build timestamps can be earlier.
 
-**Check official publication dates yourself.** Age filters may not cover exact version selections, newly selected transitive dependencies or security updates. Review the lock-file changes for unexpected packages, publisher changes and installation scripts.
+For EOL clients, target the final eligible patch. If a patch is too recent, use the previous eligible one and report when the deferred patch qualifies. If none qualifies, defer the update. Preserve supported lines and architectures.
 
-Report missing dates, uncertain sources and any exception to the waiting period. Explain the reason for an exception. Do not invent dates or use an image's build timestamp as the publication date of its digest. A digest identifies exact image content. That content may have been built before it was published.
+**Shorten the wait only for a critical fix** addressing a security issue or a defect that breaks backups, restores or verification. Limit the exception to that official release. Record the reason, version, publication date and days waived in both the commit and the report.
 
-Choose the newest patch release that has completed the waiting period within the agreed release line. A patch updates an existing line, such as a later `8.0.x` release. You make this choice. `mise run verify-deps` works offline and does not look up available releases.
+## Coordinate versions during the update
 
-| Case | Selection |
-| --- | --- |
-| Maintained client line; newest patch was published at least fourteen complete days ago | Select that patch. |
-| EOL client line; final patch was published at least fourteen complete days ago | Select the final patch and report EOL status. |
-| Newest client patch is too recent; the previous patch has completed the waiting period | Keep the previous patch. Report the deferred patch and the date its waiting period ends. |
+Check the affected versions together before running the native installations.
 
-If no suitable release has completed the waiting period, report that the update is deferred. Keep the agreed release line and documented architecture support intact.
-
-**Shorten the waiting period only for a critical fix.** A release may be taken sooner when it fixes a security issue or a defect that breaks users' backups, restores or verification. The exception has these conditions:
-
-- The release must come from its official source.
-- The exception covers only that release. The other updates of the same task keep their normal period.
-- The report and the commit name the reason, the release, its publication date and how many days the period was shortened.
+- Match the mise bootstrap to `min_version`. Check the Go versions in the backend, its Docker stages and the Go tool modules against their respective mise declarations.
+- Match Node.js in the root Dockerfile and browser environment to mise. Compare the browser's x64 and arm64 Node archive checksums with `mise.lock`.
+- Check pnpm in the frontend, website and Desktop manifests and in the browser environment and container bootstrap against mise.
+- Match Playwright across the JavaScript and Python packages, browser environment, browser Dockerfile and Compose image, including the image digest.
 
 ## Install from lock files
 
-**Install the recorded versions without changing them.** This is called a frozen or locked installation. It checks that the manifests and lock files agree instead of choosing new versions during installation.
+Update manifests with their package managers and commit the matching locks. Refresh locks only when inputs change. Review new packages, publisher changes and lifecycle scripts before allowing scripts to run. Use frozen installs and stop on stale locks or integrity failures.
 
-Use the tool versions pinned in the repository. Tasks do not install missing tools automatically. Prepare them with the locked installation below.
-
-Refresh a lock file only when the update changes its inputs. For mise, retain the Linux records for both architectures, the [Windows test tool records](testing.md#native-windows-tools) and all referenced files under `.mise/locks/`. These extra lock files are called sidecars.
+When mise inputs change, retain both Linux architectures, [Windows test tools](testing.md#native-windows-tools) and referenced lock files. To refresh only an unchanged tool's transitive dependencies, use `mise lock --bump <tool>` and review its sidecars.
 
 ```sh
 mise lock --platform linux-x64,linux-arm64
 mise lock --platform windows-x64 go python uv node pnpm golangci-lint
-mise install --locked --include-task-tools
+```
+
+With pinned tools installed, check the committed locks. Do not let `go mod download` rewrite `go.mod` or `go.sum` before `tidy -diff`. Image builds use `-mod=readonly`.
+
+```sh
+mise run dev:prepare
 go -C backend mod tidy -diff
-pnpm --dir frontend install --frozen-lockfile --ignore-scripts
-pnpm --dir website install --frozen-lockfile --ignore-scripts
 uv sync --locked --project e2e/browser
 ```
 
-To refresh an unchanged mise tool's transitive dependencies, use `mise lock --bump <tool>`. Review the changes to its sidecar files.
+- Run **Go tool wrappers** from the target project directory. For [API generator updates](../backend/api/templates/README.md), run `mise run generate-api` then `mise run frontend:lint`.
+- **pnpm** must match on both architectures. Do not use global npm installs, unlocked setup or `pnpm dlx`. Keep overrides and build permissions in each project's `pnpm-workspace.yaml`. Include the frontend copy in Docker inputs and the browser environment hash.
 
-Go preparation uses `go mod tidy -diff`. It downloads dependencies but fails if the committed `go.mod` or `go.sum` needs to change. Image compilation also uses `-mod=readonly`. **Do not run a `go mod download` command that changes those files before this check.**
+## Database clients
 
-Keep each package manager's own lock files. A separate list of resolved versions cannot replace them. Frozen installation and checksum verification check the dependency selection and downloaded content. The offline checker only checks that required lock files exist and that known declarations agree.
+Follow the [bundle checklist](../.agents/skills/client-tool-bundles/SKILL.md) and [platform requirements](../assets/tools/README.md). Update Linux and Windows records together. Commit client binaries so image builds need no client downloads. Use the same upstream release across targets, including the fourth MySQL component. OS package revisions may differ.
 
-### Go tools and API generation
+- In `clients.json`, record the exact package version, URL, archive SHA256 and file hashes for programs and private libraries. Use the same vendor build variant (`build_family`) for sibling tools and both Linux architectures. MySQL 5.7 is x64 only. Existing MySQL file hashes describe committed binaries and cannot prove equality with archive members.
+- In `windows-clients.txt`, update vendor archive URLs and SHA256 values.
 
-Go development tools isolate their dependencies in separate modules and use the pinned compiler. Run their installed wrappers from the project directory you want to analyze.
+**The person or agent updating the tools downloads and verifies every input, including cached copies, before extraction.** Use credential-free HTTPS through all redirects. Discard partial files. Compare `sha256sum <file>` with the reviewed record and available publisher checksums. Verify available signatures. A local hash alone cannot authenticate the publisher. Stop on mismatch and never overwrite expected hashes automatically.
 
-API generation uses locked tools:
+List client archive checksums and URLs from the repository root.
 
 ```sh
-mise run generate-api
-mise run frontend:lint
+jq -r '.archives[] | [.sha256, .url] | @tsv' tools/dependencies/clients.json
+cat tools/dependencies/windows-clients.txt
 ```
 
-Generator-specific upgrade instructions live beside the [server template](../backend/api/templates/README.md).
+### Stage Linux clients
 
-### Installation scripts and pnpm
+Extract each archive as an ordinary user into a separate temporary directory. For Debian packages use `dpkg-deb -x <package.deb> <empty-directory>`. Resolve links with `realpath` and reject targets outside the extracted package.
 
-**Review package installation scripts before allowing them to run.** Package managers may call these lifecycle scripts during installation. Do not disable verification checks just to make installation succeed.
+Run `stage=$(mktemp -d)` once for both architectures. For each program and private library, set `source` to the extracted regular file and take the repository-relative `path` and decimal `mode` from `clients.json`. Convert the mode to octal for `install` (493 → 0755, 420 → 0644).
 
-Keep package-manager installation locked too. Do not reintroduce:
+```sh
+install -D -m "$(printf '%04o' "$mode")" -- "$source" "$stage/$path"
+sha256sum "$stage/$path"
+```
 
-- `pnpm dlx` commands that resolve packages independently.
-- Global npm installs.
-- Package-manager setup without a lock.
+Compare every staged hash with its reviewed record. Preserve MongoDB binaries byte for byte. Mount `$stage/assets/tools` read-only in each architecture's runtime image and check every program's `--version`. Different builds can report the same version. **Replace files only after the whole bundle passes.** Run the engine tests in the checklist.
 
-Local development, CI and container builds must resolve the same locked pnpm version for both architectures. The [mise configuration](../mise.toml) owns the local/CI tool mapping. The [container installer manifests](../tools/pnpm/package.json) own the container selection. Keep lifecycle scripts disabled until their reviewed installation step.
+## Desktop application
 
-Dependency overrides and build-script permissions belong in each project's `pnpm-workspace.yaml`. Keep the frontend's `pnpm-workspace.yaml` among the Docker build inputs and the files used to calculate the browser-environment hash.
+Check [Electron advisories](https://github.com/electron/electron/security/advisories) and the [release dates](#check-release-dates). Use `pnpm --dir desktop add -DE --ignore-scripts electron@<version>` for an exact release. Review its downloader and ZIP extractor pins together. Run `mise run lint` and [build all three targets](#refresh-and-build).
 
-## Check clients, images and direct downloads
+For Windows native calls, pin Koffi with `pnpm --dir desktop add -DE --ignore-scripts koffi@<version>`. Update the matching disabled build script in `desktop/pnpm-workspace.yaml`. Check its [release notes](https://koffi.dev/changelog), the Windows x64 binding and the loader paths copied by `desktop/build.js`. Verify that only the Windows package contains the binding and [run the native suite](testing.md#native-windows-tools).
 
-### Database clients
+## Desktop tool bundles
 
-For Windows x64, update the vendor archive URLs and SHA-256 digests in [windows-clients.txt](../tools/dependencies/windows-clients.txt) alongside the Linux bundle refresh. Check each release against the publisher. Complete the [Desktop refresh](#desktop-tool-bundles) before testing. If `assets/tools/windows-x64` already exists, move it aside first. The installer verifies existing files in place. From a Windows checkout run `python scripts/windows_clients.py` and then `python scripts/windows_clients.py --check` to verify the installed Desktop commands and their DLLs. Run `go -C backend test -count=1 ./internal/engines/clienttools` on Windows. Only the native test installation stays local.
+Apply the [release rules](#check-release-dates) and [download checks](#database-clients) to Linux x64, Linux arm64 and Windows x64. Check signed indices or vendor downloads against release notices. Separate [system prerequisites](../assets/tools/README.md#desktop-runtime-requirements) from shipped files.
 
-Read the [client bundle procedure](../.agents/skills/client-tool-bundles/SKILL.md) and [client inventory](../assets/tools/README.md) before refreshing a bundle. In `tools/dependencies/clients.json`, record:
+**Development and testing only.** Desktop bundles omit third-party licenses and notices. Before distributing any binaries, provide the required terms, notices, corresponding sources and offers. This also applies to binaries shared through the repository.
 
-- The exact vendor release and `build_family`.
-- The source URL and archive SHA256 checksum.
-- The hashes of committed executables and their private libraries.
+### Packages
 
-The `build_family` identifies the vendor's distribution or binary compatibility variant. Examples are MongoDB's `ubuntu2204` and MySQL's `linux-glibc2.28`. It must match across related files and both architectures, even when the release version stays the same.
+- **PostgreSQL 17** — Update the Linux client and server packages together in `clients.json` for both architectures. The server package supplies `pg_waldump`, `postgres` and `pg_resetwal`. Windows uses one EDB ZIP for clients and server. Check modules and shared data.
+- **Linux libraries** — Record source package, binary version, filenames and SHA256 per architecture in `desktop.json`. Use the Debian pool, `repository: security` for security updates and PGDG for libpq5 matching the newest clients. Use the signed index’s `Filename` and `SHA256` for the recorded package, version and architecture. Check dependencies with `readelf -d` on both architectures.
+- **OpenSSL** — Check Windows libssl/libcrypto pairs and MySQL 26's private Linux copies against the corresponding vendor releases. Check the shared Linux `libssl3` package separately.
+- **Windows PostgreSQL** — Match libiconv and gettext DLLs against `pgsql/include/iconv.h` and `pgsql/include/libintl.h` in each ZIP.
 
-**Verify the download before extracting it.** Compare its checksum with the vendor's official checksum and check available vendor signatures with standard tools. A SHA256 checksum, also called a hash, identifies file content. Computing one locally does not prove who published that content.
+### Windows Visual C++ runtime
 
-After extraction, check the resulting files and executable permissions. Preserve existing requirements for files to match the vendor distribution, including the unmodified MongoDB tools. Local hashes detect changes to committed clients. They do not establish that the existing MySQL executables are byte-for-byte copies of their archive members.
+Check SQL client imports and the version resources of all three runtime DLLs from the MariaDB 13.0 ZIP. Verify Microsoft's matching x64 package against its published SHA256. Compare every copy of `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll` byte for byte with the corresponding Microsoft DLL.
 
-Update related tools and both supported architectures together. MySQL 5.7 remains intentionally absent on arm64.
+Before publishing, confirm the publisher's Visual Studio license. For [Community 2022](https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/), check section 1 eligibility for developing and testing [OSI-licensed applications](https://opensource.org/license/apache-2-0) separately from section 4 distribution rights.
 
-For MariaDB, update the exact package and source records before running `tools/refresh-mariadb-bundle.sh <bundle> <arch>`. The refresh verifies recorded package and archive-member hashes. It does not choose versions.
+- Ship only unmodified, non-preview files on the [redistribution list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files) with an application providing substantial functionality of its own. Place DLLs beside SQL programs for offline installation and startup without elevation.
+- Keep [Microsoft terms](https://visualstudio.microsoft.com/vs2022-cruntime/) separate and available offline. Require distributors and external users to accept equally protective terms. Verify acceptance for interactive, one-click and silent installs. A license file alone cannot establish consent.
 
-Run refreshed binaries in the runtime image. Follow the database engine's test requirements in the bundle procedure. **Never replace expected hashes automatically after a mismatch.**
+### Refresh and build
 
-### Desktop tool bundles
+Use Ubuntu with the pinned Go and Python and `patchelf` (tested with 0.18.0). Updates also need `dpkg-deb` and `objdump` with x64 PE support. Start with a clean checkout and keep a backup for power loss.
 
-When supported client lines or commands change, refresh `commands` in [desktop.json](../tools/dependencies/desktop.json) from `go -C backend run ./tools/desktopclients linux amd64`. This snapshot lets `mise run verify-deps` detect missing client lines without invoking Go. The script tests compare it with the exports for all three targets, accounting for Windows executable names and the absence of MySQL 5.7 on Linux arm64. Patch releases with unchanged commands need no snapshot update.
+1. Update `assets/desktop/<target>/tools/` manually from the [verified archives](#database-clients), following the [existing layout](../assets/tools/README.md#desktop-runtime-requirements). Linux uses the PostgreSQL 17 server and shared libraries under `lib/` named by SONAME. Windows also needs the listed clients, their DLLs and private resources. Use `objdump -p` to follow DLL imports.
+2. Run `mise run desktop:build` as in release CI. It installs locked dependencies, builds the tools, UI and backend, and packages them with Electron in `temp/desktop/{linux-x64,linux-arm64,win32-x64}`. Use these directories only for development and testing.
+3. On [Windows x64](testing.md#native-windows-tools), move any existing `assets/tools/windows-x64` aside. Run `python scripts/windows_clients.py`, then `go -C backend test -count=1 ./internal/engines/clienttools` and affected engine tests, including [MySQL row restoration](testing.md#mysql-row-restoration-on-windows). Keep this installation local.
+4. Commit refreshed files under `assets/desktop/` with their pins. Change `assets/tools/` only for client updates.
 
-Follow [Check release dates](#check-release-dates) and the [database client procedure](#database-clients) for all three targets. Compare release and security notices with the signed repository indices or vendor downloads. Record the publisher's exact upstream version, including the fourth MySQL component. PostgreSQL package revisions differ by OS. For example, PGDG `17.12-1.pgdg12+1` and EDB `17.12-2` both distribute 17.12.
+Restore damaged inputs from the same commit before rebuilding. Tool preparation and rename failures preserve previous tool bundles. The application directories are disposable. Fix any build error and rerun the command.
 
-- For the internal PostgreSQL 17 server, find `postgresql-17` in [clients.json](../tools/dependencies/clients.json). Update the client and the server package containing `pg_waldump` together for x64 and arm. The refresh extracts the server from that package. Update the single Windows EDB ZIP for clients and server in [windows-clients.txt](../tools/dependencies/windows-clients.txt). Recheck the selected modules, shared data, client copyright and EDB notices.
-- For a shared Linux library, update its package in [desktop.json](../tools/dependencies/desktop.json). Record the source package name, exact binary version, library filenames and SHA256 for each architecture. Use `repository: security` for Debian security updates. Other packages use the Debian pool except libpq5, which uses PGDG and follows the newest PostgreSQL clients. Check the generated URLs against the repository index and the copyright and source links in the finished bundle. Review transitive dependencies with `readelf -d` on both architectures. MySQL 26 uses private OpenSSL from its client archive.
-- On Windows check DLL imports and the Visual C++ runtime from the MariaDB 13.0 ZIP, which affects every SQL client. Check the version resources of all three DLLs against the `visual-cpp` record, the [Microsoft runtime terms](https://visualstudio.microsoft.com/vs2022-cruntime/) and the [redistribution list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files). Update the version, terms URL and checksum together in `desktop.json`.
-- Check the OpenSSL versions in all Windows libcrypto and libssl pairs and in MySQL 26's private Linux libraries. Record each OpenSSL 3 release and its tagged LICENSE.txt SHA256 under `openssl3` in [desktop.json](../tools/dependencies/desktop.json). Releases with identical license text share a file. Verify each copyright against the tagged README and check each client’s version, notice and source link in `licenses/SOURCES.txt`. For OpenSSL 1.1.1 check the shared license under `windows_notices` against the vendor terms. The shared Linux OpenSSL package has its own version and copyright file.
-- For each Windows PostgreSQL ZIP, compare the libiconv and gettext DLLs with the versions in `pgsql/include/iconv.h` and `pgsql/include/libintl.h`. Check the matching GNU source archives, update `EDB_LIBRARIES` in [notices.py](../scripts/desktop/notices.py) for new versions and verify each DLL’s source link in `licenses/SOURCES.txt`.
-- Check the vendor license files and source locations selected in [the builder](../scripts/desktop/notices.py). MySQL and MariaDB use the same release notices on every platform. Recheck the Go license texts and module checksums when updating the SQLite reader. Preserve corresponding sources and any required offers alongside distributed binaries.
+## Images and verification extensions
 
-**Offline Windows distribution.** Keep unmodified release DLLs next to the SQL programs so installation and first launch need no runtime download or elevation. Compare every copy of `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll` byte for byte with the corresponding x64 files from Microsoft's matching Visual C++ release. Verify the Microsoft package against its published SHA256. A version match or the presence of the files in a vendor ZIP alone cannot establish redistribution rights.
+Pin third-party image digests in Dockerfiles, Compose or the test catalog. Apt packages still use signed distribution repositories and may change between builds.
 
-Before publishing, confirm that the publisher holds an applicable Visual Studio license. Under [Visual Studio Community 2022](https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/), check eligibility under section 1 and distribution under section 4 separately. The organization provision covers development and testing of applications released under an [OSI-approved license](https://opensource.org/license/apache-2-0). Ship only unmodified, non-preview files covered by the [Microsoft redistribution list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files) as part of the application with substantial functionality of its own. Preserve Microsoft's license and restrictions separately from the project license. Require distributors and external end users to agree to terms at least as protective of the Microsoft code as the applicable agreement. Provide the terms offline and check how acceptance is obtained for interactive, one-click and silent installation. Including a license file alone does not establish acceptance.
+### PostgreSQL verification images
 
-After reviewing changes to `clients.json`, `windows-clients.txt` or `desktop.json`, run `python3 scripts/desktop_tools.py all --refresh` on Ubuntu. The refresh checks archive contents and libraries before replacing the extracted files under `assets/desktop/<target>`. Review the changes to binaries, notices and each generated `SHA256SUMS`. All three inventories cover the same input records. Commit them together with the reviewed pins and files. Keep the original Linux clients in `assets/tools` unchanged unless the client update itself requires replacement.
+When raising or adding a [pinned PostgreSQL version](glossary.md), use two commits.
 
-Run `mise run verify-deps` offline to check platform pins, version agreement, URL safety and file hashes. Rebuild with `GOPROXY=off python3 scripts/desktop_tools.py all --out temp/desktop-offline` with the Go modules already cached. Compare each `verify/manifest.json` with the refresh output from the same revision. Then [prepare and relocate](../scripts/desktop/README.md) every affected target. Check the loaded libraries and the PostgreSQL 17 write, restart and read on each. Rebuild the independent verification files whenever an input changes. Run the Windows installer checks above and the affected engine tests on Windows, including the [MySQL row restoration check](testing.md#mysql-row-restoration-on-windows).
+1. Update [postgres_versions.json](../backend/internal/agent/container/postgres_versions.json), the verification Dockerfile base digest and the catalog's `postgres:<major>` together. Remove the old verification image entry if present. Agent tests build locally until publication.
+2. After release, add the published `databasus/verification-postgres:<version>` digest to the catalog. Agent tests then use that image.
 
-### Images and verification extensions
+For recipe-only changes, build locally for affected tests. After release, replace the republished tags' digests. Agents receive updates through [verification image refresh](glossary.md).
 
-Keep third-party image digests in their existing declarations or the test-image catalog. The verification Dockerfile pins a base image for each PostgreSQL major version. This makes `PG_MAJOR` select the same base locally and in CI.
+### TimescaleDB verification
 
-For ordinary PostgreSQL the verification agent restores into the [pinned PostgreSQL version](glossary.md) of each major. These versions are listed in `backend/internal/agent/container/postgres_versions.json`. The test catalog holds each major's base under `postgres:<major>` and each published verification image under `databasus/verification-postgres:<version>`. The image of a new pinned version exists only after the release that raises it, so a raise takes two commits:
+For each PostgreSQL major, paginate [Docker Hub tags](https://hub.docker.com/v2/repositories/timescale/timescaledb-ha/tags) with `name=pg<major>.`. Keep stable, full, single-major `pg<major>.<minor>-ts<x>.<y>.<z>` images. Verify Toolkit and PostGIS in the [release notes and recipe](https://github.com/timescale/timescaledb-docker-ha/releases), both Linux architectures and index publication dates.
 
-1. The raise commit changes the version in the list, the Dockerfile's base digest and the catalog's `postgres:<major>` record together. It removes the catalog record of the old version's verification image. Until the next step, the agent tests of that major build the image from the Dockerfile.
-2. After the release publishes the new verification image, a later commit adds its record to the catalog, and the agent tests restore into the published image.
+For each major and TimescaleDB patch, select the highest PostgreSQL minor whose index digest qualifies after 14 days. Compare the full eligible set with [timescale_ha.json](../backend/internal/agent/container/timescale_ha.json). Update tags, index digests and the test catalog for affected fixtures. Record cutoff, coverage and exclusions. Run agent container and end-to-end tests.
 
-A new major follows the same order with nothing to remove.
+Before upgrading offline agents, run `docker pull timescale/timescaledb-ha@sha256:<index-digest>` on a connected host of matching architecture. Preserve the index reference during transfer and verify it with `docker image inspect` on the agent. Use the selected HA image even without Toolkit or PostGIS. Only unlisted pairs on supported majors use `timescale/timescaledb:<extension-version>-pg<major>`.
 
-A recipe change that keeps the pinned versions, such as a new extension version, makes the next release publish the existing tags again with new content. Agents pick it up through the [verification image refresh](glossary.md). After that release, a later commit replaces the digests of the republished tags in the catalog. Until then, agent tests that need the change build the image from the Dockerfile.
+### Verification extensions
 
-Two checks catch a mismatch:
-
-- The image build fails when its base or installed server is not the pinned version.
-- `mise run verify-deps` fails when a major's Dockerfile base differs from the catalog's `postgres:<major>` record, or when a catalog record of a verification image names a version that is not pinned.
-
-#### TimescaleDB verification
-
-For each supported PostgreSQL major, page through [Docker Hub tags](https://hub.docker.com/v2/repositories/timescale/timescaledb-ha/tags) with the filter `name=pg<major>.`. Keep exact `pg<major>.<minor>-ts<x>.<y>.<z>` tags for stable single-major full images. Check the [release notes and build recipe](https://github.com/timescale/timescaledb-docker-ha/releases) for Toolkit and PostGIS, the Linux amd64 and arm64 manifests and the index publication date. Apply the fourteen-day waiting period to the digest. For each major and TimescaleDB patch choose the highest eligible PostgreSQL minor.
-
-Update `backend/internal/agent/container/timescale_ha.json` with each tag and index digest. Compare the complete eligible set and digests against the inventory and record the cutoff, coverage and exclusions in the change. Update the test catalog for affected fixtures, run `mise run verify-deps` and the agent container and end-to-end tests.
-
-Before upgrading an offline agent, preload each matching image with `docker pull timescale/timescaledb-ha@sha256:<index-digest>` on a connected host of the same architecture. Transfer it with a method that preserves the index reference and verify that exact reference with `docker image inspect` on the agent host. This includes backups without Toolkit or PostGIS. A cached standard image cannot replace a selected HA image. For an unlisted pair on a supported major, preload `timescale/timescaledb:<extension-version>-pg<major>`.
-
-#### Verification extensions
-
-Standalone VectorChord downloads check their recorded SHA256 before installation. The original VectorChord project has published nothing after 1.1.1, so PostgreSQL 15 and newer take VectorChord from the Pigsty fork, which Immich installs too. The fork publishes each package's checksum in the same release as the package, without a signature or attestation. The recorded hash therefore detects a replaced file after review, but does not authenticate who built the package. Keep database clients committed to the repository; application image builds do not download them.
-
-**A fixed base image does not guarantee an identical rebuilt image.** Extra packages installed through apt still come from distribution repositories and use their normal signature checks. This repository does not lock or retain all those packages and their dependencies, so their content can change on a later rebuild.
+Verify standalone downloads against recorded SHA256 values before extraction, installation or execution. The VectorChord fork publishes checksums alongside packages without a signature or attestation. They detect changes after review but cannot authenticate the publisher.
 
 ## Run the checks and report the result
 
-```sh
-mise run verify-deps
-```
+Run `mise run verify-deps` with Python from the root or a module directory. This read-only offline check covers mise tool pins and locks, workflow tools, action commits and image digests. CI requires it before release and development publication.
 
-Run this from the root or a module directory with Python available. It checks:
+Use static, single-line `install_args` in workflows. List global mise tools by name or exact declared version. Include the exact version for task-only tools.
 
-- Known local pins and the presence of lock files.
-- Agreement between related declarations.
-- Both client architectures.
-- Integrity of committed files in the working tree and the existing index.
+Check release age and upstream provenance yourself. Check application locks during frozen installation and [coordinate versions](#coordinate-versions-during-the-update) manually. `verify-deps` skips database client and Desktop tool bundle records. Follow [Refresh and build](#refresh-and-build) for those updates. Run frozen installs, [functional tests](testing.md#checking-work), architecture checks, vulnerability scans and secret scans separately.
 
-It only reads. It does not install dependencies, query registries or change the checkout.
-
-The [dependency checker](../tools/dependencies) owns its supported declarations and coverage. Review and extend that coverage when adding a dependency kind or declaration form. Dynamic or multiline workflow tool selections need checker support before use. CI requires the same check before release and development publication.
-
-**A passing `verify-deps` check covers only those local checks.** Frozen installations, architecture tests, vulnerability scans and secret scans remain separate requirements. Choose functional checks using [docs/testing.md](testing.md#checking-work).
-
-When reporting the update, include:
-
-- Selected versions or digests and their official sources.
-- Compatibility effects and related declarations updated together.
-- The release-age review and any exceptions.
-- Deferred updates and EOL release lines.
-- The local verification result and functional checks actually run.
-
-Put any incomplete check beside the claim it limits, so the reader can see what remains unverified.
+Report versions or digests, official sources, compatibility effects, coordinated changes, release dates, exceptions, deferrals and EOL lines. Flag uncertain sources or missing dates with reasons. State which checks passed, failed or remain unverified.

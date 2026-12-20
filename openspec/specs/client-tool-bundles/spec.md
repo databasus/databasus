@@ -237,7 +237,7 @@ Each health check SHALL check the presence of all required PostgreSQL, MySQL, Ma
 
 ### Requirement: The builder prepares a complete Desktop tool bundle for each target
 
-The builder SHALL produce a separate relocatable Desktop tool bundle for Windows x64, Linux x64 and Linux arm64. Each bundle includes all Desktop logical backup and restore clients, PostgreSQL 17 with initialization, control and server commands, and both Linux SQLite readers for use over SSH. It excludes tools used only for physical backups and WAL operations. Separately distributed programs and libraries must be prebuilt. Databasus binaries may be compiled with their pinned Go dependencies.
+The builder SHALL produce a relocatable Desktop bundle per target (Windows x64, Linux x64 and Linux arm64). Include all Desktop logical backup and restore clients, PostgreSQL 17 with initialization, control and server commands, and both Linux SQLite readers for SSH. Of physical backup and WAL tools, include only the internal server's matching pg_resetwal. Separately distributed programs and libraries must be prebuilt. Databasus binaries may be compiled with their pinned Go dependencies.
 
 #### Scenario: Desktop tool bundle for x64
 
@@ -254,69 +254,81 @@ The builder SHALL produce a separate relocatable Desktop tool bundle for Windows
 #### Scenario: An input archive contains extra tools
 
 - **WHEN** a vendor archive includes tools used only for physical backups or WAL operations
-- **THEN** the finished Desktop tool bundle excludes them everywhere, including the internal server directory.
+- **THEN** the finished Desktop tool bundle excludes them everywhere except the internal server’s matching reset utility.
 
 #### Scenario: No prebuilt input is available
 
 - **WHEN** neither verified local files nor the recorded vendor sources can supply a required prebuilt component
-- **THEN** preparation fails and names the component and target without compiling it or substituting a host installation.
+- **THEN** the maintainer identifies the component and target and stops without compiling it or substituting a host installation.
 
 #### Scenario: A download stops partway through the response
 
-- **WHEN** the server interrupts an archive response before the download completes
-- **THEN** preparation identifies the component and target and discards the partial download.
+- **WHEN** a vendor download stops before completion
+- **THEN** the maintainer discards the partial file.
 
 #### Scenario: An archive download redirects to an unsafe destination
 
-- **WHEN** a vendor download redirects to a non-HTTPS URL or one containing credentials
-- **THEN** the builder rejects it before contacting that destination, even if a later redirect would return to HTTPS
-- **AND** the error identifies the target and component without revealing credentials.
+- **WHEN** an input redirects to a non-HTTPS URL or one containing credentials
+- **THEN** the maintainer refuses the redirect and keeps the file out of the cache.
+
+#### Scenario: Build locally or in CI
+
+- **WHEN** a developer or release CI runs `mise run desktop:build` with prepared dependencies
+- **THEN** each intermediate `temp/desktop-tools/<target>/bundle/` directory contains only the application tool bundle, without a verification program or reference manifest
+- **AND** tool preparation uses the checkout without consulting database package records or vendor archives, changing tracked inputs, launching target programs or requiring a relocation check.
+
+#### Scenario: Update the tracked tools
+
+- **WHEN** a maintainer updates the Desktop dependencies from prepared archives
+- **THEN** the maintainer stages the tools for all three targets and updates the repository files together, leaving existing build outputs unchanged.
 
 ### Requirement: Desktop tools run on a clean system after relocation
 
-A regular user SHALL be able to run every bundled client and the internal PostgreSQL 17 cluster after relocation to a system meeting the documented requirements. This requires no Docker, installed database, development tools, downloads or access to the build directory. Verification must detect missing required files even when working system copies exist.
+A regular user SHALL be able to run the bundled clients and PostgreSQL 17 after moving the bundle to a supported system without Docker, installed databases, development tools, downloads or access to the build directory. This is a runtime requirement. Assembly does not certify target execution.
 
 #### Scenario: All clients run from the new location
 
-- **WHEN** verification runs the relocated Desktop tool bundle from an unrelated working directory with no database tools on the command search path
-- **THEN** PostgreSQL, MySQL and MariaDB clients run and report the expected release lines
-- **AND** both MongoDB commands successfully execute `--version` and report the pinned, independently numbered MongoDB Database Tools release
-- **AND** verification establishes exact builds separately using trusted archive and file checksums.
+- **WHEN** Desktop starts from a moved installation without system database clients
+- **THEN** startup runs the packaged clients and checks the PostgreSQL, MySQL and MariaDB release lines.
 
 #### Scenario: A MongoDB tool reports another release
 
-- **WHEN** either MongoDB command successfully executes `--version` but reports a MongoDB Database Tools release different from the pin
-- **THEN** relocation verification fails and identifies the command, expected release and reported release.
+- **WHEN** a MongoDB command runs successfully but reports a different tools release
+- **THEN** startup accepts successful execution without comparing the release to a build manifest. The maintainer checks the release during acquisition.
 
 #### Scenario: A client reports a shortened version
 
-- **WHEN** a MySQL 8.4.13.1 client reports 8.4.13
-- **THEN** verification accepts this output only if the checksums match the exact build
-- **AND** another build with identical version output fails verification.
-
-#### Scenario: Internal data survives a restart
-
-- **WHEN** a regular user uses the relocated tools to initialize an empty data directory, start PostgreSQL, write a row, stop the server and restart it
-- **THEN** the bundled client reads the same row from PostgreSQL 17 and the server shuts down normally.
+- **WHEN** MySQL 8.4.13.1 reports 8.4.13
+- **THEN** startup accepts the 8.4 release line.
 
 #### Scenario: A tool loads a system library
 
-- **WHEN** the loader selects a system library instead of a required local copy when starting a relocated program
-- **THEN** verification rejects the bundle and reports the program, expected path and actual loaded path.
+- **WHEN** a client loads a host library instead of its packaged copy
+- **THEN** startup checks the command's behavior without inspecting loader paths. A failed launch identifies the client.
 
 #### Scenario: The host has a copy of a missing file
 
-- **WHEN** a file required at startup is removed from the bundle while a system copy remains accessible
-- **THEN** verification fails and identifies the missing bundled file.
+- **WHEN** a required client is missing from the application but a system copy is available
+- **THEN** application startup reports the missing bundled client without falling back to the system copy.
+
+#### Scenario: Internal data survives a restart
+
+- **WHEN** the application saves a row in the bundled PostgreSQL 17 cluster and reopens it after a restart
+- **THEN** the row remains readable.
 
 ### Requirement: The builder protects inputs and published Desktop tool bundles
 
-The builder SHALL check cached, downloaded and repository files against recorded checksums before use. It rejects unsafe extraction paths, file collisions and executables for the wrong architecture. Preparation and replacement failures SHALL leave repository inputs and previously published Desktop tool bundles untouched. An incomplete directory must never count as a successful build.
+The builder and Windows installer SHALL use repository files without reading vendor archives, hashing files, scanning permissions or inspecting binaries. The installer copies commands and dependencies once and preserves existing installations. Build preparation or replacement failures SHALL preserve tracked inputs and published bundles. During manual updates, maintainers reject unsafe archive paths and file collisions.
 
 #### Scenario: A cached archive has the wrong checksum
 
-- **WHEN** a cached archive differs from its recorded checksum
-- **THEN** the builder rejects it before extraction and leaves the recorded checksum unchanged.
+- **WHEN** the person or agent updating the tools finds a checksum mismatch
+- **THEN** they stop before extraction and leave the recorded checksum unchanged.
+
+#### Scenario: A required archive is absent
+
+- **WHEN** a maintainer cannot obtain a required archive
+- **THEN** the maintainer reports the target and component and leaves the existing tools in place.
 
 #### Scenario: The builder cannot report publication
 
@@ -331,13 +343,4 @@ The builder SHALL check cached, downloaded and repository files against recorded
 #### Scenario: A client targets another processor
 
 - **WHEN** an arm64 executable replaces an x64 client under the correct filename
-- **THEN** verification rejects the Desktop tool bundle and names the incompatible component.
-
-### Requirement: Desktop tool bundles include third-party redistribution materials
-
-Each Desktop tool bundle SHALL include the applicable license texts, third-party notices and required source access information for the exact programs and libraries distributed. Verification must check these materials in the finished bundle.
-
-#### Scenario: A required notice is lost during copying
-
-- **WHEN** a client, server or runtime dependency is present without its required notice
-- **THEN** verification fails and names both the component and the missing material.
+- **THEN** assembly does not scan executable headers. If the client fails to launch at application startup, the error identifies the affected command.

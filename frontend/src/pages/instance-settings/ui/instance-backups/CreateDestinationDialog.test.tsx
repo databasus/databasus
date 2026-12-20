@@ -4,12 +4,9 @@ import { HttpResponse, http } from 'msw';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { buildSettings, buildStatus } from '@/entities/instance-backups';
 import type { Storage } from '@/entities/storages';
 import type { Workspace } from '@/entities/workspaces';
-import {
-  buildSettings,
-  buildStatus,
-} from '@/pages/instance-settings/ui/instance-backups/instanceBackups.fixture';
 import { InstanceBackupsSection } from '@/pages/instance-settings/ui/instance-backups/InstanceBackupsSection';
 import { API_BASE_PATH } from '@/shared/api';
 import { activateSession } from '@/shared/auth';

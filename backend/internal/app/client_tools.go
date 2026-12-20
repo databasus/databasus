@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"log/slog"
 
 	"databasus-backend/internal/engines/bundles"
@@ -23,6 +25,8 @@ func (e *Environment) CheckClientTools(ctx context.Context) error {
 	logger := e.Logging.GetLogger()
 
 	if e.clientToolsDirErr != nil {
+		e.reportStartup("clients")
+
 		logger.ErrorContext(
 			ctx,
 			"client tools could not be found",
@@ -50,6 +54,14 @@ func (e *Environment) CheckClientTools(ctx context.Context) error {
 		}
 
 		for _, err := range result.Errors {
+			tool := result.Bundle.Engine + " " + result.Bundle.Version
+
+			if failure, ok := errors.AsType[*fs.PathError](err); ok {
+				tool += " " + failure.Path
+			}
+
+			e.reportStartup("clients " + tool)
+
 			bundleLogger.ErrorContext(ctx, "client tools check failed", slog.Any("error", err))
 		}
 

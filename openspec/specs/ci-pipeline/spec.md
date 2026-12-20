@@ -442,6 +442,7 @@ The complete local lifecycle command SHALL continue to run every applicable prob
 
 - **WHEN** a developer selects an unknown group or a group collects no cases
 - **THEN** the command fails with a diagnostic instead of reporting successful verification
+
 ### Requirement: Release requires the security scans
 
 CI SHALL select a version, publish an image or create a release for a commit on `main` only after secret scanning, rule-based security scanning and static analysis (CodeQL) have passed for that commit. A scan that fails, is cancelled or times out SHALL stop the release. A running scan of a commit on `main` SHALL NOT be cancelled because a newer commit arrived or a scheduled scan started.
@@ -806,7 +807,7 @@ CI SHALL run the same bounded local dependency check available to maintainers ag
 
 #### Scenario: A known dependency pin is invalid
 
-- **WHEN** a candidate has an unpinned third-party reference, conflicting known versions or a changed recorded client file
+- **WHEN** a candidate has an unpinned third-party action, an undeclared workflow tool or a missing required image digest
 - **THEN** the bounded dependency check fails and publication remains blocked
 
 #### Scenario: The required check does not succeed
@@ -932,3 +933,46 @@ When one k3s start of a `cnpg` package run exceeds its total startup limit, the 
 
 - **WHEN** every k3s start of a `cnpg` package run finishes within its limit
 - **THEN** every selected scenario runs as before, and cleanup keeps its current limit
+
+### Requirement: Release CI requires nine real S3 cycles
+
+Every release workflow run SHALL require the exact passing provider package and child test for each ordinary cycle on Garage, MinIO, Backblaze B2, Cloudflare R2, Supabase Storage, Neon Object Storage, UpCloud Managed Object Storage and each AWS S3 bucket (versioned and plain). It SHALL require separate protection results for MinIO, B2, R2 and versioned AWS S3. The storage-providers group SHALL run these checks uncached with race detection on native amd64 and arm64.
+
+#### Scenario: An individual result is missing
+
+- **WHEN** a required child is absent, skipped, failed or belongs to the wrong package on either architecture
+- **THEN** the group fails and blocks version selection and all publication even if every parent passed
+
+#### Scenario: The test process fails
+
+- **WHEN** all required children pass but the process exits unsuccessfully
+- **THEN** publication stays blocked
+
+#### Scenario: Release CI runs manually
+
+- **WHEN** a maintainer runs the workflow on develop
+- **THEN** both architectures require the same results as a push to main without publishing
+
+### Requirement: Release cloud settings stay in the storage test step
+
+Release CI SHALL supply dedicated repository secrets for all six clouds, including separate restricted B2 settings, and set `TEST_IS_CLOUD_S3_REQUIRED=true` only in the storage provider test step. Credentials SHALL stay out of pull requests, preparation, other groups, builds, publication, logs, caches, outputs and artifacts.
+
+#### Scenario: The storage group starts
+
+- **WHEN** the runner prepares its required tests and executes the group
+- **THEN** only the test step receives storage credentials and the shared required flag
+- **AND** the separate Neon database credentials remain limited to the logical group
+
+#### Scenario: A cloud setting is missing or unusable
+
+- **WHEN** any required setting is absent, a bucket remains unreachable or a required operation is refused outside the expected policy denials
+- **THEN** the group fails naming the variable or operation without skipping the target or using another service's credentials
+
+### Requirement: Release CI also requires restricted B2 deletion
+
+The storage-providers group SHALL require a distinct passing restricted B2 lifecycle result alongside the nine ordinary cycles and four protection checks. All fourteen results SHALL meet the same package, child, uncached race, architecture and exit status requirements.
+
+#### Scenario: Only the original B2 checks pass
+
+- **WHEN** restricted B2 is missing, skipped, failed or reported by the wrong package on either native architecture
+- **THEN** release verification fails even if the ordinary B2 and COMPLIANCE checks pass

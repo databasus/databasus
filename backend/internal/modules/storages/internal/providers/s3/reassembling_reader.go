@@ -9,23 +9,23 @@ import (
 	"hash"
 	"io"
 	"log/slog"
-	"net/http"
 	"time"
 
-	"github.com/minio/minio-go/v7"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	io_utils "databasus-backend/internal/lib/iox"
 )
 
 type reassemblingReaderSpec struct {
-	streamCtx  context.Context
-	logger     *slog.Logger
-	coreClient *minio.Core
-	bucket     string
-	parts      []objectSpan
+	streamCtx context.Context
+	logger    *slog.Logger
+	client    *s3.Client
+	bucket    string
+	parts     []objectSpan
 
 	// Files stored before chunking, and any file small enough to fit one object, have no manifest
-	// and therefore no recorded sha256 to compare against; their length comes from StatObject.
+	// and therefore no recorded sha256 to compare against; their length comes from HeadObject.
 	hasManifestChecksum bool
 
 	stallTimeout               time.Duration
@@ -42,11 +42,11 @@ type reassemblingReaderSpec struct {
 // encrypted stream with no end-of-stream marker and the decryptor is stateful, so a caller that sees
 // a short read cannot resynchronise.
 type reassemblingReader struct {
-	streamCtx  context.Context
-	logger     *slog.Logger
-	coreClient *minio.Core
-	bucket     string
-	parts      []objectSpan
+	streamCtx context.Context
+	logger    *slog.Logger
+	client    *s3.Client
+	bucket    string
+	parts     []objectSpan
 
 	hasManifestChecksum bool
 	stallTimeout        time.Duration
@@ -76,7 +76,7 @@ func newReassemblingReader(spec reassemblingReaderSpec) *reassemblingReader {
 	return &reassemblingReader{
 		streamCtx:           spec.streamCtx,
 		logger:              spec.logger,
-		coreClient:          spec.coreClient,
+		client:              spec.client,
 		bucket:              spec.bucket,
 		parts:               spec.parts,
 		hasManifestChecksum: spec.hasManifestChecksum,
@@ -180,37 +180,26 @@ func (r *reassemblingReader) openCurrentPart() error {
 
 	attemptCtx, cancelAttempt := context.WithCancel(r.streamCtx)
 
-	options := minio.GetObjectOptions{}
-
+	input := &s3.GetObjectInput{Bucket: &r.bucket, Key: &part.Key}
 	if r.partReadBytes > 0 {
-		if err := options.SetRange(r.partReadBytes, part.Size-1); err != nil {
-			cancelAttempt()
-
-			return fmt.Errorf(
-				"%w: chunk %s at offset %d: %w",
-				io_utils.ErrRangeNotHonoured,
-				part.Key,
-				r.partReadBytes,
-				err,
-			)
-		}
+		input.Range = aws.String(fmt.Sprintf("bytes=%d-%d", r.partReadBytes, part.Size-1))
 	}
 
-	body, objectInfo, responseHeader, err := r.coreClient.GetObject(attemptCtx, r.bucket, part.Key, options)
+	object, err := r.client.GetObject(attemptCtx, input)
 	if err != nil {
 		cancelAttempt()
 
 		return fmt.Errorf("failed to open chunk %s: %w", part.Key, err)
 	}
 
-	if err := r.verifyResponseSpan(objectInfo, responseHeader); err != nil {
+	if err := r.verifyResponseSpan(object); err != nil {
 		cancelAttempt()
-		_ = body.Close()
+		_ = object.Body.Close()
 
 		return err
 	}
 
-	r.partBody = body
+	r.partBody = object.Body
 	r.attemptCancel = cancelAttempt
 	r.stallTimer = time.AfterFunc(r.stallTimeout, cancelAttempt)
 	r.stallTimer.Stop()
@@ -223,14 +212,13 @@ func (r *reassemblingReader) openCurrentPart() error {
 // Range; failing that, a body whose length equals the remainder is accepted, and anything else is
 // refused because an unverifiable resume cannot be told apart from a whole-object reply.
 func (r *reassemblingReader) verifyResponseSpan(
-	objectInfo minio.ObjectInfo,
-	responseHeader http.Header,
+	object *s3.GetObjectOutput,
 ) error {
 	part := r.parts[r.partIndex]
 	expectedBytes := part.Size - r.partReadBytes
 
 	if r.partReadBytes > 0 {
-		if rangeStart, isParsed := io_utils.GetRangeStartOfContentRange(responseHeader.Get("Content-Range")); isParsed {
+		if rangeStart, isParsed := io_utils.GetRangeStartOfContentRange(aws.ToString(object.ContentRange)); isParsed {
 			if rangeStart != r.partReadBytes {
 				return fmt.Errorf(
 					"%w: chunk %s resumed at offset %d but the response starts at %d",
@@ -241,23 +229,24 @@ func (r *reassemblingReader) verifyResponseSpan(
 			return nil
 		}
 
-		if objectInfo.Size != expectedBytes {
+		if object.ContentLength == nil || *object.ContentLength != expectedBytes {
 			return fmt.Errorf(
 				"%w: chunk %s resumed at offset %d answered %d bytes, expected %d",
-				io_utils.ErrRangeNotHonoured, part.Key, r.partReadBytes, objectInfo.Size, expectedBytes,
+				io_utils.ErrRangeNotHonoured,
+				part.Key,
+				r.partReadBytes,
+				aws.ToInt64(object.ContentLength),
+				expectedBytes,
 			)
 		}
 
 		return nil
 	}
 
-	// A response sent with chunked transfer-encoding carries no Content-Length, which minio-go
-	// reports as size -1. That is not a short object: the part's byte count and sha256 are still
-	// verified when it ends, so refusing here would break backends that never declare a length.
-	if objectInfo.Size >= 0 && objectInfo.Size != expectedBytes {
+	if object.ContentLength != nil && *object.ContentLength != expectedBytes {
 		return fmt.Errorf(
 			"%w: chunk %s is %d bytes, expected %d",
-			ErrChunkSizeMismatch, part.Key, objectInfo.Size, expectedBytes,
+			ErrChunkSizeMismatch, part.Key, aws.ToInt64(object.ContentLength), expectedBytes,
 		)
 	}
 

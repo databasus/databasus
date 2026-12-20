@@ -62,118 +62,6 @@ Before starting reviewers the hook SHALL check the format of the change's test p
 - **WHEN** a change created with the project's schema has a proposal, design, delta specs and tasks but no `tests.md`
 - **THEN** OpenSpec reports the planning as incomplete, and the full proposal review does not start
 
-### Requirement: What the full proposal review checks
-The full proposal review SHALL run several read-only reviewers in parallel, on the same models as the full implementation review: one per delta spec of the change, and one each for necessity, architecture, names, consistency of the proposal and design, the task list and test design, plus one for the interface when the change touches it. Each reviewer SHALL check only its own role, so that one reviewer's findings do not crowd out another's.
-
-The delta spec reviewer SHALL check that requirements are complete and testable, do not contradict the main specs, the proposal or the design, and that claims about existing code are true.
-
-The necessity reviewer SHALL look for a noticeably simpler way to reach the same result, following the repository rule that the best code is unwritten: something that already exists in the repository or its dependencies, a small refactoring instead of new code, or a narrower option. It SHALL return a `simplify` finding only when the option preserves the same user-visible behavior and a `scope` finding for an option that adds or removes a guarantee, feature, screen, scenario or setting.
-
-The architecture reviewer SHALL check the decisions in the design and the structure the proposal implies against `docs/architecture.md` and the architecture rules of the module docs, and SHALL return a `mismatch` finding for each contradiction that the change does not resolve by editing `docs/architecture.md` itself. When the change adds or changes an HTTP operation, the architecture reviewer SHALL also check it against the repository's API design skill and return a `mismatch` finding for each rule it breaks.
-
-The names reviewer SHALL check every name the proposal, design and delta specs introduce for code, data or the contract, such as modules, packages, types, tables, columns, HTTP operations, fields, commands and environment variables, against the naming rules of the root `AGENTS.md`, the module docs, the table naming rules in the "Data" section of `docs/architecture.md` and `docs/glossary.md`. It SHALL return a `mismatch` finding that names the rule and suggests a name, and a `gap` finding when the change introduces a domain term that the glossary does not define and the change does not add.
-
-The consistency reviewer SHALL check that the decisions agree with each other and with the proposal, and that the facts the proposal and design state about the code are true.
-
-The task reviewer SHALL check that a task with a test covers every scenario, that every task has a verification, and that the task order is feasible. The task reviewer SHALL also check the test plan against the proposal, the design and the tasks: every area the change touches appears in the impact map, every test package, frontend test file and suite the tasks add or change tests in is selected, each exclusion gives a reason that holds, engine versions follow the version rule of the `change-test-plans` capability, and a change to end-to-end code selects the suites that capability names. It SHALL also check that no task verification runs `mise run test` or the Go test command over the whole backend module.
-
-#### Scenario: A change with two delta specs
-- **WHEN** the full proposal review starts for a change with two delta specs whose test plan selects no frontend test and not the browser UI suite
-- **THEN** the hook starts eight reviewers concurrently: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, tasks and tests
-
-#### Scenario: A large change runs in one wave
-- **WHEN** the full proposal review starts for a change with three delta specs whose test plan selects a frontend test file
-- **THEN** the hook starts all ten reviewers at once: one per delta spec, and one each for necessity, architecture, names, proposal and design consistency, tasks, tests and the interface
-
-#### Scenario: A design that bypasses a module boundary
-- **WHEN** the design lets one module read another module's table directly and leaves `docs/architecture.md` unchanged
-- **THEN** the architecture reviewer returns a `mismatch` finding that names the rule in `docs/architecture.md`
-
-#### Scenario: A proposed operation that breaks an API rule
-- **WHEN** the design adds an HTTP operation whose error responses do not use the error format the API design skill requires
-- **THEN** the architecture reviewer returns a `mismatch` finding that names the rule of the API design skill
-
-#### Scenario: A table name that breaks the naming rules
-- **WHEN** the design introduces a table without the owning module's prefix
-- **THEN** the names reviewer returns a `mismatch` finding that names the rule and suggests a prefixed name
-
-#### Scenario: A new term missing from the glossary
-- **WHEN** the delta specs introduce a domain term that `docs/glossary.md` does not define and the change does not add it
-- **THEN** the names reviewer returns a `gap` finding that asks to add the term to the glossary
-
-#### Scenario: A simpler option that already exists
-- **WHEN** an existing field in a table covers what the proposal adds a new table for, and the user loses nothing
-- **THEN** the necessity reviewer returns a `simplify` finding that points to the existing field
-
-#### Scenario: The task reviewer's role
-- **WHEN** the hook starts the task reviewer
-- **THEN** its prompt names the role and requires checking that a task with a test covers every scenario, every task has a verification, the task order is feasible, and the test plan covers what the change touches
-
-#### Scenario: Tests without a verification section
-- **WHEN** the tasks add tests to a backend package and the test plan selects only `none`
-- **THEN** the task reviewer returns a `tasks` finding that asks to select that package
-
-#### Scenario: A section that leaves out a package
-- **WHEN** a task adds tests to a backend package and the test plan selects only `suite e2e-browser`
-- **THEN** the task reviewer returns a `tasks` finding that names the package
-
-#### Scenario: An area missing from the impact map
-- **WHEN** the design changes the notifiers module and the impact map does not mention it
-- **THEN** the task reviewer returns a `tasks` finding that names the area
-
-#### Scenario: An exclusion without a valid reason
-- **WHEN** the plan excludes PostgreSQL 17 with the reason that the code path is version-independent, while the design adds a branch for PostgreSQL 17
-- **THEN** the task reviewer returns a `tasks` finding that names the exclusion
-
-#### Scenario: A change to browser end-to-end scenarios
-- **WHEN** a task adds or changes a scenario in `e2e/browser/scenarios` and the test plan does not select `suite e2e-browser`
-- **THEN** the task reviewer returns a `tasks` finding that asks for that selector
-
-#### Scenario: A task that runs the full run
-- **WHEN** a task's verification runs `mise run test`
-- **THEN** the task reviewer returns a `tasks` finding that asks for the specific tests instead
-
-#### Scenario: A change with only hook tests
-- **WHEN** the tasks add tests only to the hook tests and the test plan selects `suite review-hooks`
-- **THEN** the task reviewer returns no finding about the selection
-
-#### Scenario: A task that changes end-to-end tests without their command
-- **WHEN** a task changes tests in `backend/internal/agent/e2e`, `backend/internal/modules/backups/e2e` or `backend/e2e/upgrade`, the verification agent's code or the `Dockerfile`, and the test plan selects nothing that repeats those tests
-- **THEN** the task reviewer returns a `tasks` finding that asks for that selector
-
-#### Scenario: A verification that runs the whole test set
-- **WHEN** a task's verification runs the Go test command over the whole backend module
-- **THEN** the task reviewer returns a `tasks` finding that asks for the specific tests instead
-
-#### Scenario: A task that builds the command
-- **WHEN** a task names `mise run test` as something it adds or edits, and its verification runs another command
-- **THEN** the task reviewer returns no finding for naming it
-
-#### Scenario: All reviewers can start together
-
-- **WHEN** a proposal with four delta specs needs interface review and the time budget permits review
-- **THEN** all eleven reviewers run concurrently
-
-### Requirement: The agent resolves findings itself, except cutting the feature
-A reviewer SHALL return findings, each with a category, a path and a description. The categories are `gap` (a requirement is incomplete, a case is missing, or a new domain term is missing from the glossary), `mismatch` (artifacts contradict each other, the main specs, the code, the architecture rules or the naming rules), `tasks` (a scenario without a task with a test, a task without verification, an infeasible order), `test_design` (a planned test misses the promised outcome, unnecessarily depends on implementation details or bypasses an available contract), `simplify` (the same result for the user, noticeably simpler), `scope` (an option that changes the agreed scope) and `minor`. The hook SHALL block the turn when there is a `gap`, `mismatch`, `tasks`, `test_design` or `simplify` finding, and require the agent to resolve each one without asking the user. `scope` and `minor` findings MUST NOT block the turn. The agent MUST NOT apply a `scope` finding itself: changing the task's scope is the user's decision.
-
-#### Scenario: A simplification without loss
-- **WHEN** a reviewer finds that a field in an existing table replaces a new table, and the user loses nothing
-- **THEN** the turn is blocked, and the agent gets the finding with the instruction to resolve it without asking the user
-
-#### Scenario: A proposal to cut the feature
-- **WHEN** a reviewer returns only a `scope` finding saying the settings screen can be dropped
-- **THEN** the hook does not require a fix and once asks the agent for a summary that shows this option to the user
-
-#### Scenario: A name that breaks the naming rules
-- **WHEN** the names reviewer returns a `mismatch` finding for an HTTP operation name
-- **THEN** the turn is blocked, and the agent renames the operation in the change's artifacts without asking the user
-
-#### Scenario: A test design finding blocks the proposal
-
-- **WHEN** a reviewer returns a `test_design` finding
-- **THEN** the hook blocks the turn and asks the agent to revise the planned test while preserving the scenario or explain why the finding is false
-
 ### Requirement: Repeat and summary of the full proposal review
 After a blocked review the next run SHALL check the previous findings and the change's files that changed after that review, not the whole proposal again. The block text SHALL require the agent to finish the turn again with one short line about its fixes that names every rejected finding with the reason, and to leave the summary for the user until the review accepts the proposal. The hook SHALL stop after two repeats without progress or 15 repeats per user request. Fixing test-plan errors, passing strict validation and reducing the total of blockers and affected changes with unavailable reviewers count as progress. It SHALL show the remaining blockers or reviewer failures. When the review accepts the proposal after at least one block in this request, or returns `scope` findings, the hook SHALL block the turn once and ask the agent to write the user a summary of the proposal as if there had been no review: what is proposed and which decisions were made, without review rounds, findings or the fixes made for them, and separately each scope option with what the user gains or gives up and how the work changes. The next turn without edits to the change's files MUST NOT be blocked.
 
@@ -203,15 +91,21 @@ After a blocked review the next run SHALL check the previous findings and the ch
 - **THEN** the hook stops the agent and shows the remaining findings
 
 ### Requirement: Quick checks yield to the full proposal review
-When only files of changes that have every artifact and no checked task changed during the turn, the `necessity`, `architecture`, `diff` and `code-shape` checks SHALL skip the turn. This way the quick checks duplicate neither the review turn nor the summary turn after acceptance. When other files changed too, the quick checks SHALL run as usual.
+
+Quick checks SHALL leave completed proposals to full proposal review, including when a turn also touches unrelated files or unfinished work. Apply the relevant quick checks to the remaining edits. A decision assigned to full review MUST NOT be requested again by a quick check.
 
 #### Scenario: A turn with only artifacts
-- **WHEN** the agent finished every artifact of a change and changed nothing else
-- **THEN** the quick checks skip the turn and only the full proposal review runs
+- **WHEN** only a completed proposal changed
+- **THEN** only full proposal review runs
 
 #### Scenario: An unfinished proposal
 - **WHEN** the agent wrote only the proposal and finishes the turn with a question to the user
-- **THEN** the full proposal review does not start, and the quick necessity check reviews the proposal
+- **THEN** the full proposal review does not start and the quick necessity check reviews the proposal
+
+#### Scenario: A mixed turn
+- **WHEN** a completed proposal, an unfinished proposal and an unrelated guide change together
+- **THEN** full review covers the completed proposal once, quick necessity covers the unfinished one and the guide receives applicable quick checks
+- **AND** the quick checks leave the completed proposal outside their scope
 
 ### Requirement: The full proposal review ends within the hook timeout
 The full proposal review SHALL work within the same kind of time budget as the full implementation review: the budget ends before the hook timeout with a margin, validation runs inside it, and a reviewer starts only when the budget still holds its whole time limit. A reviewer that cannot start for that reason SHALL count as a reviewer that could not run. The hook MUST NOT be killed by the client timeout without a message. All eligible reviewers SHALL start concurrently without a fixed concurrency cap.
@@ -250,37 +144,6 @@ Initial and repeat proposal reviews SHALL use the client selected by the review-
 - **WHEN** an eligible proposal review starts in a different client from the one whose stored findings or acceptance exist
 - **THEN** the selected client starts its own full review rather than reusing the other client's verdict or restricted repeat
 
-### Requirement: The interface reviewer judges proposals that change the interface
-When the test plan of a change selects frontend tests or the browser UI suite, the full proposal review SHALL also start an interface reviewer. It SHALL judge the screen sketches, the scenarios and the visible copy against the repository's product design skill, and return `simplify` for a simpler interface that costs the user nothing, `scope` for cutting a setting, screen or scenario, and `gap` for a missing screen sketch or unclear copy.
-
-#### Scenario: A proposal with frontend tests
-- **WHEN** the full proposal review starts for a change whose test plan selects a frontend test file
-- **THEN** the hook starts the interface reviewer, and its prompt names the role and the product design skill
-
-#### Scenario: A proposal with the browser UI suite only
-- **WHEN** the test plan of a change selects the browser UI suite and no frontend test file
-- **THEN** the hook starts the interface reviewer
-
-#### Scenario: A backend-only proposal
-- **WHEN** the test plan of a change selects only backend packages
-- **THEN** the hook does not start the interface reviewer
-
-#### Scenario: Two buttons for one action
-- **WHEN** the screen sketch offers two header buttons that open two ways to add a member, and one dialog with two modes covers both without losing anything
-- **THEN** the interface reviewer returns a `simplify` finding that names the screen and suggests the single entry point
-
-#### Scenario: A setting few users need
-- **WHEN** the design adds a setting that only changes the wording of a notification
-- **THEN** the interface reviewer returns a `scope` finding that names what the user loses and what is saved
-
-#### Scenario: A screen change without a screen sketch
-- **WHEN** the change adds a dialog and the design holds no screen sketch of it
-- **THEN** the interface reviewer returns a `gap` finding that asks for the screen sketch
-
-#### Scenario: Copy that names the mechanism
-- **WHEN** a scenario names the mode labels after the transport, such as "By email" and "By link", where the user chooses between an existing user and an invitation
-- **THEN** the interface reviewer returns a `gap` finding that suggests labels in the words of the user's task
-
 ### Requirement: Independent review of planned tests
 
 The tests reviewer SHALL examine planned setup, action and outcome against the contract, testing rules and existing facilities. It SHALL return a blocking `test_design` finding for a planned check that misses a concrete regression, pins incidental details or unjustifiably bypasses the contract. It SHALL name the artifact, scenario, defect, consequence and feasible replacement. The task reviewer checks coverage, selection and order.
@@ -312,7 +175,7 @@ The tests reviewer SHALL examine planned setup, action and outcome against the c
 
 ### Requirement: Reuse existing scenarios when planning tests
 
-For each planned unit test, the tests reviewer SHALL check whether an existing integration or E2E scenario already detects the same regression under the same conditions or could do so with a focused assertion. A recommendation to reuse or extend a test SHALL identify the test and the existing or proposed assertion. Substantial maintenance savings with equivalent coverage warrant `simplify`. Modest savings warrant at most `minor`.
+For each planned unit test, the test simplification reviewer SHALL check whether an existing integration or E2E scenario already detects the same regression under the same conditions or could do so with a focused assertion. A recommendation to reuse or extend a test SHALL identify the test and the existing or proposed assertion. Substantial maintenance savings with equivalent coverage warrant `simplify`. Modest savings warrant at most `minor`.
 
 #### Scenario: A planned test duplicates existing coverage
 
@@ -329,3 +192,80 @@ For each planned unit test, the tests reviewer SHALL check whether an existing i
 
 - **WHEN** an integration test exercises one retention cutoff and checking the full range of boundary cases through the API would be too slow
 - **THEN** the reviewer retains the distinct unit cases
+
+#### Scenario: The cost of a speculative failure is uncertain
+
+- **WHEN** a rare low-impact failure permits a safe retry and the value of an expensive permanent fixture is unclear
+- **THEN** the test simplification reviewer reports `scope` with the cost and lost evidence for the user to decide during planning
+
+### Requirement: Independent planning decisions
+Full proposal review SHALL cover all deltas and the proposal in parallel, read-only. Related checks may share a reviewer. Each receives common rules and only its assignments, including repeat guidance for completed roles on partial retry. Coverage and test design SHALL remain independent of savings. Test simplification seeks cheaper fixtures, combinations and deletions preserving evidence. Volume alone never blocks.
+
+#### Scenario: An expensive plan still misses a risk
+- **WHEN** a duplicate restore fixture adds substantial cost but access isolation has no check
+- **THEN** review reports the equivalent saving as `simplify` and missing coverage as `tasks` independently
+
+### Requirement: Necessity of the whole solution
+Review SHALL compare the entire proposal or series with the original user outcome. Check existing behavior, dependencies, small refactorings and narrower alternatives. Require a verified, materially cheaper equivalent for `simplify`. Adding or removing an agreed guarantee, feature, screen, scenario or setting requires `scope`.
+
+#### Scenario: The product already offers retry
+- **WHEN** a working retry button meets the entire request
+- **THEN** recommend dropping the whole redundant retry series as `simplify`
+- **AND** if unattended retry is required, substituting the button is `scope`
+
+#### Scenario: A draft adds safeguards for disposable output
+- **WHEN** a draft alone requires duplicate validation, rollback and substitution tests for reproducible output from controlled inputs
+- **AND** the producer already validates the result, failure is visible, a manual rebuild is safe and the existing journey checks the requested outcome
+- **THEN** the reviewer reports the redundant safeguards and their dedicated tests together as `simplify` when the savings are material
+- **AND** the reviewer does not require more cases for hypothetical substitutions outside the supported workflow
+
+### Requirement: Consistency across deltas
+Review SHALL check completeness, testability and factual claims against the code. Compare all deltas with one another, the main specs, proposal and design. Check design decisions for internal consistency and agreement with the proposal. Report contradictions as `mismatch` identifying the conflicting requirements.
+
+#### Scenario: Only the deltas conflict
+- **WHEN** one delta requires retry after a timeout and another forbids it under identical conditions
+- **THEN** identify both requirements even if the proposal and design are silent
+
+### Requirement: Architecture and vocabulary
+Review SHALL report `mismatch` for unresolved conflicts with repository or module architecture, API design violations in proposed HTTP operations and violations of project, module, table or glossary naming rules. Check all new code, data and contract names across artifacts. Cite the rule and suggest a replacement for a bad name. Report `gap` if the glossary lacks a new domain term and the change does not add a glossary entry for it.
+
+#### Scenario: A proposal bypasses ownership
+- **WHEN** the design reads another module's table directly without amending the architecture rules
+- **THEN** cite the violated boundary as `mismatch` even if all deltas agree
+
+### Requirement: Feasible tasks and verification
+The task reviewer SHALL check task order, verification per task and coverage of each distinct outcome. Credit existing tests, shared journeys and justified one-time checks under the testing guide. Apply `change-test-plans` to the proposal, design and tasks. Check the impact map, exclusions, changed test selections, engine versions and required suites. Reject verification running the full project or whole backend Go suite. Editing the command itself is allowed.
+
+#### Scenario: A valid selector misses planned tests
+- **WHEN** a task adds backend package tests but selects only a browser suite
+- **THEN** report `tasks` naming the missing package
+
+### Requirement: Proposed interface decisions
+Review SHALL assess sketches, scenarios and visible copy against the product design skill when the plan selects frontend tests or the browser UI suite. Skip backend-only plans. Report missing sketches and unclear copy as `gap`, a materially simpler equivalent as `simplify` and cuts to agreed scope as `scope`.
+
+#### Scenario: Browser coverage alone
+- **WHEN** the plan selects only the browser UI suite and a proposed dialog lacks a sketch
+- **THEN** report the missing sketch even without a frontend test selector
+
+### Requirement: Proposal verdicts
+Each finding SHALL give a category, path and description. Block on `gap` (incomplete requirements or missing cases), `mismatch`, `tasks` (coverage, verification or feasibility), `test_design` and `simplify`. The agent SHALL resolve each blocker without asking the user while preserving agreed scenarios. Neither `minor` nor `scope` blocks. Only the user can authorize scope changes.
+
+#### Scenario: A weak test and an optional feature cut
+- **WHEN** review finds an ineffective check and suggests removing the feature
+- **THEN** fix the check or explain why the finding is false and leave the feature decision to the user
+
+### Requirement: Planning decisions have one owner
+
+Planning review SHALL assign decisions once per change across deltas. Keep scope and simplification independent of test adequacy. Combine checks for requirements, consistency, naming and task coverage. Give each reviewer its assigned material and reject out-of-role verdicts without expanding scope. Keep identical findings once per change in the report and unresolved set. Preserve distinct consequences on the same path.
+
+#### Scenario: Related deltas
+- **WHEN** a single proposal includes several related deltas and a test plan
+- **THEN** the requirements assessment considers their combined effect, the test assessment checks the evidence and simplification looks for cheaper equivalent coverage
+
+#### Scenario: Repeated planning findings
+- **WHEN** a proposal receives the same blocker twice and another blocker with a different consequence on the same path
+- **THEN** the report and unresolved set each contain both distinct blockers once, and the repeat requests each repair once
+
+#### Scenario: Invalid verdict
+- **WHEN** a reviewer assigned only to architecture returns a test design verdict
+- **THEN** the proposal remains unaccepted with an explanation of the invalid response and no direction to change the tests on that basis

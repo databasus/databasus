@@ -89,7 +89,14 @@ class FrontendLintExitStatusTest(unittest.TestCase):
                     configuration.append(
                         f"{field_name} = {json.dumps(tasks[task_name][field_name])}"
                     )
-        for task_name in ("backend:lint", "python:lint", "lint-shell", "lint-workflows"):
+        for task_name in (
+            "backend:lint",
+            "python:lint",
+            "desktop:lint",
+            "website:lint",
+            "lint-shell",
+            "lint-workflows",
+        ):
             configuration.extend((f"[tasks.{json.dumps(task_name)}]", 'run = "true"'))
         (self.workspace / "mise.toml").write_text("\n".join(configuration) + "\n")
 

@@ -16,6 +16,13 @@ context: |
   to both.
 
   Conventions that shape planning:
+  - Use the shortest clear, complete text. Never pad it. Check new prose
+    for repetition above roughly 150 words for a proposal, 300 for design,
+    150 for tasks, 250 for a test plan or 500 across all spec deltas.
+    Ignore templates, commands, sketches and unchanged contract text.
+    Word counts alone never block a change or require justification.
+    Preserve safeguards, verification and all required scenarios. Schema
+    limits still apply, including 500 characters per new requirement description.
   - Load the repository Humanizer skill once per context, before the first
     OpenSpec message or action, as AGENTS.md says, and apply its embedded
     mode to all agent-authored prose. Preserve exact
@@ -30,10 +37,14 @@ context: |
   - No unrequested backward compatibility. A change that breaks callers,
     schemas, configs or APIs states the break; approved breaks delete the
     old code rather than leaving a shim.
+  - Apply "Which tests to keep" in docs/testing.md when planning failure handling
+    and tests. Prefer a clear error and safe manual retry for rare low-impact
+    failures. If the trade-off is unclear, ask the user during planning before
+    adding complex recovery, cleanup or test infrastructure.
   - No issue numbers in production code. The exception is a test pinning a
     specific issue's behavior.
-  - Names state intent. Getters take Get, predicates read as questions,
-    booleans take is/can/has/should.
+  - Before proposing names or writing code, read the applicable sections
+    of .agents/skills/code-shape/SKILL.md starting with Naming.
   - Work happens in an Ubuntu VM with the tools pinned in mise.toml.
     Commands are mise tasks (mise run <task>, from any directory)
     and pnpm (frontend).
@@ -45,6 +56,11 @@ context: |
 
 rules:
   proposal:
+    - Simplify the whole request before estimating. Plan one independently verifiable outcome per change, preferably one capability and up to 100 added or replaced lines, with no minimum. Keep fixes with their evidence. Separate unrelated fixes.
+    - In Impact, estimate all handwritten additions including tests, translations and guidance. Exclude OpenSpec changes and specs, generated output, dependency locks and backend/api/openapi.yaml. Explain coupled deltas.
+    - >-
+      Above 300 lines, remove unnecessary work and estimate again. Only if 301–500 remain, use "Size rationale: <reason>" in Impact to explain what you tried to cut and which guarantee or check further cuts would lose. Above 500 split by outcome without losing distinct checks. Only a preapproved behavior-preserving refactor may exceed 500. Declare it in Impact with "Behavior-preserving refactor: yes" on its own line.
+    - When splitting work into changes, choose an implementation order that respects dependencies. Number every part consecutively in that order (01-, 02-, 03- and so on). Relate each part to the goal and list its build and verification prerequisites.
     - Humanize all prose in embedded mode before writing the artifact.
     - Name the module AGENTS.md files the change answers to.
     - Include an explicit out-of-scope list; scope creep is the main failure mode here.
@@ -62,6 +78,7 @@ rules:
     - When the change adds or changes a screen, a dialog or visible copy, write design.md even if nothing else calls for it, with a "## Screens" section holding a screen sketch of each new or changed screen and dialog - its elements in order, the primary action and the visible English texts - judged against the product-design skill.
   tasks:
     - Humanize all prose in embedded mode before writing the artifact.
+    - Start verification planning with user journeys and integration scenarios. Follow "Which tests to keep" in docs/testing.md before proposing a unit test.
     - Each task's verification is a local command the agent runs itself, never "should work". Valid checks are mise run e2e:browser, mise run agent:e2e, mise run backend:test-upgrade, mise run e2e:unit, mise run e2e:lifecycle, a direct Go test command or frontend test runner call that repeats the tests the task touches, mise run lint or a module lint task such as mise run backend:lint, go -C backend build ./cmd/verification-agent, pnpm lint, pnpm typecheck, pnpm build, or an automated test that pins the behavior.
     - Every task is one the agent can complete and verify on its own. Every task closes without the user stepping in. Keep these out of tasks and out of other tasks' verification, including a final verification task - the Docker filesystem suite (mise run test-filesystem), deploys, CI pipeline runs, any check that needs a push, and manual app runs or browser clicking.
     - Order by dependency, smallest slice first when the work is repetitive.
@@ -70,6 +87,7 @@ rules:
     - Never add tasks for committing, pushing, creating or updating a pull request, requesting pull request review, merging, or any later Git or repository-hosting workflow. Completion status updates must be ready for inclusion in the same commit as the implementation.
   tests:
     - Humanize all prose in embedded mode before writing the artifact.
+    - Plan E2E and integration scenarios first. Apply "Which tests to keep" in docs/testing.md and justify any new unit test by the boundary a real scenario cannot reasonably exercise.
     - Follow the "Test plans" section of docs/testing.md for the selector format, the suite names and the selectors a plan never uses.
     - Give every area the impact map lists the tests it can break and why, and every exclusion a reason that holds for the planned code.
     - Select engine versions where the behavior under test differs, and otherwise the oldest and the newest supported version of each affected engine.
@@ -78,10 +96,14 @@ rules:
 operations:
   apply:
     guidance:
+      - Implement a numbered series in ascending order. Finish each change before starting the next, even when they are independent.
+      - >-
+        Before implementation run git rev-parse HEAD and record "Change baseline: <full hash>" under Impact in proposal.md. Keep it fixed across commits and retries. Follow "Owned paths:" with one plain "- path" per repository-relative file. Keep additions, deletions and both sides of moves current. Isolate unrelated edits in shared files before measuring. Never subtract them by hand.
+      - Run python3 .agent-hooks/change_budget.py <change> during implementation and before review. Above 300 lines, simplify the actual patch and remeasure even if the estimate was justified. Reuse existing code and checks before adding more. Apply the proposal sizing rules to what remains. Verify explicit advance refactor approval in chat yourself or split, even if review passes.
       - Follow the implementation verification and review order in the Review hooks section of AGENTS.md.
       - Resolve every blocking review hook finding before finishing; never apply a scope finding without the user's consent.
       - Keep tests.md matching the diff - add an affected area the plan missed, drop one the change no longer affects - and finish with mise run test-change <change>, never mise run test.
-      - Once the full implementation review accepts the change, write the full summary of the change. Open it by saying that the automatic review passed and accepted the change in its current state, and end with a short list of what the review made you fix.
+      - After full implementation review accepts the change, open the final summary with the acceptance status. Follow the summary guidance in AGENTS.md.
       - Never commit or push without explicit approval. A "pack" request, as the OpenSpec section of AGENTS.md describes it, is approval to commit and, from a linked worktree, to merge that commit into the local develop branch, not to push. No AI attribution trailers in commit messages.
   archive:
     guidance:

@@ -168,9 +168,7 @@ describe('StorageComponent', () => {
 
     await view.user.click(await screen.findByRole('button', { name: 'Test connection' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'The storage could not be reached',
-    );
+    expect((await screen.findByRole('alert')).textContent).toContain('Storage test failed');
     expect(screen.getByText(localStorageOfWorkspace.name)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Test connection/ })).toHaveProperty(
       'disabled',
@@ -579,7 +577,7 @@ describe('StorageComponent', () => {
       await screen.findByText(
         isConnected
           ? 'Connection test successful!'
-          : 'The storage could not be reached: Current connection failure',
+          : 'Storage test failed: Current connection failure',
       );
 
       expect(onStorageChanged).toHaveBeenCalledTimes(1);
@@ -967,7 +965,6 @@ describe('Saved S3 connection tests', () => {
       );
       renderStorage(undefined, 'en', canManage);
       fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
-      fireEvent.click(await screen.findByText(lock.create));
       expect(
         (await screen.findByRole('link', { name: lock.requirements })).getAttribute('href'),
       ).toContain('#s3-object-lock-requirements');
@@ -1048,7 +1045,6 @@ describe('Saved S3 connection tests', () => {
         });
       }
       fireEvent.click(testConnection);
-      fireEvent.click(await screen.findByText('Create protected test files'));
       await waitFor(() => expect(revisionRequests).toEqual(['first']));
       if (isRenaming) {
         const save = screen.getByRole('button', { name: 'Save' });
@@ -1115,9 +1111,6 @@ describe('Saved S3 connection tests', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       expect(revisionRequests).toEqual(['first']);
       fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
-      expect((await screen.findByRole('dialog')).textContent).toContain('60');
-      expect(revisionRequests).toEqual(['first']);
-      fireEvent.click(screen.getByText('Create protected test files'));
       await waitFor(() => expect(revisionRequests).toEqual(['first', 'second']));
       expect(screen.queryByText(DICTIONARIES.en.errors.storageChanged)).toBeNull();
     },
@@ -1125,40 +1118,30 @@ describe('Saved S3 connection tests', () => {
 });
 
 describe('S3 protection details', () => {
-  it.each([undefined, 30])(
-    'discloses remaining files to a viewer with minimum %s',
-    async (days) => {
-      const lock = DICTIONARIES.en.storages.lock;
-      mockServer.use(
-        mockApi.get('/storages/{storageId}', 200, {
-          ...localStorageOfWorkspace,
-          probeRevision: 'first',
-          settings: {
-            type: 'S3',
-            s3Bucket: 'backups',
-            objectLockDays: days,
-            isVirtualHostedStyle: false,
-            isSkipTlsVerify: false,
-          },
-        }),
-      );
-      renderStorage(undefined, 'en', false);
-      await screen.findByText(lock.probe);
-      if (!days) {
-        expect(screen.getByText(lock.rules)).toBeTruthy();
-        return;
-      }
-      expect(screen.getByText(/Minimum deletion protection in days: 30/)).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
-      const dialog = await screen.findByRole('dialog');
-      expect(dialog.textContent).toContain(lock.testWarning);
-      fireEvent.click(within(dialog).getByText('Cancel'));
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-      expect(mockServer.getRequests().filter((request) => request.method === 'POST')).toHaveLength(
-        0,
-      );
-    },
-  );
+  it.each([undefined, 30])('shows protection to a viewer with minimum %s', async (days) => {
+    const lock = DICTIONARIES.en.storages.lock;
+    mockServer.use(
+      mockApi.get('/storages/{storageId}', 200, {
+        ...localStorageOfWorkspace,
+        probeRevision: 'first',
+        settings: {
+          type: 'S3',
+          s3Bucket: 'backups',
+          objectLockDays: days,
+          isVirtualHostedStyle: false,
+          isSkipTlsVerify: false,
+        },
+      }),
+    );
+    renderStorage(undefined, 'en', false);
+    await screen.findByRole('button', { name: 'Test connection' });
+    expect(screen.queryByText(/The bucket may keep up to two test files/)).toBeNull();
+    if (!days) {
+      expect(screen.getByText(lock.rules)).toBeTruthy();
+      return;
+    }
+    expect(screen.getByText(/Minimum deletion protection in days: 30/)).toBeTruthy();
+  });
 });
 it.each([
   ['INITIATE', 'initiate'],
@@ -1181,9 +1164,8 @@ it.each([
     mockApi.post('/storages/{storageId}/test', 200, { isConnected: false, multipartStage, error }),
   );
   renderStorage();
-  expect(await screen.findByText(DICTIONARIES.en.storages.lock.probe)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
   expect(await screen.findByText(DICTIONARIES.en.storages.multipart[key])).toBeTruthy();
   expect(screen.getByText(error)).toBeTruthy();
-  expect(screen.queryByText(/could not be reached/)).toBeNull();
+  expect(screen.queryByText(/Storage test failed/)).toBeNull();
 });

@@ -4,13 +4,11 @@
 
 ## Installation mode
 
-The Docker image and the repository’s `.env.example` set `DATABASUS_INSTALLATION=docker`. mise loads the example first and applies only local overrides from `.env`. Check `mise env --json | jq .DATABASUS_INSTALLATION` if the wrong mode starts. Remove any empty override from the local file. Outside mise, export `DATABASUS_INSTALLATION=docker` before starting the server or a console command. Supply `ENV_MODE` and `DATABASE_DSN` as usual. The server listens on `:4005`.
+**Docker.** The image and `.env.example` set `DATABASUS_INSTALLATION=docker`. For [local development](#run), use `mise run run`. If Desktop starts instead, check `mise env --json | jq .DATABASUS_INSTALLATION` and remove any empty override from `.env`. Outside mise, export `DATABASUS_INSTALLATION=docker` and set `ENV_MODE` and `DATABASE_DSN`. The server listens on port 4005.
 
-With the selector unset or empty, `databasus` opens Desktop. The launcher must first start PostgreSQL 17 on loopback with the `databasus` database and prepare a private profile. Windows uses `%LOCALAPPDATA%\Databasus`. Linux uses `$XDG_DATA_HOME/databasus` or `$HOME/.local/share/databasus` if the XDG path is missing or relative. Use `--desktop-profile <directory>` for a separate installation. The same choice applies to `--list-admins` and other commands. Only `--test-storage` needs just a writable directory.
+**Desktop.** An unset or empty `DATABASUS_INSTALLATION` selects Desktop. The server requires a [launcher](../docs/architecture.md#configuration). Database commands such as `--list-admins` need the profile’s `desktop.json` and a running PostgreSQL database. `--test-storage` only needs a writable directory. Use `--desktop-profile <directory>` to override the default profile at `%LOCALAPPDATA%\Databasus` on Windows or `$XDG_DATA_HOME/databasus` on Linux. If the XDG path is missing or relative, Linux uses `$HOME/.local/share/databasus`.
 
-The launcher writes `desktop.json` with owner-only access. For example, `{"backendPort":4105,"postgresPort":5438,"postgresPassword":"replace-me"}` starts the API on `127.0.0.1:4105` and connects as `postgres` on `127.0.0.1:5438`. The two ports must be different. The backend keeps its files in `databasus-data` under the profile. It resolves `ui/build`, `assets/tools` and `sqlite-reader-binaries` beside the executable.
-
-To disable anonymous reports, put `IS_DISABLE_ANONYMOUS_TELEMETRY=true` in `.env` next to `desktop.json` and restart Databasus. A process-level opt-out also takes effect. Desktop ignores all other settings in that file. If Desktop cannot read or parse the profile’s `.env`, or if either source supplies an invalid telemetry value, it logs a warning and continues with reporting disabled. Docker rejects invalid settings at startup.
+The launcher writes an owner-only `desktop.json` with distinct ports. For example, `{"backendPort":4105,"postgresPort":5438,"postgresPassword":"replace-me"}` serves the API at `127.0.0.1:4105` and connects to `databasus` as `postgres` at `127.0.0.1:5438`.
 
 Both modes verify every [required client](../assets/tools/README.md) at startup before opening the internal database or migrating it. A missing, unusable or incompatible client stops startup. Console commands can still run.
 

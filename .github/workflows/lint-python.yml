@@ -32,5 +32,5 @@ jobs:
       - name: Check Python
         run: mise run python:lint
 
-      - name: Check known dependency pins and vendored files
+      - name: Check dependency pins
         run: mise run verify-deps

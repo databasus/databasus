@@ -1,37 +1,5 @@
 {
-  "commands": {
-    "mariadb/mariadb-10.6/bin": ["mariadb-dump", "mariadb"],
-    "mariadb/mariadb-12.3/bin": ["mariadb-dump", "mariadb"],
-    "mariadb/mariadb-13.0/bin": ["mariadb-dump", "mariadb"],
-    "mongodb/bin": ["mongodump", "mongorestore"],
-    "mysql/mysql-26/bin": ["mysqldump", "mysql"],
-    "mysql/mysql-5.7/bin": ["mysqldump", "mysql"],
-    "mysql/mysql-8.0/bin": ["mysqldump", "mysql"],
-    "mysql/mysql-8.4/bin": ["mysqldump", "mysql"],
-    "mysql/mysql-9/bin": ["mysqldump", "mysql"],
-    "postgresql/postgresql-12/bin": ["pg_dump", "psql", "pg_restore"],
-    "postgresql/postgresql-13/bin": ["pg_dump", "psql", "pg_restore"],
-    "postgresql/postgresql-14/bin": ["pg_dump", "psql", "pg_restore"],
-    "postgresql/postgresql-15/bin": ["pg_dump", "psql", "pg_restore"],
-    "postgresql/postgresql-16/bin": ["pg_dump", "psql", "pg_restore"],
-    "postgresql/postgresql-17/bin": ["pg_dump", "psql", "pg_restore"],
-    "postgresql/postgresql-18/bin": ["pg_dump", "psql", "pg_restore"],
-    "postgresql/postgresql-19/bin": ["pg_dump", "psql", "pg_restore"]
-  },
-  "openssl3": {
-    "3.5.5": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
-    "3.5.9": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
-  },
   "runtime": {
-    "base-files": {
-      "source": "base-files",
-      "version": "12.4+deb12u15",
-      "files": [],
-      "sha256": {
-        "amd64": "3eb1ea6d85488f488cc2a163b98ad640ef88cee4c79287cf14e361aaf6206f47",
-        "arm64": "b1272fbdc197f7d5bd22c05b741a03840f8bec66ca68c8d797f567ff2c99d42d"
-      }
-    },
     "libbsd0": {
       "source": "libbsd",
       "version": "0.11.7-2",
@@ -281,21 +249,6 @@
         "amd64": "ad9f1ea0537a32c9eaecc619563a9db596a5dee33afce8393b1083f22d301e1d",
         "arm64": "61477d8059daf1765683a73099cc17941e1970acb520fd238646dedf99eb16f6"
       }
-    }
-  },
-  "windows_notices": {
-    "openssl-1.1.1": {
-      "version": "OpenSSL_1_1_1w",
-      "sha256": "c32913b33252e71190af2066f08115c69bc9fddadf3bf29296e20c835389841c"
-    },
-    "winpthreads": {
-      "version": "v12.0.0",
-      "sha256": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177"
-    },
-    "visual-cpp": {
-      "version": "14.44.35211.0",
-      "url": "https://visualstudio.microsoft.com/wp-content/uploads/2026/07/Visual-C-Runtime-2015-2022-License-1-2-1.docx",
-      "sha256": "f1e3d56ceb2ad68aae0711b910375009e651ac5530fa0760f0dea6e81e54fae1"
     }
   }
 }

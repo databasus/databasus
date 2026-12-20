@@ -139,8 +139,6 @@ export function WorkspaceMembersComponent({
   const canManageAdmins = isInstanceAdmin || isOwner;
   const canTransferOwnership = canManageAdmins;
 
-  // Mirrors users.CanInviteUsers: an instance admin always invites, others only while the instance
-  // allows member invitations.
   const canInvite =
     canManageMembers && (isInstanceAdmin || !!instanceSettings?.isAllowMemberInvitations);
   const isInvitationEmailOffered =
@@ -360,9 +358,10 @@ export function WorkspaceMembersComponent({
     userSearchResults.length === 0;
   const isInvitationSuggested = canInvite && (isAddedEmailUnknown || isUserSearchEmpty);
 
-  // A user who can invite gets the quiet invitation suggestion instead of a field error.
   const addMemberEmailFieldError =
-    isAddedEmailUnknown && !canInvite ? t('errors.userNotFound') : addMemberEmailError;
+    isAddedEmailUnknown && !canInvite && !isUserSearchEmpty
+      ? t('errors.userNotFound')
+      : addMemberEmailError;
 
   const toRoleOptions = (roles: AssignableWorkspaceRole[]) =>
     roles.map((role) => ({ label: t(WORKSPACE_ROLE_LABEL_KEYS[role]), value: role }));
@@ -818,7 +817,9 @@ export function WorkspaceMembersComponent({
                     />
                   </div>
                 ) : (
-                  <div className="mt-1 text-xs text-muted">{t('workspaces.members.add.hint')}</div>
+                  <div className="mt-1 text-xs text-muted">
+                    {isUserSearchEmpty ? t('users.list.empty') : t('workspaces.members.add.hint')}
+                  </div>
                 )}
               </div>
 

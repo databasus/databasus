@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -39,6 +40,29 @@ func TestDeliverInstanceBackup(t *testing.T) {
 		assert.Contains(t, storedFileName, backup.Id.String())
 		namespace.RequireFile(t, storedFileName)
 		assert.Empty(t, owner.getSpoolFileNames(t))
+	})
+
+	t.Run("rejects a truncated archive before delivery", func(t *testing.T) {
+		owner := newInstanceOwner(t)
+		workspace := apptest.CreateWorkspace(t, owner.RootAdmin, "Remote")
+		namespace := apptest.CreateStorageNamespace(t, owner.RootAdmin, workspace.Id)
+		owner.selectDestinations(t, namespace.StorageID)
+		owner.App.RunJobPass(t, productionJob)
+
+		files := owner.getSpoolFileNames(t)
+		require.Len(t, files, 1)
+		path := filepath.Join(owner.App.GetServerConfig().InstanceBackupSpoolFolder, files[0])
+		require.NoError(t, os.Truncate(path, 1))
+
+		owner.App.RunJobPass(t, deliveryJob)
+
+		delivery := getCopy(t, owner.getLatestBackup(t), namespace.StorageID)
+		require.Equal(t, apiclient.InstanceBackupCopyStatusRETRYING, delivery.Status)
+		require.False(t, delivery.IsDownloadable)
+		for object := range namespace.Client.ListObjects(t.Context(), namespace.Bucket, minio.ListObjectsOptions{Recursive: true}) {
+			require.NoError(t, object.Err)
+			assert.NotContains(t, object.Key, backupFilePrefix)
+		}
 	})
 
 	t.Run("keeps the stored copy and retries the failed one with the storage's changed settings", func(t *testing.T) {

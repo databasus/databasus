@@ -26,12 +26,23 @@ const retentionRule = "<Rule><DefaultRetention><Mode>COMPLIANCE</Mode><Days>90</
 
 func TestSaveFileCompliance(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"normal", "dial refusal", "governance", "lost response", "missing version", "null version", "denied lookup", "ignored headers", "short deadline", "new default", "safe refusal", "short retry", "ordinary"} {
+	for _, scenario := range []string{"normal", "dial refusal", "dial timeout", "response timeout", "governance", "lost response", "missing version", "null version", "denied lookup", "ignored headers", "unset retention", "short deadline", "new default", "safe refusal", "short retry", "ordinary"} {
 		t.Run("checks the committed version with "+scenario, func(t *testing.T) {
 			t.Parallel()
 			var puts, checks, reads atomic.Int32
 			bucket := &providertest.S3Bucket{HasObjectLock: true}
 			target := newStubBucket(t, bucket.Start(t))
+			bucket.Respond = func(w http.ResponseWriter, r *http.Request) bool {
+				if scenario != "unset retention" || !r.URL.Query().Has("retention") {
+					return false
+				}
+
+				reads.Add(1)
+				assert.Equal(t, "written", r.URL.Query().Get("versionId"))
+
+				writeXMLResponse(w, 404, unsetPolicyError)
+				return true
+			}
 			bucket.Before = func(r *http.Request) int {
 				query := r.URL.Query()
 				switch {
@@ -40,7 +51,12 @@ func TestSaveFileCompliance(t *testing.T) {
 						bucket.DefaultRule = retentionRule
 					}
 				case r.Method == "PUT":
-					puts.Add(1)
+					if puts.Add(1) == 1 && scenario == "response timeout" {
+						_, _ = io.Copy(io.Discard, r.Body)
+						<-r.Context().Done()
+						return 408
+					}
+
 					if scenario == "ordinary" {
 						assert.Empty(t, r.Header.Get("X-Amz-Object-Lock-Mode"))
 						assert.Empty(t, r.Header.Get("X-Amz-Object-Lock-Retain-Until-Date"))
@@ -85,9 +101,16 @@ func TestSaveFileCompliance(t *testing.T) {
 				}
 				w.Header().Set("X-Amz-Version-Id", "written")
 			}
-			if scenario == "dial refusal" {
-				refuseSecondDial(target)
+
+			switch scenario {
+			case "dial refusal":
+				refuseSecondDial(target, syscall.ECONNREFUSED)
+			case "dial timeout":
+				refuseSecondDial(target, context.DeadlineExceeded)
+			case "response timeout":
+				target.provider.transports.verifying.ResponseHeaderTimeout = time.Second
 			}
+
 			target.provider.clock = clock.NewManual(time.Date(2030, 1, 1, 12, 0, 0, 500000000, time.UTC))
 			if scenario != "ordinary" {
 				target.settings.ObjectLockDays = new(30)
@@ -97,14 +120,18 @@ func TestSaveFileCompliance(t *testing.T) {
 				payload = strings.Repeat("x", defaultInnerPartSize)
 			}
 			err := target.provider.SaveFile(t.Context(), target.access("wal"), strings.NewReader(payload))
-			if scenario == "dial refusal" || scenario == "normal" || scenario == "safe refusal" ||
-				scenario == "ordinary" {
+
+			switch scenario {
+			case "dial refusal", "normal", "safe refusal", "dial timeout", "ordinary":
 				require.NoError(t, err)
-			} else {
+			case "unset retention":
+				require.ErrorIs(t, err, providers.ErrObjectLock)
+			default:
 				require.Error(t, err)
 			}
+
 			switch scenario {
-			case "lost response", "null version", "missing version", "new default", "ordinary":
+			case "response timeout", "lost response", "null version", "missing version", "new default", "ordinary":
 				require.Zero(t, reads.Load())
 			default:
 				require.EqualValues(t, 1, reads.Load())
@@ -118,7 +145,7 @@ func TestSaveFileCompliance(t *testing.T) {
 			case "ordinary":
 				require.Zero(t, checks.Load())
 				require.Zero(t, reads.Load())
-			case "new default", "dial refusal":
+			case "new default", "dial refusal", "dial timeout":
 				require.EqualValues(t, 2, checks.Load())
 			default:
 				require.Equal(t, puts.Load(), checks.Load())
@@ -127,13 +154,13 @@ func TestSaveFileCompliance(t *testing.T) {
 	}
 }
 
-func refuseSecondDial(target *testBucket) {
+func refuseSecondDial(target *testBucket, cause error) {
 	transport := target.provider.transports.get(target.settings.IsSkipTLSVerify)
 	transport.DisableKeepAlives = true
 	var dials atomic.Int32
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		if dials.Add(1) == 2 {
-			return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+			return nil, &net.OpError{Op: "dial", Err: cause}
 		}
 		return (&net.Dialer{}).DialContext(ctx, network, address)
 	}
@@ -154,7 +181,7 @@ func TestTestConnectionCompliance(t *testing.T) {
 		t.Cleanup(server.Close)
 		target := newStubBucket(t, server)
 		target.settings.ObjectLockDays = new(30)
-		refuseSecondDial(target)
+		refuseSecondDial(target, syscall.ECONNREFUSED)
 		err := target.provider.TestConnection(t.Context(), target.location())
 		require.ErrorIs(t, err, syscall.ECONNREFUSED)
 		require.NotErrorIs(t, err, providers.ErrObjectLock)
@@ -200,7 +227,7 @@ func TestTestConnectionCompliance(t *testing.T) {
 
 func TestSaveFileMultipartProtection(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"protected", "ordinary", "lost completion", "lost manifest", "missing completion ID", "null completion ID", "missing manifest ID", "null manifest ID", "default before chunk", "default before retry", "default before manifest", "retry manifest"} {
+	for _, scenario := range []string{"prepared", "prepared short retention", "protected", "ordinary", "lost completion", "lost manifest", "missing completion ID", "null completion ID", "missing manifest ID", "null manifest ID", "default before chunk", "default before retry", "default before manifest", "retry manifest"} {
 		t.Run("checks each creation across midnight with "+scenario, func(t *testing.T) {
 			t.Parallel()
 			source := clock.NewManual(time.Date(2030, 1, 1, 23, 59, 59, 0, time.UTC))
@@ -287,15 +314,34 @@ func TestSaveFileMultipartProtection(t *testing.T) {
 					w.Header().Set("X-Amz-Version-Id", version)
 				}
 				bucket.Retention[version] = time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+				if scenario == "prepared short retention" {
+					bucket.Retention[version] = source.Now().Add(time.Hour)
+				}
 			}
 			target.provider.clock = source
 			target.provider.partLayout = partLayout{innerPartSize: 4, maxPartsPerObject: 1}
 			if scenario != "ordinary" {
 				target.settings.ObjectLockDays = new(30)
 			}
-			err := target.provider.SaveFile(t.Context(), target.access("backup"), strings.NewReader("123456"))
+
+			access := target.access("backup")
+			if strings.HasPrefix(scenario, "prepared") {
+				access.PreparedSizeBytes = new(int64(6))
+			}
+
+			err := target.provider.SaveFile(t.Context(), access, strings.NewReader("123456"))
 			bucket.WaitForRequests()
+
 			switch scenario {
+			case "prepared", "prepared short retention":
+				if scenario == "prepared" {
+					require.NoError(t, err)
+				} else {
+					require.ErrorIs(t, err, providers.ErrObjectLock)
+				}
+
+				require.EqualValues(t, 1, verified.Load())
+				require.Zero(t, manifests.Load())
 			case "ordinary":
 				require.Zero(t, bucket.Requests["legal-hold"])
 				require.NoError(t, err)

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -60,6 +61,10 @@ func TestS3StorageClassConnection(t *testing.T) {
 				assert.Contains(t, *connection.Error, "The storage class is not supported")
 			} else {
 				assert.Nil(t, connection.Error)
+
+				for object := range bucket.client.ListObjects(t.Context(), bucket.name, minio.ListObjectsOptions{Recursive: true}) {
+					t.Errorf("unexpected object: %v", object.Err)
+				}
 			}
 
 			writes := proxy.GetWrites()
@@ -92,8 +97,11 @@ func TestS3MultipartProbe(t *testing.T) {
 		code, message, diagnostic  string
 		status                     int
 	}{
+		{name: "denied deletion", diagnostic: "permission to delete test files was denied. Check the storage permissions before testing again"},
+		{name: "listing outage", diagnostic: "could not list test files. Check the storage before testing again"},
 		{"initiation", "INITIATE", false, false, "SlowDown", "Try again later", "SlowDown: Try again later", 503},
 		{"part", "UPLOAD_PART", false, false, "SlowDown", "Try again later", "SlowDown: Try again later", 503},
+		{"invalid part", "COMPLETE", false, false, "InvalidPart", "Authorization: Bearer HeaderValue", "InvalidPart", 400},
 		{"completion", "COMPLETE", false, false, "InvalidArgument", "Authorization: Bearer HeaderValue https://example.com/?X-Amz-Signature=SignedValue", "InvalidArgument", 400},
 		{"read", "READ_BACK", false, false, "AccessDenied", "Missing GetObjectVersion permission", "AccessDenied: Missing GetObjectVersion permission", 403},
 		{name: "missing upload ID", stage: "INITIATE", isProtected: true, diagnostic: "S3 did not return a multipart upload ID"},
@@ -105,6 +113,8 @@ func TestS3MultipartProbe(t *testing.T) {
 		{"ordinary read with keys", "", false, false, "ProbeAccess123", "Denied ProbeSecret456", "failed to read test file from S3: S3 returned HTTP 400", 400},
 		{"ordinary read with safe explanation", "", false, false, "InvalidRequest", "Read unavailable", "failed to read test file from S3: InvalidRequest: Read unavailable", 400},
 		{"denied retention", "INITIATE", true, true, "AccessDenied", "Missing PutObjectRetention permission", "AccessDenied: Missing PutObjectRetention permission", 403},
+		{"signature in code", "INITIATE", false, false, "SignedValue", "Signature SignedValue", "S3 returned HTTP 400", 400},
+		{"signed retention refusal", "INITIATE", true, true, "AccessDenied", "Missing PutObjectRetention permission https://example.com/?X-Amz-Signature=SignedValue", "AccessDenied", 403},
 		{"echoed access key", "INITIATE", false, false, "ProbeAccess123", "Denied ProbeSecret456", "S3 returned HTTP 400", 400},
 		{"echoed secret", "INITIATE", false, false, "ProbeSecret456", "Denied ProbeAccess123", "S3 returned HTTP 400", 400},
 		{name: "changed content", stage: "READ_BACK"},
@@ -122,7 +132,9 @@ func TestS3MultipartProbe(t *testing.T) {
 			bucket.Commit = func(w http.ResponseWriter, key string) {
 				bucket.Versions = append(bucket.Versions, providertest.S3Object{Key: key, ID: key})
 				w.Header().Set("X-Amz-Version-Id", key)
-				if scenario.name != "short retention" || len(bucket.Versions)%2 == 1 {
+
+				if scenario.name != "denied deletion" && scenario.name != "listing outage" &&
+					(scenario.name != "short retention" || len(bucket.Versions)%2 == 1) {
 					bucket.Retention[key] = tm.app.Clock.Now().AddDate(1, 0, 0)
 				}
 			}
@@ -130,12 +142,23 @@ func TestS3MultipartProbe(t *testing.T) {
 			var aborts, initiations, parts atomic.Int32
 			var mutex sync.Mutex
 			proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.True(t, strings.HasPrefix(r.URL.Path, "/storage/v1/s3/backups"))
+				r.URL.Path = strings.TrimPrefix(r.URL.Path, "/storage/v1/s3")
+
 				mutex.Lock()
 				defer mutex.Unlock()
 				query := r.URL.Query()
 				if r.Method == "PUT" && !query.Has("partNumber") {
 					currentKey = ""
 				}
+
+				if query.Has("versions") && scenario.name == "listing outage" {
+					assert.Empty(t, bucket.Versions)
+					w.WriteHeader(503)
+					_, _ = io.WriteString(w, "ProbeSecret456")
+					return
+				}
+
 				if query.Has("uploads") {
 					initiations.Add(1)
 					currentKey = r.URL.Path
@@ -148,15 +171,23 @@ func TestS3MultipartProbe(t *testing.T) {
 				if query.Has("partNumber") {
 					parts.Add(1)
 				}
-				if r.Method == "DELETE" {
+
+				if r.Method == "DELETE" && scenario.name != "listing outage" {
+					if scenario.name == "changed content" {
+						assert.NotEqual(t, currentKey, r.URL.Path)
+					}
+
 					if query.Has("uploadId") {
 						assert.Equal(t, currentKey, r.URL.Path)
 						assert.Equal(t, strings.TrimPrefix(currentKey, "/backups/"), query.Get("uploadId"))
 						aborts.Add(1)
 					}
+
 					w.WriteHeader(403)
+					_, _ = io.WriteString(w, "ProbeSecret456")
 					return
 				}
+
 				if scenario.name == "new default" && query.Has("object-lock") && len(bucket.Versions)%2 == 1 {
 					_, _ = io.WriteString(
 						w,
@@ -164,11 +195,13 @@ func TestS3MultipartProbe(t *testing.T) {
 					)
 					return
 				}
+
 				if scenario.name == "changed content" && r.Method == "GET" && r.URL.Path == currentKey {
-					w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
-					_, _ = io.WriteString(w, "changed")
-					return
+					original := bucket.ReadContent
+					bucket.ReadContent = "changed"
+					defer func() { bucket.ReadContent = original }()
 				}
+
 				if scenario.status != 0 &&
 					((scenario.stage == "" && r.Method == "GET" && query.Has("versionId") && !query.Has("retention")) ||
 						(scenario.stage == "INITIATE" && query.Has("uploads")) ||
@@ -188,7 +221,7 @@ func TestS3MultipartProbe(t *testing.T) {
 			t.Cleanup(proxy.Close)
 			settings := apiclient.S3StorageSettings{
 				S3Bucket:    "backups",
-				S3Endpoint:  &proxy.URL,
+				S3Endpoint:  new(proxy.URL + "/storage/v1/s3"),
 				S3Region:    new("us-east-1"),
 				S3AccessKey: new("ProbeAccess123"),
 				S3SecretKey: new("ProbeSecret456"),
@@ -228,6 +261,7 @@ func TestS3MultipartProbe(t *testing.T) {
 					)
 				}
 				require.False(t, result.IsConnected)
+
 				if scenario.stage == "" {
 					require.Nil(t, result.MultipartStage)
 				} else {
@@ -238,8 +272,9 @@ func TestS3MultipartProbe(t *testing.T) {
 				logContent, readErr := os.ReadFile(logs.Name())
 				require.NoError(t, readErr)
 				for _, sensitive := range []string{"ProbeAccess123", "ProbeSecret456", "Authorization", "HeaderValue", "https://example.com/", "X-Amz-Signature", "SignedValue"} {
-					assert.NotContains(t, *result.Error, sensitive)
-					assert.NotContains(t, string(logContent), sensitive)
+					if strings.Contains(*result.Error, sensitive) || strings.Contains(string(logContent), sensitive) {
+						t.Fatal("S3 probe exposed sensitive provider text")
+					}
 				}
 				require.Equal(t, storedKeys, getStoredS3Keys(t, tm.app, storage.Id))
 				if scenario.diagnostic != "" {
@@ -251,12 +286,15 @@ func TestS3MultipartProbe(t *testing.T) {
 				} else {
 					require.Nil(t, result.FailureCode)
 				}
-				if scenario.stage == "" || scenario.name == "new default" {
+
+				isFirstRead := strings.HasPrefix(scenario.name, "ordinary read")
+				if isFirstRead || scenario.name == "new default" {
 					require.Zero(t, initiations.Load())
 				} else {
 					require.EqualValues(t, 1, initiations.Load())
 				}
-				if scenario.stage == "" || scenario.stage == "INITIATE" {
+
+				if isFirstRead || scenario.stage == "INITIATE" {
 					require.Zero(t, parts.Load())
 				} else {
 					require.EqualValues(t, 1, parts.Load())

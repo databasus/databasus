@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/minio/minio-go/v7"
-	"github.com/minio/minio-go/v7/pkg/credentials"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go/middleware"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -84,8 +86,7 @@ func TestReadChunkedStream(t *testing.T) {
 
 		partBytes := generateBytes(8192)
 
-		// A chunked transfer-encoded reply carries no Content-Length, which minio-go reports as size -1.
-		// Refusing that would lock out every backend that never declares a length.
+		// Chunked responses can omit Content-Length even for complete parts.
 		transport := &stubS3Transport{objects: map[string][]byte{"file.part000001": partBytes}}
 		reader := newTestReassemblingReader(t, transport, reassemblingReaderSpec{
 			hasManifestChecksum: true,
@@ -323,7 +324,7 @@ func TestReadChunkedStream(t *testing.T) {
 		transport := &stubS3Transport{
 			isLengthDeclared: true,
 			objects:          map[string][]byte{"file.part000001": partBytes},
-			// 501 is retryable to us but not to minio-go, so the re-open fails without its internal retries.
+			// One SDK attempt per request exposes each provider retry.
 			statusForAttempt: func(attempt int) int {
 				if attempt == 1 {
 					return 0
@@ -444,7 +445,7 @@ func TestReadChunkedStream(t *testing.T) {
 
 		reader := newReassemblingReader(reassemblingReaderSpec{
 			streamCtx:           t.Context(),
-			coreClient:          newStubbedCoreClient(t, transport),
+			client:              newStubbedClient(t, transport),
 			bucket:              "test-bucket",
 			hasManifestChecksum: true,
 			parts:               objectSpansOf(transport.objects, "file.part000001"),
@@ -470,7 +471,7 @@ func newTestReassemblingReader(
 	}
 
 	spec.logger = providertest.NewDiscardLogger()
-	spec.coreClient = newStubbedCoreClient(t, transport)
+	spec.client = newStubbedClient(t, transport)
 	spec.bucket = "test-bucket"
 	spec.retryBaseDelay = time.Millisecond
 
@@ -479,19 +480,19 @@ func newTestReassemblingReader(
 
 // Region is set explicitly so the client never issues a GetBucketLocation the stub would have to
 // answer, and path lookup keeps the request URL predictable.
-func newStubbedCoreClient(t *testing.T, transport *stubS3Transport) *minio.Core {
+func newStubbedClient(t *testing.T, transport *stubS3Transport) *s3.Client {
 	t.Helper()
-
-	core, err := minio.NewCore("s3.stub.invalid", &minio.Options{
-		Creds:        credentials.NewStaticV4("access-key", "secret-key", ""),
-		Secure:       false,
-		Region:       "us-east-1",
-		BucketLookup: minio.BucketLookupPath,
-		Transport:    transport,
-	})
-	require.NoError(t, err)
-
-	return core
+	return s3.New(
+		s3.Options{
+			APIOptions:       []func(*middleware.Stack) error{protectResponseErrors},
+			BaseEndpoint:     aws.String("http://s3.stub.invalid"),
+			Region:           "us-east-1",
+			UsePathStyle:     true,
+			HTTPClient:       &http.Client{Transport: transport},
+			Credentials:      credentials.NewStaticCredentialsProvider("access-key", "secret-key", ""),
+			RetryMaxAttempts: 1,
+		},
+	)
 }
 
 func objectSpansOf(objects map[string][]byte, keys ...string) []objectSpan {

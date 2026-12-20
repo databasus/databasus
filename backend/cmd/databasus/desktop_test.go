@@ -165,7 +165,7 @@ func (checks clientChecks) wrapper(beforeRun string) string {
 	return fmt.Sprintf(`mark='%s'/"${0##*/}"
 %s
 if [ "$1" = --version ]; then
- echo checked >> "$mark.version"
+ echo "${0##*/tools/}" >> "$mark.version"
 else
  credential=""
  case "$1" in --defaults-file=*) credential="$(echo "$1" | cut -d= -f2-)";; esac
@@ -205,14 +205,27 @@ func (h *desktopHost) commandContext(ctx context.Context, args ...string) *exec.
 		name, _, _ := strings.Cut(variable, "=")
 		return strings.EqualFold(name, "DATABASUS_INSTALLATION")
 	})
-	prepareDesktopProcess(cmd)
 	cmd.Dir = h.workingDirectory
 	return cmd
+}
+
+func attachLauncher(t *testing.T, command *exec.Cmd) io.WriteCloser {
+	t.Helper()
+	command.Env = append(command.Env, "DATABASUS_DESKTOP_LAUNCH=1")
+	pipe, err := command.StdinPipe()
+	require.NoError(t, err)
+
+	_, err = pipe.Write([]byte("D"))
+	require.NoError(t, err)
+
+	return pipe
 }
 
 func (h *desktopHost) launch(t *testing.T) func() string {
 	t.Helper()
 	cmd := h.command(t)
+	control := attachLauncher(t, cmd)
+
 	logPath := filepath.Join(t.TempDir(), "startup.log")
 	file, err := os.Create(logPath)
 	require.NoError(t, err)
@@ -228,7 +241,7 @@ func (h *desktopHost) launch(t *testing.T) func() string {
 		select {
 		case <-done:
 		default:
-			if err := stopDesktopProcess(cmd); err != nil {
+			if err := control.Close(); err != nil {
 				t.Errorf("stop desktop: %v", err)
 			}
 		}
@@ -255,7 +268,7 @@ func (h *desktopHost) launch(t *testing.T) func() string {
 		default:
 		}
 		logs, err := os.ReadFile(logPath)
-		if err != nil || !strings.Contains(string(logs), "http server listening") {
+		if err != nil || !strings.Contains(string(logs), "ready "+h.address) {
 			return fmt.Errorf("waiting for listener")
 		}
 		response, err := client.GetVersionWithResponse(ctx)
@@ -308,6 +321,36 @@ func (h *desktopHost) checkUI(t *testing.T, label string) {
 	}
 }
 
+func checkDesktopLauncher(t *testing.T) {
+	t.Parallel()
+
+	host := newOperatorHost(t)
+	profile := filepath.Dir(host.workingDirectory)
+	executable := clienttools.GetExecutablePath(profile, "databasus")
+	require.NoError(t, os.Link(binaryPath, executable))
+	installClients(t, clientInstallation{root: host.getClientToolsRoot(t), isDesktop: true})
+
+	observer := newConnectionObserver(t)
+	writeDesktopSettings(t, profile, observer.port, 4105)
+
+	for _, hasLaunchEnvironmentVariable := range []bool{false, true} {
+		command := exec.CommandContext(t.Context(), executable, "--desktop-profile", profile)
+
+		if hasLaunchEnvironmentVariable {
+			command.Env = []string{"DATABASUS_DESKTOP_LAUNCH=1"}
+		} else {
+			attachLauncher(t, command)
+			command.Env = []string{}
+		}
+
+		output, err := command.CombinedOutput()
+		require.Error(t, err)
+
+		require.Contains(t, string(output), "Open Desktop through")
+		observer.requireNoConnections(t)
+	}
+}
+
 func TestDesktopProfile(t *testing.T) {
 	t.Parallel()
 
@@ -315,6 +358,7 @@ func TestDesktopProfile(t *testing.T) {
 	t.Run("protects the profile port after recovery", checkDesktopPort)
 	t.Run("cleans up the parent manifest after client failure", checkDesktopManifest)
 	t.Run("resumes only a confirmed recovery", checkDesktopRecovery)
+	t.Run("refuses startup without the launcher", checkDesktopLauncher)
 	t.Run("refuses a failed profile connection", checkDesktopConnection)
 	t.Run("isolates the default and explicit profiles across restarts and console commands", checkDesktopIsolation)
 	t.Run("sends the remote reader", checkDesktopReaders)

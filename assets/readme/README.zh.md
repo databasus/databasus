@@ -335,7 +335,9 @@ Databasus 的设计目标是：即使自身所在的服务器丢失或损坏，�
 
 仅在存储桶已启用 Object Lock 且没有默认保护期时填写天数。Databasus 会验证每个版本从开始上传起是否受到不可撤销的 COMPLIANCE 保护。留空时使用存储桶规则，删除时才检查保护。更改规则前暂停上传和连接测试，等待写入完成。显式期限可能覆盖在检查和写入之间新增的规则。
 
-请允许读取配置和版本、读取和设置保护期、列出和删除版本以及检查 Legal Hold。如果指定了最短保护天数，而 Databasus 无法确认 S3 是否已保存对象，则本次写入失败，清理任务仍在队列中。如果天数留空，Databasus 在响应丢失后可以重试并成功完成上传。若响应丢失、文件被锁定或无法安全删除可替换文件，请在保护期结束后清除测试文件。
+请授予读取 Object Lock 配置、保护期和 Legal Hold 状态的权限，并允许设置保护期、列出、读取和删除版本。如果上传时没有指定最短保护期，即使 S3 拒绝或不支持查询这些策略，Databasus 仍可能从目录中移除备份。未检测到的锁定可能导致部分文件留在存储桶中，备份再也无法恢复。
+
+如果指定了最短保护天数，而 Databasus 无法确认 S3 是否已保存对象，则本次写入失败，清理任务仍在队列中。如果天数留空，Databasus 在响应丢失后可以重试并成功完成上传。若响应丢失、文件被锁定或无法安全删除可替换文件，请在保护期结束后清除测试文件。
 
 升级前，请核对文件和待删除任务的当前存储位置。无法还原以前的地址，可能会永久删除其他存储桶中的同名版本。 迁移时，对于没有历史地址记录的现有文件和待删除任务，系统会记录当前存储位置。
 
@@ -348,3 +350,6 @@ Databasus 的设计目标是：即使自身所在的服务器丢失或损坏，�
 ## 💬 社区
 
 欢迎加入我们的开发者、DBA 和 DevOps 工程师社区。欢迎在 Telegram [@databasus_community](https://t.me/databasus_community) 和 [Discord](https://databasus.com/discord) 与我们交流。
+
+- [PostgreSQL 官方 Wiki 中的 Databasus](https://wiki.postgresql.org/wiki/Ecosystem:Backup#Databasus_-_PostgreSQL_backup_tool)
+- [CNCF Landscape 中的 Databasus](https://landscape.cncf.io/?item=app-definition-and-development--database--databasus)

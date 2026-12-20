@@ -507,10 +507,57 @@ Deletion SHALL cover only the requested base key, its own manifest, exact number
 - **WHEN** a version is still locked and the credential could bypass that lock
 - **THEN** cleanup never requests a bypass and keeps the file pending
 
+### Requirement: S3 distinguishes an unset protection policy from a missing version
+
+For a version-specific legal hold or retention lookup, deletion preflight and cleanup SHALL accept HTTP 400 or 404 with an unambiguous S3 error code `NoSuchObjectLockConfiguration` as evidence that only the queried policy is unset. On verified regional HTTPS B2 endpoints only, HTTP 404 with unambiguous `ObjectLockConfigurationNotFoundError` SHALL establish the same fact. Both operations SHALL retain all other checks.
+
+#### Scenario: An unlocked AWS version has neither policy
+
+- **WHEN** both lookups for the only version of an otherwise eligible backup return 404 with that code
+- **THEN** read-only preflight permits removal and cleanup deletes the exact version and verifies absence without creating a marker
+
+#### Scenario: A version has retention but no legal hold
+
+- **WHEN** legal hold returns that 404 and the version has active retention
+- **THEN** preflight blocks removal and cleanup preserves the whole file until retention expires and a fresh check succeeds
+
+#### Scenario: A 404 cannot establish an unset policy
+
+- **WHEN** a policy lookup returns a missing key or version, an incomplete error, conflicting codes or any other 404
+- **THEN** preflight blocks removal and cleanup makes no committed deletion on that evidence
+- **AND** a missing version requires fresh discovery
+
+#### Scenario: An ordinary version on B2 has no protection
+
+- **WHEN** B2 returns the verified policy-specific 404 for both lookups
+- **THEN** cleanup may remove the eligible version
+- **AND** an active hold or retention still blocks deletion even if the other lookup reports an unset policy
+
+### Requirement: Neon multipart ownership survives concurrent uploads
+
+Only when a verified Neon endpoint omits the multipart response prefix SHALL preflight and cleanup accept well-formed uploads outside the requested prefix. Both SHALL validate every page and count only uploads for the exact base key, manifest and numbered chunks. Only cleanup may abort those uploads. This exception SHALL NOT apply to object or version listings or override mandatory history checks.
+
+#### Scenario: Another backup is uploading
+
+- **WHEN** a prefixless Neon multipart listing contains unrelated uploads on the first page and an owned upload on a later page
+- **THEN** preflight permits an otherwise eligible deletion without mutations
+- **AND** cleanup follows the continuation even when it names a neighbor, aborts only the owned upload and removes only the target file
+- **AND** confirmed absence of the target completes cleanup while the neighbor remains intact
+
+#### Scenario: A listing cannot establish ownership
+
+- **WHEN** a supplied prefix conflicts, an upload lacks its key or ID, pagination is incomplete or a scoped response includes a key outside its prefix
+- **THEN** preflight and cleanup reject the inventory before aborting uploads or deleting objects
+
 ### Requirement: Uncertain S3 deletion stays pending
 
-A failed, denied, ambiguous or incomplete lookup SHALL NOT establish that versioning is absent. Any unconfirmed removal SHALL stay retryable across restarts. Cleanup SHALL NOT substitute a key-only delete for an unsuccessful version operation.
-Cleanup SHALL reconfirm unversioned status after the final ordinary listing before accepting it as proof of absence.
+Failed, denied, ambiguous or incomplete lookups alone SHALL NOT establish absent versioning. Only the documented Garage, Neon and R2 exceptions allow ordinary inventory on unsupported versioning. Cleanup SHALL preserve mandatory version scans, never substitute key deletion for a failed required version operation, retry unconfirmed removal across restarts and reconfirm unversioned status after the final ordinary listing before accepting absence.
+
+#### Scenario: Garage or Neon reports unsupported versioning
+
+- **WHEN** a certificate-verified HTTPS bucket versioning query returns structured 501 NotImplemented with a Server header starting with `Garage/2.` or from a host containing `.storage.` and ending in `.neon.tech` with an empty or `/` endpoint path
+- **THEN** the existing ordinary path remains available without version listing unless history, markers or a mandatory version scan preclude it
+- **AND** only that verified Neon endpoint with an empty or `/` path may omit the multipart listing prefix. In that case the Neon multipart ownership rule applies
 
 #### Scenario: Pagination cannot prove absence
 
@@ -560,11 +607,11 @@ An interrupted write SHALL immediately attempt to abort its active multipart upl
 
 ### Requirement: S3 cleanup verifies the entire file before removal
 
-Before deleting any committed object, cleanup SHALL check all owned data versions for protection. A lock, hold or incomplete check SHALL defer the whole file. Incomplete multipart sessions can still be aborted. Discovery and verification SHALL resume across timeouts and restarts without treating a partial listing as complete. Each attempt that deletes committed objects SHALL complete the whole file’s protection checks in that attempt.
+Before deleting any committed object, cleanup SHALL check all owned data versions for protection. An active lock, hold or unresolved check SHALL defer the whole file. Permitted restricted policy reads count as checked. Incomplete multipart sessions can still be aborted. Discovery and verification SHALL resume across timeouts and restarts without treating a partial listing as complete. Each attempt that deletes committed objects SHALL complete the whole file’s protection checks in that attempt.
 
 #### Scenario: Only the last page contains a protected version
 
-- **WHEN** cleanup finds an unlocked first chunk and a held or unverified version on the last page
+- **WHEN** cleanup finds an unlocked first chunk and a held version or an unresolved check on the last page
 - **THEN** no committed version or marker is deleted before all checks permit removal
 
 #### Scenario: A version has only one protection policy
@@ -584,9 +631,47 @@ Before deleting any committed object, cleanup SHALL check all owned data version
 - **WHEN** unrelated keys consume more than one attempt during discovery and final verification
 - **THEN** subsequent attempts resume scanning, leave unrelated keys untouched and finish only after complete verified absence
 
+### Requirement: Ordinary S3 cleanup works without multi-object delete
+
+After confirming an unversioned bucket and clearing the entire file, Databasus SHALL delete each owned key individually, without requiring batch support. It SHALL preserve progress across attempts, repeat discovery before resuming, and confirm absence of data and unfinished uploads before completion. Versioned and suspended buckets retain version-specific cleanup.
+
+#### Scenario: An unfamiliar service rejects batches
+
+- **WHEN** a confirmed unversioned service accepts individual deletes but rejects batches or reports internal version IDs in batch results
+- **THEN** a small file and a multipart file including its manifest are removed without any batch request
+- **AND** cancellation leaves no owned upload or chunk and adjacent names remain intact
+
+#### Scenario: A delete creates a marker or loses its reply
+
+- **WHEN** a key-only delete reports a marker, a version identifier or an uncertain outcome
+- **THEN** further deletion and completion require fresh version discovery even after restart
+
+#### Scenario: A large backup spans several cleanup attempts
+
+- **WHEN** a worker deletes individual parts after completing discovery
+- **THEN** the recovery record for each in-flight delete SHALL stay bounded independently of the number of parts
+- **AND** after interruption between requests the worker lists remaining objects again and skips already removed parts
+
+#### Scenario: An upgrade resumes an older request
+
+- **WHEN** an earlier batch left a durable requirement to check versions
+- **THEN** the worker keeps that requirement even if ordinary listings are empty
+- **AND** requests without such evidence can finish after fresh clearance and verification
+
+#### Scenario: The service refuses one key
+
+- **WHEN** an explicit refusal interrupts an ordinary file after an acknowledged delete
+- **THEN** the next attempt checks remaining keys from scratch and can finish once permission returns
+
+#### Scenario: An offline service reproduces the Garage response
+
+- **WHEN** bucket versioning is empty, version listing returns 501 and batch deletion would return both a version ID and a marker ID
+- **THEN** the worker removes the file without batch or version requests and releases the obligation
+- **AND** another pass performs no further deletion for that file
+
 ### Requirement: Only the current S3 inventory authorizes removal
 
-If a continuation becomes invalid, the inventory changes or the deletion mode changes, cleanup SHALL discard saved progress and prior clearance. It SHALL scan from the beginning and check the replacement inventory before any further committed deletion.
+If a continuation becomes invalid, the inventory changes or the deletion mode changes, cleanup SHALL discard saved progress and prior clearance. It SHALL scan from the beginning and check the replacement inventory before any further committed deletion. An ordinary batch denotes the keys cleared together and deleted in separate requests. Older pending batches may contain outcomes from one multi-object response.
 
 #### Scenario: A previously checked chunk acquires a hold
 
@@ -621,12 +706,12 @@ If a continuation becomes invalid, the inventory changes or the deletion mode ch
 
 #### Scenario: Permission returns on unversioned storage
 
-- **WHEN** S3 explicitly refuses an ordinary batch and delete permission is later restored
+- **WHEN** S3 explicitly refuses an ordinary delete and delete permission is later restored
 - **THEN** a fresh scan on confirmed unversioned storage permits retry without version operations
 
 #### Scenario: A worker restarts after acknowledging a batch
 
-- **WHEN** cleanup stops after acknowledging a batch but before the next batch or verification
+- **WHEN** cleanup stops after acknowledging a deletion but before the next request or verification
 - **THEN** the next worker rediscovers remaining entries before deleting and never replays removed entries from the old scan
 
 #### Scenario: An abort fails or its response is lost
@@ -668,7 +753,7 @@ If a continuation becomes invalid, the inventory changes or the deletion mode ch
 
 #### Scenario: A key-only batch partially succeeds
 
-- **WHEN** S3 confirms deletion of one key and denies another in the same batch
+- **WHEN** S3 confirms deletion of one key and denies the next individual delete, or a legacy checkpoint records both outcomes together
 - **THEN** the request retains both the acknowledgement and the refusal until retry
 - **AND** if bucket inspection is denied after restart, fresh empty version and multipart listings can complete the request without repeating the delete
 
@@ -695,21 +780,161 @@ If a continuation becomes invalid, the inventory changes or the deletion mode ch
 - **WHEN** a retry encounters an invalid continuation or a changed inventory and the new first page contains a protected version
 - **THEN** cleanup starts at the first page and makes no committed deletion until the new inventory is complete and all versions are cleared
 
+#### Scenario: A legacy batch recorded an acknowledgement and a definitive refusal without marker evidence
+
+- **WHEN** the worker restarts with confirmed unversioned storage, restored delete permission and version listing unavailable
+- **THEN** it rediscovers and deletes only the remaining key, confirms absence and releases the request without version calls
+
+#### Scenario: A worker inherits a legacy batch checkpoint
+
+- **WHEN** a due request after restart carries unresolved marker evidence from an earlier batch and version listing returns 501
+- **THEN** the worker attempts version discovery and records the inspection failure on the pending request
+- **AND** no ordinary delete follows and adjacent keys survive
+
 ### Requirement: A connection check owns only its probe version
 
-After successful verification, cleanup SHALL attempt to remove the probe at its unique key inside the configured prefix by the returned version ID, including literal `null`. Without an ID it SHALL attempt key-only removal only on confirmed unversioned storage without requested protection. A missing ID on potentially versioned storage SHALL fail verification without deletion. A refusal SHALL leave successful verification unchanged.
+Cleanup assumes exclusive use of each fresh test key from write through cleanup. It SHALL target only that key and use the immutable version ID confirmed on readback when available. Key-only deletion SHALL require both reads to pass and confirmation that the bucket is unversioned. Readback alone SHALL NOT establish bucket history or authorize backup removal. Cleanup SHALL NOT attempt to delete a probe with verified active retention, even if the other probe fails.
 
 #### Scenario: Removal of an unprotected probe is allowed
 
-- **WHEN** a verified unprotected probe is on unversioned storage or its write returned a version ID, including literal `null` on suspended storage, and removal is allowed
+- **WHEN** a verified probe has an immutable version ID and removal is allowed
 - **THEN** the probe disappears without creating a marker or removing any other version
+
+#### Scenario: A writer replaces a probe after verification
+
+- **WHEN** another writer overwrites a verified key before cleanup on confirmed unversioned storage
+- **THEN** cleanup may delete the replacement because it assumes exclusive use of that key
 
 #### Scenario: Concurrent probes remain isolated
 
 - **WHEN** concurrent tests write to an unversioned bucket or a suspended bucket returning the null ID
-- **THEN** each check uses a different key and never removes the other probe or creates a marker
+- **THEN** any listing stays within its own run prefix and neither check removes another run's files or creates a marker
+- **AND** a suspended bucket's null version remains untouched and cleanup fails
 
 #### Scenario: Probe removal is unsafe
 
-- **WHEN** a potentially versioned bucket returns no version ID for a probe
+- **WHEN** a bucket with known version history returns no version ID for a probe
 - **THEN** verification fails, cleanup issues no delete request and earlier probes remain untouched
+
+#### Scenario: A probe passes without an exact version
+
+- **WHEN** both probes pass by key or without a response ID and the bucket is confirmed unversioned
+- **THEN** cleanup deletes each test key individually, checking the mode only once before the pair during cleanup
+- **AND** a later listing alone never authorizes deletion by an unconfirmed version ID
+
+#### Scenario: The other probe fails or is cancelled
+
+- **WHEN** the first probe passed without a confirmed version and the multipart probe fails or is cancelled
+- **THEN** no key-only deletion occurs and only the known unfinished upload may be aborted
+- **AND** without independent evidence for safe removal, backup cleanup stays pending
+
+#### Scenario: The multipart upload exhausts the connection deadline
+
+- **WHEN** a part times out after the first probe passed with a confirmed immutable version
+- **THEN** the check retains a separate bounded opportunity to inspect retention and remove that version if safe
+- **AND** cleanup leaves the original multipart timeout visible
+
+### Requirement: R2 cleanup verifies the destination
+
+The R2 exception SHALL require a certificate-verified HTTPS root endpoint on port 443 with exactly 32 hexadecimal digits followed by `.r2.cloudflarestorage.com`, a query-signed versioning request rejected with structured 400 InvalidArgument naming X-Amz-Algorithm, irreversible deletion, strongly consistent listings and complete object and multipart inventories. Requested protection on the original write, known history, markers or a mandatory version scan SHALL rule it out.
+
+#### Scenario: An ordinary R2 backup can be removed
+
+- **WHEN** the bucket meets the R2 conditions
+- **THEN** read-only preflight and cleanup may use ordinary listings without an extra version listing or location check
+- **AND** cleanup removes only owned keys and uploads, checks mode before each key deletion and confirms absence with fresh complete empty listings and a final mode check
+
+#### Scenario: Protection settings change after registration
+
+- **WHEN** a protected write fails and the storage minimum is cleared before a retry
+- **THEN** the original request still excludes ordinary R2 cleanup after restart, even without a recorded deadline or after it expires
+- **AND** without sufficient version and protection evidence, cleanup remains pending without deleting by key or confirming absence
+- **AND** enabling a minimum later does not retroactively protect an ordinary write or waive any independent protection checks
+
+#### Scenario: The exception cannot establish safe removal
+
+- **WHEN** the endpoint fails verification, the error names another parameter such as `x-id`, inspection returns 403 or is malformed, a listing is incomplete or evidence changes
+- **THEN** the exception authorizes neither deletion nor confirmation of absence, even after restart
+- **AND** any mandatory version scan remains required
+
+### Requirement: R2 bucket lock refusals leave cleanup pending
+
+Databasus SHALL rely on R2 to enforce native bucket locks at deletion. Manual deletion, retention and cleanup SHALL skip native lock probes. Only native R2 bucket locks are exempt from both `backup-deletion-protection` and “S3 cleanup verifies the entire file before removal”. All inventory and whole-file S3 Object Lock checks, including holds and retention, remain mandatory.
+
+#### Scenario: A lock blocks part of a file
+
+- **WHEN** verified R2 returns 409 `ObjectLockedByBucketPolicy` after deleting another part
+- **THEN** cleanup stops for the file, reports the refusal and keeps the request pending across restarts without restoring the catalog entry or deleted parts
+- **AND** after release a fresh scan permits removal of remaining owned objects and confirmation of absence
+- **AND** an ambiguous 409 still requires version discovery
+
+### Requirement: S3 cleanup verifies both probes
+
+After both reads pass, the check SHALL verify protection before deletion. It SHALL delete unprotected versions by confirmed ID or both keys on confirmed unversioned storage. Only two successful deletions SHALL trigger a fresh bounded listing. The check SHALL NOT run whole-file deletion, queue cleanup, retry writes or bypass protection.
+
+#### Scenario: Both probes share one final listing
+
+- **WHEN** both deletions succeed
+- **THEN** the test requests one page under the run prefix, listing objects for key deletes or versions for exact targets
+- **AND** it never lists before deletion or checks unfinished uploads after completion
+
+#### Scenario: Only one probe has a confirmed immutable version
+
+- **WHEN** both reads pass but only one confirms an immutable version
+- **THEN** the test fails without listing or deleting by key
+- **AND** it attempts removal of only the confirmed version unless that version has verified active retention
+
+#### Scenario: A delete response already rules out success
+
+- **WHEN** a delete response or the combined results rule out success
+- **THEN** the check still attempts any remaining safe deletion within the deadline and fails without listing for confirmation
+- **AND** a refused deletion never counts as proof of protection
+- **AND** a marker or unexpected version in the first key deletion response stops the second delete
+
+#### Scenario: Both probes have verified protection
+
+- **WHEN** both exact versions have verified active retention, whether requested or inherited
+- **THEN** the test succeeds without deleting either version or listing the prefix
+
+#### Scenario: The deletion mode is uncertain
+
+- **WHEN** inspection cannot establish unversioned storage before the pair of key deletes
+- **THEN** the test fails without deleting either key
+
+#### Scenario: A key delete signals a versioning change
+
+- **WHEN** either key deletion returns a marker or an unexpected version
+- **THEN** the test fails immediately without another delete or confirmation request
+
+#### Scenario: The run prefix is not confirmed empty
+
+- **WHEN** the page is truncated or contains any object, version or delete marker
+- **THEN** the test fails without requesting another page or deleting any listed entry
+
+#### Scenario: A cleanup request fails
+
+- **GIVEN** both probe reads passed
+- **WHEN** a timeout, a 429 or 503 response, or an incomplete or contradictory listing page prevents confirmation of the required cleanup outcome
+- **THEN** the test reports that cleanup could not be confirmed without assuming a permission problem
+- **AND** without a requested minimum, a failed retention lookup alone does not prevent success if removal is confirmed
+
+### Requirement: Restricted policy reads allow only ordinary version deletion attempts
+
+Across S3 providers, preflight and cleanup SHALL tolerate a consistent S3 403 AccessDenied or 501 NotImplemented on Object Lock configuration, legal hold or retention reads only for writes without requested protection. They SHALL check both policies on every owned version unless the bucket confirms no Object Lock. A restricted read permits an attempt and SHALL NOT prove absence of protection, version history or data.
+
+#### Scenario: An ordinary version has hidden policies
+
+- **WHEN** only the specified policy reads fail and complete inventory identifies the owned versions
+- **THEN** preflight permits removal without mutations and cleanup may delete exact versions without bypass
+- **AND** a readable active policy on any version blocks the whole file even if a different check was denied or unsupported
+
+#### Scenario: Databasus requested protection on upload
+
+- **WHEN** a required version policy is unreadable after the storage minimum was cleared or the recorded deadline passed
+- **THEN** the original request still excludes the exception and the entire file stays intact
+
+#### Scenario: Inspection fails for another reason
+
+- **WHEN** protection remains unresolved due to a timeout, throttling, another server error, malformed or conflicting evidence, or an unexplained denial
+- **THEN** preflight blocks removal and cleanup defers the file
+- **AND** the exception never authorizes skipping destination, version, multipart or ownership checks

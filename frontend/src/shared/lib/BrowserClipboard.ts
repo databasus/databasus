@@ -1,5 +1,6 @@
 export class BrowserClipboard {
   static isClipboardApiAvailable(): boolean {
+    if (navigator.userAgent.includes('Electron/')) return false;
     return !!(navigator.clipboard && window.isSecureContext);
   }
 
@@ -23,7 +24,6 @@ export class BrowserClipboard {
   }
 
   static async readFromClipboard(): Promise<string> {
-    const text = await navigator.clipboard.readText();
-    return text;
+    return navigator.clipboard.readText();
   }
 }

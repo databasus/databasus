@@ -3,6 +3,7 @@ package clienttools
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"strings"
 	"sync"
 	"time"
@@ -92,7 +93,7 @@ func runClients(ctx context.Context, bundle Bundle) []error {
 
 	for _, command := range bundle.RequiredCommands {
 		if err := runClient(ctx, bundle, GetExecutablePath(bundle.BinDir, command)); err != nil {
-			clientErrors = append(clientErrors, err)
+			clientErrors = append(clientErrors, &fs.PathError{Op: "probe", Path: command, Err: err})
 		}
 	}
 

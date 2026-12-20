@@ -109,7 +109,6 @@ export const zh: typeof en = {
       title: '从剪贴板粘贴',
       submit: '提交',
       description: '无法自动读取剪贴板，请在下方粘贴内容。',
-      placeholder: '在此粘贴连接字符串',
     },
     oauthCallback: {
       failedTitle: '认证失败',
@@ -282,8 +281,7 @@ export const zh: typeof en = {
     title: 'Databasus 设置',
     externalRegistrations: {
       title: '允许外部注册',
-      description:
-        '默认关闭。开启后，任何人都可以在登录页面注册账号。关闭后，新成员通过工作区管理员创建的邀请链接加入。',
+      description: '默认关闭。开启后，任何人都可以在登录页面注册账号。',
     },
     memberInvitations: {
       title: '允许成员邀请',
@@ -2423,6 +2421,15 @@ export const zh: typeof en = {
       deleted: '已删除',
     },
   },
+  setupChoice: {
+    title: '你想如何开始？',
+    continueSetup: '继续设置 Databasus',
+    recover: '从备份恢复 Databasus',
+    later: '你也可以稍后在 Databasus 设置中从备份恢复。',
+    fileHint: '请从备份存储中选择 .dbbackup 文件。',
+    combine: '如何合并分卷备份',
+    saveKey: '当前主密钥也将被替换。如果还需要打开此实例的备份，请先保存主密钥。',
+  },
   instanceRecovery: {
     open: '从备份恢复',
     form: {
@@ -2439,7 +2446,7 @@ export const zh: typeof en = {
       upload: '上传并检查',
       uploading: '正在上传文件…',
       preparing: '正在检查并准备 Databasus 备份…',
-      ready: 'Databasus 备份已准备好替换当前安装。',
+      ready: '请先停止旧的 Databasus 服务器，否则两台服务器都会运行相同的备份任务。',
       snapshot: '快照时间 {{time}}，由 Databasus {{version}} 生成。',
       releaseMismatch:
         '此文件由 Databasus {{sourceRelease}} 生成，而当前安装运行的是 {{runningRelease}}。请使用 Databasus {{sourceRelease}} 恢复它。',
@@ -2452,7 +2459,7 @@ export const zh: typeof en = {
       description:
         '当前的账户、设置和备份历史将被快照替换。你当前的会话会结束，之后需要用 Databasus 备份中的账户登录。',
       confirmReplacement: '我了解当前安装的状态将被替换',
-      submit: '替换',
+      submit: '替换此实例',
     },
     discardedCleanup:
       '旧实例未完成的文件写入和删除已被丢弃，没有重做：{{count}}。这些文件可能需要手动清理。',
@@ -2462,12 +2469,13 @@ export const zh: typeof en = {
       archiveIncomplete: 'Databasus 备份文件不完整。',
       masterKeyInvalid: '主密钥无法解密此 Databasus 备份文件。',
       releaseMismatch: '该 Databasus 备份由其他 Databasus 版本生成。',
-      schemaIncompatible: '该 Databasus 备份与此版本的数据库架构不匹配。',
-      insufficientDiskSpace: '服务器没有足够的可用磁盘空间来准备恢复。',
-      importFailed: '无法导入 Databasus 备份。',
-      expired: '准备好的恢复在应用前已过期。',
-      quiescenceFailed: 'Databasus 无法暂停其工作以应用恢复。',
-      interrupted: '恢复已中断。',
+      schemaIncompatible: '请使用创建此备份时的 Databasus 构建版本，或选择其他备份。',
+      insufficientDiskSpace: '请释放 Databasus 服务器上的空间后重试。',
+      importFailed: 'Databasus 无法导入此备份。请重新上传或选择其他备份。',
+      expired: '恢复操作已过期。请重新上传备份。',
+      quiescenceFailed:
+        'Databasus 无法停止所有任务。当前实例未发生变化。请等任务结束后重新上传备份。',
+      interrupted: '恢复操作已中断。请重新上传备份。',
     },
   },
   authenticatorApp: {
@@ -2597,17 +2605,13 @@ export const zh: typeof en = {
       read: '无法验证第二个测试文件。请联系管理员检查读取权限以及文件是否有变动。',
     },
     lock: {
-      testWarning:
-        '保护期结束前，即使是管理员也无法删除这些文件。取消编辑后，文件仍会保留在存储桶中。',
-      label: '新备份的删除保护期（天）',
+      label: '备份锁定',
+      days: '天',
       hint: '仅当存储桶没有默认保护期时填写。留空则遵循存储桶规则，不检查最短期限。',
       invalid: '请输入大于零的整数天数。',
       tooLong: '保护期过长，请减少天数。',
       warning: '即使是管理员也无法提前删除受保护的文件。清空此字段或取消编辑不会解除已有保护。',
-      probe: '存储桶中可能保留最多两个测试文件。保护期结束后，您可能需要手动删除这些文件。',
-      confirm: '在 {{bucket}} 中创建两个受保护的测试文件？',
       minimum: '最短删除保护期为 {{days}} 天',
-      create: '创建受保护的测试文件',
       rules: '删除保护遵循存储桶规则',
       failed: '无法验证 {{days}} 天的保护期。请联系管理员检查默认保护期和权限。',
       clearing: '清空天数字段将停止检查。请先确保存储桶规则提供足够的保护。',
@@ -2679,7 +2683,7 @@ export const zh: typeof en = {
       title: '连接测试成功',
       description: '存储连接测试通过',
     },
-    connectionTestFailed: '无法连接到存储：{{error}}',
+    connectionTestFailed: '存储测试失败：{{error}}',
     transfer: {
       title: '将存储转移到其他工作区',
       blockedByDatabases: '有数据库正在使用这个存储。请先转移或删除相关数据库。',
@@ -2749,6 +2753,14 @@ export const zh: typeof en = {
           notNeonCredentials: '该文本不是 Neon Object Storage 的凭据块',
           guide: '如何配合 Neon Object Storage 使用？',
         },
+        invalidHost: '请输入 S3 服务器地址。',
+        invalidScheme: '地址应以 http:// 或 https:// 开头。',
+        removeCredentials: '请删除 @ 及其前面的用户名或密码。',
+        removeSuffix: '请删除 ? 或 # 及其后的所有内容。',
+        invalidPath:
+          '路径各段之间用一个斜杠分隔，末尾最多保留一个斜杠。每段只能使用英文字母、数字和符号 -._~，不能仅由一个或两个点组成。',
+        disableVirtualHosting: '请在“高级设置”中取消勾选“使用虚拟主机式域名”。',
+        invalidRegion: '请输入 AWS 区域（如 us-east-1），或留空以自动检测。',
         endpointTooltip: '自定义 S3 兼容端点的 URL（可选，使用 AWS S3 时留空）',
         prefixTooltip:
           "所有对象键的可选前缀（例如 'backups/' 或 'my_team/'）。部分 S3 兼容存储可能不支持。创建后无法修改（否则会丢失备份）。",
