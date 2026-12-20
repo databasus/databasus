@@ -22,7 +22,7 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Storage | A place where backups are kept: local disk, S3, NAS, Azure Blob, FTP or SFTP. |
 | S3 destination | The endpoint, region, addressing style, bucket and prefix of a stored file. The resource address for secret reuse covers only the endpoint. |
 | Probe revision | The identifier of the non-secret settings displayed for a saved S3 connection test. It identifies no object version. |
-| Backup deletion protection | A catalog check before manual deletion or removal under a backup retention policy. The policy selects candidates. The check keeps a backup available if S3 Object Lock protects any selected version or Databasus cannot verify protection. A pending deletion records the separate obligation to remove a file. |
+| Backup deletion protection | A catalog check before manual deletion or removal under a backup retention policy. It keeps the backup available if a selected version has a known lock or a required protection check fails. A pending deletion records the separate obligation to remove a file. |
 | Object Lock | Provider protection of individual versions. Backup retention determines which backups Databasus selects for removal. Active-write protection excludes ongoing uploads from cleanup. |
 | Verified retention deadline | Latest confirmed expiry across a file’s objects. A missing or elapsed deadline still requires a removal check. |
 | S3 object version | One stored revision of a key. Permanent deletion by version ID removes that revision. |

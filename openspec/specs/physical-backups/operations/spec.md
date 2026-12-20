@@ -135,12 +135,12 @@ An ID that names no full or incremental backup, the ID of a WAL segment included
 
 #### Scenario: A manifest is protected
 
-- **WHEN** a member with delete permission deletes a full backup with a protected manifest
+- **WHEN** a member with delete permission requests full backup deletion and `backup-deletion-protection` confirms protection on its manifest
 - **THEN** the request returns 409 and the whole chain stays available
 
 #### Scenario: A protected descendant blocks incremental deletion
 
-- **WHEN** a member with delete permission deletes an incremental backup whose descendant has a protected stored copy
+- **WHEN** a member with delete permission requests incremental deletion and `backup-deletion-protection` confirms protection on a stored copy of a descendant
 - **THEN** the response is 409 `backup_deletion_blocked`, the entire subtree stays restorable and no file deletion is queued
 - **AND** after release a new request removes only that subtree and returns 204
 

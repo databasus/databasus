@@ -28,10 +28,11 @@ var (
 	ErrBucketLock      = fmt.Errorf("%w (ObjectLockedByBucketPolicy)", errDeleteRefused)
 	ErrActiveRetention = errors.New("S3 retention active")
 
-	errNoObjectLock    = errors.New("S3 bucket has no object lock configuration")
-	errUnsetPolicy     = errors.New("S3 object lock policy unset")
-	errMissingUploadID = errors.New("S3 did not return a multipart upload ID")
-	errMissingVersion  = errors.New("S3 version disappeared")
+	errNoObjectLock     = errors.New("S3 bucket has no object lock configuration")
+	errRestrictedPolicy = errors.New("S3 policy read restricted")
+	errUnsetPolicy      = errors.New("S3 object lock policy unset")
+	errMissingUploadID  = errors.New("S3 did not return a multipart upload ID")
+	errMissingVersion   = errors.New("S3 version disappeared")
 )
 
 var errProbeTimeout = fmt.Errorf("failed to connect to the bucket. Please check params: %w", context.DeadlineExceeded)

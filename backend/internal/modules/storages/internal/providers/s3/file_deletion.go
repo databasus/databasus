@@ -209,7 +209,7 @@ func (d *inventoryScan) deleteObject(ctx context.Context, target inventoryEntry)
 	err := request(ctx, func(reply *http.Response) {
 		response = reply
 		isLocked = reply.StatusCode == http.StatusConflict && d.isVerifiedR2() &&
-			HasR2Error(reply, lockCode)
+			HasS3Error(reply, lockCode)
 	})
 	if err != nil {
 		return errors.New("unconfirmed S3 deletion")

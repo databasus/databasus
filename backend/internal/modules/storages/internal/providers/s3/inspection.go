@@ -86,8 +86,13 @@ func (b *bucket) checkInspection(response *http.Response, output any) error {
 			}
 		}
 
-		if response.StatusCode == http.StatusNotImplemented && hasCode("NotImplemented") {
-			if strings.HasPrefix(response.Header.Get("Server"), "Garage/2.") &&
+		isPolicy := query.Has("object-lock") || query.Has("legal-hold") || query.Has("retention")
+		if isPolicy && response.StatusCode == http.StatusForbidden && HasS3Error(response, s3ErrCodeAccessDenied) {
+			return errors.Join(errInspectionRefused, errPermissionDenied, errRestrictedPolicy)
+		}
+
+		if response.StatusCode == http.StatusNotImplemented && HasS3Error(response, "NotImplemented") {
+			if query.Has("versioning") && strings.HasPrefix(response.Header.Get("Server"), "Garage/2.") &&
 				response.Request.URL.Scheme == "https" &&
 				!b.settings.IsSkipTLSVerify {
 				return errGarageVersioningUnsupported
@@ -167,7 +172,7 @@ func isInspectionRefused(status int) bool {
 
 var algorithmParameter = regexp.MustCompile(`\bX-Amz-Algorithm\b`)
 
-func HasR2Error(response *http.Response, code string) bool {
+func HasS3Error(response *http.Response, code string) bool {
 	var failure struct {
 		XMLName xml.Name `xml:"Error"`
 		Code    xmlField

@@ -37,6 +37,7 @@ jobs:
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_R2' || '' }}
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_SUPABASE' || '' }}
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_B2' || '' }}
+        ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_B2_RESTRICTED' || '' }}
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_UPCLOUD' || '' }}
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_AWS' || '' }}
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_AWS_plain' || '' }}

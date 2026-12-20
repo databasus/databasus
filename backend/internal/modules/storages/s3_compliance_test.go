@@ -772,6 +772,24 @@ func TestStorageFileCleanupCompliance(t *testing.T) {
 				require.Empty(t, bucket.Requests)
 			}
 			tm.app.Clock.Advance(100 * 24 * time.Hour)
+
+			if scenario == "published" {
+				settings.ObjectLockDays = nil
+				edit := apiclient.StorageUpdate{Name: saved.Name, Settings: newS3Settings(t, settings)}
+
+				require.Equal(t, 200, updateStorage(t, tm.owner, id, edit).StatusCode())
+
+				bucket.DeniedReads = []string{"retention"}
+
+				worker.restart(t)
+
+				require.Positive(t, bucket.Requests["retention"])
+				worker.requireProtected(t)
+				require.Len(t, bucket.Versions, 3)
+
+				bucket.DeniedReads = nil
+			}
+
 			worker.finish(t)
 			worker.requireRemoved(t)
 		})

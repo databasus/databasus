@@ -335,7 +335,9 @@ As vulnerabilidades corrigidas são publicadas como advisories, com CVE quando a
 
 Informe os dias apenas em buckets com Object Lock ativo e sem prazo padrão. O Databasus verifica a proteção irreversível COMPLIANCE de cada versão desde o início do envio. Em branco, valem as regras do bucket e a proteção é verificada na exclusão. Pause os envios e testes e aguarde a conclusão antes de alterar as regras. O prazo explícito pode substituir uma regra criada entre a consulta e a gravação.
 
-Permita ler configurações e versões, consultar e definir prazos, listar e excluir versões e consultar Legal Hold. Se você definir um prazo mínimo e o Databasus não puder confirmar que o S3 armazenou o objeto, a gravação falhará e a limpeza ficará pendente. Se deixar o campo vazio e a resposta se perder, o Databasus poderá tentar novamente e concluir o envio. Se a resposta se perder, houver bloqueio ou a exclusão de um arquivo substituível for insegura, remova os arquivos de teste após o prazo.
+Permita consultar as configurações do Object Lock, os prazos de retenção e o status de Legal Hold, definir prazos e listar, ler e excluir versões. Se você não definiu um prazo mínimo no envio, o Databasus pode remover o backup do catálogo mesmo que o S3 negue ou não aceite essas consultas. Um bloqueio oculto pode deixar arquivos no bucket e impedir a restauração em definitivo.
+
+Se você definir um prazo mínimo e o Databasus não puder confirmar que o S3 armazenou o objeto, a gravação falhará e a limpeza ficará pendente. Se deixar o campo vazio e a resposta se perder, o Databasus poderá tentar novamente e concluir o envio. Se a resposta se perder, houver bloqueio ou a exclusão de um arquivo substituível for insegura, remova os arquivos de teste após o prazo.
 
 Antes de atualizar, confira os arquivos e exclusões pendentes no destino atual. Destinos anteriores não podem ser recuperados e versões de outro bucket podem ser excluídas definitivamente. A migração registra o destino atual dos arquivos e das exclusões pendentes sem histórico de endereços.
 

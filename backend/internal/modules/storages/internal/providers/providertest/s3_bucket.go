@@ -36,6 +36,7 @@ type S3Bucket struct {
 	Versioning                 string
 	PageSize                   int
 
+	DeniedReads     []string
 	ListingOverride map[string]string
 	PolicyOverride  map[string]string
 	Respond         func(http.ResponseWriter, *http.Request) bool
@@ -95,6 +96,7 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 				return
 			}
 		}
+
 		for operation, body := range b.PolicyOverride {
 			if query.Has(operation) {
 				if operation == "object-lock" {
@@ -104,6 +106,14 @@ func (b *S3Bucket) Start(t *testing.T) *httptest.Server {
 				writeResult(w, root, struct {
 					Body string `xml:",innerxml"`
 				}{body})
+				return
+			}
+		}
+
+		for _, operation := range b.DeniedReads {
+			if r.Method == http.MethodGet && query.Has(operation) {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = io.WriteString(w, "<Error><Code>AccessDenied</Code></Error>")
 				return
 			}
 		}

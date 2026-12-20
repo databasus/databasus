@@ -56,16 +56,22 @@ func TestDeleteLogicalBackup(t *testing.T) {
 		bucket.SetLegalHold(t, name, minio.LegalHoldEnabled)
 		replacement := "replacement-" + uuid.NewString()
 		require.NoError(t, bucket.Client.MakeBucket(t.Context(), replacement, minio.MakeBucketOptions{}))
-		switchBucket := func(name string) {
+
+		setBucket := func(name string, lockDays *int) {
+			t.Helper()
+
 			storage, err := tm.owner.Client.GetStorageWithResponse(t.Context(), bucket.StorageID)
 			require.NoError(t, err)
 			settings, err := storage.JSON200.Settings.AsS3StorageSettings()
 			require.NoError(t, err)
+
 			settings.S3Bucket = name
+			settings.ObjectLockDays = lockDays
 			settings.S3AccessKey = new(containers.MinioRootUser)
 			settings.S3SecretKey = new(containers.MinioRootPassword)
 			var update apiclient.StorageSettings
 			require.NoError(t, update.FromS3StorageSettings(settings))
+
 			response, err := tm.owner.Client.UpdateStorageWithResponse(
 				t.Context(),
 				bucket.StorageID,
@@ -74,20 +80,39 @@ func TestDeleteLogicalBackup(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
 		}
-		switchBucket(replacement)
+
+		setBucket(replacement, nil)
 		checks.Requests.Store(0)
+
 		response := requestLogicalBackupDeletion(t, tm.owner, backup.Id)
+
 		requireProblem(t, response.StatusCode(), response.Body, 409, apiclient.ProblemCodeBackupDeletionBlocked)
 		require.Zero(t, checks.Requests.Load())
 		require.Equal(t, []uuid.UUID{backup.Id}, listLogicalBackupIDs(t, tm.owner, source.databaseID))
 		require.Empty(t, listPendingDeletionFileNames(t, tm, bucket.StorageID))
 		bucket.RequireFile(t, name)
 
-		switchBucket(bucket.Bucket)
+		setBucket(bucket.Bucket, nil)
+
 		require.Equal(t, 409, requestLogicalBackupDeletion(t, tm.owner, backup.Id).StatusCode())
 		require.Positive(t, checks.Requests.Load())
+
 		bucket.SetLegalHold(t, name, minio.LegalHoldDisabled)
+
+		setBucket(bucket.Bucket, new(1))
+		protected := completeRestorableBackup(t, tm.owner, source.databaseID)
+
+		setBucket(bucket.Bucket, nil)
+		checks.IsPolicyRestricted.Store(true)
+
+		response = requestLogicalBackupDeletion(t, tm.owner, protected.Id)
+
+		requireProblem(t, response.StatusCode(), response.Body, 409, apiclient.ProblemCodeBackupDeletionBlocked)
+		require.Empty(t, listPendingDeletionFileNames(t, tm, bucket.StorageID))
+
 		require.Equal(t, 204, requestLogicalBackupDeletion(t, tm.owner, backup.Id).StatusCode())
+		require.Equal(t, []uuid.UUID{protected.Id}, listLogicalBackupIDs(t, tm.owner, source.databaseID))
+		require.Equal(t, []string{name}, listPendingDeletionFileNames(t, tm, bucket.StorageID))
 	})
 
 	t.Run("keeps both copies when the second check reaches the shared deadline", func(t *testing.T) {

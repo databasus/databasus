@@ -1009,7 +1009,7 @@ Without an explicit minimum, Databasus SHALL leave bucket rules in effect and se
 
 - **WHEN** an ordinary upload inherits retention or a legal hold and the writer cannot inspect protection
 - **THEN** the upload can succeed with no protection lookup or invented deadline
-- **AND** removal must still wait for verified clearance
+- **AND** removal follows the restricted policy rules in `storage-file-cleanup` and stops on any known active protection
 
 ### Requirement: Evidence identifies the original destination
 

@@ -158,6 +158,81 @@ func requireFailedCycle(t *testing.T, target objectStorageTarget) string {
 func TestObjectStorageGatewayRefusals(t *testing.T) {
 	t.Parallel()
 
+	const denial = "<Error><Code>AccessDenied</Code></Error>"
+
+	for _, refusal := range []struct {
+		name, body, header string
+		status             int
+		isDenied           bool
+	}{
+		{"confirms denial when the response is consistent", denial, "AccessDenied", 403, true},
+		{"rejects denial when the body is empty", "", "", 403, false},
+		{"rejects denial when the body is truncated", "<Error>", "", 403, false},
+		{"rejects denial with duplicate codes", "<Error><Code>AccessDenied</Code><Code>AccessDenied</Code></Error>", "", 403, false},
+		{"rejects denial with conflicting headers", denial, "SlowDown", 403, false},
+		{"rejects denial when the error code differs", "<Error><Code>InvalidAccessKeyId</Code></Error>", "", 403, false},
+		{"rejects denial with an unexpected status", denial, "", 401, false},
+	} {
+		t.Run(refusal.name, func(t *testing.T) {
+			t.Parallel()
+
+			cloud := startGateway(t, "B2_RESTRICTED", func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/test-bucket/file", r.URL.Path)
+				assert.True(t, r.URL.Query().Has("retention"))
+				assert.Equal(t, "exact", r.URL.Query().Get("versionId"))
+
+				if refusal.header != "" {
+					w.Header().Set("X-Amz-Error-Code", refusal.header)
+				}
+
+				w.WriteHeader(refusal.status)
+				_, _ = io.WriteString(w, refusal.body)
+			})
+			rawClient, _ := newCloudClients(t, cloud)
+			target := objectStorageTarget{rawClient: rawClient}
+			target.settings.Bucket = cloud.Bucket
+			object := minio.ObjectInfo{Key: "file", VersionID: "exact"}
+
+			assert.Equal(t, refusal.isDenied, target.isPolicyDenied(t.Context(), object, "retention"))
+		})
+	}
+
+	t.Run("preserves the version after failed compliance inspection", func(t *testing.T) {
+		t.Parallel()
+
+		remote := &providertest.S3Bucket{
+			Versioning:  "Enabled",
+			Versions:    []providertest.S3Object{{Key: "run/file", ID: "exact"}},
+			DeniedReads: []string{"object-lock", "retention", "legal-hold"},
+			Before: func(r *http.Request) int {
+				assert.Equal(t, http.MethodGet, r.Method)
+				return 0
+			},
+		}
+		cloud := providertest.Cloud{
+			Service:   "B2",
+			Endpoint:  remote.Start(t).URL,
+			Bucket:    "backups",
+			Region:    "us-east-1",
+			AccessKey: "access",
+			SecretKey: "secret",
+		}
+		target := newManagedObjectStorageTarget(t, cloud)
+		target.settings.ObjectLockDays = new(1)
+		recorder := testreport.NewRecorder(t)
+
+		recorder.RunWithCleanups(func(reporter testreport.Reporter) {
+			run := startObjectStorageRun(reporter, target)
+			run.prefix = "run/"
+		})
+
+		remote.WaitForRequests()
+
+		require.Contains(t, strings.Join(recorder.GetFailures(), " "), "cannot confirm eligibility")
+		require.Positive(t, remote.Requests["legal-hold"]+remote.Requests["retention"])
+		require.Empty(t, remote.Deleted)
+	})
+
 	const versioning = "<VersioningConfiguration><Status>%s</Status></VersioningConfiguration>"
 	const listing = "<%s><Prefix>%s</Prefix><IsTruncated>false</IsTruncated></%s>"
 

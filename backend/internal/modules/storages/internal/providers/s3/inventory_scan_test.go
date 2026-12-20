@@ -62,15 +62,38 @@ func TestCheckDeletion(t *testing.T) {
 		target.provider.transports.skippingCheck = target.provider.transports.verifying
 		access := target.access(version.Key)
 
-		if !scenario.canDelete {
+		requireBlocked := func() {
+			t.Helper()
+
 			require.Error(t, target.provider.CheckDeletion(t.Context(), access))
 			require.Error(t, target.provider.DeleteFile(t.Context(), access))
 			bucket.WaitForRequests()
 
-			require.Positive(t, bucket.Requests["legal-hold"])
 			require.Empty(t, bucket.Deleted)
 			require.Equal(t, []providertest.S3Object{version}, bucket.Versions)
+		}
+
+		if !scenario.canDelete {
+			requireBlocked()
+			require.Positive(t, bucket.Requests["legal-hold"])
 			return
+		}
+
+		if scenario.status == 403 {
+			bucket.DeniedReads = []string{"object-lock"}
+		}
+
+		if scenario.status == 403 || scenario.status == 501 {
+			access.HasRequestedLock = true
+
+			requireBlocked()
+
+			access.HasRequestedLock = false
+			bucket.PolicyOverride = map[string]string{"object-lock": "<Code>AccessDenied</Code><Code>Unknown</Code>"}
+
+			requireBlocked()
+
+			bucket.PolicyOverride = nil
 		}
 
 		bucket.Retention[version.ID] = time.Now().Add(time.Hour)
@@ -80,6 +103,7 @@ func TestCheckDeletion(t *testing.T) {
 		bucket.WaitForRequests()
 
 		require.Positive(t, bucket.Requests["retention"])
+		require.Empty(t, bucket.Deleted)
 
 		clear(bucket.Retention)
 		clear(bucket.Requests)
@@ -105,6 +129,8 @@ func TestCheckDeletion(t *testing.T) {
 	}
 
 	for _, scenario := range []policyCase{
+		{"allows ordinary removal with denied reads", "https://objects.example.org", "<Error><Code>AccessDenied</Code></Error>", 403, false, true},
+		{"allows ordinary removal with unsupported reads", "https://objects.example.org", "<Error><Code>NotImplemented</Code></Error>", 501, false, true},
 		{"allows removal after AWS retention ends", awsEndpoint, unsetPolicyError, 404, false, true},
 		{"allows removal after B2 retention ends", b2TestEndpoint, b2UnsetPolicy, 404, false, true},
 		{"keeps the version when AWS returns the B2 code", awsEndpoint, b2UnsetPolicy, 404, false, false},
@@ -161,11 +187,21 @@ func TestCheckDeletion(t *testing.T) {
 		t.Parallel()
 
 		version := providertest.S3Object{Key: "backup", ID: "hidden"}
+		newer := providertest.S3Object{Key: "backup", ID: "newer"}
 		upload := providertest.S3Object{Key: "backup.part000001", ID: "unfinished"}
 		bucket := &providertest.S3Bucket{
 			Versioning: "Enabled", HasObjectLock: true, Held: version.ID,
-			Versions: []providertest.S3Object{version},
-			Uploads:  []providertest.S3Object{upload},
+			Versions: []providertest.S3Object{newer, version},
+			Respond: func(w http.ResponseWriter, r *http.Request) bool {
+				query := r.URL.Query()
+				if query.Get("versionId") != newer.ID || !query.Has("retention") {
+					return false
+				}
+
+				writeXMLResponse(w, 403, "<Error><Code>AccessDenied</Code></Error>")
+				return true
+			},
+			Uploads: []providertest.S3Object{upload},
 		}
 		target := newStubBucket(t, bucket.Start(t))
 		access := target.access("backup")
@@ -174,7 +210,7 @@ func TestCheckDeletion(t *testing.T) {
 			t.Helper()
 			bucket.WaitForRequests()
 
-			require.Equal(t, []providertest.S3Object{version}, bucket.Versions)
+			require.Equal(t, []providertest.S3Object{newer, version}, bucket.Versions)
 			require.Equal(t, []providertest.S3Object{upload}, bucket.Uploads)
 			require.Zero(t, bucket.Requests["delete"])
 			require.Empty(t, bucket.Deleted)

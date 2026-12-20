@@ -87,6 +87,16 @@ func GetCloud(service string, getVariable func(string) string) (*Cloud, string) 
 		"R2":       `[a-fA-F0-9]{32}\.r2\.cloudflarestorage\.com(:443)?/?`,
 	}
 
+	if service == "B2_RESTRICTED" {
+		endpoints[service] = endpoints["B2"]
+
+		for _, name := range []string{"BUCKET", "ACCESS_KEY", "SECRET_KEY"} {
+			if *fields[name] == getVariable("TEST_B2_S3_"+name) {
+				return cloud, prefix + name + " must differ from TEST_B2_S3_" + name
+			}
+		}
+	}
+
 	if endpoints[service] == "" || !regexp.MustCompile("^https://"+endpoints[service]+"$").MatchString(cloud.Endpoint) {
 		return cloud, "invalid " + prefix + "ENDPOINT"
 	}

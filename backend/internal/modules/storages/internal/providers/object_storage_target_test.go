@@ -49,7 +49,7 @@ func newManagedObjectStorageTarget(t *testing.T, settings providertest.Cloud) ob
 
 	target := newObjectStorageTarget(t, settings, rawClient)
 	target.service = settings.Service
-	target.isVersioned = settings.Service == "AWS" || settings.Service == "B2"
+	target.isVersioned = settings.Service == "AWS" || settings.Service == "B2" || settings.Service == "B2_RESTRICTED"
 	target.cleanupClient = cleanup
 
 	return target

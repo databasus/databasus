@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"databasus-backend/internal/modules/storages/internal/providers/providertest"
+	"databasus-backend/internal/modules/storages/internal/providers/s3"
 )
 
 func stopInspectionRedirect(*http.Request, []*http.Request) error {
@@ -112,6 +113,37 @@ func getCloudRegion(ctx context.Context, lookup regionLookup) (string, error) {
 	}
 
 	return client.GetBucketLocation(ctx, lookup.bucket)
+}
+
+// Read the original denial before the gateway redacts error bodies and MinIO infers a code.
+func (target objectStorageTarget) isPolicyDenied(ctx context.Context, object minio.ObjectInfo, policy string) bool {
+	query := url.Values{policy: {""}}
+	key := object.Key
+
+	if policy == "object-lock" {
+		key = ""
+	} else {
+		query.Set("versionId", object.VersionID)
+	}
+
+	signed, err := target.rawClient.Presign(ctx, http.MethodGet, target.settings.Bucket, key, time.Minute, query)
+	if err != nil {
+		return false
+	}
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, signed.String(), nil)
+	if err != nil {
+		return false
+	}
+
+	client := http.Client{Timeout: 15 * time.Second, CheckRedirect: stopInspectionRedirect}
+	response, err := client.Do(request)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	return response.StatusCode == http.StatusForbidden && s3.HasS3Error(response, "AccessDenied")
 }
 
 type storageGateway struct {

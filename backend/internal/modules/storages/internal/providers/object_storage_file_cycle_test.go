@@ -248,6 +248,14 @@ func (run *objectStorageRun) requireBackupInventory(reporter testreport.Reporter
 	for _, object := range inventory.objects {
 		if !object.IsDeleteMarker && (object.VersionID == "" || object.IsLatest) {
 			delete(missing, object.Key)
+
+			if run.target.service == "B2_RESTRICTED" && object.Key == run.prefix+smallFileName {
+				for _, policy := range []string{"object-lock", "legal-hold", "retention"} {
+					if !run.target.isPolicyDenied(reporter.Context(), object, policy) {
+						reporter.Fatalf("unconfirmed restricted B2 denial for %s", policy)
+					}
+				}
+			}
 		}
 	}
 

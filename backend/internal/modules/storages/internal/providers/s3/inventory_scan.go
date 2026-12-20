@@ -10,13 +10,14 @@ import (
 )
 
 type inventoryScan struct {
-	isProbe    bool
-	hasResumed bool
-	bucket     *bucket
-	client     *s3.Client
-	base       string
-	checkpoint providers.CleanupCheckpoint
-	state      deletionInventory
+	hasRequestedLock bool
+	isProbe          bool
+	hasResumed       bool
+	bucket           *bucket
+	client           *s3.Client
+	base             string
+	checkpoint       providers.CleanupCheckpoint
+	state            deletionInventory
 }
 
 func (p *Provider) CheckDeletion(ctx context.Context, access providers.FileAccess) error {
@@ -51,9 +52,10 @@ func (b *bucket) newInventoryScan(ctx context.Context, access providers.FileAcce
 	}
 
 	scan := inventoryScan{
-		bucket:     b,
-		base:       b.buildObjectKey(access.FileName),
-		checkpoint: access.Checkpoint,
+		hasRequestedLock: access.HasRequestedLock,
+		bucket:           b,
+		base:             b.buildObjectKey(access.FileName),
+		checkpoint:       access.Checkpoint,
 	}
 
 	if err = scan.loadCheckpoint(ctx, params.endpoint.String()); err != nil {

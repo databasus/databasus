@@ -714,7 +714,11 @@ func TestDeleteFileRequiresProtectionEvidence(t *testing.T) {
 		{"the hold lookup reports a missing key", "legal-hold", "", "<Error><Code>NoSuchKey</Code></Error>", 404},
 		{"the hold status conflicts with an error header", "legal-hold", "AccessDenied", "<LegalHold><Status>OFF</Status></LegalHold>", 200},
 		{"the hold response lists objects", "legal-hold", "", "<ListBucketResult/>", 200},
-		{"the retention lookup is denied", "retention", "", "<Error><Code>AccessDenied</Code></Error>", 403},
+		{"the denial is empty", "legal-hold", "", "", 403},
+		{"the denial conflicts with a header", "retention", "SlowDown", "<Error><Code>AccessDenied</Code></Error>", 403},
+		{"the status conflicts with the code", "retention", "", "<Error><Code>AccessDenied</Code></Error>", 501},
+		{"the denial contains duplicate codes", "retention", "", "<Error><Code>AccessDenied</Code><Code>AccessDenied</Code></Error>", 403},
+		{"the requested retention lookup is denied", "retention", "AccessDenied", "<Error><Code>AccessDenied</Code></Error>", 403},
 		{"the version listing returns file bytes", "versions", "", "backup bytes", 200},
 	} {
 		t.Run("keeps the version when "+scenario.name, func(t *testing.T) {
@@ -744,6 +748,7 @@ func TestDeleteFileRequiresProtectionEvidence(t *testing.T) {
 
 			target := newStubBucket(t, remote.Start(t))
 			access := target.access("backup")
+			access.HasRequestedLock = scenario.status == 403 && scenario.header == "AccessDenied"
 
 			preflightErr := target.provider.CheckDeletion(t.Context(), access)
 

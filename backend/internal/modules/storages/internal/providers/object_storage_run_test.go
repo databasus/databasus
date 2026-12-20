@@ -107,6 +107,8 @@ func (r *objectStorageRun) cleanup(ctx context.Context, reporter testreport.Repo
 
 			if target.isVersioned && !isMarker {
 				access := getFileAccess(target.getLocation(r.prefix), strings.TrimPrefix(object.Key, r.prefix))
+				access.HasRequestedLock = target.settings.ObjectLockDays != nil
+
 				if err := target.provider.CheckDeletion(ctx, access); err != nil {
 					hasFailed = true
 					reporter.Errorf("cannot confirm eligibility of %s in %s", object.Key, target.describe())
@@ -165,6 +167,6 @@ func (r *objectStorageRun) hasUnsupportedQuery(ctx context.Context, query url.Va
 	}
 	defer func() { _ = response.Body.Close() }()
 
-	return query.Has("versioning") && response.StatusCode == 400 && s3.HasR2Error(response, "InvalidArgument") ||
-		query.Has("versions") && response.StatusCode == 501 && s3.HasR2Error(response, "NotImplemented")
+	return query.Has("versioning") && response.StatusCode == 400 && s3.HasS3Error(response, "InvalidArgument") ||
+		query.Has("versions") && response.StatusCode == 501 && s3.HasS3Error(response, "NotImplemented")
 }

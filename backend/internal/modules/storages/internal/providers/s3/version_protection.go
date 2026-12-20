@@ -13,12 +13,25 @@ import (
 // A hold can change without a new version ID. A later claim must check every
 // version again, even if the previous claim stopped just before deletion.
 func (d *inventoryScan) checkProtection(ctx context.Context) error {
-	if d.state.IsUnversioned || len(d.state.Data) == 0 || d.hasNoObjectLock(ctx) {
+	if d.state.IsUnversioned || len(d.state.Data) == 0 {
 		return nil
 	}
 
+	var configuration struct {
+		XMLName xml.Name `xml:"ObjectLockConfiguration"`
+		Enabled xmlField `xml:"ObjectLockEnabled"`
+	}
+	configurationErr := d.bucket.readLockConfiguration(ctx, d.client, &configuration)
+	if errors.Is(configurationErr, errNoObjectLock) {
+		return nil
+	}
+
+	// An inconclusive bucket response requires direct evidence for both policies on every version.
+	hasLock := configurationErr == nil && configuration.Enabled.value == "Enabled"
+	canAcceptRestrictions := !d.hasRequestedLock && (hasLock || isRestrictedPolicyRead(configurationErr))
+
 	for _, version := range d.state.Data {
-		if err := d.checkVersion(ctx, version); err != nil {
+		if err := d.checkVersion(ctx, version, canAcceptRestrictions); err != nil {
 			return err
 		}
 	}
@@ -26,12 +39,11 @@ func (d *inventoryScan) checkProtection(ctx context.Context) error {
 	return nil
 }
 
-func (d *inventoryScan) hasNoObjectLock(ctx context.Context) bool {
-	err := d.bucket.readLockConfiguration(ctx, d.client, &struct{}{})
-	return errors.Is(err, errNoObjectLock)
+func isRestrictedPolicyRead(err error) bool {
+	return errors.Is(err, errRestrictedPolicy) || errors.Is(err, errUnsupportedInspection)
 }
 
-func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry) error {
+func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry, canAcceptRestrictions bool) error {
 	bucketName := &d.bucket.settings.Bucket
 
 	// MinIO reports each unset policy separately, even when the other one is active.
@@ -44,7 +56,7 @@ func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry) 
 		Bucket: bucketName, Key: &entry.Key, VersionId: &entry.VersionID,
 	})
 	err := d.bucket.readInspection(ctx, holdRequest, &hold)
-	if err != nil && !errors.Is(err, errUnsetPolicy) {
+	if err != nil && !errors.Is(err, errUnsetPolicy) && (!canAcceptRestrictions || !isRestrictedPolicyRead(err)) {
 		return err
 	}
 
@@ -53,7 +65,7 @@ func (d *inventoryScan) checkVersion(ctx context.Context, entry inventoryEntry) 
 	}
 
 	until, err := d.bucket.getRetention(ctx, d.client, committedObject{key: entry.Key, version: entry.VersionID})
-	if err != nil {
+	if err != nil && (!canAcceptRestrictions || !isRestrictedPolicyRead(err)) {
 		return err
 	}
 

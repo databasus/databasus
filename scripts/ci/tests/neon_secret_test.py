@@ -171,7 +171,16 @@ class NeonSecretsTest(unittest.TestCase):
             "TestMinIOObjectStorageProtection/retains_the_original_version_with_explicit_compliance",
             *(
                 "TestCloudObjectStorage/leaves_no_backups_or_uploads_after_cancellation_on_" + name
-                for name in ("AWS", "AWS_plain", "R2", "B2", "NEON", "SUPABASE", "UPCLOUD")
+                for name in (
+                    "AWS",
+                    "AWS_plain",
+                    "R2",
+                    "B2",
+                    "B2_RESTRICTED",
+                    "NEON",
+                    "SUPABASE",
+                    "UPCLOUD",
+                )
             ),
             *(
                 "TestCloudObjectStorageProtection/preserves_the_backup_when_deletion_is_locked_on_"

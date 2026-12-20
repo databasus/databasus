@@ -118,7 +118,7 @@ func (d *inventoryScan) inspectVersioning(ctx context.Context) versioningMode {
 	defer func() { _ = response.Body.Close() }()
 
 	switch {
-	case response.StatusCode == 400 && HasR2Error(response, "InvalidArgument"):
+	case response.StatusCode == 400 && HasS3Error(response, "InvalidArgument"):
 		return neverVersioned
 	case response.StatusCode == http.StatusForbidden:
 		return versioningDenied

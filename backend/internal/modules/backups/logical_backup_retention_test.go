@@ -35,6 +35,7 @@ func TestLogicalBackupRetention(t *testing.T) {
 			tm := newTeam(t)
 			databaseID := newBackupSourceDatabase(t, tm, server).databaseID
 			remote := apptest.CreateLockedStorageNamespace(t, tm.owner, tm.workspace.Id)
+			checks := remote.ObserveInspections(t, tm.owner)
 			saveRetainedStorageList(t, tm, databaseID, policy, apptest.ToStorageInputs(remote.StorageID))
 			oldest := completeRestorableBackup(t, tm.owner, databaseID).Id
 			tm.app.Clock.Advance(time.Hour)
@@ -52,6 +53,8 @@ func TestLogicalBackupRetention(t *testing.T) {
 			require.ElementsMatch(t, expired, listPendingDeletionsOfCopyFiles(t, tm, files))
 
 			remote.SetLegalHold(t, name, minio.LegalHoldDisabled)
+			checks.IsPolicyRestricted.Store(true)
+
 			tm.app.RunJobPass(t, logicalBackupRetentionJobName)
 			require.Equal(t, []uuid.UUID{newest}, listLogicalBackupIDs(t, tm.owner, databaseID))
 		})

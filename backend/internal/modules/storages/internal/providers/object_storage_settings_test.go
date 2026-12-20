@@ -14,12 +14,13 @@ func TestDecideObjectStorageRun(t *testing.T) {
 
 	const flag = "TEST_IS_CLOUD_S3_REQUIRED"
 	for service, host := range map[string]string{
-		"NEON":     "br-test.storage.c-9.us-east-2.aws.neon.tech",
-		"AWS":      "s3.us-east-2.amazonaws.com",
-		"B2":       "s3.us-east-2.backblazeb2.com",
-		"UPCLOUD":  "test.upcloudobjects.com",
-		"SUPABASE": "example.storage.supabase.co/storage/v1/s3",
-		"R2":       "0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+		"NEON":          "br-test.storage.c-9.us-east-2.aws.neon.tech",
+		"AWS":           "s3.us-east-2.amazonaws.com",
+		"B2_RESTRICTED": "s3.us-east-2.backblazeb2.com",
+		"B2":            "s3.us-east-2.backblazeb2.com",
+		"UPCLOUD":       "test.upcloudobjects.com",
+		"SUPABASE":      "example.storage.supabase.co/storage/v1/s3",
+		"R2":            "0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
 	} {
 		t.Run("validates settings before connecting to "+service, func(t *testing.T) {
 			t.Parallel()
@@ -64,6 +65,16 @@ func TestDecideObjectStorageRun(t *testing.T) {
 			requireInvalid(prefix + "SECRET_KEY")
 
 			vars[prefix+"SECRET_KEY"] = "secret"
+
+			if service == "B2_RESTRICTED" {
+				for _, field := range []string{"BUCKET", "ACCESS_KEY", "SECRET_KEY"} {
+					vars["TEST_B2_S3_"+field] = vars[prefix+field]
+
+					requireInvalid(prefix + field)
+
+					delete(vars, "TEST_B2_S3_"+field)
+				}
+			}
 
 			if service == "AWS" {
 				for _, plain := range []string{"", "bucket"} {
