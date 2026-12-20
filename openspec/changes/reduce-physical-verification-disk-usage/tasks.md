@@ -1,0 +1,20 @@
+# Tasks
+
+## 1. Receive physical backups in the disposable container
+
+- [ ] 1.1 For a one-time comparison, record baseline disk use and elapsed time for a fixed FULL and chain before editing the agent. Reuse the fixtures in `TestRecoveryScriptVerifiesBackups` and `TestVerifyPhysicalBackup` and the sampler from `TestRestorePeak`. Retain the inputs for 3.3.
+- [ ] 1.2 Stream the physical TAR into a fresh measured directory per download, retain the logical file path and separate transfer completion from recovery. Add one `TestVerifyPhysicalBackup` case that pauses after an extra incremental, checks extraction without an outer TAR, interrupts the response and restores a shorter chain without stale files or an increase in `AttemptCount`. Keep idle timeout, retry exhaustion, cancellation, `410` and early exit checks in the existing API and runner tests.
+- [ ] 1.3 Add the agent entry to the shared script. Reuse TAR extraction and the numbered backup walk. Compare the complete local checksum list with the server's once. Exercise truncation, missing or incomplete lists, damaged bytes, unsafe paths and links, numbering gaps and unchanged manual inputs with `TestRecoveryScriptVerifiesBackups` and `TestPhysicalVerification`. Run `shellcheck backend/internal/engines/postgresql/physical/recoveryscript/recovery_script.sh`.
+
+## 2. Bound simultaneous copies and preserve recovery
+
+- [ ] 2.1 Verify and release each archive in order. Retain all verified, unpacked backup directories until native incremental assembly succeeds, then remove them before preparing WAL. Remove staged WAL after preparation. In `TestRecoveryScriptVerifiesBackups` check stage contents, codec failures, bad manifests and preservation of user files. Check WAL replay, cleanup after failure and unchanged storage through `TestVerifyPhysicalBackup`.
+- [ ] 2.2 Verify a single FULL with native validation and rename it within the measured filesystem. Retain target guards, configuration cleanup and permissions. In `TestRecoveryScriptVerifiesBackups` and `TestVerifyPhysicalBackup` compare both recovery paths with and without later WAL. Require the script to reject a mismatched system identifier before startup despite valid checksums. Prove matching recovery outcomes and absence of a second copy before advertising support.
+- [ ] 2.3 Document the isolation and temporary file boundaries in `docs/architecture.md`. Check the script with `shellcheck backend/internal/engines/postgresql/physical/recoveryscript/recovery_script.sh`, run `go -C backend build ./cmd/verification-agent` and verify manual recovery with `TestRestorePhysicalBackupChain` and `TestRestorePhysicalBackupOnHost` on PostgreSQL 17 and 19.
+
+## 3. Admit work using the agent's restore strategy
+
+- [ ] 3.1 Extend `backend/api/agent.yaml` with the optional capability, run `mise run generate-api` and propagate it through claim handling. Verify old, false and unsupported claims with `TestVerificationClaimBudgetOfPhysicalBackups` and run `mise run backend:lint`.
+- [ ] 3.2 Select the assembly stage using existing embedded WAL counts after checking for unknown inputs. Implement the stage maximum, preserving the previous calculation for older agents, unknown-size handling and reservation rules. Update `docs/glossary.md`. Pin stage arithmetic and rounding with `TestPlanPhysicalRestore`. Check fit, one MiB short, mixed claims, release and attempt counts in `TestVerificationClaimBudgetOfPhysicalBackups` and `TestVerificationClaimBudget`.
+- [ ] 3.3 Advertise staged cleanup and verify both flags with `TestClaimVerification`. In `TestVerifyPhysicalBackup` use a budget between estimates. Verify a claim omitting the new flag leaves the job pending and the updated agent completes it under that limit. Repeat the measurements from 1.1 once and record the results and limitations in the change. Remove any temporary instrumentation.
+- [ ] 3.4 Reconcile the evidence and selectors with the final diff. Run `mise run backend:format`, `mise run backend:lint` and `mise run test-change reduce-physical-verification-disk-usage`. Resolve failures and complete the required review before handoff.
