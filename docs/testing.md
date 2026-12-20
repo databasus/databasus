@@ -296,6 +296,7 @@ Prefix each endpoint below with `https://` and use port 443. Grant bucket locati
 |---|---|
 | AWS | `s3.<region>.amazonaws.com`. Use the same keys and region for two different buckets. Enable versioning and Object Lock without default retention on `TEST_AWS_S3_BUCKET`. Never enable versioning on `TEST_AWS_S3_PLAIN_BUCKET`. |
 | B2 | `s3.<region>.backblazeb2.com`. Enable Object Lock without default retention. |
+| B2 restricted | Use a separate private bucket with Object Lock disabled. Set `TEST_B2_RESTRICTED_S3_*` with a Read and Write key scoped to this bucket in the B2 console. Omit the Object Lock permissions above. Use separate keys for local runs and CI. |
 | R2 | `<32-hex-account-id>.r2.cloudflarestorage.com`. Use an unversioned bucket and an Object Read and Write token scoped to that bucket. Set a [one-day native lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/) only on `databasus_locked/`. |
 | UpCloud | `<service>.upcloudobjects.com`. Use the S3 port and an unversioned bucket. Like R2, this service uses region discovery. |
 | Neon | `<branch>.storage.c-<number>.<region>.aws.neon.tech`. Use a dedicated Neon project with no production data, versioning or locks. |

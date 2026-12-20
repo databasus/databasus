@@ -313,6 +313,11 @@ jobs:
           TEST_B2_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_S3_BUCKET || '' }}
           TEST_B2_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_S3_ACCESS_KEY || '' }}
           TEST_B2_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_S3_SECRET_KEY || '' }}
+          TEST_B2_RESTRICTED_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_RESTRICTED_S3_ENDPOINT || '' }}
+          TEST_B2_RESTRICTED_S3_REGION: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_RESTRICTED_S3_REGION || '' }}
+          TEST_B2_RESTRICTED_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_RESTRICTED_S3_BUCKET || '' }}
+          TEST_B2_RESTRICTED_S3_ACCESS_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_RESTRICTED_S3_ACCESS_KEY || '' }}
+          TEST_B2_RESTRICTED_S3_SECRET_KEY: ${{ matrix.group == 'storage-providers' && secrets.TEST_B2_RESTRICTED_S3_SECRET_KEY || '' }}
           TEST_SUPABASE_S3_ENDPOINT: ${{ matrix.group == 'storage-providers' && secrets.TEST_SUPABASE_S3_ENDPOINT || '' }}
           TEST_SUPABASE_S3_REGION: ${{ matrix.group == 'storage-providers' && secrets.TEST_SUPABASE_S3_REGION || '' }}
           TEST_SUPABASE_S3_BUCKET: ${{ matrix.group == 'storage-providers' && secrets.TEST_SUPABASE_S3_BUCKET || '' }}

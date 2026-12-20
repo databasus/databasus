@@ -27,7 +27,7 @@ GROUP_SECRETS = (
         "storage-providers",
         tuple(
             f"TEST_{service}_S3_{field}"
-            for service in ("NEON", "AWS", "B2", "R2", "SUPABASE", "UPCLOUD")
+            for service in ("NEON", "AWS", "B2", "B2_RESTRICTED", "R2", "SUPABASE", "UPCLOUD")
             for field in ("ENDPOINT", "BUCKET", "REGION", "ACCESS_KEY", "SECRET_KEY")
             if field != "REGION" or service not in ("R2", "UPCLOUD")
         )
