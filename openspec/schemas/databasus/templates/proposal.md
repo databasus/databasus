@@ -2,11 +2,11 @@
 
 ## Why
 
-<!-- Explain the motivation for this change. What problem does this solve? Why now? -->
+<!-- What happens today? Who is affected, under what conditions and why does it matter? -->
 
 ## What Changes
 
-<!-- Describe what will change. Be specific about new capabilities, modifications, or removals. -->
+<!-- How does the proposed change solve the problem? What will be different and what limits remain? -->
 
 ## Capabilities
 

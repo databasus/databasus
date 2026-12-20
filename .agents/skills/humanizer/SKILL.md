@@ -34,6 +34,14 @@ Use familiar words, explain a new term at first use and keep the name consistent
 
 Support a hard point with a concrete example when one makes it easier to grasp. Distinguish an illustrative example from an observed result. Never invent measurements, incidents or test outcomes to make an explanation convincing.
 
+## Technical writing
+
+First check that the explanation stands on its own for the intended reader. Then edit the wording. These practices adapt [ASD-STE100, sections 1, 4 and 6](https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf) without imposing its dictionary or sentence limits.
+
+Introduce information in the order the reader needs it. Give each paragraph one topic. Name who acts, what they do and what changes. Replace vague references with the specific object or action when two readings are possible.
+
+Compare the revision with the original, especially exceptions and required behavior. If a necessary fact is missing, verify it when authoring the document. When proofreading, flag the gap instead of guessing.
+
 ## Preserve accuracy
 
 Separate what you observed, what you infer and what you recommend. Keep conditions, uncertainty, scope and causal claims intact. A passing test supports the scenario it exercised; it does not prove the rest.
