@@ -752,7 +752,8 @@ jobs:
     needs: [build-storage-image]
     name: test-e2e-browser-lifecycle (${{ matrix.arch }}, ${{ matrix.group }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    # Each probe starts a fresh Compose project. On loaded arm64 runners the group can exceed 30 minutes.
+    timeout-minutes: ${{ matrix.arch == 'arm64' && 50 || 30 }}
     env:
       ARTIFACT_NAME: databasus-storage-test-${{ matrix.arch }}
       ARTIFACT_PATTERN: ''
