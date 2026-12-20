@@ -21,7 +21,7 @@ None.
 
 ## Impact
 
-Stage 09, part 03 of 04. Follow 02 for the shared window tests. Use its matching Windows build and an interactive NTFS session. Follow root `AGENTS.md`. Estimate 205 lines for Desktop tests and 10 for `docs/testing.md`.
+Stage 09, part 03 of 04. Follow 02. Use a matching Windows build and an interactive NTFS session. Follow root `AGENTS.md`. Estimate 205 lines for Desktop tests and 10 for `docs/testing.md`.
 
 **Out of scope**
 - Product changes, new CI jobs, simulated Windows runs, forced WAL repair and changes to shared recovery coverage.
