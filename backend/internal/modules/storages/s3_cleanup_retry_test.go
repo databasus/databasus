@@ -1,6 +1,7 @@
 package storages_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -180,13 +181,7 @@ func TestStorageFileCleanupRetry(t *testing.T) {
 		require.Positive(t, worker.Requests["versions"])
 		require.True(t, worker.pending(t))
 
-		var cause string
-		worker.app.QuerySQL(
-			t,
-			&cause,
-			"SELECT last_error FROM storages_pending_file_deletions WHERE storage_id=?",
-			worker.file.StorageID,
-		)
+		cause := worker.getPendingError(t)
 		require.Contains(t, cause, "inspection")
 		require.Contains(t, cause, "HTTP 501")
 		require.Len(t, worker.Deleted, 1)
@@ -312,9 +307,20 @@ func TestStorageFileCleanupRetry(t *testing.T) {
 			}
 		}
 
-		worker.restart(t)
+		for len(worker.Deleted) < 1000 {
+			previous := len(worker.Deleted)
+			worker.restart(t)
 
-		require.True(t, worker.pending(t))
+			require.True(t, worker.pending(t))
+			require.Greater(t, len(worker.Deleted), previous)
+			require.Len(t, worker.Versions, 1001-len(worker.Deleted))
+			require.Zero(t, worker.Requests["versions"])
+
+			if len(worker.Deleted) < 1000 {
+				require.Equal(t, context.DeadlineExceeded.Error(), worker.getPendingError(t))
+			}
+		}
+
 		require.Len(t, worker.Versions, 1)
 		require.Equal(t, []bool{true, true}, checkpoints)
 
