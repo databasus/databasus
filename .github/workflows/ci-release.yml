@@ -453,8 +453,8 @@ jobs:
   test-scripts:
     name: test-scripts (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    # A cold run builds Desktop for three targets before the native runner tests.
-    timeout-minutes: 25
+    # Native runner tests can take over twice as long on arm64, even with Desktop built only on amd64.
+    timeout-minutes: ${{ matrix.arch == 'arm64' && 40 || 25 }}
     strategy:
       fail-fast: false
       matrix:
