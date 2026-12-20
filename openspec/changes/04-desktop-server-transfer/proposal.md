@@ -21,7 +21,7 @@ None.
 
 ## Impact
 
-Stage 09, part 04 of 04. Follow 03 in sequence. Verification needs the backend test environment, PostgreSQL 17 tools and MinIO, independent of the Windows runner. Follow root and `backend/AGENTS.md`. Estimate 155 added or replaced Go test lines.
+Stage 09, final part. Follow 02. Verification needs the backend test environment, PostgreSQL 17 tools and MinIO. Follow root and `backend/AGENTS.md`. Estimate 155 added or replaced Go test lines.
 
 **Out of scope**
 - Production changes, live cloud accounts, cross-version recovery, copying local storage and installer testing.
