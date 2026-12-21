@@ -17,7 +17,12 @@ from typing import TextIO
 
 from ci.workflow_jobs import get_jobs
 
-from testing.tests.runner_project import create_project, get_environment
+from testing.tests.runner_project import (
+    create_desktop_app,
+    create_project,
+    exclude_suites,
+    get_environment,
+)
 from testing.tests.test_plan_test import make_plan
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
@@ -60,6 +65,12 @@ RUN_LABEL_FILTER = "label=databasus.test-run="
 ROOT_RUN_LABEL_FILTER = "label=databasus.test-root-run="
 
 STUB_SOURCES = {
+    "aa-exec": 'shift 3; exec "$@"',
+    "bwrap": 'while [[ "$1" != -- && $# -gt 0 ]]; do shift; done; shift; exec "$@"',
+    "Xvfb": "exit 1",
+    "xauth": "exit 1",
+    "xvfb-run": 'shift; exec "$@"',
+    "node": 'if [[ "$1" != desktop/build.js ]]; then exec "$REAL_NODE" "$@"; fi',
     "docker": """
         echo "$(date +%s.%N) docker $*" >>"$STUB_CALLS"
         if [[ "$1 $2" == "image inspect" ]]; then echo sha256:stub; fi
@@ -127,6 +138,14 @@ STUB_SOURCES = {
     "pnpm": """
         echo "$(date +%s.%N) pnpm $*" >>"$STUB_CALLS"
         if [[ "pnpm $*" == "${STUB_FAIL_COMMAND:-}" ]]; then exit 1; fi
+        if [[ "$2" == desktop && "$3" == test* ]]; then
+            echo "$(date +%s.%N) desktop $3 $DATABASUS_DESKTOP_APP $TMPDIR" >>"$STUB_CALLS"
+            if [[ -f desktop/package.json ]]; then exec "$REAL_PNPM" "$@"; fi
+            if [[ -n "$BREAK_CLEANUP" && "$3" == test:offline ]]; then
+                rmdir "$TMPDIR" && touch "$TMPDIR"
+            fi
+        fi
+        if [[ "$3" == build ]]; then exit "${STUB_BUILD_STATUS:-0}"; fi
         if [[ "$3" == install ]]; then
             exit "${STUB_PNPM_INSTALL_EXIT_STATUS:-0}"
         fi
@@ -269,16 +288,23 @@ class TestScriptTestCase(unittest.TestCase):
             stub_path.write_text("#!/usr/bin/env bash\n" + textwrap.dedent(source))
             stub_path.chmod(0o755)
 
-        (self.checkout / "scripts/run_tests.py").write_text(
-            (self.checkout / "scripts/run_tests.py")
-            .read_text()
-            .replace("sys.executable,", '"python",')
+        script = self.checkout / "scripts/run_tests.py"
+        script.write_text(script.read_text().replace("sys.executable,", '"python",'))
+
+        tools = self.checkout / "scripts/desktop_tools.py"
+        tools.rename(tools.with_name("bundle_tools.py"))
+        tools.write_text(
+            "import os, sys\nfrom bundle_tools import TOOL_DIRECTORIES, require_file\n"
+            'if __name__ == "__main__":\n    os.execvp("python", ["python", *sys.argv])\n'
         )
+
         self.environment = {
             "REAL_GO": shutil.which("go") or "go",
             **get_environment(self.lock_directory),
             "PATH": f"{self.stubs_directory}:{os.environ['PATH']}",
             "STUB_CALLS": str(self.calls_path),
+            "REAL_NODE": shutil.which("node") or "node",
+            "REAL_PNPM": shutil.which("pnpm") or "pnpm",
             "REAL_PYTHON": sys.executable,
         }
 
@@ -407,12 +433,139 @@ class TestScriptTestCase(unittest.TestCase):
 
         return script.returncode, stdout, stderr
 
+    def test_desktop_replays_both_package_commands(self) -> None:
+        app = create_desktop_app(self.checkout)
+        link = self.workspace / "supplied"
+        link.symlink_to(app)
+        self.environment.update(
+            DATABASUS_DESKTOP_APP=str(link), GITHUB_JOB="job", RUNNER_TEMP=str(self.workspace)
+        )
+        self.write_plan("suite desktop")
+
+        prepare = ["--prepare-job", "desktop"]
+
+        status, _, error = self.finish_script(self.start_script(arguments=prepare))
+
+        self.assertEqual(status, 0, error)
+
+        group = ["--group", "desktop"]
+        ci = {"CI": "true", "GITHUB_ACTIONS": "true"}
+        for args, env in ((["--change", CHANGE_NAME], {}), (group, {}), (group, ci)):
+            self.calls_path.write_text("")
+
+            status, _, error = self.finish_script(self.start_script(env, args))
+
+            self.assertEqual(status, 0, error)
+
+            calls = [call for _, call in self.read_calls() if call.startswith("desktop ")]
+            self.assertEqual(
+                [call.rsplit(" ", 1)[0] for call in calls],
+                [f"desktop test {app}", f"desktop test:offline {app}"],
+            )
+            self.assertIsNone(self.find_call("pnpm --dir desktop install"))
+            self.assertIsNone(self.find_call("docker"))
+
+        exclude_suites(self.checkout / "backend")
+
+        status, _, error = self.finish_script(self.start_script(ci, prepare))
+
+        self.assertNotEqual(status, 0)
+        self.assertIn("required CI group excluded: desktop", error)
+
+    def test_desktop_rejects_an_invalid_build_without_fallback(self) -> None:
+        app = create_desktop_app(self.checkout)
+        record = app / "build.json"
+        identity = json.loads(record.read_text())
+        self.environment["CI"] = "true"
+
+        for field in ("missing", "invalid", "target", "revision", "file"):
+            if field == "file":
+                (app / "electron").unlink()
+
+            build = {**identity, field: "other"} if field in identity else identity
+            record.write_text("{" if field == "invalid" else json.dumps(build))
+            env = {} if field == "missing" else {"DATABASUS_DESKTOP_APP": str(app)}
+
+            status, _, error = self.finish_change_run("suite desktop", extra_environment=env)
+
+            self.assertNotEqual(status, 0)
+            self.assertIn("Desktop preparation failed", error)
+            self.assertIn("not started: desktop desktop-offline", error)
+            self.assertIsNone(self.find_call("pnpm --dir desktop"))
+            self.assertIsNone(self.find_call("pnpm --dir frontend build"))
+
+    def test_desktop_failures_keep_independent_results(self) -> None:
+        status, output, error = self.finish_change_run(
+            "suite desktop", "suite browser-ui", extra_environment={"STUB_BUILD_STATUS": "1"}
+        )
+
+        self.assertNotEqual(status, 0)
+        self.assertIn("browser-ui passed", output)
+        self.assertIn("not started: desktop desktop-offline", error)
+
+        for failure in ("pnpm --dir desktop test", ""):
+            status, output, error = self.finish_change_run(
+                "suite desktop",
+                extra_environment={"STUB_FAIL_COMMAND": failure, "BREAK_CLEANUP": "1"},
+            )
+
+            self.assertNotEqual(status, 0)
+
+            if failure:
+                self.assertIn("failed: desktop with exit code", error)
+            else:
+                self.assertIn("desktop passed", output)
+
+            self.assertIn("desktop-offline passed", output)
+            self.assertIn("Desktop cleanup failed", error)
+            log = Path(output.splitlines()[0].removeprefix("log: "))
+            self.assertIn("Desktop cleanup failed", log.read_text())
+
+    def test_desktop_steps_require_distinct_completed_cases(self) -> None:
+        desktop = self.checkout / "desktop"
+        (desktop / "tests").mkdir(parents=True)
+        for file in ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tests/reporter.js"):
+            shutil.copy2(REPOSITORY_ROOT / "desktop" / file, desktop / file)
+
+        self.environment["DATABASUS_DESKTOP_APP"] = str(create_desktop_app(self.checkout))
+        self.environment["PYTHONIOENCODING"] = "ascii"
+
+        general = 'test("general", () => console.log("ran-general"));'
+        restore = 'test("offline restore example", () => console.log("ran-restore"));'
+        skipped = (
+            'test("offline unrelated", () => {}); test.skip("offline restore example", () => {});'
+        )
+        for source, empty in (
+            (general, "desktop-offline"),
+            (general + skipped, "desktop-offline"),
+            (restore, "desktop"),
+            (general + restore, ""),
+        ):
+            (desktop / "tests/window.test.js").write_text('import test from "node:test";' + source)
+
+            status, output, error = self.finish_change_run("suite desktop")
+
+            self.assertNotIn("UnicodeEncodeError", error)
+            self.assertFalse((desktop / "node_modules").exists())
+            self.assertEqual(status == 0, not empty, output + error)
+
+            for step, marker in (("desktop", "ran-general"), ("desktop-offline", "ran-restore")):
+                self.assertEqual(output.count(marker), int(step != empty), output)
+
+                if step == empty:
+                    self.assertIn(f"[{step}] No applicable Desktop test ran", output)
+                    self.assertNotIn(f"{step} passed", output)
+                else:
+                    self.assertIn(f"[{step}] {marker}", output)
+                    self.assertIn(f"{step} passed", output)
+
     def test_a_full_run_waits_for_another_run_and_says_so(self) -> None:
         self.assert_waits_for_another_run(self.start_script)
 
     def test_a_plan_run_waits_for_another_run_and_says_so(self) -> None:
         self.write_plan("backend ./internal/lib/ordinary")
         self.assert_waits_for_another_run(self.start_change_script)
+        self.assertIsNone(self.find_call("pnpm --dir desktop"))
 
     def assert_waits_for_another_run(self, start_run: Callable[[], subprocess.Popen[str]]) -> None:
         other_run_lock = self.hold_lock(TEST_RUN_LOCK_NAME, fcntl.LOCK_EX)
@@ -621,6 +774,14 @@ class TestScriptTestCase(unittest.TestCase):
         self.assertIsNone(self.find_call("mise run test-filesystem"))
         self.assertIsNone(self.find_call("mise run agent:e2e-podman"))
 
+        self.assertEqual(self.count_calls("pnpm --dir frontend install"), 1)
+        self.assertEqual(
+            self.count_calls("pnpm --dir desktop install --frozen-lockfile --ignore-scripts"), 1
+        )
+        self.assertEqual(self.count_calls("desktop test "), 1)
+        self.assertEqual(self.count_calls("desktop test:offline "), 1)
+        self.assertEqual(self.count_calls("python3 scripts/desktop_tools.py "), 1)
+
         self.assertIsNotNone(self.find_call("pnpm --dir frontend test"))
         self.assertIn("[backend-slow] output of go test", stdout)
         self.assertIn("[backend-other] output of go test", stdout)
@@ -630,6 +791,8 @@ class TestScriptTestCase(unittest.TestCase):
             "backend-slow",
             "backend-other",
             "frontend",
+            "desktop",
+            "desktop-offline",
             "scripts",
             "review-hooks",
             "e2e-unit",
@@ -731,7 +894,13 @@ class TestScriptTestCase(unittest.TestCase):
             self.assertNotIn("-race", selection)
 
         self.calls_path.write_text("")
-        script = self.start_script({"CI": "true", "DATABASUS_IMAGE": "candidate"})
+        script = self.start_script(
+            {
+                "CI": "true",
+                "DATABASUS_IMAGE": "candidate",
+                "DATABASUS_DESKTOP_APP": str(create_desktop_app(self.checkout)),
+            }
+        )
         exit_status, _, stderr = self.finish_script(script)
         self.assertEqual(exit_status, 0, stderr)
 
@@ -768,6 +937,7 @@ class TestScriptTestCase(unittest.TestCase):
         self.assertIsNotNone(self.find_call("go test"))
         self.assertIsNotNone(self.find_call("mise run e2e:browser"))
         self.assertIsNone(self.find_call("pnpm --dir frontend test"))
+        self.assertIsNone(self.find_call("pnpm --dir desktop"))
 
     def test_the_suites_run_at_the_same_time(self) -> None:
         script = self.start_script({"STUB_GO_TEST_SECONDS": "1", "STUB_PNPM_SECONDS": "1"})
@@ -829,6 +999,10 @@ while true; do sleep 1; done
         run_id = self.wait_for_call("go test")[1].split("run_id=", 1)[1]
         for command in (UPGRADE_TEST_CALL, *BROWSER_RUN_CALLS):
             self.wait_for_call(command)
+
+        directory = Path(self.wait_for_call("desktop test ")[1].split()[-1])
+        self.assertTrue(directory.is_dir())
+
         while len(self.get_go_selections()) < 2:
             time.sleep(0.05)
 
@@ -836,6 +1010,9 @@ while true; do sleep 1; done
         exit_status, _, _ = self.finish_script(script)
 
         self.assertEqual(exit_status, 143)
+        self.assertFalse(directory.exists())
+        self.assertIsNone(self.find_call("pnpm --dir desktop test:offline"))
+
         for finished_call in (
             "go finished",
             "pnpm finished",
@@ -1150,6 +1327,7 @@ while true; do sleep 1; done
         self.assertIsNone(self.find_call("docker compose"))
         self.assertIsNone(self.find_call("mise run backend:pull-testcontainers"))
         self.assertIsNone(self.find_call("go test"))
+        self.assertIsNone(self.find_call("pnpm --dir desktop"))
 
     def test_a_plan_with_scripts_prepares_the_browser_environment_first(self) -> None:
         exit_status, _, stderr = self.finish_change_run("suite scripts")

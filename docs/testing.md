@@ -15,7 +15,7 @@ This document describes the kinds of tests, what they share and how runs are org
 - Independent suites of one run start together. Runs aim to saturate the machine, as [Resource usage and parallelism](#resource-usage-and-parallelism) describes.
 - A test that passes alone but fails beside other suites has a defect in the test. Such a test waits for the condition it depends on or gets a time limit that matches the operation. It is not moved out of the concurrent run or retried.
 - A test never takes a shared resource under a fixed name.
-- Every check runs locally. CI repeats every suite on a clean machine, except the review hook tests and the interruption test of the browser end-to-end suite. `mise run test` includes both locally.
+- Every check runs locally. [Checking work](#checking-work) lists which suites CI repeats.
 
 ## Which tests to keep
 
@@ -403,16 +403,17 @@ The standalone command tests `DATABASUS_IMAGE` when it is set, or builds an imag
 
 ## Checking work
 
-An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). It never runs `mise run test`: that command runs every suite, and only a person starts it. CI runs every applicable suite before release except the local-only `review-hooks` and `lifecycle-interruption-checks` suites.
+An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). It never runs `mise run test`: that command runs every suite, and only a person starts it. CI runs the applicable release suites. The review hooks and lifecycle interruption checks run locally. CI builds Desktop on Linux x64 but does not yet run the native Desktop group.
 
 - For work outside an OpenSpec change, run the affected package or screen tests directly.
 - For a presentation change, run the frontend checks and verify the affected layout in a browser.
 - Documentation-only changes need no test run.
 
-`mise run test` runs every test that needs only the usual Docker development environment:
+`mise run test` includes the following checks, subject to [platform availability](#platform-test-groups). Full runs require the [Desktop prerequisites](#native-desktop-tests).
 
 - every backend package except the upgrade test, which runs as its own suite;
 - the frontend unit and screen tests and frontend browser UI;
+- both native Desktop steps;
 - the upgrade test;
 - the browser end-to-end suite and its unit, lifecycle and interruption checks;
 - the script and review hook tests.
@@ -439,6 +440,7 @@ For an OpenSpec change, select only the tests the diff can break. On Ubuntu, `mi
 | Storage and notifications | Yes | Yes | Yes |
 | File privacy, processes and cancellation through the API | Yes | Yes | Yes |
 | Desktop startup and client checks | Yes | Yes | Yes |
+| Native Desktop application | Yes | Yes | Yes |
 | Server image and upgrades | Yes | Yes | No |
 | Physical PostgreSQL backups, WAL, Patroni and CloudNativePG | Yes | Yes | No |
 | Docker restore verification and verification agent | Yes | Yes | No |
@@ -484,14 +486,7 @@ The client installer copies required commands, DLLs and private resources from t
 
 Run the tests as an ordinary user. For tests that create symbolic links, enable Developer Mode or use an account with the Create symbolic links right. The cross-volume storage check needs a second writable fixed drive. Accept the elevation prompt for `TestPrivateFileAccess`. Its supervisor creates a temporary local account, checks the worker with a separate user token and confirms account deletion even if the worker dies. Refusing elevation or failing to confirm removal fails the check.
 
-Browser tests exercise the Linux application image. The Python controller runs on Windows and uses Docker Compose, a local engine that supports `docker image save --platform` and an isolated privileged Docker daemon for recovery checks. For a native Desktop backend check, run `mise exec go -- go -C backend test -count=1 -timeout 60m ./cmd/databasus -run '^TestDesktopProfile$'`. For Electron tests, copy the matching Windows package from [the Ubuntu build](#what-runs-separately) to `temp/desktop/win32-x64` on NTFS. Install the frontend dependencies above for the window tests. Run in an ordinary user's interactive PowerShell session with pinned Node and pnpm.
-
-```powershell
-pnpm --dir desktop install --frozen-lockfile --ignore-scripts
-pnpm --dir desktop test
-```
-
-Rebuild after changing packaged inputs. The suite uses disposable profiles and disables anonymous reporting. Linux and Windows results are separate.
+Browser tests exercise the Linux application image. The Python controller runs on Windows and uses Docker Compose, a local engine that supports `docker image save --platform` and an isolated privileged Docker daemon for recovery checks. For a native Desktop backend check, run `mise exec go -- go -C backend test -count=1 -timeout 60m ./cmd/databasus -run '^TestDesktopProfile$'`. For Electron, follow [Native Desktop tests](#native-desktop-tests).
 
 #### MySQL row restoration on Windows
 
@@ -519,7 +514,7 @@ Every OpenSpec change carries a test plan, `tests.md`, written after its task li
 |---|---|
 | `backend <package pattern> [-run <regex>]` | Go packages of the backend module, as `go test` patterns relative to `backend/`, optionally filtered |
 | `frontend <path> [-t <test name>]` | frontend test files under a path relative to `frontend/`, starting with `src/` or `tooling/` |
-| `suite <name>` | `browser-ui`, `e2e-browser`, `e2e-unit`, `lifecycle` (the crashed-run probes and the parts of the other lifecycle probes), `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks` |
+| `suite <name>` | `browser-ui`, `desktop`, `e2e-browser`, `e2e-unit`, `lifecycle` (the crashed-run probes and the parts of the other lifecycle probes), `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks` |
 | `none` | nothing, as the only line, for a change that can break no test |
 
 Selectors name tests, never commands, flags, limits or timeouts. The runner applies the limits of [Parallelism in local runs](#parallelism-in-local-runs) and the browser ordering of `mise run test`. A plan never selects the whole test set: the review hooks refuse `./...`, `./internal/...`, `./internal/modules/...`, `./internal/engines/...` and `./internal/lib/...`, any pattern that reaches the upgrade test, such as `./e2e/...`, and `tooling`, `src` or a whole frontend layer: `src/pages`, `src/widgets`, `src/features`, `src/entities` or `src/shared`.
@@ -539,10 +534,19 @@ An unmatched selector fails the run. A confirmed platform exclusion is the excep
 
 The plan follows the implementation. An agent that finds an affected area the plan missed, or a selected area the change no longer affects, updates the plan before the final run. The proposal review checks the plan against the design and the tasks, and the implementation review checks it against the diff. [`scripts/test_plan.py`](../scripts/test_plan.py) owns the grammar that both the runner and the review hooks read.
 
+### Native Desktop tests
+
+Run `mise run test-group desktop` as an ordinary user or select `suite desktop` in a change plan. No Docker or shared PostgreSQL is needed. The runner installs frontend dependencies for Playwright. It runs profile, service and window tests as `desktop`, then `desktop-offline` checks a scheduled encrypted backup while the window is hidden and compares restored rows. Tests use disposable profiles with anonymous reporting disabled. Network access can stay enabled. Either failure or an empty step fails the run.
+
+- On Linux x64 and arm64, install the [VM prerequisites](how-to-setup-vm.md#client-libraries) and [sandbox profile](how-to-setup-vm.md#browser-for-coding-agents). Without a supplied build the runner builds only the host target in a temporary directory. A supplied Linux build needs no Desktop dependency installation. Bubblewrap gives each step its own process list and temporary profiles so a PostgreSQL container with the same user ID cannot interfere with ownership checks.
+- On Windows x64, use an ordinary interactive PowerShell session on NTFS. Build with `mise run desktop:build win32-x64` on Ubuntu and copy the entire `temp/desktop/win32-x64` directory to Windows. Set `$env:DATABASUS_DESKTOP_APP` to its absolute path for both full and Desktop runs.
+- CI also requires `DATABASUS_DESKTOP_APP` for this group. A supplied directory must match the host target and Git revision in `build.json` and contain Electron, the application entry point and the backend. A rejected build is never replaced. Rebuild after local edits because the revision cannot identify them.
+
+To repeat one step directly, install frontend dependencies and use `pnpm --dir desktop test` or `pnpm --dir desktop test:offline`. On Windows first run `pnpm --dir desktop install --frozen-lockfile --ignore-scripts`. On Linux prefix each test with `aa-exec -p playwright-chromium -- xvfb-run -a`. Omit the `aa-exec` part where user namespaces are unrestricted. Stop competing tests before direct runs. Direct commands share the host process list, use the supplied path or the matching output of `mise run desktop:build` under `temp/desktop` and skip the runner's build validation and lock.
+
 ### What runs separately
 
-- On Linux x64, run `mise run desktop:build`. In a graphical session launch with `IS_DISABLE_ANONYMOUS_TELEMETRY=true aa-exec -p playwright-chromium -- pnpm --dir desktop exec electron .`. Quit from the tray. After rebuilding, run the profile, PostgreSQL, backend and window tests with `aa-exec -p playwright-chromium -- xvfb-run -a pnpm --dir desktop test` (requires Xvfb and xauth). Both commands use the [Ubuntu AppArmor profile](how-to-setup-vm.md#browser-for-coding-agents). Omit the prefix on systems without user namespace restrictions. Development ignores `DATABASUS_INSTALLATION_METHOD`. Installed builds forward it to the backend.
-- To check scheduled backups after the Linux x64 build, run `aa-exec -p playwright-chromium -- xvfb-run -a pnpm --dir desktop test:offline`. The test uses bundled PostgreSQL 17, waits for an encrypted backup while the window is hidden, then reopens the window and compares the restored rows. Network access can stay enabled.
+- In a Linux x64 graphical session after `mise run desktop:build linux-x64`, launch with `IS_DISABLE_ANONYMOUS_TELEMETRY=true aa-exec -p playwright-chromium -- pnpm --dir desktop exec electron .`. Quit from the tray. Development ignores `DATABASUS_INSTALLATION_METHOD`. Installed builds forward it to the backend.
 - The rootful Podman subset (`mise run agent:e2e-podman`) needs its socket configured.
 - The filesystem suite (`mise run test-filesystem`) needs host support for NFS/CIFS and their mount clients.
 - Every suite can also run directly when checking a change that touches it. The [commands](#commands) below include hidden CI tasks, which remain callable by name.
@@ -635,7 +639,7 @@ To repeat one failing test, call its Go or frontend runner directly. This takes 
 | What                                                   | Command                                                                          |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
 | The tests a change's test plan selects                 | `mise run test-change <change>`                                                  |
-| All tests for the usual Docker development environment, started by a person | `mise run test`                                       |
+| Full run, started only by a person. See [Docker and native Desktop prerequisites](#checking-work) | `mise run test` |
 | One backend test, in `backend/`, see below             | `go test -count=1 -run 'TestName/scenario text' ./internal/modules/<module>/...` |
 | Verification agent unit tests                          | `mise run agent:test`                                                            |
 | Verification agent end-to-end tests on Docker          | `mise run agent:e2e`                                                             |

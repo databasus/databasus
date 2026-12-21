@@ -387,12 +387,14 @@ The bundled database clients in [`assets/tools`](../assets/tools/README.md) were
 sudo apt-get update
 sudo apt-get install -y postgresql-common
 sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-sudo apt-get install -y patchelf libedit2 libncurses6 libtinfo6 libpq5 libmariadb3 libgnutls30 zstd netcat-openbsd
+sudo apt-get install -y patchelf libedit2 libncurses6 libtinfo6 libpq5 libmariadb3 libgnutls30 zstd netcat-openbsd xvfb xauth bubblewrap apparmor-utils
 for library in libncurses libtinfo; do
     library_path=$(dpkg-query -L "${library}6" | grep "/${library}[.]so[.]6$")
     sudo ln -sf "$library_path" "${library_path%.6}.5"
 done
 ```
+
+[Native Desktop tests](testing.md#native-desktop-tests) use Bubblewrap, Xvfb and xauth. Install the browser libraries and load the [sandbox profile](#browser-for-coding-agents) before a full run.
 
 ### Docker
 

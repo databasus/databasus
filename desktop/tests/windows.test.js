@@ -9,7 +9,7 @@ import { resources, saved as loadSettings, sql, withPostgres } from "./backend-c
 import { observeResets } from "./resets.js";
 
 const temporaryHome = () => fs.mkdtempDisposableSync(join(process.env.LOCALAPPDATA, "Desktop é "));
-const windows = { skip: !isWindows };
+const windows = { skip: !isWindows && "requires Windows profile and process checks" };
 
 test("rejects unsafe Windows roots, permissions and junctions", windows, async (context) => {
   const home = temporaryHome();

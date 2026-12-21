@@ -12,6 +12,7 @@ from unittest.mock import patch
 from testing import test_selection
 from testing.test_selection import ROOT
 from testing.tests.runner_project import (
+    create_desktop_app,
     create_project,
     exclude_suites,
     get_environment,
@@ -725,7 +726,7 @@ func main(){
         extension = ".exe" if os.name == "nt" else ""
         executable = binary / ("pnpm" + extension)
         subprocess.run(["go", "build", "-o", str(executable), str(stub)], check=True, cwd=self.root)
-        for name in ("docker", "mise", "uv"):
+        for name in ("docker", "mise", "uv", "bwrap", "xvfb-run", "Xvfb", "xauth", "aa-exec"):
             shutil.copy2(executable, binary / (name + extension))
         self.environment["PATH"] = str(binary) + os.pathsep + self.environment["PATH"]
         self.environment.pop("DATABASUS_IMAGE", None)
@@ -735,6 +736,7 @@ func main(){
 
     def test_browser_plans_use_discovery_and_isolate_preparation_failures(self) -> None:
         self.install_browser_commands()
+        self.environment["DATABASUS_DESKTOP_APP"] = str(create_desktop_app(self.root))
         (self.package / "sum_test.go").write_text(
             'package arithmetic;import "testing";func TestSum(t *testing.T){}'
         )

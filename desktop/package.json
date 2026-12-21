@@ -4,8 +4,8 @@
   "type": "module",
   "main": "src/main.cjs",
   "scripts": {
-    "test": "node --test --test-concurrency=1 --test-skip-pattern=\"^offline\"",
-    "test:offline": "node --test --test-name-pattern=\"^offline\" tests/window.test.js",
+    "test": "node --test --test-reporter=./tests/reporter.js --test-concurrency=1 --test-skip-pattern=\"^offline\"",
+    "test:offline": "node --test --test-reporter=./tests/reporter.js --test-name-pattern=\"^offline\" tests/window.test.js",
     "format": "oxfmt",
     "lint": "oxfmt --check && oxlint"
   },
