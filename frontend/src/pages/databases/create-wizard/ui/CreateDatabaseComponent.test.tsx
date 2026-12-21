@@ -1259,6 +1259,19 @@ describe('completing the wizard', () => {
     });
 
     if (hasManualBackupStart) {
+      it('closes when the scheduler has already started the first logical backup', async () => {
+        declareCompletionServer(type);
+        mockServer.use(mockApi.post('/logical-backups', 409, buildProblem('already_running', 409)));
+        const { onCreated, onClose } = renderCompletableWizard();
+        await reachCompletionStep();
+
+        await clickComplete();
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(onCreated).toHaveBeenCalledTimes(1);
+        expect(countRequests({ method: 'POST', path: backupStartPath })).toBe(1);
+      });
+
       it('sends only the backup start again when Complete follows a failed backup start', async () => {
         const completionServer = declareCompletionServer(type);
         completionServer.isBackupStartRefused = true;
