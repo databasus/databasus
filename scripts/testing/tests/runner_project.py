@@ -95,6 +95,7 @@ def use_repository_backend(backend: Path) -> None:
 def create_desktop_app(root: Path) -> Path:
     app = root / "Desktop build"
     (app / "resources/app/src").mkdir(parents=True)
+    (app / "resources/app/package.json").write_text('{"main":"src/main.cjs"}')
     suffix = ".exe" if os.name == "nt" else ""
     for name in ("electron" + suffix, "resources/databasus" + suffix, "resources/app/src/main.cjs"):
         (app / name).touch()

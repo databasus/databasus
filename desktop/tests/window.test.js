@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempDisposableSync } from "node:fs";
+import { mkdtempDisposableSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -9,6 +9,7 @@ import { _electron } from "../../frontend/node_modules/@playwright/test/index.mj
 import { installation, profileRoot, resources, sql, withPostgres } from "./backend-cluster.js";
 import { executable, isWindows } from "../src/tools.js";
 import { listen } from "./listener.js";
+import * as workspace from "./workspace.mjs";
 
 function createHome() {
   return mkdtempDisposableSync(join(isWindows ? process.env.LOCALAPPDATA : tmpdir(), "Desktop é "));
@@ -151,7 +152,7 @@ test("refocuses and isolates the same packaged window on relaunch", async (conte
       },
       { times: 1 },
     );
-    await context.waitFor(() => assert.ok(navigation), polling);
+    await context.waitFor(() => assert.ok(navigation), workspace.polling);
 
     let originalBackends;
     try {
@@ -197,51 +198,21 @@ test("refocuses and isolates the same packaged window on relaunch", async (conte
   });
 });
 
-const polling = { interval: 500, timeout: 120000 };
-const account = {
-  name: "Desktop",
-  email: "owner@example.com",
-  password: "desktop-password-123",
-};
-
 async function createWorkspace(page) {
-  async function callApi({ path, body, method, token }) {
-    const url = "/api/v1/" + path + (token ? "?token=" + encodeURIComponent(token) : "");
-    const response = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) throw new Error(path + " returned " + response.status);
-
-    return token ? response.bytes() : response.json();
-  }
-
-  const request = (path, body, method = body ? "POST" : "GET") =>
-    page.evaluate(callApi, { path, body, method });
-  const download = (path, { token }) => page.evaluate(callApi, { path, token });
-
-  const { userId } = await request("users", account);
+  const api = workspace.getApi(page);
+  const { request } = api;
+  const { userId } = await request("users", workspace.account);
   await page.evaluate((id) => localStorage.setItem("databasus_user_id", id), userId);
 
-  const key = await download("master-key-downloads", await request("master-key-exports", {}));
-  const { pendingOnboardingSteps } = await request("instance-backup-statuses");
-  for (const step of pendingOnboardingSteps) {
-    await request("onboarding-steps/" + step, { isCompleted: true }, "PUT");
-  }
+  const key = await api.exportKey();
+  const workspaceId = await workspace.finishSetup(request);
+  const { id: storageId } = await api.createLocalStorage(workspaceId);
 
-  const { id: workspaceId } = await request("workspaces", { name: "Original workspace" });
-  const { id: storageId } = await request("storages", {
-    workspaceId,
-    name: "Archive",
-    settings: { type: "LOCAL" },
-  });
-
-  return { request, download, key, workspaceId, storageId };
+  return { ...api, key, workspaceId, storageId };
 }
 
 async function prepareRecovery(page, context) {
-  const { request, download, key, workspaceId } = await createWorkspace(page);
+  const { request, downloadArchive, storageId, key, workspaceId } = await createWorkspace(page);
 
   async function getCompletedBackup() {
     const [latest] = (await request("instance-backups?limit=1")).items;
@@ -249,11 +220,8 @@ async function prepareRecovery(page, context) {
     return latest;
   }
 
-  const backup = await context.waitFor(getCompletedBackup, polling);
-  const archiveToken = await request("instance-backups/" + backup.id + "/download-tokens", {
-    copyId: backup.copies[0].id,
-  });
-  const archive = await download("instance-backup-downloads", archiveToken);
+  const backup = await context.waitFor(getCompletedBackup, workspace.polling);
+  const archive = await downloadArchive(backup, storageId);
 
   const renamed = await request("workspaces/" + workspaceId, { name: "Renamed workspace" }, "PUT");
   assert.equal(renamed.name, "Renamed workspace");
@@ -269,36 +237,11 @@ test("restores the original workspace in the same packaged window", async (conte
     const { archive, key } = await prepareRecovery(page, context);
     await page.goto("http://127.0.0.1/databasus-settings");
 
-    const button = (name) => page.getByRole("button", { name, exact: true });
-    await button("Recover from backup").click();
-    const dialog = page.getByRole("dialog");
-    await dialog.locator('input[type="file"]').setInputFiles({
-      name: "desktop.dbbackup",
-      mimeType: "application/octet-stream",
-      buffer: Buffer.from(archive),
-    });
+    await page.getByRole("button", { name: "Recover from backup", exact: true }).click();
+    await workspace.importArchive(page, { archive, key });
 
-    const field = dialog.getByLabel("Master key of the source installation", { exact: true });
-    await field.evaluate((input, key) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData("text/plain", new TextDecoder().decode(key));
-      const paste = new ClipboardEvent("paste", {
-        clipboardData,
-        bubbles: true,
-        cancelable: true,
-      });
-      input.dispatchEvent(paste);
-    }, key);
-
-    await button("Upload and check").click();
-    await dialog.getByRole("checkbox").check({ timeout: 120000 });
-    await button("Replace this installation").click();
-
-    await page.getByPlaceholder("your@email.com").fill(account.email, { timeout: 120000 });
-    await page.getByPlaceholder("********", { exact: true }).fill(account.password);
-    await button("Sign in").click();
-
-    await page.getByText("Original workspace", { exact: true }).first().waitFor();
+    const { version = "dev" } = JSON.parse(readFileSync(join(installation, "build.json")));
+    await workspace.signIn(page, { version, method: "dev" });
   });
 
   if (isWindows) {
@@ -317,36 +260,16 @@ function prepareDatabases({ root, candidate }) {
   sql(root, "CREATE TABLE notes AS VALUES (1, 'draft'), (2, 'paid')", "orders");
 
   return {
-    type: "POSTGRES_LOGICAL",
+    ...workspace.postgres,
     host: "127.0.0.1",
     port: candidate.postgresPort,
-    username: "postgres",
     password: candidate.postgresPassword,
-    sslMode: "disable",
-    sshTunnel: { isEnabled: false },
-    cpuCount: 1,
   };
 }
 
 async function scheduleHiddenBackup({ page, window, connection, context }) {
   const { request, workspaceId, storageId } = await createWorkspace(page);
-  const { id } = await request("databases", {
-    workspaceId,
-    name: "Orders",
-    notifierIds: [],
-    settings: {
-      ...connection,
-      database: "orders",
-      includeSchemas: [],
-      excludeTables: [],
-      excludeTableData: [],
-      isSkipUserMappings: false,
-    },
-  });
-
-  const path = "backup-configs/" + id;
-  const config = await request(path);
-  assert.equal(config.isBackupsEnabled, false);
+  const orders = await workspace.createOrders(request, { workspaceId, connection });
 
   const hasReopened = await window.evaluateHandle((w) => {
     w.close();
@@ -360,24 +283,7 @@ async function scheduleHiddenBackup({ page, window, connection, context }) {
   });
   assert.equal(await window.evaluate((w) => w.isVisible()), false);
 
-  await request(
-    path,
-    {
-      isBackupsEnabled: true,
-      encryption: "ENCRYPTED",
-      storages: [{ storageId }],
-      settings: config.settings,
-    },
-    "PUT",
-  );
-
-  const backup = await context.waitFor(async () => {
-    const [latest] = (await request("logical-backups?databaseId=" + id)).items;
-    assert.equal(latest?.status, "COMPLETED");
-    return latest;
-  }, polling);
-
-  assert.equal(backup.encryption, "ENCRYPTED");
+  const backup = await workspace.scheduleBackup({ request, context, storageId, orders });
   assert.equal(await hasReopened.evaluate((check) => check()), false);
 
   return { request, backup };
@@ -405,19 +311,13 @@ test("offline restore uses the encrypted backup scheduled while the window is hi
 
         await context.waitFor(() => window.evaluate((w) => w.isVisible()).then(assert.ok));
 
-        const restore = await request("restores", {
+        await workspace.restoreOrders({
+          request,
+          context,
+          connection,
           backupId: backup.id,
-          target: {
-            ...connection,
-            database: "restored",
-            isExcludeExtensions: false,
-            isRestoreOwnership: false,
-            isRestorePrivileges: false,
-          },
+          database: "restored",
         });
-        await context.waitFor(async () => {
-          assert.equal((await request("restores/" + restore.id)).status, "COMPLETED");
-        }, polling);
 
         const rows = "SELECT * FROM notes ORDER BY 1";
         assert.equal(sql(root, rows, "restored"), sql(root, rows, "orders"));

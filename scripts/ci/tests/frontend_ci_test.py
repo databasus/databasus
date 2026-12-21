@@ -129,6 +129,7 @@ class FrontendCiTest(unittest.TestCase):
                 "lint-python",
                 "lint-shell",
                 "test-scripts",
+                "test-desktop-debian",
                 "dockerfile-scan",
                 "dependency-review",
             },

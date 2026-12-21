@@ -40,6 +40,11 @@
     "suites": ["desktop"]
   },
   {
+    "name": "Debian 12 Desktop package (opt-in)",
+    "platforms": ["linux/amd64"],
+    "suites": ["desktop-e2e-debian-12"]
+  },
+  {
     "name": "Server image and upgrades",
     "platforms": ["linux/amd64", "linux/arm64"],
     "targets": ["cmd/databasus:TestBinary", "cmd/databasus:TestDockerDumpEnvironment", "e2e/upgrade", "internal/modules/instancebackups/e2e"],

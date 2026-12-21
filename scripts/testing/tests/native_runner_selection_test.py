@@ -762,6 +762,7 @@ func main(){
         for args in ((), ("--change", "example")):
             result = self.invoke(*args)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("desktop-e2e-debian-12", result.stdout)
             if args:
                 self.assertIn("src/features/edit-notifier/", result.stdout)
             for name in ("scripts", "review-hooks"):

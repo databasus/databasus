@@ -1372,3 +1372,12 @@ Desktop checks MUST run as an ordinary user with the application sandbox and pro
 - **THEN** the run leaves no owned processes, listeners, test profiles or temporary application
 - **AND** the real user profile, a neighboring test and its data, and the shared test database remain intact
 - **AND** the log records the interruption and any cleanup failure
+
+### Requirement: Run the Debian Desktop E2E
+
+On Linux x64, `mise run test-group desktop-e2e-debian-12` SHALL run the installed Desktop scenario. The local default and native Desktop groups MUST leave it opt-in.
+
+#### Scenario: Finish or interrupt the run
+
+- **WHEN** the group succeeds, fails or is interrupted
+- **THEN** it releases its own resources and preserves supplied builds and unrelated data

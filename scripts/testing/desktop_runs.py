@@ -1,7 +1,6 @@
-"""Run both native Desktop checks against one unpacked application."""
+"""Prepare native and installed Desktop checks without concurrent dependency writes."""
 
 import ctypes
-import json
 import os
 import shutil
 import subprocess
@@ -10,8 +9,8 @@ import time
 from pathlib import Path
 
 from ci.ci_selection import native_platform
-from desktop_build import get_build_commands
-from desktop_tools import require_file
+from desktop_build import check_application, get_build_commands
+from test_plan import DEBIAN_SUITE
 
 from testing.test_execution import Execution
 from testing.test_selection import ROOT
@@ -19,7 +18,7 @@ from testing.test_selection import ROOT
 TARGETS = {"linux/amd64": "linux-x64", "linux/arm64": "linux-arm64", "windows/amd64": "win32-x64"}
 
 
-def get_application(execution: Execution, directory: Path) -> Path:
+def get_application(execution: Execution, directory: Path, version: str = "") -> Path:
     target = TARGETS[native_platform()]
     supplied = os.getenv("DATABASUS_DESKTOP_APP")
 
@@ -28,7 +27,11 @@ def get_application(execution: Execution, directory: Path) -> Path:
             raise ValueError("missing DATABASUS_DESKTOP_APP")
 
         for step, command in get_build_commands(target, directory).items():
-            if not execution.run("desktop-build-" + step, command):
+            if not execution.run(
+                "desktop-build-" + step,
+                command,
+                environment={"VITE_APP_VERSION": version} if version else None,
+            ):
                 raise ValueError(f"Desktop build failed at {step}")
 
         return directory / "desktop" / target
@@ -39,7 +42,9 @@ def get_application(execution: Execution, directory: Path) -> Path:
         raise ValueError("DATABASUS_DESKTOP_APP must be an absolute path")
 
     app = app.resolve(strict=True)
-    check_application(app, target)
+    metadata = check_application(app, target)
+    if version and metadata.get("version") != version:
+        raise ValueError(f"expected Desktop version {version}")
 
     if sys.platform == "win32" and not execution.run(
         "desktop-install",
@@ -48,23 +53,6 @@ def get_application(execution: Execution, directory: Path) -> Path:
         raise ValueError("Desktop dependency installation failed")
 
     return app
-
-
-def check_application(app: Path, target: str) -> None:
-    identity = json.loads((app / "build.json").read_text(encoding="utf-8"))
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-
-    if (
-        not isinstance(identity, dict)
-        or identity.get("target") != target
-        or identity.get("revision") != revision
-    ):
-        raise ValueError(f"expected Desktop build {target} at {revision}")
-
-    suffix = ".exe" if sys.platform == "win32" else ""
-    require_file(app / ("electron" + suffix))
-    require_file(app / "resources/app/src/main.cjs")
-    require_file(app / "resources" / ("databasus" + suffix))
 
 
 def check_host() -> None:
@@ -106,17 +94,36 @@ def get_linux_command(app: Path) -> list[str]:
     return command
 
 
-def run_desktop(execution: Execution) -> None:
-    directory = execution.directory / "desktop"
+def run_desktop_suites(execution: Execution, suites: list[str]) -> None:
+    for suite in ("desktop", DEBIAN_SUITE):
+        if suite in suites and not execution.stopping.is_set():
+            run_desktop(execution, suite)
+
+
+def run_desktop(execution: Execution, suite: str) -> None:
+    directory = execution.directory / suite
     started = time.monotonic()
     try:
         directory.mkdir(mode=0o700)
+
+        if suite == DEBIAN_SUITE:
+            app = get_application(execution, directory, "0.0.2")
+            execution.marker.touch()
+            args = [sys.executable, "-u", "scripts/desktop_e2e_debian.py", str(directory), str(app)]
+            execution.run(
+                suite,
+                ["xvfb-run", "-a", *args],
+                environment={"TMPDIR": str(directory)},
+            )
+            return
+
         check_host()
         app = get_application(execution, directory)
         prefix = get_linux_command(app) if sys.platform == "linux" else []
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         execution.fail(f"Desktop preparation failed in {time.monotonic() - started:.2f}s: {error}")
-        execution.report("not started: desktop desktop-offline", is_error=True)
+        names = "desktop desktop-offline" if suite == "desktop" else suite
+        execution.report(f"not started: {names}", is_error=True)
     else:
         execution.report(f"Desktop prepared in {time.monotonic() - started:.2f}s: {app}")
 

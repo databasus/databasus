@@ -7,7 +7,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from test_plan import SUITE_NAMES, FrontendSelector, SuiteSelector, read_plan
+from test_plan import DEFAULT_SUITES, FrontendSelector, SuiteSelector, read_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -182,7 +182,7 @@ def select_local(change: str | None) -> Selection:
     frontend: list[FrontendSelector] = []
     requests: list[dict[str, object]] = []
     if change is None:
-        for name in (*SUITE_NAMES, "frontend"):
+        for name in (*DEFAULT_SUITES, "frontend"):
             names.append(name)
         requests.append({})
     else:

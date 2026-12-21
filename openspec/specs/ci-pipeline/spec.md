@@ -176,32 +176,32 @@ When one backend test group fails, the other groups SHALL run to completion and 
 
 ### Requirement: Publishing and release require the lint and every test group
 
-CI SHALL select a release version, publish an image or create a release only after the existing lint, security and image checks and every required test suite have passed for the same commit. Every required architecture, whole group and shard SHALL be included. Failed, cancelled, skipped, missing or timed-out required checks SHALL prevent these operations; an explicitly unavailable version scenario does not excuse a missing suite. Parallel execution SHALL NOT permit a result from one architecture to stand in for the other.
+CI SHALL select a release version, publish an image or create a release only after lint, security, image checks and all required jobs pass for the same commit. For matrix jobs, every configured architecture, group and shard MUST pass. The release gate does not detect entries removed from the matrix.
 
 #### Scenario: Lint fails on main
 
-- **WHEN** backend lint fails on a push to `main` while every required test passes
-- **THEN** CI selects no release version, publishes no image and creates no release
+- **WHEN** backend lint fails on main despite all tests passing
+- **THEN** version selection and publication remain blocked
 
 #### Scenario: One group fails on main
 
-- **WHEN** all other prerequisites pass but one arm64 physical shard fails
-- **THEN** CI selects no release version, publishes no image and creates no release
+- **WHEN** one configured arm64 physical shard fails
+- **THEN** version selection and publication remain blocked
 
 #### Scenario: The upgrade test fails on main
 
-- **WHEN** all other prerequisites pass but the upgrade check fails on either architecture
-- **THEN** CI selects no release version, publishes no image and creates no release
+- **WHEN** the upgrade check fails on either configured architecture
+- **THEN** version selection and publication remain blocked
 
 #### Scenario: A required check is cancelled or skipped
 
-- **WHEN** any required architecture's test check is cancelled, skipped, missing or times out
-- **THEN** its absence of success prevents version selection and every publication operation
+- **WHEN** a configured required check is cancelled, skipped, missing or times out
+- **THEN** version selection and publication remain blocked
 
 #### Scenario: Only x64 passes
 
-- **WHEN** every amd64 check passes but the corresponding arm64 checks have not all passed
-- **THEN** the commit is not eligible for release
+- **WHEN** all amd64 checks pass but a configured arm64 check has yet to pass
+- **THEN** the commit remains ineligible for release
 
 ### Requirement: The lint jobs check Go dependencies
 
@@ -388,7 +388,7 @@ The local command without shard selection SHALL continue to run the complete UI 
 
 CI SHALL run the main browser end-to-end suite in its own `test-e2e-browser` checks on both required architectures for automatic `main` runs and manual `develop` runs, with no develop exemption. These checks SHALL run the suite's unit checks and complete real-application scenario suite. Three separate `test-e2e-browser-lifecycle` groups, `failures`, `interruption` and `isolation`, SHALL cover the applicable lifecycle probes on each architecture. Every lifecycle probe SHALL belong to exactly one group under the same execution environment. New tests and test files SHALL join a group automatically; existing image-dependent exclusions SHALL remain the same as for the complete local lifecycle command.
 
-All checks SHALL use documented local entry points, repository-pinned tools and committed lockfiles against the matching candidate image of the commit, without rebuilding the application image. Each main-scenario and lifecycle check SHALL start after candidates are available, independently of backend lint, backend-group results and the other browser checks. Release version selection and publication SHALL require both main-scenario checks and all six lifecycle results in addition to existing prerequisites. A failed, cancelled, skipped, missing or timed-out required result SHALL prevent these operations. A browser failure SHALL NOT cancel unrelated checks, and diagnostics SHALL mask secrets.
+All checks SHALL use documented local entry points, repository-pinned tools and committed lockfiles against the matching candidate image of the commit, without rebuilding the application image. Each main-scenario and lifecycle check SHALL start after candidates are available, independently of backend lint, backend-group results and the other browser checks. Release version selection and publication SHALL require successful results from every configured main-scenario and lifecycle matrix entry in addition to existing prerequisites. A failed, cancelled, skipped, missing or timed-out result for a configured entry SHALL prevent these operations. A browser failure SHALL NOT cancel unrelated checks, and diagnostics SHALL mask secrets.
 
 The complete local lifecycle command SHALL continue to run every applicable probe when no group is selected. Explicit group selection SHALL preserve failure reporting, signal handling, cleanup and isolation guarantees. Invalid groups or a selected group with no collected cases SHALL fail rather than report a successful empty run.
 
@@ -425,12 +425,12 @@ The complete local lifecycle command SHALL continue to run every applicable prob
 
 #### Scenario: Main scenarios finish before lifecycle verification
 
-- **WHEN** both main-scenario checks pass while one lifecycle group is still running
-- **THEN** publication remains blocked until every required lifecycle result passes
+- **WHEN** all configured main-scenario checks pass while one lifecycle group is still running
+- **THEN** publication remains blocked until every configured lifecycle check passes
 
 #### Scenario: A required lifecycle result is unavailable
 
-- **WHEN** the main scenarios and other lifecycle groups pass but one required group is cancelled, skipped, missing or times out
+- **WHEN** the main scenarios and other lifecycle groups pass but a configured lifecycle check is cancelled, skipped, missing or times out
 - **THEN** version selection and publication remain blocked
 
 #### Scenario: A developer runs the complete lifecycle suite
@@ -680,31 +680,27 @@ Release version selection and all subsequent publication SHALL require a success
 
 ### Requirement: Release CI tests both supported architectures natively
 
-Every automatic release-workflow run on a push to `main` and every manual release-workflow run on `develop` SHALL execute the same required test suites on native amd64 and arm64 runners. These suites SHALL include every backend group and shard, verification agent unit tests and Docker and Podman end-to-end tests, frontend unit and screen tests, browser UI tests, real-backend browser end-to-end tests and their unit and lifecycle checks, repository script tests, all filesystem test groups and the upgrade suite. Architecture-independent lint and security scans need not be duplicated. The review-hook suite and standalone browser lifecycle-interruption suite remain outside this requirement.
-
-Each test check SHALL identify its architecture and, where applicable, its group and shard. A failure on one architecture SHALL NOT cancel the other architecture or unrelated test checks. A supported suite SHALL NOT be skipped, allowed to fail or run through processor emulation to obtain an architecture's successful result. Manual runs SHALL NOT select a release version or publish release artifacts.
+Release CI SHALL run the Debian 12 Desktop E2E on native amd64 only. All other required suites MUST run on native amd64 and arm64, including every backend group and shard, agent and browser suites, frontend, repository scripts, filesystems and upgrades. Architecture-independent checks need no duplication. Review hooks and standalone lifecycle interruption checks remain local.
 
 #### Scenario: An automatic main run starts
 
-- **WHEN** a push to `main` starts release CI
-- **THEN** every required test suite runs on native amd64 and arm64 runners
-- **AND** its reported result identifies the architecture
+- **WHEN** a push to main starts release CI
+- **THEN** all required checks run and identify their architecture and applicable group or shard
 
 #### Scenario: A maintainer verifies develop
 
-- **WHEN** a maintainer starts release CI manually on `develop`
-- **THEN** the same required test suites run on both architectures, including real-backend browser end-to-end tests
-- **AND** the run selects no release version and publishes no release artifacts
+- **WHEN** a maintainer starts release CI manually on develop
+- **THEN** the same checks run without selecting a version or publishing artifacts
 
 #### Scenario: One architecture fails
 
-- **WHEN** an arm64 test check fails while amd64 checks and other arm64 checks are running
-- **THEN** those checks continue and report their own outcomes
+- **WHEN** a required check fails
+- **THEN** the other checks continue and release remains blocked
 
 #### Scenario: An architecture's check is missing
 
-- **WHEN** the release workflow loses one required suite or shard for either architecture
-- **THEN** the repository's automated workflow checks fail without needing a hosted run
+- **WHEN** a configured required job, including the amd64 Debian E2E, has no successful result for the commit
+- **THEN** version selection and publication remain blocked
 
 ### Requirement: Unavailable database images have explicit architecture exclusions
 

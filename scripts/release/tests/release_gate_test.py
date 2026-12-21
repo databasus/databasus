@@ -30,6 +30,7 @@ RELEASE_GATE_JOBS = {
     "lint-python",
     "lint-shell",
     "test-scripts",
+    "test-desktop-debian",
     "lint-workflows",
     "test-backend",
     "test-frontend",
