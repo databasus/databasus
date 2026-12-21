@@ -1456,25 +1456,26 @@ Cleanup diagnostics SHALL identify a failed operation, distinguish denial from u
 - **WHEN** a listing or deletion error contains credentials or a signed URL
 - **THEN** the response and logs omit those details
 
-### Requirement: Google Cloud Storage requests tolerate changes to Accept-Encoding
+### Requirement: S3 requests tolerate changes to Accept-Encoding
 
-For S3 storage configured with the endpoint host `storage.googleapis.com`, Databasus SHALL authenticate requests with the configured credentials and region using SigV4 without including `accept-encoding` in SignedHeaders. The exception SHALL apply before bucket addressing and SHALL preserve all other signing, checksum and destination checks.
+Databasus SHALL omit Accept-Encoding from outgoing S3 requests and from SigV4 SignedHeaders for every endpoint. It SHALL preserve the configured credentials, signing region, final host and path, all other signing, checksum and destination checks, and the original bytes of stored objects.
 
-#### Scenario: An existing storage continues working after upgrade
+#### Scenario: An existing Google storage continues working after upgrade
 
 - **WHEN** an authorized backup uses the saved Google endpoint, HMAC credentials and region `auto`, and Google changes Accept-Encoding before checking the signature
 - **THEN** a small upload and a multipart upload both succeed without editing the storage or rotating keys
 - **AND** the same signing rule covers connection probes, metadata, reads, listings, cleanup and repeated attempts
 
+#### Scenario: A proxy rewrites the header
+
+- **WHEN** a proxy adds or replaces Accept-Encoding before the storage verifies an otherwise valid request
+- **THEN** location and versioning reads, connection probes, uploads, downloads and deletion remain authenticated
+- **AND** the downloaded content matches the original bytes
+
 #### Scenario: Either bucket address form is used
 
-- **WHEN** the bucket appears in the path or as a subdomain of the Google endpoint
-- **THEN** the request signs the final host and path without signing Accept-Encoding
-
-#### Scenario: A different endpoint resembles Google
-
-- **WHEN** the configured host is an AWS endpoint or a custom host such as `storage.googleapis.com.example.org`
-- **THEN** its S3 requests retain the existing signing behavior
+- **WHEN** an AWS, Google or custom endpoint uses path or virtual host addressing, including a custom host such as `storage.googleapis.com.example.org`
+- **THEN** requests sign the final host and path without sending or signing Accept-Encoding
 
 ### Requirement: Google Cloud Storage reads preserve backup bytes
 

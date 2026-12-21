@@ -285,7 +285,7 @@ func TestBucketAddressing(t *testing.T) {
 		requests  int32
 	}{
 		{"uses path addressing with a custom endpoint", "http://storage.example", "backups", false, "storage.example", "/backups/archive.parts", "eu-west-1", nil, 1},
-		{"keeps standard signing with a Google lookalike", "https://storage.googleapis.com.example.org", "backups", false, "storage.googleapis.com.example.org", "/backups/archive.parts", "eu-west-1", nil, 1},
+		{"uses path addressing with a Google lookalike", "https://storage.googleapis.com.example.org", "backups", false, "storage.googleapis.com.example.org", "/backups/archive.parts", "eu-west-1", nil, 1},
 		{"keeps the bucket after a gateway path on AWS", "https://s3.eu-west-1.amazonaws.com/gateway", "backups", false, "s3.eu-west-1.amazonaws.com", "/gateway/backups/archive.parts", "eu-west-1", nil, 1},
 		{"defaults to HTTPS with a gateway path", "storage.example/a-._~9/b/", "backups", false, "storage.example", "/a-._~9/b/backups/archive.parts", "eu-west-1", nil, 1},
 		{"uses a virtual host when requested", "http://storage.example", "backups", true, "backups.storage.example", "/archive.parts", "eu-west-1", nil, 1},
@@ -315,6 +315,8 @@ func TestBucketAddressing(t *testing.T) {
 
 			var requests, dials atomic.Int32
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assertS3SigningHeaders(t, r)
+
 				attempt := requests.Add(1)
 				if lookup := scenario.lookup; lookup != nil && attempt == 1 {
 					assert.Equal(t, lookup.host, r.Host)
@@ -336,7 +338,6 @@ func TestBucketAddressing(t *testing.T) {
 
 				assert.False(t, r.URL.Query().Has("location"))
 				assert.True(t, hasSigningRegion(r, "eu-west-1"))
-				assert.Contains(t, getSignedHeaders(r), "accept-encoding")
 				assert.Equal(t, scenario.host, r.Host)
 				assert.Equal(t, scenario.path, r.URL.Path)
 				writeXMLResponse(w, 403, "<Error><Code>AccessDenied</Code></Error>")
@@ -441,10 +442,17 @@ func TestGatewayTransfers(t *testing.T) {
 	}
 }
 
-func getSignedHeaders(request *http.Request) []string {
+func assertS3SigningHeaders(t *testing.T, request *http.Request) {
+	t.Helper()
+
 	_, fields, _ := strings.Cut(request.Header.Get("Authorization"), "SignedHeaders=")
 	names, _, _ := strings.Cut(fields, ",")
-	return strings.Split(names, ";")
+	headers := strings.Split(names, ";")
+
+	assert.Contains(t, headers, "host")
+	assert.Contains(t, headers, "x-amz-date")
+	assert.NotContains(t, headers, "accept-encoding")
+	assert.Empty(t, request.Header.Values("Accept-Encoding"))
 }
 
 func TestGCSSigning(t *testing.T) {
@@ -458,13 +466,8 @@ func TestGCSSigning(t *testing.T) {
 
 	var writes atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		headers := getSignedHeaders(r)
-
+		assertS3SigningHeaders(t, r)
 		assert.True(t, hasSigningRegion(r, "auto"))
-		assert.Contains(t, headers, "host")
-		assert.Contains(t, headers, "x-amz-date")
-		assert.NotContains(t, headers, "accept-encoding")
-		assert.Subset(t, []string{"identity"}, r.Header.Values("Accept-Encoding"))
 
 		if r.Method == http.MethodPut {
 			assert.Equal(t, "backups.storage.googleapis.com", r.Host)
