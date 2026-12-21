@@ -182,7 +182,7 @@ func (m *physicalMethod) planClaims(ctx context.Context, batch claimBatch) (clai
 			continue
 		}
 
-		estimateMb, isFit := PlanPhysicalRestore(batch.FreeDiskMb, *estimate, estimate.WalSegmentSizeBytes)
+		estimateMb, isFit := PlanPhysicalRestore(batch.FreeDiskMb, *estimate, batch.CanUseStagedPhysicalRestore)
 		if !isFit {
 			continue
 		}

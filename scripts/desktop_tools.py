@@ -13,9 +13,8 @@ from desktop import linux
 from desktop.clients import ROOT, copy_clients, get_requirements
 
 ARCHES = {"x64": "amd64", "arm": "arm64"}
-TARGETS = ("windows-x64", *ARCHES)
+TOOL_DIRECTORIES = {"linux-x64": "x64", "linux-arm64": "arm", "win32-x64": "windows-x64"}
 VENDOR = ROOT / "assets/desktop"
-OUTPUT = ROOT / "temp/desktop-tools"
 READERS = "sqlite-reader-binaries"
 
 
@@ -38,6 +37,28 @@ def build_reader(path: Path, arch: str) -> None:
     )
 
 
+def require_file(path: Path) -> None:
+    if not path.is_file():
+        raise FileNotFoundError(f"missing Desktop program: {path}")
+
+
+def check_programs(tools: Path) -> None:
+    server = tools / "postgresql/postgresql-17"
+    if tools.name == "windows-x64":
+        for folder, commands in get_requirements().items():
+            for command in commands:
+                require_file(tools / folder / command)
+
+        binaries = server / "bin"
+        suffix = ".exe"
+    else:
+        binaries = server / "lib/postgresql/17/bin"
+        suffix = ""
+
+    for program in ("initdb", "pg_ctl", "postgres", "pg_resetwal"):
+        require_file(binaries / (program + suffix))
+
+
 def prepare(stage: Path) -> None:
     target = stage.name
     bundle = stage / "bundle"
@@ -46,15 +67,17 @@ def prepare(stage: Path) -> None:
     shutil.copytree(VENDOR / target / "tools", tools)
     shutil.copytree(stage.parent / READERS, bundle / READERS)
 
+    check_programs(tools)
+
     if target in ARCHES:
         commands = get_requirements("linux", ARCHES[target])
         copy_clients(ROOT / "assets/tools" / target, commands, tools)
         linux.set_paths(tools)
 
 
-def publish(staging: Path) -> None:
+def publish(staging: Path, directories: tuple[str, ...]) -> None:
     with ExitStack() as rollback:
-        for target in TARGETS:
+        for target in directories:
             destination = staging.parent / target
             staged = staging / target
             readers = destination / "bundle" / READERS
@@ -76,30 +99,35 @@ def publish(staging: Path) -> None:
 
 
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("targets", nargs="+", choices=TOOL_DIRECTORIES)
+    arguments = parser.parse_args()
+    output = arguments.root / "desktop-tools"
+    directories = tuple(TOOL_DIRECTORIES[target] for target in arguments.targets)
 
     try:
-        if VENDOR.resolve() != VENDOR or OUTPUT.resolve() != OUTPUT:
+        if VENDOR.resolve() != VENDOR or output.resolve() != output:
             raise ValueError("unsafe Desktop assets or output directory")
 
-        OUTPUT.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=OUTPUT) as work:
+        output.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=output) as work:
             scratch = Path(work)
 
             for arch in ARCHES.values():
                 build_reader(scratch / READERS / f"databasus-sqlite-reader-linux-{arch}", arch)
 
-            for target in TARGETS:
-                prepare(scratch / target)
+            for directory in directories:
+                prepare(scratch / directory)
 
-            publish(scratch)
+            publish(scratch, directories)
     except (OSError, ValueError, LookupError, subprocess.SubprocessError) as error:
-        print(error, file=sys.stderr)
+        print(f"{', '.join(arguments.targets)}: {error}", file=sys.stderr)
         return 1
 
     with suppress(OSError):
-        for target in TARGETS:
-            os.write(1, os.fsencode(f"Built {OUTPUT / target / 'bundle'}\n"))
+        for directory in directories:
+            os.write(1, os.fsencode(f"Built {output / directory / 'bundle'}\n"))
 
     return 0
 

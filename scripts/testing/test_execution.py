@@ -198,9 +198,11 @@ class Execution:
                     self.fail(f"temporary reader account cleanup not confirmed: {status.name}")
                     break
                 time.sleep(0.05)
-        root = self.directory / "go"
-        # Windows keeps the test executable locked until the elevated supervisor exits
-        # even after its final account cleanup has written the confirmation.
+
+        self.remove_directory(self.directory / "go")
+
+    def remove_directory(self, root: Path) -> None:
+        # Windows can keep executables and Electron profile files locked during process exit.
         release_deadline = time.monotonic() + 5
         while root.exists():
             try:

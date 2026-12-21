@@ -51,6 +51,46 @@ PG_BIN=""
 COMBINE_IMAGE=""
 TARGET_TIME=""
 IS_VERIFY_BACKUPS=""
+IS_AGENT=""
+STAGING=/var/lib/postgresql/databasus-download
+case "${1:-}" in
+    --agent-prepare)
+        rm -rf "$STAGING"
+        mkdir -p "$STAGING/bundle"
+        exit 0
+        ;;
+    --agent-extract)
+        cd "$STAGING/bundle"
+        export LC_ALL=C
+        # Only regular members reach the command. GNU tar never creates links here.
+        # shellcheck disable=SC2016 # The member command expands the name supplied by tar.
+        tar -ixvvR --index-file=../databasus-index --to-command='
+            set -euC
+            case "$TAR_REALNAME" in
+                /*|*..*|*[!A-Za-z0-9_./-]*) exit 1 ;;
+            esac
+            mkdir -p -- "$(dirname -- "$TAR_REALNAME")"
+            cat >"$TAR_REALNAME"
+        '
+
+        # GNU tar accepts EOF without a trailer. Require both end blocks and reject skipped links.
+        awk '
+            $3 ~ /^[-d]/ && !zeros { next }
+            /: \*\* Block of NULs \*\*$/ { zeros++; next }
+            /: \*\* End of File \*\*$/ && zeros >= 2 { complete=1; next }
+            { invalid=1 }
+            END { exit (invalid || !complete) }
+        ' ../databasus-index
+        test -s MANIFEST.sha256
+        exit 0
+        ;;
+    --agent-restore)
+        IS_AGENT=1
+        IS_VERIFY_BACKUPS=1
+        shift
+        ;;
+esac
+
 while [ $# -gt 0 ]; do
     case "$1" in
         --pg-bin)
@@ -115,7 +155,10 @@ done
 SOURCE="${1:-}"
 OUT_DIR="${2:-databasus-restore}"
 
-if [ -z "$SOURCE" ]; then
+if [ -n "$IS_AGENT" ]; then
+    [ "$#" -eq 0 ] && [ -z "$COMBINE_IMAGE$PG_BIN" ] || exit 2
+    OUT_DIR=/var/lib/postgresql/databasus-restore
+elif [ -z "$SOURCE" ]; then
     usage
     exit 2
 fi
@@ -407,11 +450,11 @@ require_empty_target "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 OUT_ABS="$(cd "$OUT_DIR" && pwd)"
 BUNDLE_DIR="$OUT_ABS/bundle"
-mkdir -p "$BUNDLE_DIR"
 # DATA_DIR is resolved once the backup's major version is known (it decides the layout).
 
 # 1. Obtain the bundle.
 case "$SOURCE" in
+    "") BUNDLE_DIR=$STAGING/bundle ;;
     http://* | https://*)
         TAR_PATH="$OUT_ABS/restore.tar"
         echo "Downloading restore bundle..."
@@ -434,11 +477,27 @@ case "$SOURCE" in
 esac
 
 # 2. Extract.
-echo "Extracting bundle..."
-tar -xf "$TAR_PATH" -C "$BUNDLE_DIR"
+if [ -z "$IS_AGENT" ]; then
+    mkdir -p "$BUNDLE_DIR"
+    echo "Extracting bundle..."
+    tar -xf "$TAR_PATH" -C "$BUNDLE_DIR"
+fi
 
 # 3. Verify the transfer before touching the bytes (compressed WAL included).
-if [ -f "$BUNDLE_DIR/MANIFEST.sha256" ] && command -v sha256sum >/dev/null 2>&1; then
+if [ -n "$IS_AGENT" ]; then
+    (
+        cd "$BUNDLE_DIR" || exit 75
+        export LC_ALL=C
+        find . -type f ! -path ./MANIFEST.sha256 -printf '%P\0' >../databasus-files || exit 75
+        sort -z ../databasus-files -o ../databasus-files || exit 75
+        xargs -0 -r sha256sum -- <../databasus-files >../databasus-checksums || exit 75
+        cmp MANIFEST.sha256 ../databasus-checksums || {
+            [ "$?" -eq 1 ] || exit 75
+            echo "error: checksum verification failed" >&2
+            exit 1
+        }
+    )
+elif [ -f "$BUNDLE_DIR/MANIFEST.sha256" ] && command -v sha256sum >/dev/null 2>&1; then
     echo "Verifying checksums..."
     (cd "$BUNDLE_DIR" && sha256sum -c MANIFEST.sha256 >/dev/null) ||
         {
@@ -453,6 +512,14 @@ fi
 #    pg_combinebackup reads the manifest from the extracted directory.
 echo "Reconstructing data directory with pg_combinebackup..."
 RECON_DIR="$BUNDLE_DIR/recon"
+
+copy_bundle_file() {
+    if [ -n "$IS_AGENT" ] && [ -f "$1" ]; then
+        cp "$1" "$2" || exit 75
+    else
+        cp "$1" "$2"
+    fi
+}
 
 # Unpacks one backup of the bundle into $RECON_DIR/<name>.
 unpack_backup() {
@@ -476,31 +543,26 @@ unpack_backup() {
         *.zst)
             require_tool zstd \
                 "the backup is zstd-compressed; install zstd (e.g. apt-get install zstd / brew install zstd) and re-run"
-            zstd -dqc "$blob" | tar -xf - -C "$dst"
+            tar --use-compress-program=zstd -xf "$blob" -C "$dst"
             ;;
         *.gz)
-            gzip -dc "$blob" | tar -xf - -C "$dst"
+            tar -xzf "$blob" -C "$dst"
             ;;
         *)
             tar -xf "$blob" -C "$dst"
             ;;
     esac
 
-    cp "$src/backup_manifest" "$dst/backup_manifest"
-}
+    copy_bundle_file "$src/backup_manifest" "$dst/backup_manifest"
 
-# POSIX sh has no arrays, so the positional parameters collect pg_combinebackup's input directories:
-# a directory whose path holds a space stays one argument. The options were parsed above.
-unpack_backup full
-set -- "$RECON_DIR/full"
-# The bundle numbers the incrementals incr-1, incr-2, ... without gaps and without zero padding, so a
-# counter keeps incr-10 after incr-9 where a glob would sort it after incr-1.
-incr_number=1
-while [ -d "$BUNDLE_DIR/incr-$incr_number" ]; do
-    unpack_backup "incr-$incr_number"
-    set -- "$@" "$RECON_DIR/incr-$incr_number"
-    incr_number=$((incr_number + 1))
-done
+    if [ -n "$IS_VERIFY_BACKUPS" ]; then
+        verify_backup "$dst"
+    fi
+
+    if [ -n "$IS_AGENT" ]; then
+        rm "$blob" || exit 75
+    fi
+}
 
 # Checks one unpacked backup against its manifest. WAL is not parsed: the backup's own WAL is
 # replayed at startup, and the WAL after it is checked by recovery itself.
@@ -522,10 +584,20 @@ verify_backup() {
 
 if [ -n "$IS_VERIFY_BACKUPS" ]; then
     echo "Verifying backups against their manifests..."
-    for backup_dir in "$@"; do
-        verify_backup "$backup_dir"
-    done
 fi
+
+# POSIX sh has no arrays, so the positional parameters collect pg_combinebackup's input directories:
+# a directory whose path holds a space stays one argument. The options were parsed above.
+unpack_backup full
+set -- "$RECON_DIR/full"
+# The bundle numbers the incrementals incr-1, incr-2, ... without gaps and without zero padding, so a
+# counter keeps incr-10 after incr-9 where a glob would sort it after incr-1.
+incr_number=1
+while [ -d "$BUNDLE_DIR/incr-$incr_number" ]; do
+    unpack_backup "incr-$incr_number"
+    set -- "$@" "$RECON_DIR/incr-$incr_number"
+    incr_number=$((incr_number + 1))
+done
 
 # The backup's major version is its PG_VERSION (host-side file, so this works in --combine-image
 # mode too). It decides where the cluster goes under <out>, mirroring the image's PGDATA layout.
@@ -564,7 +636,10 @@ fi
 
 mkdir -p "$(dirname "$DATA_DIR")"
 rm -rf "$DATA_DIR"
-if [ -n "$COMBINE_IMAGE" ]; then
+if [ -n "$IS_AGENT" ] && [ "$#" -eq 1 ]; then
+    pg_combinebackup --dry-run "$1" -o "$DATA_DIR"
+    mv --no-copy -T "$1" "$DATA_DIR"
+elif [ -n "$COMBINE_IMAGE" ]; then
     # Run pg_combinebackup in the container as the host user (so the output stays
     # host-owned and the later chmod / WAL-wiring on the host can touch it) and bind
     # the output dir at its own absolute path so the input directories and $DATA_DIR resolve the
@@ -575,6 +650,10 @@ else
     pg_combinebackup "$@" -o "$DATA_DIR"
 fi
 chmod 700 "$DATA_DIR"
+
+if [ -n "$IS_AGENT" ]; then
+    rm -rf "$RECON_DIR" || exit 75
+fi
 
 # Included configuration and postgresql.auto.conf can carry independent recovery targets;
 # PostgreSQL rejects competing target kinds before an appended target can take effect.
@@ -901,7 +980,7 @@ if [ -d "$WAL_DIR" ] && [ -n "$(ls -A "$WAL_DIR" 2>/dev/null)" ]; then
                 zstd -dqc "$seg" >"$PLAIN_WAL_DIR/$(basename "${seg%.zst}")"
                 ;;
             *)
-                cp "$seg" "$PLAIN_WAL_DIR/"
+                copy_bundle_file "$seg" "$PLAIN_WAL_DIR/"
                 ;;
         esac
     done
@@ -967,6 +1046,10 @@ if [ -d "$WAL_DIR" ] && [ -n "$(ls -A "$WAL_DIR" 2>/dev/null)" ]; then
         echo "         max_prepared_transactions and max_locks_per_transaction to at least" >&2
         echo "         the primary's values and restart." >&2
     fi
+fi
+
+if [ -n "$IS_AGENT" ]; then
+    rm -rf "$STAGING" || exit 75
 fi
 
 CONTAINER_PGDATA="$(container_pgdata "$RESTORED_MAJOR")"

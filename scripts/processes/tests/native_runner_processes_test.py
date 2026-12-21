@@ -64,9 +64,15 @@ class NativeProcessesTest(unittest.TestCase):
 
     def test_descendants_survive_when_only_the_owner_is_killed(self) -> None:
         tree, child = self.start_tree()
+        started = get_process_start_time(child)
+        assert started is not None
+
         tree.kill_owner()
         tree.process.wait(timeout=10)
         self.assertTrue(tree.owns_process(child))
+
+        tree.close()
+        self.assertFalse(is_owner(child, started))
 
     @unittest.skipUnless(sys.platform == "linux", "Linux session ownership")
     def test_interruption_removes_a_detached_worker_after_its_owner_exits(self) -> None:

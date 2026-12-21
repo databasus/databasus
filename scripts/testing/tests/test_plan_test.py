@@ -63,6 +63,7 @@ class ParseSelectionTest(unittest.TestCase):
     def test_accepts_every_known_suite(self) -> None:
         for name in (
             "browser-ui",
+            "desktop",
             "e2e-browser",
             "e2e-unit",
             "lifecycle",
@@ -168,6 +169,7 @@ class ParseSelectionTest(unittest.TestCase):
 
     def test_refuses_an_unknown_suite(self) -> None:
         self.assert_refused(make_plan("suite test"), "names an unknown suite")
+        self.assert_refused(make_plan("suite desktop-offline"), "names an unknown suite")
 
     def test_refuses_commands(self) -> None:
         for line in ("mise run test", "mise run backend:test-package ./internal/lib/..."):

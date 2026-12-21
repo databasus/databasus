@@ -70,16 +70,7 @@ func (r *Runner) verifyPhysicalSet(ctx context.Context, spec verificationRestore
 }
 
 func (r *Runner) runRecoveryScript(ctx context.Context, spec verificationRestoreSpec, startedAt time.Time) bool {
-	if err := physicalrestore.StageScript(spec.JobContext, spec.Container); err != nil {
-		r.reportPhysicalAgentFailure(ctx, spec, err)
-
-		return false
-	}
-
-	scriptResult, err := physicalrestore.RunScript(spec.JobContext, spec.Container, physicalrestore.ScriptSpec{
-		BundlePath: spec.ArchivePath,
-		TargetTime: spec.Assignment.TargetTime,
-	})
+	scriptResult, err := physicalrestore.RunScript(spec.JobContext, spec.Container, spec.Assignment.TargetTime)
 	if err != nil {
 		r.reportPhysicalAgentFailure(ctx, spec, err)
 
@@ -267,11 +258,7 @@ func (r *Runner) isPhysicalFailureReported(ctx context.Context, spec verificatio
 
 // reportPhysicalAgentFailure reports without an exit code, so the server retries the attempt.
 func (r *Runner) reportPhysicalAgentFailure(ctx context.Context, spec verificationRestoreSpec, err error) {
-	if spec.ReportIfDiskLimitHit() {
-		return
-	}
-
-	if spec.JobContext.Err() != nil {
+	if r.isPhysicalFailureReported(ctx, spec, err.Error()) {
 		return
 	}
 

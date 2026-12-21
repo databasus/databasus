@@ -23,8 +23,9 @@ type fakeAPI struct {
 	claimErrs []error
 	claimIdx  int
 
-	downloadBody []byte
-	downloadErr  error
+	downloadCount atomic.Int32
+	downloadBody  []byte
+	downloadErr   error
 
 	reportErr    error
 	reportedReqs []agentclient.VerificationReport
@@ -55,6 +56,8 @@ func (f *fakeAPI) ClaimVerification(
 func (f *fakeAPI) DownloadBackup(
 	_ context.Context, _ uuid.UUID,
 ) (io.ReadCloser, error) {
+	f.downloadCount.Add(1)
+
 	if f.downloadErr != nil {
 		return nil, f.downloadErr
 	}

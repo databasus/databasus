@@ -9,14 +9,14 @@ import { setImmediate } from "node:timers/promises";
 import { observePassword } from "./password-observer.js";
 import { listen } from "./listener.js";
 import { resources, saved as load, sql as run, withPostgres } from "./backend-cluster.js";
-import { isWindows } from "../src/tools.js";
+import { getTools, isWindows } from "../src/tools.js";
 
-const binary = "assets/tools/x64/postgresql/postgresql-17/lib/postgresql/17/bin/postgres";
+const getServerPath = (root) => join(getTools(root), "lib/postgresql/17/bin/postgres");
 const read = (file) => fs.readFileSync(file, "utf8");
 const profile = () => fs.mkdtempDisposableSync(join(tmpdir(), "Desktop α "));
 
 function checkClusterExit(cluster, shouldKill = false) {
-  const executable = join(resources, binary);
+  const executable = getServerPath(resources);
   let isRunning = false;
   for (const path of fs.globSync("/proc/[0-9]*")) {
     try {
@@ -33,11 +33,11 @@ function checkClusterExit(cluster, shouldKill = false) {
     }
   }
 
-  return !isRunning;
+  assert.ok(!isRunning, "PostgreSQL still uses the cluster");
 }
 
 test("preserves one authenticated cluster across conflicts, crashes and port changes", async (context) => {
-  if (isWindows) return context.skip();
+  if (isWindows) return context.skip("requires Linux process and file permissions");
   assert.notEqual(userInfo().username, "postgres");
   const home = profile();
   const resetCount = observeResets(context);
@@ -92,7 +92,7 @@ test("preserves one authenticated cluster across conflicts, crashes and port cha
   fs.renameSync(pidFile + ".real", pidFile);
   const server = pid();
 
-  fs.cpSync(join(resources, binary), join(root, binary));
+  fs.cpSync(getServerPath(resources), getServerPath(root));
   await refuse(root);
 
   assert.equal(sql("show listen_addresses"), "127.0.0.1");
@@ -154,13 +154,16 @@ test("preserves one authenticated cluster across conflicts, crashes and port cha
   }
 
   async function crash(reopen, prepare) {
+    let crashedPid;
     await reopen(() => {
       prepare?.();
       verify("1\n2");
-      process.kill(pid(), "SIGKILL");
+      crashedPid = pid();
+      process.kill(crashedPid, "SIGKILL");
     }).catch((error) => assert.match(error.message, /shutdown uncertain/i));
 
     await context.waitFor(stopped);
+    await context.waitFor(() => assert.ok(!fs.existsSync("/proc/" + crashedPid)));
   }
 
   await crash(changePort, () => {
@@ -200,7 +203,7 @@ test("preserves one authenticated cluster across conflicts, crashes and port cha
 
 for (const scenario of ["directory", "file", "failure", "cancel"]) {
   test("protects the initdb password on " + scenario, async (context) => {
-    if (isWindows) return context.skip();
+    if (isWindows) return context.skip("requires Linux process and file permissions");
     using home = profile();
     const root = home.path;
     const controller = new AbortController();

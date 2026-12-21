@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { lstatSync } from "node:fs";
 import { copyFile, cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { extract } from "@electron-internal/extract-zip";
@@ -7,11 +8,7 @@ import { downloadArtifact } from "@electron/get";
 import checksums from "electron/checksums.json" with { type: "json" };
 import electron from "electron/package.json" with { type: "json" };
 
-const targets = [
-  { platform: "linux", arch: "x64", tools: "x64" },
-  { platform: "linux", arch: "arm64", tools: "arm" },
-  { platform: "win32", arch: "x64", tools: "windows-x64" },
-];
+const { targets, outputRoot, uiSource, revision } = JSON.parse(process.argv[2]);
 
 function buildBackend({ platform, arch, resources }) {
   const isWindows = platform === "win32";
@@ -29,8 +26,13 @@ function buildBackend({ platform, arch, resources }) {
   });
 }
 
-for (const { platform, arch, tools } of targets) {
-  const output = resolve(`temp/desktop/${platform}-${arch}`);
+for (const [target, tools] of Object.entries(targets)) {
+  if (!/^[a-z0-9]+-[a-z0-9]+$/.test(target) || !revision) {
+    throw new Error("Missing Desktop build revision or invalid target");
+  }
+
+  const [platform, arch] = target.split("-");
+  const output = resolve(outputRoot, "desktop", target);
   const resources = resolve(output, "resources");
   const app = resolve(resources, "app");
 
@@ -41,6 +43,11 @@ for (const { platform, arch, tools } of targets) {
     arch,
     checksums,
   });
+
+  const record = join(output, "build.json");
+  if (lstatSync(output, { throwIfNoEntry: false })?.isDirectory()) {
+    await rm(record, { force: true });
+  }
 
   await rm(output, { recursive: true, force: true });
   await extract(archive, { dir: output });
@@ -74,9 +81,11 @@ for (const { platform, arch, tools } of targets) {
   buildBackend({ platform, arch, resources });
 
   const ui = resolve(resources, "ui/build");
-  await cp("frontend/dist", ui, { recursive: true });
+  await cp(uiSource, ui, { recursive: true });
   await writeFile(resolve(ui, "runtime-config.js"), "window.__RUNTIME_CONFIG__ = {};\n");
 
-  await cp(`temp/desktop-tools/${tools}/bundle`, resources, { recursive: true });
+  await cp(resolve(outputRoot, "desktop-tools", tools, "bundle"), resources, { recursive: true });
+
+  await writeFile(record, JSON.stringify({ target, revision }));
   console.log(output);
 }

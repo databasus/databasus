@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { _electron } from "../../frontend/node_modules/@playwright/test/index.mjs";
-import { installation, resources, sql, withPostgres } from "./backend-cluster.js";
+import { installation, profileRoot, resources, sql, withPostgres } from "./backend-cluster.js";
 import { executable, isWindows } from "../src/tools.js";
 import { listen } from "./listener.js";
 
@@ -386,7 +386,7 @@ async function scheduleHiddenBackup({ page, window, connection, context }) {
 test("offline restore uses the encrypted backup scheduled while the window is hidden", async (context) => {
   using cluster = createHome();
   using home = createHome();
-  const root = cluster.path;
+  const root = profileRoot(cluster.path);
 
   await withPostgres(
     async ({ candidate }) => {

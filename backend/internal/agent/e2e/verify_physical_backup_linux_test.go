@@ -1,6 +1,8 @@
 package e2e_test
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"fmt"
 	"testing"
@@ -47,6 +49,7 @@ func TestVerifyPhysicalBackup(t *testing.T) {
 		t.Run("completes with every database of the chain and its WAL and reports checksums "+
 			string(version.checksumsStatus)+" on postgres "+version.major, func(t *testing.T) {
 			t.Parallel()
+
 			source := newPhysicalVerificationSource(t, version.image)
 			require.Equal(t, version.checksumsStatus == apiclient.VerificationChecksumsStatusVERIFIED,
 				source.HasDataChecksums(t))
@@ -55,11 +58,17 @@ func TestVerifyPhysicalBackup(t *testing.T) {
 			}
 
 			source.InsertMarker(t, "before-full")
+			source.Encryption = apiclient.BackupEncryptionENCRYPTED
 			source.StartBackups(t)
-			source.VerifyAfter(t, apiclient.PhysicalBackupKindINCREMENTAL)
+
 			source.InsertMarker(t, "after-full")
 			source.TakeIncremental(t)
+
+			source.VerifyAfter(t, apiclient.PhysicalBackupKindINCREMENTAL)
+			source.InsertMarker(t, "after-first-incremental")
+			source.TakeIncremental(t)
 			verificationID := source.WaitForPendingVerification(t)
+
 			markerWrittenAfter := source.GetClock(t)
 			source.InsertMarker(t, "after-incremental")
 			source.WaitForWalOfWrittenRows(t)
@@ -294,6 +303,70 @@ func TestVerifyPhysicalBackup(t *testing.T) {
 			require.NotNil(t, details.FailMessage)
 			assert.Contains(t, *details.FailMessage, "page checksums do not match")
 		})
+
+	t.Run("recovers under the staged budget after an interrupted stream", func(t *testing.T) {
+		t.Parallel()
+
+		source := newPhysicalVerificationSource(t, oldestPhysicalImage)
+		source.InsertMarker(t, "before-full")
+		fullID := source.StartBackups(t)
+		// Fix the catalog estimate between the two strategies without generating hundreds of MiB.
+		source.App.ExecuteSQL(t, "UPDATE backups_physical SET raw_size_mb = 300 WHERE id = ?", fullID)
+		verificationID := source.App.EnqueueVerification(t, source.Owner, fullID)
+		credentials := source.App.CreateVerificationAgent(t, source.Admin)
+		engine := newEngine(t, credentials.Agent.ID)
+		agent := newAgentProcess(t, currentBinaryDirectory)
+		agent.provideRecipeVerificationImage(t, engine, "17")
+		agent.capacity.maxDiskGb = 2
+
+		var prefix bytes.Buffer
+		archive := tar.NewWriter(&prefix)
+		require.NoError(t, archive.WriteHeader(&tar.Header{Name: "partial-only", Size: 1 << 20, Mode: 0o600}))
+		// Include padding so HTTP and Docker flush the entire first member before the cut.
+		prefix.Write(make([]byte, (1<<20)+(32<<10)))
+
+		forward := make(chan struct{})
+		options := gatewayOptions{isStreamHeld: true, interruptedPrefix: prefix.Bytes(), retryRelease: forward}
+		gate := newGateway(t, source.App.URL, options)
+
+		agent.start(t, gate.url, credentials)
+		held := heldRestore{source.Team.Team, engine, gate, credentials.Agent.ID, verificationID}
+		instance := waitForHeldRestoreContainer(t, held)
+		findFiles := func(args ...string) string {
+			cmd := append([]string{"find", "/var/lib/postgresql", "/tmp"}, args...)
+			return runInContainer(t, engine, instance.ID, cmd...)
+		}
+
+		attempt := source.App.GetVerification(t, source.Owner, verificationID).AttemptCount
+		testwait.Until(t, "the first member reaches disk", func(context.Context) error {
+			files := findFiles("-type", "f", "-size", "+900k", "-printf", "%f %s")
+			if files != "partial-only 1048576" {
+				return fmt.Errorf("large files: %s", files)
+			}
+
+			return nil
+		})
+
+		gate.releaseStream()
+		testwait.Until(t, "the agent retries the download", func(context.Context) error {
+			if gate.streamCount.Load() < 2 {
+				return fmt.Errorf("waiting for retry")
+			}
+
+			return nil
+		})
+
+		require.Empty(t, findFiles("-name", "partial-only"))
+
+		close(forward)
+
+		verification := waitForVerification(t, source.App, source.Owner, verificationID)
+
+		require.Equal(t, "COMPLETED", verification.Status, fmt.Sprint(verification.FailMessage))
+		assert.Equal(t, attempt, verification.AttemptCount)
+		requireNoLeftovers(t, engine, credentials.Agent.ID)
+		source.RequireBackupDownload(t, fullID)
+	})
 
 	t.Run("leaves a physical verification pending for an agent that does not claim physical support",
 		func(t *testing.T) {

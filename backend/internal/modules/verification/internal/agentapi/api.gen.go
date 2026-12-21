@@ -111,6 +111,9 @@ type AssignedPostgresqlPhysical struct {
 
 // ClaimRequest ClaimRequest
 type ClaimRequest struct {
+	// CanUseStagedPhysicalRestore Whether the agent releases temporary physical restore files between stages
+	CanUseStagedPhysicalRestore *bool `json:"canUseStagedPhysicalRestore,omitempty"`
+
 	// CanVerifyPhysicalBackups Whether the agent can restore a physical backup set. An agent that omits it gets no physical verification
 	CanVerifyPhysicalBackups *bool         `json:"canVerifyPhysicalBackups,omitempty"`
 	Capacity                 AgentCapacity `json:"capacity"`

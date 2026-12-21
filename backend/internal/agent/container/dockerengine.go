@@ -266,8 +266,9 @@ func (e *DockerEngine) Exec(
 	stopOnCancel := context.AfterFunc(ctx, func() { attached.Close() })
 	defer stopOnCancel()
 
+	var copyErr chan error
 	if stdin != nil {
-		copyErr := make(chan error, 1)
+		copyErr = make(chan error, 1)
 		group := background.New(background.Deps{Logger: e.log})
 
 		group.Go(ctx, "container_exec_stdin", func(ctx context.Context) error {
@@ -279,22 +280,29 @@ func (e *DockerEngine) Exec(
 			copyErr <- err
 			return err
 		})
-
-		_ = group.Wait(context.WithoutCancel(ctx))
-
-		if cErr := <-copyErr; cErr != nil {
-			return containerexec.Result{}, fmt.Errorf("exec stdin copy: %w", cErr)
-		}
 	}
 
 	var stdout, stderr bytes.Buffer
-	if _, err := stdcopy.StdCopy(&stdout, &stderr, attached.Reader); err != nil {
-		return containerexec.Result{}, fmt.Errorf("exec stream copy: %w", err)
+	_, streamErr := stdcopy.StdCopy(&stdout, &stderr, attached.Reader)
+
+	if copyErr != nil {
+		_ = attached.CloseWrite()
+		if err := <-copyErr; err != nil {
+			return containerexec.Result{Stderr: stderr.String()}, fmt.Errorf("exec stdin copy: %w", err)
+		}
+	}
+
+	if streamErr != nil {
+		return containerexec.Result{Stderr: stderr.String()}, fmt.Errorf("exec stream copy: %w", streamErr)
 	}
 
 	inspect, err := e.cli.ExecInspect(ctx, created.ID, client.ExecInspectOptions{})
 	if err != nil {
 		return containerexec.Result{}, fmt.Errorf("exec inspect: %w", err)
+	}
+
+	if inspect.Running {
+		return containerexec.Result{Stderr: stderr.String()}, fmt.Errorf("exec stream closed while command was running")
 	}
 
 	return containerexec.Result{

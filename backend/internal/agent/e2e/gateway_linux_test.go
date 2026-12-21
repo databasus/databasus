@@ -21,6 +21,8 @@ import (
 )
 
 type gatewayOptions struct {
+	interruptedPrefix       []byte
+	retryRelease            <-chan struct{}
 	holdReportUntil         <-chan struct{}
 	isClaimHeld             bool
 	isStreamHeld            bool
@@ -29,6 +31,7 @@ type gatewayOptions struct {
 }
 
 type gateway struct {
+	streamCount     atomic.Int64
 	report          atomic.Pointer[agentclient.VerificationReport]
 	url             string
 	releaseClaims   func()
@@ -97,6 +100,8 @@ func newGateway(t *testing.T, backendURL string, options gatewayOptions) *gatewa
 
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		var release <-chan struct{}
+		shouldInterrupt := false
+
 		if options.holdReportUntil != nil && strings.HasSuffix(request.URL.Path, "/report") {
 			var report agentclient.VerificationReport
 			body, err := io.ReadAll(request.Body)
@@ -126,7 +131,17 @@ func newGateway(t *testing.T, backendURL string, options gatewayOptions) *gatewa
 		if strings.HasSuffix(request.URL.Path, "/backup-stream") && request.Method == http.MethodGet {
 			requestedOnce.Do(func() { close(gate.streamRequested) })
 			release = stream
+
+			if options.interruptedPrefix != nil {
+				shouldInterrupt = gate.streamCount.Add(1) == 1
+				if shouldInterrupt {
+					_, _ = writer.Write(options.interruptedPrefix)
+				} else {
+					release = options.retryRelease
+				}
+			}
 		}
+
 		if release != nil {
 			select {
 			case <-release:
@@ -135,6 +150,10 @@ func newGateway(t *testing.T, backendURL string, options gatewayOptions) *gatewa
 			case <-t.Context().Done():
 				return
 			}
+		}
+
+		if shouldInterrupt {
+			panic(http.ErrAbortHandler)
 		}
 
 		proxy.ServeHTTP(writer, request)

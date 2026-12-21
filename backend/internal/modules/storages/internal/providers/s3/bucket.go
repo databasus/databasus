@@ -102,19 +102,15 @@ type clientParams struct {
 	transport *http.Transport
 }
 
+// Proxies can rewrite Accept-Encoding after signing. The transport already disables compression.
+func omitAcceptEncoding(stack *middleware.Stack) error {
+	_, err := stack.Finalize.Remove("DisableAcceptEncodingGzip")
+	return err
+}
+
 func (params clientParams) newClient(region string, maxAttempts int) *s3.Client {
-	options := []func(*middleware.Stack) error{protectResponseErrors}
-
-	if strings.EqualFold(params.endpoint.Hostname(), gcsHost) {
-		// Google changes Accept-Encoding before verifying the signature.
-		options = append(options, func(stack *middleware.Stack) error {
-			_, err := stack.Finalize.Remove("DisableAcceptEncodingGzip")
-			return err
-		})
-	}
-
 	return s3.New(s3.Options{
-		APIOptions:                 options,
+		APIOptions:                 []func(*middleware.Stack) error{protectResponseErrors, omitAcceptEncoding},
 		BaseEndpoint:               aws.String(params.endpoint.String()),
 		Region:                     region,
 		EndpointResolverV2:         bucketEndpoint{address: params.endpoint, isVirtual: params.isVirtual},

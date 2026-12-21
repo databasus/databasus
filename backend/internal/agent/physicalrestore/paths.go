@@ -3,11 +3,7 @@
 // the agent runs there; see "Verification agent" in docs/architecture.md.
 package physicalrestore
 
-import (
-	"strconv"
-
-	"github.com/google/uuid"
-)
+import "strconv"
 
 // Everything the restore writes lies under workDir, which the agent's disk watcher measures.
 const (
@@ -23,10 +19,6 @@ const (
 	serverHost = "127.0.0.1"
 	serverPort = 5432
 )
-
-func GetBundlePath(verificationID uuid.UUID) string {
-	return workDir + "/" + verificationID.String() + ".tar"
-}
 
 // getDataDir mirrors where the recovery script builds the cluster under its output directory: the
 // image's PGDATA layout, nested per major from PostgreSQL 18.

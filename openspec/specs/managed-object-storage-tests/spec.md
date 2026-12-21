@@ -62,6 +62,12 @@ The required provider suite SHALL check Garage 2.6.0 compatibility exclusively t
 - **WHEN** Garage cannot start or backup deletion reports an error even though a subsequent listing is empty
 - **THEN** the required check fails even if every simulated S3 failure scenario passes
 
+#### Scenario: A proxy changes Accept-Encoding on the way to Garage
+
+- **WHEN** the same file cycle runs through a local proxy that sets Accept-Encoding to gzip on each request
+- **THEN** Garage SHALL verify the original request signatures and the cycle SHALL complete with intact bytes and no leftover files or uploads
+- **AND** independent inventory checks SHALL reach Garage directly without contacting Cloudflare
+
 ### Requirement: A real R2 bucket runs the shared S3 file cycle
 
 The shared cycle SHALL check both probes, file contents, deletion preflight, deletion and cancellation on each target. R2 SHALL use a dedicated unversioned Cloudflare bucket with an empty provider region. Only a live run counts as R2 verification.

@@ -321,7 +321,7 @@ A recent accepted heartbeat makes an agent eligible for new work. Losing contact
 A restore can execute code from a backup as a database superuser. Containers have only loopback networking and publish no ports. The agent runs commands inside them through the container API, keeping the host network out of reach.
 
 - [Logical verification](../openspec/specs/backup-verification/spec.md) skips ownership and grants. When the archive contains row-level security policies or enables them, the agent skips those entries and object comments too. A successful restore says nothing about skipped entries.
-- [Physical verification](../openspec/specs/physical-backup-verification/spec.md) uses the same restore set and recovery script as a user. The server fixes the target when the agent starts reading the set and checks that WAL replay reached it.
+- [Physical verification](../openspec/specs/physical-backup-verification/spec.md) uses the same restore set and recovery script as a user. The server fixes the target when the agent starts reading the set and checks that WAL replay reached it. The agent checks transfer integrity and backup manifests inside measured disposable storage. Cleanup applies only to agent-owned copies. Manual recovery preserves user inputs.
 
 Both sides redact diagnostics before storing or sending them. SQL bodies and row values can imitate diagnostic messages, so they are excluded. Only authorized readers can see details. Lists and notifications show a summary.
 

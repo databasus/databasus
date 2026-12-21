@@ -2,6 +2,9 @@ package providers_test
 
 import (
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
 	"testing"
 
 	"github.com/minio/minio-go/v7"
@@ -37,6 +40,23 @@ func TestGarageObjectStorage(t *testing.T) {
 		t.Parallel()
 
 		run := startObjectStorageRun(t, target)
+
+		runObjectStorageFileCycle(t, run)
+	})
+
+	t.Run("preserves backups when a proxy rewrites Accept-Encoding", func(t *testing.T) {
+		t.Parallel()
+
+		garage := httputil.NewSingleHostReverseProxy(rawClient.EndpointURL())
+		proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.Header.Set("Accept-Encoding", "gzip")
+			garage.ServeHTTP(w, r)
+		}))
+		t.Cleanup(proxy.Close)
+
+		proxied := target
+		proxied.settings.Endpoint = proxy.URL
+		run := startObjectStorageRun(t, proxied)
 
 		runObjectStorageFileCycle(t, run)
 	})

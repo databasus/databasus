@@ -1,6 +1,7 @@
 """Run an OpenSpec selection, an individual group or the platform's full local test set."""
 
 import argparse
+import io
 import os
 import re
 import signal
@@ -15,6 +16,7 @@ from pathlib import Path
 from ci.ci_selection import get_job_selection, native_platform, prepare_job
 from test_plan import TestPlanError, read_plan
 from testing.backend_runs import run_backend
+from testing.desktop_runs import run_desktop
 from testing.frontend_runs import run_frontend
 from testing.test_execution import Execution, machine_lock
 from testing.test_selection import ROOT, Selection, select_group, select_local
@@ -24,21 +26,28 @@ def run_interface(execution: Execution, selection: Selection) -> None:
     if not execution.run(
         "frontend-install", ["pnpm", "--dir", "frontend", "install", "--frozen-lockfile"]
     ):
+        if "desktop" in selection.suites:
+            execution.report("not started: desktop desktop-offline", is_error=True)
         return
+
     with ThreadPoolExecutor() as pool:
+        pending = []
+        if "desktop" in selection.suites:
+            pending.append(pool.submit(run_desktop, execution))
+
         if "browser-ui" in selection.suites:
             command = ["pnpm", "--dir", "frontend", "test:browser", "--project=ui"]
             if selection.group.startswith("browser-ui-"):
                 command.append(
                     "--shard=" + selection.group.removeprefix("browser-ui-").replace("-of-", "/")
                 )
-            browser = pool.submit(execution.run, "browser-ui", command)
-        else:
-            browser = None
+            pending.append(pool.submit(execution.run, "browser-ui", command))
+
         if "frontend" in selection.suites:
             run_frontend(execution, selection.frontend)
-        if browser:
-            browser.result()
+
+        for task in pending:
+            task.result()
 
 
 def prepare_image(execution: Execution) -> str:
@@ -119,7 +128,7 @@ def run_suites(execution: Execution, selection: Selection) -> None:
         pending = []
         if selection.backend:
             pending.append(pool.submit(run_backend, execution, selection))
-        if "frontend" in names or "browser-ui" in names:
+        if {"frontend", "browser-ui", "desktop"}.intersection(names):
             pending.append(pool.submit(run_interface, execution, selection))
         for name, arguments in independent.items():
             if name in names:
@@ -256,6 +265,9 @@ def run(execution: Execution, change: str | None, group: str | None) -> int:
 
 
 def main() -> int:
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")
+
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--change")

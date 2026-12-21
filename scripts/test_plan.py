@@ -23,6 +23,7 @@ NOTHING_SELECTED = "none"
 
 SUITE_NAMES = (
     "browser-ui",
+    "desktop",
     "e2e-browser",
     "e2e-unit",
     "lifecycle",

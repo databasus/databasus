@@ -2,7 +2,9 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from desktop_tools import READERS, TARGETS, publish
+from desktop_tools import READERS, TOOL_DIRECTORIES, publish
+
+TARGETS = tuple(TOOL_DIRECTORIES.values())
 
 
 class DesktopToolsTest(unittest.TestCase):
@@ -28,7 +30,7 @@ class DesktopToolsTest(unittest.TestCase):
         (stage / TARGETS[0] / "bundle" / READERS).mkdir(parents=True)
 
         with self.assertRaises(FileNotFoundError):
-            publish(stage)
+            publish(stage, TARGETS)
 
         self.assert_preserved(previous)
 
@@ -38,14 +40,14 @@ class DesktopToolsTest(unittest.TestCase):
         sentinel = previous[-1].rename(previous[-1].with_name("unrelated"))
 
         with self.assertRaisesRegex(ValueError, "unrelated directory"):
-            publish(stage)
+            publish(stage, TARGETS)
 
         self.assert_preserved([*previous[:-1], sentinel])
 
         previous[-1].symlink_to(sentinel, target_is_directory=True)
 
         with self.assertRaisesRegex(ValueError, "unrelated directory"):
-            publish(stage)
+            publish(stage, TARGETS)
 
         self.assertEqual(previous[-1].readlink(), sentinel)
         self.assert_preserved(previous)
