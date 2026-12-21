@@ -14,9 +14,9 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 
 from ci.ci_selection import get_job_selection, native_platform, prepare_job
-from test_plan import TestPlanError, read_plan
+from test_plan import DEBIAN_SUITE, TestPlanError, read_plan
 from testing.backend_runs import run_backend
-from testing.desktop_runs import run_desktop
+from testing.desktop_runs import run_desktop_suites
 from testing.frontend_runs import run_frontend
 from testing.test_execution import Execution, machine_lock
 from testing.test_selection import ROOT, Selection, select_group, select_local
@@ -28,12 +28,16 @@ def run_interface(execution: Execution, selection: Selection) -> None:
     ):
         if "desktop" in selection.suites:
             execution.report("not started: desktop desktop-offline", is_error=True)
+
+        if DEBIAN_SUITE in selection.suites:
+            execution.report(f"not started: {DEBIAN_SUITE}", is_error=True)
+
         return
 
     with ThreadPoolExecutor() as pool:
         pending = []
-        if "desktop" in selection.suites:
-            pending.append(pool.submit(run_desktop, execution))
+        if {"desktop", DEBIAN_SUITE}.intersection(selection.suites):
+            pending.append(pool.submit(run_desktop_suites, execution, selection.suites))
 
         if "browser-ui" in selection.suites:
             command = ["pnpm", "--dir", "frontend", "test:browser", "--project=ui"]
@@ -128,7 +132,7 @@ def run_suites(execution: Execution, selection: Selection) -> None:
         pending = []
         if selection.backend:
             pending.append(pool.submit(run_backend, execution, selection))
-        if {"frontend", "browser-ui", "desktop"}.intersection(names):
+        if {"frontend", "browser-ui", "desktop", DEBIAN_SUITE}.intersection(names):
             pending.append(pool.submit(run_interface, execution, selection))
         for name, arguments in independent.items():
             if name in names:

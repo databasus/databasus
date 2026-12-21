@@ -325,7 +325,7 @@ A restore can execute code from a backup as a database superuser. Containers hav
 
 Both sides redact diagnostics before storing or sending them. SQL bodies and row values can imitate diagnostic messages, so they are excluded. Only authorized readers can see details. Lists and notifications show a summary.
 
-The agent periodically downloads a matching binary from the backend and replaces itself atomically. Its account needs write access to the executable's directory. See [manual agent recovery](testing.md#manual-agent-recovery) if replacement fails.
+The agent periodically downloads a matching binary from the backend and replaces itself atomically. Its account needs write access to the executable's directory.
 
 ## Configuration
 

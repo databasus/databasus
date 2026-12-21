@@ -23,6 +23,7 @@ func TestPlatformSelection(t *testing.T) {
 		{Suite: "lifecycle-interruption-checks"},
 		{Suite: "upgrade"},
 		{Suite: "desktop"},
+		{Suite: "desktop-e2e-debian-12"},
 	}
 	t.Run("keeps new tests when a neighboring server test is excluded", func(t *testing.T) {
 		t.Parallel()
@@ -31,6 +32,11 @@ func TestPlatformSelection(t *testing.T) {
 				decision, err := rules.GetDecision(platform, test)
 				require.NoError(t, err)
 				isExcluded := platform == "windows/amd64" && (index == 2 || index == 3 || index == 6)
+
+				if test.Suite == "desktop-e2e-debian-12" {
+					isExcluded = platform != "linux/amd64"
+				}
+
 				require.Equal(t, isExcluded, decision.Exclusion != "", "%s %+v", platform, test)
 			}
 		}

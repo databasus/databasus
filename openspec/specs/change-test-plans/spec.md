@@ -53,7 +53,7 @@ The selection SHALL consist of one selector per line in the first `tests` block 
 
 ### Requirement: Selectable suites and their reported results
 
-A `suite` selector SHALL name one of `browser-ui`, `desktop`, `e2e-browser`, `e2e-unit`, `lifecycle`, `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks`. Reports use those names for applicable suites with two exceptions. `lifecycle` lists crashed-run checks and each remaining shard separately. `desktop` reports `desktop` and `desktop-offline` separately. An excluded suite keeps its original name and includes the reason.
+A `suite` selector SHALL name one of `browser-ui`, `desktop`, `desktop-e2e-debian-12`, `e2e-browser`, `e2e-unit`, `lifecycle`, `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks`. Reports use those names for applicable suites with two exceptions. `lifecycle` lists crashed-run checks and each remaining shard separately. `desktop` reports `desktop` and `desktop-offline` separately. An excluded suite keeps its original name and includes the reason.
 
 #### Scenario: Browser suite and tooling tests run separately
 
@@ -84,7 +84,7 @@ A `suite` selector SHALL name one of `browser-ui`, `desktop`, `e2e-browser`, `e2
 
 #### Scenario: An unrelated plan
 
-- **WHEN** a change plan omits `suite desktop`
+- **WHEN** a change plan omits both Desktop suites
 - **THEN** the runner performs no Desktop application preparation or native window tests
 
 ### Requirement: The runner decides how selected tests run

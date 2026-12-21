@@ -459,7 +459,7 @@ jobs:
   test-scripts:
     name: test-scripts (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    # Native runner tests can take over twice as long on arm64, even with Desktop built only on amd64.
+    # Native runner tests can take over twice as long on arm64.
     timeout-minutes: ${{ matrix.arch == 'arm64' && 40 || 25 }}
     strategy:
       fail-fast: false
@@ -476,7 +476,8 @@ jobs:
       - name: Check native runner architecture
         run: scripts/check_native_architecture.sh ${{ matrix.arch }}
 
-      - name: Read locked mise bootstrap
+      - &read-test-bootstrap
+        name: Read locked mise bootstrap
         id: mise-bootstrap
         uses: ./.github/actions/read-mise-bootstrap
 
@@ -491,23 +492,54 @@ jobs:
       - name: Select required tests before preparation
         run: python scripts/run_tests.py --prepare-job scripts
 
-      - name: Set up Go cache
+      - &setup-test-go-cache
+        name: Set up Go cache
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
         with:
           cache: go
 
       - *download-backend-modules
 
-      - name: Build Desktop
-        if: matrix.arch == 'amd64'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq patchelf
-          mise run desktop:build
-
       - name: Test development scripts
         run: mise run test-group scripts
 
+  test-desktop-debian:
+    name: test-desktop-debian (amd64)
+    runs-on: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+    timeout-minutes: 25
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh amd64
+
+      - *read-test-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'go node pnpm python'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job desktop-e2e-debian-12
+
+      - *setup-test-go-cache
+
+      - *download-backend-modules
+
+      - name: Build Desktop
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf xvfb xauth
+          VITE_APP_VERSION=0.0.2 mise run desktop:build
+          python scripts/desktop_package_check.py
+
+      - name: Verify Debian upgrade and recovery
+        run: DATABASUS_DESKTOP_APP="$PWD/temp/desktop/linux-x64" mise run test-group desktop-e2e-debian-12
 
   lint-workflows:
     runs-on: namespace-profile-2vcpu-4ram-ubuntu-26-x64
@@ -1283,6 +1315,7 @@ jobs:
         lint-python,
         lint-shell,
         test-scripts,
+        test-desktop-debian,
         dockerfile-scan,
         dependency-review,
         test-backend,

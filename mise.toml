@@ -178,6 +178,11 @@ description = "Build all Desktop applications or one selected target"
 run = "python3 scripts/desktop_build.py"
 hide = true
 
+[tasks."desktop:deb"]
+description = "Package the Linux x64 build made with VITE_APP_VERSION=X.Y.Z as a DEB"
+run = "python3 scripts/desktop_deb.py"
+hide = true
+
 [tasks."desktop:lint"]
 description = "Check Desktop formatting and lint rules"
 dir = "desktop"

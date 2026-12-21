@@ -473,14 +473,21 @@ class TestScriptTestCase(unittest.TestCase):
         self.assertIn("required CI group excluded: desktop", error)
 
     def test_desktop_rejects_an_invalid_build_without_fallback(self) -> None:
-        app = create_desktop_app(self.checkout)
-        record = app / "build.json"
-        identity = json.loads(record.read_text())
         self.environment["CI"] = "true"
 
-        for field in ("missing", "invalid", "target", "revision", "file"):
+        for field in ("missing", "invalid", "target", "revision", "file", "entry"):
+            app = create_desktop_app(self.checkout / field)
+            record = app / "build.json"
+            identity = json.loads(record.read_text())
+
             if field == "file":
                 (app / "electron").unlink()
+
+            if field == "entry":
+                identity["version"] = "0.0.2"
+                (app / "resources/app/package.json").write_text(
+                    '{"version":"0.0.2","main":"missing.cjs"}'
+                )
 
             build = {**identity, field: "other"} if field in identity else identity
             record.write_text("{" if field == "invalid" else json.dumps(build))

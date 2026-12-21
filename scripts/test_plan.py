@@ -21,7 +21,7 @@ SELECTION_HEADING = "## Selection"
 SELECTION_FENCE = "```tests"
 NOTHING_SELECTED = "none"
 
-SUITE_NAMES = (
+DEFAULT_SUITES = (
     "browser-ui",
     "desktop",
     "e2e-browser",
@@ -32,6 +32,9 @@ SUITE_NAMES = (
     "scripts",
     "review-hooks",
 )
+DEBIAN_SUITE = "desktop-e2e-debian-12"
+SUITE_NAMES = (*DEFAULT_SUITES, DEBIAN_SUITE)
+
 # Each of these trees holds nearly all backend tests or all tests of one layer; a plan names a part.
 WHOLE_BACKEND_PATTERNS = frozenset(
     {

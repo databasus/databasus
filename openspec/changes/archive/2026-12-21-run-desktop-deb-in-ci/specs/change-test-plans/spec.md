@@ -4,7 +4,7 @@
 
 ### Requirement: Selectable suites and their reported results
 
-A `suite` selector SHALL name one of `browser-ui`, `desktop`, `desktop-smoke-debian-12`, `e2e-browser`, `e2e-unit`, `lifecycle`, `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks`. Reports use those names for applicable suites with two exceptions. `lifecycle` lists crashed-run checks and each remaining shard separately. `desktop` reports `desktop` and `desktop-offline` separately. An excluded suite keeps its original name and includes the reason.
+A `suite` selector SHALL name one of `browser-ui`, `desktop`, `desktop-e2e-debian-12`, `e2e-browser`, `e2e-unit`, `lifecycle`, `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks`. Reports use those names for applicable suites with two exceptions. `lifecycle` lists crashed-run checks and each remaining shard separately. `desktop` reports `desktop` and `desktop-offline` separately. An excluded suite keeps its original name and includes the reason.
 
 #### Scenario: Browser suite and tooling tests run separately
 
@@ -35,16 +35,5 @@ A `suite` selector SHALL name one of `browser-ui`, `desktop`, `desktop-smoke-deb
 
 #### Scenario: An unrelated plan
 
-- **WHEN** a change plan omits both `suite desktop` and `suite desktop-smoke-debian-12`
+- **WHEN** a change plan omits both Desktop suites
 - **THEN** the runner performs no Desktop application preparation or native window tests
-
-#### Scenario: Select only the installed Debian package
-
-- **WHEN** a Linux x64 plan selects only `suite desktop-smoke-debian-12`
-- **THEN** the report shows one installed-package result without native Desktop steps, browser suites or a server image build
-- **AND** selecting both Desktop suites runs each once with separate results
-
-#### Scenario: Plan on another platform
-
-- **WHEN** the installed Debian x64 suite is selected by a local plan on Windows x64 or Linux arm64
-- **THEN** the report names the platform exclusion and starts no Debian x64 environment

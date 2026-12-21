@@ -79,6 +79,7 @@ class DevelopmentCommandsTest(unittest.TestCase):
                         "test-change",
                         "test-group",
                         "desktop:build",
+                        "desktop:deb",
                         "backend:lint",
                         "frontend:lint",
                         "e2e:browser",
