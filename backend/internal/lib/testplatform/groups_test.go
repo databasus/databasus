@@ -22,6 +22,7 @@ func TestPlatformSelection(t *testing.T) {
 		{Suite: "frontend"},
 		{Suite: "lifecycle-interruption-checks"},
 		{Suite: "upgrade"},
+		{Suite: "desktop"},
 	}
 	t.Run("keeps new tests when a neighboring server test is excluded", func(t *testing.T) {
 		t.Parallel()

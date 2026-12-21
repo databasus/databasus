@@ -12,7 +12,9 @@ export function withPostgres(operation, options) {
 
 process.env.IS_DISABLE_ANONYMOUS_TELEMETRY = "true";
 
-export const installation = resolve("../temp/desktop/" + process.platform + "-" + process.arch);
+export const installation =
+  process.env.DATABASUS_DESKTOP_APP ??
+  resolve("../temp/desktop/" + process.platform + "-" + process.arch);
 export const resources = join(installation, "resources");
 export const profileRoot = (home) => (isWindows ? join(home, "Databasus") : home);
 export const saved = (root) => JSON.parse(fs.readFileSync(join(root, "desktop.json"), "utf8"));

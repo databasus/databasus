@@ -3,6 +3,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from ctypes import wintypes
 from pathlib import Path
 
@@ -42,14 +43,7 @@ if sys.platform == "win32":
             self.job = wintypes.HANDLE(kernel.CreateJobObjectW(None, None))
             check(bool(self.job))
             try:
-                # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE in JOBOBJECT_EXTENDED_LIMIT_INFORMATION on x64.
-                limits = (ctypes.c_uint32 * 36)()
-                limits[4] = 0x2000
-                check(
-                    kernel.SetInformationJobObject(
-                        self.job, 9, ctypes.byref(limits), ctypes.sizeof(limits)
-                    )
-                )
+                self._set_limits()
                 # The child waits for assignment before it can create any descendants.
                 # The pinned Python runtime supports both encoding and errors (Python 3.6+).
                 # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen1, python.lang.compatibility.python36.python36-compatibility-Popen2
@@ -84,6 +78,12 @@ if sys.platform == "win32":
                 kernel.CloseHandle(self.job)
                 raise
 
+        def _set_limits(self, *, is_stopping: bool = False) -> None:
+            # Keep kill-on-close and forbid new workers during the final snapshot.
+            limits = (ctypes.c_uint32 * 36)()
+            limits[4] = 0x2000 | (0x8 if is_stopping else 0)
+            check(kernel.SetInformationJobObject(self.job, 9, limits, ctypes.sizeof(limits)))
+
         def owns_process(self, pid: int) -> bool:
             handle = wintypes.HANDLE(kernel.OpenProcess(0x1000, False, pid))
             if not handle:
@@ -109,8 +109,33 @@ if sys.platform == "win32":
             if self.process.poll() is None:
                 os.kill(self.process.pid, signal.CTRL_BREAK_EVENT)
 
+        def _get_members(self) -> dict[int, str | None]:
+            # JOBOBJECT_BASIC_PROCESS_ID_LIST has two DWORDs before the pointer-sized IDs.
+            capacity = 16
+            while True:
+                members = (ctypes.c_size_t * (capacity + 1))()
+                if kernel.QueryInformationJobObject(
+                    self.job, 3, members, ctypes.sizeof(members), None
+                ):
+                    return {pid: get_process_start_time(pid) for pid in members[1:] if pid}
+
+                if ctypes.get_last_error() != 234:
+                    raise ctypes.WinError(ctypes.get_last_error())
+
+                capacity *= 2
+
         def kill_tree(self) -> None:
+            self._set_limits(is_stopping=True)
+            members = self._get_members()
             check(kernel.TerminateJobObject(self.job, 1))
+
+            # Job accounting reaches zero before exiting processes release their files.
+            deadline = time.monotonic() + 10
+            for pid, started in members.items():
+                while started and get_process_start_time(pid) == started:
+                    if time.monotonic() >= deadline:
+                        raise ValueError("processes survived job cleanup")
+                    time.sleep(0.01)
 
         def kill_owner(self) -> None:
             self.process.kill()
@@ -118,6 +143,12 @@ if sys.platform == "win32":
         def close(self) -> None:
             if not self.job:
                 return
-            check(kernel.CloseHandle(self.job))
-            self.job = wintypes.HANDLE()
+
+            try:
+                if self.has_active_processes():
+                    self.kill_tree()
+            finally:
+                check(kernel.CloseHandle(self.job))
+                self.job = wintypes.HANDLE()
+
             self.process.wait(timeout=10)

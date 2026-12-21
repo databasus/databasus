@@ -35,6 +35,11 @@
     "targets": ["cmd/databasus:TestDesktopProfile", "internal/engines/clienttools", "internal/app:TestCheckClientTools", "internal/lib/config:TestDesktopSettings"]
   },
   {
+    "name": "Native Desktop application",
+    "platforms": ["linux/amd64", "linux/arm64", "windows/amd64"],
+    "suites": ["desktop"]
+  },
+  {
     "name": "Server image and upgrades",
     "platforms": ["linux/amd64", "linux/arm64"],
     "targets": ["cmd/databasus:TestBinary", "cmd/databasus:TestDockerDumpEnvironment", "e2e/upgrade", "internal/modules/instancebackups/e2e"],

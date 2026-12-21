@@ -8,7 +8,7 @@ depends = ["dev:prepare"]
 run = "scripts/dev.sh"
 
 [tasks.test]
-description = "Run all Docker-based tests, browser checks and test-runner checks; excludes Podman and filesystem suites"
+description = "Run all Docker-based tests, native Desktop, browser checks and test-runner checks; excludes Podman and filesystem suites"
 run = "python scripts/run_tests.py"
 
 [tasks.lint]
