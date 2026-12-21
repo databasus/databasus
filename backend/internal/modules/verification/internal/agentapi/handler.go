@@ -65,6 +65,8 @@ func (h *Handler) ClaimVerification(
 			},
 			CanVerifyPhysicalBackups: request.Body.CanVerifyPhysicalBackups != nil &&
 				*request.Body.CanVerifyPhysicalBackups,
+			CanUseStagedPhysicalRestore: request.Body.CanUseStagedPhysicalRestore != nil &&
+				*request.Body.CanUseStagedPhysicalRestore,
 		},
 	)
 	if err != nil {

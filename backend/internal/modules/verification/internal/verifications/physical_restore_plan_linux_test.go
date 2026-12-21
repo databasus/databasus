@@ -13,6 +13,7 @@ func TestPlanPhysicalRestore(t *testing.T) {
 
 	walSegmentSizeBytes := int64(16 * 1024 * 1024)
 	chainWithWal := backups.PhysicalRestoreSetEstimate{
+		HasIncrementals: true, WalSegmentSizeBytes: &walSegmentSizeBytes,
 		BackupsSizeMb:        4500,
 		WalSegmentsSizeMb:    300,
 		WalSegmentCount:      64,
@@ -37,11 +38,42 @@ func TestPlanPhysicalRestore(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, isFit := PlanPhysicalRestore(scenario.freeDiskMb, unknownWal, &walSegmentSizeBytes)
+			_, isFit := PlanPhysicalRestore(scenario.freeDiskMb, unknownWal, true)
 
 			assert.False(t, isFit)
 		})
 	}
+
+	checkStaged := func(set backups.PhysicalRestoreSetEstimate, limit int64) {
+		t.Helper()
+		peak, isFit := PlanPhysicalRestore(limit, set, true)
+		assert.Equal(t, limit, peak)
+		assert.True(t, isFit)
+	}
+
+	checkStaged(chainWithWal, 23134)
+	checkStaged(unknownWal, 50000)
+
+	fractionalChain := fractionalSet
+	fractionalChain.WalSegmentsSizeMb += 0.1
+
+	checkStaged(fractionalChain, 23135)
+
+	full := chainWithWal
+	full.HasIncrementals = false
+	full.BackupsSizeMb, full.WalSegmentsSizeMb, full.WalSegmentCount = 4000, 0, 0
+	full.EmbeddedWal = &backups.EmbeddedWalSegmentCounts{AllBackups: 256, LastBackup: 256}
+
+	checkStaged(full, 19632)
+
+	full.EmbeddedWal = &backups.EmbeddedWalSegmentCounts{AllBackups: 1, LastBackup: 1}
+	full.WalSegmentsSizeMb, full.WalSegmentCount = 500, 512
+
+	checkStaged(full, 27936)
+
+	full.WalSegmentsSizeMb = 8192.25
+
+	checkStaged(full, 27937)
 
 	zeroSizeFull := chainWithWal
 	zeroSizeFull.RootFullBackupSizeMb = new(float64(0))
@@ -134,10 +166,12 @@ func TestPlanPhysicalRestore(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
+			testCase.estimate.WalSegmentSizeBytes = testCase.walSegmentSizeBytes
+
 			estimateMb, isFit := PlanPhysicalRestore(
 				testCase.freeDiskMb,
 				testCase.estimate,
-				testCase.walSegmentSizeBytes,
+				false,
 			)
 
 			assert.Equal(t, testCase.estimateMb, estimateMb)

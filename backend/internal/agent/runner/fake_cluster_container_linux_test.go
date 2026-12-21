@@ -25,6 +25,7 @@ type fakeClusterContainer struct {
 	mu    sync.Mutex
 	execs []recordedClusterExec
 
+	extractResult      containerexec.Result
 	scriptResult       containerexec.Result
 	runScript          func(context.Context) error
 	startResult        containerexec.Result
@@ -84,12 +85,16 @@ func (c *fakeClusterContainer) Exec(
 	execErr := c.execErrByCommand[getClusterStep(cmd)]
 	c.mu.Unlock()
 
+	if getClusterStep(cmd) == "extract" {
+		return c.extractResult, execErr
+	}
+
 	if execErr != nil {
 		return containerexec.Result{}, execErr
 	}
 
 	switch getClusterStep(cmd) {
-	case "dd", "write access files", "pg_ctl stop":
+	case "prepare", "write access files", "pg_ctl stop":
 		return containerexec.Result{ExitCode: 0}, nil
 	case "recovery script":
 		if c.runScript != nil {
@@ -258,6 +263,12 @@ func (c *fakeClusterContainer) getQueriesByDatabase() map[string][]recordedClust
 
 func getClusterStep(cmd []string) string {
 	switch cmd[0] {
+	case "flock":
+		if slices.Contains(cmd, "--agent-extract") {
+			return "extract"
+		}
+
+		return "prepare"
 	case "sh":
 		if cmd[1] != "-c" {
 			return "recovery script"

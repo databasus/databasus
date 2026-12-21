@@ -62,10 +62,8 @@ type manualStart struct {
 type claimBatch struct {
 	Verifications []*Verification
 	Databases     map[uuid.UUID]databases.Database
-	Capacity      AgentCapacity
-	FreeDiskMb    int64
-	// CanVerifyPhysicalBackups is what the claiming agent says it can run.
-	CanVerifyPhysicalBackups bool
+	ClaimRequest
+	FreeDiskMb int64
 }
 
 type claimPlans struct {

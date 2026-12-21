@@ -26,6 +26,7 @@ type RestoreSetSubject struct {
 // RestoreSetEstimate is what a restore set holds, read from the catalog, for planning the disk a
 // restore of it takes.
 type RestoreSetEstimate struct {
+	HasIncrementals bool
 	// SourceClusterID is the source cluster the set comes from. The restore uses its major and its WAL
 	// segment size, nil when the cluster never recorded one.
 	SourceClusterID     uuid.UUID
@@ -113,6 +114,7 @@ func IsNoRestoreSet(err error) bool {
 
 func estimateRestoreSet(set *RestoreSet) *RestoreSetEstimate {
 	estimate := &RestoreSetEstimate{
+		HasIncrementals:      len(set.Incrementals) > 0,
 		SourceClusterID:      set.SourceCluster.ID,
 		PostgresqlVersion:    set.SourceCluster.PostgresqlVersion,
 		WalSegmentSizeBytes:  set.SourceCluster.WalSegmentSizeBytes,

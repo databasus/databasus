@@ -10,13 +10,12 @@ import (
 // recovery script writes beside the data directory.
 const physicalRestoreReserveMb = 1536
 
-// The recovery script keeps the bundle and its unpacked copies alongside the assembled
-// cluster and WAL until recovery ends, so they all occupy disk at once.
 func PlanPhysicalRestore(
 	freeDiskMb int64,
 	estimate backups.PhysicalRestoreSetEstimate,
-	walSegmentSizeBytes *int64,
+	canUseStagedPhysicalRestore bool,
 ) (int64, bool) {
+	walSegmentSizeBytes := estimate.WalSegmentSizeBytes
 	rootFullBackupSizeMb, rootFullRawSizeMb := estimate.RootFullBackupSizeMb, estimate.RootFullRawSizeMb
 	if rootFullBackupSizeMb == nil || *rootFullBackupSizeMb <= 0 || rootFullRawSizeMb == nil ||
 		walSegmentSizeBytes == nil || *walSegmentSizeBytes <= 0 || estimate.EmbeddedWal == nil {
@@ -26,13 +25,19 @@ func PlanPhysicalRestore(
 	setSizeMb := estimate.BackupsSizeMb + estimate.WalSegmentsSizeMb
 	unpackedBackupsMb := estimate.BackupsSizeMb * *rootFullRawSizeMb / *rootFullBackupSizeMb
 	walSegmentSizeMb := float64(*walSegmentSizeBytes) / (1024 * 1024)
-	archivedWalMb := 2 * float64(estimate.WalSegmentCount) * walSegmentSizeMb
-	// pg_combinebackup copies the last backup's pg_wal into the assembled cluster.
-	embeddedWalMb := (float64(estimate.EmbeddedWal.AllBackups) + float64(estimate.EmbeddedWal.LastBackup)) * walSegmentSizeMb
+	archivedWalMb := float64(estimate.WalSegmentCount) * walSegmentSizeMb
+	inputsMb := unpackedBackupsMb + float64(estimate.EmbeddedWal.AllBackups)*walSegmentSizeMb
+	clusterMb := *rootFullRawSizeMb + float64(estimate.EmbeddedWal.LastBackup)*walSegmentSizeMb
 
-	estimateMb := int64(math.Ceil(
-		2*setSizeMb + unpackedBackupsMb + *rootFullRawSizeMb + archivedWalMb + embeddedWalMb + physicalRestoreReserveMb,
-	))
+	peakMb := 2*setSizeMb + inputsMb + clusterMb + 2*archivedWalMb
+	if canUseStagedPhysicalRestore {
+		peakMb = max(setSizeMb+inputsMb, clusterMb+estimate.WalSegmentsSizeMb+archivedWalMb, clusterMb+2*archivedWalMb)
+		if estimate.HasIncrementals {
+			peakMb = max(peakMb, inputsMb+clusterMb+estimate.WalSegmentsSizeMb)
+		}
+	}
+
+	estimateMb := int64(math.Ceil(peakMb + physicalRestoreReserveMb))
 
 	return estimateMb, estimateMb <= freeDiskMb
 }

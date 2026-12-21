@@ -64,11 +64,10 @@ func (s *Service) claimVerification(
 		}
 
 		plans, err := s.planClaims(ctx, pending, claimBatch{
-			Verifications:            nil,
-			Databases:                nil,
-			Capacity:                 claim.Capacity,
-			FreeDiskMb:               freeDiskMb,
-			CanVerifyPhysicalBackups: claim.CanVerifyPhysicalBackups,
+			Verifications: nil,
+			Databases:     nil,
+			ClaimRequest:  claim,
+			FreeDiskMb:    freeDiskMb,
 		})
 		if err != nil {
 			return err

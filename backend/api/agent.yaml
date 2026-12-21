@@ -226,6 +226,9 @@ components:
             Whether the agent can restore a physical backup set. An agent that omits it gets no
             physical verification
           type: boolean
+        canUseStagedPhysicalRestore:
+          description: Whether the agent releases temporary physical restore files between stages
+          type: boolean
     AssignedPostgresql:
       type: object
       description: AssignedPostgresql

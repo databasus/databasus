@@ -77,6 +77,23 @@ func (catalog physicalCatalog) seedCatalogOnlyWal(t *testing.T) {
 	}
 }
 
+func (catalog physicalCatalog) requireClaimWithheld(
+	t *testing.T,
+	agent protocolAgent,
+	request agentclient.ClaimRequest,
+	pending apiclient.VerificationDetails,
+) {
+	t.Helper()
+
+	status, body := agent.claimVerification(request)
+
+	require.Equal(t, http.StatusNoContent, status, string(body))
+
+	current := catalog.read(t, pending.Id)
+	assert.Equal(t, apiclient.VerificationStatusPENDING, current.Status)
+	assert.Equal(t, pending.AttemptCount, current.AttemptCount)
+}
+
 func (catalog physicalCatalog) requireClaimFailsWithoutRetry(
 	t *testing.T,
 	verificationID uuid.UUID,
@@ -151,6 +168,47 @@ func TestVerificationClaimBudgetOfPhysicalBackups(t *testing.T) {
 		assert.Equal(t, apiclient.VerificationStatusPENDING, pending.Status)
 		assert.Equal(t, verification.AttemptCount, pending.AttemptCount)
 	})
+
+	for shortfall, name := range []string{"assigns the staged restore when disk space exactly matches the estimate", "leaves the staged restore pending when disk space is one MiB short"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			team := newVerificationTeam(t)
+			catalog := newPhysicalCatalogForTeam(t, addPhysicalDatabase(t, team.Team))
+			agent := newClaimingAgent(t, team)
+			sizes := backupSizes{archiveMb: 1000, databaseMb: float64(15290 + shortfall), indexSizesMb: "{}"}
+			team.startSizedVerification(t, sizes)
+
+			logical := requireClaimAssignment(t, agent, claimBody(24))
+
+			require.InDelta(t, 17826+shortfall, logical.MaxContainerDiskMb, 0)
+
+			catalog.seedSizedChain(t)
+			catalog.seedCatalogOnlyWal(t)
+			pending := catalog.read(t, catalog.insertAutomaticVerification(t))
+			request := newPhysicalClaimRequest(40)
+
+			if shortfall != 0 {
+				request.CanUseStagedPhysicalRestore = new(true)
+
+				catalog.requireClaimWithheld(t, agent, request, pending)
+
+				return
+			}
+
+			catalog.requireClaimWithheld(t, agent, request, pending)
+
+			request.CanUseStagedPhysicalRestore = new(false)
+
+			catalog.requireClaimWithheld(t, agent, request, pending)
+
+			request.CanUseStagedPhysicalRestore = new(true)
+
+			physical := requireClaimAssignment(t, agent, request)
+
+			assert.InDelta(t, 23134, physical.MaxContainerDiskMb, 0)
+		})
+	}
 
 	t.Run("uses the entire remainder when the WAL range is empty", func(t *testing.T) {
 		t.Parallel()
@@ -342,12 +400,14 @@ func TestVerificationClaimBudgetOfPhysicalBackups(t *testing.T) {
 		verification := catalog.startBackupVerification(t, catalog.seedFull(t, catalog.at(5)).ID)
 		agent := newClaimingAgent(t, catalog.verificationTeam)
 
-		status, body := agent.claimVerification(claimBody(100))
+		pending := catalog.read(t, verification.Id)
 
-		require.Equal(t, http.StatusNoContent, status, string(body))
-		withheldVerification := catalog.read(t, verification.Id)
-		assert.Equal(t, apiclient.VerificationStatusPENDING, withheldVerification.Status)
-		assert.Equal(t, verification.AttemptCount, withheldVerification.AttemptCount)
+		for _, staged := range []*bool{nil, new(true)} {
+			request := claimBody(100)
+			request.CanUseStagedPhysicalRestore = staged
+
+			catalog.requireClaimWithheld(t, agent, request, pending)
+		}
 	})
 
 	t.Run("assigns the latest moment with a disk share when the agent can verify physical backups",

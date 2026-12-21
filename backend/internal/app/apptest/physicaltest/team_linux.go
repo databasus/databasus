@@ -22,12 +22,16 @@ type Team struct {
 	// StorageList is the physical list the backups are saved into, primary first. An empty list
 	// means the team's local storage alone.
 	StorageList []uuid.UUID
+	Encryption  apiclient.BackupEncryption
 }
 
 func newTeam(t *testing.T, options ...apptest.Option) Team {
 	t.Helper()
 
-	return Team{Team: enginetest.NewTeam(t, append([]apptest.Option{apptest.WithPhysicalBackupLoops()}, options...)...)}
+	return Team{
+		Team:       enginetest.NewTeam(t, append([]apptest.Option{apptest.WithPhysicalBackupLoops()}, options...)...),
+		Encryption: apiclient.BackupEncryptionNONE,
+	}
 }
 
 type physicalDatabaseSpec struct {
@@ -178,7 +182,7 @@ func (team Team) enableBackups(t *testing.T, isWalStream bool) {
 		apiclient.BackupConfigInput{
 			IsBackupsEnabled: true,
 			Storages:         apptest.ToStorageInputs(team.getStorageList()...),
-			Encryption:       apiclient.BackupEncryptionNONE,
+			Encryption:       team.Encryption,
 			Settings:         settings,
 		},
 	)

@@ -174,8 +174,9 @@ func (c *Client) ClaimVerification(
 		return nil, fmt.Errorf("parse agent ID: %w", err)
 	}
 	response, err := c.noRetry.ClaimVerificationWithResponse(ctx, agentID, agentclient.ClaimRequest{
-		Capacity:                 capacity,
-		CanVerifyPhysicalBackups: new(true),
+		Capacity:                    capacity,
+		CanVerifyPhysicalBackups:    new(true),
+		CanUseStagedPhysicalRestore: new(true),
 	})
 	if err != nil {
 		return nil, err

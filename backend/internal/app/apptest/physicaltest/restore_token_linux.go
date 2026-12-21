@@ -47,23 +47,31 @@ func (team Team) downloadRestoreBundle(t *testing.T, targetTime *time.Time) stri
 func (team Team) downloadBackupBundle(t *testing.T, request apptest.PhysicalRequest) string {
 	t.Helper()
 
+	hostPath := filepath.Join(t.TempDir(), "restore.tar")
+	destination, err := os.Create(hostPath)
+	require.NoError(t, err)
+	defer func() { _ = destination.Close() }()
+
+	team.writeBackupBundle(t, request, destination)
+	require.NoError(t, destination.Close())
+
+	return hostPath
+}
+
+func (team Team) writeBackupBundle(t *testing.T, request apptest.PhysicalRequest, destination io.Writer) {
+	t.Helper()
+
 	var responseToken struct {
 		Token string `json:"token"`
 	}
 	team.call(t, physicalResponseSpec{Call: request, Status: http.StatusCreated, Destination: &responseToken})
-	token := responseToken.Token
-	hostPath := filepath.Join(t.TempDir(), "restore.tar")
-	response := team.App.OpenPhysicalAPI(t, apptest.Session{}, apptest.PhysicalDownloadRequest(token))
+
+	response := team.App.OpenPhysicalAPI(t, apptest.Session{}, apptest.PhysicalDownloadRequest(responseToken.Token))
 	defer func() { _ = response.Body.Close() }()
 	require.Equal(t, http.StatusOK, response.StatusCode)
 
-	destination, err := os.Create(hostPath)
+	_, err := io.Copy(destination, response.Body)
 	require.NoError(t, err)
-	defer func() { _ = destination.Close() }()
-	_, err = io.Copy(destination, response.Body)
-	require.NoError(t, err)
-	require.NoError(t, destination.Close())
-	return hostPath
 }
 
 func (team Team) waitForTargetTimeReplayable(t *testing.T, targetTime time.Time) {
