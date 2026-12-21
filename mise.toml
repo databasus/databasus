@@ -174,15 +174,8 @@ run = "pnpm format"
 hide = true
 
 [tasks."desktop:build"]
-description = "Build Desktop for Linux x64, Linux arm64 and Windows x64"
-run = [
-  "go -C backend mod tidy -diff",
-  "python3 scripts/desktop_tools.py",
-  "pnpm --dir frontend install --frozen-lockfile --ignore-scripts",
-  "pnpm --dir frontend build",
-  "pnpm --dir desktop install --frozen-lockfile --ignore-scripts",
-  "node desktop/build.js",
-]
+description = "Build all Desktop applications or one selected target"
+run = "python3 scripts/desktop_build.py"
 hide = true
 
 [tasks."desktop:lint"]

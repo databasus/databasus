@@ -16,11 +16,11 @@ Make target selection reusable by an isolated test run. Keep public build destin
 
 Keep `desktop:build` hidden. Pass its optional positional argument to a Python build entry point that validates the entire request before the first subprocess. Move the mapping from `desktop/build.js:10-14` into the build code shared with tool preparation. Use the existing unpacked directory names as the public values. Map `linux-x64`, `linux-arm64` and `win32-x64` to `x64`, `arm` and `windows-x64` tool directories respectively. Pass only selected records to the packager. Independent filters in mise, Python and JavaScript would allow a runtime to be paired with the wrong clients.
 
-Keep the existing locked setup and build order. Shared installation can fetch the Windows binding even on Linux (`desktop/pnpm-workspace.yaml:2-4`). Filter Electron runtime requests and target packaging independently of that install. Expose the build steps as ordinary reusable commands so part 02 can supply an already installed frontend and run each remaining command under supervision. Let the caller provide a private output root internally for tools, UI output and the application. The public task keeps its checkout destinations. A second public task or a flag to skip dependency checks would complicate replay and allow stale dependencies.
+Keep the existing locked setup and build order. Shared installation can fetch the Windows binding even on Linux (`desktop/pnpm-workspace.yaml:2-4`). Filter Electron runtime requests and target packaging independently of that install. Return the build steps from one function as argument lists so part 02 can supply an already installed frontend and run each remaining command under supervision. Let the caller provide a private output root internally for tools, UI output and the application. The public task keeps its checkout destinations. A separate scheduler would duplicate the test runner. A second public task or a flag to skip dependency checks would complicate replay and allow stale dependencies.
 
 ### Restrict publication as well as assembly
 
-Pass the selected tool directories through staging, rollback and reporting as one set. Keep both reader builds outside the target loop. The SSH destination can use either architecture (`docs/how-to-upgrade-deps.md:130-132`). Preserve the safety checks and reverse-order rollback in `scripts/desktop_tools.py:55-75`. Publishing all tools after preparing one would attempt to replace unrelated bundles. Building each target with an independent publication during a full build would lose rollback across targets.
+Pass the selected tool directories through staging, rollback and reporting as one set. Keep both reader builds outside the target loop. The SSH destination can use either architecture. Preserve the safety checks and reverse-order rollback in `scripts/desktop_tools.py:55-75`. Publishing all tools after preparing one would attempt to replace unrelated bundles. Building each target with an independent publication during a full build would lose rollback across targets.
 
 ### Check required programs before publication
 
@@ -32,7 +32,7 @@ Keep the rollback boundary at tool publication. Delaying publication until all a
 
 ### Mark only a complete application
 
-Capture the full source commit with `git rev-parse HEAD` before building. Write a small `build.json` with `target` and `revision` at the unpacked application root after the final copy in `desktop/build.js:80`. Keep it outside the tool bundle. The packager already removes the entire selected output before extraction (`desktop/build.js:45-46`), which also removes the old record. Fail the build on a missing revision or a failed record write. A directory name can change in transit and cannot distinguish two commits. A shared record for all three targets would not travel with one copied application.
+Capture the full source commit with `git rev-parse HEAD` before building. Write a small `build.json` with `target` and `revision` at the unpacked application root after the final copy in `desktop/build.js:80`. Keep it outside the tool bundle. Remove the old record before clearing a real output directory. Recursive removal alone can delete application files first, leaving the old record if interrupted. Do not follow an output symlink to remove a record. Fail the build on a missing revision or a failed record write. A directory name can change in transit and cannot distinguish two commits. A shared record for all three targets would not travel with one copied application.
 
 ## Risks / Trade-offs
 
@@ -41,4 +41,4 @@ Capture the full source commit with `git rev-parse HEAD` before building. Write 
 
 ## Migration Plan
 
-Keep the release invocation unchanged. Document the optional argument and record in `docs/how-to-upgrade-deps.md`. Rebuild older applications before using them with the managed runner in part 02. Direct package commands remain available. Reverting part 01 alone before part 02 restores the all-target command.
+Keep the release invocation unchanged. Rebuild older applications before using them with the managed runner in part 02. Direct package commands remain available. Reverting part 01 alone before part 02 restores the all-target command.

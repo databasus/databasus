@@ -22,9 +22,18 @@ None.
 
 ## Impact
 
+Change baseline: e26432796b440268137cbc1e18aecf3998cfafd8
+
+Owned paths:
+- desktop/build.js
+- mise.toml
+- scripts/desktop_build.py
+- scripts/desktop_tools.py
+- scripts/desktop/tests/desktop_tools_test.py
+
 Part 01 of 02 enables `02-run-desktop-tests` to prepare just the host application. It has no earlier change dependency. Assembly and verification require Ubuntu, the pinned tools, patchelf, checked-in client inputs and access to uncached dependencies and runtimes. Native execution belongs to part 02.
 
-Estimate 175 handwritten lines across the mise task, tool preparation and packaging (105), build checks (60) and build instructions (10). Root `AGENTS.md` governs these paths. No module AGENTS.md applies to edits in this part. The build consumes the existing backend and frontend unchanged. No caller, API, schema or dependency pin changes are required.
+Estimate 135 handwritten lines for the mise task, tool preparation and packaging (130) and adapting the existing rollback test (5). Root `AGENTS.md` governs these paths. No module AGENTS.md applies to edits in this part. The build consumes the existing backend and frontend unchanged. No caller, API, schema or dependency pin changes are required.
 
 Out of scope
 

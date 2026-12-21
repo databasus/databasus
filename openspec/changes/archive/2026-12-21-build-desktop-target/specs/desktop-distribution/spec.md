@@ -1,10 +1,17 @@
 # Spec Delta
 
-## ADDED Requirements
+## MODIFIED Requirements
 
-### Requirement: Build a single Desktop target
+### Requirement: Build Desktop from the repository root
 
-On Ubuntu, `mise run desktop:build` SHALL accept one optional target from `linux-x64`, `linux-arm64` and `win32-x64`. A named build SHALL prepare only that target's tools and application, with the same contents as in a full build. The command SHALL leave other targets' outputs intact even on failure. Omitting the argument SHALL continue to build all three targets.
+On Ubuntu, `mise run desktop:build` SHALL build the tools, frontend and backend and package them with Electron for `linux-x64`, `linux-arm64` and `win32-x64`. Release CI SHALL run this command on Linux x64. With one of these targets as its sole argument, the command SHALL prepare only that target's tools and application with the same contents as in a full build. Other targets' outputs SHALL remain intact even on failure.
+
+#### Scenario: Build all Desktop targets
+
+- **WHEN** a developer or CI runs the command without arguments on Ubuntu with the pinned tools and patchelf
+- **THEN** the build creates three application directories named `linux-x64`, `linux-arm64` and `win32-x64` under `desktop` in the repository’s `temp` directory
+- **AND** each directory contains the matching Electron runtime, application entry, icon, frontend, backend, database tools and both remote SQLite readers
+- **AND** beside its executable the backend finds the frontend in the `build` subdirectory of `ui`, the executable clients in the target subdirectory of `tools` under `assets` and both Linux readers in `sqlite-reader-binaries`
 
 #### Scenario: Prepare a Windows application on Linux
 
@@ -28,6 +35,8 @@ On Ubuntu, `mise run desktop:build` SHALL accept one optional target from `linux
 
 - **WHEN** a developer supplies an unknown target or more than one argument
 - **THEN** the command exits nonzero before dependency setup, downloads or output changes
+
+## ADDED Requirements
 
 ### Requirement: Identify a completed Desktop build
 
