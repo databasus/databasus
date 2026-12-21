@@ -89,7 +89,7 @@ The server SHALL use the staged estimate only for claims with both `canVerifyPhy
 
 ### Requirement: Staged physical verification reserves the largest simultaneous use
 
-For known inputs the staged estimate SHALL be `ceil(1536 + max(C + U, assembly, D + W + A, D + 2 × A))` MiB, rounded only at the end. U = B × R / F + E × S estimates unpacked inputs. D = R + L × S estimates the cluster. A = N × S estimates plain separate WAL. Assembly SHALL be U + D + W with any incremental and zero otherwise. The last two terms cover WAL preparation and replay including growth.
+For known inputs the staged estimate SHALL be `ceil(1536 + max(C + U, assembly, D + W + A, D + 2 × A))` MiB, rounded only at the end. U = B × R / F + E × S estimates unpacked inputs. D = R + L × S estimates the cluster. A = N × S estimates plain separate WAL. Assembly SHALL be U + D + W if the selected set includes any incremental and zero for a FULL alone, regardless of WAL coverage. The last two terms cover WAL preparation and replay including growth.
 
 #### Scenario: Assembly sets the peak
 
@@ -115,7 +115,7 @@ For known inputs the staged estimate SHALL be `ceil(1536 + max(C + U, assembly, 
 
 ### Requirement: Staged verification releases temporary copies between phases
 
-The agent SHALL extract the transfer as it arrives without saving an outer archive. It SHALL release each temporary backup archive after successful extraction and manifest validation, before unpacking the next. It SHALL keep the verified inputs until successful assembly and release them before preparing separate WAL. It SHALL release staged WAL after preparing its recovery copies and before starting PostgreSQL.
+The agent SHALL extract the transfer as it arrives without saving an outer archive. It SHALL release each temporary backup archive after successful extraction and manifest validation, before unpacking the next. For a chain with incrementals, the agent SHALL keep the verified inputs until assembly succeeds and release them before preparing separate WAL. It SHALL release staged WAL after preparing its recovery copies and before starting PostgreSQL.
 
 #### Scenario: An incremental chain with archived WAL
 
@@ -134,15 +134,21 @@ The agent SHALL extract the transfer as it arrives without saving an outer archi
 - **WHEN** a FULL has valid file checksums but its manifest identifies a different source system from the control file
 - **THEN** verification rejects the backup before starting PostgreSQL
 
+#### Scenario: An incremental is supplied as the only FULL
+
+- **WHEN** the only backup passes its manifest check but its backup label identifies it as an incremental
+- **THEN** verification rejects it as an invalid base backup before starting PostgreSQL
+
 ### Requirement: Staged verification checks transfer integrity before use
 
 A staged agent SHALL require a complete transfer and validate the transfer checksums for all delivered artifacts before unpacking backups. It SHALL reject incomplete input before starting PostgreSQL. Each restore attempt SHALL use only files from its own download. An interrupted transfer SHALL remain a retryable agent failure. A completed transfer with a checksum mismatch SHALL fail verification as a backup failure.
 
 #### Scenario: Stream ends before its checksum list
 
-- **WHEN** the stream stops after a complete incremental archive but before the final checksum list
+- **WHEN** the stream stops after delivering a file but before the final checksum list
 - **THEN** the agent treats the download as interrupted and retries from a clean directory
-- **AND** if the next set has fewer incrementals, no file from the first transfer enters recovery
+- **AND** only files from the successful download enter recovery, even when the new set has fewer incrementals
+- **AND** a successful local retry leaves the verification's attempt count unchanged
 
 #### Scenario: Completed transfer contains damaged bytes
 
