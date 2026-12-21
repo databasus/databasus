@@ -3,6 +3,7 @@ package physicaltest
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -307,4 +308,9 @@ func (source *VerificationSource) WaitForPendingVerification(t *testing.T) uuid.
 	})
 
 	return verificationID
+}
+
+func (source *VerificationSource) RequireBackupDownload(t *testing.T, backupID uuid.UUID) {
+	t.Helper()
+	source.writeBackupBundle(t, apptest.PhysicalBackupTokenRequest(backupID), io.Discard)
 }

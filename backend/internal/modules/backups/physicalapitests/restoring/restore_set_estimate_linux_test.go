@@ -48,6 +48,7 @@ func TestGetPhysicalRestoreSetEstimates(t *testing.T) {
 		require.Len(t, estimates, 3)
 		sourceClusterID := catalog.App.GetCurrentPhysicalSourceClusterID(t, catalog.DatabaseID)
 		assert.Equal(t, &backups.PhysicalRestoreSetEstimate{
+			HasIncrementals:      true,
 			SourceClusterID:      sourceClusterID,
 			PostgresqlVersion:    "17",
 			WalSegmentSizeBytes:  new(int64(segmentBytes)),
@@ -59,6 +60,7 @@ func TestGetPhysicalRestoreSetEstimates(t *testing.T) {
 			RootFullRawSizeMb:    new(float64(400)),
 		}, estimates[0])
 		assert.Equal(t, &backups.PhysicalRestoreSetEstimate{
+			HasIncrementals:      true,
 			SourceClusterID:      sourceClusterID,
 			PostgresqlVersion:    "17",
 			WalSegmentSizeBytes:  new(int64(segmentBytes)),
@@ -70,6 +72,7 @@ func TestGetPhysicalRestoreSetEstimates(t *testing.T) {
 			RootFullRawSizeMb:    new(float64(400)),
 		}, estimates[1])
 		assert.Equal(t, &backups.PhysicalRestoreSetEstimate{
+			HasIncrementals:      false,
 			SourceClusterID:      sourceClusterID,
 			PostgresqlVersion:    "17",
 			WalSegmentSizeBytes:  new(int64(segmentBytes)),

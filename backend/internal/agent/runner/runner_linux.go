@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -184,22 +185,27 @@ func (r *Runner) Run(ctx context.Context) error {
 }
 
 func (r *Runner) downloadBackupIntoContainer(
-	jobCtx context.Context,
-	jobContainer JobContainer,
-	verificationID uuid.UUID,
-	archivePath string,
-	logger *slog.Logger,
+	spec verificationJobSpec,
+	prepare func() error,
+	stage func(context.Context, io.Reader) error,
 ) error {
+	jobCtx, logger := spec.JobContext, spec.Logger
 	var lastErr error
 
 	for attempt := 1; attempt <= maxBackupDownloadAttempts; attempt++ {
 		if jobCtx.Err() != nil {
-			return errAbortNoReport
+			return jobCtx.Err()
 		}
 
-		err := r.downloadBackupIntoContainerOnce(jobCtx, jobContainer, verificationID, archivePath)
-		if err == nil {
-			return nil
+		if prepare != nil {
+			if err := prepare(); err != nil {
+				return err
+			}
+		}
+
+		err := r.downloadBackupIntoContainerOnce(spec, stage)
+		if err == nil || errors.Is(err, errAbortNoReport) {
+			return err
 		}
 
 		if respErr, isResponseError := errors.AsType[*api.ResponseError](err); isResponseError {
@@ -224,7 +230,7 @@ func (r *Runner) downloadBackupIntoContainer(
 		)
 
 		if !sleepOrDone(jobCtx, r.backupDownloadBackoffFn(attempt)) {
-			return errAbortNoReport
+			return jobCtx.Err()
 		}
 	}
 
@@ -232,24 +238,22 @@ func (r *Runner) downloadBackupIntoContainer(
 }
 
 func (r *Runner) downloadBackupIntoContainerOnce(
-	jobCtx context.Context,
-	jobContainer JobContainer,
-	verificationID uuid.UUID,
-	archivePath string,
+	spec verificationJobSpec,
+	stage func(context.Context, io.Reader) error,
 ) error {
-	body, err := r.api.DownloadBackup(jobCtx, verificationID)
+	body, err := r.api.DownloadBackup(spec.JobContext, spec.Assignment.VerificationID)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = body.Close() }()
 
-	dlCtx, dlCancel := context.WithCancelCause(jobCtx)
+	dlCtx, dlCancel := context.WithCancelCause(spec.JobContext)
 	defer dlCancel(nil)
 
 	idleReader := api.NewIdleTimeoutReader(body, streamIdleTimeout, dlCancel)
 	defer idleReader.Stop()
 
-	return r.restorer.StageBackupViaExec(dlCtx, jobContainer, idleReader, archivePath)
+	return stage(dlCtx, idleReader)
 }
 
 func (r *Runner) reportSuccess(

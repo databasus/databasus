@@ -6,8 +6,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
@@ -22,6 +25,23 @@ import (
 	containers "databasus-backend/internal/lib/testcontainers"
 	"databasus-backend/internal/lib/testwait"
 )
+
+func TestDockerEngineExec(t *testing.T) {
+	if host := getEngineHost(); host != "" {
+		t.Setenv("DOCKER_HOST", host)
+	}
+
+	agentID := uuid.New()
+	id := createStrayContainer(t, newEngine(t, agentID), agentID)
+	engine, err := agent_container.NewDockerEngine(slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+	cmd := []string{"sh", "-c", "echo 'No space left on device' >&2; exit 1"}
+
+	execution, err := engine.Exec(t.Context(), id, cmd, iotest.ErrReader(io.ErrClosedPipe), nil)
+
+	require.ErrorIs(t, err, io.ErrClosedPipe)
+	require.Contains(t, execution.Stderr, "No space left on device")
+}
 
 func newEngine(t *testing.T, agentID uuid.UUID) *client.Client {
 	t.Helper()

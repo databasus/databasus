@@ -73,6 +73,7 @@ func TestClaimVerification(t *testing.T) {
 		require.True(t, ok, "claim body must nest capacity under \"capacity\"")
 		assert.InDelta(t, float64(4096), capacity["maxRamMb"], 0.001)
 		assert.Equal(t, true, capturedBody["canVerifyPhysicalBackups"])
+		assert.Equal(t, true, capturedBody["canUseStagedPhysicalRestore"])
 
 		assert.Equal(t, verificationID, assignment.VerificationID)
 		assert.Equal(t, &backupID, assignment.BackupID)

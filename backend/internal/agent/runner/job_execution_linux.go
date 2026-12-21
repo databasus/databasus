@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"sync/atomic"
@@ -123,20 +124,16 @@ func (r *Runner) executeJob(ctx context.Context, job *agentclient.VerificationAs
 		runLogger.WarnContext(ctx, "no per-job disk budget from server; disk watcher disabled for this job")
 	}
 
-	archivePath := fmt.Sprintf("%s/%s.dump", inContainerArchiveDir, job.VerificationID)
-	if isPhysical {
-		archivePath = physicalrestore.GetBundlePath(job.VerificationID)
-	}
-
 	jobSpec.DiagnosticSecrets = diagnosticSecrets
 	execution := verificationRestoreSpec{
 		verificationJobSpec:   jobSpec,
 		Container:             jobContainer,
-		ArchivePath:           archivePath,
+		ArchivePath:           fmt.Sprintf("%s/%s.dump", inContainerArchiveDir, job.VerificationID),
 		DiskBudgetFailMessage: diskBudgetFailMessage,
 		ReportIfDiskLimitHit:  reportIfDiskLimitHit,
 	}
-	if !r.downloadVerificationBackup(ctx, execution) {
+
+	if !r.downloadVerificationBackup(ctx, execution, isPhysical) {
 		return
 	}
 
@@ -217,38 +214,48 @@ func (r *Runner) prepareVerificationContainer(ctx context.Context, spec verifica
 	return jobContainer, true
 }
 
-func (r *Runner) downloadVerificationBackup(ctx context.Context, spec verificationRestoreSpec) bool {
-	if err := r.downloadBackupIntoContainer(
-		spec.JobContext,
-		spec.Container,
-		spec.Assignment.VerificationID,
-		spec.ArchivePath,
-		spec.Logger,
-	); err != nil {
-		if spec.ReportIfDiskLimitHit() {
-			return false
+func (r *Runner) downloadVerificationBackup(ctx context.Context, spec verificationRestoreSpec, isPhysical bool) bool {
+	var prepare func() error
+	stage := func(downloadCtx context.Context, body io.Reader) error {
+		return r.restorer.StageBackupViaExec(downloadCtx, spec.Container, body, spec.ArchivePath)
+	}
+
+	if isPhysical {
+		checkStageError := func(err error) error {
+			if err != nil && r.isPhysicalFailureReported(ctx, spec, err.Error()) {
+				return errAbortNoReport
+			}
+
+			return err
 		}
 
-		if errors.Is(err, errAbortNoReport) {
-			return false
+		prepare = func() error {
+			return checkStageError(physicalrestore.PrepareDownload(spec.JobContext, spec.Container))
 		}
+		stage = func(downloadCtx context.Context, body io.Reader) error {
+			return checkStageError(physicalrestore.ExtractDownload(downloadCtx, spec.Container, body))
+		}
+	}
 
-		r.reportFailure(
-			ctx,
-			failureReport{
-				Cause:          err,
-				Secrets:        spec.DiagnosticSecrets,
-				VerificationID: spec.Assignment.VerificationID,
-				RestoreResult:  nil,
-				Message:        fmt.Sprintf("download backup: %v", err),
-				Logger:         spec.Logger,
-			},
-		)
+	err := r.downloadBackupIntoContainer(spec.verificationJobSpec, prepare, stage)
+	if err == nil {
+		return true
+	}
 
+	if errors.Is(err, errAbortNoReport) || spec.ReportIfDiskLimitHit() || spec.JobContext.Err() != nil {
 		return false
 	}
 
-	return true
+	r.reportFailure(ctx, failureReport{
+		Cause:          err,
+		Secrets:        spec.DiagnosticSecrets,
+		VerificationID: spec.Assignment.VerificationID,
+		RestoreResult:  nil,
+		Message:        fmt.Sprintf("download backup: %v", err),
+		Logger:         spec.Logger,
+	})
+
+	return false
 }
 
 func (r *Runner) prepareVerificationRestore(
