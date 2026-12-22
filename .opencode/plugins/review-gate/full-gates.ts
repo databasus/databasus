@@ -911,6 +911,37 @@ export async function runFullGate(
   };
 }
 
+function mergeGateDecisions(decisions: readonly GateDecision[]): GateDecision {
+  const stopDecisions = decisions.filter((decision) => decision.action === "stop");
+  const blockDecisions = decisions.filter((decision) => decision.action === "block");
+
+  if (stopDecisions.length > 0) {
+    const details = [
+      ...stopDecisions.map((decision) => decision.stopReason ?? decision.systemMessage ?? ""),
+      ...blockDecisions.map((decision) => decision.feedback ?? ""),
+    ].filter(Boolean);
+    const messages = stopDecisions.map((decision) => decision.systemMessage ?? "").filter(Boolean);
+
+    return {
+      action: "stop",
+      stopReason: details.join("\n\n") || undefined,
+      systemMessage: messages.join(" ") || undefined,
+    };
+  }
+
+  if (blockDecisions.length > 0) {
+    const feedbacks = blockDecisions.map((decision) => decision.feedback ?? "").filter(Boolean);
+
+    return {
+      action: "block",
+      feedback: feedbacks.join("\n\n") || undefined,
+    };
+  }
+
+  const notes = decisions.map((decision) => decision.systemMessage ?? "").filter(Boolean);
+  return { action: "allow", systemMessage: notes.length > 0 ? notes.join("\n\n") : undefined };
+}
+
 export async function runAllIdleGates(
   reviewCtx: ReviewContext,
   options?: { planText?: string },
@@ -920,7 +951,6 @@ export async function runAllIdleGates(
   }
 
   const snapshot = await buildIdleSnapshot(reviewCtx.root, reviewCtx.request);
-  const notes: string[] = [];
   const quickGates: GateName[] = [
     "necessity",
     "diff",
@@ -929,32 +959,15 @@ export async function runAllIdleGates(
     "documentation",
     "interface",
   ];
-
-  for (const gate of quickGates) {
-    const decision = await runQuickGate(reviewCtx, gate, snapshot);
-    if (decision.action !== "allow") {
-      return decision;
-    }
-
-    if (decision.systemMessage) {
-      notes.push(decision.systemMessage);
-    }
-  }
-
   const deadlineMs = Date.now() + FULL_REVIEW_BUDGET_MS;
 
-  for (const fullGate of ["proposal", "implementation"] as const) {
-    const decision = await runFullGate(reviewCtx, fullGate, snapshot, deadlineMs);
-    if (decision.action !== "allow") {
-      return decision;
-    }
+  const decisions = await Promise.all([
+    ...quickGates.map((gate) => runQuickGate(reviewCtx, gate, snapshot)),
+    runFullGate(reviewCtx, "proposal", snapshot, deadlineMs),
+    runFullGate(reviewCtx, "implementation", snapshot, deadlineMs),
+  ]);
 
-    if (decision.systemMessage) {
-      notes.push(decision.systemMessage);
-    }
-  }
-
-  return { action: "allow", systemMessage: notes.length > 0 ? notes.join("\n\n") : undefined };
+  return mergeGateDecisions(decisions);
 }
 
 export async function runManualReview(

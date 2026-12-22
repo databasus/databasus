@@ -859,7 +859,10 @@ test("scopes plan gate via tool execute.after into isolated planDir and isolates
 
 test("interrupts and removes reviewer sessions on timeout, startup orphan recovery, and plugin unload", async () => {
   const repo = await createTempGitRepo();
-  let releaseInFlightWait: (() => void) | undefined;
+  let releaseInFlightWaits: (() => void) | undefined;
+  const inFlightReleased = new Promise<void>((resolve) => {
+    releaseInFlightWaits = resolve;
+  });
   let idlePromise: Promise<void> | undefined;
   try {
     const orphan = makeSessionInfo(repo, "orphan-1", {
@@ -876,11 +879,9 @@ test("interrupts and removes reviewer sessions on timeout, startup orphan recove
       directory: repo,
       existingSessions: [orphan, normal],
       onWait: async (sessionID) => {
-        if (sessionID === "child-2") {
+        if (sessionID !== "child-1") {
           notifyWaitStarted?.();
-          await new Promise<void>((resolve) => {
-            releaseInFlightWait = resolve;
-          });
+          await inFlightReleased;
           return;
         }
         await new Promise(() => {});
@@ -922,11 +923,114 @@ test("interrupts and removes reviewer sessions on timeout, startup orphan recove
     assert.equal(harness.interruptedSessions.includes("child-2"), true);
     assert.equal(harness.removedSessions.includes("child-2"), true);
 
-    releaseInFlightWait?.();
+    releaseInFlightWaits?.();
     await idlePromise;
   } finally {
-    releaseInFlightWait?.();
+    releaseInFlightWaits?.();
     await idlePromise?.catch(() => {});
+    await rm(repo, { recursive: true, force: true });
+  }
+});
+
+test("runs quick gates and plan gates in parallel and merges multiple blockers", async () => {
+  const repo = await createTempGitRepo();
+  const tempPlanDir = await mkdtemp(path.join(os.tmpdir(), "review-gate-parallel-plans-"));
+  const planFile = path.join(tempPlanDir, "parallel-plan.md");
+  try {
+    const waitingQuickReleases: Array<() => void> = [];
+    let quickActiveCount = 0;
+    let quickPeakConcurrency = 0;
+    const quickBarrierSize = 5;
+
+    const quickHarness = createFakeHarness({
+      directory: repo,
+      onReviewerPrompt: async (_sessionID, text, submit) => {
+        if (text.includes("## Code shape review")) {
+          await submit({ ok: false, reason: "Code shape blocker" });
+          return;
+        }
+        if (text.includes("## Documentation review")) {
+          await submit({ ok: false, reason: "Docs blocker" });
+          return;
+        }
+        await submit({ ok: true, reason: "" });
+      },
+      onWait: async () => {
+        quickActiveCount += 1;
+        quickPeakConcurrency = Math.max(quickPeakConcurrency, quickActiveCount);
+
+        if (waitingQuickReleases.length + 1 < quickBarrierSize) {
+          await new Promise<void>((resolve) => {
+            waitingQuickReleases.push(resolve);
+          });
+        } else {
+          for (const release of waitingQuickReleases.splice(0)) {
+            release();
+          }
+        }
+
+        quickActiveCount -= 1;
+      },
+    });
+    await setupReviewGate(quickHarness.ctx, ReviewGateRpc);
+
+    await quickHarness.emitPrompt("par-1", "Edit UI, code and docs");
+    await writeFile(path.join(repo, "README.md"), "# Parallel\n", "utf8");
+    await mkdir(path.join(repo, "frontend", "src"), { recursive: true });
+    await writeFile(
+      path.join(repo, "frontend", "src", "App.tsx"),
+      "export const App = () => null;\n",
+      "utf8",
+    );
+    await quickHarness.emitIdle("par-1");
+
+    assert.equal(quickPeakConcurrency, quickBarrierSize);
+    assert.equal(quickHarness.syntheticCalls.length, 1);
+    assert.match(quickHarness.syntheticCalls[0].text, /Code shape blocker/);
+    assert.match(quickHarness.syntheticCalls[0].text, /Docs blocker/);
+
+    const waitingPlanReleases: Array<() => void> = [];
+    let planActiveCount = 0;
+    let planPeakConcurrency = 0;
+    const planBarrierSize = 3;
+
+    const planHarness = createFakeHarness({
+      directory: repo,
+      onReviewerPrompt: async (_sessionID, _text, submit) => {
+        await submit({ ok: true, reason: "" });
+      },
+      onWait: async () => {
+        planActiveCount += 1;
+        planPeakConcurrency = Math.max(planPeakConcurrency, planActiveCount);
+
+        if (waitingPlanReleases.length + 1 < planBarrierSize) {
+          await new Promise<void>((resolve) => {
+            waitingPlanReleases.push(resolve);
+          });
+        } else {
+          for (const release of waitingPlanReleases.splice(0)) {
+            release();
+          }
+        }
+
+        planActiveCount -= 1;
+      },
+    });
+    await setupReviewGate(planHarness.ctx, ReviewGateRpc, { planDir: tempPlanDir });
+
+    await planHarness.emitPrompt("par-plan-1", "Plan work");
+    await writeFile(planFile, "# Plan\n\nStep 1\n", "utf8");
+    await planHarness.emitToolAfter({
+      sessionID: "par-plan-1",
+      agent: "plan",
+      tool: "write",
+      input: { path: planFile },
+    });
+    await planHarness.emitIdle("par-plan-1");
+
+    assert.equal(planPeakConcurrency, planBarrierSize);
+  } finally {
+    await rm(tempPlanDir, { recursive: true, force: true });
     await rm(repo, { recursive: true, force: true });
   }
 });

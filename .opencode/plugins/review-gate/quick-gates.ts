@@ -83,24 +83,26 @@ export async function runPlanGate(
   const state = await loadState(gatePath);
 
   const planGates: GateName[] = ["plan", "necessity", "architecture"];
-  const reasons: string[] = [];
+  const results = await Promise.all(
+    planGates.map(async (gate) => {
+      const prompt = await buildQuickReviewPrompt({
+        pluginDir: reviewCtx.pluginDir,
+        root: reviewCtx.root,
+        gate,
+        request: reviewCtx.request,
+        reply: reviewCtx.reply,
+        tips,
+        paths: [],
+        plan: trimmedPlan,
+      });
+      const result = await runQuickReviewer(reviewCtx, prompt, `review:${gate}`);
+      return { gate, result };
+    }),
+  );
 
-  for (const gate of planGates) {
-    const prompt = await buildQuickReviewPrompt({
-      pluginDir: reviewCtx.pluginDir,
-      root: reviewCtx.root,
-      gate,
-      request: reviewCtx.request,
-      reply: reviewCtx.reply,
-      tips,
-      paths: [],
-      plan: trimmedPlan,
-    });
-    const result = await runQuickReviewer(reviewCtx, prompt, `review:${gate}`);
-    if (!result.accepted) {
-      reasons.push(`[${gate}] ${result.reason}`);
-    }
-  }
+  const reasons = results
+    .filter(({ result }) => !result.accepted)
+    .map(({ gate, result }) => `[${gate}] ${result.reason}`);
 
   if (reasons.length === 0) {
     await saveState(gatePath, { blocks: 0 });
