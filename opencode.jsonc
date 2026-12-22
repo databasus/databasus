@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    {
+      "action": "submit_review",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "review_diff",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ],
+  "mcp": {
+    "servers": {
+      "chrome-devtools": {
+        "type": "local",
+        "command": ["./scripts/browser-mcp.sh"]
+      },
+      "host-browser": {
+        "type": "local",
+        "command": ["./scripts/browser-mcp.sh", "host"]
+      }
+    }
+  }
+}

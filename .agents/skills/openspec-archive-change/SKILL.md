@@ -14,6 +14,15 @@ metadata:
 
 Before starting this workflow, read the sibling `../humanizer/SKILL.md` completely. This preflight is mandatory before any message or action. Apply the skill in embedded mode to every user-facing message and all prose written to OpenSpec artifacts. Preserve exact commands, code, paths, identifiers, schema keywords, templates, quotations, user-provided text, facts, scope, and technical meaning.
 
+## Pack requests
+
+A pack request in any language authorizes these steps without further confirmation:
+
+1. If any task in `tasks.md` is unchecked, name the unchecked tasks and change nothing.
+2. Check prerequisites and archive destination before sync or any write. Choose "Sync now" if main specs need deltas, otherwise "Archive now".
+3. Commit the implementation, main specs and archived change together, excluding others' work. Never push on pack.
+4. In a linked worktree also merge into local `develop` in its checkout. Resolve conflicts and retest affected packages. Only ask about critical conflicts that code and specs cannot settle or others' uncommitted changes blocking the merge. Abort any active merge before asking.
+
 Archive a completed change in the experimental workflow.
 
 **Store selection:** If the user names a store (a store is a standalone OpenSpec repo registered on this machine) or the work lives in one, run `openspec store list --json` to discover registered store ids, then pass `--store <id>` on the commands that read or write specs and changes (`new change`, `status`, `instructions`, `list`, `show`, `validate`, `archive`, `doctor`, `context`, `schemas`, `view`). Once selected, treat `--store <id>` as sticky for the rest of the workflow. Every unscoped example of those commands below is shorthand: before running it, append the flag. For example, run `openspec status --change "<name>" --json --store "<id>"`, not the unscoped form shown below. Other commands do not take the flag. Hints printed by commands already carry the flag; keep it on follow-ups. Without a store, commands act on the nearest local `openspec/` root.
@@ -101,7 +110,7 @@ Archive a completed change in the experimental workflow.
    - Check each declared prerequisite under `planningHome.changesDir/archive` by that exact archive name, using its stable suffix when the proposal already omits the sequence. If a prerequisite is still active or missing from the archive, name it and stop.
    - Save the resulting path `<planningHome.changesDir>/archive/<target-name>`. If anything already occupies it, report the collision and stop. On either failure, leave the working tree and Git history unchanged.
 
-   For pack, use the [pack instructions](../../../AGENTS.md#openspec) for the sync choice and subsequent Git operations. Standalone archive keeps the choices below and authorizes neither a commit nor a merge.
+   For pack, use the [pack instructions](#pack-requests) for the sync choice and subsequent Git operations. Standalone archive keeps the choices below and authorizes neither a commit nor a merge.
 
    Use `artifactPaths.specs.existingOutputPaths` from status JSON as the only
    delta-spec source. If the `specs` entry is missing or

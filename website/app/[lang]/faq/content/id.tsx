@@ -414,11 +414,11 @@ export default function FAQPage() {
               </p>
 
               <p>
-                <a href="https://github.com/databasus/databasus/blob/main/.agent-hooks/review_gate.py">
+                <a href="https://github.com/databasus/databasus/blob/main/.opencode/plugins/review-gate/plugin.ts">
                   Implementasi hook review
                 </a>
                 {" · "}
-                <a href="https://github.com/databasus/databasus/tree/main/.agent-hooks">Instruksi peninjau</a>
+                <a href="https://github.com/databasus/databasus/tree/main/.opencode/plugins/review-gate/prompts">Instruksi peninjau</a>
               </p>
 
               <h3 id="ai-linting">Pemeriksaan otomatis dan restore sungguhan</h3>

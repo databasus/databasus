@@ -41,7 +41,7 @@ INTERRUPTION_CHECKS_CALL = (
 )
 TIME_ZERO_CALLS = (
     "python3 -m unittest discover -s scripts -p *_test.py",
-    "python3 -m unittest discover -s .agent-hooks -p *_test.py",
+    "pnpm --dir .opencode/plugins/review-gate test",
     "mise run e2e:unit",
     "pnpm --dir frontend test:browser --project=ui",
     CRASHED_RUN_PROBES_CALL,
@@ -1343,7 +1343,7 @@ while true; do sleep 1; done
         sync_call = self.get_required_call("uv sync --locked --project e2e/browser")
         scripts_call = self.get_required_call("python3 -m unittest discover -s scripts")
         self.assertLess(sync_call[0], scripts_call[0])
-        self.assertIsNone(self.find_call("python3 -m unittest discover -s .agent-hooks"))
+        self.assertIsNone(self.find_call("pnpm --dir .opencode/plugins/review-gate test"))
 
     def test_an_interrupted_plan_run_removes_only_what_it_started(self) -> None:
         self.write_plan("backend ./internal/lib/ordinary", "suite e2e-browser")

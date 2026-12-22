@@ -1,0 +1,18 @@
+{
+  "name": "databasus-review-gate",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "format": "oxfmt",
+    "lint": "oxfmt --check && oxlint && tsc --noEmit"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.6.1",
+    "@types/node": "24.19.4",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "typescript": "5.9.3"
+  },
+  "packageManager": "pnpm@12.27.0"
+}

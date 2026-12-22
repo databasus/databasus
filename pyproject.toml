@@ -10,7 +10,7 @@ known-first-party = ["desktop"]
 
 [tool.ty.environment]
 python-version = "3.14"
-extra-paths = ["scripts", ".agent-hooks", "e2e/browser", "e2e/browser/scenarios"]
+extra-paths = ["scripts", "e2e/browser", "e2e/browser/scenarios"]
 
 [tool.ty.rules]
 blanket-ignore-comment = "error"

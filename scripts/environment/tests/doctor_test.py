@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-FAKE_HOOK_CHECK = """#!/usr/bin/env bash
-printf 'hook tool report: %s\\n' "$*"
+FAKE_OPENCODE_CHECK = """#!/usr/bin/env bash
+printf 'opencode review report: %s\\n' "$*"
 exit "${FAKE_HOOK_CHECK_EXIT_CODE:-0}"
 """
 FAKE_ENVIRONMENT_CHECK = """import os
@@ -40,7 +40,7 @@ class DoctorTest(unittest.TestCase):
             self.workspace / "scripts/doctor.sh",
             (REPOSITORY_ROOT / "scripts/doctor.sh").read_text(),
         )
-        write_executable(self.workspace / ".agent-hooks/run.sh", FAKE_HOOK_CHECK)
+        write_executable(self.workspace / "scripts/opencode-review.sh", FAKE_OPENCODE_CHECK)
         (self.workspace / "scripts/environment").mkdir()
         (self.workspace / "scripts/environment/development_environment_check.py").write_text(
             FAKE_ENVIRONMENT_CHECK
@@ -48,7 +48,7 @@ class DoctorTest(unittest.TestCase):
 
     def run_doctor(self, hook_check_exit_code: int, environment_check_exit_code: int) -> DoctorRun:
         completed = subprocess.run(
-            [str(self.workspace / "scripts/doctor.sh"), "--client", "claude"],
+            [str(self.workspace / "scripts/doctor.sh")],
             env={
                 **os.environ,
                 "FAKE_HOOK_CHECK_EXIT_CODE": str(hook_check_exit_code),
@@ -76,10 +76,10 @@ class DoctorTest(unittest.TestCase):
                 doctor_run = self.run_doctor(hook_check_exit_code, environment_check_exit_code)
 
                 self.assertEqual(doctor_run.exit_code, expected_exit_code, doctor_run.stderr)
-                self.assertIn("hook tool report: doctor --client claude", doctor_run.stdout)
+                self.assertIn("opencode review report: doctor", doctor_run.stdout)
                 self.assertIn("environment report", doctor_run.stdout)
                 self.assertLess(
-                    doctor_run.stdout.index("hook tool report"),
+                    doctor_run.stdout.index("opencode review report"),
                     doctor_run.stdout.index("environment report"),
                 )
                 verdict = doctor_run.stdout.rstrip("\n").splitlines()[-1]
@@ -89,7 +89,3 @@ class DoctorTest(unittest.TestCase):
                     if expected_exit_code == 0
                     else "Some checks failed, see the lines above",
                 )
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -424,11 +424,11 @@ export default function FAQPage() {
               </p>
 
               <p>
-                <a href="https://github.com/databasus/databasus/blob/main/.agent-hooks/review_gate.py">
+                <a href="https://github.com/databasus/databasus/blob/main/.opencode/plugins/review-gate/plugin.ts">
                   审查钩子的实现
                 </a>
                 {" · "}
-                <a href="https://github.com/databasus/databasus/tree/main/.agent-hooks">审查代理的指令</a>
+                <a href="https://github.com/databasus/databasus/tree/main/.opencode/plugins/review-gate/prompts">审查代理的指令</a>
               </p>
 
               <h3 id="ai-linting">自动检查与真实恢复</h3>

@@ -114,14 +114,10 @@ def run_suites(execution: Execution, selection: Selection) -> None:
         "agent-test": ["mise", "run", "agent:test"],
         "agent-e2e-podman": ["mise", "run", "agent:e2e-podman"],
         "review-hooks": [
-            sys.executable,
-            "-m",
-            "unittest",
-            "discover",
-            "-s",
-            ".agent-hooks",
-            "-p",
-            "*_test.py",
+            "pnpm",
+            "--dir",
+            ".opencode/plugins/review-gate",
+            "test",
         ],
         "e2e-unit": ["mise", "run", "e2e:unit"],
     }

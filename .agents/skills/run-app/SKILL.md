@@ -5,7 +5,7 @@ description: Start, reuse and stop the local Databasus app, and check its pages 
 
 # Run the app and check it in the browser
 
-Two browser servers are registered for Claude Code and Codex:
+Two browser servers are registered in `opencode.jsonc`:
 
 - **`chrome-devtools`** is the agent's own browser, the Chromium that Playwright installs in the VM. Use it for every check of your own work. It opens a fresh browser profile in every session, so sign in at the start of each one. Whether the browser is headless or visible is the developer's choice in `.env`; leave `BROWSER_HEADLESS` as it is.
 - **`host-browser`** is the user's own Chrome, reached through port 9222 forwarded from the host. Use it only when the user asks. It shares the user's tabs and sign-ins, so open your own tab and leave theirs alone. When it cannot connect, tell the user to turn on remote debugging in Chrome and forward the port as [the VM guide](../../../docs/how-to-setup-vm.md#letting-an-agent-use-your-own-browser) describes.

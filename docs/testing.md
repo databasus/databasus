@@ -2,7 +2,7 @@
 
 A backup is worth something only if it restores. Proving that takes real database servers. Databasus tests therefore run the real application against servers in containers and check what a caller observes. Most tests create their data through the HTTP API, the same way a user does.
 
-An agent checks a change with the tests its [test plan](#test-plans) selects, as [the project rules](../AGENTS.md#tests) require. [Checking work](#checking-work) describes the selection. To repeat one failing test while fixing it, call its runner directly with a command from [Commands](#commands).
+An agent checks a change with the tests its [test plan](#test-plans) selects, as [the project rules](../AGENTS.md#skills-and-review-workflow) require. [Checking work](#checking-work) describes the selection. To repeat one failing test while fixing it, call its runner directly with a command from [Commands](#commands).
 
 This document describes the kinds of tests, what they share and how runs are organized, in that order. The [testing skill](../.agents/skills/testing/SKILL.md) explains how to write one test, and [architecture.md](architecture.md) describes the code the tests rely on.
 
@@ -41,7 +41,7 @@ Preserve agreed guarantees, required API and platform checks, known regressions,
 
 Use roughly **1:1** handwritten test to implementation lines to spot costly fixtures across a feature. Count new files, drivers, helpers and scripts with tests, and shipping and build code with implementation. Exclude generated files, dependencies, lockfiles, binaries and documentation. Skip the ratio for test-only repairs. Never enforce a quota, compress code or delete unique coverage to reach it.
 
-See the [manual reviewer check](../.agent-hooks/test-review-cases.md) for examples to run when changing review prompts.
+See the [manual reviewer check](../.opencode/plugins/review-gate/prompts/test-review-cases.md) for examples to run when changing review prompts.
 
 ## Layers
 
@@ -629,7 +629,7 @@ To repeat one failing test, call its Go or frontend runner directly. This takes 
 | Its complete lifecycle probes                          | `mise run e2e:lifecycle`                                                         |
 | One lifecycle group                                    | `mise run e2e:lifecycle failures` (or `interruption`, `isolation`)                 |
 | One backend remainder shard                            | Repeat a shard locally as shown below. For a reported race, add `-race` to a direct Go run |
-| Review hook tests                                      | `python3 -m unittest discover -s .agent-hooks -p '*_test.py'`                    |
+| Review hook tests                                      | `pnpm --dir .opencode/plugins/review-gate test`                                  |
 
 Parallel test binaries collide on the name of the Ryuk reaper, the container Testcontainers starts to remove a test process's leftovers. The full command that repeats a backend test is therefore:
 

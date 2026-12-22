@@ -147,41 +147,17 @@ Run `ssh dev` or `zed ssh://dev/~/databasus` and keep the session open. The fron
 
 ## Coding agents
 
-### Read-only sandbox for Codex reviews
+### OpenCode
 
-On Ubuntu 24.04, run this from the checkout as your regular user. It should print the first line of `AGENTS.md`.
+Install OpenCode globally, authenticate at least one model provider (`opencode auth login`), and run `mise run doctor` from the checkout to confirm that OpenCode, the `databasus.review-gate` plugin, MCP servers and models are ready.
 
-```sh
-codex -s read-only sandbox -- head -n 1 AGENTS.md
-```
+The project configuration (`opencode.jsonc`) and `.opencode/plugins/review-gate/` automatically:
 
-If you see a user namespace error such as `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`, check loaded and local AppArmor profiles.
+- cap context and input windows at **350,000 tokens** for every model (keeping the default 15% compaction buffer);
+- auto-approve `ask` prompts for working agents while keeping the hidden `reviewer` subagent strictly read-only;
+- connect `chrome-devtools` and `host-browser` MCP servers.
 
-```sh
-sudo aa-status | grep -i bwrap
-sudo grep -R -nF -- /usr/bin/bwrap /etc/apparmor.d
-```
-
-If a profile covers `/usr/bin/bwrap`, follow its package instructions. A [second profile can break Bubblewrap](https://github.com/openai/codex/issues/38715). If the namespace check failed and no profile covers it, load Ubuntu's profile and repeat the sandbox check.
-
-```sh
-sudo apt update
-sudo apt install bubblewrap apparmor-profiles
-sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
-  /etc/apparmor.d/bwrap-userns-restrict
-sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
-```
-
-### Context limit for coding agents
-
-Set these limits where the agent runs, then start a new session.
-
-| Agent | File | Setting |
-|---|---|---|
-| Claude Code | `~/.claude/settings.json`, under `env` | `"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000"` |
-| Codex | `/etc/codex/config.toml`, top level | `model_auto_compact_token_limit = 300000` |
-
-Remove the old `model_auto_compact_token_limit = 350000` override in `~/.codex/config.toml` if present. User settings take precedence.
+If you also want auto-approval outside this repository or from the CLI, you can pass `opencode --auto` or set `"session": { "permissions": "autoaccept" }` in `~/.config/opencode/cli.json`.
 
 ### Letting an agent use your own browser
 

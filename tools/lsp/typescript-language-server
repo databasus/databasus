@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code's typescript-lsp plugin starts this server at the repository root, where no typescript
+# Editor and OpenCode LSP clients start this server at the repository root, where no typescript
 # package is installed, so the server falls back to resolving it through NODE_PATH. The mise shim
 # replaces NODE_PATH with its own, so this wrapper, which mise.toml puts ahead of the shim on PATH,
 # runs the pinned server directly and gives it the frontend's TypeScript.

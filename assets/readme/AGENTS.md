@@ -10,9 +10,9 @@ English stays at the repo root; only the translations live here.
 headings, links, code blocks, badges. A translation that lags behind the English
 file is worse than no translation: readers act on install commands.
 
-The `## 🛡️ Security & reliability engineering` section is the sharpest case. The
-root `AGENTS.md` requires it to stay consistent with the project's actual
-security practices, so a change there now lands in 7 files.
+In the English README and all six translations, verify that every claim in
+`## 🛡️ Security & reliability engineering` matches the project's actual
+security practices.
 
 ## Structure
 

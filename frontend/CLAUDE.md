@@ -1,3 +1,0 @@
-# Frontend
-
-@AGENTS.md

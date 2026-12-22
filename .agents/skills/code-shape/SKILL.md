@@ -39,4 +39,4 @@ Avoid blank lines after every statement, at body boundaries or within a statemen
 
 ## Comments are a last resort
 
-Prefer clear names and smaller functions. Comment only to explain a reason the code cannot express, such as a business rule, cross-system constraint, algorithm, optimization or relevant architecture or spec reference. Never narrate steps or restate names, including in tests.
+Prefer clear names and smaller functions. Comment only to explain a reason the code cannot express, such as a business rule, cross-system constraint, algorithm, optimization or relevant architecture or spec reference. Never narrate steps or restate names, including in tests. Never describe previous behavior. Only a test pinning an issue may cite its number.

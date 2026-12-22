@@ -7,7 +7,7 @@ Reviews a finished OpenSpec proposal as a whole before implementation, so that g
 
 ### Requirement: The full proposal review starts once the proposal is written
 
-The hook that runs when the agent finishes a turn SHALL start the full proposal review of an active change when all of these hold: the change has every artifact its schema requires, its task list has tasks and none is checked, the change's files changed during this turn, and their state differs from the last state the same review client and review profile accepted for this change. The turn SHALL be recognized by the change's files, not by the request text: whether the agent started through a command, a skill or a plain request MUST NOT matter. The accepted state SHALL be stored per review client, review profile and change, and SHALL remain reusable across sessions of the same review client and review profile. Archived changes are not reviewed.
+The hook that runs when the agent finishes a turn SHALL start the full proposal review of an active change when all of these hold: the change has every artifact its schema requires, its task list has tasks and none is checked, the change's files changed during this turn, and their state differs from the last state the same review profile accepted for this change. The turn SHALL be recognized by the change's files, not by the request text: whether the agent started through a command, a skill or a plain request MUST NOT matter. The accepted state SHALL be stored per review profile and change, and SHALL remain reusable across sessions of the same review profile. Archived changes are not reviewed.
 
 #### Scenario: The agent writes every artifact after a plain request
 
@@ -34,10 +34,10 @@ The hook that runs when the agent finishes a turn SHALL start the full proposal 
 - **WHEN** after an accepted review the agent edits the design of a change whose tasks are not started
 - **THEN** the full proposal review starts again
 
-#### Scenario: Another client's acceptance does not suppress review
+#### Scenario: Another review profile's acceptance does not suppress review
 
-- **WHEN** one client's eligible proposal review sees files changed since its request snapshot that another client accepted
-- **THEN** it starts its own full review because the stored acceptance belongs to a different review client
+- **WHEN** an eligible proposal review runs with a different model, variant or prompt/schema digest from the stored acceptance
+- **THEN** it starts its own full review because the stored acceptance belongs to a different review profile
 
 ### Requirement: OpenSpec validation runs first
 Before starting reviewers the hook SHALL check the format of the change's test plan by the rules the full implementation review applies to it, without running anything it selects, and then run strict OpenSpec validation of the change. When the plan is missing, its format is wrong or validation fails, the hook SHALL block the turn and pass the agent the reason or the end of the validation output. Reviewers MUST NOT start in that case.
@@ -115,34 +115,24 @@ The full proposal review SHALL work within the same kind of time budget as the f
 - **WHEN** the remaining budget cannot accommodate a reviewer's time limit
 - **THEN** the reviewer does not start and the hook blocks the turn with the budget exhaustion reason
 
-### Requirement: Proposal review stays within the selected client
+### Requirement: Proposal review uses the active OpenCode review profile
 
-Initial and repeat proposal reviews SHALL use the client selected by the review-hook-launch capability and the review profile for full reviews defined by the implementation-review capability. A complete proposal written through a command, a skill or a plain request SHALL receive the same strict OpenSpec validation, reviewer roles, finding treatment, repeat limits and summary behavior in either client. The selected client's CLI SHALL be sufficient; the other client MUST NOT be required. Proposal acceptance and findings SHALL follow the client and review profile isolation rules of the review-hook-launch capability.
+Initial and repeat proposal reviews SHALL use the full-review profile resolved by the OpenCode review plugin. A complete proposal written through a command, a skill or a plain request SHALL receive the same test plan format check, strict OpenSpec validation, parallel reviewer roles, finding treatment, repeat limits and summary behavior. Proposal acceptance and findings SHALL follow the review-profile isolation rules of the review-hook-launch capability.
 
-#### Scenario: Codex writes a complete proposal
+#### Scenario: Complete proposal triggers full review
 
-- **WHEN** Codex finishes a turn that makes an unstarted proposal eligible for full review
-- **THEN** the test plan format check and strict OpenSpec validation precede the existing parallel reviewer roles, all running in Codex on `gpt-6.3-astra` with `medium` reasoning effort and without starting Claude Code
-
-#### Scenario: Claude Code writes a complete proposal
-
-- **WHEN** Claude Code finishes a turn that makes an unstarted proposal eligible for full review
-- **THEN** the test plan format check and strict OpenSpec validation precede the existing parallel reviewer roles, all running in Claude Code on Opus with `medium` effort and without starting Codex
+- **WHEN** the agent finishes a turn that makes an unstarted proposal eligible for full review
+- **THEN** the test plan format check and strict OpenSpec validation precede the parallel reviewer roles running on the resolved full-review model and variant
 
 #### Scenario: A proposal fails validation
 
-- **WHEN** either client finishes an eligible proposal whose strict OpenSpec validation fails
+- **WHEN** the agent finishes an eligible proposal whose strict OpenSpec validation fails
 - **THEN** the turn is blocked with the validation reason and no AI reviewer starts
 
-#### Scenario: Codex fixes proposal findings
+#### Scenario: Fixes after a blocked proposal review
 
-- **WHEN** a full proposal review in Codex returns a blocking finding and Codex fixes the artifacts
-- **THEN** the repeat runs in Codex on `gpt-6.3-astra` with `medium` reasoning effort over the previous findings and subsequent edits, and acceptance follows the existing summary behavior
-
-#### Scenario: A proposal was reviewed by the other client
-
-- **WHEN** an eligible proposal review starts in a different client from the one whose stored findings or acceptance exist
-- **THEN** the selected client starts its own full review rather than reusing the other client's verdict or restricted repeat
+- **WHEN** a full proposal review returns a blocking finding and the agent fixes the artifacts
+- **THEN** the repeat runs over the previous findings and subsequent edits, and acceptance follows the summary behavior
 
 ### Requirement: Independent review of planned tests
 

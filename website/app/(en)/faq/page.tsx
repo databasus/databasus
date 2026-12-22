@@ -469,11 +469,11 @@ export default function FAQPage() {
               </p>
 
               <p>
-                <a href="https://github.com/databasus/databasus/blob/main/.agent-hooks/review_gate.py">
+                <a href="https://github.com/databasus/databasus/blob/main/.opencode/plugins/review-gate/plugin.ts">
                   Review hook implementation
                 </a>
                 {" · "}
-                <a href="https://github.com/databasus/databasus/tree/main/.agent-hooks">
+                <a href="https://github.com/databasus/databasus/tree/main/.opencode/plugins/review-gate/prompts">
                   Reviewer instructions
                 </a>
               </p>
