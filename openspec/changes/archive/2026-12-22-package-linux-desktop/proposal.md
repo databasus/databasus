@@ -33,3 +33,45 @@ Root AGENTS.md and backend/AGENTS.md apply. Estimate 460 handwritten additions o
 Size rationale: Use one Linux matrix, the existing test runner and its cleanup, and the workflow's built-in artifact transfer. Run one recovery journey per system regardless of how the packages were built. A shorter startup test would miss failed recovery after machine loss. Rebuilding per row would test different files.
 
 A later stage will expand the general backend tests and the tests of unpacked Desktop on Linux x64, Linux arm64 and Windows x64. All 21 installed Linux checks are mandatory here. Other exclusions are installer publication, update notifications, interactive desktop integration, RHEL, EL before 10, Arch Linux ARM, new schedulers and separate reporting infrastructure.
+
+Change baseline: c38685fea1dff9ca8f88b79aed530a00de7414da
+
+Owned paths:
+- .agent-hooks/review_gate_test.py
+- .github/workflows/ci-release.yml
+- backend/internal/lib/testplatform/groups.go
+- backend/internal/lib/testplatform/groups.json
+- backend/internal/lib/testplatform/groups_test.go
+- desktop/apparmor
+- desktop/apparmor.sh
+- desktop/databasus.desktop
+- desktop/tests/installed.mjs
+- docs/how-to-upgrade-deps.md
+- docs/testing.md
+- mise.lock
+- mise.toml
+- openspec/changes/package-linux-desktop/design.md
+- openspec/changes/package-linux-desktop/proposal.md
+- openspec/changes/package-linux-desktop/specs/desktop-distribution/spec.md
+- openspec/changes/package-linux-desktop/specs/local-development-workflow/spec.md
+- openspec/changes/package-linux-desktop/tasks.md
+- openspec/changes/package-linux-desktop/tests.md
+- scripts/ci/tests/frontend_ci_test.py
+- scripts/dependencies/image_pins.py
+- scripts/dependencies/tests/dependency_verification_test.py
+- scripts/desktop/debian.py
+- scripts/desktop/installation.py
+- scripts/desktop/nfpm.yaml
+- scripts/desktop/orders.py
+- scripts/desktop_build.py
+- scripts/desktop_e2e_debian.py
+- scripts/desktop_e2e_linux.py
+- scripts/desktop_package.py
+- scripts/desktop_package_check.py
+- scripts/release/tests/release_gate_test.py
+- scripts/run_tests.py
+- scripts/test_plan.py
+- scripts/testing/desktop_runs.py
+- scripts/testing/test_execution.py
+- scripts/testing/tests/native_runner_selection_test.py
+- scripts/testing/tests/runner_project.py

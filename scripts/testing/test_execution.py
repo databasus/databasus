@@ -71,6 +71,7 @@ class Execution:
         self.stopping = threading.Event()
         self.interrupt_status = 0
         self.failures: list[str] = []
+        self.required_output: dict[str, set[str]] = {}
         self.built_image = ""
         self.image_id_file = directory / "image.id"
         self.storage_environment: dict[str, str] = {}
@@ -115,6 +116,10 @@ class Execution:
             if status:
                 self.fail(f"failed: {name} with exit code {status} in {duration:.2f}s")
                 return False
+
+            if self.required_output.get(name):
+                return False
+
             if report is None or report.get_executed():
                 self.report(f"  {name} passed {round(duration)}s")
             else:
@@ -131,6 +136,9 @@ class Execution:
         def read(stream: TextIO, is_error: bool) -> None:
             with stream:
                 for line in stream:
+                    if name in self.required_output and not is_error:
+                        self.required_output[name].discard(line.rstrip())
+
                     if report is not None and not is_error:
                         report.read_line(line)
                     else:
@@ -231,26 +239,38 @@ class Execution:
                 )
             except (OSError, subprocess.SubprocessError) as error:
                 self.fail(f"filesystem cleanup failed: {error}")
+
+        self.clean_docker(self.run_id, ("databasus.test-run", "databasus.test-root-run"))
+        self._clean_image()
+
+    def clean_docker(self, run_id: str, labels: tuple[str, ...] = ("databasus.test-run",)) -> bool:
+        is_clean = True
         for query, remove in [
             (["ps", "-aq"], ["rm", "-f"]),
             (["network", "ls", "-q"], ["network", "rm"]),
             (["volume", "ls", "-q"], ["volume", "rm", "-f"]),
         ]:
             resources: set[str] = set()
-            for label in ("databasus.test-run", "databasus.test-root-run"):
+            for label in labels:
                 try:
                     resources.update(
                         subprocess.check_output(
-                            ["docker", *query, "--filter", f"label={label}={self.run_id}"],
+                            ["docker", *query, "--filter", f"label={label}={run_id}"],
                             text=True,
-                            stderr=subprocess.STDOUT,
+                            stderr=subprocess.PIPE,
                             timeout=60,
                         ).splitlines()
                     )
                 except (OSError, subprocess.SubprocessError) as error:
                     self.fail(f"cleanup failed listing {query[0]}: {error}")
-            if resources:
-                self._remove([*remove, *sorted(resources)])
+                    is_clean = False
+
+            if resources and not self._remove([*remove, *sorted(resources)]):
+                is_clean = False
+
+        return is_clean
+
+    def _clean_image(self) -> None:
         if self.built_image:
             try:
                 original = (
@@ -272,8 +292,10 @@ class Execution:
             except (OSError, subprocess.SubprocessError) as error:
                 self.fail(f"cleanup failed verifying {self.built_image}: {error}")
 
-    def _remove(self, arguments: list[str]) -> None:
+    def _remove(self, arguments: list[str]) -> bool:
         try:
             subprocess.run(["docker", *arguments], capture_output=True, check=True, timeout=120)
+            return True
         except (OSError, subprocess.SubprocessError) as error:
             self.fail(f"cleanup failed: {error}")
+            return False

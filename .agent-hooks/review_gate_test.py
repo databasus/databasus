@@ -263,6 +263,8 @@ class HookRepository:
         self.write(
             "scripts/test_plan.py", (REPOSITORY_ROOT / "scripts" / "test_plan.py").read_text()
         )
+        registry = "backend/internal/lib/testplatform/groups.json"
+        self.write(registry, (REPOSITORY_ROOT / registry).read_text())
         self.write_change(spec_names=("widgets",), tasks="- [x] 1.1 Build\n- [ ] 1.2 Verify\n")
 
         self.git("add", ".")

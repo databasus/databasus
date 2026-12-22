@@ -9,6 +9,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from ci.ci_selection import native_platform
+
 from testing import test_selection
 from testing.test_selection import ROOT
 from testing.tests.runner_project import (
@@ -299,6 +301,58 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("has no tests", result.stderr)
             self.assertNotIn("] starting", result.stdout)
+
+    @unittest.skipIf(os.name == "nt", "Linux installers")
+    def test_installed_job_requires_both_recoveries(self) -> None:
+        self.install_browser_commands()
+        self.environment.update(GITHUB_ACTIONS="true", GITHUB_JOB="job", RUNNER_TEMP=str(self.root))
+        suite = "desktop-e2e-debian-13"
+        arch = native_platform().split("/")[1]
+        self.environment["DATABASUS_DESKTOP_PACKAGES"] = str(self.root)
+
+        prepared = self.invoke("--prepare-job", suite)
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+
+        completed = self.invoke("--group", suite)
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout.count("desktop_e2e_linux.py"), 1)
+        self.assertIn(f"{suite} {arch} deb 0.0.1 -> 0.0.2", completed.stdout)
+        self.assertRegex(completed.stdout, rf"{suite} passed [0-9]+s")
+        self.assertIn("revision ", completed.stdout)
+        self.assertIn(str(self.root / ("deb-" + arch)), completed.stdout)
+
+        self.environment["OMIT_RECOVERY"] = "1"
+
+        missing = self.invoke("--group", suite)
+
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("incomplete recovery", missing.stderr)
+        self.assertNotIn(f"{suite} passed", missing.stdout)
+
+        self.environment.update(GITHUB_ACTIONS="", OMIT_RECOVERY="", FAIL_COMMAND="docker ps -aq")
+        self.plan.write_text(make_plan("suite desktop-e2e-debian-12", "suite " + suite))
+
+        cleanup = self.invoke("--change", "example")
+
+        self.assertNotEqual(cleanup.returncode, 0)
+        self.assertNotIn(f"[{suite}] starting", cleanup.stdout)
+        self.assertNotIn("Desktop cleanup passed", cleanup.stdout)
+
+        root = cleanup.stdout.split(" run ")[1].splitlines()[0]
+        label = f"label=databasus.test-run={root}"
+        filters = (self.root / "docker.log").read_text().splitlines()
+        self.assertEqual(filters[:3], [label + "-desktop-e2e-debian-12"] * 3)
+        self.assertEqual(filters[3:], [label, f"label=databasus.test-root-run={root}"] * 3)
+
+        if arch != "arm64":
+            exclude_suites(self.backend)
+
+        excluded = self.invoke("--prepare-job", "desktop-e2e-arch")
+
+        self.assertNotEqual(excluded.returncode, 0)
+        self.assertIn("excluded", excluded.stderr)
+        self.assertRegex(self.invoke("--group", "desktop-e2e-arch").stdout, "excluded .*x64 only")
 
     def test_suite_substitution_fails_before_preparation(self) -> None:
         self.environment.update(GITHUB_ACTIONS="true", GITHUB_JOB="job", RUNNER_TEMP=str(self.root))
@@ -704,7 +758,16 @@ func main(){
  name:=strings.TrimSuffix(filepath.Base(os.Args[0]),".exe")
  args:=strings.Join(os.Args[1:]," ")
  if name!="docker" {fmt.Println(name,args)}
+ if name=="xvfb-run" && strings.Contains(args,"desktop_e2e_linux.py"){
+ fmt.Println("Verified upgraded")
+ if os.Getenv("OMIT_RECOVERY")==""{fmt.Println("Verified recovered")}
+ }
  if name=="docker"{
+ if _,filter,ok:=strings.Cut(args,"--filter ");ok&&os.Getenv("FAIL_COMMAND")!=""{
+ log,_:=os.OpenFile("docker.log",os.O_APPEND|os.O_CREATE|os.O_WRONLY,0600)
+ fmt.Fprintln(log,filter)
+ log.Close()
+ }
  if os.Args[1]=="build"{
  os.WriteFile(os.Args[3],[]byte("sha256:fixture"),0600)
  } else if os.Args[1]=="image" && os.Args[2]=="inspect" {fmt.Println("sha256:fixture")}
@@ -762,7 +825,7 @@ func main(){
         for args in ((), ("--change", "example")):
             result = self.invoke(*args)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertNotIn("desktop-e2e-debian-12", result.stdout)
+            self.assertNotIn("desktop-e2e-", result.stdout)
             if args:
                 self.assertIn("src/features/edit-notifier/", result.stdout)
             for name in ("scripts", "review-hooks"):

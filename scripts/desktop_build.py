@@ -10,6 +10,9 @@ from desktop_tools import TOOL_DIRECTORIES, require_file
 
 from desktop.clients import ROOT
 
+BASELINE_REVISION = "ccc02560c1b6b6370fb15815dc5c53eeacbbf44c"
+BASELINE_VERSION, CANDIDATE_VERSION = "0.0.1", "0.0.2"
+
 
 def get_revision() -> str:
     return subprocess.check_output(
@@ -18,9 +21,8 @@ def get_revision() -> str:
 
 
 def get_build_commands(
-    target: str | None, private_root: Path | None = None, *, revision: str | None = None
+    targets: list[str], private_root: Path | None = None, *, revision: str | None = None
 ) -> dict[str, list[str]]:
-    targets = list(TOOL_DIRECTORIES) if target is None else [target]
     output = private_root.absolute() if private_root is not None else ROOT / "temp"
     commands = {
         "modules": ["go", "-C", "backend", "mod", "tidy", "-diff"],
@@ -74,7 +76,8 @@ def main() -> int:
     arguments = parser.parse_args()
 
     try:
-        for command in get_build_commands(arguments.target).values():
+        targets = [arguments.target] if arguments.target else list(TOOL_DIRECTORIES)
+        for command in get_build_commands(targets).values():
             subprocess.run(command, cwd=ROOT, check=True)
     except (OSError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)

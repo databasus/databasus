@@ -10,11 +10,24 @@ it prints one selector per line, its fields separated by tabs, for the review ho
 docs/testing.md, "Test plans", describes the format.
 """
 
+import json
 import re
 import shlex
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Distribution:
+    manager: str
+    image: str
+    platforms: list[str]
+
+    @property
+    def method(self) -> str:
+        return {"apt": "deb", "dnf": "rpm", "zypper": "rpm", "pacman": "pacman"}[self.manager]
+
 
 PLAN_FILE_NAME = "tests.md"
 SELECTION_HEADING = "## Selection"
@@ -32,8 +45,14 @@ DEFAULT_SUITES = (
     "scripts",
     "review-hooks",
 )
-DEBIAN_SUITE = "desktop-e2e-debian-12"
-SUITE_NAMES = (*DEFAULT_SUITES, DEBIAN_SUITE)
+GROUPS = Path(__file__).resolve().parents[1] / "backend/internal/lib/testplatform/groups.json"
+DISTRIBUTIONS = {
+    suite: Distribution(group["manager"], group["image"], group["platforms"])
+    for group in json.loads(GROUPS.read_text())
+    for suite in group.get("suites", [])
+    if suite.startswith("desktop-e2e-")
+}
+SUITE_NAMES = (*DEFAULT_SUITES, *DISTRIBUTIONS)
 
 # Each of these trees holds nearly all backend tests or all tests of one layer; a plan names a part.
 WHOLE_BACKEND_PATTERNS = frozenset(

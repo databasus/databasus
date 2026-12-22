@@ -179,13 +179,13 @@ run = "python3 scripts/desktop_build.py"
 hide = true
 
 [tasks."desktop:deb"]
-description = "Package the Linux x64 build made with VITE_APP_VERSION=X.Y.Z as a DEB"
-run = "python3 scripts/desktop_package.py linux-x64"
+description = "Package the Linux build made with VITE_APP_VERSION=X.Y.Z as a DEB"
+run = "python3 scripts/desktop_package.py deb"
 hide = true
 
 [tasks."desktop:nsis"]
 description = "Package the Windows x64 build made with VITE_APP_VERSION=X.Y.Z as an EXE"
-run = "python3 scripts/desktop_package.py win32-x64"
+run = "python3 scripts/desktop_package.py windows win32-x64"
 hide = true
 
 [tasks."desktop:lint"]
@@ -221,6 +221,7 @@ pnpm = "12.27.0"
 hk = "2.15.0"
 process-compose = "1.124.0"
 "aqua:pressly/goose" = "3.30.2"
+"aqua:goreleaser/nfpm" = "2.49.2"
 golangci-lint = "2.15.0"
 "aqua:air-verse/air" = "1.67.4"
 "npm:chrome-devtools-mcp" = "1.15.0"

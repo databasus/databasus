@@ -23,6 +23,12 @@ Every registered Linux release SHALL have an opt-in `mise run test-group desktop
 - **THEN** the runner uses the arm64 RPM pair for Fedora 45 and reports both recovery outcomes
 - **AND** the runner preserves supplied applications and packages
 
+#### Scenario: Reject packages from another build
+
+- **WHEN** a locally built or supplied package installs a build with the wrong target, version or revision
+- **THEN** the check fails before launching that build, even if the package filename matches
+- **AND** the runner checks the pinned revision for the baseline and the current checkout revision for the candidate
+
 #### Scenario: Check two releases together
 
 - **WHEN** a single change plan selects Debian 12 and Debian 13 on the same host
@@ -33,7 +39,8 @@ Every registered Linux release SHALL have an opt-in `mise run test-group desktop
 - **WHEN** an installation check finishes, fails or is interrupted
 - **THEN** the runner removes that check's containers, network, volumes and private files before the next distribution starts or the run exits
 - **AND** shared packages remain available to later checks and unrelated resources stay intact
-- **AND** a cleanup error fails the run
+- **AND** a cleanup error fails the run and prevents subsequent installations
+- **AND** the runner still attempts cleanup by root run ID on exit
 
 #### Scenario: Unsupported
 

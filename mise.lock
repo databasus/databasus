@@ -51,6 +51,23 @@ url = "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.7
 url_api = "https://api.github.com/repos/aquasecurity/trivy/releases/assets/816999499"
 provenance = "cosign"
 
+[[tools."aqua:goreleaser/nfpm"]]
+version = "2.49.2"
+backend = "aqua:goreleaser/nfpm"
+specifiers = ["2.49.2"]
+
+[tools."aqua:goreleaser/nfpm"."platforms.linux-arm64"]
+checksum = "sha256:c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde"
+url = "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/goreleaser/nfpm/releases/assets/868455024"
+provenance = "cosign"
+
+[tools."aqua:goreleaser/nfpm"."platforms.linux-x64"]
+checksum = "sha256:494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15"
+url = "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/goreleaser/nfpm/releases/assets/868454970"
+provenance = "cosign"
+
 [[tools."aqua:pressly/goose"]]
 version = "3.30.2"
 backend = "aqua:pressly/goose"

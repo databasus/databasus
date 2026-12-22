@@ -36,3 +36,14 @@ Desktop MUST start with its Chromium sandbox enabled under the default Ubuntu re
 - **WHEN** an ordinary user starts the installed application on Ubuntu with the restriction active
 - **THEN** the sandboxed window opens without a manual policy change
 - **AND** unrelated applications retain the restriction
+
+#### Scenario: Preserve an existing policy
+
+- **WHEN** an administrator's file or another symlink occupies the Desktop policy path
+- **THEN** the DEB reports the conflict and leaves that policy untouched
+- **AND** configuration fails, but the conflict does not block removal or rollback
+
+#### Scenario: Manage the package policy
+
+- **WHEN** the installed DEB owns the policy link
+- **THEN** an upgrade reuses it and removal unloads the active profile and deletes only that link

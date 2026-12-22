@@ -18,6 +18,7 @@ def get_environment(directory: Path) -> dict[str, str]:
         "GIT_WORK_TREE",
         "DATABASUS_IMAGE",
         "DATABASUS_DESKTOP_APP",
+        "DATABASUS_DESKTOP_PACKAGES",
         "DATABASUS_TEST_RUN_ID",
     ):
         environment.pop(name, None)

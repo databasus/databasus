@@ -1,4 +1,4 @@
-"""Disposable Debian Desktop installations on a run-private Docker network."""
+"""Disposable Linux Desktop installations on a run-private Docker network."""
 
 import json
 import os
@@ -6,7 +6,10 @@ import signal
 import subprocess
 from pathlib import Path
 
+from ci.ci_selection import native_platform
+from desktop_build import BASELINE_REVISION, BASELINE_VERSION, get_revision
 from release.artifact_download import download_verified_artifact
+from test_plan import DISTRIBUTIONS
 
 from desktop.clients import ROOT
 
@@ -55,20 +58,37 @@ def prepare_display(work: Path) -> None:
 
 class DesktopNetwork:
     def __init__(self, work: Path) -> None:
+        from e2e.browser.network_subnet import start_with_free_subnet
+
         run = os.environ["DATABASUS_TEST_RUN_ID"]
         self.name = "desktop-" + run
-        self.label = "databasus.test-run=" + run
+        self.labels = [
+            "--label=databasus.test-run=" + run,
+            "--label=databasus.test-root-run=" + os.environ["DATABASUS_TEST_ROOT_RUN_ID"],
+        ]
         self.work = work
-        docker("network", "create", "--label", self.label, self.name)
+
+        def create(subnet: str) -> tuple[int, list[str]]:
+            command = ["docker", "network", "create", *self.labels, "--subnet", subnet, self.name]
+            created = subprocess.run(command, capture_output=True, text=True, timeout=60)
+            print(created.stderr, end="")
+            return created.returncode, created.stderr.splitlines()
+
+        if start_with_free_subnet(create):
+            raise ValueError(f"cannot create {self.name}")
 
     def run(self, *args: str, stdin: bytes | None = None) -> str:
-        options = ["run", "-d", f"--label={self.label}", f"--network={self.name}"]
+        options = ["run", "-d", *self.labels, f"--network={self.name}"]
         return docker(*options, *args, stdin=stdin).decode().strip()
 
 
-class Debian:
-    def __init__(self, network: DesktopNetwork, package: Path, version: str) -> None:
+class Installation:
+    def __init__(self, network: DesktopNetwork, packages: dict[str, Path]) -> None:
         work = network.work
+        self.distribution = DISTRIBUTIONS[work.name]
+        method = self.distribution.method
+        self.suffix = "pkg.tar.zst" if method == "pacman" else method
+        mounts = [f"--volume={file}:/tmp/{key}.{self.suffix}:ro" for key, file in packages.items()]
         socket = "/tmp/.X11-unix/X" + os.environ["DISPLAY"].lstrip(":")
         self.container = network.run(
             "--init",
@@ -82,15 +102,34 @@ class Debian:
             "--env=IS_DISABLE_ANONYMOUS_TELEMETRY=true",
             f"--volume={work}/cookie:/run/xauth:ro",
             f"--volume={socket}:{socket}:ro",
-            get_image("debian:bookworm-slim"),
+            *mounts,
+            "--platform=" + native_platform(),
+            self.distribution.image,
             "sleep",
             "infinity",
         )
-        self.admin("apt-get update -qq && useradd -m tester")
 
-        self.install(package, version)
+        manager = self.distribution.manager
+        if manager == "apt":
+            self.admin("apt-get update -qq")
+            install, self.remove = "apt-get install -y --no-install-recommends", "apt-get remove -y"
+            tools = install + " dbus-daemon"
+        elif manager == "pacman":
+            self.admin("pacman -Syu --noconfirm")
+            install, self.remove = "pacman -U --noconfirm", "pacman -R --noconfirm"
+            tools = "pacman -S --needed --noconfirm dbus"
+        elif manager == "dnf":
+            install = "dnf -y --setopt=install_weak_deps=False install"
+            self.remove, tools = "dnf -y remove", "dnf -y install dbus-daemon shadow-utils"
+        else:
+            install = "zypper -n install -r repo-oss --no-recommends --allow-unsigned-rpm"
+            self.remove = "zypper -n remove -r repo-oss"
+            tools = "zypper -n install -r repo-oss dbus-1-daemon shadow"
 
-        self.admin("apt-get install -y --no-install-recommends dbus-daemon && mkdir /driver")
+        self.install_command = install
+        self.install(min(packages))
+
+        self.admin(tools + " diffutils findutils && useradd -m tester && mkdir /driver")
         self.copy(
             Path(subprocess.check_output(["node", "-p", "process.execPath"], text=True).strip()),
             "/driver/node",
@@ -109,12 +148,21 @@ class Debian:
     def copy(self, source: Path, target: str) -> None:
         docker("cp", str(source), f"{self.container}:{target}")
 
-    def install(self, package: Path, version: str) -> None:
+    def install(self, version: str) -> None:
         print("Installing", version)
-        self.copy(package, "/tmp/app.deb")
+        arch = native_platform().split("/")[1]
+        native = "x86_64" if arch == "amd64" else "aarch64"
+        method = self.distribution.method
+        identity = f"{version} {arch}" if method == "deb" else f"{version}-1 {native}"
+        query = {
+            "deb": "dpkg-query -W -f='${Version} ${Architecture}' databasus-desktop",
+            "pacman": "pacman -Qi databasus-desktop | awk '/^(Version|Architecture) / {print $NF}' | xargs",
+            "rpm": "rpm -q --qf '%{VERSION}-%{RELEASE} %{ARCH}' databasus-desktop",
+        }[method]
+
         self.admin(f"""
-            apt-get install -y --no-install-recommends /tmp/app.deb
-            test "$(dpkg-query -W -f='${{Version}} ${{Architecture}}' databasus-desktop)" = '{version} amd64'
+            {self.install_command} /tmp/{version}.{self.suffix}
+            test "$({query})" = '{identity}'
             menu=/usr/share/applications/databasus.desktop
             app=/opt/databasus
             grep -Fx "Exec=$app/databasus-desktop" "$menu"
@@ -123,10 +171,17 @@ class Debian:
             if command -v psql pg_dump pg_restore mysql mariadb mongodump; then exit 1; fi
         """)
 
+        record = json.loads(self.admin("cat /opt/databasus/build.json"))
+        revision = BASELINE_REVISION if version == BASELINE_VERSION else get_revision()
+        target = "linux-x64" if arch == "amd64" else "linux-arm64"
+        if record != {"target": target, "revision": revision, "version": version}:
+            raise ValueError(f"expected installed Desktop {target} {version} at {revision}")
+
     def launch(self, stage: str, **inputs: object) -> None:
         print("Opening", stage)
         args = ["exec", "-i", "-u", "tester", "-w", "/home/tester", self.container]
         driver = ["dbus-run-session", "--", "/driver/node", "/driver/installed.mjs", stage]
+        driver.append(self.distribution.method)
         output = docker(*args, *driver, stdin=json.dumps(inputs).encode())
         if ("Completed " + stage).encode() not in output.splitlines():
             raise ValueError(f"{stage} did not finish")
