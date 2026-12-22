@@ -29,6 +29,27 @@ function Invoke-Setup($options) {
     if ($process.ExitCode) { throw "Setup $options exited with $($process.ExitCode)" }
 }
 
+function Get-InstalledProcesses {
+    $prefix = "$app\"
+    @(Get-CimInstance Win32_Process | Where-Object {
+        $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
+    })
+}
+
+function Start-RunningDesktop($credential) {
+    Start-Process "$app\Databasus.exe" -Credential $credential -LoadUserProfile -ArgumentList '--autostart' | Out-Null
+    $deadline = (Get-Date).AddSeconds(90)
+    do {
+        $running = Get-InstalledProcesses
+        $hasApp = $running | Where-Object { $_.ExecutablePath -ieq "$app\Databasus.exe" }
+        $hasBackend = $running | Where-Object { $_.ExecutablePath -ieq "$app\resources\databasus.exe" }
+        $hasPostgres = $running | Where-Object { $_.Name -ieq 'postgres.exe' }
+        if ($hasApp -and $hasBackend -and $hasPostgres) { return }
+        Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $deadline)
+    throw 'Running Desktop did not finish starting'
+}
+
 if ($Account) {
     $password = ConvertTo-SecureString ("Ab1!" + [guid]::NewGuid().ToString()) -AsPlainText -Force
     $user = New-LocalUser -Name $Account -Password $password
@@ -50,8 +71,36 @@ if ($Account) {
             -ArgumentList "-NoProfile -File $PSCommandPath -Stage $phase -Account $Account"
         if ($driver.ExitCode -or !(Select-String -Quiet -Path "reports\$phase" -Pattern "^Completed $phase$")) { throw "$phase failed" }
 
-        Invoke-Setup '/S /REMOVE'
-        if ((Test-Path "$app\Databasus.exe") -or (Test-Path $shortcut) -or (Test-Path $registration)) { throw 'Removal failed' }
+        if ($phase -eq 'backup') {
+            $decoyDir = Join-Path $PSScriptRoot 'decoy'
+            New-Item $decoyDir -ItemType Directory -Force | Out-Null
+            $decoyPath = Join-Path $decoyDir 'postgres.exe'
+            Copy-Item "$env:SystemRoot\System32\PING.EXE" $decoyPath -Force
+            $decoy = Start-Process $decoyPath -ArgumentList '-n', '300', '127.0.0.1' -PassThru -WindowStyle Hidden
+            try {
+                Start-RunningDesktop $credential
+                Invoke-Setup '/S'
+                if ((Get-InstalledProcesses).Count) { throw 'Desktop still running after silent replacement' }
+                if ($decoy.HasExited) { throw 'Unrelated postgres.exe outside installation was stopped during replacement' }
+
+                Start-RunningDesktop $credential
+                Start-Process "$app\Uninstall.exe" -ArgumentList '/S' | Out-Null
+                $removeDeadline = (Get-Date).AddSeconds(60)
+                while (((Test-Path $app) -or (Test-Path "$app\Databasus.exe") -or (Test-Path "$app\Uninstall.exe") -or (Test-Path $shortcut) -or (Test-Path $registration) -or (Get-InstalledProcesses).Count) -and (Get-Date) -lt $removeDeadline) {
+                    Start-Sleep -Milliseconds 500
+                }
+                if ((Test-Path $app) -or (Test-Path "$app\Databasus.exe") -or (Test-Path "$app\Uninstall.exe") -or (Test-Path $shortcut) -or (Test-Path $registration) -or (Get-InstalledProcesses).Count) {
+                    throw 'Direct uninstaller removal failed while Desktop was running'
+                }
+                if ($decoy.HasExited) { throw 'Unrelated postgres.exe outside installation was stopped during removal' }
+            } finally {
+                if ($decoy -and !$decoy.HasExited) { Stop-Process -Id $decoy.Id -Force -ErrorAction SilentlyContinue }
+                Remove-Item $decoyDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        } else {
+            Invoke-Setup '/S /REMOVE'
+            if ((Test-Path "$app\Databasus.exe") -or (Test-Path $shortcut) -or (Test-Path $registration)) { throw 'Removal failed' }
+        }
     }
 
     exit 0

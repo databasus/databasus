@@ -61,7 +61,7 @@ Desktop MUST update only its own startup entry for the current user, using its c
 
 ### Requirement: Isolate the signed-in workspace
 
-Desktop MUST sandbox the window, isolate page scripts and limit page requests and navigation to the ready local origin. Only a trusted user click on an external HTTPS link may launch the system browser.
+Desktop MUST sandbox the window, isolate page scripts and limit frame navigation to the ready local origin while routing only requests for that local origin to the local service. Only a trusted user click on an external HTTPS link may launch the system browser.
 
 #### Scenario: Follow a link
 - **WHEN** the user clicks an internal link, including one targeting a new window
@@ -71,9 +71,13 @@ Desktop MUST sandbox the window, isolate page scripts and limit page requests an
 - **WHEN** the user clicks an external HTTPS link to any domain
 - **THEN** open the destination in the system browser and leave the Desktop window unchanged
 
+#### Scenario: Reach external endpoints without leaving the workspace
+- **WHEN** the signed-in page requests an external HTTP or HTTPS endpoint such as the public release lookup
+- **THEN** send the request directly without routing it to the local service or navigating the window away from the local origin
+
 #### Scenario: Block other external access
-- **WHEN** the page attempts an external request, external navigation, a popup or a scripted click on an external link, or the user clicks an external link with another scheme
-- **THEN** block the attempt without sending a request, launching an external application or changing the window
+- **WHEN** the page attempts external navigation, a popup or a scripted click on an external link, or the user clicks an external link with another scheme
+- **THEN** block the attempt without launching an external application or changing the window
 
 #### Scenario: Reopen after a port change
 - **WHEN** Desktop reopens with a different HTTP port

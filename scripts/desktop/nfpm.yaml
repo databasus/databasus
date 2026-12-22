@@ -7,11 +7,16 @@ contents:
   - {type: tree, src: package/opt/databasus, dst: /opt/databasus}
   - {src: desktop/databasus.desktop, dst: /usr/share/applications/databasus.desktop}
   - {packager: deb, src: desktop/apparmor, dst: /usr/share/databasus/apparmor}
+  - {packager: deb, src: desktop/stop-running.sh, dst: /usr/share/databasus/stop-running.sh, file_info: {mode: 0755}}
+scripts:
+  preinstall: desktop/stop-running.sh
+  preremove: desktop/stop-running.sh
 overrides:
-  deb: {scripts: {postinstall: desktop/apparmor.sh, preremove: desktop/apparmor.sh},
+  deb: {scripts: {preinstall: desktop/stop-running.sh, postinstall: desktop/apparmor.sh, preremove: desktop/apparmor.sh},
         depends: [libc6, libgcc-s1, libstdc++6 (>= 12), libgssapi-krb5-2, libpam0g, libsystemd0, tzdata, util-linux, libgtk-3-0, libnss3,
                   libasound2t64 | libasound2, libgbm1, libx11-xcb1, libcups2, libxkbcommon0, libudev1, libnotify4, fonts-dejavu-core]}
   rpm: {depends: [glibc, libgcc_s.so.1()(64bit), libstdc++.so.6()(64bit), libgssapi_krb5.so.2()(64bit), libpam.so.0()(64bit), libsystemd.so.0()(64bit), /usr/share/zoneinfo/UTC, /usr/bin/setsid, libgtk-3.so.0()(64bit),
                   libnss3.so()(64bit), libasound.so.2()(64bit), libgbm.so.1()(64bit), libX11-xcb.so.1()(64bit), libcups.so.2()(64bit), libxkbcommon.so.0()(64bit), libudev.so.1()(64bit), libnotify.so.4()(64bit), (dejavu-sans-fonts or dejavu-fonts)]}
   archlinux: {depends: [glibc, gcc-libs, krb5, pam, systemd-libs, tzdata, util-linux, gtk3, nss, alsa-lib, mesa, libx11, libcups, libxkbcommon, libnotify, ttf-dejavu]}
 deb: {compression: zstd}
+archlinux: {scripts: {preupgrade: desktop/stop-running.sh}}

@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 
+if [ "${1:-}" = remove ] && [ -x /usr/share/databasus/stop-running.sh ]; then
+    /usr/share/databasus/stop-running.sh
+fi
+
 profile=/etc/apparmor.d/databasus-desktop
 source=/usr/share/databasus/apparmor
 

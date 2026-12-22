@@ -4,6 +4,9 @@ import json
 import os
 import signal
 import subprocess
+import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 from ci.ci_selection import native_platform
@@ -186,3 +189,69 @@ class Installation:
         if ("Completed " + stage).encode() not in output.splitlines():
             raise ValueError(f"{stage} did not finish")
         print("Completed", stage)
+
+    def get_installed_processes(self) -> list[str]:
+        script = (
+            'for p in /proc/[0-9]*; do [ -d "$p" ] || continue;'
+            ' exe=$(readlink "$p/exe" 2>/dev/null || true);'
+            ' [ -n "$exe" ] || exe=$({ tr "\\0" " " < "$p/cmdline"; } 2>/dev/null || true);'
+            ' case "${exe%% *}" in /opt/databasus/*) printf "%s\\n" "${exe%% *}";; esac; done'
+        )
+        return self.admin(script).decode().splitlines()
+
+    def is_backend_ready(self) -> bool:
+        probe = (
+            "const { backendPort } = JSON.parse(require('node:fs')"
+            ".readFileSync('/home/tester/.local/share/databasus/desktop.json', 'utf8'));"
+            "fetch(`http://127.0.0.1:${backendPort}/api/v1/system/version`)"
+            ".then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1));"
+        )
+        command = ["docker", "exec", "-u", "tester", self.container, "/driver/node", "-e", probe]
+        return subprocess.run(command, capture_output=True, timeout=15).returncode == 0
+
+    @contextmanager
+    def running_desktop(self) -> Generator[None]:
+        decoy_cmd = (
+            'mkdir -p /tmp/decoy && cp "$(command -v sleep)" /tmp/decoy/postgres'
+            " && exec /tmp/decoy/postgres 300"
+        )
+        decoy = subprocess.Popen(["docker", "exec", self.container, "bash", "-ec", decoy_cmd])
+        user = ["docker", "exec", "-u", "tester", "-w", "/home/tester", self.container]
+        app = ["dbus-run-session", "--", "/opt/databasus/databasus-desktop", "--autostart"]
+        desktop = subprocess.Popen([*user, *app])
+        try:
+            deadline = time.monotonic() + 90
+            while time.monotonic() < deadline:
+                if desktop.poll() is not None or decoy.poll() is not None:
+                    raise ValueError(
+                        f"background process exited early ({desktop.returncode}, {decoy.returncode})"
+                    )
+
+                running = self.get_installed_processes()
+                if (
+                    "/opt/databasus/databasus-desktop" in running
+                    and "/opt/databasus/resources/databasus" in running
+                    and any(exe.endswith("/bin/postgres") for exe in running)
+                    and self.is_backend_ready()
+                ):
+                    break
+                time.sleep(0.5)
+            else:
+                raise ValueError(f"running Desktop did not finish starting ({running!r})")
+
+            yield
+
+            if desktop.wait(timeout=30) != 0 or self.get_installed_processes():
+                raise ValueError(f"running Desktop did not stop cleanly ({desktop.returncode})")
+            if decoy.poll() is not None:
+                raise ValueError("unrelated postgres process outside /opt/databasus was stopped")
+        finally:
+            self.admin(
+                'for p in /proc/[0-9]*; do [ -d "$p" ] || continue;'
+                ' exe=$(readlink "$p/exe" 2>/dev/null || true);'
+                ' [ -n "$exe" ] || exe=$({ tr "\\0" " " < "$p/cmdline"; } 2>/dev/null || true);'
+                ' case "${exe%% *}" in /tmp/decoy/postgres|/opt/databasus/*)'
+                ' kill -9 "${p#/proc/}" 2>/dev/null || true;; esac; done; rm -rf /tmp/decoy'
+            )
+            decoy.wait(timeout=10)
+            desktop.wait(timeout=10)

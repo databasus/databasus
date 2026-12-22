@@ -37,10 +37,17 @@ UninstPage instfiles
   StrCpy $2 '"$INSTDIR\Uninstall.exe"'
 !macroend
 
+!macro StopRunningDesktop
+  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "$$ErrorActionPreference='Stop';$$d=$$env:ProgramW6432+'\Databasus\';function q{@(Get-CimInstance Win32_Process|?{$$_.ProcessId -ne $$PID -and $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$d,[StringComparison]::OrdinalIgnoreCase) -and $$_.ExecutablePath -ine ($$d+'Uninstall.exe')})};$$r=q;if(!$$r.Count){exit 0};$$r|?{$$_.ExecutablePath -ieq ($$d+'Databasus.exe')}|%{Stop-Process -Id $$_.ProcessId -Force -EA 0};$$t=(Get-Date).AddSeconds(5);while((q|?{$$_.ExecutablePath -ieq ($$d+'resources\databasus.exe')}) -and (Get-Date) -lt $$t){Start-Sleep -Milliseconds 200};q|%{Stop-Process -Id $$_.ProcessId -Force -EA 0};$$t=(Get-Date).AddSeconds(5);while((q).Count -and (Get-Date) -lt $$t){Start-Sleep -Milliseconds 200};exit [int]((q).Count -gt 0)"`
+  Pop $1
+  StrCmp $1 0 0 failed
+!macroend
+
 Section
   !insertmacro CheckInstallation
   ${GetParameters} $3
   ${If} $0 == $2
+    !insertmacro StopRunningDesktop
     ; _?= keeps ExecWait attached to the process which performs removal.
     InitPluginsDir
     CopyFiles /SILENT "$INSTDIR\Uninstall.exe" "$PLUGINSDIR"
@@ -78,6 +85,7 @@ SectionEnd
 Section "Uninstall"
   !insertmacro CheckInstallation
   StrCmp $0 $2 0 failed
+  !insertmacro StopRunningDesktop
   ${If} ${FileExists} "${Shortcut}"
     !insertmacro CheckPath "${Shortcut}"
     nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "exit [int]((New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('CommonPrograms') + '\Databasus.lnk').TargetPath -ne ($$env:ProgramW6432 + '\Databasus\Databasus.exe'))"`

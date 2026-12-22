@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempDisposableSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { _electron } from "../../frontend/node_modules/@playwright/test/index.mjs";
 import { installation, profileRoot, resources, sql, withPostgres } from "./backend-cluster.js";
 import { executable, isWindows } from "../src/tools.js";
-import { listen } from "./listener.js";
 import * as workspace from "./workspace.mjs";
 
 function createHome() {
@@ -138,9 +138,18 @@ test("keeps login hidden until a manual launch", async (context) => {
 });
 
 test("refocuses and isolates the same packaged window on relaunch", async (context) => {
-  const connections = [];
-  await using listener = await listen(0, connections);
-  const foreign = "http://127.0.0.1:" + listener.address().port;
+  const externalRequests = [];
+  await using externalServer = createServer((request, response) => {
+    externalRequests.push(request.url);
+    response.writeHead(200, {
+      "Access-Control-Allow-Origin": "*",
+      "Content-Type": "application/json",
+    });
+    response.end(JSON.stringify({ tag_name: "v9.9.9" }));
+  });
+  externalServer.listen(0, "localhost");
+  await once(externalServer, "listening");
+  const externalReleaseUrl = `http://localhost:${externalServer.address().port}/releases/latest`;
 
   using home = createHome();
   await withWindow({ context, home, isLogin: true }, async ({ desktop, getWindow, reopen }) => {
@@ -186,14 +195,40 @@ test("refocuses and isolates the same packaged window on relaunch", async (conte
 
     assert.ok(prefs.sandbox && prefs.contextIsolation && !prefs.nodeIntegration);
     assert.equal(await page.evaluate(() => typeof process + typeof require), "undefinedundefined");
-    assert.equal(await page.evaluate((url) => open(url) === null, foreign), true);
+    assert.equal(await page.evaluate((url) => open(url) === null, externalReleaseUrl), true);
+
+    await using navigationCheck = await window.evaluateHandle((w) => {
+      const attempt = { hasArrived: false, isPrevented: false };
+      w.webContents.once("will-frame-navigate", (event) => {
+        attempt.hasArrived = true;
+        attempt.isPrevented = event.defaultPrevented;
+      });
+
+      return attempt;
+    });
+
+    await page.evaluate((url) => {
+      window.location.href = url;
+    }, externalReleaseUrl);
+    await context.waitFor(() =>
+      navigationCheck.evaluate((attempt) => attempt.hasArrived).then(assert.ok),
+    );
+
+    assert.equal(await navigationCheck.evaluate((attempt) => attempt.isPrevented), true);
+    assert.ok(page.url().startsWith("http://127.0.0.1/"));
+    assert.deepEqual(externalRequests, []);
 
     const read = async () => void (await navigator.clipboard.readText());
-    const fetchUrl = (url) => fetch(url, { mode: "no-cors" });
-
     await assert.rejects(page.evaluate(read), /NotAllowedError/);
-    await assert.rejects(page.evaluate(fetchUrl, foreign), /Failed to fetch/);
-    assert.deepEqual(connections, []);
+
+    const release = await page.evaluate(async (url) => {
+      const response = await fetch(url);
+      return { ok: response.ok, body: await response.json() };
+    }, externalReleaseUrl);
+
+    assert.deepEqual(release, { ok: true, body: { tag_name: "v9.9.9" } });
+    assert.deepEqual(externalRequests, ["/releases/latest"]);
+    assert.ok(page.url().startsWith("http://127.0.0.1/"));
     assert.equal(desktop.windows().length, 1);
   });
 });

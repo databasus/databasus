@@ -71,26 +71,37 @@ def main(work: Path, pair: Path) -> None:
     if not any(backup in entry for entry in orders.get_objects()):
         raise ValueError("scheduled backup missing in MinIO")
 
-    first.install(CANDIDATE_VERSION)
+    with first.running_desktop():
+        first.install(CANDIDATE_VERSION)
     first.launch("upgrade", password=orders.password, catalog=catalog)
     orders.compare("upgraded")
 
     docker("cp", first.container + ":/tmp/archive", str(work))
     remote = orders.get_objects()
 
-    print("Removing Desktop and checking retained files")
-    first.admin(rf"""
+    print("Removing Desktop while running and checking retained files")
+    first.admin(r"""
         cd /home/tester/.local/share/databasus
         test -s desktop.json
         test -s databasus-data/secret.key
-        local=$(find databasus-data/backups -name '*.dbbackup' -exec cmp -s '{{}}' /tmp/archive \; -print)
+        local=$(find databasus-data/backups -name '*.dbbackup' -exec cmp -s '{}' /tmp/archive \; -print)
         test -n "$local"
         echo untouched > "$(dirname "$local")/neighbor"
+        mkdir -p /tmp/retained-data
+        cp -a desktop.json databasus-data/secret.key databasus-data/backups /tmp/retained-data/
+    """)
+    with first.running_desktop():
+        first.admin(f"""
+            {first.remove} databasus-desktop
+            test ! -e /opt/databasus/databasus-desktop
+            test ! -e /usr/share/applications/databasus.desktop
+        """)
+    first.admin(r"""
+        cd /home/tester/.local/share/databasus
+        cmp -s /tmp/retained-data/desktop.json desktop.json
+        cmp -s /tmp/retained-data/secret.key databasus-data/secret.key
+        diff -qr /tmp/retained-data/backups databasus-data/backups
         cp -a . /tmp/retained
-        {first.remove} databasus-desktop
-        test ! -e /opt/databasus/databasus-desktop
-        test ! -e /usr/share/applications/databasus.desktop
-        diff -qr /tmp/retained .
     """)
     if not remote or not remote.issubset(orders.get_objects()):
         raise ValueError("remote objects changed on removal")

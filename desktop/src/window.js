@@ -9,9 +9,6 @@ function restrictPage(page) {
   page.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
   session.setPermissionCheckHandler(() => false);
   session.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
-  session.webRequest.onBeforeRequest(({ url }, answer) => {
-    answer({ cancel: !url.startsWith(origin + "/") && !url.startsWith("blob:" + origin + "/") });
-  });
 
   page.on("will-frame-navigate", (event) => {
     if (!event.url.startsWith(origin + "/")) event.preventDefault();
@@ -49,7 +46,10 @@ export function createWorkspace(resources) {
   }
 
   async function open(address) {
-    await session.setProxy({ proxyRules: address, proxyBypassRules: "<-loopback>" });
+    await session.setProxy({
+      proxyRules: "http=" + address,
+      proxyBypassRules: "*,<-loopback>,[::1],localhost",
+    });
 
     const deadline = setTimeout(120000, undefined, { ref: false }).then(() => {
       throw new Error("Navigation timed out");
