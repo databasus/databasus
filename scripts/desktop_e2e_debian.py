@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from desktop_build import get_build_commands, get_revision
-from desktop_deb import package
+from desktop_package import package
 
 from desktop.clients import ROOT
 from desktop.debian import Debian, DesktopNetwork, docker, prepare_display

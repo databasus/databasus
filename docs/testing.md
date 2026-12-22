@@ -389,7 +389,7 @@ The standalone command tests `DATABASUS_IMAGE` when it is set, or builds an imag
 
 ## Checking work
 
-An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). Only a person may start `mise run test`, which runs the default suites. CI runs the applicable release suites. The review hooks and lifecycle interruption checks run locally. CI requires the [Debian Desktop scenario](#debian-desktop-tests) on Linux x64. The native Desktop group runs locally.
+An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). Only a person may start `mise run test`, which runs the default suites. CI runs the applicable release suites. The review hooks and lifecycle interruption checks run locally. CI requires the [Debian Desktop scenario](#debian-desktop-tests) on Linux x64 followed by [Windows installation and recovery](#windows-desktop-installation). The native Desktop group runs locally.
 
 - For work outside an OpenSpec change, run the affected package or screen tests directly.
 - For a presentation change, run the frontend checks and verify the affected layout in a browser.
@@ -537,6 +537,14 @@ To repeat one step, install frontend dependencies and run `pnpm --dir desktop te
 Run `mise run test-group desktop-e2e-debian-12` on Linux x64 to check installation, upgrade and recovery. This group runs separately from `mise run test` and `desktop`. To reproduce a CI failure, run it at the candidate revision in the log.
 
 Use rootful Docker with unprivileged user namespaces and the Chromium sandbox, Xvfb, xauth, patchelf and dpkg-deb. Allow access to Debian repositories, container images and the Moby seccomp profile.
+
+### Windows Desktop installation
+
+On Ubuntu, install `nsis`, run `VITE_APP_VERSION=0.0.2 mise run desktop:build win32-x64` and then `mise run desktop:nsis`. The unsigned offline installer is `temp/desktop/Databasus-0.0.2-x64.exe`. Run it as administrator to install or replace Desktop. Quit Desktop from the tray before replacing or removing it. Pass `/S` to the installer for silent setup or `/S /REMOVE` for silent removal with an exit status. Use Windows Settings for interactive removal. Removal keeps each user's profile and backups.
+
+CI uses the Namespace profile `namespace-profile-4vcpu-8ram-windows-2022-x64` with Windows Server 2022, an interactive Explorer session and no cache volume. CI checks silent installation. Windows 11 prompts require a separate interactive check.
+
+Run `python scripts/desktop_e2e_windows.py` after packaging. Transfer the contents of `temp/desktop/windows-e2e` to a disposable Windows x64 host with no existing installation. Sign in to the interactive Explorer session as an administrator so the scheduled task can install Desktop and create the ordinary account that runs it. From that directory run `powershell.exe -NoProfile -File .\desktop_e2e_windows.ps1 -Revision <commit>` as administrator with the full build commit. That account recovers the workspace and encrypted PostgreSQL backup after reinstallation. Discard the runner if interrupted.
 
 ### What runs separately
 

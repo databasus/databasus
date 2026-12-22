@@ -534,12 +534,33 @@ jobs:
       - name: Build Desktop
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq patchelf xvfb xauth
+          sudo apt-get install -y -qq patchelf xvfb xauth nsis
           VITE_APP_VERSION=0.0.2 mise run desktop:build
           python scripts/desktop_package_check.py
 
       - name: Verify Debian upgrade and recovery
         run: DATABASUS_DESKTOP_APP="$PWD/temp/desktop/linux-x64" mise run test-group desktop-e2e-debian-12
+
+      - run: mise run desktop:nsis
+      - run: python scripts/desktop_e2e_windows.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-windows
+          path: temp/desktop/windows-e2e
+          if-no-files-found: error
+
+  test-desktop-windows:
+    name: test-desktop-windows (amd64)
+    needs: test-desktop-debian
+    runs-on: namespace-profile-4vcpu-8ram-windows-2022-x64
+    timeout-minutes: 12
+    steps:
+      - shell: powershell
+        run: if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Expected x64' }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: desktop-windows}
+      - shell: powershell
+        run: powershell.exe -NoProfile -File .\desktop_e2e_windows.ps1 -Revision ${{ github.sha }}
 
   lint-workflows:
     runs-on: namespace-profile-2vcpu-4ram-ubuntu-26-x64
@@ -1316,6 +1337,7 @@ jobs:
         lint-shell,
         test-scripts,
         test-desktop-debian,
+        test-desktop-windows,
         dockerfile-scan,
         dependency-review,
         test-backend,

@@ -50,6 +50,7 @@ func (s *Source) runClientTool(ctx context.Context, run clientToolRun) error {
 		Path:       run.path,
 		Args:       run.args,
 		Env:        s.buildClientToolEnv(run.credentials),
+		UnsetEnv:   []string{"PGPASSWORD"},
 		Dir:        directory,
 		Stdin:      run.stdin,
 		Stdout:     run.stdout,

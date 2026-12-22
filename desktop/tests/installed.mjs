@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { _electron } from "./playwright-core/index.mjs";
 import * as workspace from "./workspace.mjs";
 
+const isWindows = process.platform === "win32";
 const stage = process.argv[2];
 const version = stage === "register" ? "0.0.1" : "0.0.2";
 
@@ -22,6 +23,8 @@ async function register(page, owner) {
 }
 
 function checkSandbox({ rendererPid, appPid }) {
+  if (isWindows) return;
+
   const renderer = readFileSync("/proc/" + rendererPid + "/status", "utf8");
   const driver = readFileSync("/proc/self/status", "utf8");
   const filters = (status) => Number(status.match(/^Seccomp_filters:\s+(\d+)/m)[1]);
@@ -146,6 +149,13 @@ async function openWorkspace(page) {
 }
 
 async function exercise(page, context) {
+  if (isWindows) {
+    if (stage === "backup") await register(page, workspace.account);
+
+    const { exerciseWindows } = await import("./windows.mjs");
+    return exerciseWindows({ page, context, stage });
+  }
+
   const inputs = JSON.parse(readFileSync(0, "utf8"));
   const connection = {
     ...workspace.postgres,
@@ -189,7 +199,7 @@ async function exercise(page, context) {
 
 async function run(context) {
   const desktop = await _electron.launch({
-    executablePath: "/opt/databasus/databasus-desktop",
+    executablePath: isWindows ? process.argv[3] : "/opt/databasus/databasus-desktop",
     chromiumSandbox: true,
     locale: "en-US",
     env: { ...process.env, DATABASUS_DESKTOP_TEST: "1" },
@@ -225,10 +235,12 @@ test(stage, async (context) => {
   try {
     await run(context);
   } catch (error) {
-    console.error(
+    const report = isWindows ? console.log : console.error;
+    report(
+      "Failed at",
       stage,
       error.name,
-      error.stack.match(/file:\/\/\/driver\/\w+.mjs:\d+/g),
+      error.stack.match(/\w+\.m?js:\d+/g)?.join(" "),
       error.message.match(/[a-z-]+ returned \d+/)?.[0] ?? "",
     );
     throw new Error("Desktop stage failed");

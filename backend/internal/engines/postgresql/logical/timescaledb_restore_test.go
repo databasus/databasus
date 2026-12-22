@@ -29,7 +29,7 @@ func TestTimescaleRestore(t *testing.T) {
 	t.Run("leaves restoring mode after cancellation", func(t *testing.T) {
 		database := server.createDatabase(t)
 		database.exec(t, "CREATE EXTENSION IF NOT EXISTS timescaledb")
-		spec := newTimescaleRestoreSpec(t)
+		spec := newPostgres17RestoreSpec(t, true)
 
 		restoreCtx, cancelRestore := context.WithCancel(t.Context())
 		defer cancelRestore()
@@ -59,7 +59,7 @@ func TestTimescaleRestore(t *testing.T) {
 
 	t.Run("leaves restoring mode after an archive failure", func(t *testing.T) {
 		database := server.createDatabase(t)
-		spec := newTimescaleRestoreSpec(t)
+		spec := newPostgres17RestoreSpec(t, true)
 
 		err := database.newAdminSource().Restore(t.Context(), spec, bytes.NewBufferString("invalid archive"))
 		require.Error(t, err)
@@ -69,7 +69,7 @@ func TestTimescaleRestore(t *testing.T) {
 
 	t.Run("preserves cancellation and warns when the target refuses cleanup connections", func(t *testing.T) {
 		database := server.createDatabase(t)
-		spec := newTimescaleRestoreSpec(t)
+		spec := newPostgres17RestoreSpec(t, true)
 		var restoreLog bytes.Buffer
 		spec.Logger = slog.New(slog.NewTextHandler(&restoreLog, nil))
 
@@ -113,7 +113,7 @@ func TestTimescaleRestore(t *testing.T) {
 	t.Run("fails after a successful archive restore when cleanup cannot connect", func(t *testing.T) {
 		source := server.createDatabase(t)
 		source.exec(t, "CREATE TABLE cleanup_rows(id integer)", "INSERT INTO cleanup_rows VALUES (1)")
-		spec := newTimescaleRestoreSpec(t)
+		spec := newPostgres17RestoreSpec(t, true)
 		dumpSpec := newStubDumpSpec(spec.ClientTools, spec.Version)
 		dumpSpec.IncludeSchemas = []string{"public"}
 
@@ -147,7 +147,7 @@ func TestTimescaleRestore(t *testing.T) {
 	})
 }
 
-func newTimescaleRestoreSpec(t *testing.T) RestoreSpec {
+func newPostgres17RestoreSpec(t *testing.T, isTimescaleDB bool) RestoreSpec {
 	t.Helper()
 	workingDirectory, err := os.Getwd()
 	require.NoError(t, err)
@@ -156,7 +156,7 @@ func newTimescaleRestoreSpec(t *testing.T) RestoreSpec {
 
 	spec := newStubRestoreSpec(t, pgshared.ClientTools{Root: clientToolsDir})
 	spec.Version = pgshared.Version17
-	spec.IsTimescaleDB = true
+	spec.IsTimescaleDB = isTimescaleDB
 	spec.Logger = newTestLogger(t)
 	return spec
 }
