@@ -25,6 +25,31 @@ After Debian passes, install Desktop on a disposable Windows x64 runner. One use
 
 ## Impact
 
+Change baseline: 2bfb1fbe481d07e3f93d4bd1ced6243435818bb6
+
+Owned paths:
+- .github/workflows/ci-release.yml
+- backend/internal/engines/postgresql/logical/client_tool.go
+- backend/internal/engines/postgresql/logical/source_test.go
+- backend/internal/engines/postgresql/logical/timescaledb_restore_test.go
+- desktop/setup.nsi
+- desktop/tests/debian.mjs
+- desktop/tests/installed.mjs
+- desktop/tests/window.test.js
+- desktop/tests/windows.mjs
+- desktop/tests/workspace.mjs
+- docs/testing.md
+- mise.toml
+- scripts/ci/tests/frontend_ci_test.py
+- scripts/desktop/debian.py
+- scripts/desktop_deb.py
+- scripts/desktop_e2e_debian.py
+- scripts/desktop_e2e_windows.ps1
+- scripts/desktop_e2e_windows.py
+- scripts/desktop_nsis.py
+- scripts/desktop_package.py
+- scripts/release/tests/release_gate_test.py
+
 Stage 14 combines the installer, the authentication fix needed on the runner and their release check in one change. Estimate 450 handwritten lines including 155 for packaging, 60 for the credential fix and regression, 155 for Windows preparation and the installed test, and 80 for CI, workflow tests and documentation.
 
 Size rationale: Reuse the existing build checks, PostgreSQL fixture and window actions. Two launches under one account cover both recoveries without a separate copy of the archive or key. Dropping the import would leave catalog recovery untested.

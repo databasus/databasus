@@ -130,6 +130,7 @@ class FrontendCiTest(unittest.TestCase):
                 "lint-shell",
                 "test-scripts",
                 "test-desktop-debian",
+                "test-desktop-windows",
                 "dockerfile-scan",
                 "dependency-review",
             },

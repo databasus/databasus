@@ -197,3 +197,14 @@ export async function restoreOrders({ request, context, connection, backupId, da
     assert.equal((await request("restores/" + restore.id)).status, "COMPLETED");
   }, polling);
 }
+
+export function seedOrders({ root, candidate, sql }) {
+  assert.match(sql(root, "SHOW server_version", "postgres"), /^17\./);
+
+  sql(root, "CREATE DATABASE orders", "postgres");
+  sql(root, "CREATE DATABASE restored", "postgres");
+  sql(root, "CREATE TABLE notes AS VALUES (1, 'draft'), (2, 'paid')", "orders");
+
+  const { postgresPort: port, postgresPassword: password } = candidate;
+  return { ...postgres, host: "127.0.0.1", port, password };
+}

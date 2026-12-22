@@ -253,20 +253,6 @@ test("restores the original workspace in the same packaged window", async (conte
   }
 });
 
-function prepareDatabases({ root, candidate }) {
-  assert.match(sql(root, "SHOW server_version", "postgres"), /^17\./);
-  sql(root, "CREATE DATABASE orders", "postgres");
-  sql(root, "CREATE DATABASE restored", "postgres");
-  sql(root, "CREATE TABLE notes AS VALUES (1, 'draft'), (2, 'paid')", "orders");
-
-  return {
-    ...workspace.postgres,
-    host: "127.0.0.1",
-    port: candidate.postgresPort,
-    password: candidate.postgresPassword,
-  };
-}
-
 async function scheduleHiddenBackup({ page, window, connection, context }) {
   const { request, workspaceId, storageId } = await createWorkspace(page);
   const orders = await workspace.createOrders(request, { workspaceId, connection });
@@ -296,7 +282,7 @@ test("offline restore uses the encrypted backup scheduled while the window is hi
 
   await withPostgres(
     async ({ candidate }) => {
-      const connection = prepareDatabases({ root, candidate });
+      const connection = workspace.seedOrders({ root, candidate, sql });
 
       await withWindow({ context, home }, async ({ getWindow, reopen }) => {
         const { page, window } = await getWindow();

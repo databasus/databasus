@@ -12,11 +12,11 @@ Prove that one ordinary user can recover the catalog and restore a local backup 
 
 ### Package the existing build
 
-Reuse check_application from scripts/desktop_build.py:49–68, the numeric version check from scripts/desktop_deb.py:15–20 and check_programs from scripts/desktop_tools.py:45–59 on the Windows tools in the build. The builder writes its completion record last (desktop/build.js:95). Avoid duplicating its resource list in NSIS. Damage to the UI after the build may surface only when the installed window opens.
+Reuse check_application from scripts/desktop_build.py:49–68, the numeric version check and staging in scripts/desktop_package.py and check_programs from scripts/desktop_tools.py:45–59 on the Windows tools in the build. The builder writes its completion record last (desktop/build.js:95). Avoid duplicating its resource list in NSIS. Damage to the UI after the build may surface only when the installed window opens.
 
 Stage a copy, rename electron.exe to Databasus.exe and set installationMethod to windows for desktop/version.cjs:1–7. Publish the EXE by replacement after successful compilation. Editing the unpacked application would change the identity observed by native tests.
 
-Use the same NSIS sections for interactive and silent operation. Require x64 and elevation, install to a fixed 64-bit Program Files directory and register one common shortcut and uninstall entry. Never start Desktop from setup. Share one running-Desktop check for replacement and removal. Generate removal instructions from the packaged tree. Use the installed uninstaller for both same-version replacement and upgrades. Wait for removal to finish and propagate errors. Never recursively delete an arbitrary directory or follow redirected paths. Refuse an unrecognized occupied destination. Retain the user's entire profile. A per-user installer would duplicate binaries and change the installation model.
+Use the same NSIS sections for interactive and silent operation. Require x64 and elevation, install to a fixed 64-bit Program Files directory and register one common shortcut and uninstall entry. Never start Desktop from setup. Refuse a conflicting uninstall key or Start menu shortcut. Before removal, use Windows PowerShell to check the shortcut target. After checking directory paths, delete the launcher first. If Windows refuses deletion, stop before touching any other file. This also covers a launch during the path checks. Generate removal instructions from the packaged tree. Use the installed uninstaller for both same-version replacement and upgrades. Wait for removal to finish and propagate errors. Never recursively delete an arbitrary directory or follow redirected paths. Refuse an unrecognized occupied destination. Retain the user's entire profile. A per-user installer would duplicate binaries and change the installation model.
 
 ### Use the configured PostgreSQL password
 
@@ -49,7 +49,7 @@ Installing Databasus...          Remove Databasus?
                                  [Cancel] [Uninstall]
 
 Databasus Uninstall              Databasus Setup / Uninstall
-Uninstalling Databasus...        Quit Databasus and try again.
+Uninstalling Databasus...        Quit Databasus and check the installation before trying again.
 [progress]                       [Close]
 
 Databasus Setup

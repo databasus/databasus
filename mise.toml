@@ -180,7 +180,12 @@ hide = true
 
 [tasks."desktop:deb"]
 description = "Package the Linux x64 build made with VITE_APP_VERSION=X.Y.Z as a DEB"
-run = "python3 scripts/desktop_deb.py"
+run = "python3 scripts/desktop_package.py linux-x64"
+hide = true
+
+[tasks."desktop:nsis"]
+description = "Package the Windows x64 build made with VITE_APP_VERSION=X.Y.Z as an EXE"
+run = "python3 scripts/desktop_package.py win32-x64"
 hide = true
 
 [tasks."desktop:lint"]

@@ -100,7 +100,7 @@ class Debian:
             next(modules.glob("playwright-core@*/node_modules/playwright-core")),
             "/driver/playwright-core",
         )
-        for script in ("debian.mjs", "workspace.mjs"):
+        for script in ("installed.mjs", "workspace.mjs"):
             self.copy(ROOT / "desktop/tests" / script, "/driver/" + script)
 
     def admin(self, command: str) -> bytes:
@@ -126,7 +126,7 @@ class Debian:
     def launch(self, stage: str, **inputs: object) -> None:
         print("Opening", stage)
         args = ["exec", "-i", "-u", "tester", "-w", "/home/tester", self.container]
-        driver = ["dbus-run-session", "--", "/driver/node", "/driver/debian.mjs", stage]
+        driver = ["dbus-run-session", "--", "/driver/node", "/driver/installed.mjs", stage]
         output = docker(*args, *driver, stdin=json.dumps(inputs).encode())
         if ("Completed " + stage).encode() not in output.splitlines():
             raise ValueError(f"{stage} did not finish")

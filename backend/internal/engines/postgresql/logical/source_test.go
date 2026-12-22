@@ -1,7 +1,10 @@
 package logical
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -31,6 +34,11 @@ func TestSource(t *testing.T) {
 		t.Run(image, func(t *testing.T) {
 			server := startTestServer(t, image)
 
+			if image == "postgres:17" {
+				const name = "isolates client passwords when PGPASSWORD conflicts with configured credentials"
+				t.Run(name, server.checkPasswordIsolation)
+			}
+
 			for _, scenarioGroup := range []struct {
 				name string
 				run  func(t *testing.T, server testServer)
@@ -52,6 +60,50 @@ func TestSource(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (s testServer) checkPasswordIsolation(t *testing.T) {
+	source := s.createDatabase(t)
+	target := s.createDatabase(t)
+	source.exec(t, "CREATE TABLE orders AS SELECT 42 AS id")
+
+	restore := newPostgres17RestoreSpec(t, false)
+	dump := newStubDumpSpec(restore.ClientTools, s.version)
+
+	checkParentPassword := func(password string) {
+		t.Helper()
+		//nolint:forbidigo // Check the parent environment directly after each client exits.
+		isUnchanged := os.Getenv("PGPASSWORD") == password
+		require.True(t, isUnchanged, "client changed parent PGPASSWORD")
+	}
+
+	const wrongPassword = "unrelated-password"
+	t.Setenv("PGPASSWORD", wrongPassword)
+	var archive bytes.Buffer
+
+	require.NoError(t, source.newAdminSource().Dump(t.Context(), dump, &archive))
+
+	checkParentPassword(wrongPassword)
+
+	require.NoError(t, target.newAdminSource().Restore(t.Context(), restore, bytes.NewReader(archive.Bytes())))
+
+	checkParentPassword(wrongPassword)
+
+	require.Equal(t, 1, countRows(t, target.admin, "orders WHERE id = 42"))
+
+	admin := getAdminRole()
+	t.Setenv("PGPASSWORD", admin.Password)
+	invalid := testRole{Name: admin.Name, Password: wrongPassword}
+
+	checkRejection := func(err error) {
+		t.Helper()
+		checkParentPassword(admin.Password)
+		require.ErrorContains(t, err, "password authentication failed")
+		require.False(t, strings.Contains(err.Error(), admin.Password) || strings.Contains(err.Error(), wrongPassword))
+	}
+
+	checkRejection(source.newSource(invalid).Dump(t.Context(), dump, io.Discard))
+	checkRejection(target.newSource(invalid).Restore(t.Context(), restore, bytes.NewReader(archive.Bytes())))
 }
 
 func runTestConnectionScenarios(t *testing.T, server testServer) {

@@ -31,6 +31,7 @@ RELEASE_GATE_JOBS = {
     "lint-shell",
     "test-scripts",
     "test-desktop-debian",
+    "test-desktop-windows",
     "lint-workflows",
     "test-backend",
     "test-frontend",
@@ -176,6 +177,22 @@ class ReleaseGateTest(unittest.TestCase):
                 )
                 self.assertNotRegex(jobs[job_name], r"(?m)^    continue-on-error:")
 
+    def test_windows_installs_the_package_from_the_successful_debian_job(self) -> None:
+        jobs = get_jobs(CI_RELEASE)
+        ubuntu, windows = jobs["test-desktop-debian"], jobs["test-desktop-windows"]
+
+        build = r"(?s)desktop:build.*test-group desktop-e2e-debian-12.*desktop:nsis"
+        upload = r".*desktop_e2e_windows.py.*actions/upload-artifact.*name: desktop-windows"
+        download = r"(?s)PROCESSOR_ARCHITECTURE.*AMD64.*actions/download-artifact"
+        install = r".*name: desktop-windows.*desktop_e2e_windows\.ps1 -Revision \${{ github\.sha }}"
+
+        self.assertEqual(get_needs(windows), {"test-desktop-debian"})
+        self.assertEqual(ubuntu.count("mise run desktop:build"), 1)
+        self.assertEqual(ubuntu.count("actions/upload-artifact"), 1)
+        self.assertNotRegex(ubuntu + windows, r"(?m)^\s+(?:-\s+)?(?:if|continue-on-error):")
+        self.assertRegex(ubuntu, build + upload)
+        self.assertRegex(windows, download + install)
+
     def test_build_image_checks_both_architectures(self) -> None:
         build_image = get_jobs(CI_RELEASE)["build-image"]
 
@@ -232,6 +249,7 @@ class ReleaseGateTest(unittest.TestCase):
         jobs = get_jobs(CI_RELEASE)
 
         for job_name in RELEASE_GATE_JOBS - {
+            "test-desktop-windows",
             "test-e2e-browser",
             "test-e2e-browser-lifecycle",
             "test-filesystems",
