@@ -14,8 +14,9 @@ Update related pins together across development, CI, containers and both archite
 | pnpm | `mise.toml` declaration and backend alias, `tools/pnpm/{package.json,package-lock.json}` | pnpm GitHub binaries for mise, npm package for containers |
 | Browser tests | `e2e/browser/{pyproject.toml,uv.lock}`, `frontend/browser/environment.json`, browser Dockerfile and Compose files | PyPI, Node.js, Microsoft Playwright images |
 | CI | `tools/dependencies/mise-bootstrap.json`, workflow action commit pins | Project releases and repositories |
-| Images | Dockerfiles, Compose files, [test catalog](../backend/internal/lib/testimages/images.json) | Publisher's container registry |
+| Images | [Image inventories and pin checks](#images-and-verification-extensions) | Publisher's container registry |
 | Database clients | [Linux files](../assets/tools/), [clients.json](../tools/dependencies/clients.json), [windows-clients.txt](../tools/dependencies/windows-clients.txt) | PGDG, EDB, Oracle MySQL, MariaDB, MongoDB Database Tools |
+| Linux installers | Pin [nFPM](https://github.com/goreleaser/nfpm/releases) from aqua in mise. Check both Linux locks and test all [formats](testing.md#linux-desktop-packages). | [nFPM advisories](https://github.com/goreleaser/nfpm/security/advisories) |
 | Desktop application | `desktop/package.json`, `pnpm-workspace.yaml` and `pnpm-lock.yaml` | npm, [Electron releases](https://releases.electronjs.org/) |
 | Desktop | [Extracted files](../assets/desktop/), [desktop.json](../tools/dependencies/desktop.json), client records, backend Go modules for SQLite | Debian bookworm and security indices, client vendors |
 | Verification extensions | [Dockerfile and vectorchord.sha256](../backend/cmd/verification-agent/images/postgres/) | PGDG, GitHub releases of `pgsty/vchord` for PostgreSQL 15+ and `tensorchord/VectorChord` for 14 |
@@ -136,7 +137,7 @@ Restore damaged inputs from the same commit before rebuilding. Tool preparation 
 
 ## Images and verification extensions
 
-Pin third-party image digests in Dockerfiles, Compose or the test catalog. Apt packages still use signed distribution repositories and may change between builds.
+Pin third-party image digests in Dockerfiles, Compose, the test catalog or [Desktop groups](../backend/internal/lib/testplatform/groups.json). For Desktop check the index digest and each native manifest with `docker buildx imagetools inspect`. Apt packages still use signed distribution repositories and may change between builds.
 
 ### PostgreSQL verification images
 

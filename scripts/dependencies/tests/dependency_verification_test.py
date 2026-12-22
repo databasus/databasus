@@ -26,6 +26,7 @@ class DependencyVerificationTest(unittest.TestCase):
             "e2e/browser/compose.yaml",
             "tools/dependencies/mise-bootstrap.json",
             "backend/internal/lib/testimages/images.json",
+            "backend/internal/lib/testplatform/groups.json",
             "backend/cmd/verification-agent/images/postgres/Dockerfile",
             "backend/internal/lib/testcontainers/testdata",
             "backend/internal/modules/backups/e2e/postgresql/testdata",

@@ -9,12 +9,13 @@ import time
 from pathlib import Path
 
 from ci.ci_selection import native_platform
-from desktop_build import check_application, get_build_commands
-from test_plan import DEBIAN_SUITE
+from desktop_build import BASELINE_VERSION, CANDIDATE_VERSION, check_application, get_build_commands
+from test_plan import DISTRIBUTIONS
 
 from testing.test_execution import Execution
 from testing.test_selection import ROOT
 
+JOURNEY = "scripts/desktop_e2e_linux.py"
 TARGETS = {"linux/amd64": "linux-x64", "linux/arm64": "linux-arm64", "windows/amd64": "win32-x64"}
 
 
@@ -26,7 +27,7 @@ def get_application(execution: Execution, directory: Path, version: str = "") ->
         if sys.platform == "win32" or os.getenv("CI") or os.getenv("GITHUB_ACTIONS") == "true":
             raise ValueError("missing DATABASUS_DESKTOP_APP")
 
-        for step, command in get_build_commands(target, directory).items():
+        for step, command in get_build_commands([target], directory).items():
             if not execution.run(
                 "desktop-build-" + step,
                 command,
@@ -95,30 +96,50 @@ def get_linux_command(app: Path) -> list[str]:
 
 
 def run_desktop_suites(execution: Execution, suites: list[str]) -> None:
-    for suite in ("desktop", DEBIAN_SUITE):
-        if suite in suites and not execution.stopping.is_set():
+    methods = sorted({DISTRIBUTIONS[name].method for name in suites if name in DISTRIBUTIONS})
+    app = None
+    if methods and not os.getenv("DATABASUS_DESKTOP_PACKAGES"):
+        if os.getenv("CI") or os.getenv("GITHUB_ACTIONS") == "true":
+            raise ValueError("missing DATABASUS_DESKTOP_PACKAGES")
+
+        app = get_application(execution, execution.directory / "candidate", CANDIDATE_VERSION)
+
+    if "desktop" in suites:
+        run_desktop(execution, "desktop", app)
+
+    if app:
+        command = [sys.executable, JOURNEY, "package", str(execution.directory), str(app)]
+        if not execution.run("desktop-packages", [*command, TARGETS[native_platform()], *methods]):
+            return
+
+    for suite in suites:
+        if suite in DISTRIBUTIONS and not execution.stopping.is_set():
             run_desktop(execution, suite)
 
 
-def run_desktop(execution: Execution, suite: str) -> None:
+def run_desktop(execution: Execution, suite: str, app: Path | None = None) -> None:
     directory = execution.directory / suite
+    run_id = f"{execution.run_id}-{suite}"
     started = time.monotonic()
     try:
         directory.mkdir(mode=0o700)
 
-        if suite == DEBIAN_SUITE:
-            app = get_application(execution, directory, "0.0.2")
+        if suite in DISTRIBUTIONS:
+            method = DISTRIBUTIONS[suite].method
+            arch = native_platform().split("/")[1]
+            root = Path(os.getenv("DATABASUS_DESKTOP_PACKAGES") or execution.directory)
+            pair = root.resolve() / f"{method}-{arch}"
+            args = [sys.executable, "-u", JOURNEY, str(directory), str(pair)]
+
+            env = dict(TMPDIR=str(directory), PYTHONPATH=str(ROOT), DATABASUS_TEST_RUN_ID=run_id)
+
+            execution.report(f"{suite} {arch} {method} {BASELINE_VERSION} -> {CANDIDATE_VERSION}")
             execution.marker.touch()
-            args = [sys.executable, "-u", "scripts/desktop_e2e_debian.py", str(directory), str(app)]
-            execution.run(
-                suite,
-                ["xvfb-run", "-a", *args],
-                environment={"TMPDIR": str(directory)},
-            )
+            execution.run(suite, ["xvfb-run", "-a", *args], environment=env)
             return
 
         check_host()
-        app = get_application(execution, directory)
+        app = app or get_application(execution, directory)
         prefix = get_linux_command(app) if sys.platform == "linux" else []
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         execution.fail(f"Desktop preparation failed in {time.monotonic() - started:.2f}s: {error}")
@@ -144,8 +165,11 @@ def run_desktop(execution: Execution, suite: str) -> None:
     finally:
         started = time.monotonic()
         try:
+            if suite in DISTRIBUTIONS and not execution.clean_docker(run_id):
+                raise ValueError(f"Desktop cleanup failed for {suite}")
+
             execution.remove_directory(directory)
         except OSError as error:
-            execution.fail(f"Desktop cleanup failed in {time.monotonic() - started:.2f}s: {error}")
+            raise ValueError(f"Desktop cleanup failed for {suite}: {error}") from error
         else:
             execution.report(f"Desktop cleanup passed in {time.monotonic() - started:.2f}s")

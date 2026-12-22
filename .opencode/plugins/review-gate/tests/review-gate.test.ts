@@ -443,6 +443,14 @@ function createFakeHarness(options: {
   };
 }
 
+async function copyTestPlanFiles(repo: string): Promise<void> {
+  for (const file of ["scripts/test_plan.py", "backend/internal/lib/testplatform/groups.json"]) {
+    const destination = path.join(repo, file);
+    await mkdir(path.dirname(destination), { recursive: true });
+    await copyFile(path.join(REPO_ROOT, file), destination);
+  }
+}
+
 async function createTempGitRepo(): Promise<string> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "review-gate-repo-"));
   execFileSync("git", ["init", "-q", "-b", "develop"], { cwd: dir });
@@ -1155,11 +1163,7 @@ test("doctor RPC reports ok when healthy and false when reviewer agent is missin
 test("runs full implementation review, preserves partial failures, and shares state with manual review RPC", async () => {
   const repo = await createTempGitRepo();
   try {
-    await mkdir(path.join(repo, "scripts"), { recursive: true });
-    await copyFile(
-      path.join(REPO_ROOT, "scripts", "test_plan.py"),
-      path.join(repo, "scripts", "test_plan.py"),
-    );
+    await copyTestPlanFiles(repo);
     const baseline = execFileSync("git", ["rev-parse", "HEAD"], {
       cwd: repo,
       encoding: "utf8",
@@ -1232,11 +1236,7 @@ test("blocks proposal review on invalid test plan or strict validation without s
   process.env.MISE_TRUSTED_CONFIG_PATHS = repo;
   try {
     const pins = await readRepoToolPins();
-    await mkdir(path.join(repo, "scripts"), { recursive: true });
-    await copyFile(
-      path.join(REPO_ROOT, "scripts", "test_plan.py"),
-      path.join(repo, "scripts", "test_plan.py"),
-    );
+    await copyTestPlanFiles(repo);
     await writeFile(
       path.join(repo, "mise.toml"),
       `[tools]\nnode = "${pins.node}"\n"npm:@fission-ai/openspec" = "${pins.openspec}"\n`,

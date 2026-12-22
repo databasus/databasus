@@ -1,6 +1,10 @@
+import json
 import re
+import subprocess
+import sys
 import tomllib
 import unittest
+from itertools import product
 from pathlib import Path
 
 from ci.pattern_match import get_required_match
@@ -30,7 +34,8 @@ RELEASE_GATE_JOBS = {
     "lint-python",
     "lint-shell",
     "test-scripts",
-    "test-desktop-debian",
+    "build-desktop",
+    "test-desktop-linux",
     "test-desktop-windows",
     "lint-workflows",
     "test-backend",
@@ -177,19 +182,46 @@ class ReleaseGateTest(unittest.TestCase):
                 )
                 self.assertNotRegex(jobs[job_name], r"(?m)^    continue-on-error:")
 
-    def test_windows_installs_the_package_from_the_successful_debian_job(self) -> None:
+    def test_installed_checks_use_the_same_desktop_build(self) -> None:
         jobs = get_jobs(CI_RELEASE)
-        ubuntu, windows = jobs["test-desktop-debian"], jobs["test-desktop-windows"]
+        ubuntu, windows = jobs["build-desktop"], jobs["test-desktop-windows"]
 
-        build = r"(?s)desktop:build.*test-group desktop-e2e-debian-12.*desktop:nsis"
-        upload = r".*desktop_e2e_windows.py.*actions/upload-artifact.*name: desktop-windows"
+        build = r"(?s)desktop:build.*desktop_package_check.py.*desktop:nsis"
+        upload = r".*desktop_e2e_windows.py.*actions/upload-artifact"
         download = r"(?s)PROCESSOR_ARCHITECTURE.*AMD64.*actions/download-artifact"
         install = r".*name: desktop-windows.*desktop_e2e_windows\.ps1 -Revision \${{ github\.sha }}"
 
-        self.assertEqual(get_needs(windows), {"test-desktop-debian"})
+        linux = jobs["test-desktop-linux"]
+        for job in (windows, linux):
+            self.assertEqual(get_needs(job), {"build-desktop"})
+
+        self.assertIn("fail-fast: false", linux)
+        self.assertIn("fromJSON(needs.build-desktop.outputs.linux)", linux)
+        self.assertIn("TEST_GROUP: ${{ matrix.suite }}", linux)
+        self.assertIn('python scripts/run_tests.py --prepare-job "$TEST_GROUP"', linux)
+        self.assertIn('mise run test-group "$TEST_GROUP"', linux)
+        self.assertRegex(linux, r'(?s)download-artifact.*name: "\$\{\{ matrix.package }}"')
+        self.assertNotIn("desktop:build", linux)
+
+        systems = "debian-12 debian-13 ubuntu-22-04 ubuntu-24-04 ubuntu-26-04 fedora-45 rocky-10 almalinux-10 centos-stream-10 opensuse-tumbleweed"
+        suites = ["desktop-e2e-" + name for name in systems.split()]
+        required = [*product(suites, ("amd64", "arm64")), ("desktop-e2e-arch", "amd64")]
+
+        command = [sys.executable, ROOT / "scripts/desktop_package_check.py", "--matrix-only"]
+        key, output = subprocess.check_output(command, text=True).split("=", 1)
+        self.assertEqual(key, "linux")
+        matrix = json.loads(output)
+        self.assertCountEqual([(row["suite"], row["arch"]) for row in matrix], required)
+
+        field = r"""(name|path):\s*["']?([^,}\s"']+)"""
+        steps = ubuntu.split("\n      - ")
+        uploads = [dict(re.findall(field, step)) for step in steps if "upload-artifact@" in step]
+        for name in {row["package"] for row in matrix} | {"desktop-windows"}:
+            folder = "windows-e2e" if name == "desktop-windows" else name
+            self.assertIn({"name": name, "path": "temp/desktop/" + folder}, uploads)
+
         self.assertEqual(ubuntu.count("mise run desktop:build"), 1)
-        self.assertEqual(ubuntu.count("actions/upload-artifact"), 1)
-        self.assertNotRegex(ubuntu + windows, r"(?m)^\s+(?:-\s+)?(?:if|continue-on-error):")
+        self.assertNotRegex(ubuntu + windows + linux, r"(?m)^\s+(?:-\s+)?(?:if|continue-on-error):")
         self.assertRegex(ubuntu, build + upload)
         self.assertRegex(windows, download + install)
 
@@ -250,6 +282,7 @@ class ReleaseGateTest(unittest.TestCase):
 
         for job_name in RELEASE_GATE_JOBS - {
             "test-desktop-windows",
+            "test-desktop-linux",
             "test-e2e-browser",
             "test-e2e-browser-lifecycle",
             "test-filesystems",

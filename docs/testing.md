@@ -162,7 +162,7 @@ Every test owns its internal database, containers, ports and files, as [Isolatio
 
 Each command adds its own layer on top:
 
-- **`mise run test`** runs the default suites. Run the [Debian Desktop scenario](#debian-desktop-tests) separately. Backend packages run in two groups at once: the slow packages and all the others.
+- **`mise run test`** runs the default suites. Run the [Linux package checks](#linux-desktop-packages) separately. Backend packages run in two groups at once: the slow packages and all the others.
   - Slow packages mostly wait on containers and get a lower package limit. The group already lasts as long as its longest package, so a higher limit only adds memory.
   - Slow packages also get a parallel test limit. Their tests start containers, and the Docker daemon they share is the bottleneck. With one test per logical processor, dozens of Patroni clusters start at once. Container stops and network removals then outlast their deadlines, and the group fails and leaks containers.
   - Other packages mostly compute and get a higher limit.
@@ -389,7 +389,7 @@ The standalone command tests `DATABASUS_IMAGE` when it is set, or builds an imag
 
 ## Checking work
 
-An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). Only a person may start `mise run test`, which runs the default suites. CI runs the applicable release suites. The review hooks and lifecycle interruption checks run locally. CI requires the [Debian Desktop scenario](#debian-desktop-tests) on Linux x64 followed by [Windows installation and recovery](#windows-desktop-installation). The native Desktop group runs locally.
+An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). Only a person may start `mise run test`, which runs the default suites. CI runs the applicable release suites. The review hooks and lifecycle interruption checks run locally. CI requires all 21 native [Linux package checks](#linux-desktop-packages) and [Windows installation and recovery](#windows-desktop-installation). The native Desktop group runs locally.
 
 - For work outside an OpenSpec change, run the affected package or screen tests directly.
 - For a presentation change, run the frontend checks and verify the affected layout in a browser.
@@ -427,7 +427,17 @@ For an OpenSpec change, select only the tests the diff can break. On Ubuntu, `mi
 | File privacy, processes and cancellation through the API | Yes | Yes | Yes |
 | Desktop startup and client checks | Yes | Yes | Yes |
 | Native Desktop application | Yes | Yes | Yes |
-| Debian 12 Desktop package (opt-in) | Yes | No | No |
+| Debian 12 Desktop package (opt-in) | Yes | Yes | No |
+| Debian 13 Desktop package (opt-in) | Yes | Yes | No |
+| Ubuntu 22.04 Desktop package (opt-in) | Yes | Yes | No |
+| Ubuntu 24.04 Desktop package (opt-in) | Yes | Yes | No |
+| Ubuntu 26.04 Desktop package (opt-in) | Yes | Yes | No |
+| Fedora 45 Desktop package (opt-in) | Yes | Yes | No |
+| Rocky 10 Desktop package (opt-in) | Yes | Yes | No |
+| AlmaLinux 10 Desktop package (opt-in) | Yes | Yes | No |
+| CentOS Stream 10 Desktop package (opt-in) | Yes | Yes | No |
+| openSUSE Tumbleweed Desktop package (opt-in) | Yes | Yes | No |
+| Arch Linux Desktop package (opt-in, x64 only) | Yes | No | No |
 | Server image and upgrades | Yes | Yes | No |
 | Physical PostgreSQL backups, WAL, Patroni and CloudNativePG | Yes | Yes | No |
 | Docker restore verification and verification agent | Yes | Yes | No |
@@ -501,7 +511,7 @@ Every OpenSpec change carries a test plan, `tests.md`, written after its task li
 |---|---|
 | `backend <package pattern> [-run <regex>]` | Go packages of the backend module, as `go test` patterns relative to `backend/`, optionally filtered |
 | `frontend <path> [-t <test name>]` | frontend test files under a path relative to `frontend/`, starting with `src/` or `tooling/` |
-| `suite <name>` | `browser-ui`, `desktop`, `desktop-e2e-debian-12`, `e2e-browser`, `e2e-unit`, `lifecycle` (the crashed-run probes and the parts of the other lifecycle probes), `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks` |
+| `suite <name>` | `browser-ui`, `desktop`, a registered `desktop-e2e-<distribution>`, `e2e-browser`, `e2e-unit`, `lifecycle` (the crashed-run probes and the parts of the other lifecycle probes), `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks` |
 | `none` | nothing, as the only line, for a change that can break no test |
 
 Selectors name tests, never commands, flags, limits or timeouts. The runner applies the limits of [Parallelism in local runs](#parallelism-in-local-runs) and the browser ordering of `mise run test`. A plan never selects the whole test set: the review hooks refuse `./...`, `./internal/...`, `./internal/modules/...`, `./internal/engines/...` and `./internal/lib/...`, any pattern that reaches the upgrade test, such as `./e2e/...`, and `tooling`, `src` or a whole frontend layer: `src/pages`, `src/widgets`, `src/features`, `src/entities` or `src/shared`.
@@ -532,11 +542,11 @@ Windows and CI require a supplied build. Match the host and Git revision and reb
 
 To repeat one step, install frontend dependencies and run `pnpm --dir desktop test` or `pnpm --dir desktop test:offline`. On Windows first run `pnpm --dir desktop install --frozen-lockfile --ignore-scripts`. On Linux prefix the command with `aa-exec -p playwright-chromium -- xvfb-run -a`. Omit `aa-exec` where user namespaces are unrestricted. Stop competing tests first. Direct runs skip build validation and locking.
 
-### Debian Desktop tests
+### Linux Desktop packages
 
-Run `mise run test-group desktop-e2e-debian-12` on Linux x64 to check installation, upgrade and recovery. This group runs separately from `mise run test` and `desktop`. To reproduce a CI failure, run it at the candidate revision in the log.
+On Ubuntu run `VITE_APP_VERSION=0.0.2 mise run desktop:build`, then `mise run desktop:deb`, `mise exec -- python scripts/desktop_package.py rpm` or `mise exec -- python scripts/desktop_package.py pacman`. DEB and RPM accept `linux-arm64` after the command. All default to x64. Find the installers in `temp/desktop`. On Arch Linux x64, run `sudo pacman -U ./databasus-desktop_0.0.2_amd64.pkg.tar.zst` from the directory containing the package. Keep repository signature verification enabled. Ubuntu loads a user namespace profile for the installed binary when AppArmor supports it. Leave system restrictions enabled.
 
-Use rootful Docker with unprivileged user namespaces and the Chromium sandbox, Xvfb, xauth, patchelf and dpkg-deb. Allow access to Debian repositories, container images and the Moby seccomp profile.
+To reproduce CI, use its revision and architecture. Run `mise run test-group desktop-e2e-debian-12` or another [opt-in suite](../backend/internal/lib/testplatform/groups.json) with rootful Docker, Chromium user namespaces, Xvfb, xauth, patchelf and locked nFPM. Allow access to signed repositories, images and the Moby seccomp profile. Local checks share one package pair per format from the pinned baseline and checkout or matching `DATABASUS_DESKTOP_APP`. Each suite releases its Docker resources before the next starts. CI downloads both versions from one build and checks Windows independently.
 
 ### Windows Desktop installation
 

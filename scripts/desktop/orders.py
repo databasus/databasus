@@ -3,7 +3,7 @@
 import secrets
 
 from desktop.clients import ROOT
-from desktop.debian import DesktopNetwork, docker, get_image
+from desktop.installation import DesktopNetwork, docker, get_image
 
 
 class Orders:
@@ -12,8 +12,8 @@ class Orders:
         self.access = secrets.token_hex(10)
         self.secret = secrets.token_hex()
 
-        postgres = docker("volume", "create", "--label", network.label).decode().strip()
-        minio = docker("volume", "create", "--label", network.label).decode().strip()
+        postgres = docker("volume", "create", *network.labels).decode().strip()
+        minio = docker("volume", "create", *network.labels).decode().strip()
 
         self.postgres = network.run(
             "--network-alias=postgres",

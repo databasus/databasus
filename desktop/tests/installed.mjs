@@ -51,7 +51,7 @@ async function scheduleOrders({ page, context, connection, inputs }) {
   const workspaceId = await workspace.finishSetup(request);
   await page.reload();
 
-  await workspace.checkIdentity(page, { version, method: "deb" });
+  await workspace.checkIdentity(page, { version, method: process.argv[3] });
 
   const { id: storageId } = await request("storages", {
     workspaceId,
@@ -145,7 +145,7 @@ async function openWorkspace(page) {
   }
 
   console.error("Checking the original account");
-  await workspace.signIn(page, { version, method: "deb" });
+  await workspace.signIn(page, { version, method: process.argv[3] });
 }
 
 async function exercise(page, context) {
@@ -222,7 +222,8 @@ async function run(context) {
     });
 
     console.error("Sandbox and package verified", version);
-    await exercise(page, context);
+
+    if (stage !== "sandbox") await exercise(page, context);
   } finally {
     await desktop.close();
     assert.equal(child.exitCode, 0);
