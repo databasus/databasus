@@ -1,6 +1,6 @@
 # Databasus agent rules
 
-Every agent and subagent must read `.agents/skills/humanizer/SKILL.md` once before the first message or action in each context, including after compaction. Apply embedded mode to all prose, preserve technical accuracy and identifiers, and reply in the user's language.
+Before the first user-facing message or prose edit in a context (including after compaction), read `.agents/skills/humanizer/SKILL.md` once. Apply embedded mode to all prose, preserve technical accuracy and identifiers, and reply in the user's language. Subagents that only search, inspect or return internal findings do not need to load it.
 
 Before editing a module, read its guide once: `backend/AGENTS.md`, `frontend/AGENTS.md`, `website/AGENTS.md` or `assets/readme/AGENTS.md`. Also follow `docs/how-to-upgrade-deps.md`, `docs/frontend-design.md` and `docs/frontend-localization.md` when applicable.
 
