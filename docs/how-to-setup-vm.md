@@ -95,7 +95,7 @@ When the VM gets every CPU, all of that waits behind the tests. The whole comput
 
 ### Disk
 
-The guest's root filesystem must be ext4. The rest of this section explains why and how the host stores the VM's disk.
+The guest's root filesystem must be ext4. `mise run doctor` requires at least 100 GiB of free space on `/` for builds and tests. Check the available bytes with `df -B1 /`. If space runs low, free up space on the root filesystem or expand it.
 
 **What matters is fsync.** Docker and the tests write many small files and call fsync often. fsync is the call that waits until data has physically reached the disk. Databases call it on every committed transaction, so the tests make thousands of such calls. The speed of fsync therefore decides the speed of the tests.
 

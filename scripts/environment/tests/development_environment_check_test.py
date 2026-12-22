@@ -95,6 +95,7 @@ class FakeMachineProbe:
         }
     )
     ldd_outputs: dict[Path, CommandOutput] = field(default_factory=dict)
+    free_root_bytes: int | None = 100 * 1024**3
     cpu_count: int | None = 4
     architecture: str = "x86_64"
     executables: dict[Path, list[Path]] = field(
@@ -117,6 +118,9 @@ class FakeMachineProbe:
             return self.ldd_outputs.get(Path(arguments[-1]), CLEAN_LDD_OUTPUT)
 
         return self.commands.get(tuple(arguments), CommandOutput(CommandStatus.NOT_FOUND))
+
+    def get_free_root_bytes(self) -> int | None:
+        return self.free_root_bytes
 
     def get_cpu_count(self) -> int | None:
         return self.cpu_count
@@ -145,6 +149,7 @@ def get_guide_anchors() -> set[str]:
 def break_every_prerequisite(probe: FakeMachineProbe) -> None:
     probe.files.clear()
     probe.commands.clear()
+    probe.free_root_bytes = None
     probe.cpu_count = 1
 
 
@@ -157,9 +162,9 @@ class DevelopmentEnvironmentReportTest(unittest.TestCase):
         report = format_report(results)
 
         self.assertEqual(get_exit_code(results), 1)
-        self.assertEqual(len(report.splitlines()), 13)
+        self.assertEqual(len(report.splitlines()), 14)
         self.assertEqual(
-            [result.outcome for result in results], [Outcome.FAILED] + [Outcome.PASSED] * 11
+            [result.outcome for result in results], [Outcome.FAILED] + [Outcome.PASSED] * 12
         )
         self.assertIn(
             "Bridge netfilter: failed, the br_netfilter module is not loaded",
@@ -299,7 +304,7 @@ class DockerCheckTest(unittest.TestCase):
 
         results = run_checks(probe)
 
-        self.assertEqual(len(results), 12)
+        self.assertEqual(len(results), 13)
         self.assertEqual(
             [result.name for result in results if result.outcome is not Outcome.PASSED],
             ["Docker"],
@@ -442,6 +447,24 @@ class PinnedToolsCheckTest(unittest.TestCase):
 
 
 class MachineCheckTest(unittest.TestCase):
+    def test_passes_with_exactly_100_gib_free_on_root(self) -> None:
+        disk = get_result(FakeMachineProbe(free_root_bytes=100 * 1024**3), "Disk space")
+
+        self.assertEqual(disk.outcome, Outcome.PASSED)
+        self.assertIn("100 GiB free on /", disk.detail)
+
+    def test_fails_one_byte_below_the_disk_minimum_or_when_free_space_is_unknown(self) -> None:
+        for free_bytes, detail in ((100 * 1024**3 - 1, "99 GiB free on /"), (None, "unknown")):
+            with self.subTest(free_bytes=free_bytes):
+                results = run_checks(FakeMachineProbe(free_root_bytes=free_bytes))
+                report = format_report(results)
+
+                self.assertEqual(get_exit_code(results), 1)
+                self.assertIn("Disk space: failed", report)
+                self.assertIn(detail, report)
+                self.assertIn("at least 100 GiB", report)
+                self.assertIn("docs/how-to-setup-vm.md#disk", report)
+
     def test_fails_on_btrfs_with_2_cpus_and_16_gib_naming_each_minimum(self) -> None:
         probe = FakeMachineProbe()
         probe.commands[("findmnt", "-no", "FSTYPE", "/")] = completed("btrfs\n")
