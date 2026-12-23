@@ -25,6 +25,7 @@ func TestPlatformSelection(t *testing.T) {
 		{Suite: "desktop"},
 		{Suite: "desktop-e2e-debian-12"},
 		{Suite: "desktop-e2e-arch"},
+		{Suite: "desktop-session-gnome"},
 	}
 	t.Run("keeps new tests when a neighboring server test is excluded", func(t *testing.T) {
 		t.Parallel()
@@ -35,7 +36,7 @@ func TestPlatformSelection(t *testing.T) {
 
 				isExcluded := platform == "windows/amd64" && (index == 2 || index == 3 || index == 6 || index == 8)
 
-				if test.Suite == "desktop-e2e-arch" {
+				if test.Suite == "desktop-e2e-arch" || test.Suite == "desktop-session-gnome" {
 					isExcluded = platform != "linux/amd64"
 				}
 

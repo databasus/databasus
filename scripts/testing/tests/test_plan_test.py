@@ -65,6 +65,7 @@ class ParseSelectionTest(unittest.TestCase):
             "browser-ui",
             "desktop",
             "desktop-e2e-debian-12",
+            "desktop-session-gnome",
             "e2e-browser",
             "e2e-unit",
             "lifecycle",

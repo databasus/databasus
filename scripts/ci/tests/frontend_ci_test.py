@@ -132,6 +132,7 @@ class FrontendCiTest(unittest.TestCase):
                 "test-scripts",
                 "build-desktop",
                 "test-desktop-linux",
+                "test-desktop-session-gnome",
                 "test-desktop-windows",
                 "test-desktop-app-linux",
                 "test-desktop-app-windows",

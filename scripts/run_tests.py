@@ -14,7 +14,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 
 from ci.ci_selection import get_job_selection, native_platform, prepare_job
-from test_plan import DISTRIBUTIONS, TestPlanError, read_plan
+from test_plan import DESKTOP_SESSION_GNOME_SUITE, DISTRIBUTIONS, TestPlanError, read_plan
 from testing.backend_runs import run_backend
 from testing.desktop_runs import run_desktop_suites
 from testing.frontend_runs import run_frontend
@@ -36,7 +36,7 @@ def run_interface(execution: Execution, selection: Selection) -> None:
 
     with ThreadPoolExecutor() as pool:
         pending = []
-        if {"desktop", *DISTRIBUTIONS}.intersection(selection.suites):
+        if {"desktop", DESKTOP_SESSION_GNOME_SUITE, *DISTRIBUTIONS}.intersection(selection.suites):
             pending.append(pool.submit(run_desktop_suites, execution, selection.suites))
 
         if "browser-ui" in selection.suites:
@@ -128,7 +128,13 @@ def run_suites(execution: Execution, selection: Selection) -> None:
         pending = []
         if selection.backend:
             pending.append(pool.submit(run_backend, execution, selection))
-        if {"frontend", "browser-ui", "desktop", *DISTRIBUTIONS}.intersection(names):
+        if {
+            "frontend",
+            "browser-ui",
+            "desktop",
+            DESKTOP_SESSION_GNOME_SUITE,
+            *DISTRIBUTIONS,
+        }.intersection(names):
             pending.append(pool.submit(run_interface, execution, selection))
         for name, arguments in independent.items():
             if name in names:
@@ -254,6 +260,8 @@ def run(execution: Execution, change: str | None, group: str | None) -> int:
         else:
             for suite in DISTRIBUTIONS.keys() & set(selection.suites):
                 execution.required_output[suite] = {"Verified upgraded", "Verified recovered"}
+            if DESKTOP_SESSION_GNOME_SUITE in selection.suites:
+                execution.required_output[DESKTOP_SESSION_GNOME_SUITE] = {"Verified gnome-session"}
 
             run_suites(execution, selection)
             for suite, missing in execution.required_output.items():

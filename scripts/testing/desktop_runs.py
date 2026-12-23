@@ -10,12 +10,13 @@ from pathlib import Path
 
 from ci.ci_selection import native_platform
 from desktop_build import BASELINE_VERSION, CANDIDATE_VERSION, check_application, get_build_commands
-from test_plan import DISTRIBUTIONS
+from test_plan import DESKTOP_SESSION_GNOME_SUITE, DISTRIBUTIONS
 
 from testing.test_execution import Execution
 from testing.test_selection import ROOT
 
 JOURNEY = "scripts/desktop_e2e_linux.py"
+GNOME_SESSION = "scripts/desktop_session_gnome.py"
 TARGETS = {"linux/amd64": "linux-x64", "linux/arm64": "linux-arm64", "windows/amd64": "win32-x64"}
 
 
@@ -97,8 +98,9 @@ def get_linux_command(app: Path) -> list[str]:
 
 def run_desktop_suites(execution: Execution, suites: list[str]) -> None:
     methods = sorted({DISTRIBUTIONS[name].method for name in suites if name in DISTRIBUTIONS})
+    has_gnome_session = DESKTOP_SESSION_GNOME_SUITE in suites
     app = None
-    if methods and not os.getenv("DATABASUS_DESKTOP_PACKAGES"):
+    if (methods or has_gnome_session) and not os.getenv("DATABASUS_DESKTOP_PACKAGES"):
         if os.getenv("CI") or os.getenv("GITHUB_ACTIONS") == "true":
             raise ValueError("missing DATABASUS_DESKTOP_PACKAGES")
 
@@ -108,12 +110,21 @@ def run_desktop_suites(execution: Execution, suites: list[str]) -> None:
         run_desktop(execution, "desktop", app)
 
     if app:
-        command = [sys.executable, JOURNEY, "package", str(execution.directory), str(app)]
-        if not execution.run("desktop-packages", [*command, TARGETS[native_platform()], *methods]):
-            return
+        if methods:
+            command = [sys.executable, JOURNEY, "package", str(execution.directory), str(app)]
+            if not execution.run(
+                "desktop-packages", [*command, TARGETS[native_platform()], *methods]
+            ):
+                return
+        if has_gnome_session and "deb" not in methods:
+            command = [sys.executable, GNOME_SESSION, "package", str(execution.directory), str(app)]
+            if not execution.run("desktop-package-deb", command):
+                return
 
     for suite in suites:
-        if suite in DISTRIBUTIONS and not execution.stopping.is_set():
+        if (
+            suite in DISTRIBUTIONS or suite == DESKTOP_SESSION_GNOME_SUITE
+        ) and not execution.stopping.is_set():
             run_desktop(execution, suite)
 
 
@@ -136,6 +147,21 @@ def run_desktop(execution: Execution, suite: str, app: Path | None = None) -> No
             execution.report(f"{suite} {arch} {method} {BASELINE_VERSION} -> {CANDIDATE_VERSION}")
             execution.marker.touch()
             execution.run(suite, ["xvfb-run", "-a", *args], environment=env)
+            return
+
+        if suite == DESKTOP_SESSION_GNOME_SUITE:
+            root = Path(os.getenv("DATABASUS_DESKTOP_PACKAGES") or execution.directory)
+            args = [
+                sys.executable,
+                "-u",
+                GNOME_SESSION,
+                str(directory),
+                str(root.resolve() / "deb-amd64"),
+            ]
+            env = dict(TMPDIR=str(directory), PYTHONPATH=str(ROOT), DATABASUS_TEST_RUN_ID=run_id)
+            execution.report(f"{suite} amd64 deb {CANDIDATE_VERSION}")
+            execution.marker.touch()
+            execution.run(suite, args, environment=env)
             return
 
         check_host()
@@ -165,7 +191,9 @@ def run_desktop(execution: Execution, suite: str, app: Path | None = None) -> No
     finally:
         started = time.monotonic()
         try:
-            if suite in DISTRIBUTIONS and not execution.clean_docker(run_id):
+            if (
+                suite in DISTRIBUTIONS or suite == DESKTOP_SESSION_GNOME_SUITE
+            ) and not execution.clean_docker(run_id):
                 raise ValueError(f"Desktop cleanup failed for {suite}")
 
             execution.remove_directory(directory)

@@ -51,6 +51,11 @@
   { "name": "openSUSE Tumbleweed Desktop package (opt-in)", "suites": ["desktop-e2e-opensuse-tumbleweed"], "platforms": ["linux/amd64", "linux/arm64"], "manager": "zypper", "image": "docker.io/opensuse/tumbleweed@sha256:76a7b6eb0b31968a2d090dfa9351da7c9f27ef35feb61dcae044a745cd4d7dd5", "manifests": {"linux/amd64": "sha256:77f690e6b3d81d445d859e290a55f31c8dbe8e66683ca242d52e91b1e0c5ff4d", "linux/arm64": "sha256:7fdc4fe4da5ccaedf29d2b90c0f6761facf0b6d374b11f4516a12a69ac5419a4"} },
   { "name": "Arch Linux Desktop package (opt-in, x64 only)", "suites": ["desktop-e2e-arch"], "platforms": ["linux/amd64"], "manager": "pacman", "image": "docker.io/library/archlinux:base-20261206.0.635019@sha256:7ce4d7b3fadf988721f261c0905557907eaa30f6edc3ada279b0515cdfe567bc", "manifests": {"linux/amd64": "sha256:0324bd70c1c4b19f8fbaf4e3e288445ca85fda2b511567e8696e6c395e6c6917"} },
   {
+    "name": "Ubuntu 24.04 GNOME Desktop session (opt-in, x64 only)",
+    "platforms": ["linux/amd64"],
+    "suites": ["desktop-session-gnome"]
+  },
+  {
     "name": "Server image and upgrades",
     "platforms": ["linux/amd64", "linux/arm64"],
     "targets": ["cmd/databasus:TestBinary", "cmd/databasus:TestDockerDumpEnvironment", "e2e/upgrade", "internal/modules/instancebackups/e2e"],

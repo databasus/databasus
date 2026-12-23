@@ -45,6 +45,8 @@ DEFAULT_SUITES = (
     "scripts",
     "review-hooks",
 )
+DESKTOP_SESSION_GNOME_SUITE = "desktop-session-gnome"
+OPT_IN_SUITES = (DESKTOP_SESSION_GNOME_SUITE,)
 GROUPS = Path(__file__).resolve().parents[1] / "backend/internal/lib/testplatform/groups.json"
 DISTRIBUTIONS = {
     suite: Distribution(group["manager"], group["image"], group["platforms"])
@@ -52,7 +54,7 @@ DISTRIBUTIONS = {
     for suite in group.get("suites", [])
     if suite.startswith("desktop-e2e-")
 }
-SUITE_NAMES = (*DEFAULT_SUITES, *DISTRIBUTIONS)
+SUITE_NAMES = (*DEFAULT_SUITES, *OPT_IN_SUITES, *DISTRIBUTIONS)
 
 # Each of these trees holds nearly all backend tests or all tests of one layer; a plan names a part.
 WHOLE_BACKEND_PATTERNS = frozenset(

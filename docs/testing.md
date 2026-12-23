@@ -438,6 +438,7 @@ For an OpenSpec change, select only the tests the diff can break. On Ubuntu, `mi
 | CentOS Stream 10 Desktop package (opt-in) | Yes | Yes | No |
 | openSUSE Tumbleweed Desktop package (opt-in) | Yes | Yes | No |
 | Arch Linux Desktop package (opt-in, x64 only) | Yes | No | No |
+| Ubuntu 24.04 GNOME Desktop session (opt-in, x64 only) | Yes | No | No |
 | Server image and upgrades | Yes | Yes | No |
 | Physical PostgreSQL backups, WAL, Patroni and CloudNativePG | Yes | Yes | No |
 | Docker restore verification and verification agent | Yes | Yes | No |
@@ -511,7 +512,7 @@ Every OpenSpec change carries a test plan, `tests.md`, written after its task li
 |---|---|
 | `backend <package pattern> [-run <regex>]` | Go packages of the backend module, as `go test` patterns relative to `backend/`, optionally filtered |
 | `frontend <path> [-t <test name>]` | frontend test files under a path relative to `frontend/`, starting with `src/` or `tooling/` |
-| `suite <name>` | `browser-ui`, `desktop`, a registered `desktop-e2e-<distribution>`, `e2e-browser`, `e2e-unit`, `lifecycle` (the crashed-run probes and the parts of the other lifecycle probes), `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks` |
+| `suite <name>` | `browser-ui`, `desktop`, a registered `desktop-e2e-<distribution>`, `desktop-session-gnome`, `e2e-browser`, `e2e-unit`, `lifecycle` (the crashed-run probes and the parts of the other lifecycle probes), `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks` |
 | `none` | nothing, as the only line, for a change that can break no test |
 
 Selectors name tests, never commands, flags, limits or timeouts. The runner applies the limits of [Parallelism in local runs](#parallelism-in-local-runs) and the browser ordering of `mise run test`. A plan never selects the whole test set: the review hooks refuse `./...`, `./internal/...`, `./internal/modules/...`, `./internal/engines/...` and `./internal/lib/...`, any pattern that reaches the upgrade test, such as `./e2e/...`, and `tooling`, `src` or a whole frontend layer: `src/pages`, `src/widgets`, `src/features`, `src/entities` or `src/shared`.
@@ -547,6 +548,8 @@ To repeat one step, install frontend dependencies and run `pnpm --dir desktop te
 On Ubuntu run `VITE_APP_VERSION=0.0.2 mise run desktop:build`, then `mise run desktop:deb`, `mise exec -- python scripts/desktop_package.py rpm` or `mise exec -- python scripts/desktop_package.py pacman`. DEB and RPM accept `linux-arm64` after the command. All default to x64. Find the installers in `temp/desktop`. On Arch Linux x64, run `sudo pacman -U ./databasus-desktop_0.0.2_amd64.pkg.tar.zst` from the directory containing the package. Package upgrades and removal stop running processes from `/opt/databasus/` before replacing or removing files. Keep repository signature verification enabled. Ubuntu loads a user namespace profile for the installed binary when AppArmor supports it. Leave system restrictions enabled.
 
 To reproduce CI, use its revision and architecture. Run `mise run test-group desktop-e2e-debian-12` or another [opt-in suite](../backend/internal/lib/testplatform/groups.json) with rootful Docker, Chromium user namespaces, Xvfb, xauth, patchelf and locked nFPM. Allow access to signed repositories, images and the Moby seccomp profile. Local checks share one package pair per format from the pinned baseline and checkout or matching `DATABASUS_DESKTOP_APP`. Each suite releases its Docker resources before the next starts. CI downloads both versions from one build and checks Windows independently.
+
+To verify host AppArmor enforcement, `.desktop` launch, sign-out/sign-in autostart and live GNOME tray interactions on Linux x64, run `mise run test-group desktop-session-gnome` with `/dev/kvm` and rootful Docker. The runner launches QEMU/KVM inside a labeled Ubuntu 24.04 container, caches a SHA-256-verified Ubuntu 24.04 cloud image and prepared GNOME base disk under `~/.cache/databasus-desktop-session` (override with `DATABASUS_VM_CACHE`), and boots each run from a disposable overlay. Supply a prebuilt `deb-amd64` directory through `DATABASUS_DESKTOP_PACKAGES` to skip building the candidate `.deb` locally. Release CI runs this check in `test-desktop-session-gnome` from `build-desktop`'s `deb-amd64` artifact.
 
 ### Windows Desktop installation
 

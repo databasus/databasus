@@ -354,6 +354,76 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
         self.assertIn("excluded", excluded.stderr)
         self.assertRegex(self.invoke("--group", "desktop-e2e-arch").stdout, "excluded .*x64 only")
 
+    def test_desktop_session_gnome_selection_marker_and_cleanup(self) -> None:
+        with patch.object(test_selection, "ROOT", self.root):
+            self.assertNotIn("desktop-session-gnome", test_selection.select_local(None).suites)
+            selected = test_selection.select_group("desktop-session-gnome")
+            if native_platform() == "linux/amd64":
+                self.assertEqual(
+                    (selected.suites, selected.exclusions), (["desktop-session-gnome"], [])
+                )
+            else:
+                self.assertEqual(selected.suites, [])
+                self.assertTrue(any("x64 only" in item for item in selected.exclusions))
+
+        if native_platform() == "linux/amd64":
+            self.install_browser_commands()
+            (self.root / "scripts/desktop_session_gnome.py").write_text(
+                "import os, sys\nprint('gnome-args', *sys.argv[1:])\n"
+                "if not os.getenv('OMIT_SESSION'): print('Verified gnome-session')\n",
+                encoding="utf-8",
+            )
+            suite = "desktop-session-gnome"
+            self.environment.update(
+                GITHUB_ACTIONS="true",
+                GITHUB_JOB="job",
+                RUNNER_TEMP=str(self.root),
+                DATABASUS_DESKTOP_PACKAGES=str(self.root),
+            )
+            self.assertEqual(self.invoke("--prepare-job", suite).returncode, 0)
+            completed = self.invoke("--group", suite)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertIn(f"{suite} amd64 deb 0.0.2", completed.stdout)
+            self.assertIn(str(self.root / "deb-amd64"), completed.stdout)
+            self.assertRegex(completed.stdout, rf"{suite} passed [0-9]+s")
+
+            self.environment["OMIT_SESSION"] = "1"
+            missing = self.invoke("--group", suite)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("incomplete recovery", missing.stderr)
+            self.assertNotIn(f"{suite} passed", missing.stdout)
+
+            self.environment.pop("DATABASUS_DESKTOP_PACKAGES")
+            self.environment["OMIT_SESSION"] = ""
+            no_packages = self.invoke("--group", suite)
+            self.assertNotEqual(no_packages.returncode, 0)
+            self.assertIn("missing DATABASUS_DESKTOP_PACKAGES", no_packages.stderr)
+
+            self.environment.update(
+                GITHUB_ACTIONS="",
+                DATABASUS_DESKTOP_PACKAGES=str(self.root),
+                FAIL_COMMAND="docker ps -aq",
+            )
+            self.plan.write_text(make_plan("suite " + suite))
+            cleanup = self.invoke("--change", "example")
+            self.assertNotEqual(cleanup.returncode, 0)
+            root = cleanup.stdout.split(" run ")[1].splitlines()[0]
+            label = f"label=databasus.test-run={root}"
+            self.assertEqual(
+                (self.root / "docker.log").read_text().splitlines(),
+                [f"{label}-{suite}"] * 3 + [label, f"label=databasus.test-root-run={root}"] * 3,
+            )
+            exclude_suites(self.backend)
+
+        self.environment.update(GITHUB_ACTIONS="true", GITHUB_JOB="job", RUNNER_TEMP=str(self.root))
+        excluded = self.invoke("--prepare-job", "desktop-session-gnome")
+        self.assertNotEqual(excluded.returncode, 0)
+        self.assertIn("excluded", excluded.stderr)
+        self.environment["GITHUB_ACTIONS"] = ""
+        self.assertRegex(
+            self.invoke("--group", "desktop-session-gnome").stdout, "excluded .*x64 only"
+        )
+
     def test_suite_substitution_fails_before_preparation(self) -> None:
         self.environment.update(GITHUB_ACTIONS="true", GITHUB_JOB="job", RUNNER_TEMP=str(self.root))
         prepared = self.invoke("--prepare-job", "e2e-browser")

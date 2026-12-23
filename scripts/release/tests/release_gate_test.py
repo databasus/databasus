@@ -36,6 +36,7 @@ RELEASE_GATE_JOBS = {
     "test-scripts",
     "build-desktop",
     "test-desktop-linux",
+    "test-desktop-session-gnome",
     "test-desktop-windows",
     "test-desktop-app-linux",
     "test-desktop-app-windows",
@@ -214,9 +215,10 @@ class ReleaseGateTest(unittest.TestCase):
         install = r".*name: desktop-windows.*desktop_e2e_windows\.ps1 -Revision \${{ github\.sha }}"
 
         linux = jobs["test-desktop-linux"]
+        gnome_session = jobs["test-desktop-session-gnome"]
         app_linux = jobs["test-desktop-app-linux"]
         app_windows = jobs["test-desktop-app-windows"]
-        for job in (windows, linux, app_linux, app_windows):
+        for job in (windows, linux, gnome_session, app_linux, app_windows):
             self.assertEqual(get_needs(job), {"build-desktop"})
 
         self.assertIn("fail-fast: false", linux)
@@ -226,7 +228,13 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertIn('python scripts/run_tests.py --prepare-job "$TEST_GROUP"', linux)
         self.assertIn('mise run test-group "$TEST_GROUP"', linux)
         self.assertRegex(linux, r'(?s)download-artifact.*name: "\$\{\{ matrix.package }}"')
-        for job in (linux, app_linux, app_windows):
+        self.assertIn(
+            "python scripts/run_tests.py --prepare-job desktop-session-gnome", gnome_session
+        )
+        self.assertIn("mise run test-group desktop-session-gnome", gnome_session)
+        self.assertIn("DATABASUS_DESKTOP_PACKAGES:", gnome_session)
+        self.assertRegex(gnome_session, r"(?s)download-artifact.*name: deb-amd64")
+        for job in (linux, gnome_session, app_linux, app_windows):
             self.assertNotIn("desktop:build", job)
 
         self.assertIn("python scripts/run_tests.py --prepare-job desktop", app_linux)
@@ -262,7 +270,7 @@ class ReleaseGateTest(unittest.TestCase):
 
         self.assertEqual(ubuntu.count("mise run desktop:build"), 1)
         self.assertNotRegex(
-            ubuntu + windows + linux + app_linux + app_windows,
+            ubuntu + windows + linux + gnome_session + app_linux + app_windows,
             r"(?m)^\s+(?:-\s+)?(?:if|continue-on-error):",
         )
         self.assertRegex(ubuntu, build + upload)
@@ -326,6 +334,7 @@ class ReleaseGateTest(unittest.TestCase):
         for job_name in RELEASE_GATE_JOBS - {
             "test-desktop-windows",
             "test-desktop-linux",
+            "test-desktop-session-gnome",
             "test-desktop-app-linux",
             "test-desktop-app-windows",
             "test-e2e-browser",
