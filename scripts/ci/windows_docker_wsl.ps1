@@ -31,10 +31,10 @@ for drive in c d; do
 done
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
   mkdir -p /etc/systemd/system/docker.service.d
-  printf '[Service]\nExecStart=\nExecStart=/usr/bin/dockerd -H unix:///var/run/docker.sock -H tcp://127.0.0.1:2375\n' > /etc/systemd/system/docker.service.d/tcp.conf
+  printf '[Service]\nExecStart=\nExecStart=/usr/bin/dockerd -H unix:///var/run/docker.sock -H tcp://0.0.0.0:2375\n' > /etc/systemd/system/docker.service.d/tcp.conf
   systemctl daemon-reload && systemctl restart docker
 elif ! pgrep -x dockerd >/dev/null 2>&1; then
-  nohup dockerd -H unix:///var/run/docker.sock -H tcp://127.0.0.1:2375 > /var/log/dockerd.log 2>&1 < /dev/null &
+  nohup dockerd -H unix:///var/run/docker.sock -H tcp://0.0.0.0:2375 > /var/log/dockerd.log 2>&1 < /dev/null &
 fi
 '@ -replace "`r`n", "`n"
 
@@ -45,7 +45,12 @@ if ($LASTEXITCODE) { throw "WSL2 Docker Engine setup failed (exit $LASTEXITCODE)
 # Keep the WSL2 VM alive between GitHub Actions steps.
 Start-Process -FilePath $wsl -ArgumentList '-d', $distro, '-u', 'root', '--', 'sleep', 'infinity' -WindowStyle Hidden | Out-Null
 
-$dockerHost = 'tcp://127.0.0.1:2375'
+# Connect directly to the WSL2 VM address instead of 127.0.0.1 so traffic bypasses wslrelay.exe,
+# which drops trailing buffers on close and resets parallel localhost connections under load.
+$wslIp = (& $wsl -d $distro -u root -- sh -c "hostname -I | awk '{print `$1}'" | Out-String).Trim()
+if (-not $wslIp) { throw 'Failed to determine WSL2 IP address' }
+
+$dockerHost = "tcp://${wslIp}:2375"
 $deadline = (Get-Date).AddSeconds(60)
 $osType = ''
 do {
@@ -58,4 +63,10 @@ if ($osType -ne 'linux') {
     throw "Docker Engine at $dockerHost did not report OSType=linux (got '$osType')"
 }
 
-Add-Content -Path $env:GITHUB_ENV -Value "DOCKER_HOST=$dockerHost", 'COMPOSE_CONVERT_WINDOWS_PATHS=1' -Encoding ascii
+$envExample = Get-Content -Path '.env.example' -Raw
+if ($envExample -match '(?m)^TEST_DATABASE_DSN=(.+)$') {
+    $testDsn = $Matches[1] -replace 'host=127\.0\.0\.1', "host=$wslIp"
+    Add-Content -Path '.env' -Value "TEST_DATABASE_DSN=$testDsn" -Encoding ascii
+}
+
+Add-Content -Path $env:GITHUB_ENV -Value "DOCKER_HOST=$dockerHost", "TESTCONTAINERS_HOST_OVERRIDE=$wslIp", 'COMPOSE_CONVERT_WINDOWS_PATHS=1' -Encoding ascii

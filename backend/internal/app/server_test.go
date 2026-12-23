@@ -36,7 +36,8 @@ func loadTestDesktop(t *testing.T, profile string) *Environment {
 	spec := config.LoadSpec{DesktopProfile: profile, IsDatabaseRequired: true}
 	environment, err := LoadEnvironment(t.Context(), spec)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = environment.Logging.Shutdown(context.WithoutCancel(t.Context())) })
+	logging := environment.Logging
+	t.Cleanup(func() { _ = logging.Shutdown(context.WithoutCancel(t.Context())) })
 	environment.Config.DatabaseDsn = testdb.Open(t)
 	return environment
 }

@@ -19,6 +19,7 @@ import (
 	"gorm.io/gorm"
 
 	"databasus-backend/internal/app"
+	"databasus-backend/internal/engines/clienttools"
 	"databasus-backend/internal/lib/background"
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/config"
@@ -201,6 +202,14 @@ func New(tb testing.TB, options ...Option) *App {
 
 	if applied.clientToolsDir != "" {
 		environment.ClientToolsDir = applied.clientToolsDir
+	} else if environment.ClientToolsDir == "" {
+		// On Windows, apptest sets DesktopProfile so NewEnvironment looks beside the go test
+		// binary. Fall back to the repository's client tool bundles when no override is passed.
+		if workingDir, err := os.Getwd(); err == nil {
+			if root, err := clienttools.FindBundleRoot(workingDir); err == nil {
+				environment.ClientToolsDir = root
+			}
+		}
 	}
 
 	if applied.agentBinariesDir != "" {
