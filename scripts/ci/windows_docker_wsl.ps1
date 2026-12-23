@@ -47,7 +47,7 @@ Start-Process -FilePath $wsl -ArgumentList '-d', $distro, '-u', 'root', '--', 's
 
 # Connect directly to the WSL2 VM address instead of 127.0.0.1 so traffic bypasses wslrelay.exe,
 # which drops trailing buffers on close and resets parallel localhost connections under load.
-$wslIp = (& $wsl -d $distro -u root -- sh -c "hostname -I | awk '{print `$1}'" | Out-String).Trim()
+$wslIp = ((& $wsl -d $distro -u root -- hostname -I | Out-String).Trim() -split '\s+')[0]
 if (-not $wslIp) { throw 'Failed to determine WSL2 IP address' }
 
 $dockerHost = "tcp://${wslIp}:2375"
@@ -65,7 +65,7 @@ if ($osType -ne 'linux') {
 
 $envExample = Get-Content -Path '.env.example' -Raw
 if ($envExample -match '(?m)^TEST_DATABASE_DSN=(.+)$') {
-    $testDsn = $Matches[1] -replace 'host=127\.0\.0\.1', "host=$wslIp"
+    $testDsn = $Matches[1].Trim() -replace 'host=127\.0\.0\.1', "host=$wslIp"
     Add-Content -Path '.env' -Value "TEST_DATABASE_DSN=$testDsn" -Encoding ascii
 }
 

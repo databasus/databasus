@@ -36,7 +36,7 @@ function Get-InstalledProcesses {
     })
 }
 
-function Start-RunningDesktop($credential) {
+function Start-RunningDesktop($credential, $label) {
     Start-Process "$app\Databasus.exe" -Credential $credential -LoadUserProfile -WorkingDirectory $app -ArgumentList '--autostart' | Out-Null
     $deadline = (Get-Date).AddSeconds(90)
     do {
@@ -48,7 +48,15 @@ function Start-RunningDesktop($credential) {
         Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $deadline)
     $names = ($running | ForEach-Object { $_.Name }) -join ','
-    throw "Running Desktop did not finish starting (processes: $names)"
+    $titles = (Get-Process -Name Databasus -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle } | ForEach-Object { $_.MainWindowTitle }) -join '; '
+    $profileRoot = "C:\Users\$Account\AppData\Local\Databasus"
+    foreach ($logName in 'logs\control.log', 'logs\postgres.log', 'databasus-data\databasus.log') {
+        $logPath = Join-Path $profileRoot $logName
+        if (Test-Path $logPath) {
+            Get-Content $logPath -Tail 10 -ErrorAction SilentlyContinue | ForEach-Object { "Failed at [$label][$logName] $_" } | Add-Content "reports\task"
+        }
+    }
+    throw "Running Desktop ($label) did not finish starting (processes: $names; titles: $titles)"
 }
 
 if ($Account) {
@@ -80,12 +88,12 @@ if ($Account) {
                 Copy-Item "$env:SystemRoot\System32\PING.EXE" $decoyPath -Force
                 $decoy = Start-Process $decoyPath -ArgumentList '-n', '300', '127.0.0.1' -PassThru -WindowStyle Hidden
                 try {
-                    Start-RunningDesktop $credential
+                    Start-RunningDesktop $credential 'replacement'
                     Invoke-Setup '/S'
                     if ((Get-InstalledProcesses).Count) { throw 'Desktop still running after silent replacement' }
                     if ($decoy.HasExited) { throw 'Unrelated postgres.exe outside installation was stopped during replacement' }
 
-                    Start-RunningDesktop $credential
+                    Start-RunningDesktop $credential 'removal'
                     Start-Process "$app\Uninstall.exe" -ArgumentList '/S' | Out-Null
                     $removeDeadline = (Get-Date).AddSeconds(60)
                     while (((Test-Path $app) -or (Test-Path "$app\Databasus.exe") -or (Test-Path "$app\Uninstall.exe") -or (Test-Path $shortcut) -or (Test-Path $registration) -or (Get-InstalledProcesses).Count) -and (Get-Date) -lt $removeDeadline) {
@@ -105,7 +113,7 @@ if ($Account) {
             }
         }
     } catch {
-        "Failed at task line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" | Set-Content "reports\task"
+        "Failed at task line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" | Add-Content "reports\task"
         throw
     }
 

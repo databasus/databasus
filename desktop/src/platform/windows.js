@@ -6,6 +6,7 @@ const koffi = createRequire(import.meta.url)("koffi");
 const kernel = koffi.load("kernel32.dll");
 const security = koffi.load("advapi32.dll");
 const close = kernel.func("int CloseHandle(intptr_t)");
+const getLastError = kernel.func("uint32_t GetLastError()");
 const free = kernel.func("void *LocalFree(void *)");
 const attributes = kernel.func("uint32_t GetFileAttributesW(str16)");
 const shortPath = kernel.func("uint32_t GetShortPathNameW(str16, void *, uint32_t)");
@@ -238,9 +239,18 @@ function isSameFile(left, right) {
 export function getServerPid({ pid, bin, port, path }) {
   for (const candidate of getPostgresProcesses(pid)) {
     const handle = openProcess(0x410, 0, candidate);
-    requireAccess(handle);
+    if (!handle) {
+      if (candidate !== pid) {
+        const error = getLastError();
+        if (error === 5 || error === 87) continue;
+      }
+
+      requireAccess(handle);
+    }
 
     try {
+      if (candidate !== pid && getAccount(handle) !== account) continue;
+
       const isClusterDirectory = isSameFile(getWorkingDirectory(handle), path);
       if (candidate !== pid) {
         requireAccess(!isClusterDirectory);
