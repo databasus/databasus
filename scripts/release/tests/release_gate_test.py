@@ -1,14 +1,17 @@
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
+import textwrap
 import tomllib
 import unittest
 from itertools import product
 from pathlib import Path
 
 from ci.pattern_match import get_required_match
-from ci.workflow_jobs import get_jobs
+from ci.workflow_jobs import get_jobs, get_steps
 
 ROOT = Path(__file__).resolve().parents[3]
 CI_RELEASE = (ROOT / ".github/workflows/ci-release.yml").read_text()
@@ -20,6 +23,7 @@ PUBLISHING_JOBS = (
     "merge-image-manifest",
     "push-verification-image",
     "merge-verification-image-manifest",
+    "build-desktop-release",
     "release",
     "publish-helm-chart",
 )
@@ -349,10 +353,124 @@ class ReleaseGateTest(unittest.TestCase):
         jobs = get_jobs(CI_RELEASE)
 
         self.assertTrue(
-            {"merge-image-manifest", "merge-verification-image-manifest"}.issubset(
-                get_needs(jobs["release"])
-            )
+            {
+                "merge-image-manifest",
+                "merge-verification-image-manifest",
+                "build-desktop-release",
+            }.issubset(get_needs(jobs["release"]))
         )
+
+    def test_desktop_release_job_builds_versioned_installers_read_only(self) -> None:
+        jobs = get_jobs(CI_RELEASE)
+        build_release = jobs["build-desktop-release"]
+        release = jobs["release"]
+
+        self.assertEqual(get_needs(build_release), {"determine-version"})
+        self.assertIn(
+            "if: ${{ needs.determine-version.outputs.should_release == 'true' }}", build_release
+        )
+        self.assertNotRegex(build_release, r"(?m)^    permissions:")
+        self.assertIn(
+            "VITE_APP_VERSION: ${{ needs.determine-version.outputs.new_version }}", build_release
+        )
+        self.assertIn("mise run desktop:build", build_release)
+        self.assertIn(
+            "mise exec -- python scripts/desktop_package.py release temp/desktop/release",
+            build_release,
+        )
+        self.assertIn("NEW_VERSION: ${{ needs.determine-version.outputs.new_version }}", release)
+
+    def test_create_github_release_step_attaches_six_installers_and_blocks_missing_ones(
+        self,
+    ) -> None:
+        release_steps = get_steps(get_jobs(CI_RELEASE)["release"])
+        create_step = next(
+            step
+            for step in release_steps
+            if step.startswith("      - name: Create GitHub Release\n")
+        )
+        script = textwrap.dedent(create_step.split("        run: |\n", 1)[1])
+        expected_assets = [
+            "temp/desktop-release/Databasus-1.2.3-x64.exe",
+            "temp/desktop-release/databasus-desktop_1.2.3_amd64.deb",
+            "temp/desktop-release/databasus-desktop_1.2.3_arm64.deb",
+            "temp/desktop-release/databasus-desktop_1.2.3_amd64.rpm",
+            "temp/desktop-release/databasus-desktop_1.2.3_arm64.rpm",
+            "temp/desktop-release/databasus-desktop_1.2.3_amd64.pkg.tar.zst",
+        ]
+
+        def run_release_step(workspace: Path) -> tuple[subprocess.CompletedProcess[str], Path]:
+            stub_bin = workspace / "bin"
+            stub_bin.mkdir(exist_ok=True)
+            gh_log = workspace / "gh-args.txt"
+            gh_stub = stub_bin / "gh"
+            gh_stub.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$GH_ARGS_LOG"\n')
+            gh_stub.chmod(0o755)
+            notes_dir = workspace / "runner-temp"
+            notes_dir.mkdir(exist_ok=True)
+            (notes_dir / "release-notes.md").write_text("# Changelog\n")
+
+            execution = subprocess.run(
+                ["bash", "-eo", "pipefail", "-c", script],
+                cwd=workspace,
+                env={
+                    **os.environ,
+                    "PATH": f"{stub_bin}:{os.environ['PATH']}",
+                    "GH_ARGS_LOG": str(gh_log),
+                    "GH_TOKEN": "test-token",
+                    "GH_REPO": "databasus/databasus",
+                    "NEW_VERSION": "1.2.3",
+                    "RELEASE_TAG": "v1.2.3",
+                    "GITHUB_SHA": "abc1234",
+                    "RUNNER_TEMP": str(notes_dir),
+                },
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            return execution, gh_log
+
+        with tempfile.TemporaryDirectory() as complete_dir:
+            workspace = Path(complete_dir)
+            for asset in expected_assets:
+                asset_path = workspace / asset
+                asset_path.parent.mkdir(parents=True, exist_ok=True)
+                asset_path.write_bytes(b"installer")
+
+            execution, gh_log = run_release_step(workspace)
+
+            self.assertEqual(execution.returncode, 0, execution.stderr)
+            self.assertEqual(
+                gh_log.read_text().splitlines(),
+                [
+                    "release",
+                    "create",
+                    "v1.2.3",
+                    "--target",
+                    "abc1234",
+                    "--title",
+                    "Release v1.2.3",
+                    "--notes-file",
+                    str(workspace / "runner-temp/release-notes.md"),
+                    *expected_assets,
+                ],
+            )
+
+        for missing_asset in expected_assets:
+            with self.subTest(missing=missing_asset), tempfile.TemporaryDirectory() as missing_dir:
+                workspace = Path(missing_dir)
+                for asset in expected_assets:
+                    if asset == missing_asset:
+                        continue
+                    asset_path = workspace / asset
+                    asset_path.parent.mkdir(parents=True, exist_ok=True)
+                    asset_path.write_bytes(b"installer")
+                (workspace / "temp/desktop-release/Databasus-0.0.2-x64.exe").write_bytes(b"wrong")
+
+                execution, gh_log = run_release_step(workspace)
+
+                self.assertNotEqual(execution.returncode, 0)
+                self.assertFalse(gh_log.exists())
 
     def test_gating_secret_scan_reads_released_history(self) -> None:
         secret_scan = get_jobs(CODE_SCANNING)["secret-scan"]

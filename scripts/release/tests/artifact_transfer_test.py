@@ -62,6 +62,18 @@ TRANSFERS = {
         pattern="digests-verification-${{ matrix.major }}-*",
         is_merge_multiple=True,
     ),
+    "build-desktop-release": ArtifactTransfer(
+        direction="upload",
+        artifact_name="desktop-release",
+        path="temp/desktop/release",
+        timeout_minutes=5,
+        compression_level=0,
+    ),
+    "release": ArtifactTransfer(
+        direction="download",
+        artifact_name="desktop-release",
+        path="temp/desktop-release",
+    ),
 }
 
 
