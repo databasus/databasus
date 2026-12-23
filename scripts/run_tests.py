@@ -14,9 +14,9 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 
 from ci.ci_selection import get_job_selection, native_platform, prepare_job
-from test_plan import TestPlanError, read_plan
+from test_plan import DESKTOP_SESSION_GNOME_SUITE, DISTRIBUTIONS, TestPlanError, read_plan
 from testing.backend_runs import run_backend
-from testing.desktop_runs import run_desktop
+from testing.desktop_runs import run_desktop_suites
 from testing.frontend_runs import run_frontend
 from testing.test_execution import Execution, machine_lock
 from testing.test_selection import ROOT, Selection, select_group, select_local
@@ -28,12 +28,16 @@ def run_interface(execution: Execution, selection: Selection) -> None:
     ):
         if "desktop" in selection.suites:
             execution.report("not started: desktop desktop-offline", is_error=True)
+
+        for suite in execution.required_output:
+            execution.report(f"not started: {suite}", is_error=True)
+
         return
 
     with ThreadPoolExecutor() as pool:
         pending = []
-        if "desktop" in selection.suites:
-            pending.append(pool.submit(run_desktop, execution))
+        if {"desktop", DESKTOP_SESSION_GNOME_SUITE, *DISTRIBUTIONS}.intersection(selection.suites):
+            pending.append(pool.submit(run_desktop_suites, execution, selection.suites))
 
         if "browser-ui" in selection.suites:
             command = ["pnpm", "--dir", "frontend", "test:browser", "--project=ui"]
@@ -110,14 +114,10 @@ def run_suites(execution: Execution, selection: Selection) -> None:
         "agent-test": ["mise", "run", "agent:test"],
         "agent-e2e-podman": ["mise", "run", "agent:e2e-podman"],
         "review-hooks": [
-            sys.executable,
-            "-m",
-            "unittest",
-            "discover",
-            "-s",
-            ".agent-hooks",
-            "-p",
-            "*_test.py",
+            "pnpm",
+            "--dir",
+            ".opencode/plugins/review-gate",
+            "test",
         ],
         "e2e-unit": ["mise", "run", "e2e:unit"],
     }
@@ -128,7 +128,13 @@ def run_suites(execution: Execution, selection: Selection) -> None:
         pending = []
         if selection.backend:
             pending.append(pool.submit(run_backend, execution, selection))
-        if {"frontend", "browser-ui", "desktop"}.intersection(names):
+        if {
+            "frontend",
+            "browser-ui",
+            "desktop",
+            DESKTOP_SESSION_GNOME_SUITE,
+            *DISTRIBUTIONS,
+        }.intersection(names):
             pending.append(pool.submit(run_interface, execution, selection))
         for name, arguments in independent.items():
             if name in names:
@@ -252,7 +258,15 @@ def run(execution: Execution, change: str | None, group: str | None) -> int:
             elif not selection.errors:
                 execution.fail("selection matched no tests")
         else:
+            for suite in DISTRIBUTIONS.keys() & set(selection.suites):
+                execution.required_output[suite] = {"Verified upgraded", "Verified recovered"}
+            if DESKTOP_SESSION_GNOME_SUITE in selection.suites:
+                execution.required_output[DESKTOP_SESSION_GNOME_SUITE] = {"Verified gnome-session"}
+
             run_suites(execution, selection)
+            for suite, missing in execution.required_output.items():
+                if missing:
+                    execution.fail(f"{suite}: incomplete recovery")
     except (OSError, ValueError, TestPlanError, subprocess.SubprocessError) as error:
         execution.fail(f"preparation failed: {error}")
     finally:

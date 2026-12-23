@@ -198,10 +198,9 @@ Definitions explain meaning and distinctions. [Architecture](architecture.md) ho
 | Change baseline | The Git revision before implementation, fixed across requests, commits and review retries. |
 | Owned paths | Repository-relative files assigned to one change, including additions, deletions and both sides of renames. Other edits stay outside the comparison. |
 | Scoped patch | All committed and pending edits to a change’s owned paths since its change baseline, plus its own OpenSpec artifacts. Only the subset eligible for the change budget counts toward its size. |
-| Review client | The CLI that runs AI reviews and apply consultations: `codex` or `claude`. It is selected explicitly or by the active agent environment. |
-| Review profile | The model selection, reasoning effort, review contract and execution policy of a review. Together they identify which full-review findings and acceptance can be reused. |
+| Review profile | The resolved provider, model, effective quick and full variants, prompt/schema digests and execution policy of an OpenCode review. Together they identify which full-review findings and acceptance can be reused. |
 | Screen sketch | A plain ASCII drawing of one new or changed screen or dialog in the `## Screens` section of an OpenSpec change's design. It shows the elements in order, the primary action and the visible English texts, so the interface can be judged before code exists. |
-| Hook tool check | The first part of `mise run doctor`. It reports the review client and whether the review hooks can find Python, git, OpenSpec and that client's CLI. |
+| Review gate check | The first part of `mise run doctor`. It verifies `git`, `openspec`, `opencode`, the running OpenCode service, the `databasus.review-gate` diagnostic RPC (without paid LLM calls), MCP servers and available models. |
 | Development environment check | The second part of `mise run doctor`. It only reads the machine's state, reports each prerequisite on its own line and names the section of the [VM setup guide](how-to-setup-vm.md) that fixes a missing one. A prerequisite is a property of the machine that the project's commands and tests rely on, such as Docker, an ext4 root or the installed commit hook; any missing one fails the check. |
 | Module | A part of the backend that owns one domain area and its tables. Only its `module.go` is visible from outside. |
 | Shared code | Packages in `internal/lib` without domain logic. |

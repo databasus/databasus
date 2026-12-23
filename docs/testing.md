@@ -2,7 +2,7 @@
 
 A backup is worth something only if it restores. Proving that takes real database servers. Databasus tests therefore run the real application against servers in containers and check what a caller observes. Most tests create their data through the HTTP API, the same way a user does.
 
-An agent checks a change with the tests its [test plan](#test-plans) selects, as [the project rules](../AGENTS.md#tests) require. [Checking work](#checking-work) describes the selection. To repeat one failing test while fixing it, call its runner directly with a command from [Commands](#commands).
+An agent checks a change with the tests its [test plan](#test-plans) selects, as [the project rules](../AGENTS.md#skills-and-review-workflow) require. [Checking work](#checking-work) describes the selection. To repeat one failing test while fixing it, call its runner directly with a command from [Commands](#commands).
 
 This document describes the kinds of tests, what they share and how runs are organized, in that order. The [testing skill](../.agents/skills/testing/SKILL.md) explains how to write one test, and [architecture.md](architecture.md) describes the code the tests rely on.
 
@@ -41,7 +41,7 @@ Preserve agreed guarantees, required API and platform checks, known regressions,
 
 Use roughly **1:1** handwritten test to implementation lines to spot costly fixtures across a feature. Count new files, drivers, helpers and scripts with tests, and shipping and build code with implementation. Exclude generated files, dependencies, lockfiles, binaries and documentation. Skip the ratio for test-only repairs. Never enforce a quota, compress code or delete unique coverage to reach it.
 
-See the [manual reviewer check](../.agent-hooks/test-review-cases.md) for examples to run when changing review prompts.
+See the [manual reviewer check](../.opencode/plugins/review-gate/prompts/test-review-cases.md) for examples to run when changing review prompts.
 
 ## Layers
 
@@ -102,8 +102,6 @@ Tests from every worktree on a machine share one Docker daemon. Nothing a test c
 - **Internal database.** All worktrees share one test PostgreSQL server. A test run never stops it.
   - Each test gets a uniquely named database from a template matching its migrations. Template creation is coordinated across concurrent runs.
   - Passing tests drop their databases. Failing tests retain them and print their addresses. Stale, unused databases are collected automatically.
-  - The server runs without durability, so a crash of the server or the host can corrupt it. A plain recreation does not help, because it keeps the data volume and reuses the existing template.
-  - After such a crash, and only while no test run is active, discard the volume: `docker compose up -d --force-recreate --renew-anon-volumes backend-db-test`. The next test then builds a new template.
 - **Database servers for engines.** Tests reuse a source server inside its engine-version scope, the group of tests that share one server version. Each scope stops its container before starting the next version.
   - Booting a server for every scenario is too slow, and keeping every version at once uses too much memory. Independent top-level scopes can overlap.
   - The servers keep data in memory with durability off.
@@ -164,7 +162,7 @@ Every test owns its internal database, containers, ports and files, as [Isolatio
 
 Each command adds its own layer on top:
 
-- **`mise run test`** runs every suite. Backend packages run in two groups at once: the slow packages and all the others.
+- **`mise run test`** runs the default suites. Run the [Linux package checks](#linux-desktop-packages) separately. Backend packages run in two groups at once: the slow packages and all the others.
   - Slow packages mostly wait on containers and get a lower package limit. The group already lasts as long as its longest package, so a higher limit only adds memory.
   - Slow packages also get a parallel test limit. Their tests start containers, and the Docker daemon they share is the bottleneck. With one test per logical processor, dozens of Patroni clusters start at once. Container stops and network removals then outlast their deadlines, and the group fails and leaks containers.
   - Other packages mostly compute and get a higher limit.
@@ -274,18 +272,6 @@ TESTCONTAINERS_RYUK_DISABLED=true go -C backend test -count=1 -timeout 15m \
 
 Use Go's `-run` filter to repeat an individual scenario. [PostgreSQL with CloudNativePG](postgresql-cloudnativepg.md) explains the source configuration, slot synchronization and recovery limits.
 
-A run removes its resources after success, failure or cancellation. The runner of `mise run test` and `mise run test-change` also cleans up when its test process is killed. A killed direct package run can leave resources behind.
-
-List k3s containers, networks and volumes by fixture label:
-
-```sh
-docker ps -a --filter label=databasus.k3s-fixture
-docker network ls --filter label=databasus.k3s-fixture
-docker volume ls --filter label=databasus.k3s-fixture
-```
-
-These commands also list fixtures active in other worktrees. Before removing anything, identify the killed run's fixture IDs and filter by `label=databasus.k3s-fixture=<fixture ID>`. Do not remove another run's resources.
-
 ## Cloud S3 tests
 
 Use dedicated private test buckets shared with CI. Copy the commented settings from [`.env.example`](../.env.example) to `.env` and uncomment only the services you use. Keep the example commented so mise preserves injected values. Run `mise exec -- go -C backend test -count=1 -v ./internal/modules/storages/internal/providers -run 'Test.*ObjectStorage'`. Garage and MinIO run locally. With `TEST_IS_CLOUD_S3_REQUIRED` unset, empty or `false`, only completely unconfigured services skip. Set it to `true` to require all eight configurations across seven clouds, including restricted B2. Partial settings and other flag values fail.
@@ -305,11 +291,11 @@ Prefix each endpoint below with `https://` and use port 443. Grant bucket locati
 
 Keep `databasus_e2e_` unlocked. Protected test files can remain in the bucket after retention ends. Tests leave cloud lifecycle settings unchanged.
 
-Each run cleans only its random prefix. After interruption, confirm the run stopped and identify its exact prefix. Age alone cannot establish ownership. List all pages of objects and incomplete uploads, plus versions and markers on versioned buckets. On Supabase and GCS use object and upload listings only. A version request can return an ordinary listing. Decode URL-encoded keys once, accounting for SDK decoding. Stop on uncertain ownership, history or protection. Abort only matching uploads by key and ID. Delete eligible keys individually, or exact versions before markers. Re-list to confirm removal. Leave protected data until expiry.
+Each run owns only its random prefix. Never delete objects of uncertain ownership or protected versions.
 
 ## Neon tests
 
-Use a dedicated Neon project with no production data. The logical backup test creates databases and roles, backs up and restores the test database and sweeps abandoned test databases across the project. Set `TEST_NEON_DATABASE_URL` locally. CI requires it with `TEST_IS_NEON_REQUIRED=true` in the logical group. [Neon Object Storage](#cloud-s3-tests) uses separate settings and manual recovery after interruption.
+Use a dedicated Neon project with no production data. The logical backup test creates databases and roles, backs up and restores the test database and sweeps abandoned test databases across the project. Set `TEST_NEON_DATABASE_URL` locally. CI requires it with `TEST_IS_NEON_REQUIRED=true` in the logical group. [Neon Object Storage](#cloud-s3-tests) uses separate settings.
 
 ## Databasus recovery-cycle tests
 
@@ -403,7 +389,7 @@ The standalone command tests `DATABASUS_IMAGE` when it is set, or builds an imag
 
 ## Checking work
 
-An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). It never runs `mise run test`: that command runs every suite, and only a person starts it. CI runs the applicable release suites. The review hooks and lifecycle interruption checks run locally. CI builds Desktop on Linux x64 but does not yet run the native Desktop group.
+An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). Only a person may start `mise run test`, which runs the default suites. CI runs the applicable release suites. The review hooks and lifecycle interruption checks run locally. CI requires the [native Desktop tests](#native-desktop-tests) on Linux x64, Linux arm64 and Windows x64, all 21 native [Linux package checks](#linux-desktop-packages), and [Windows installation and recovery](#windows-desktop-installation).
 
 - For work outside an OpenSpec change, run the affected package or screen tests directly.
 - For a presentation change, run the frontend checks and verify the affected layout in a browser.
@@ -441,6 +427,18 @@ For an OpenSpec change, select only the tests the diff can break. On Ubuntu, `mi
 | File privacy, processes and cancellation through the API | Yes | Yes | Yes |
 | Desktop startup and client checks | Yes | Yes | Yes |
 | Native Desktop application | Yes | Yes | Yes |
+| Debian 12 Desktop package (opt-in) | Yes | Yes | No |
+| Debian 13 Desktop package (opt-in) | Yes | Yes | No |
+| Ubuntu 22.04 Desktop package (opt-in) | Yes | Yes | No |
+| Ubuntu 24.04 Desktop package (opt-in) | Yes | Yes | No |
+| Ubuntu 26.04 Desktop package (opt-in) | Yes | Yes | No |
+| Fedora 45 Desktop package (opt-in) | Yes | Yes | No |
+| Rocky 10 Desktop package (opt-in) | Yes | Yes | No |
+| AlmaLinux 10 Desktop package (opt-in) | Yes | Yes | No |
+| CentOS Stream 10 Desktop package (opt-in) | Yes | Yes | No |
+| openSUSE Tumbleweed Desktop package (opt-in) | Yes | Yes | No |
+| Arch Linux Desktop package (opt-in, x64 only) | Yes | No | No |
+| Ubuntu 24.04 GNOME Desktop session (opt-in, x64 only) | Yes | No | No |
 | Server image and upgrades | Yes | Yes | No |
 | Physical PostgreSQL backups, WAL, Patroni and CloudNativePG | Yes | Yes | No |
 | Docker restore verification and verification agent | Yes | Yes | No |
@@ -449,7 +447,7 @@ For an OpenSpec change, select only the tests the diff can break. On Ubuntu, `mi
 | Scripts and review hooks | Yes | Yes | No |
 <!-- end platform groups -->
 
-Regenerate the table with `go -C backend run ./tools/testplatform -table write`. Within an available group, [image restrictions](../backend/internal/lib/testcontainers/unavailable_images.json) exclude only scenarios that need an unavailable image. On arm64 this affects MySQL 5.7 and MariaDB 5.5. Version parsing still runs. On Windows the private file access check needs NTFS and elevation for the temporary account.
+Regenerate the table with `go -C backend run ./tools/testplatform -table write`. Within an available group, [image restrictions](../backend/internal/lib/testcontainers/unavailable_images.json) exclude only scenarios that need an unavailable image. On arm64 this affects MySQL 5.7 and MariaDB 5.5. Version parsing still runs.
 
 A direct `go test -run` can succeed without matching a test. Managed runs check each selector. A typo fails the run. A confirmed platform exclusion counts as zero executed tests. A runtime skip means the test was applicable but skipped during execution. Use `none` only when the change cannot break any test.
 
@@ -484,7 +482,7 @@ The first command starts the shared database, checks SQL through the published p
 
 The client installer copies required commands, DLLs and private resources from the [Windows files](../assets/desktop/windows-x64/) to `assets/tools/windows-x64` without vendor downloads. It leaves an existing installation untouched. Move the installation aside and rerun the installer after refreshing inputs or if a file is missing or damaged. Follow the [upgrade procedure](how-to-upgrade-deps.md#desktop-tool-bundles) to refresh the checkout.
 
-Run the tests as an ordinary user. For tests that create symbolic links, enable Developer Mode or use an account with the Create symbolic links right. The cross-volume storage check needs a second writable fixed drive. Accept the elevation prompt for `TestPrivateFileAccess`. Its supervisor creates a temporary local account, checks the worker with a separate user token and confirms account deletion even if the worker dies. Refusing elevation or failing to confirm removal fails the check.
+Run the tests as an ordinary user. For tests that create symbolic links, enable Developer Mode or use an account with the Create symbolic links right. Release CI runs the applicable Windows x64 backend groups (`other` shards, `logical` and `storage-providers`) natively on `windows-2025` against a disposable WSL2 Linux Docker Engine (`test-backend-windows`).
 
 Browser tests exercise the Linux application image. The Python controller runs on Windows and uses Docker Compose, a local engine that supports `docker image save --platform` and an isolated privileged Docker daemon for recovery checks. For a native Desktop backend check, run `mise exec go -- go -C backend test -count=1 -timeout 60m ./cmd/databasus -run '^TestDesktopProfile$'`. For Electron, follow [Native Desktop tests](#native-desktop-tests).
 
@@ -514,7 +512,7 @@ Every OpenSpec change carries a test plan, `tests.md`, written after its task li
 |---|---|
 | `backend <package pattern> [-run <regex>]` | Go packages of the backend module, as `go test` patterns relative to `backend/`, optionally filtered |
 | `frontend <path> [-t <test name>]` | frontend test files under a path relative to `frontend/`, starting with `src/` or `tooling/` |
-| `suite <name>` | `browser-ui`, `desktop`, `e2e-browser`, `e2e-unit`, `lifecycle` (the crashed-run probes and the parts of the other lifecycle probes), `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks` |
+| `suite <name>` | `browser-ui`, `desktop`, a registered `desktop-e2e-<distribution>`, `desktop-session-gnome`, `e2e-browser`, `e2e-unit`, `lifecycle` (the crashed-run probes and the parts of the other lifecycle probes), `lifecycle-interruption-checks`, `upgrade`, `scripts` or `review-hooks` |
 | `none` | nothing, as the only line, for a change that can break no test |
 
 Selectors name tests, never commands, flags, limits or timeouts. The runner applies the limits of [Parallelism in local runs](#parallelism-in-local-runs) and the browser ordering of `mise run test`. A plan never selects the whole test set: the review hooks refuse `./...`, `./internal/...`, `./internal/modules/...`, `./internal/engines/...` and `./internal/lib/...`, any pattern that reaches the upgrade test, such as `./e2e/...`, and `tooling`, `src` or a whole frontend layer: `src/pages`, `src/widgets`, `src/features`, `src/entities` or `src/shared`.
@@ -536,17 +534,34 @@ The plan follows the implementation. An agent that finds an affected area the pl
 
 ### Native Desktop tests
 
-Run `mise run test-group desktop` as an ordinary user or select `suite desktop` in a change plan. No Docker or shared PostgreSQL is needed. The runner installs frontend dependencies for Playwright. It runs profile, service and window tests as `desktop`, then `desktop-offline` checks a scheduled encrypted backup while the window is hidden and compares restored rows. Tests use disposable profiles with anonymous reporting disabled. Network access can stay enabled. Either failure or an empty step fails the run.
+Run `mise run test-group desktop` as an ordinary user to check startup, backup and restore. Docker and the shared PostgreSQL server are optional.
 
-- On Linux x64 and arm64, install the [VM prerequisites](how-to-setup-vm.md#client-libraries) and [sandbox profile](how-to-setup-vm.md#browser-for-coding-agents). Without a supplied build the runner builds only the host target in a temporary directory. A supplied Linux build needs no Desktop dependency installation. Bubblewrap gives each step its own process list and temporary profiles so a PostgreSQL container with the same user ID cannot interfere with ownership checks.
-- On Windows x64, use an ordinary interactive PowerShell session on NTFS. Build with `mise run desktop:build win32-x64` on Ubuntu and copy the entire `temp/desktop/win32-x64` directory to Windows. Set `$env:DATABASUS_DESKTOP_APP` to its absolute path for both full and Desktop runs.
-- CI also requires `DATABASUS_DESKTOP_APP` for this group. A supplied directory must match the host target and Git revision in `build.json` and contain Electron, the application entry point and the backend. A rejected build is never replaced. Rebuild after local edits because the revision cannot identify them.
+- On Linux x64 and arm64, install the [VM prerequisites](how-to-setup-vm.md#client-libraries) and [sandbox profile](how-to-setup-vm.md#browser-for-coding-agents). The runner builds for the host unless you supply a build.
+- On Windows x64, use an interactive PowerShell session on NTFS. Run `mise run desktop:build win32-x64` on Ubuntu, copy the entire `temp/desktop/win32-x64` directory to Windows and set `$env:DATABASUS_DESKTOP_APP` to its absolute path.
 
-To repeat one step directly, install frontend dependencies and use `pnpm --dir desktop test` or `pnpm --dir desktop test:offline`. On Windows first run `pnpm --dir desktop install --frozen-lockfile --ignore-scripts`. On Linux prefix each test with `aa-exec -p playwright-chromium -- xvfb-run -a`. Omit the `aa-exec` part where user namespaces are unrestricted. Stop competing tests before direct runs. Direct commands share the host process list, use the supplied path or the matching output of `mise run desktop:build` under `temp/desktop` and skip the runner's build validation and lock.
+Windows and CI require a supplied build. Match the host and Git revision and rebuild after local edits. Release CI publishes the unpacked `linux-x64`, `linux-arm64` and `win32-x64` builds from `build-desktop` and runs `mise run test-group desktop` on all three native platforms (`test-desktop-app-linux` and `test-desktop-app-windows`).
+
+To repeat one step, install frontend dependencies and run `pnpm --dir desktop test` or `pnpm --dir desktop test:offline`. On Windows first run `pnpm --dir desktop install --frozen-lockfile --ignore-scripts`. On Linux prefix the command with `aa-exec -p playwright-chromium -- xvfb-run -a`. Omit `aa-exec` where user namespaces are unrestricted. Stop competing tests first. Direct runs skip build validation and locking.
+
+### Linux Desktop packages
+
+On Ubuntu run `VITE_APP_VERSION=0.0.2 mise run desktop:build`, then `mise run desktop:deb`, `mise exec -- python scripts/desktop_package.py rpm` or `mise exec -- python scripts/desktop_package.py pacman`. DEB and RPM accept `linux-arm64` after the command. All default to x64. Find the installers in `temp/desktop`. On Arch Linux x64, run `sudo pacman -U ./databasus-desktop_0.0.2_amd64.pkg.tar.zst` from the directory containing the package. Package upgrades and removal stop running processes from `/opt/databasus/` before replacing or removing files. Keep repository signature verification enabled. Ubuntu loads a user namespace profile for the installed binary when AppArmor supports it. Leave system restrictions enabled.
+
+To reproduce CI, use its revision and architecture. Run `mise run test-group desktop-e2e-debian-12` or another [opt-in suite](../backend/internal/lib/testplatform/groups.json) with rootful Docker, Chromium user namespaces, Xvfb, xauth, patchelf and locked nFPM. Allow access to signed repositories, images and the Moby seccomp profile. Local checks share one package pair per format from the pinned baseline and checkout or matching `DATABASUS_DESKTOP_APP`. Each suite releases its Docker resources before the next starts. CI downloads both versions from one build and checks Windows independently.
+
+To verify host AppArmor enforcement, `.desktop` launch, sign-out/sign-in autostart and live GNOME tray interactions on Linux x64, run `mise run test-group desktop-session-gnome` with `/dev/kvm` and rootful Docker. The runner launches QEMU/KVM inside a labeled Ubuntu 24.04 container, caches a SHA-256-verified Ubuntu 24.04 cloud image and prepared GNOME base disk under `~/.cache/databasus-desktop-session` (override with `DATABASUS_VM_CACHE`), and boots each run from a disposable overlay. Supply a prebuilt `deb-amd64` directory through `DATABASUS_DESKTOP_PACKAGES` to skip building the candidate `.deb` locally. Release CI runs this check in `test-desktop-session-gnome` from `build-desktop`'s `deb-amd64` artifact.
+
+### Windows Desktop installation
+
+On Ubuntu, install `nsis`, run `VITE_APP_VERSION=0.0.2 mise run desktop:build win32-x64` and then `mise run desktop:nsis`. The unsigned offline installer is `temp/desktop/Databasus-0.0.2-x64.exe`. Run it as administrator to install or replace Desktop; setup stops running processes from the installation directory before replacing or removing files. Pass `/S` to the installer for silent setup or `/S /REMOVE` for silent removal with an exit status. Use Windows Settings for interactive removal. Removal keeps each user's profile and backups.
+
+CI uses the Namespace profile `namespace-profile-4vcpu-8ram-windows-2022-x64` with Windows Server 2022, an interactive Explorer session and no cache volume. CI checks silent installation. Windows 11 prompts require a separate interactive check.
+
+Run `python scripts/desktop_e2e_windows.py` after packaging. Transfer the contents of `temp/desktop/windows-e2e` to a disposable Windows x64 host with no existing installation. Sign in to the interactive Explorer session as an administrator so the scheduled task can install Desktop and create the ordinary account that runs it. From that directory run `powershell.exe -NoProfile -File .\desktop_e2e_windows.ps1 -Revision <commit>` as administrator with the full build commit. That account recovers the workspace and encrypted PostgreSQL backup after reinstallation. Discard the runner if interrupted.
 
 ### What runs separately
 
-- In a Linux x64 graphical session after `mise run desktop:build linux-x64`, launch with `IS_DISABLE_ANONYMOUS_TELEMETRY=true aa-exec -p playwright-chromium -- pnpm --dir desktop exec electron .`. Quit from the tray. Development ignores `DATABASUS_INSTALLATION_METHOD`. Installed builds forward it to the backend.
+- In a Linux x64 graphical session after `mise run desktop:build linux-x64`, launch with `IS_DISABLE_ANONYMOUS_TELEMETRY=true aa-exec -p playwright-chromium -- pnpm --dir desktop exec electron .`. Quit from the tray.
 - The rootful Podman subset (`mise run agent:e2e-podman`) needs its socket configured.
 - The filesystem suite (`mise run test-filesystem`) needs host support for NFS/CIFS and their mount clients.
 - Every suite can also run directly when checking a change that touches it. The [commands](#commands) below include hidden CI tasks, which remain callable by name.
@@ -601,36 +616,7 @@ mise exec -- python3 -m unittest discover -s scripts -p '*_test.py'
 
 ### Upgrade test
 
-The upgrade test starts from the newest release tag by version. It checks the image built from the checkout, unless `DATABASUS_IMAGE` names one. It builds that image as `databasus-upgrade-test:<run ID>` and removes it when the test ends.
-
-After the server assertions, the test checks self-update and manual replacement. It uses an actual older agent, pinned by image digest. The `upgrade-test` spec defines that fixture and its acceptance criteria.
-
-The agent scenarios require a local Unix Docker socket and Linux host networking. Cleanup removes their containers, labeled restore containers, the restore networks the older agent still creates and anonymous volumes.
-
-#### Manual agent recovery
-
-Self-update needs write access to the directory holding the agent's executable. Two signs together indicate a failed replacement:
-
-- permission or read-only filesystem errors in the agent's update logs;
-- no recent accepted heartbeat on the server.
-
-The upgrade test verifies this recovery procedure:
-
-1. Stop the agent. For its built-in daemon, run the installed binary's `stop` command by absolute path. Run it from its existing working directory, as its normal account. For a service or container, stop its supervisor instead.
-2. Replace the executable using an account permitted to write to its directory. Download from the connected server to a temporary file, choosing `arch=amd64` or `arch=arm64` for the agent's machine. For example, after replacing the server address and the installed path:
-
-   ```sh
-   curl --fail --location --output /opt/databasus-agent/verification-agent.new \
-     "https://your-databasus-host/api/v1/system/verification-agent?arch=amd64" && \
-   chmod 755 /opt/databasus-agent/verification-agent.new && \
-   mv -f /opt/databasus-agent/verification-agent.new /opt/databasus-agent/verification-agent
-   ```
-
-   For a container, deploy the updated image instead.
-
-3. Preserve `databasus-verification.json`, its token and resource settings. Restart the daemon with the installed binary's absolute path and `start` command. Run it as the same account, from the existing working directory, without resupplying setup credentials or resource flags. Restart a service or container through its supervisor with the existing settings.
-
-Confirm accepted server contact and a completed backup verification. A successful local `version` or `status` command alone does not prove recovery. No new token is needed.
+The upgrade test checks the newest release against the checkout or `DATABASUS_IMAGE`. Agent update checks require a local Unix Docker socket and Linux host networking.
 
 ## Commands
 
@@ -656,7 +642,7 @@ To repeat one failing test, call its Go or frontend runner directly. This takes 
 | Its complete lifecycle probes                          | `mise run e2e:lifecycle`                                                         |
 | One lifecycle group                                    | `mise run e2e:lifecycle failures` (or `interruption`, `isolation`)                 |
 | One backend remainder shard                            | Repeat a shard locally as shown below. For a reported race, add `-race` to a direct Go run |
-| Review hook tests                                      | `python3 -m unittest discover -s .agent-hooks -p '*_test.py'`                    |
+| Review hook tests                                      | `pnpm --dir .opencode/plugins/review-gate test`                                  |
 
 Parallel test binaries collide on the name of the Ryuk reaper, the container Testcontainers starts to remove a test process's leftovers. The full command that repeats a backend test is therefore:
 

@@ -23,8 +23,7 @@ context: |
     safeguards, verification and required scenarios. Respect schema limits,
     including 500 characters per new requirement description.
   - Run mise run doctor before writing or applying a change, and stop and
-    show the user the output if it fails, as the "Environment check before
-    a change" section of AGENTS.md says.
+    show the user the output if it fails (see AGENTS.md).
   - English only in code, comments, identifiers, API strings and commit
     messages. AGENTS.md enumerates every place translated end-user content
     is allowed; a change that needs another one amends that rule explicitly
@@ -43,11 +42,11 @@ context: |
   - Work happens in an Ubuntu VM with the tools pinned in mise.toml.
     Commands are mise tasks (mise run <task>, from any directory)
     and pnpm (frontend).
-  - Review hooks gate plans, finished turns, full proposals and full
-    implementations. Resolve their findings as the "Review hooks" section
-    of AGENTS.md says.
-  - Refactor the code the change touches while implementing, as the
-    "Refactoring within a feature" section of AGENTS.md says.
+  - The OpenCode review-gate plugin gates plans, finished turns, full
+    proposals and full implementations. Resolve blocking findings before
+    finishing; leave scope decisions to the user.
+  - Refactor touched code within the agreed scope while implementing and
+    leave unrelated defects alone (see AGENTS.md).
 
 rules:
   proposal:
@@ -89,12 +88,13 @@ operations:
       - Implement a numbered series in ascending order. Finish each change before starting the next, even when they are independent.
       - >-
         Before implementation run git rev-parse HEAD and record "Change baseline: <full hash>" under Impact in proposal.md. Keep it fixed across commits and retries. Follow "Owned paths:" with one plain "- path" per repository-relative file. Keep additions, deletions and both sides of moves current. Isolate unrelated edits in shared files before measuring. Never subtract them by hand.
-      - Run python3 .agent-hooks/change_budget.py <change> during implementation and before review. Above 300 lines, simplify the actual patch and remeasure even if the estimate was justified. Reuse existing code and checks before adding more. Apply the proposal sizing rules to what remains. Verify explicit advance refactor approval in chat yourself or split, even if review passes.
-      - Follow the implementation verification and review order in the Review hooks section of AGENTS.md.
-      - Resolve every blocking review hook finding before finishing; never apply a scope finding without the user's consent.
-      - Keep tests.md matching the diff - add an affected area the plan missed, drop one the change no longer affects - and finish with mise run test-change <change>, never mise run test.
-      - After full implementation review accepts the change, open the final summary with the acceptance status. Follow the summary guidance in AGENTS.md.
-      - Never commit or push without explicit approval. A "pack" request, as the OpenSpec section of AGENTS.md describes it, is approval to commit and, from a linked worktree, to merge that commit into the local develop branch, not to push. No AI attribution trailers in commit messages.
+      - Run scripts/opencode-review.sh change-budget <change> during implementation and before review. Above 300 lines, simplify the actual patch and remeasure even if the estimate was justified. Reuse existing code and checks before adding more. Apply the proposal sizing rules to what remains. Verify explicit advance refactor approval in chat yourself or split, even if review passes.
+      - Before finishing, run the formatter and linter for each affected directory and finish with mise run test-change <change>, never mise run test.
+      - Resolve every blocking review finding before finishing; never apply a scope finding without the user's consent.
+      - Keep tests.md matching the diff - add an affected area the plan missed, drop one the change no longer affects.
+      - After full implementation review accepts the change, open the final summary with acceptance, then summarize the result, decisions, checks, remaining work and next step. Omit review history. At the end of a numbered series, compare combined before/after line counts for implementation and test support separately.
+      - Never commit or push without explicit approval. A "pack" request (see .agents/skills/openspec-archive-change/SKILL.md) authorizes archiving, committing and, from a linked worktree, merging into local develop, never pushing. No AI attribution trailers in commit messages.
   archive:
     guidance:
       - Confirm the module AGENTS.md files were updated if the change introduced a convention.
+      - After regenerating openspec-* skills, restore Humanizer and Environment preflights, explore discussion guidance in openspec-explore, and archive/pack prerequisite checks from the last committed versions.

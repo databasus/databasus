@@ -18,6 +18,10 @@ type group struct {
 	Platforms []string `json:"platforms"`
 	Targets   []string `json:"targets"`
 	Suites    []string `json:"suites"`
+
+	Manifests map[string]string `json:"manifests"`
+	Manager   string            `json:"manager"`
+	Image     string            `json:"image"`
 }
 
 type Rules struct {
@@ -64,6 +68,10 @@ func parse(source []byte) (*Rules, error) {
 		}
 		targets := slices.Clone(entry.Targets)
 		for _, suite := range entry.Suites {
+			if strings.HasPrefix(suite, "desktop-e2e-") && (entry.Manager == "" || entry.Image == "") {
+				return nil, fmt.Errorf("missing package manager or images for %s", suite)
+			}
+
 			targets = append(targets, "@"+suite)
 		}
 		for _, target := range targets {

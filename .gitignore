@@ -12,10 +12,6 @@ node_modules/
 /articles
 
 .DS_Store
-.claude/*
-!.claude/agents/
-!.claude/settings.json
-!.claude/skills
 plans/
 
 .pnpm-store

@@ -66,7 +66,7 @@ Documentation lookup is described in [frontend design](../docs/frontend-design.m
 
 ## Vertical spacing
 
-Follow [Blank lines separate logical steps](../AGENTS.md#blank-lines-separate-logical-steps) in the root rules.
+Follow [Blank lines separate logical steps](../.agents/skills/code-shape/SKILL.md#blank-lines-separate-logical-steps).
 
 ---
 

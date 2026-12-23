@@ -13,7 +13,7 @@ Agent instructions are the git-tracked `AGENTS.md` files at the repository root 
 - descriptions of how code, hooks and tools work: the internal steps of commands, hook trigger conditions, constant values, limits, models;
 - retellings of another document's sections.
 
-The root `AGENTS.md` SHALL name the place for each of these kinds of information: code and its comments, the API contract, `docs/` including the reasons behind architectural choices in `docs/architecture.md`, a program's README, the hook docstring and prompts, the OpenSpec specs. The repository SHALL keep no separate decision records: the reason for an architectural choice is written in `docs/architecture.md` next to the rule it explains. An instruction MAY link to a file as an example or a source of values, when the link itself does not change with the file's contents. An instruction MAY hold:
+The root `AGENTS.md` SHALL name the place for each of these kinds of information: code and its comments, the API contract, `docs/` including the reasons behind architectural choices in `docs/architecture.md`, a program's README, the OpenCode review plugin (`.opencode/plugins/review-gate/`) and its prompts, and the OpenSpec specs. The repository SHALL keep no separate decision records: the reason for an architectural choice is written in `docs/architecture.md` next to the rule it explains. An instruction MAY link to a file as an example or a source of values, when the link itself does not change with the file's contents. An instruction MAY hold:
 
 - a table of documents with the topic of each;
 - a table of commands the agent runs with the purpose of each, without its internal steps;
@@ -28,13 +28,13 @@ The root `AGENTS.md` SHALL name the place for each of these kinds of information
 - **WHEN** a change adds a section to `website/AGENTS.md`
 - **THEN** the `website/AGENTS.md` line in the root `AGENTS.md` does not change, because it names the doc's topic rather than its sections
 
-#### Scenario: A review hook changes
-- **WHEN** a review hook changes its trigger, model, effort or reviewer prompt
-- **THEN** the hook script, its prompt or its spec changes, and the root `AGENTS.md` does not
+#### Scenario: A review gate changes
+- **WHEN** a review gate changes its trigger, model, variant or reviewer prompt
+- **THEN** the review-gate plugin, its prompt or its spec changes, and the root `AGENTS.md` does not
 
 #### Scenario: What the agent does with a finding category changes
 - **WHEN** what the agent does with a full review finding category changes, for example it stops blocking the turn
-- **THEN** the "Review hooks" section of the root `AGENTS.md` changes, because that is a rule of agent behavior
+- **THEN** the review-gate plugin's synthetic block instructions and OpenSpec guidance change, while the root `AGENTS.md` stays concise
 
 #### Scenario: A new rule of agent behavior appears
 - **WHEN** the team introduces a rule that changes how the agent writes code or answers

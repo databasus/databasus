@@ -74,26 +74,6 @@ func TestSubPathFiles(t *testing.T) {
 		assert.FileExists(t, stagingPath)
 		assert.NoDirExists(t, filepath.Join(folders.DataFolder, "team-a"))
 	})
-
-	t.Run(
-		"writes a sub-path file directly when the data folder is on another filesystem",
-		func(t *testing.T) {
-			t.Parallel()
-			_, folders := newTestProvider(t)
-			otherFilesystemFolder := getOtherFilesystemFolder(t, folders.TempFolder)
-			testfiles.RefuseNewFiles(t, folders.TempFolder)
-			require.NoError(t, os.Symlink(otherFilesystemFolder, filepath.Join(folders.DataFolder, "mounted")))
-			folders.DataFolder = filepath.Join(folders.DataFolder, "mounted")
-			provider := New(Deps{WrapDestination: nil, Repositories: Repositories{settings: nil}, Folders: folders})
-			fileAccess := newSubPathFileAccess("team-a", "backup")
-
-			require.NoError(t, provider.SaveFile(t.Context(), fileAccess, strings.NewReader("payload")))
-
-			assert.Equal(t, "payload", readStoredFile(t, provider, fileAccess))
-			assert.FileExists(t, filepath.Join(otherFilesystemFolder, "team-a", "backup"))
-			assert.NoFileExists(t, filepath.Join(folders.TempFolder, "backup"))
-		},
-	)
 }
 
 func TestStorageFolderLinkedOutsideDataFolder(t *testing.T) {

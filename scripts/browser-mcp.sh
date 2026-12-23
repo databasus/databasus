@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Starts the pinned Chrome DevTools MCP server registered for Claude Code in .mcp.json
-# and for Codex in .codex/config.toml, in one of two modes:
+# Starts the pinned Chrome DevTools MCP server registered in opencode.jsonc, in one of two modes:
 #   local (the default)  drives the Chromium that Playwright installs in the VM. BROWSER_HEADLESS
 #                        chooses a headless browser (true, the default) or a visible window
 #                        (false); a value in the client's environment wins over .env. --isolated

@@ -31,7 +31,7 @@ If the task needs no OpenSpec change, explain why as soon as that becomes clear.
 5. Give observable acceptance criteria and tests.
 6. Name the documents that will change.
 
-End with one question at a time about user decisions such as product rules or [scope](../../../AGENTS.md#the-best-code-is-unwritten).
+End with one question at a time about user decisions such as product rules or [scope](../../../AGENTS.md#engineering-and-security).
 
 ## Exploring ideas
 

@@ -1,6 +1,7 @@
 import json
 import os
 import platform
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -13,6 +14,7 @@ COMMAND_TIMEOUT_SECONDS = 10
 SETUP_GUIDE = "docs/how-to-setup-vm.md"
 REQUIRED_INOTIFY_INSTANCES = 1024
 REQUIRED_INOTIFY_WATCHES = 1048576
+MINIMUM_FREE_DISK_GIB = 100
 MINIMUM_CPU_COUNT = 4
 # A guest given 32 GiB reports about 31.3 GiB of MemTotal after the kernel's own reservation.
 MINIMUM_MEMORY_KIB = 30 * 1024 * 1024
@@ -63,6 +65,8 @@ class MachineProbe(Protocol):
 
     def run_command(self, arguments: list[str]) -> CommandOutput: ...
 
+    def get_free_root_bytes(self) -> int | None: ...
+
     def get_cpu_count(self) -> int | None: ...
 
     def get_machine_architecture(self) -> str: ...
@@ -107,6 +111,12 @@ class LocalMachineProbe:
         return CommandOutput(
             CommandStatus.COMPLETED, completed.returncode, completed.stdout, completed.stderr
         )
+
+    def get_free_root_bytes(self) -> int | None:
+        try:
+            return shutil.disk_usage("/").free
+        except OSError:
+            return None
 
     def get_cpu_count(self) -> int | None:
         return os.cpu_count()
@@ -407,6 +417,18 @@ def check_ext4_root(probe: MachineProbe) -> PrerequisiteCheckResult:
     return build_result("ext4", is_met, detail, "disk")
 
 
+def check_disk_space(probe: MachineProbe) -> PrerequisiteCheckResult:
+    free_bytes = probe.get_free_root_bytes()
+    free_gib = free_bytes // 1024**3 if free_bytes is not None else None
+    has_space = free_gib is not None and free_gib >= MINIMUM_FREE_DISK_GIB
+
+    detail = "free space on / is unknown" if free_gib is None else f"{free_gib} GiB free on /"
+    if not has_space:
+        detail += f", at least {MINIMUM_FREE_DISK_GIB} GiB required"
+
+    return build_result("Disk space", has_space, detail, "disk")
+
+
 def check_cpu_count(probe: MachineProbe) -> PrerequisiteCheckResult:
     cpu_count = probe.get_cpu_count()
 
@@ -552,6 +574,7 @@ PREREQUISITE_CHECKS: tuple[Callable[[MachineProbe], PrerequisiteCheckResult], ..
     check_pinned_tools,
     check_ubuntu,
     check_ext4_root,
+    check_disk_space,
     check_cpu_count,
     check_memory,
     check_commit_hook,

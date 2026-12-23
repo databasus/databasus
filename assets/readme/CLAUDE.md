@@ -1,3 +1,0 @@
-# README translations
-
-@AGENTS.md

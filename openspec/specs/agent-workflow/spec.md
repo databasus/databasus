@@ -25,7 +25,7 @@ After a review hook blocked the turn and the agent fixed or rejected the finding
 - **THEN** the agent's reply is a summary of the finished work for the user and does not mention the diff check or its finding
 
 #### Scenario: A quick check blocks a plan
-- **WHEN** the necessity check blocks a plan the agent submits through ExitPlanMode
+- **WHEN** the plan or necessity check blocks a plan file prepared in Plan mode
 - **THEN** the block text asks the agent to revise the plan and show it again, not to write a summary of a result
 
 #### Scenario: The full implementation review blocks a turn
@@ -106,19 +106,15 @@ The agent MUST NOT write rules, preferences or facts to its local memory outside
 - **THEN** the agent proposes the edit to `AGENTS.md` or a skill and writes nothing to its local memory
 
 ### Requirement: Every repository skill has one source file
-Every skill of the repository, including the generated `openspec-*` skills, SHALL have one source file under `.agents/skills/`. Claude Code SHALL load it through `.claude/skills`, a symlink to that directory, and Codex SHALL load it from `.agents/skills/` itself, so both clients read the same file and no copy can drift from the source.
+Every skill of the repository, including the generated `openspec-*` skills, SHALL have one source file under `.agents/skills/`. OpenCode loads skills directly from `.agents/skills/`, so no symlink or duplicate copy exists.
 
-#### Scenario: The commit skill in Claude Code
-- **WHEN** Claude Code lists the skills it can load in this repository
-- **THEN** the list contains the Git commits skill, read from `.agents/skills/git-commits/SKILL.md`
-
-#### Scenario: The apply skill in Codex
-- **WHEN** Codex lists the skills it can load in this repository
-- **THEN** the list contains the OpenSpec apply skill, read from `.agents/skills/openspec-apply-change/SKILL.md`
+#### Scenario: OpenCode lists repository skills
+- **WHEN** OpenCode lists the skills it can load in this repository
+- **THEN** the list includes `.agents/skills/git-commits/SKILL.md` and `.agents/skills/openspec-apply-change/SKILL.md`
 
 ### Requirement: The agent can see and drive the local app
 
-The repository SHALL register two browser automation servers for Claude Code and Codex. With either, an agent opens pages and reads what the page shows, including a screenshot, the page structure, console messages and network requests. It also clicks, types and navigates. Both clients SHALL start each server from the repository configuration with the same command.
+The repository SHALL register two browser automation MCP servers in `opencode.jsonc`. With either, an agent opens pages and reads what the page shows, including a screenshot, the page structure, console messages and network requests. It also clicks, types and navigates.
 
 - `chrome-devtools` is the agent's own browser. It SHALL drive the Chromium build that Playwright installs inside the development machine for the Playwright version the frontend pins. When several builds are installed, it SHALL use the newest. When none is installed, the server SHALL not start and SHALL print the command that installs it. Each agent session SHALL get its own temporary browser profile, which is discarded when the session's browser closes, so that two sessions running at once do not block each other and no sign-in carries over between sessions.
 - `host-browser` is the developer's own Chrome on the host. It SHALL attach to that browser through port 9222 forwarded from the host into the development machine. It SHALL start even while the port is unreachable and report the failed connection only when a tool is used.
@@ -170,10 +166,9 @@ A browser check SHALL add to the tests a task names and SHALL NOT replace them.
 - **WHEN** two agent sessions open the browser at the same time
 - **THEN** both browsers start, each with its own empty profile
 
-#### Scenario: Codex opens a page
-
-- **WHEN** Codex is started in the repository
-- **THEN** it lists the same browser servers Claude Code uses, each started by the same command
+#### Scenario: OpenCode registers browser servers
+- **WHEN** OpenCode starts in the repository
+- **THEN** it connects `chrome-devtools` and `host-browser` from `opencode.jsonc`
 
 #### Scenario: Agent checks its own work
 
@@ -241,7 +236,7 @@ Architecture review SHALL apply the API design skill alongside the architecture 
 - **THEN** full architecture reports an `architecture` finding naming the rule, and no quick check repeats that decision
 
 ### Requirement: The quick code-shape check reviews how new code is split
-The separate `code-shape` check SHALL block completion for violations of the rules on logical units, blank lines, names or comments in changed source, scripts and tests. It covers Go, TypeScript, TSX, CJS and MJS files in the backend, verification agent, Desktop, frontend and website. It SHALL identify the location, rule and correction. It SHALL respect prescribed file contents and ignore personal preferences and unrelated existing code.
+The separate `code-shape` check SHALL block completion for violations of the rules on logical units, blank lines, names or comments in changed source, scripts and tests. It covers Go, TypeScript, TSX, CJS and MJS files in the backend, verification agent, Desktop, frontend, website and `.opencode/plugins/`. It SHALL identify the location, rule and correction. It SHALL respect prescribed file contents and ignore personal preferences and unrelated existing code.
 
 #### Scenario: Manual review finds a code-shape violation
 - **WHEN** the full implementation review accepts a change but `code-shape` rejects it
@@ -281,42 +276,27 @@ The separate `code-shape` check SHALL block completion for violations of the rul
 - **THEN** the quick code-shape check blocks the turn and suggests a name for the function that makes the comment redundant
 
 ### Requirement: Every agent reads the module rules of the code it changes
-Before the agent changes a file under a folder that holds its own `AGENTS.md`, it SHALL read that `AGENTS.md`, unless the file is already in its context. A folder whose rules extend another module's rules SHALL name that module's `AGENTS.md`, and the agent SHALL read both. The rule SHALL hold for every client, including one that loads only the `AGENTS.md` files on the path from the repository root to the directory it was started in.
+Before the agent changes a file under a folder that holds its own `AGENTS.md`, it SHALL read that `AGENTS.md`, unless the file is already in its context. A folder whose rules extend another module's rules SHALL name that module's `AGENTS.md`, and the agent SHALL read both.
 
-#### Scenario: Codex changes backend code
-- **WHEN** Codex, started at the repository root, is about to change a file under `backend/`
+#### Scenario: Agent changes backend code
+- **WHEN** an OpenCode agent started at the repository root is about to change a file under `backend/`
 - **THEN** it reads `backend/AGENTS.md` first
 
-#### Scenario: Codex changes the verification agent
-- **WHEN** Codex, started at the repository root, is about to change a file under `backend/internal/agent/` or `backend/cmd/verification-agent/`, the agent's end-to-end scenarios included
+#### Scenario: Agent changes the verification agent
+- **WHEN** an OpenCode agent started at the repository root is about to change a file under `backend/internal/agent/` or `backend/cmd/verification-agent/`, the agent's end-to-end scenarios included
 - **THEN** it reads `backend/AGENTS.md` first, and no other module doc
 
-### Requirement: Go commands of a Codex session see the test build tag
-A `go` command that the agent runs in a Codex session SHALL see the test helpers build tag without passing it, the same way it does in a Claude Code session, so a package whose cross-package test helpers sit behind that tag builds and its tests run.
+### Requirement: Apply consultations use the read-only reviewer subagent
 
-#### Scenario: Codex runs a package's tests directly
-- **WHEN** in a Codex session the agent runs `go test` on a backend package whose helpers sit behind the test helpers build tag, without passing the tag
-- **THEN** the package builds with its helpers and its tests run
+During apply the agent SHALL resolve routine questions itself. When a decision is both difficult and consequential, it SHALL seek advice through a read-only OpenCode subagent (`reviewer` or an equivalent read-only session), consider the advice and make the decision. The consultation MUST NOT edit files, start recursive review or replace the main agent's decision-making responsibility. A failed consultation SHALL be reported; the agent SHALL then make the decision from available evidence, asking the user only when information, a decision or authorization only the user can supply is necessary.
 
-### Requirement: Apply consultations stay within the active client
-
-During apply the agent SHALL resolve routine questions itself. When a decision is both difficult and consequential, it SHALL seek a separate consultation directly through a read-only instance of its active client, consider the advice and make the decision. A Codex session SHALL consult Codex using its review profile for full reviews; a Claude Code session SHALL consult Claude Code using its review profile for full reviews. The consultation MUST NOT require the other client, edit files, start recursive review or replace the main agent's decision-making responsibility. The consultation SHALL use the read-only access and recursion restrictions of the review-hook-launch capability; it returns advisory text rather than a review verdict. A failed consultation SHALL be reported and MUST NOT silently switch clients or be presented as advice that was received. The agent SHALL then make the decision from available evidence, asking the user only when information, a decision or authorization only the user can supply is necessary.
-
-#### Scenario: Codex needs a consequential consultation
-
-- **WHEN** Codex encounters a difficult and consequential decision within an agreed apply scope
-- **THEN** it seeks advice directly through a separate read-only Codex instance on `gpt-6.3-astra` with `medium` reasoning effort, considers the advice and makes the decision without requiring Claude Code
-
-#### Scenario: Claude Code needs a consequential consultation
-
-- **WHEN** Claude Code encounters a difficult and consequential decision within an agreed apply scope
-- **THEN** it seeks advice directly through a separate read-only Claude Code instance on Opus with `medium` effort, considers the advice and makes the decision without requiring Codex
+#### Scenario: Agent needs a consequential consultation
+- **WHEN** the agent encounters a difficult and consequential decision within an agreed apply scope
+- **THEN** it seeks advice through a read-only subagent, considers the advice and makes the decision
 
 #### Scenario: The consultation cannot run
-
-- **WHEN** the selected consultation instance fails or times out
-- **THEN** the agent makes the decision from available evidence, reports that it received no consultation and does not switch clients
-- **AND** it asks the user only if the decision needs information, a decision or authorization that only the user can supply
+- **WHEN** the consultation subagent fails or times out
+- **THEN** the agent makes the decision from available evidence, reports that it received no consultation, and asks the user only if the decision needs information, a decision or authorization that only the user can supply
 
 ### Requirement: The quick interface check reviews frontend edits
 Reviewers SHALL apply the product design skill to UI files, frontend styles and interface dictionaries. Automatic quick checks cover only current-request edits outside full review, including unfinished work. Full review covers each completed change’s scoped patch once. Both SHALL block violations fixable within agreed behavior, name the affected screen or text and rule, and suggest a fix. Changes to agreed behavior or approved design remain advice for the user.

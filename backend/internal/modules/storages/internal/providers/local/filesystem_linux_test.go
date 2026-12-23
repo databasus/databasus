@@ -2,11 +2,34 @@ package local
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"databasus-backend/internal/lib/testfiles"
 )
+
+func TestSaveSubPathFileDirectlyWhenDataFolderIsOnAnotherFilesystem(t *testing.T) {
+	t.Parallel()
+
+	_, folders := newTestProvider(t)
+	otherFilesystemFolder := getOtherFilesystemFolder(t, folders.TempFolder)
+	testfiles.RefuseNewFiles(t, folders.TempFolder)
+	require.NoError(t, os.Symlink(otherFilesystemFolder, filepath.Join(folders.DataFolder, "mounted")))
+	folders.DataFolder = filepath.Join(folders.DataFolder, "mounted")
+	provider := New(Deps{WrapDestination: nil, Repositories: Repositories{settings: nil}, Folders: folders})
+	fileAccess := newSubPathFileAccess("team-a", "backup")
+
+	require.NoError(t, provider.SaveFile(t.Context(), fileAccess, strings.NewReader("payload")))
+
+	assert.Equal(t, "payload", readStoredFile(t, provider, fileAccess))
+	assert.FileExists(t, filepath.Join(otherFilesystemFolder, "team-a", "backup"))
+	assert.NoFileExists(t, filepath.Join(folders.TempFolder, "backup"))
+}
 
 func getOtherFilesystemFolder(t *testing.T, tempFolder string) string {
 	t.Helper()

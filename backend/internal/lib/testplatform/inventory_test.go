@@ -38,7 +38,7 @@ func TestInventory(t *testing.T) {
 				{"internal/app/apptest", "TestPhysicalJobPass", target.GOOS == "linux"},
 				{"internal/modules/instancebackups/e2e", "TestRecoveryCycle", target.GOOS == "linux"},
 				{"internal/agent/e2e", "TestAgentUpdate", target.GOOS == "linux"},
-				{"internal/lib/privatefiles", "TestPrivateFileAccess", true},
+				{"internal/lib/privatefiles", "TestPrivateFileAccess", target.GOOS == "linux"},
 				{"internal/lib/process", "TestWindowsJob", target.GOOS == "windows"},
 				{"internal/lib/process", "TestStopSignal", target.GOOS == "linux"},
 			} {

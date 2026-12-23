@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -26,6 +27,7 @@ class DependencyVerificationTest(unittest.TestCase):
             "e2e/browser/compose.yaml",
             "tools/dependencies/mise-bootstrap.json",
             "backend/internal/lib/testimages/images.json",
+            "backend/internal/lib/testplatform/groups.json",
             "backend/cmd/verification-agent/images/postgres/Dockerfile",
             "backend/internal/lib/testcontainers/testdata",
             "backend/internal/modules/backups/e2e/postgresql/testdata",
@@ -140,6 +142,20 @@ class DependencyVerificationTest(unittest.TestCase):
                 lockfile.write_text(pinned_lockfile.replace(f'url = "{url}"', 'url = ""'))
 
                 self.assert_rejected(f"missing {platform} download URL")
+
+    def test_rejects_missing_or_malformed_windows_mise_bootstrap(self) -> None:
+        bootstrap = self.root / "tools/dependencies/mise-bootstrap.json"
+        original = json.loads(bootstrap.read_text())
+
+        platforms = dict(original["platforms"])
+        platforms.pop("windows-x64")
+        bootstrap.write_text(json.dumps({**original, "platforms": platforms}))
+        self.assert_rejected("mise bootstrap requires Linux and Windows x64 checksums")
+
+        bootstrap.write_text(
+            json.dumps({**original, "platforms": {**original["platforms"], "windows-x64": "bad"}})
+        )
+        self.assert_rejected("mise bootstrap requires expected SHA256 checksums")
 
     def test_rejects_unpinned_actions_and_images(self) -> None:
         workflow = self.root / ".github/workflows/unpinned.yml"

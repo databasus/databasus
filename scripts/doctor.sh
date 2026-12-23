@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Runs the hook tool check, then the development environment check. Without set -e, so a failure of
-# the first part still lets the environment report print.
+# Runs the OpenCode review-gate check, then the development environment check. Without set -e, so
+# a failure of the first part still lets the environment report print.
 
 set -uo pipefail
 
 scripts_dir="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
-root="${scripts_dir%/*}"
 
-"$root/.agent-hooks/run.sh" doctor "$@"
+"$scripts_dir/opencode-review.sh" doctor "$@"
 hook_check_exit_code=$?
 
 echo

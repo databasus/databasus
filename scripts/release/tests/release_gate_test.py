@@ -1,6 +1,10 @@
+import json
 import re
+import subprocess
+import sys
 import tomllib
 import unittest
+from itertools import product
 from pathlib import Path
 
 from ci.pattern_match import get_required_match
@@ -30,8 +34,15 @@ RELEASE_GATE_JOBS = {
     "lint-python",
     "lint-shell",
     "test-scripts",
+    "build-desktop",
+    "test-desktop-linux",
+    "test-desktop-session-gnome",
+    "test-desktop-windows",
+    "test-desktop-app-linux",
+    "test-desktop-app-windows",
     "lint-workflows",
     "test-backend",
+    "test-backend-windows",
     "test-frontend",
     "test-frontend-browser-ui",
     "test-e2e-browser",
@@ -164,6 +175,25 @@ class ReleaseGateTest(unittest.TestCase):
             },
         )
 
+    def test_windows_backend_matrix_covers_applicable_groups_on_windows_2025(self) -> None:
+        job = get_jobs(CI_RELEASE)["test-backend-windows"]
+        groups = get_required_match(r"matrix: \{group: \[([^]]+)\]\}", job).group(1)
+
+        self.assertEqual(
+            {item.strip() for item in groups.split(",")},
+            {"other-1-of-3", "other-2-of-3", "other-3-of-3", "logical", "storage-providers"},
+        )
+        for required in (
+            "runs-on: windows-2025",
+            "fail-fast: false",
+            "scripts\\ci\\windows_docker_wsl.ps1",
+            "python scripts/windows_clients.py",
+            "python scripts/run_tests.py --prepare-job ${{ matrix.group }}",
+            "mise run test-group ${{ matrix.group }}",
+        ):
+            self.assertIn(required, job)
+        self.assertNotIn("upload-artifact", job)
+
     def test_jobs_after_the_gate_run_only_when_it_passed(self) -> None:
         jobs = get_jobs(CI_RELEASE)
 
@@ -174,6 +204,77 @@ class ReleaseGateTest(unittest.TestCase):
                     job_condition, r"always\(\)|cancelled\(\)|failure\(\)|success\(\)"
                 )
                 self.assertNotRegex(jobs[job_name], r"(?m)^    continue-on-error:")
+
+    def test_installed_checks_use_the_same_desktop_build(self) -> None:
+        jobs = get_jobs(CI_RELEASE)
+        ubuntu, windows = jobs["build-desktop"], jobs["test-desktop-windows"]
+
+        build = r"(?s)desktop:build.*desktop_package_check.py.*desktop:nsis"
+        upload = r".*desktop_e2e_windows.py.*actions/upload-artifact"
+        download = r"(?s)PROCESSOR_ARCHITECTURE.*AMD64.*actions/download-artifact"
+        install = r".*name: desktop-windows.*desktop_e2e_windows\.ps1 -Revision \${{ github\.sha }}"
+
+        linux = jobs["test-desktop-linux"]
+        gnome_session = jobs["test-desktop-session-gnome"]
+        app_linux = jobs["test-desktop-app-linux"]
+        app_windows = jobs["test-desktop-app-windows"]
+        for job in (windows, linux, gnome_session, app_linux, app_windows):
+            self.assertEqual(get_needs(job), {"build-desktop"})
+
+        self.assertIn("fail-fast: false", linux)
+        self.assertIn("fail-fast: false", app_linux)
+        self.assertIn("fromJSON(needs.build-desktop.outputs.linux)", linux)
+        self.assertIn("TEST_GROUP: ${{ matrix.suite }}", linux)
+        self.assertIn('python scripts/run_tests.py --prepare-job "$TEST_GROUP"', linux)
+        self.assertIn('mise run test-group "$TEST_GROUP"', linux)
+        self.assertRegex(linux, r'(?s)download-artifact.*name: "\$\{\{ matrix.package }}"')
+        self.assertIn(
+            "python scripts/run_tests.py --prepare-job desktop-session-gnome", gnome_session
+        )
+        self.assertIn("mise run test-group desktop-session-gnome", gnome_session)
+        self.assertIn("DATABASUS_DESKTOP_PACKAGES:", gnome_session)
+        self.assertRegex(gnome_session, r"(?s)download-artifact.*name: deb-amd64")
+        for job in (linux, gnome_session, app_linux, app_windows):
+            self.assertNotIn("desktop:build", job)
+
+        self.assertIn("python scripts/run_tests.py --prepare-job desktop", app_linux)
+        self.assertIn("mise run test-group desktop", app_linux)
+        self.assertIn("DATABASUS_DESKTOP_APP:", app_linux)
+        self.assertEqual(set(re.findall(r"arch: (\S+)", app_linux)), {"amd64", "arm64"})
+        self.assertIn("python scripts/run_tests.py --prepare-job desktop", app_windows)
+        self.assertIn("desktop_app_windows.ps1", app_windows)
+        self.assertIn("name: desktop-app-win32-x64", app_windows)
+
+        systems = "debian-12 debian-13 ubuntu-22-04 ubuntu-24-04 ubuntu-26-04 fedora-45 rocky-10 almalinux-10 centos-stream-10 opensuse-tumbleweed"
+        suites = ["desktop-e2e-" + name for name in systems.split()]
+        required = [*product(suites, ("amd64", "arm64")), ("desktop-e2e-arch", "amd64")]
+
+        command = [sys.executable, ROOT / "scripts/desktop_package_check.py", "--matrix-only"]
+        key, output = subprocess.check_output(command, text=True).split("=", 1)
+        self.assertEqual(key, "linux")
+        matrix = json.loads(output)
+        self.assertCountEqual([(row["suite"], row["arch"]) for row in matrix], required)
+
+        field = r"""(name|path):\s*["']?([^,}\s"']+)"""
+        steps = ubuntu.split("\n      - ")
+        uploads = [dict(re.findall(field, step)) for step in steps if "upload-artifact@" in step]
+        for name in {row["package"] for row in matrix} | {"desktop-windows"}:
+            folder = "windows-e2e" if name == "desktop-windows" else name
+            self.assertIn({"name": name, "path": "temp/desktop/" + folder}, uploads)
+        for name, path in (
+            ("desktop-app-linux-x64", "temp/desktop/desktop-app-linux-x64.tar.zst"),
+            ("desktop-app-linux-arm64", "temp/desktop/desktop-app-linux-arm64.tar.zst"),
+            ("desktop-app-win32-x64", "temp/desktop/win32-x64"),
+        ):
+            self.assertIn({"name": name, "path": path}, uploads)
+
+        self.assertEqual(ubuntu.count("mise run desktop:build"), 1)
+        self.assertNotRegex(
+            ubuntu + windows + linux + gnome_session + app_linux + app_windows,
+            r"(?m)^\s+(?:-\s+)?(?:if|continue-on-error):",
+        )
+        self.assertRegex(ubuntu, build + upload)
+        self.assertRegex(windows, download + install)
 
     def test_build_image_checks_both_architectures(self) -> None:
         build_image = get_jobs(CI_RELEASE)["build-image"]
@@ -231,6 +332,11 @@ class ReleaseGateTest(unittest.TestCase):
         jobs = get_jobs(CI_RELEASE)
 
         for job_name in RELEASE_GATE_JOBS - {
+            "test-desktop-windows",
+            "test-desktop-linux",
+            "test-desktop-session-gnome",
+            "test-desktop-app-linux",
+            "test-desktop-app-windows",
             "test-e2e-browser",
             "test-e2e-browser-lifecycle",
             "test-filesystems",

@@ -10,11 +10,19 @@ def verify_image_pins(root: Path) -> None:
     document = json.loads((root / "backend/internal/lib/testimages/images.json").read_text())
     images = document["images"]
 
+    groups = json.loads((root / "backend/internal/lib/testplatform/groups.json").read_text())
+    required = {"mysql:5.7": {"linux-x64"}, "mariadb:5.5": {"linux-x64"}}
+    for group in groups:
+        for name in group.get("suites", []):
+            if name.startswith("desktop-e2e-"):
+                images[name] = {"reference": group["image"], "platforms": group["manifests"]}
+                required[name] = set(group["platforms"])
+
     for name, record in images.items():
         if not re.fullmatch(r"[^\s@]+@" + DIGEST, record["reference"]):
             raise ValueError(f"{name}: image requires a digest pin")
 
-        platforms = set(PLATFORMS) if name not in {"mysql:5.7", "mariadb:5.5"} else {"linux-x64"}
+        platforms = required.get(name, set(PLATFORMS))
         if set(record["platforms"]) != platforms or any(
             not re.fullmatch(DIGEST, digest) for digest in record["platforms"].values()
         ):

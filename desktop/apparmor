@@ -1,0 +1,4 @@
+abi <abi/4.0>,
+profile databasus-desktop /opt/databasus/databasus-desktop flags=(unconfined) {
+  userns,
+}

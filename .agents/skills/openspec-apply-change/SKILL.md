@@ -16,9 +16,13 @@ Before starting this workflow, read the sibling `../humanizer/SKILL.md` complete
 
 ## Environment preflight
 
-Before any other step of this workflow, run `mise run doctor` as [Environment check before a change](../../../AGENTS.md#environment-check-before-a-change) says. If it fails, stop, change nothing and show the user its output.
+Before any other step of this workflow, run `mise run doctor`. If it cannot run or exits non-zero, stop without making changes, show the output and wait until it passes or the user says to proceed.
 
-Before pausing, asking for clarification or requesting guidance, follow [Decisions during apply](../../../AGENTS.md#decisions-during-apply).
+## Decisions during apply
+
+Investigate and decide routine questions within scope, including repairs for defects introduced by the change. Check the conversation and repository before asking. Ask only when progress requires information, authorization or a decision only the user can supply.
+
+When a decision is both difficult and consequential, seek advice through a read-only OpenCode subagent (`reviewer` or an equivalent read-only session). Consider the advice and own the decision. If consultation fails, decide from available evidence and report that no advice was received.
 
 Implement tasks from an OpenSpec change.
 

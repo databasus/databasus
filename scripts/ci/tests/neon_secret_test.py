@@ -50,7 +50,9 @@ GROUP_CONDITIONED_VALUE = re.compile(
 
 
 def get_step_environment(step: str) -> dict[str, str]:
-    environment_block = re.search(r"^        env:\n((?:          [^\n]*\n|\s*\n)*)", step, re.M)
+    environment_block = re.search(
+        r"^        env:(?: &[a-z0-9-]+)?\n((?:          [^\n]*\n|\s*\n)*)", step, re.M
+    )
     if environment_block is None:
         return {}
 
@@ -117,6 +119,26 @@ class NeonSecretsTest(unittest.TestCase):
                     )
 
                     self.assertEqual("'true'" if is_owning_group else "''", is_required)
+
+    def test_windows_backend_reuses_secret_scoped_env_only_in_go_tests(self) -> None:
+        windows_job = get_jobs(self.workflow)["test-backend-windows"]
+        groups = get_required_match(r"matrix: \{group: \[([^]]+)\]\}", windows_job).group(1)
+        windows_groups = {item.strip() for item in groups.split(",")}
+        windows_steps = get_steps(windows_job)
+        go_test_step = next(
+            step for step in windows_steps if step.startswith("      - name: Run Go tests\n")
+        )
+
+        self.assertIn("env: &backend-required-tests", self.job)
+        self.assertIn("env: *backend-required-tests", windows_job.split("    steps:\n", 1)[0])
+        self.assertIn("env: &backend-test-env", self.go_test_step)
+        self.assertIn("env: *backend-test-env", go_test_step)
+        self.assertNotIn("secrets.", windows_job)
+        for step in windows_steps:
+            if step is not go_test_step:
+                self.assertNotIn("*backend-test-env", step)
+        for group_secrets in GROUP_SECRETS:
+            self.assertIn(group_secrets.group, windows_groups)
 
     def test_mise_preserves_the_settings_supplied_by_the_job(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

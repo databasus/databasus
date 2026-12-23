@@ -46,11 +46,15 @@ class PackageCoverageTest(unittest.TestCase):
 
     def test_backend_test_job_installs_the_linter_its_tests_run(self) -> None:
         workflow = (ROOT / ".github/workflows/ci-release.yml").read_text()
-        job = get_required_match(
-            r"^  test-backend:\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)", workflow, re.M | re.S
-        ).group(1)
-        tools = get_required_match(r"install_args:\s*['\"]?([^'\"\n]+)", job).group(1).split()
-        self.assertIn("golangci-lint", tools)
+        for job_name in ("test-backend", "test-backend-windows"):
+            with self.subTest(job=job_name):
+                job = get_required_match(
+                    rf"^  {job_name}:\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)", workflow, re.M | re.S
+                ).group(1)
+                tools = (
+                    get_required_match(r"install_args:\s*['\"]?([^'\"\n]+)", job).group(1).split()
+                )
+                self.assertIn("golangci-lint", tools)
 
     def test_no_backend_package_runs_browser_scenarios(self) -> None:
         with self.assertRaisesRegex(ValueError, "unknown"):

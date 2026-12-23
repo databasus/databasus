@@ -16,7 +16,7 @@ Before starting this workflow, read the sibling `../humanizer/SKILL.md` complete
 
 ## Environment preflight
 
-Before any other step of this workflow, run `mise run doctor` as [Environment check before a change](../../../AGENTS.md#environment-check-before-a-change) says. If it fails, stop, change nothing and show the user its output.
+Before any other step of this workflow, run `mise run doctor`. If it cannot run or exits non-zero, stop without making changes, show the output and wait until it passes or the user says to proceed.
 
 Revise a change's existing planning artifacts and keep them coherent. Never edit code.
 

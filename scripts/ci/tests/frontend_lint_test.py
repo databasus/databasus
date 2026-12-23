@@ -94,6 +94,7 @@ class FrontendLintExitStatusTest(unittest.TestCase):
             "python:lint",
             "desktop:lint",
             "website:lint",
+            "review-plugin:lint",
             "lint-shell",
             "lint-workflows",
         ):

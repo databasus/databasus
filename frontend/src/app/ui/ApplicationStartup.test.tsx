@@ -10,6 +10,7 @@ import { userApi } from '@/entities/users';
 import { activateSession, invalidateSession } from '@/shared/auth';
 import { useLocale } from '@/shared/i18n';
 import { DICTIONARIES } from '@/shared/i18n/dictionaries';
+import { advanceFakeClock } from '@/shared/lib/test/advanceFakeClock';
 import { finishCancelledApiResponse } from '@/shared/lib/test/finishCancelledApiResponse';
 import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
 import { renderScreen } from '@/shared/lib/test/renderScreen';
@@ -648,6 +649,47 @@ describe('New-version link', () => {
     await screen.findByRole('link', { name: 'Profile' });
 
     expect(screen.queryByRole('link', { name: NEW_VERSION_EXPLANATION })).toBeNull();
+  });
+
+  it('shows the new version link on the hourly refresh even while the document is hidden', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const visibilityState = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+
+    try {
+      serveLatestRelease('v1.0.0');
+      const initialRelease = waitForReleaseAnswer();
+
+      renderScreen(<ApplicationScreen />);
+      await initialRelease;
+      await screen.findByRole('link', { name: 'Profile' });
+
+      expect(screen.queryByRole('link', { name: NEW_VERSION_EXPLANATION })).toBeNull();
+
+      server.use(
+        http.get('https://api.github.com/repos/databasus/databasus/releases/latest', () =>
+          HttpResponse.json({ tag_name: 'v2.0.0' }),
+        ),
+      );
+
+      await advanceFakeClock(59 * 60 * 1000);
+
+      expect(
+        server.getRequests().filter((request) => request.url.endsWith('/releases/latest')),
+      ).toHaveLength(1);
+      expect(screen.queryByRole('link', { name: NEW_VERSION_EXPLANATION })).toBeNull();
+
+      const refreshedRelease = waitForReleaseAnswer();
+      await advanceFakeClock(60 * 1000);
+      await refreshedRelease;
+
+      const link = await screen.findByRole('link', { name: NEW_VERSION_EXPLANATION });
+      expect(link.getAttribute('href')).toBe(
+        'https://github.com/databasus/databasus/releases/latest',
+      );
+    } finally {
+      visibilityState.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -85,7 +85,7 @@ The hook directory contains 2,736 implementation lines and 4,987 test and test-s
 
 Keep real entry-point checks for both clients, selection and exclusions, blocking versus advisory outcomes, mandatory code shape, repeat scope, failed reviewers, deadlines, isolated profile state, read-only execution and recursion prevention. Keep client-specific trust and configuration checks. Run shared decision cases once where client behavior is identical.
 
-Remove assertions on English sentences, fixed reviewer totals and repeated permutations of identical decisions. Combine the documentation, interface and shape routing fixtures where they test shared behavior. Leave selector grammar to the parser suite and check acceptance and refusal at the hook boundary. Use [the reviewer exercises](.agent-hooks/test-review-cases.md) for judgment, including both missed regressions and needless demands.
+Remove assertions on English sentences, fixed reviewer totals and repeated permutations of identical decisions. Combine the documentation, interface and shape routing fixtures where they test shared behavior. Leave selector grammar to the parser suite and check acceptance and refusal at the hook boundary. Use [the reviewer exercises](.opencode/plugins/review-gate/prompts/test-review-cases.md) for judgment, including both missed regressions and needless demands.
 
 Measure actual reductions after each step. The audit suggested exploring 200–250 root instruction lines and 1,500–2,000 lines each for hook implementation and tests. These are estimates, not quotas or promised savings. Report the surviving evidence and any deliberate loss.
 

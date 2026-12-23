@@ -7,6 +7,10 @@ import { extract } from "@electron-internal/extract-zip";
 import { downloadArtifact } from "@electron/get";
 import checksums from "electron/checksums.json" with { type: "json" };
 import electron from "electron/package.json" with { type: "json" };
+import manifest from "./package.json" with { type: "json" };
+
+const version = process.env.VITE_APP_VERSION || undefined;
+const metadata = version ? { ...manifest, version, main: "version.cjs" } : manifest;
 
 const { targets, outputRoot, uiSource, revision } = JSON.parse(process.argv[2]);
 
@@ -53,8 +57,10 @@ for (const [target, tools] of Object.entries(targets)) {
   await extract(archive, { dir: output });
 
   await mkdir(app);
-  await copyFile("desktop/package.json", join(app, "package.json"));
   await cp("desktop/src", join(app, "src"), { recursive: true });
+
+  await writeFile(join(app, "package.json"), JSON.stringify(metadata));
+  if (version) await copyFile("desktop/version.cjs", join(app, "version.cjs"));
 
   if (platform === "win32") {
     const source = dirname(fileURLToPath(import.meta.resolve("koffi")));
@@ -86,6 +92,6 @@ for (const [target, tools] of Object.entries(targets)) {
 
   await cp(resolve(outputRoot, "desktop-tools", tools, "bundle"), resources, { recursive: true });
 
-  await writeFile(record, JSON.stringify({ target, revision }));
+  await writeFile(record, JSON.stringify({ target, revision, version }));
   console.log(output);
 }

@@ -28,7 +28,7 @@ jobs:
   # The longest checks come first, with arm64 before amd64, in case runners take queued jobs in the
   # order the workflow declares them.
   test-backend:
-    env:
+    env: &backend-required-tests
       REQUIRED_TESTS: >-
         ${{ matrix.group == 'logical' && './internal/modules/backups/e2e/postgresql/neon:TestBackupAndRestoreOnNeon/restores_every_backup_of_the_owner_and_a_limited_user_into_a_new_database_and_over_the_source' || '' }}
         ${{ matrix.group == 'storage-providers' && './internal/modules/storages/internal/providers:TestGarageObjectStorage/removes_backup_files_and_unfinished_uploads_after_cancellation' || '' }}
@@ -291,7 +291,7 @@ jobs:
           sudo sysctl -w fs.inotify.max_user_watches=1048576
 
       - name: Run Go tests
-        env:
+        env: &backend-test-env
           TESTCONTAINERS_RYUK_DISABLED: 'true'
           TEST_GROUP: ${{ matrix.group }}
           TEST_NEON_DATABASE_URL: ${{ matrix.group == 'logical' && secrets.TEST_NEON_DATABASE_URL || '' }}
@@ -360,6 +360,37 @@ jobs:
           path: ${{ runner.temp }}/backend-durations.tsv
           if-no-files-found: warn
           retention-days: 30
+
+  test-backend-windows:
+    env: *backend-required-tests
+    name: test-backend-windows (amd64, ${{ matrix.group }})
+    runs-on: windows-2025
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix: {group: [other-1-of-3, other-2-of-3, other-3-of-3, logical, storage-providers]}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - shell: powershell
+        run: if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Expected x64' }
+      - id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'go golangci-lint python'
+      - shell: powershell
+        run: python scripts/run_tests.py --prepare-job ${{ matrix.group }}
+      - shell: powershell
+        run: powershell.exe -NoProfile -File .\scripts\ci\windows_docker_wsl.ps1
+      - shell: powershell
+        run: python scripts/windows_clients.py
+      - name: Run Go tests
+        shell: powershell
+        env: *backend-test-env
+        run: mise run test-group ${{ matrix.group }}
 
 
   lint-python:
@@ -459,7 +490,7 @@ jobs:
   test-scripts:
     name: test-scripts (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    # Native runner tests can take over twice as long on arm64, even with Desktop built only on amd64.
+    # Native runner tests can take over twice as long on arm64.
     timeout-minutes: ${{ matrix.arch == 'arm64' && 40 || 25 }}
     strategy:
       fail-fast: false
@@ -476,7 +507,8 @@ jobs:
       - name: Check native runner architecture
         run: scripts/check_native_architecture.sh ${{ matrix.arch }}
 
-      - name: Read locked mise bootstrap
+      - &read-test-bootstrap
+        name: Read locked mise bootstrap
         id: mise-bootstrap
         uses: ./.github/actions/read-mise-bootstrap
 
@@ -491,23 +523,183 @@ jobs:
       - name: Select required tests before preparation
         run: python scripts/run_tests.py --prepare-job scripts
 
-      - name: Set up Go cache
+      - &setup-test-go-cache
+        name: Set up Go cache
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
         with:
           cache: go
 
       - *download-backend-modules
 
-      - name: Build Desktop
-        if: matrix.arch == 'amd64'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq patchelf
-          mise run desktop:build
-
       - name: Test development scripts
         run: mise run test-group scripts
 
+  build-desktop:
+    outputs: {linux: "${{ steps.packages.outputs.linux }}"}
+    name: build-desktop (amd64)
+    runs-on: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+    timeout-minutes: 25
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh amd64
+
+      - *read-test-bootstrap
+
+      - &install-desktop-tools
+        name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'go node pnpm python'
+
+      - *setup-test-go-cache
+
+      - *download-backend-modules
+
+      - name: Build Desktop
+        id: packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf nsis zstd
+          mise install aqua:goreleaser/nfpm
+          VITE_APP_VERSION=0.0.2 mise run desktop:build
+          PYTHONPATH=scripts python -m unittest release.tests.release_gate_test.ReleaseGateTest.test_installed_checks_use_the_same_desktop_build
+          python scripts/desktop_package_check.py >> "$GITHUB_OUTPUT"
+          mise exec -- python scripts/desktop_e2e_linux.py package temp/desktop
+          tar --zstd -cf temp/desktop/desktop-app-linux-x64.tar.zst -C temp/desktop linux-x64
+          tar --zstd -cf temp/desktop/desktop-app-linux-arm64.tar.zst -C temp/desktop linux-arm64
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: desktop-app-linux-x64, path: temp/desktop/desktop-app-linux-x64.tar.zst, if-no-files-found: error, retention-days: 1}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: desktop-app-linux-arm64, path: temp/desktop/desktop-app-linux-arm64.tar.zst, if-no-files-found: error, retention-days: 1}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: desktop-app-win32-x64, path: temp/desktop/win32-x64, if-no-files-found: error, retention-days: 1}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: deb-amd64, path: temp/desktop/deb-amd64, if-no-files-found: error}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: deb-arm64, path: temp/desktop/deb-arm64, if-no-files-found: error}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: rpm-amd64, path: temp/desktop/rpm-amd64, if-no-files-found: error}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: rpm-arm64, path: temp/desktop/rpm-arm64, if-no-files-found: error}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: pacman-amd64, path: temp/desktop/pacman-amd64, if-no-files-found: error}
+      - run: mise run desktop:nsis
+      - run: python scripts/desktop_e2e_windows.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-windows
+          path: temp/desktop/windows-e2e
+          if-no-files-found: error
+
+  test-desktop-linux:
+    needs: build-desktop
+    name: ${{ matrix.suite }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'amd64' && 'namespace-profile-8vcpu-16ram-ubuntu-22-x64' || 'namespace-profile-8vcpu-16ram-ubuntu-22-arm' }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: {include: "${{ fromJSON(needs.build-desktop.outputs.linux) }}"}
+    env:
+      TEST_GROUP: ${{ matrix.suite }}
+      DATABASUS_DESKTOP_PACKAGES: ${{ github.workspace }}/temp/packages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+      - *read-test-bootstrap
+      - *install-desktop-tools
+      - run: python scripts/run_tests.py --prepare-job "$TEST_GROUP"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: "${{ matrix.package }}", path: "temp/packages/${{ matrix.package }}"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth
+      - run: mise run test-group "$TEST_GROUP"
+
+  test-desktop-session-gnome:
+    name: test-desktop-session-gnome (amd64)
+    needs: [build-desktop]
+    runs-on: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+    timeout-minutes: 25
+    env:
+      DATABASUS_DESKTOP_PACKAGES: ${{ github.workspace }}/temp/packages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/check_native_architecture.sh amd64
+      - *read-test-bootstrap
+      - *install-desktop-tools
+      - name: Set up GNOME VM image cache
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
+        with:
+          path: ~/.cache/databasus-desktop-session
+      - run: python scripts/run_tests.py --prepare-job desktop-session-gnome
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: deb-amd64, path: temp/packages/deb-amd64}
+      - run: mise run test-group desktop-session-gnome
+
+  test-desktop-windows:
+    name: test-desktop-windows (amd64)
+    needs: build-desktop
+    runs-on: namespace-profile-4vcpu-8ram-windows-2022-x64
+    timeout-minutes: 12
+    steps:
+      - shell: powershell
+        run: if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Expected x64' }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: desktop-windows}
+      - shell: powershell
+        run: powershell.exe -NoProfile -File .\desktop_e2e_windows.ps1 -Revision ${{ github.sha }}
+
+  test-desktop-app-linux:
+    name: test-desktop-app (${{ matrix.arch }})
+    needs: [build-desktop]
+    runs-on: ${{ matrix.arch == 'amd64' && 'namespace-profile-8vcpu-16ram-ubuntu-22-x64' || 'namespace-profile-8vcpu-16ram-ubuntu-22-arm' }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            target: linux-x64
+          - arch: arm64
+            target: linux-arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+      - *read-test-bootstrap
+      - *install-desktop-tools
+      - run: python scripts/run_tests.py --prepare-job desktop
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: "desktop-app-${{ matrix.target }}", path: temp/desktop-app}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap xvfb xauth zstd libgtk-3-0 libnss3 libasound2 libgbm1 libx11-xcb1 libcups2 libxkbcommon0 libnotify4 fonts-dejavu-core
+          tar --zstd -xf "temp/desktop-app/desktop-app-${{ matrix.target }}.tar.zst" -C temp/desktop-app
+      - env:
+          DATABASUS_DESKTOP_APP: ${{ github.workspace }}/temp/desktop-app/${{ matrix.target }}
+        run: mise run test-group desktop
+
+  test-desktop-app-windows:
+    name: test-desktop-app (windows-amd64)
+    needs: [build-desktop]
+    runs-on: namespace-profile-4vcpu-8ram-windows-2022-x64
+    timeout-minutes: 25
+    steps:
+      - shell: powershell
+        run: if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Expected x64' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *read-test-bootstrap
+      - *install-desktop-tools
+      - shell: powershell
+        run: python scripts/run_tests.py --prepare-job desktop
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: desktop-app-win32-x64, path: temp/desktop-app/win32-x64}
+      - shell: powershell
+        run: powershell.exe -NoProfile -File .\scripts\desktop_app_windows.ps1 -Workspace $PWD.Path -AppPath "$PWD\temp\desktop-app\win32-x64"
 
   lint-workflows:
     runs-on: namespace-profile-2vcpu-4ram-ubuntu-26-x64
@@ -1283,9 +1475,16 @@ jobs:
         lint-python,
         lint-shell,
         test-scripts,
+        build-desktop,
+        test-desktop-linux,
+        test-desktop-session-gnome,
+        test-desktop-windows,
+        test-desktop-app-linux,
+        test-desktop-app-windows,
         dockerfile-scan,
         dependency-review,
         test-backend,
+        test-backend-windows,
         test-frontend,
         test-frontend-browser-ui,
         test-e2e-browser,

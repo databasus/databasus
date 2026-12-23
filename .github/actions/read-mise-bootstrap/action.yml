@@ -3,13 +3,27 @@ description: Read the exact mise binary version and checksum for the runner arch
 outputs:
   version:
     description: Pinned mise version
-    value: ${{ steps.identity.outputs.version }}
+    value: ${{ steps.linux.outputs.version || steps.windows.outputs.version }}
   sha256:
     description: Expected mise binary SHA256
-    value: ${{ steps.identity.outputs.sha256 }}
+    value: ${{ steps.linux.outputs.sha256 || steps.windows.outputs.sha256 }}
 runs:
   using: composite
   steps:
-    - id: identity
+    - id: linux
+      if: runner.os == 'Linux'
       shell: bash
       run: /usr/bin/python3 "$GITHUB_WORKSPACE/scripts/read_mise_bootstrap.py"
+
+    - id: windows
+      if: runner.os == 'Windows'
+      shell: powershell
+      run: |
+        if ($env:RUNNER_ARCH -ne 'X64') { throw "Unsupported Windows architecture: $env:RUNNER_ARCH" }
+        $document = Get-Content -Raw (Join-Path $env:GITHUB_WORKSPACE 'tools/dependencies/mise-bootstrap.json') | ConvertFrom-Json
+        $version = [string]$document.version
+        $sha256 = [string]$document.platforms.'windows-x64'
+        if ($version -notmatch '^\d{4}\.\d+\.\d+$' -or $sha256 -notmatch '^[a-f0-9]{64}$') {
+          throw 'Invalid mise bootstrap metadata'
+        }
+        Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version", "sha256=$sha256" -Encoding ascii

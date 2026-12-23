@@ -13,21 +13,20 @@ run = "python scripts/run_tests.py"
 
 [tasks.lint]
 description = "Lint the entire project without changing files"
-run = "mise run --continue-on-error backend:lint ::: frontend:lint ::: desktop:lint ::: website:lint ::: python:lint ::: lint-shell ::: lint-workflows"
+run = "mise run --continue-on-error backend:lint ::: frontend:lint ::: desktop:lint ::: website:lint ::: review-plugin:lint ::: python:lint ::: lint-shell ::: lint-workflows"
 
 [tasks.format]
 description = "Format the entire project"
-depends = ["backend:format", "frontend:format", "desktop:format", "website:format", "python:format"]
+depends = ["backend:format", "frontend:format", "desktop:format", "website:format", "review-plugin:format", "python:format"]
 
 [tasks.doctor]
-description = "Check the review tools and Codex project hooks, then the development environment the commands and tests need"
-usage = 'flag "--client <client>" help="Review client: codex or claude; defaults to AGENT_REVIEW_CLIENT"'
-run = 'scripts/doctor.sh ${usage_client:+--client "$usage_client"}'
+description = "Check OpenCode, the review-gate plugin and MCP servers, then the development environment the commands and tests need"
+run = "scripts/doctor.sh"
 
 [tasks.review]
 description = "Review each selected change’s scoped patch, including commits, without running verification"
-usage = 'arg "[change]" help="The OpenSpec change to review; every active change with all tasks checked when omitted"; flag "--client <client>" help="Review client: codex or claude; defaults to AGENT_REVIEW_CLIENT"'
-run = '.agent-hooks/run.sh review "${usage_change:-}" ${usage_client:+--client "$usage_client"}'
+usage = 'arg "[change]" help="The OpenSpec change to review; every active change with all tasks checked when omitted"; flag "--model <model>" help="Override reviewer model as provider/model or provider/model#variant"'
+run = 'scripts/opencode-review.sh review "${usage_change:-}" ${usage_model:+--model "$usage_model"}'
 
 [tasks.verify-deps]
 description = "Check tool locks, workflow pins and image digests"
@@ -69,7 +68,20 @@ run = '''
 pnpm --dir frontend install --frozen-lockfile --ignore-scripts
 pnpm --dir website install --frozen-lockfile --ignore-scripts
 pnpm --dir desktop install --frozen-lockfile --ignore-scripts
+pnpm --dir .opencode/plugins/review-gate install --frozen-lockfile --ignore-scripts
 '''
+hide = true
+
+[tasks."review-plugin:lint"]
+description = "Check review-gate plugin formatting, lint rules and types"
+dir = ".opencode/plugins/review-gate"
+run = "pnpm lint"
+hide = true
+
+[tasks."review-plugin:format"]
+description = "Format the review-gate plugin"
+dir = ".opencode/plugins/review-gate"
+run = "pnpm format"
 hide = true
 
 [tasks."python:lint"]
@@ -178,6 +190,16 @@ description = "Build all Desktop applications or one selected target"
 run = "python3 scripts/desktop_build.py"
 hide = true
 
+[tasks."desktop:deb"]
+description = "Package the Linux build made with VITE_APP_VERSION=X.Y.Z as a DEB"
+run = "python3 scripts/desktop_package.py deb"
+hide = true
+
+[tasks."desktop:nsis"]
+description = "Package the Windows x64 build made with VITE_APP_VERSION=X.Y.Z as an EXE"
+run = "python3 scripts/desktop_package.py windows win32-x64"
+hide = true
+
 [tasks."desktop:lint"]
 description = "Check Desktop formatting and lint rules"
 dir = "desktop"
@@ -211,6 +233,7 @@ pnpm = "12.27.0"
 hk = "2.15.0"
 process-compose = "1.124.0"
 "aqua:pressly/goose" = "3.30.2"
+"aqua:goreleaser/nfpm" = "2.49.2"
 golangci-lint = "2.15.0"
 "aqua:air-verse/air" = "1.67.4"
 "npm:chrome-devtools-mcp" = "1.15.0"

@@ -1,7 +1,6 @@
-"""Run both native Desktop checks against one unpacked application."""
+"""Prepare native and installed Desktop checks without concurrent dependency writes."""
 
 import ctypes
-import json
 import os
 import shutil
 import subprocess
@@ -10,16 +9,18 @@ import time
 from pathlib import Path
 
 from ci.ci_selection import native_platform
-from desktop_build import get_build_commands
-from desktop_tools import require_file
+from desktop_build import BASELINE_VERSION, CANDIDATE_VERSION, check_application, get_build_commands
+from test_plan import DESKTOP_SESSION_GNOME_SUITE, DISTRIBUTIONS
 
 from testing.test_execution import Execution
 from testing.test_selection import ROOT
 
+JOURNEY = "scripts/desktop_e2e_linux.py"
+GNOME_SESSION = "scripts/desktop_session_gnome.py"
 TARGETS = {"linux/amd64": "linux-x64", "linux/arm64": "linux-arm64", "windows/amd64": "win32-x64"}
 
 
-def get_application(execution: Execution, directory: Path) -> Path:
+def get_application(execution: Execution, directory: Path, version: str = "") -> Path:
     target = TARGETS[native_platform()]
     supplied = os.getenv("DATABASUS_DESKTOP_APP")
 
@@ -27,8 +28,12 @@ def get_application(execution: Execution, directory: Path) -> Path:
         if sys.platform == "win32" or os.getenv("CI") or os.getenv("GITHUB_ACTIONS") == "true":
             raise ValueError("missing DATABASUS_DESKTOP_APP")
 
-        for step, command in get_build_commands(target, directory).items():
-            if not execution.run("desktop-build-" + step, command):
+        for step, command in get_build_commands([target], directory).items():
+            if not execution.run(
+                "desktop-build-" + step,
+                command,
+                environment={"VITE_APP_VERSION": version} if version else None,
+            ):
                 raise ValueError(f"Desktop build failed at {step}")
 
         return directory / "desktop" / target
@@ -39,7 +44,9 @@ def get_application(execution: Execution, directory: Path) -> Path:
         raise ValueError("DATABASUS_DESKTOP_APP must be an absolute path")
 
     app = app.resolve(strict=True)
-    check_application(app, target)
+    metadata = check_application(app, target)
+    if version and metadata.get("version") != version:
+        raise ValueError(f"expected Desktop version {version}")
 
     if sys.platform == "win32" and not execution.run(
         "desktop-install",
@@ -48,23 +55,6 @@ def get_application(execution: Execution, directory: Path) -> Path:
         raise ValueError("Desktop dependency installation failed")
 
     return app
-
-
-def check_application(app: Path, target: str) -> None:
-    identity = json.loads((app / "build.json").read_text(encoding="utf-8"))
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-
-    if (
-        not isinstance(identity, dict)
-        or identity.get("target") != target
-        or identity.get("revision") != revision
-    ):
-        raise ValueError(f"expected Desktop build {target} at {revision}")
-
-    suffix = ".exe" if sys.platform == "win32" else ""
-    require_file(app / ("electron" + suffix))
-    require_file(app / "resources/app/src/main.cjs")
-    require_file(app / "resources" / ("databasus" + suffix))
 
 
 def check_host() -> None:
@@ -106,17 +96,81 @@ def get_linux_command(app: Path) -> list[str]:
     return command
 
 
-def run_desktop(execution: Execution) -> None:
-    directory = execution.directory / "desktop"
+def run_desktop_suites(execution: Execution, suites: list[str]) -> None:
+    methods = sorted({DISTRIBUTIONS[name].method for name in suites if name in DISTRIBUTIONS})
+    has_gnome_session = DESKTOP_SESSION_GNOME_SUITE in suites
+    app = None
+    if (methods or has_gnome_session) and not os.getenv("DATABASUS_DESKTOP_PACKAGES"):
+        if os.getenv("CI") or os.getenv("GITHUB_ACTIONS") == "true":
+            raise ValueError("missing DATABASUS_DESKTOP_PACKAGES")
+
+        app = get_application(execution, execution.directory / "candidate", CANDIDATE_VERSION)
+
+    if "desktop" in suites:
+        run_desktop(execution, "desktop", app)
+
+    if app:
+        if methods:
+            command = [sys.executable, JOURNEY, "package", str(execution.directory), str(app)]
+            if not execution.run(
+                "desktop-packages", [*command, TARGETS[native_platform()], *methods]
+            ):
+                return
+        if has_gnome_session and "deb" not in methods:
+            command = [sys.executable, GNOME_SESSION, "package", str(execution.directory), str(app)]
+            if not execution.run("desktop-package-deb", command):
+                return
+
+    for suite in suites:
+        if (
+            suite in DISTRIBUTIONS or suite == DESKTOP_SESSION_GNOME_SUITE
+        ) and not execution.stopping.is_set():
+            run_desktop(execution, suite)
+
+
+def run_desktop(execution: Execution, suite: str, app: Path | None = None) -> None:
+    directory = execution.directory / suite
+    run_id = f"{execution.run_id}-{suite}"
     started = time.monotonic()
     try:
         directory.mkdir(mode=0o700)
+
+        if suite in DISTRIBUTIONS:
+            method = DISTRIBUTIONS[suite].method
+            arch = native_platform().split("/")[1]
+            root = Path(os.getenv("DATABASUS_DESKTOP_PACKAGES") or execution.directory)
+            pair = root.resolve() / f"{method}-{arch}"
+            args = [sys.executable, "-u", JOURNEY, str(directory), str(pair)]
+
+            env = dict(TMPDIR=str(directory), PYTHONPATH=str(ROOT), DATABASUS_TEST_RUN_ID=run_id)
+
+            execution.report(f"{suite} {arch} {method} {BASELINE_VERSION} -> {CANDIDATE_VERSION}")
+            execution.marker.touch()
+            execution.run(suite, ["xvfb-run", "-a", *args], environment=env)
+            return
+
+        if suite == DESKTOP_SESSION_GNOME_SUITE:
+            root = Path(os.getenv("DATABASUS_DESKTOP_PACKAGES") or execution.directory)
+            args = [
+                sys.executable,
+                "-u",
+                GNOME_SESSION,
+                str(directory),
+                str(root.resolve() / "deb-amd64"),
+            ]
+            env = dict(TMPDIR=str(directory), PYTHONPATH=str(ROOT), DATABASUS_TEST_RUN_ID=run_id)
+            execution.report(f"{suite} amd64 deb {CANDIDATE_VERSION}")
+            execution.marker.touch()
+            execution.run(suite, args, environment=env)
+            return
+
         check_host()
-        app = get_application(execution, directory)
+        app = app or get_application(execution, directory)
         prefix = get_linux_command(app) if sys.platform == "linux" else []
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         execution.fail(f"Desktop preparation failed in {time.monotonic() - started:.2f}s: {error}")
-        execution.report("not started: desktop desktop-offline", is_error=True)
+        names = "desktop desktop-offline" if suite == "desktop" else suite
+        execution.report(f"not started: {names}", is_error=True)
     else:
         execution.report(f"Desktop prepared in {time.monotonic() - started:.2f}s: {app}")
 
@@ -137,8 +191,13 @@ def run_desktop(execution: Execution) -> None:
     finally:
         started = time.monotonic()
         try:
+            if (
+                suite in DISTRIBUTIONS or suite == DESKTOP_SESSION_GNOME_SUITE
+            ) and not execution.clean_docker(run_id):
+                raise ValueError(f"Desktop cleanup failed for {suite}")
+
             execution.remove_directory(directory)
         except OSError as error:
-            execution.fail(f"Desktop cleanup failed in {time.monotonic() - started:.2f}s: {error}")
+            raise ValueError(f"Desktop cleanup failed for {suite}: {error}") from error
         else:
             execution.report(f"Desktop cleanup passed in {time.monotonic() - started:.2f}s")
