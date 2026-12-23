@@ -10,8 +10,12 @@ def get_bootstrap(root: Path) -> tuple[str, dict[str, str]]:
     if not isinstance(version, str) or not re.fullmatch(r"\d{4}\.\d+\.\d+", version):
         raise ValueError("mise requires an exact bootstrap version")
 
-    if not isinstance(platforms, dict) or set(platforms) != {"linux-x64", "linux-arm64"}:
-        raise ValueError("mise bootstrap requires both Linux architectures")
+    if not isinstance(platforms, dict) or set(platforms) != {
+        "linux-x64",
+        "linux-arm64",
+        "windows-x64",
+    }:
+        raise ValueError("mise bootstrap requires Linux and Windows x64 checksums")
 
     checksums: dict[str, str] = {}
     for platform, checksum in platforms.items():

@@ -15,7 +15,7 @@ Before editing a module, read its guide once: `backend/AGENTS.md`, `frontend/AGE
 
 ## Language and documentation
 
-- Commit English only across code, comments, identifiers, logs, API strings, tests and commit messages. Only website localized copy (`website/AGENTS.md`), README translations (`assets/readme/AGENTS.md`) and the six language-switcher labels in root `README.md`, frontend dictionaries (`frontend/src/shared/i18n/locales/<locale>.ts`), and quoted examples in `humanizer/SKILL.md` are exempt.
+- Commit English only across code, comments, identifiers, logs, API strings, tests and commit messages. Uncommitted working drafts (including OpenSpec proposals, designs, specs, tasks and test plans) may be written in any language and only need translation to English before commit; do not flag or block them for language before commit. Only website localized copy (`website/AGENTS.md`), README translations (`assets/readme/AGENTS.md`) and the six language-switcher labels in root `README.md`, frontend dictionaries (`frontend/src/shared/i18n/locales/<locale>.ts`), and quoted examples in `humanizer/SKILL.md` are exempt.
 - Update affected docs, guides and references in the same task. State rules once and link elsewhere. Keep internals, inventories and usage in source, comments, API contracts or program READMEs; procedures, terms and boundaries with architectural reasons (no separate decision records) in `docs/` and `docs/architecture.md`; product behavior in OpenSpec specs; and review behavior in `.opencode/plugins/review-gate/` and its specs.
 - Keep reports of individual verification runs with the change, outside shared documentation.
 

@@ -389,7 +389,7 @@ The standalone command tests `DATABASUS_IMAGE` when it is set, or builds an imag
 
 ## Checking work
 
-An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). Only a person may start `mise run test`, which runs the default suites. CI runs the applicable release suites. The review hooks and lifecycle interruption checks run locally. CI requires all 21 native [Linux package checks](#linux-desktop-packages) and [Windows installation and recovery](#windows-desktop-installation). The native Desktop group runs locally.
+An agent checks a finished change with `mise run test-change <change>`, which runs the selection of the change's [test plan](#test-plans). Only a person may start `mise run test`, which runs the default suites. CI runs the applicable release suites. The review hooks and lifecycle interruption checks run locally. CI requires the [native Desktop tests](#native-desktop-tests) on Linux x64, Linux arm64 and Windows x64, all 21 native [Linux package checks](#linux-desktop-packages), and [Windows installation and recovery](#windows-desktop-installation).
 
 - For work outside an OpenSpec change, run the affected package or screen tests directly.
 - For a presentation change, run the frontend checks and verify the affected layout in a browser.
@@ -446,7 +446,7 @@ For an OpenSpec change, select only the tests the diff can break. On Ubuntu, `mi
 | Scripts and review hooks | Yes | Yes | No |
 <!-- end platform groups -->
 
-Regenerate the table with `go -C backend run ./tools/testplatform -table write`. Within an available group, [image restrictions](../backend/internal/lib/testcontainers/unavailable_images.json) exclude only scenarios that need an unavailable image. On arm64 this affects MySQL 5.7 and MariaDB 5.5. Version parsing still runs. On Windows the private file access check needs NTFS and elevation for the temporary account.
+Regenerate the table with `go -C backend run ./tools/testplatform -table write`. Within an available group, [image restrictions](../backend/internal/lib/testcontainers/unavailable_images.json) exclude only scenarios that need an unavailable image. On arm64 this affects MySQL 5.7 and MariaDB 5.5. Version parsing still runs.
 
 A direct `go test -run` can succeed without matching a test. Managed runs check each selector. A typo fails the run. A confirmed platform exclusion counts as zero executed tests. A runtime skip means the test was applicable but skipped during execution. Use `none` only when the change cannot break any test.
 
@@ -481,7 +481,7 @@ The first command starts the shared database, checks SQL through the published p
 
 The client installer copies required commands, DLLs and private resources from the [Windows files](../assets/desktop/windows-x64/) to `assets/tools/windows-x64` without vendor downloads. It leaves an existing installation untouched. Move the installation aside and rerun the installer after refreshing inputs or if a file is missing or damaged. Follow the [upgrade procedure](how-to-upgrade-deps.md#desktop-tool-bundles) to refresh the checkout.
 
-Run the tests as an ordinary user. For tests that create symbolic links, enable Developer Mode or use an account with the Create symbolic links right. The cross-volume storage check needs a second writable fixed drive. Accept the elevation prompt for `TestPrivateFileAccess`. Its supervisor creates a temporary local account, checks the worker with a separate user token and confirms account deletion even if the worker dies. Refusing elevation or failing to confirm removal fails the check.
+Run the tests as an ordinary user. For tests that create symbolic links, enable Developer Mode or use an account with the Create symbolic links right. Release CI runs the applicable Windows x64 backend groups (`other` shards, `logical` and `storage-providers`) natively on `windows-2025` against a disposable WSL2 Linux Docker Engine (`test-backend-windows`).
 
 Browser tests exercise the Linux application image. The Python controller runs on Windows and uses Docker Compose, a local engine that supports `docker image save --platform` and an isolated privileged Docker daemon for recovery checks. For a native Desktop backend check, run `mise exec go -- go -C backend test -count=1 -timeout 60m ./cmd/databasus -run '^TestDesktopProfile$'`. For Electron, follow [Native Desktop tests](#native-desktop-tests).
 
@@ -538,7 +538,7 @@ Run `mise run test-group desktop` as an ordinary user to check startup, backup a
 - On Linux x64 and arm64, install the [VM prerequisites](how-to-setup-vm.md#client-libraries) and [sandbox profile](how-to-setup-vm.md#browser-for-coding-agents). The runner builds for the host unless you supply a build.
 - On Windows x64, use an interactive PowerShell session on NTFS. Run `mise run desktop:build win32-x64` on Ubuntu, copy the entire `temp/desktop/win32-x64` directory to Windows and set `$env:DATABASUS_DESKTOP_APP` to its absolute path.
 
-Windows and CI require a supplied build. Match the host and Git revision and rebuild after local edits.
+Windows and CI require a supplied build. Match the host and Git revision and rebuild after local edits. Release CI publishes the unpacked `linux-x64`, `linux-arm64` and `win32-x64` builds from `build-desktop` and runs `mise run test-group desktop` on all three native platforms (`test-desktop-app-linux` and `test-desktop-app-windows`).
 
 To repeat one step, install frontend dependencies and run `pnpm --dir desktop test` or `pnpm --dir desktop test:offline`. On Windows first run `pnpm --dir desktop install --frozen-lockfile --ignore-scripts`. On Linux prefix the command with `aa-exec -p playwright-chromium -- xvfb-run -a`. Omit `aa-exec` where user namespaces are unrestricted. Stop competing tests first. Direct runs skip build validation and locking.
 

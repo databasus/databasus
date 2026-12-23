@@ -113,6 +113,7 @@ class FrontendCiTest(unittest.TestCase):
             {
                 "lint-backend",
                 "test-backend",
+                "test-backend-windows",
                 "test-frontend",
                 "test-frontend-browser-ui",
                 "test-e2e-browser",
@@ -132,6 +133,8 @@ class FrontendCiTest(unittest.TestCase):
                 "build-desktop",
                 "test-desktop-linux",
                 "test-desktop-windows",
+                "test-desktop-app-linux",
+                "test-desktop-app-windows",
                 "dockerfile-scan",
                 "dependency-review",
             },

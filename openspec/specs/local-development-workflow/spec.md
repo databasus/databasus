@@ -1234,9 +1234,9 @@ Developers SHALL be able to prepare a clean Windows x64 checkout using documente
 - **WHEN** a Windows or Linux test backs up SQLite over SSH from a Linux test server
 - **THEN** the test and backend run natively while the reader runs on the Linux server's architecture and returns source database data
 
-### Requirement: Native test data isolation
+### Requirement: Native single-user test data isolation
 
-Desktop startup checks SHALL use a separate profile and local cluster per independent scenario. Each run SHALL preserve user and neighboring run data, protect temporary secrets and omit them from reports. Host elevation is permitted only for a separate access check involving another account.
+Desktop startup checks in local runs SHALL use a separate profile and local cluster per independent scenario. Each run SHALL preserve user and neighboring run data, protect temporary secrets and omit them from reports, without the test runner requesting host elevation or creating temporary local Windows accounts.
 
 #### Scenario: Both profile selection methods
 
@@ -1249,17 +1249,6 @@ Desktop startup checks SHALL use a separate profile and local cluster per indepe
 - **WHEN** a developer interrupts a Windows run after a client and its descendant start
 - **THEN** the entire process tree stops and the run removes its temporary profiles and containers
 - **AND** a concurrent direct test and shared test PostgreSQL server keep running
-
-#### Scenario: Interrupted access check
-
-- **WHEN** a run stops after the separate Windows access check creates its temporary account
-- **THEN** the account and its test data are removed and existing accounts remain intact
-- **AND** the command waits for confirmation and reports cleanup failure with a nonzero exit if it cannot confirm removal
-
-#### Scenario: Elevation refused
-
-- **WHEN** a selected Windows access check cannot obtain elevation
-- **THEN** the command reports preparation failure and exits nonzero without counting a pass or skip
 
 ### Requirement: Windows bundle provenance and completeness
 

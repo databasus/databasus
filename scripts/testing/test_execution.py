@@ -188,25 +188,9 @@ class Execution:
         root = self.directory / "go"
         root.mkdir(exist_ok=True)
         environment.update(TMP=str(root), TEMP=str(root), TMPDIR=str(root), GOTMPDIR=str(root))
-        if sys.platform == "win32":
-            environment["DATABASUS_READER_REPORTS"] = str(self.directory)
         return environment
 
     def _clean_backend(self) -> None:
-        deadline = time.monotonic() + 120
-        for status in self.directory.glob("reader-*.status"):
-            if not status.read_bytes().endswith((b"done", b"failed")):
-                self.report("waiting for reader account cleanup")
-            while True:
-                result = status.read_bytes()
-                if result.endswith(b"done"):
-                    self.report("temporary reader account deletion confirmed")
-                    break
-                if result.endswith(b"failed") or time.monotonic() >= deadline:
-                    self.fail(f"temporary reader account cleanup not confirmed: {status.name}")
-                    break
-                time.sleep(0.05)
-
         self.remove_directory(self.directory / "go")
 
     def remove_directory(self, root: Path) -> None:

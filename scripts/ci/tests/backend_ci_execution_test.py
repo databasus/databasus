@@ -7,7 +7,10 @@ import textwrap
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import patch
 
+from testing.backend_runs import get_go_arguments
+from testing.test_selection import BackendRun
 from testing.tests.runner_project import create_project, get_environment
 
 from ci.workflow_jobs import get_jobs
@@ -381,3 +384,17 @@ class BackendCiExecutionTest(unittest.TestCase):
 
                 self.assertNotEqual(status, 0, diagnostic)
                 self.assertEqual(calls, [])
+
+    def test_bounds_windows_ci_go_parallelism(self) -> None:
+        run = BackendRun("other", ("./internal/lib/config",))
+        with patch("testing.backend_runs.os.name", "nt"), patch.dict(os.environ, {"CI": "true"}):
+            for group, expected in (
+                ("other-1-of-3", ("-p=2", "-parallel=2")),
+                ("logical", ("-p=2", "-parallel=2")),
+                ("storage-providers", ("-p=1", "-parallel=1")),
+            ):
+                with self.subTest(group=group):
+                    arguments = get_go_arguments(run, group)
+
+                    for flag in (*expected, "-race", "-failfast", "-timeout", "35m"):
+                        self.assertIn(flag, arguments)
