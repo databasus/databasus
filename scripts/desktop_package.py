@@ -61,5 +61,18 @@ def package(
 
 if __name__ == "__main__":
     output = ROOT / "temp/desktop"
-    method, target = (sys.argv[1], "linux-x64") if len(sys.argv) == 2 else sys.argv[1:]
-    print(package(output / target, destination=output, target=target, method=method))
+    if sys.argv[1:2] == ["release"]:
+        if len(sys.argv) != 3:
+            raise SystemExit("usage: desktop_package.py release <destination>")
+        destination = Path(sys.argv[2])
+        if destination.exists():
+            shutil.rmtree(destination)
+        destination.mkdir(parents=True)
+        for target, methods in (("win32-x64", ("windows",)), *LINUX_METHODS.items()):
+            for method in methods:
+                print(
+                    package(output / target, destination=destination, target=target, method=method)
+                )
+    else:
+        method, target = (sys.argv[1], "linux-x64") if len(sys.argv) == 2 else sys.argv[1:]
+        print(package(output / target, destination=output, target=target, method=method))

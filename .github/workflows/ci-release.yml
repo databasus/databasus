@@ -1836,13 +1836,60 @@ jobs:
             -t "databasus/verification-postgres:${{ matrix.major }}-v${VERSION}" \
             "${platform_image_refs[@]}"
 
+  build-desktop-release:
+    name: build-desktop-release (amd64)
+    runs-on: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+    timeout-minutes: 25
+    needs: [determine-version]
+    if: ${{ needs.determine-version.outputs.should_release == 'true' }}
+    env:
+      ARTIFACT_NAME: desktop-release
+      ARTIFACT_PATH: temp/desktop/release
+      ARTIFACT_TIMEOUT_MINUTES: '5'
+      ARTIFACT_COMPRESSION_LEVEL: '0'
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh amd64
+
+      - *read-test-bootstrap
+
+      - *install-desktop-tools
+
+      - *setup-test-go-cache
+
+      - *download-backend-modules
+
+      - name: Build and package Desktop release installers
+        env:
+          VITE_APP_VERSION: ${{ needs.determine-version.outputs.new_version }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf nsis
+          mise install aqua:goreleaser/nfpm
+          mise run desktop:build
+          mise exec -- python scripts/desktop_package.py release temp/desktop/release
+
+      - *upload-artifact-1
+
+      - *upload-artifact-2
+
+      - *upload-artifact-3
+
   release:
     runs-on: namespace-profile-2vcpu-4ram-ubuntu-26-x64
-    timeout-minutes: 10
-    needs: [determine-version, merge-image-manifest, merge-verification-image-manifest]
+    timeout-minutes: 20
+    needs: [determine-version, merge-image-manifest, merge-verification-image-manifest, build-desktop-release]
     if: ${{ needs.determine-version.outputs.should_release == 'true' }}
     permissions:
       contents: write
+    env:
+      ARTIFACT_NAME: desktop-release
+      ARTIFACT_PATTERN: ''
+      ARTIFACT_PATH: temp/desktop-release
+      ARTIFACT_MERGE_MULTIPLE: 'false'
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1861,6 +1908,12 @@ jobs:
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
           cache: false
           install_args: 'gh'
+
+      - *download-artifact-1
+
+      - *download-artifact-2
+
+      - *download-artifact-3
 
       - name: Generate changelog
         shell: bash
@@ -1952,14 +2005,41 @@ jobs:
           CHANGELOG="${CHANGELOG}- **Mirror**: \`ghcr.io/databasus/databasus:v${NEW_VERSION}\`${NL}"
           CHANGELOG="${CHANGELOG}- **Platforms**: linux/amd64, linux/arm64${NL}"
 
+          # Add Desktop installer info
+          CHANGELOG="${CHANGELOG}${NL}### 🖥️ Desktop${NL}"
+          CHANGELOG="${CHANGELOG}- **Windows x64**: \`Databasus-${NEW_VERSION}-x64.exe\`${NL}"
+          CHANGELOG="${CHANGELOG}- **Linux DEB**: \`databasus-desktop_${NEW_VERSION}_amd64.deb\`, \`databasus-desktop_${NEW_VERSION}_arm64.deb\`${NL}"
+          CHANGELOG="${CHANGELOG}- **Linux RPM**: \`databasus-desktop_${NEW_VERSION}_amd64.rpm\`, \`databasus-desktop_${NEW_VERSION}_arm64.rpm\`${NL}"
+          CHANGELOG="${CHANGELOG}- **Linux Pacman**: \`databasus-desktop_${NEW_VERSION}_amd64.pkg.tar.zst\`${NL}"
+
           printf '%s\n' "$CHANGELOG" > "$RUNNER_TEMP/release-notes.md"
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          NEW_VERSION: ${{ needs.determine-version.outputs.new_version }}
           RELEASE_TAG: v${{ needs.determine-version.outputs.new_version }}
-        run: gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "Release $RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+        run: |
+          ASSETS=(
+            "temp/desktop-release/Databasus-${NEW_VERSION}-x64.exe"
+            "temp/desktop-release/databasus-desktop_${NEW_VERSION}_amd64.deb"
+            "temp/desktop-release/databasus-desktop_${NEW_VERSION}_arm64.deb"
+            "temp/desktop-release/databasus-desktop_${NEW_VERSION}_amd64.rpm"
+            "temp/desktop-release/databasus-desktop_${NEW_VERSION}_arm64.rpm"
+            "temp/desktop-release/databasus-desktop_${NEW_VERSION}_amd64.pkg.tar.zst"
+          )
+          for asset in "${ASSETS[@]}"; do
+            if [ ! -f "$asset" ]; then
+              echo "Missing release installer: $asset" >&2
+              exit 1
+            fi
+          done
+          gh release create "$RELEASE_TAG" \
+            --target "$GITHUB_SHA" \
+            --title "Release $RELEASE_TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            "${ASSETS[@]}"
 
   publish-helm-chart:
     runs-on: namespace-profile-2vcpu-4ram-ubuntu-26-x64
