@@ -212,8 +212,8 @@ class Installation:
     @contextmanager
     def running_desktop(self) -> Generator[None]:
         decoy_cmd = (
-            'mkdir -p /tmp/decoy && cp "$(command -v sleep)" /tmp/decoy/postgres'
-            " && exec /tmp/decoy/postgres 300"
+            "mkdir -p /tmp/decoy && cp /driver/node /tmp/decoy/postgres"
+            ' && echo $$ > /tmp/decoy/pid && exec /tmp/decoy/postgres -e "setTimeout(() => {}, 300000)"'
         )
         decoy = subprocess.Popen(["docker", "exec", self.container, "bash", "-ec", decoy_cmd])
         user = ["docker", "exec", "-u", "tester", "-w", "/home/tester", self.container]
@@ -247,7 +247,8 @@ class Installation:
                 raise ValueError("unrelated postgres process outside /opt/databasus was stopped")
         finally:
             self.admin(
-                'for p in /proc/[0-9]*; do [ -d "$p" ] || continue;'
+                'if [ -f /tmp/decoy/pid ]; then kill -9 "$(cat /tmp/decoy/pid)" 2>/dev/null || true; fi;'
+                ' for p in /proc/[0-9]*; do [ -d "$p" ] || continue;'
                 ' exe=$(readlink "$p/exe" 2>/dev/null || true);'
                 ' [ -n "$exe" ] || exe=$({ tr "\\0" " " < "$p/cmdline"; } 2>/dev/null || true);'
                 ' case "${exe%% *}" in /tmp/decoy/postgres|/opt/databasus/*)'

@@ -71,9 +71,33 @@ func restrict(path string, attributes *windows.SecurityAttributes) error {
 	if err != nil {
 		return err
 	}
-	if err = checkOwner(descriptor); err != nil {
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
 		return err
 	}
+	owner, _, err := descriptor.Owner()
+	if err != nil {
+		return err
+	}
+
+	info := windows.SECURITY_INFORMATION(
+		windows.DACL_SECURITY_INFORMATION | windows.PROTECTED_DACL_SECURITY_INFORMATION,
+	)
+	var newOwner *windows.SID
+	if owner == nil || !owner.Equals(user.User.Sid) {
+		tokenOwner, err := getCurrentProcessOwnerSID()
+		if err != nil {
+			return err
+		}
+		if owner == nil || tokenOwner == nil || !owner.Equals(tokenOwner) {
+			return os.ErrPermission
+		}
+		// An elevated process creates directories with TokenOwner (BUILTIN\Administrators) rather
+		// than TokenUser, so take ownership as TokenUser before applying the user-only DACL.
+		info |= windows.OWNER_SECURITY_INFORMATION
+		newOwner = user.User.Sid
+	}
+
 	acl, _, err := attributes.SecurityDescriptor.DACL()
 	if err != nil {
 		return err
@@ -81,8 +105,8 @@ func restrict(path string, attributes *windows.SecurityAttributes) error {
 	err = windows.SetNamedSecurityInfo(
 		path,
 		windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
-		nil,
+		info,
+		newOwner,
 		nil,
 		acl,
 		nil,
@@ -91,6 +115,27 @@ func restrict(path string, attributes *windows.SecurityAttributes) error {
 		return err
 	}
 	return verifyFile(path)
+}
+
+type tokenOwnerInfo struct {
+	owner *windows.SID
+}
+
+func getCurrentProcessOwnerSID() (*windows.SID, error) {
+	token := windows.GetCurrentProcessToken()
+	var needed uint32
+	err := windows.GetTokenInformation(token, windows.TokenOwner, nil, 0, &needed)
+	if err != nil && !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
+		return nil, err
+	}
+	if needed == 0 {
+		return nil, nil
+	}
+	buffer := make([]byte, needed)
+	if err := windows.GetTokenInformation(token, windows.TokenOwner, &buffer[0], needed, &needed); err != nil {
+		return nil, err
+	}
+	return (*tokenOwnerInfo)(unsafe.Pointer(&buffer[0])).owner, nil
 }
 
 func checkOwner(descriptor *windows.SECURITY_DESCRIPTOR) error {

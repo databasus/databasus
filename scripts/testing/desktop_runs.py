@@ -73,27 +73,28 @@ def check_host() -> None:
 
 def get_linux_command(app: Path) -> list[str]:
     # Containerized PostgreSQL can share our UID but deny inspection of its working directory.
-    command = ["bwrap", "--unshare-pid", "--unshare-ipc", "--die-with-parent"]
-    command.extend(["--dev-bind", "/", "/", "--proc", "/proc"])
-    command.extend(["--tmpfs", "/dev/shm"])
+    bwrap = ["bwrap", "--unshare-pid", "--unshare-ipc", "--die-with-parent"]
+    bwrap.extend(["--dev-bind", "/", "/", "--proc", "/proc"])
+    bwrap.extend(["--tmpfs", "/dev/shm"])
 
     # Host root appears unmapped in the user namespace. Give profiles a trusted parent.
-    command.extend(["--tmpfs", "/tmp", "--setenv", "TMPDIR", "/tmp"])
+    bwrap.extend(["--tmpfs", "/tmp", "--setenv", "TMPDIR", "/tmp"])
     for path in (ROOT, app):
         if path.is_relative_to("/tmp"):
-            command.extend(["--bind", str(path), str(path)])
-
-    command.extend(["--", "xvfb-run", "-a"])
+            bwrap.extend(["--bind", str(path), str(path)])
 
     restriction = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
 
     if restriction.exists() and restriction.read_text().strip() == "1":
         profile = ["aa-exec", "-p", "playwright-chromium", "--"]
         subprocess.run([*profile, "true"], check=True, capture_output=True)
+        bwrap = [*profile, *bwrap]
 
-        return [*profile, *command]
+    # Container-backed CI runners can deny pivot_root inside bwrap; fall back to Xvfb directly.
+    if subprocess.run([*bwrap, "--", "true"], capture_output=True).returncode != 0:
+        return ["xvfb-run", "-a"]
 
-    return command
+    return [*bwrap, "--", "xvfb-run", "-a"]
 
 
 def run_desktop_suites(execution: Execution, suites: list[str]) -> None:

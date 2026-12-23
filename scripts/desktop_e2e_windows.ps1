@@ -37,7 +37,7 @@ function Get-InstalledProcesses {
 }
 
 function Start-RunningDesktop($credential) {
-    Start-Process "$app\Databasus.exe" -Credential $credential -LoadUserProfile -ArgumentList '--autostart' | Out-Null
+    Start-Process "$app\Databasus.exe" -Credential $credential -LoadUserProfile -WorkingDirectory $app -ArgumentList '--autostart' | Out-Null
     $deadline = (Get-Date).AddSeconds(90)
     do {
         $running = Get-InstalledProcesses
@@ -47,7 +47,8 @@ function Start-RunningDesktop($credential) {
         if ($hasApp -and $hasBackend -and $hasPostgres) { return }
         Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $deadline)
-    throw 'Running Desktop did not finish starting'
+    $names = ($running | ForEach-Object { $_.Name }) -join ','
+    throw "Running Desktop did not finish starting (processes: $names)"
 }
 
 if ($Account) {
@@ -59,48 +60,53 @@ if ($Account) {
     icacls reports /grant "$($Account):(OI)(CI)M" | Out-Null
     if ($LASTEXITCODE) { throw 'Cannot grant report access' }
 
-    foreach ($phase in 'backup','recover') {
-        Invoke-Setup '/S'
+    try {
+        foreach ($phase in 'backup','recover') {
+            Invoke-Setup '/S'
 
-        $record = Get-Content "$app\build.json" -Raw | ConvertFrom-Json
-        $entry = Get-ItemProperty $registration
-        if ($record.revision -ne $Revision -or $record.target -ne 'win32-x64' -or
-            $entry.DisplayVersion -ne '0.0.2' -or $entry.UninstallString -ne "`"$app\Uninstall.exe`"") { throw 'Wrong installation' }
+            $record = Get-Content "$app\build.json" -Raw | ConvertFrom-Json
+            $entry = Get-ItemProperty $registration
+            if ($record.revision -ne $Revision -or $record.target -ne 'win32-x64' -or
+                $entry.DisplayVersion -ne '0.0.2' -or $entry.UninstallString -ne "`"$app\Uninstall.exe`"") { throw 'Wrong installation' }
 
-        $driver = Start-Process powershell.exe -Credential $credential -LoadUserProfile -WorkingDirectory $PSScriptRoot -Wait -PassThru `
-            -ArgumentList "-NoProfile -File $PSCommandPath -Stage $phase -Account $Account"
-        if ($driver.ExitCode -or !(Select-String -Quiet -Path "reports\$phase" -Pattern "^Completed $phase$")) { throw "$phase failed" }
+            $driver = Start-Process powershell.exe -Credential $credential -LoadUserProfile -WorkingDirectory $PSScriptRoot -Wait -PassThru `
+                -ArgumentList "-NoProfile -File $PSCommandPath -Stage $phase -Account $Account"
+            if ($driver.ExitCode -or !(Select-String -Quiet -Path "reports\$phase" -Pattern "^Completed $phase$")) { throw "$phase failed" }
 
-        if ($phase -eq 'backup') {
-            $decoyDir = Join-Path $PSScriptRoot 'decoy'
-            New-Item $decoyDir -ItemType Directory -Force | Out-Null
-            $decoyPath = Join-Path $decoyDir 'postgres.exe'
-            Copy-Item "$env:SystemRoot\System32\PING.EXE" $decoyPath -Force
-            $decoy = Start-Process $decoyPath -ArgumentList '-n', '300', '127.0.0.1' -PassThru -WindowStyle Hidden
-            try {
-                Start-RunningDesktop $credential
-                Invoke-Setup '/S'
-                if ((Get-InstalledProcesses).Count) { throw 'Desktop still running after silent replacement' }
-                if ($decoy.HasExited) { throw 'Unrelated postgres.exe outside installation was stopped during replacement' }
+            if ($phase -eq 'backup') {
+                $decoyDir = Join-Path $PSScriptRoot 'decoy'
+                New-Item $decoyDir -ItemType Directory -Force | Out-Null
+                $decoyPath = Join-Path $decoyDir 'postgres.exe'
+                Copy-Item "$env:SystemRoot\System32\PING.EXE" $decoyPath -Force
+                $decoy = Start-Process $decoyPath -ArgumentList '-n', '300', '127.0.0.1' -PassThru -WindowStyle Hidden
+                try {
+                    Start-RunningDesktop $credential
+                    Invoke-Setup '/S'
+                    if ((Get-InstalledProcesses).Count) { throw 'Desktop still running after silent replacement' }
+                    if ($decoy.HasExited) { throw 'Unrelated postgres.exe outside installation was stopped during replacement' }
 
-                Start-RunningDesktop $credential
-                Start-Process "$app\Uninstall.exe" -ArgumentList '/S' | Out-Null
-                $removeDeadline = (Get-Date).AddSeconds(60)
-                while (((Test-Path $app) -or (Test-Path "$app\Databasus.exe") -or (Test-Path "$app\Uninstall.exe") -or (Test-Path $shortcut) -or (Test-Path $registration) -or (Get-InstalledProcesses).Count) -and (Get-Date) -lt $removeDeadline) {
-                    Start-Sleep -Milliseconds 500
+                    Start-RunningDesktop $credential
+                    Start-Process "$app\Uninstall.exe" -ArgumentList '/S' | Out-Null
+                    $removeDeadline = (Get-Date).AddSeconds(60)
+                    while (((Test-Path $app) -or (Test-Path "$app\Databasus.exe") -or (Test-Path "$app\Uninstall.exe") -or (Test-Path $shortcut) -or (Test-Path $registration) -or (Get-InstalledProcesses).Count) -and (Get-Date) -lt $removeDeadline) {
+                        Start-Sleep -Milliseconds 500
+                    }
+                    if ((Test-Path $app) -or (Test-Path "$app\Databasus.exe") -or (Test-Path "$app\Uninstall.exe") -or (Test-Path $shortcut) -or (Test-Path $registration) -or (Get-InstalledProcesses).Count) {
+                        throw 'Direct uninstaller removal failed while Desktop was running'
+                    }
+                    if ($decoy.HasExited) { throw 'Unrelated postgres.exe outside installation was stopped during removal' }
+                } finally {
+                    if ($decoy -and !$decoy.HasExited) { Stop-Process -Id $decoy.Id -Force -ErrorAction SilentlyContinue }
+                    Remove-Item $decoyDir -Recurse -Force -ErrorAction SilentlyContinue
                 }
-                if ((Test-Path $app) -or (Test-Path "$app\Databasus.exe") -or (Test-Path "$app\Uninstall.exe") -or (Test-Path $shortcut) -or (Test-Path $registration) -or (Get-InstalledProcesses).Count) {
-                    throw 'Direct uninstaller removal failed while Desktop was running'
-                }
-                if ($decoy.HasExited) { throw 'Unrelated postgres.exe outside installation was stopped during removal' }
-            } finally {
-                if ($decoy -and !$decoy.HasExited) { Stop-Process -Id $decoy.Id -Force -ErrorAction SilentlyContinue }
-                Remove-Item $decoyDir -Recurse -Force -ErrorAction SilentlyContinue
+            } else {
+                Invoke-Setup '/S /REMOVE'
+                if ((Test-Path "$app\Databasus.exe") -or (Test-Path $shortcut) -or (Test-Path $registration)) { throw 'Removal failed' }
             }
-        } else {
-            Invoke-Setup '/S /REMOVE'
-            if ((Test-Path "$app\Databasus.exe") -or (Test-Path $shortcut) -or (Test-Path $registration)) { throw 'Removal failed' }
         }
+    } catch {
+        "Failed at task line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" | Set-Content "reports\task"
+        throw
     }
 
     exit 0
