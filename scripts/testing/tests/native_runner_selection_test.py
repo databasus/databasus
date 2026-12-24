@@ -1000,3 +1000,61 @@ func main(){
         self.assertIn("missing DATABASUS_IMAGE", result.stderr)
         self.assertIn("lifecycle-interruption-checks passed", result.stdout)
         self.assertNotIn("[lifecycle-crashed-runs] starting", result.stdout)
+
+    def test_ci_lifecycle_shard_round_trip_and_invalid_shard_rejection(self) -> None:
+        self.install_browser_commands()
+        self.environment.update(
+            GITHUB_ACTIONS="true",
+            CI="true",
+            GITHUB_JOB="test-e2e-browser-lifecycle",
+            RUNNER_TEMP=str(self.root),
+        )
+        first_shard = "lifecycle-failures-1-of-2"
+        second_shard = "lifecycle-failures-2-of-2"
+
+        prepared = self.invoke("--prepare-job", first_shard, second_shard)
+
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+
+        without_image = self.invoke("--group", first_shard)
+
+        self.assertNotEqual(without_image.returncode, 0)
+        self.assertIn("missing DATABASUS_IMAGE", without_image.stderr)
+        self.assertNotIn("e2e:lifecycle", without_image.stdout)
+
+        self.environment["DATABASUS_IMAGE"] = "databasus-candidate:test-arm64"
+
+        for shard_group, fraction in ((first_shard, "1/2"), (second_shard, "2/2")):
+            with self.subTest(group=shard_group):
+                completed = self.invoke("--group", shard_group)
+
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertIn(
+                    f"mise run e2e:lifecycle failures --shard {fraction}", completed.stdout
+                )
+                self.assertRegex(completed.stdout, rf"  {shard_group} passed [0-9]+s")
+
+        cache = self.root / "databasus-ci-tests.json"
+        tampered = json.loads(cache.read_text(encoding="utf-8"))
+        tampered["plans"][first_shard]["suites"] = ["lifecycle-isolation"]
+        cache.write_text(json.dumps(tampered), encoding="utf-8")
+
+        mismatch = self.invoke("--group", first_shard)
+
+        self.assertNotEqual(mismatch.returncode, 0)
+        self.assertIn("invalid preflight", mismatch.stderr)
+        self.assertNotIn("] starting", mismatch.stdout)
+
+        invalid_group = "lifecycle-failures-0-of-2"
+
+        rejected_prepare = self.invoke("--prepare-job", invalid_group)
+
+        self.assertNotEqual(rejected_prepare.returncode, 0)
+        self.assertNotIn("] starting", rejected_prepare.stdout)
+
+        self.environment["GITHUB_ACTIONS"] = ""
+
+        rejected_group = self.invoke("--group", invalid_group)
+
+        self.assertNotEqual(rejected_group.returncode, 0)
+        self.assertNotIn("] starting", rejected_group.stdout)

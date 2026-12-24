@@ -39,3 +39,20 @@ _(none)_
 - **Build and verification prerequisites:** `01-unify-desktop-docker-e2e` implemented first; `mise run doctor`, `mise run lint-workflows`, `mise run python:lint`, and `scripts/ci/tests` + `scripts/release/tests` + `scripts/testing/tests` passing locally.
 - **Affected files:** `.github/workflows/ci-release.yml`, `scripts/run_tests.py`, `scripts/testing/test_selection.py`, `scripts/ci/ci_selection.py`, `scripts/release/tests/release_gate_test.py`, `scripts/release/tests/artifact_transfer_test.py`, `scripts/ci/tests/frontend_ci_test.py`, `scripts/ci/tests/ci_events_test.py`, `scripts/ci/tests/build_inputs_test.py`, `scripts/testing/tests/test_group_test.py`, `scripts/testing/tests/native_runner_selection_test.py`, `docs/testing.md`.
 - **Estimated handwritten additions:** ~160 lines (workflow consolidation and section ordering, lifecycle shard selection and preflight normalization in `scripts/run_tests.py` / `test_selection.py` / `ci_selection.py`, and updated workflow assertions).
+
+Size rationale: Git counts 964 additions in the workflow, including jobs moved into the requested sections. We reused shared steps and removed duplicate shard tests. Leaving jobs in place would lose the requested grouping, and dropping the remaining runner tests would leave invalid shards and stale preflight plans unchecked.
+
+Change baseline: 19984cb032463a69f64f7256b506ccca46001883
+Owned paths:
+- .github/workflows/ci-release.yml
+- scripts/run_tests.py
+- scripts/testing/test_selection.py
+- scripts/ci/ci_selection.py
+- scripts/release/tests/release_gate_test.py
+- scripts/release/tests/artifact_transfer_test.py
+- scripts/ci/tests/frontend_ci_test.py
+- scripts/ci/tests/ci_events_test.py
+- scripts/ci/tests/build_inputs_test.py
+- scripts/testing/tests/test_group_test.py
+- scripts/testing/tests/native_runner_selection_test.py
+- docs/testing.md

@@ -640,7 +640,7 @@ To repeat one failing test, call its Go or frontend runner directly. This takes 
 | Browser end-to-end suite alone                         | `mise run e2e:browser`                                                           |
 | Its parts that need no Docker daemon                   | `mise run e2e:unit`                                                              |
 | Its complete lifecycle probes                          | `mise run e2e:lifecycle`                                                         |
-| One lifecycle group                                    | `mise run e2e:lifecycle failures` (or `interruption`, `isolation`)                 |
+| One lifecycle group                                    | `mise run e2e:lifecycle failures` (or `interruption`, `isolation`; add `--shard 1/2` for a shard) |
 | One backend remainder shard                            | Repeat a shard locally as shown below. For a reported race, add `-race` to a direct Go run |
 | Review hook tests                                      | `pnpm --dir .opencode/plugins/review-gate test`                                  |
 
@@ -651,7 +651,7 @@ cd backend
 TESTCONTAINERS_RYUK_DISABLED=true go test -count=1 -run 'TestName/scenario text' ./internal/modules/<module>/...
 ```
 
-To repeat a CI selection locally, use the hidden command `mise run test-group other-1-of-3`. Use `other-2-of-3`, `other-3-of-3` or another matrix entry such as `patroni-2-of-6` for a different shard. Omit the suffix to run a whole group. Local groups use the same package limits and 15 or 60 minute timeouts as other local runs. CI also enables race detection and requires its declared external service checks. Use the same `DATABASUS_IMAGE` setting to reproduce the lifecycle selection.
+To repeat a CI selection locally, use the hidden command `mise run test-group other-1-of-3`. Use `other-2-of-3`, `other-3-of-3` or another matrix entry such as `patroni-2-of-6` or `lifecycle-failures-1-of-2` for a different shard. Omit the suffix to run a whole group. Local groups use the same package limits and 15 or 60 minute timeouts as other local runs. CI also enables race detection and requires its declared external service checks. Use the same `DATABASUS_IMAGE` setting to reproduce the lifecycle selection.
 
 The provider root runs separately, without overlapping test work:
 

@@ -578,12 +578,40 @@ test("enforces change budget thresholds and excludes locks and OpenSpec", async 
     await writeFile(path.join(repo, "app.ts"), "export const a = 1;\n".repeat(10), "utf8");
     await writeFile(path.join(repo, "pnpm-lock.yaml"), "x\n".repeat(2000), "utf8");
 
-    const ok = await checkChangeBudget(repo, changeDir);
-    assert.equal(ok.accepted, true);
+    const smallBudget = await checkChangeBudget(repo, changeDir);
 
-    await writeFile(path.join(repo, "app.ts"), "export const a = 1;\n".repeat(1600), "utf8");
-    const over = await checkChangeBudget(repo, changeDir);
-    assert.equal(over.accepted, false);
+    assert.equal(smallBudget.accepted, true);
+
+    await writeFile(path.join(repo, "app.ts"), "export const a = 1;\n".repeat(350), "utf8");
+
+    const mediumBudget = await checkChangeBudget(repo, changeDir);
+
+    assert.equal(mediumBudget.accepted, false);
+
+    await writeFile(path.join(repo, "app.ts"), "export const a = 1;\n".repeat(501), "utf8");
+
+    const budgetWithoutRationale = await checkChangeBudget(repo, changeDir);
+
+    assert.equal(budgetWithoutRationale.accepted, false);
+    assert.match(budgetWithoutRationale.report, /Size rationale/);
+
+    const proposal = path.join(changeDir, "proposal.md");
+    const originalProposal = await readFile(proposal, "utf8");
+    await writeFile(
+      proposal,
+      `${originalProposal}\nSize rationale: Moving jobs preserves all checks.\n`,
+    );
+
+    const justifiedBudget = await checkChangeBudget(repo, changeDir);
+
+    assert.equal(justifiedBudget.accepted, true);
+    assert.match(justifiedBudget.report, /Recommendation: consider splitting/);
+
+    await writeFile(proposal, `${originalProposal}\nBehavior-preserving refactor: yes\n`);
+
+    const refactorBudget = await checkChangeBudget(repo, changeDir);
+
+    assert.equal(refactorBudget.accepted, true);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }

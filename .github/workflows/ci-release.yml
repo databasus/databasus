@@ -25,8 +25,364 @@ concurrency:
 # 2026-11-20, rounded up to five minutes, with room for retried candidate downloads where a check
 # downloads one. A hung check then fails in time for a rerun instead of holding the release for an hour.
 jobs:
-  # The longest checks come first, with arm64 before amd64, in case runners take queued jobs in the
-  # order the workflow declares them.
+  # Lint and static security
+
+  lint-backend:
+    runs-on: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - &read-test-bootstrap
+        name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'go go@1.27.5 golangci-lint vacuum'
+
+      - &setup-test-go-cache
+        name: Set up Go cache
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
+        with:
+          cache: go
+
+      - &download-backend-modules
+        name: Prepare locked Go modules
+        run: |
+          cd backend
+          # A proxy GOAWAY can interrupt concurrent module downloads on the same HTTP/2 connection.
+          GODEBUG=http2client=0 go mod tidy -diff
+
+      - name: Verify Go module checksums
+        run: |
+          cd backend
+          go mod verify
+
+      - name: Run the backend lint
+        run: mise run backend:lint
+
+      - name: Scan for reachable vulnerabilities
+        run: mise run security:go
+
+  lint-frontend:
+    runs-on: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'node pnpm'
+
+      - name: Install dependencies
+        run: |
+          cd frontend
+          pnpm install --frozen-lockfile
+
+      - name: Run the frontend lint
+        run: mise run frontend:lint
+
+      - name: Build frontend
+        run: |
+          cd frontend
+          pnpm build
+
+  lint-python:
+    uses: ./.github/workflows/lint-python.yml
+
+  lint-shell:
+    runs-on: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'shellcheck'
+
+      - name: Run shellcheck
+        run: mise run lint-shell
+
+  lint-workflows:
+    runs-on: namespace-profile-2vcpu-4ram-ubuntu-26-x64
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'actionlint'
+
+      - name: Run actionlint
+        run: mise run lint-workflows
+
+  dockerfile-scan:
+    runs-on: namespace-profile-2vcpu-4ram-ubuntu-26-x64
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'aqua:aquasecurity/trivy'
+
+      - name: Trivy Dockerfile misconfiguration scan
+        run: |
+          trivy config --severity HIGH,CRITICAL --exit-code 1 Dockerfile
+          trivy config --severity HIGH,CRITICAL --exit-code 1 backend/cmd/verification-agent/images/postgres/Dockerfile
+          trivy config --severity HIGH,CRITICAL --exit-code 1 e2e/docker-storage/nfs/Dockerfile
+          trivy config --severity HIGH,CRITICAL --exit-code 1 backend/internal/lib/testcontainers/testdata/sftp/Dockerfile
+          trivy config --severity HIGH,CRITICAL --exit-code 1 backend/internal/lib/testcontainers/testdata/ftp/Dockerfile
+
+  # Reports under its own CodeQL configuration, which scripts/check_codeql_alerts.sh relies on.
+  code-scanning:
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    uses: ./.github/workflows/codeql.yml
+    with:
+      is-release-gate: true
+
+  dependency-review:
+    uses: ./.github/workflows/dependency-review.yml
+
+  # Builds
+
+  build-docker-image:
+    name: build-docker-image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      ARTIFACT_NAME: databasus-candidate-${{ matrix.arch }}
+      ARTIFACT_PATH: /tmp/databasus-candidate-${{ matrix.arch }}.tar.zst
+      ARTIFACT_TIMEOUT_MINUTES: '5'
+      ARTIFACT_COMPRESSION_LEVEL: '0'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - name: Build native candidate image and load locally
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            APP_VERSION=ci-${{ github.sha }}
+          tags: databasus-candidate:${{ github.sha }}-${{ matrix.arch }}
+
+      - name: Export the candidate image
+        run: docker save databasus-candidate:${{ github.sha }}-${{ matrix.arch }} | zstd -T0 -3 > /tmp/databasus-candidate-${{ matrix.arch }}.tar.zst
+
+      - &upload-artifact-1
+        name: Upload artifact
+        id: upload-artifact-1
+        continue-on-error: true
+        timeout-minutes: ${{ fromJSON(env.ARTIFACT_TIMEOUT_MINUTES) }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.ARTIFACT_PATH }}
+          compression-level: ${{ env.ARTIFACT_COMPRESSION_LEVEL }}
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+      - &upload-artifact-2
+        name: Upload artifact (attempt 2)
+        id: upload-artifact-2
+        if: steps.upload-artifact-1.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: ${{ fromJSON(env.ARTIFACT_TIMEOUT_MINUTES) }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.ARTIFACT_PATH }}
+          compression-level: ${{ env.ARTIFACT_COMPRESSION_LEVEL }}
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+      - &upload-artifact-3
+        name: Upload artifact (attempt 3)
+        id: upload-artifact-3
+        if: steps.upload-artifact-2.outcome == 'failure'
+        timeout-minutes: ${{ fromJSON(env.ARTIFACT_TIMEOUT_MINUTES) }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.ARTIFACT_PATH }}
+          compression-level: ${{ env.ARTIFACT_COMPRESSION_LEVEL }}
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  build-verification-image:
+    name: build-verification-image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # A representative major checks the Dockerfile before version selection;
+      # publishing builds the full multi-arch matrix.
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - name: Read pinned PostgreSQL version
+        id: pinned-postgres-version
+        run: |
+          version=$(jq -er '."16"' backend/internal/agent/container/postgres_versions.json)
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Build native verification image (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend/cmd/verification-agent/images/postgres
+          push: false
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            PG_MAJOR=16
+            PG_SERVER_VERSION=${{ steps.pinned-postgres-version.outputs.version }}
+
+  build-desktop:
+    outputs: {linux: "${{ steps.packages.outputs.linux }}"}
+    name: build-desktop (amd64)
+    runs-on: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+    timeout-minutes: 25
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh amd64
+
+      - *read-test-bootstrap
+
+      - &install-desktop-tools
+        name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'go node pnpm python'
+
+      - *setup-test-go-cache
+
+      - *download-backend-modules
+
+      - name: Build Desktop
+        id: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf nsis zstd
+          mise install aqua:goreleaser/nfpm
+          CANDIDATE_VERSION="$(PYTHONPATH=scripts python scripts/desktop/release_baseline.py prepare temp/desktop)"
+          VITE_APP_VERSION="$CANDIDATE_VERSION" mise run desktop:build
+          PYTHONPATH=scripts python -m unittest release.tests.release_gate_test.ReleaseGateTest.test_installed_checks_use_the_same_desktop_build
+          python scripts/desktop_package_check.py >> "$GITHUB_OUTPUT"
+          mise exec -- python scripts/desktop_e2e_linux.py package temp/desktop
+          tar --zstd -cf temp/desktop/desktop-app-linux-x64.tar.zst -C temp/desktop linux-x64
+          tar --zstd -cf temp/desktop/desktop-app-linux-arm64.tar.zst -C temp/desktop linux-arm64
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: desktop-app-linux-x64, path: temp/desktop/desktop-app-linux-x64.tar.zst, if-no-files-found: error, retention-days: 1}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: desktop-app-linux-arm64, path: temp/desktop/desktop-app-linux-arm64.tar.zst, if-no-files-found: error, retention-days: 1}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: desktop-app-win32-x64, path: temp/desktop/win32-x64, if-no-files-found: error, retention-days: 1}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: deb-amd64, path: temp/desktop/deb-amd64, if-no-files-found: error}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: deb-arm64, path: temp/desktop/deb-arm64, if-no-files-found: error}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: rpm-amd64, path: temp/desktop/rpm-amd64, if-no-files-found: error}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: rpm-arm64, path: temp/desktop/rpm-arm64, if-no-files-found: error}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: pacman-amd64, path: temp/desktop/pacman-amd64, if-no-files-found: error}
+      - run: mise run desktop:nsis
+      - run: python scripts/desktop_e2e_windows.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-windows
+          path: temp/desktop/windows-e2e
+          if-no-files-found: error
+
+  # Unit, integration and script suites
+
   test-backend:
     env: &backend-required-tests
       REQUIRED_TESTS: >-
@@ -252,12 +608,7 @@ jobs:
               sudo ln -sf "$library_path" "${library_path%.6}.5"
           done
 
-      - &download-backend-modules
-        name: Prepare locked Go modules
-        run: |
-          cd backend
-          # A proxy GOAWAY can interrupt concurrent module downloads on the same HTTP/2 connection.
-          GODEBUG=http2client=0 go mod tidy -diff
+      - *download-backend-modules
 
       - &create-backend-test-environment
         name: Create .env file for testing
@@ -392,16 +743,24 @@ jobs:
         env: *backend-test-env
         run: mise run test-group ${{ matrix.group }}
 
-
-  lint-python:
-    uses: ./.github/workflows/lint-python.yml
-
-  lint-backend:
-    runs-on: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-    timeout-minutes: 15
+  test-frontend:
+    name: test-frontend (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
 
       - name: Read locked mise bootstrap
         id: mise-bootstrap
@@ -413,7 +772,113 @@ jobs:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
           cache: false
-          install_args: 'go go@1.27.5 golangci-lint vacuum'
+          install_args: 'node pnpm go python'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job frontend
+
+      - name: Set up pnpm cache
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
+        with:
+          cache: pnpm
+
+      - name: Run frontend tests
+        run: mise run test-group frontend
+
+  test-frontend-browser-ui:
+    name: test-frontend-browser-ui (${{ matrix.arch }}, ${{ matrix.shard }}/3)
+    runs-on: ${{ matrix.runner }}
+    # An arm64 shard took up to 11 minutes with the runner's self-checks, which only the first shard
+    # of each architecture runs. A slow runner instance once needed four times as long for them.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            shard: 1
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: amd64
+            shard: 2
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: amd64
+            shard: 3
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: arm64
+            shard: 1
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - arch: arm64
+            shard: 2
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - arch: arm64
+            shard: 3
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'node pnpm go python'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job browser-ui-${{ matrix.shard }}-of-3
+
+      - name: Verify production browser UI
+        run: mise run test-group browser-ui-${{ matrix.shard }}-of-3
+
+      - name: Upload synthetic browser failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-browser-ui-${{ matrix.arch }}-${{ matrix.shard }}-of-3
+          path: frontend/browser-results/
+          retention-days: 7
+
+  test-verification-agent:
+    name: test-verification-agent (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'go ripgrep python'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job agent-test
 
       - name: Set up Go cache
         uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
@@ -422,70 +887,8 @@ jobs:
 
       - *download-backend-modules
 
-      - name: Verify Go module checksums
-        run: |
-          cd backend
-          go mod verify
-
-      - name: Run the backend lint
-        run: mise run backend:lint
-
-      - name: Scan for reachable vulnerabilities
-        run: mise run security:go
-
-  lint-frontend:
-    runs-on: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-    timeout-minutes: 15
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'node pnpm'
-
-      - name: Install dependencies
-        run: |
-          cd frontend
-          pnpm install --frozen-lockfile
-
-      - name: Run the frontend lint
-        run: mise run frontend:lint
-
-      - name: Build frontend
-        run: |
-          cd frontend
-          pnpm build
-
-  lint-shell:
-    runs-on: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-    timeout-minutes: 15
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'shellcheck'
-
-      - name: Run shellcheck
-        run: mise run lint-shell
+      - name: Run Go tests
+        run: mise run test-group agent-test
 
   test-scripts:
     name: test-scripts (${{ matrix.arch }})
@@ -507,10 +910,7 @@ jobs:
       - name: Check native runner architecture
         run: scripts/check_native_architecture.sh ${{ matrix.arch }}
 
-      - &read-test-bootstrap
-        name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
+      - *read-test-bootstrap
 
       - name: Install tools from mise.toml
         uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
@@ -523,83 +923,458 @@ jobs:
       - name: Select required tests before preparation
         run: python scripts/run_tests.py --prepare-job scripts
 
-      - &setup-test-go-cache
-        name: Set up Go cache
-        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
-        with:
-          cache: go
+      - *setup-test-go-cache
 
       - *download-backend-modules
 
       - name: Test development scripts
         run: mise run test-group scripts
 
-  build-desktop:
-    outputs: {linux: "${{ steps.packages.outputs.linux }}"}
-    name: build-desktop (amd64)
-    runs-on: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-    timeout-minutes: 25
+  # Docker E2E
+
+  e2e-docker-image:
+    needs: [build-docker-image]
+    name: e2e-docker-image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      ARTIFACT_NAME: databasus-candidate-${{ matrix.arch }}
+      ARTIFACT_PATTERN: ''
+      ARTIFACT_PATH: /tmp
+      ARTIFACT_MERGE_MULTIPLE: 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: arm64
+            runner: namespace-profile-2vcpu-4ram-ubuntu-26-arm
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh amd64
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - &download-artifact-1
+        name: Download artifact
+        id: download-artifact-1
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          pattern: ${{ env.ARTIFACT_PATTERN }}
+          path: ${{ env.ARTIFACT_PATH }}
+          merge-multiple: ${{ env.ARTIFACT_MERGE_MULTIPLE }}
+
+      - &download-artifact-2
+        name: Download artifact (attempt 2)
+        id: download-artifact-2
+        if: steps.download-artifact-1.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          pattern: ${{ env.ARTIFACT_PATTERN }}
+          path: ${{ env.ARTIFACT_PATH }}
+          merge-multiple: ${{ env.ARTIFACT_MERGE_MULTIPLE }}
+
+      - &download-artifact-3
+        name: Download artifact (attempt 3)
+        id: download-artifact-3
+        if: steps.download-artifact-2.outcome == 'failure'
+        timeout-minutes: 3
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          pattern: ${{ env.ARTIFACT_PATTERN }}
+          path: ${{ env.ARTIFACT_PATH }}
+          merge-multiple: ${{ env.ARTIFACT_MERGE_MULTIPLE }}
+
+      - name: Load the candidate image
+        run: |
+          zstd -dc /tmp/databasus-candidate-${{ matrix.arch }}.tar.zst | docker load
+          scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-candidate:${{ github.sha }}-${{ matrix.arch }}
 
       - *read-test-bootstrap
 
-      - &install-desktop-tools
-        name: Install tools from mise.toml
+      - name: Install tools from mise.toml
         uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ steps.mise-bootstrap.outputs.version }}
           sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
           cache: false
-          install_args: 'go node pnpm python'
+          install_args: 'aqua:aquasecurity/trivy'
 
-      - *setup-test-go-cache
+      - name: Check image
+        run: scripts/check_image.sh databasus-candidate:${{ github.sha }}-${{ matrix.arch }}
+
+  test-e2e-browser:
+    needs: [build-docker-image]
+    name: test-e2e-browser (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      ARTIFACT_NAME: databasus-candidate-${{ matrix.arch }}
+      ARTIFACT_PATTERN: ''
+      ARTIFACT_PATH: /tmp
+      ARTIFACT_MERGE_MULTIPLE: 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'python uv go'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job e2e-unit e2e-browser
+
+      - *download-artifact-1
+
+      - *download-artifact-2
+
+      - *download-artifact-3
+
+      - name: Load the candidate image
+        run: |
+          zstd -dc /tmp/databasus-candidate-${{ matrix.arch }}.tar.zst | docker load
+          scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-candidate:${{ github.sha }}-${{ matrix.arch }}
+
+      - name: Check the suite's own code
+        run: mise run test-group e2e-unit
+
+      - name: Run the browser end-to-end suite
+        env:
+          DATABASUS_IMAGE: databasus-candidate:${{ github.sha }}-${{ matrix.arch }}
+        run: mise run test-group e2e-browser
+
+  test-e2e-browser-lifecycle:
+    needs: [build-docker-image]
+    name: test-e2e-browser-lifecycle (${{ matrix.arch }}, ${{ matrix.group }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      ARTIFACT_NAME: databasus-candidate-${{ matrix.arch }}
+      ARTIFACT_PATTERN: ''
+      ARTIFACT_PATH: /tmp
+      ARTIFACT_MERGE_MULTIPLE: 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            group: failures
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: amd64
+            group: interruption
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: amd64
+            group: isolation
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: arm64
+            group: failures-1-of-2
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - arch: arm64
+            group: failures-2-of-2
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - arch: arm64
+            group: interruption-1-of-2
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - arch: arm64
+            group: interruption-2-of-2
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - arch: arm64
+            group: isolation-1-of-2
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+          - arch: arm64
+            group: isolation-2-of-2
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'python uv go'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job lifecycle-${{ matrix.group }}
+
+      - *download-artifact-1
+
+      - *download-artifact-2
+
+      - *download-artifact-3
+
+      - name: Load the candidate image
+        run: |
+          zstd -dc /tmp/databasus-candidate-${{ matrix.arch }}.tar.zst | docker load
+          scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-candidate:${{ github.sha }}-${{ matrix.arch }}
+
+      - name: Check the suite's cleanup and failure handling
+        env:
+          DATABASUS_IMAGE: databasus-candidate:${{ github.sha }}-${{ matrix.arch }}
+        run: mise run test-group lifecycle-${{ matrix.group }}
+
+  test-upgrade:
+    needs: [build-docker-image]
+    name: test-upgrade (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      ARTIFACT_NAME: databasus-candidate-${{ matrix.arch }}
+      ARTIFACT_PATTERN: ''
+      ARTIFACT_PATH: /tmp
+      ARTIFACT_MERGE_MULTIPLE: 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
+          - arch: arm64
+            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
+    steps:
+      # The previous release is the newest v* tag, which lives on main, so the checkout needs every tag.
+      - name: Check out code with tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'go python'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job upgrade
+
+      - name: Set up Go cache
+        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
+        with:
+          cache: go
+
+      - *download-artifact-1
+
+      - *download-artifact-2
+
+      - *download-artifact-3
+
+      - name: Load the candidate image
+        run: |
+          zstd -dc /tmp/databasus-candidate-${{ matrix.arch }}.tar.zst | docker load
+          scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-candidate:${{ github.sha }}-${{ matrix.arch }}
+
+      - name: Run the upgrade test
+        env:
+          DATABASUS_IMAGE: databasus-candidate:${{ github.sha }}-${{ matrix.arch }}
+        run: mise run test-group upgrade
+
+  test-filesystems:
+    needs: [build-docker-image]
+    name: test-filesystems (${{ matrix.arch }}, ${{ matrix.group }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      ARTIFACT_NAME: databasus-candidate-${{ matrix.arch }}
+      ARTIFACT_PATTERN: ''
+      ARTIFACT_PATH: /tmp
+      ARTIFACT_MERGE_MULTIPLE: 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: permissions
+            arch: amd64
+            runner: namespace-profile-2vcpu-4ram-ubuntu-26-x64
+          - group: permissions
+            arch: arm64
+            runner: namespace-profile-2vcpu-4ram-ubuntu-26-arm
+          - group: upgrades
+            arch: amd64
+            runner: namespace-profile-2vcpu-4ram-ubuntu-26-x64
+          - group: upgrades
+            arch: arm64
+            runner: namespace-profile-2vcpu-4ram-ubuntu-26-arm
+          - group: lifecycle
+            arch: amd64
+            runner: namespace-profile-2vcpu-4ram-ubuntu-26-x64
+          - group: lifecycle
+            arch: arm64
+            runner: namespace-profile-2vcpu-4ram-ubuntu-26-arm
+          # The Docker engine on Namespace runners has no CIFS or NFS kernel support, so
+          # the network filesystem cases can only mount their volumes on GitHub runners.
+          - group: network
+            arch: amd64
+            runner: ubuntu-24.04
+          - group: network
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'go python'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job filesystem-${{ matrix.group }}
+
+      - name: Install network filesystem clients
+        if: matrix.group == 'network'
+        run: sudo apt-get update && sudo apt-get install -y cifs-utils nfs-common
+
+      - *download-artifact-1
+
+      - *download-artifact-2
+
+      - *download-artifact-3
+
+      - name: Load the candidate image
+        run: |
+          zstd -dc /tmp/databasus-candidate-${{ matrix.arch }}.tar.zst | docker load
+          scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-candidate:${{ github.sha }}-${{ matrix.arch }}
+
+      - name: Run filesystem suite
+        env:
+          DATABASUS_IMAGE: databasus-candidate:${{ github.sha }}-${{ matrix.arch }}
+          CASE_GROUP: ${{ matrix.group }}
+        run: mise run test-group filesystem-${{ matrix.group }}
+
+  e2e-verification-agent-podman:
+    # Namespace runners are containers without systemd whose seccomp profile denies
+    # pivot_root, so rootful Podman cannot start containers there.
+    name: e2e-verification-agent-podman (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
+
+      - name: Read locked mise bootstrap
+        id: mise-bootstrap
+        uses: ./.github/actions/read-mise-bootstrap
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ steps.mise-bootstrap.outputs.version }}
+          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
+          cache: false
+          install_args: 'go python jq'
+
+      - name: Select required tests before preparation
+        run: python scripts/run_tests.py --prepare-job agent-e2e-podman
+
+      - *install-database-clients
 
       - *download-backend-modules
 
-      - name: Build Desktop
-        id: packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq patchelf nsis zstd
-          mise install aqua:goreleaser/nfpm
-          CANDIDATE_VERSION="$(PYTHONPATH=scripts python scripts/desktop/release_baseline.py prepare temp/desktop)"
-          VITE_APP_VERSION="$CANDIDATE_VERSION" mise run desktop:build
-          PYTHONPATH=scripts python -m unittest release.tests.release_gate_test.ReleaseGateTest.test_installed_checks_use_the_same_desktop_build
-          python scripts/desktop_package_check.py >> "$GITHUB_OUTPUT"
-          mise exec -- python scripts/desktop_e2e_linux.py package temp/desktop
-          tar --zstd -cf temp/desktop/desktop-app-linux-x64.tar.zst -C temp/desktop linux-x64
-          tar --zstd -cf temp/desktop/desktop-app-linux-arm64.tar.zst -C temp/desktop linux-arm64
+      - *create-backend-test-environment
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: desktop-app-linux-x64, path: temp/desktop/desktop-app-linux-x64.tar.zst, if-no-files-found: error, retention-days: 1}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: desktop-app-linux-arm64, path: temp/desktop/desktop-app-linux-arm64.tar.zst, if-no-files-found: error, retention-days: 1}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: desktop-app-win32-x64, path: temp/desktop/win32-x64, if-no-files-found: error, retention-days: 1}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: deb-amd64, path: temp/desktop/deb-amd64, if-no-files-found: error}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: deb-arm64, path: temp/desktop/deb-arm64, if-no-files-found: error}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: rpm-amd64, path: temp/desktop/rpm-amd64, if-no-files-found: error}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: rpm-arm64, path: temp/desktop/rpm-arm64, if-no-files-found: error}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: pacman-amd64, path: temp/desktop/pacman-amd64, if-no-files-found: error}
-      - run: mise run desktop:nsis
-      - run: python scripts/desktop_e2e_windows.py
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: desktop-windows
-          path: temp/desktop/windows-e2e
-          if-no-files-found: error
+      - *start-backend-test-database
+
+      - *wait-for-backend-test-database
+
+      - *create-backend-test-directories
+
+      - name: Start rootful Podman socket
+        run: |
+          sudo apt-get install -y acl podman
+          sudo systemctl start podman.socket
+          sudo setfacl -m u:"$USER":x /run/podman
+          sudo setfacl -m u:"$USER":rw /run/podman/podman.sock
+          sudo podman version
+          sudo podman info --format '{{.Host.OCIRuntime.Name}}'
+
+      - name: Pull pinned verification images before the parallel Podman scenarios
+        env:
+          PLATFORM: ${{ matrix.arch == 'amd64' && 'linux-x64' || 'linux-arm64' }}
+        run: |
+          for major in 18 19; do
+            version=$(jq -er --arg major "$major" '.[$major]' backend/internal/agent/container/postgres_versions.json)
+            digest=$(jq -er --arg version "$version" --arg platform "$PLATFORM" \
+              '.images["databasus/verification-postgres:" + $version].platforms[$platform]' backend/internal/lib/testimages/images.json)
+            sudo podman pull "docker.io/databasus/verification-postgres@$digest"
+          done
+
+      - name: Run e2e tests on Podman
+        run: mise run test-group agent-e2e-podman
+
+      - name: Cleanup
+        if: always()
+        run: |
+          sudo podman ps -aq --filter label=databasus.verification.agent_id | xargs -r sudo podman rm -f || true
+          sudo podman network ls -q --filter label=databasus.verification.agent_id | xargs -r sudo podman network rm || true
+
+  # Desktop E2E
 
   test-desktop-linux:
     needs: build-desktop
@@ -704,769 +1479,7 @@ jobs:
       - shell: powershell
         run: powershell.exe -NoProfile -File .\scripts\desktop_app_windows.ps1 -Workspace $PWD.Path -AppPath "$PWD\temp\desktop-app\win32-x64"
 
-  lint-workflows:
-    runs-on: namespace-profile-2vcpu-4ram-ubuntu-26-x64
-    timeout-minutes: 15
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'actionlint'
-
-      - name: Run actionlint
-        run: mise run lint-workflows
-
-  dockerfile-scan:
-    runs-on: namespace-profile-2vcpu-4ram-ubuntu-26-x64
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'aqua:aquasecurity/trivy'
-
-      - name: Trivy Dockerfile misconfiguration scan
-        run: |
-          trivy config --severity HIGH,CRITICAL --exit-code 1 Dockerfile
-          trivy config --severity HIGH,CRITICAL --exit-code 1 backend/cmd/verification-agent/images/postgres/Dockerfile
-          trivy config --severity HIGH,CRITICAL --exit-code 1 e2e/docker-storage/nfs/Dockerfile
-          trivy config --severity HIGH,CRITICAL --exit-code 1 backend/internal/lib/testcontainers/testdata/sftp/Dockerfile
-          trivy config --severity HIGH,CRITICAL --exit-code 1 backend/internal/lib/testcontainers/testdata/ftp/Dockerfile
-
-  test-frontend:
-    name: test-frontend (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'node pnpm go python'
-
-      - name: Select required tests before preparation
-        run: python scripts/run_tests.py --prepare-job frontend
-
-      - name: Set up pnpm cache
-        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
-        with:
-          cache: pnpm
-
-      - name: Run frontend tests
-        run: mise run test-group frontend
-
-
-  test-frontend-browser-ui:
-    name: test-frontend-browser-ui (${{ matrix.arch }}, ${{ matrix.shard }}/3)
-    runs-on: ${{ matrix.runner }}
-    # An arm64 shard took up to 11 minutes with the runner's self-checks, which only the first shard
-    # of each architecture runs. A slow runner instance once needed four times as long for them.
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            shard: 1
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: amd64
-            shard: 2
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: amd64
-            shard: 3
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: arm64
-            shard: 1
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - arch: arm64
-            shard: 2
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - arch: arm64
-            shard: 3
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'node pnpm go python'
-
-      - name: Select required tests before preparation
-        run: python scripts/run_tests.py --prepare-job browser-ui-${{ matrix.shard }}-of-3
-
-      - name: Verify production browser UI
-        run: mise run test-group browser-ui-${{ matrix.shard }}-of-3
-
-      - name: Upload synthetic browser failure artifacts
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: frontend-browser-ui-${{ matrix.arch }}-${{ matrix.shard }}-of-3
-          path: frontend/browser-results/
-          retention-days: 7
-
-  test-e2e-browser:
-    needs: [build-storage-image]
-    name: test-e2e-browser (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    env:
-      ARTIFACT_NAME: databasus-storage-test-${{ matrix.arch }}
-      ARTIFACT_PATTERN: ''
-      ARTIFACT_PATH: /tmp
-      ARTIFACT_MERGE_MULTIPLE: 'false'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'python uv go'
-
-      - name: Select required tests before preparation
-        run: python scripts/run_tests.py --prepare-job e2e-unit e2e-browser
-
-      - &download-artifact-1
-        name: Download artifact
-        id: download-artifact-1
-        continue-on-error: true
-        timeout-minutes: 3
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          pattern: ${{ env.ARTIFACT_PATTERN }}
-          path: ${{ env.ARTIFACT_PATH }}
-          merge-multiple: ${{ env.ARTIFACT_MERGE_MULTIPLE }}
-
-      - &download-artifact-2
-        name: Download artifact (attempt 2)
-        id: download-artifact-2
-        if: steps.download-artifact-1.outcome == 'failure'
-        continue-on-error: true
-        timeout-minutes: 3
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          pattern: ${{ env.ARTIFACT_PATTERN }}
-          path: ${{ env.ARTIFACT_PATH }}
-          merge-multiple: ${{ env.ARTIFACT_MERGE_MULTIPLE }}
-
-      - &download-artifact-3
-        name: Download artifact (attempt 3)
-        id: download-artifact-3
-        if: steps.download-artifact-2.outcome == 'failure'
-        timeout-minutes: 3
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          pattern: ${{ env.ARTIFACT_PATTERN }}
-          path: ${{ env.ARTIFACT_PATH }}
-          merge-multiple: ${{ env.ARTIFACT_MERGE_MULTIPLE }}
-
-      - name: Load the storage candidate
-        run: |
-          zstd -dc /tmp/databasus-storage-test-${{ matrix.arch }}.tar.zst | docker load
-          scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-
-      - name: Check the suite's own code
-        run: mise run test-group e2e-unit
-
-      - name: Run the browser end-to-end suite
-        env:
-          DATABASUS_IMAGE: databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-        run: mise run test-group e2e-browser
-
-  test-e2e-browser-lifecycle:
-    needs: [build-storage-image]
-    name: test-e2e-browser-lifecycle (${{ matrix.arch }}, ${{ matrix.group }})
-    runs-on: ${{ matrix.runner }}
-    # Each probe starts a fresh Compose project. On loaded arm64 runners the group can exceed 30 minutes.
-    timeout-minutes: ${{ matrix.arch == 'arm64' && 50 || 30 }}
-    env:
-      ARTIFACT_NAME: databasus-storage-test-${{ matrix.arch }}
-      ARTIFACT_PATTERN: ''
-      ARTIFACT_PATH: /tmp
-      ARTIFACT_MERGE_MULTIPLE: 'false'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            group: failures
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: amd64
-            group: interruption
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: amd64
-            group: isolation
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: arm64
-            group: failures
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - arch: arm64
-            group: interruption
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-          - arch: arm64
-            group: isolation
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'python uv go'
-
-      - name: Select required tests before preparation
-        run: python scripts/run_tests.py --prepare-job lifecycle-${{ matrix.group }}
-
-      - *download-artifact-1
-
-      - *download-artifact-2
-
-      - *download-artifact-3
-
-      - name: Load the storage candidate
-        run: |
-          zstd -dc /tmp/databasus-storage-test-${{ matrix.arch }}.tar.zst | docker load
-          scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-
-      - name: Check the suite's cleanup and failure handling
-        env:
-          DATABASUS_IMAGE: databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-        run: mise run test-group lifecycle-${{ matrix.group }}
-
-  test-verification-agent:
-    name: test-verification-agent (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'go ripgrep python'
-
-      - name: Select required tests before preparation
-        run: python scripts/run_tests.py --prepare-job agent-test
-
-      - name: Set up Go cache
-        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
-        with:
-          cache: go
-
-      - *download-backend-modules
-
-      - name: Run Go tests
-        run: mise run test-group agent-test
-
-  e2e-verification-agent-podman:
-    # Namespace runners are containers without systemd whose seccomp profile denies
-    # pivot_root, so rootful Podman cannot start containers there.
-    name: e2e-verification-agent-podman (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'go python jq'
-
-      - name: Select required tests before preparation
-        run: python scripts/run_tests.py --prepare-job agent-e2e-podman
-
-      - *install-database-clients
-
-      - *download-backend-modules
-
-      - *create-backend-test-environment
-
-      - *start-backend-test-database
-
-      - *wait-for-backend-test-database
-
-      - *create-backend-test-directories
-
-      - name: Start rootful Podman socket
-        run: |
-          sudo apt-get install -y acl podman
-          sudo systemctl start podman.socket
-          sudo setfacl -m u:"$USER":x /run/podman
-          sudo setfacl -m u:"$USER":rw /run/podman/podman.sock
-          sudo podman version
-          sudo podman info --format '{{.Host.OCIRuntime.Name}}'
-
-      - name: Pull pinned verification images before the parallel Podman scenarios
-        env:
-          PLATFORM: ${{ matrix.arch == 'amd64' && 'linux-x64' || 'linux-arm64' }}
-        run: |
-          for major in 18 19; do
-            version=$(jq -er --arg major "$major" '.[$major]' backend/internal/agent/container/postgres_versions.json)
-            digest=$(jq -er --arg version "$version" --arg platform "$PLATFORM" \
-              '.images["databasus/verification-postgres:" + $version].platforms[$platform]' backend/internal/lib/testimages/images.json)
-            sudo podman pull "docker.io/databasus/verification-postgres@$digest"
-          done
-
-      - name: Run e2e tests on Podman
-        run: mise run test-group agent-e2e-podman
-
-      - name: Cleanup
-        if: always()
-        run: |
-          sudo podman ps -aq --filter label=databasus.verification.agent_id | xargs -r sudo podman rm -f || true
-          sudo podman network ls -q --filter label=databasus.verification.agent_id | xargs -r sudo podman network rm || true
-
-  build-storage-image:
-    name: build-storage-image (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    env:
-      ARTIFACT_NAME: databasus-storage-test-${{ matrix.arch }}
-      ARTIFACT_PATH: /tmp/databasus-storage-test-${{ matrix.arch }}.tar.zst
-      ARTIFACT_TIMEOUT_MINUTES: '5'
-      ARTIFACT_COMPRESSION_LEVEL: '0'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Build native storage candidate and load locally
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          push: false
-          load: true
-          platforms: linux/${{ matrix.arch }}
-          build-args: |
-            APP_VERSION=storage-${{ github.sha }}
-          tags: databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-
-      - name: Export the storage candidate
-        run: docker save databasus-storage-test:${{ github.sha }}-${{ matrix.arch }} | zstd -T0 -3 > /tmp/databasus-storage-test-${{ matrix.arch }}.tar.zst
-
-      - &upload-artifact-1
-        name: Upload artifact
-        id: upload-artifact-1
-        continue-on-error: true
-        timeout-minutes: ${{ fromJSON(env.ARTIFACT_TIMEOUT_MINUTES) }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ env.ARTIFACT_PATH }}
-          compression-level: ${{ env.ARTIFACT_COMPRESSION_LEVEL }}
-          retention-days: 1
-          if-no-files-found: error
-          overwrite: true
-
-      - &upload-artifact-2
-        name: Upload artifact (attempt 2)
-        id: upload-artifact-2
-        if: steps.upload-artifact-1.outcome == 'failure'
-        continue-on-error: true
-        timeout-minutes: ${{ fromJSON(env.ARTIFACT_TIMEOUT_MINUTES) }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ env.ARTIFACT_PATH }}
-          compression-level: ${{ env.ARTIFACT_COMPRESSION_LEVEL }}
-          retention-days: 1
-          if-no-files-found: error
-          overwrite: true
-
-      - &upload-artifact-3
-        name: Upload artifact (attempt 3)
-        id: upload-artifact-3
-        if: steps.upload-artifact-2.outcome == 'failure'
-        timeout-minutes: ${{ fromJSON(env.ARTIFACT_TIMEOUT_MINUTES) }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ env.ARTIFACT_PATH }}
-          compression-level: ${{ env.ARTIFACT_COMPRESSION_LEVEL }}
-          retention-days: 1
-          if-no-files-found: error
-          overwrite: true
-
-  test-filesystems:
-    needs: [build-storage-image]
-    name: test-filesystems (${{ matrix.arch }}, ${{ matrix.group }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    env:
-      ARTIFACT_NAME: databasus-storage-test-${{ matrix.arch }}
-      ARTIFACT_PATTERN: ''
-      ARTIFACT_PATH: /tmp
-      ARTIFACT_MERGE_MULTIPLE: 'false'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - group: permissions
-            arch: amd64
-            runner: namespace-profile-2vcpu-4ram-ubuntu-26-x64
-          - group: permissions
-            arch: arm64
-            runner: namespace-profile-2vcpu-4ram-ubuntu-26-arm
-          - group: upgrades
-            arch: amd64
-            runner: namespace-profile-2vcpu-4ram-ubuntu-26-x64
-          - group: upgrades
-            arch: arm64
-            runner: namespace-profile-2vcpu-4ram-ubuntu-26-arm
-          - group: lifecycle
-            arch: amd64
-            runner: namespace-profile-2vcpu-4ram-ubuntu-26-x64
-          - group: lifecycle
-            arch: arm64
-            runner: namespace-profile-2vcpu-4ram-ubuntu-26-arm
-          # The Docker engine on Namespace runners has no CIFS or NFS kernel support, so
-          # the network filesystem cases can only mount their volumes on GitHub runners.
-          - group: network
-            arch: amd64
-            runner: ubuntu-24.04
-          - group: network
-            arch: arm64
-            runner: ubuntu-24.04-arm
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'go python'
-
-      - name: Select required tests before preparation
-        run: python scripts/run_tests.py --prepare-job filesystem-${{ matrix.group }}
-
-      - name: Install network filesystem clients
-        if: matrix.group == 'network'
-        run: sudo apt-get update && sudo apt-get install -y cifs-utils nfs-common
-
-      - *download-artifact-1
-
-      - *download-artifact-2
-
-      - *download-artifact-3
-
-      - name: Load the storage candidate
-        run: |
-          zstd -dc /tmp/databasus-storage-test-${{ matrix.arch }}.tar.zst | docker load
-          scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-
-      - name: Run filesystem suite
-        env:
-          DATABASUS_IMAGE: databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-          CASE_GROUP: ${{ matrix.group }}
-        run: mise run test-group filesystem-${{ matrix.group }}
-
-  test-upgrade:
-    needs: [build-storage-image]
-    name: test-upgrade (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    env:
-      ARTIFACT_NAME: databasus-storage-test-${{ matrix.arch }}
-      ARTIFACT_PATTERN: ''
-      ARTIFACT_PATH: /tmp
-      ARTIFACT_MERGE_MULTIPLE: 'false'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-    steps:
-      # The previous release is the newest v* tag, which lives on main, so the checkout needs every tag.
-      - name: Check out code with tags
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'go python'
-
-      - name: Select required tests before preparation
-        run: python scripts/run_tests.py --prepare-job upgrade
-
-      - name: Set up Go cache
-        uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
-        with:
-          cache: go
-
-      - *download-artifact-1
-
-      - *download-artifact-2
-
-      - *download-artifact-3
-
-      - name: Load the storage candidate
-        run: |
-          zstd -dc /tmp/databasus-storage-test-${{ matrix.arch }}.tar.zst | docker load
-          scripts/check_native_architecture.sh ${{ matrix.arch }} databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-
-      - name: Run the upgrade test
-        env:
-          DATABASUS_IMAGE: databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}
-        run: mise run test-group upgrade
-
-  build-image:
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            platform: linux/amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: arm64
-            platform: linux/arm64
-            runner: namespace-profile-2vcpu-4ram-ubuntu-26-arm
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Build image and load locally
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          push: false
-          load: true
-          platforms: ${{ matrix.platform }}
-          build-args: |
-            APP_VERSION=ci-${{ github.sha }}
-          tags: |
-            databasus:smoke-${{ github.sha }}
-
-      - name: Read locked mise bootstrap
-        id: mise-bootstrap
-        uses: ./.github/actions/read-mise-bootstrap
-
-      - name: Install tools from mise.toml
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: ${{ steps.mise-bootstrap.outputs.version }}
-          sha256: ${{ steps.mise-bootstrap.outputs.sha256 }}
-          cache: false
-          install_args: 'aqua:aquasecurity/trivy'
-
-      - name: Check image
-        run: scripts/check_image.sh databasus:smoke-${{ github.sha }}
-
-  build-verification-image:
-    name: build-verification-image (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-26-x64
-          - arch: arm64
-            runner: namespace-profile-4vcpu-8ram-ubuntu-22-arm
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # A representative major checks the Dockerfile before version selection;
-      # publishing builds the full multi-arch matrix.
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh ${{ matrix.arch }}
-
-      - name: Read pinned PostgreSQL version
-        id: pinned-postgres-version
-        run: |
-          version=$(jq -er '."16"' backend/internal/agent/container/postgres_versions.json)
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-
-      - name: Build native verification image (no push)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: backend/cmd/verification-agent/images/postgres
-          push: false
-          platforms: linux/${{ matrix.arch }}
-          build-args: |
-            PG_MAJOR=16
-            PG_SERVER_VERSION=${{ steps.pinned-postgres-version.outputs.version }}
-
-  # Reports under its own CodeQL configuration, which scripts/check_codeql_alerts.sh relies on.
-  code-scanning:
-    permissions:
-      contents: read
-      actions: read
-      security-events: write
-    uses: ./.github/workflows/codeql.yml
-    with:
-      is-release-gate: true
-
-  dependency-review:
-    uses: ./.github/workflows/dependency-review.yml
+  # Gate and release
 
   determine-version:
     runs-on: namespace-profile-2vcpu-4ram-ubuntu-26-x64
@@ -1497,7 +1510,7 @@ jobs:
         test-filesystems,
         test-upgrade,
         lint-workflows,
-        build-image,
+        e2e-docker-image,
         build-verification-image,
         code-scanning,
       ]
@@ -1596,6 +1609,48 @@ jobs:
             echo "No version bump needed"
           fi
 
+  build-desktop-release:
+    name: build-desktop-release (amd64)
+    runs-on: namespace-profile-8vcpu-16ram-ubuntu-22-x64
+    timeout-minutes: 25
+    needs: [determine-version]
+    if: ${{ needs.determine-version.outputs.should_release == 'true' }}
+    env:
+      ARTIFACT_NAME: desktop-release
+      ARTIFACT_PATH: temp/desktop/release
+      ARTIFACT_TIMEOUT_MINUTES: '5'
+      ARTIFACT_COMPRESSION_LEVEL: '0'
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check native runner architecture
+        run: scripts/check_native_architecture.sh amd64
+
+      - *read-test-bootstrap
+
+      - *install-desktop-tools
+
+      - *setup-test-go-cache
+
+      - *download-backend-modules
+
+      - name: Build and package Desktop release installers
+        env:
+          VITE_APP_VERSION: ${{ needs.determine-version.outputs.new_version }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf nsis
+          mise install aqua:goreleaser/nfpm
+          mise run desktop:build
+          mise exec -- python scripts/desktop_package.py release temp/desktop/release
+
+      - *upload-artifact-1
+
+      - *upload-artifact-2
+
+      - *upload-artifact-3
+
   push-image:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -1604,7 +1659,7 @@ jobs:
       ARTIFACT_PATH: /tmp/digests/*
       ARTIFACT_TIMEOUT_MINUTES: '3'
       ARTIFACT_COMPRESSION_LEVEL: '6'
-    needs: [determine-version, build-image]
+    needs: [determine-version, e2e-docker-image]
     if: ${{ needs.determine-version.outputs.should_release == 'true' }}
     permissions:
       contents: read
@@ -1838,48 +1893,6 @@ jobs:
             -t "databasus/verification-postgres:${{ matrix.major }}" \
             -t "databasus/verification-postgres:${{ matrix.major }}-v${VERSION}" \
             "${platform_image_refs[@]}"
-
-  build-desktop-release:
-    name: build-desktop-release (amd64)
-    runs-on: namespace-profile-8vcpu-16ram-ubuntu-22-x64
-    timeout-minutes: 25
-    needs: [determine-version]
-    if: ${{ needs.determine-version.outputs.should_release == 'true' }}
-    env:
-      ARTIFACT_NAME: desktop-release
-      ARTIFACT_PATH: temp/desktop/release
-      ARTIFACT_TIMEOUT_MINUTES: '5'
-      ARTIFACT_COMPRESSION_LEVEL: '0'
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check native runner architecture
-        run: scripts/check_native_architecture.sh amd64
-
-      - *read-test-bootstrap
-
-      - *install-desktop-tools
-
-      - *setup-test-go-cache
-
-      - *download-backend-modules
-
-      - name: Build and package Desktop release installers
-        env:
-          VITE_APP_VERSION: ${{ needs.determine-version.outputs.new_version }}
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq patchelf nsis
-          mise install aqua:goreleaser/nfpm
-          mise run desktop:build
-          mise exec -- python scripts/desktop_package.py release temp/desktop/release
-
-      - *upload-artifact-1
-
-      - *upload-artifact-2
-
-      - *upload-artifact-3
 
   release:
     runs-on: namespace-profile-2vcpu-4ram-ubuntu-26-x64

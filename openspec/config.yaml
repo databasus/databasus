@@ -53,7 +53,7 @@ rules:
     - Simplify the whole request before estimating. Plan one independently verifiable outcome per change, preferably one capability and up to 100 added or replaced lines, with no minimum. Keep fixes with their evidence. Separate unrelated fixes.
     - In Impact, estimate all handwritten additions including tests, translations and guidance. Exclude OpenSpec changes and specs, generated output, dependency locks and backend/api/openapi.yaml. Explain coupled deltas.
     - >-
-      Above 300 lines, remove unnecessary work and estimate again. Only if 301–500 remain, use "Size rationale: <reason>" in Impact to explain what you tried to cut and which guarantee or check further cuts would lose. Above 500 split by outcome without losing distinct checks. Only a preapproved behavior-preserving refactor may exceed 500. Declare it in Impact with "Behavior-preserving refactor: yes" on its own line.
+      Above 300 lines, remove unnecessary work and estimate again. If more than 300 remain, use "Size rationale: <reason>" in Impact to explain what you tried to cut and which guarantee or check further cuts would lose. Above 500 lines, consider splitting by outcome without losing distinct checks. For a preapproved behavior-preserving refactor above 500 lines, use "Behavior-preserving refactor: yes" on its own line in Impact instead of a size rationale.
     - When splitting work into changes, choose an implementation order that respects dependencies. Number every part consecutively in that order (01-, 02-, 03- and so on). Relate each part to the goal and list its build and verification prerequisites.
     - Name the module AGENTS.md files the change answers to.
     - Include an explicit out-of-scope list; scope creep is the main failure mode here.
@@ -88,7 +88,7 @@ operations:
       - Implement a numbered series in ascending order. Finish each change before starting the next, even when they are independent.
       - >-
         Before implementation run git rev-parse HEAD and record "Change baseline: <full hash>" under Impact in proposal.md. Keep it fixed across commits and retries. Follow "Owned paths:" with one plain "- path" per repository-relative file. Keep additions, deletions and both sides of moves current. Isolate unrelated edits in shared files before measuring. Never subtract them by hand.
-      - Run scripts/opencode-review.sh change-budget <change> during implementation and before review. Above 300 lines, simplify the actual patch and remeasure even if the estimate was justified. Reuse existing code and checks before adding more. Apply the proposal sizing rules to what remains. Verify explicit advance refactor approval in chat yourself or split, even if review passes.
+      - Run scripts/opencode-review.sh change-budget <change> during implementation and before review. Above 300 lines, simplify the actual patch and remeasure even if the estimate was justified. Reuse existing code and checks before adding more. Claim the refactor exemption only after verifying explicit advance approval in chat. Otherwise apply the ordinary proposal sizing rules.
       - Before finishing, run the formatter and linter for each affected directory and finish with mise run test-change <change>, never mise run test.
       - Resolve every blocking review finding before finishing; never apply a scope finding without the user's consent.
       - Keep tests.md matching the diff - add an affected area the plan missed, drop one the change no longer affects.

@@ -26,7 +26,7 @@ class CiEventsTest(unittest.TestCase):
         self.assertNotIn("develop", triggers)
 
         jobs = get_jobs(workflow)
-        for job_name in RELEASE_GATE_JOBS | {"build-storage-image"}:
+        for job_name in RELEASE_GATE_JOBS | {"build-docker-image"}:
             with self.subTest(job_name=job_name):
                 self.assertNotRegex(jobs[job_name], r"(?m)^    if:")
 

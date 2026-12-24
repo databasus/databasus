@@ -10,6 +10,28 @@ from pathlib import Path
 from test_plan import DEFAULT_SUITES, FrontendSelector, SuiteSelector, read_plan
 
 ROOT = Path(__file__).resolve().parents[2]
+LIFECYCLE_SHARD_PATTERN = re.compile(
+    r"^lifecycle-(failures|interruption|isolation)-([0-9]+)-of-([0-9]+)$"
+)
+
+
+def parse_lifecycle_shard(name: str) -> tuple[str, int, int] | None:
+    match = LIFECYCLE_SHARD_PATTERN.fullmatch(name)
+    if match is None:
+        return None
+
+    group, raw_index, raw_count = match.groups()
+    index, count = int(raw_index), int(raw_count)
+    if (
+        raw_index != str(index)
+        or raw_count != str(count)
+        or index < 1
+        or count < 1
+        or index > count
+    ):
+        raise ValueError(f"invalid lifecycle shard {name}")
+
+    return group, index, count
 
 
 def get_string(record: object, key: str, default: str | None = None) -> str:
@@ -155,7 +177,17 @@ def check_browser_shard(name: str) -> None:
 
 
 def select_groups(names: list[str], required: list[str]) -> dict[str, Selection]:
-    platform, suites, plans = get_plans(names, required, [])
+    lifecycle_shards: dict[str, tuple[str, int, int]] = {}
+    plan_names: list[str] = []
+    for name in names:
+        shard = parse_lifecycle_shard(name)
+        if shard is not None:
+            lifecycle_shards[name] = shard
+            plan_names.append(f"lifecycle-{shard[0]}")
+        else:
+            plan_names.append(name)
+
+    platform, suites, plans = get_plans(plan_names, required, [])
     selections = {}
     for name in names:
         selection = Selection(platform, group=name)
@@ -165,6 +197,8 @@ def select_groups(names: list[str], required: list[str]) -> dict[str, Selection]
             selection.add_suite(suites, "browser-ui")
             if selection.suites:
                 check_browser_shard(name)
+        elif name in lifecycle_shards:
+            selection.add_suite(suites, f"lifecycle-{lifecycle_shards[name][0]}")
         elif isinstance(plan := plans.get(name), dict):
             load_backend(selection, plan)
         else:

@@ -123,7 +123,7 @@ class FrontendCiTest(unittest.TestCase):
                 "test-filesystems",
                 "test-upgrade",
                 "lint-workflows",
-                "build-image",
+                "e2e-docker-image",
                 "build-verification-image",
                 "code-scanning",
                 "lint-frontend",
@@ -202,14 +202,12 @@ class FrontendCiTest(unittest.TestCase):
         self,
     ) -> None:
         job = get_jobs(self.workflow)["test-e2e-browser"]
-        self.assertIn("needs: [build-storage-image]", job)
+        self.assertIn("needs: [build-docker-image]", job)
         self.assertNotRegex(job, r"(?m)^    if:")
         self.assertIn("install_args: 'python uv go'", job)
-        self.assertIn("databasus-storage-test-${{ matrix.arch }}.tar.zst | docker load", job)
+        self.assertIn("databasus-candidate-${{ matrix.arch }}.tar.zst | docker load", job)
         self.assertEqual(
-            job.count(
-                "DATABASUS_IMAGE: databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}"
-            ),
+            job.count("DATABASUS_IMAGE: databasus-candidate:${{ github.sha }}-${{ matrix.arch }}"),
             1,
         )
         self.assertLess(
@@ -218,17 +216,32 @@ class FrontendCiTest(unittest.TestCase):
         )
         self.assertNotIn("run: mise run test-group e2e-lifecycle", job)
         lifecycle = get_jobs(self.workflow)["test-e2e-browser-lifecycle"]
-        self.assertIn("needs: [build-storage-image]", lifecycle)
+        self.assertIn("needs: [build-docker-image]", lifecycle)
         self.assertNotRegex(lifecycle, r"(?m)^    if:")
+        self.assertIn("timeout-minutes: 30", lifecycle)
         self.assertIn("install_args: 'python uv go'", lifecycle)
         self.assertIn("run: mise run test-group lifecycle-${{ matrix.group }}", lifecycle)
         self.assertNotIn("run: mise run test-group e2e-browser", lifecycle)
         self.assertNotIn("run: mise run test-group e2e-unit", lifecycle)
         self.assertEqual(
             lifecycle.count(
-                "DATABASUS_IMAGE: databasus-storage-test:${{ github.sha }}-${{ matrix.arch }}"
+                "DATABASUS_IMAGE: databasus-candidate:${{ github.sha }}-${{ matrix.arch }}"
             ),
             1,
+        )
+        self.assertCountEqual(
+            re.findall(r"- arch: (\S+)\n\s+group: (\S+)\n", lifecycle),
+            [
+                ("amd64", "failures"),
+                ("amd64", "interruption"),
+                ("amd64", "isolation"),
+                ("arm64", "failures-1-of-2"),
+                ("arm64", "failures-2-of-2"),
+                ("arm64", "interruption-1-of-2"),
+                ("arm64", "interruption-2-of-2"),
+                ("arm64", "isolation-1-of-2"),
+                ("arm64", "isolation-2-of-2"),
+            ],
         )
         self.assertEqual(
             get_step_names_allowed_to_fail(lifecycle), DOWNLOAD_ATTEMPTS_ALLOWED_TO_FAIL

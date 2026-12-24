@@ -22,7 +22,7 @@ Sum numeric additions for Go, Python, JS, TS, TSX, MJS, CJS, MTS, shell (`.sh`),
 
 Start with one coherent result that can be verified on its own. Keep the implementation and the evidence it needs together. A 15-line restore fix is complete once it works and its regression is covered. An unrelated 20-line scheduling fix belongs in a separate change.
 
-Follow the [OpenSpec sizing rules and exclusions](openspec/config.yaml) for each outcome. Above 300 lines, simplify and measure again. Justify only a remaining 301–500 lines. If more than 500 remain, split by outcome unless the user explicitly approved a behavior-preserving refactor in advance.
+Follow the [OpenSpec sizing rules and exclusions](openspec/config.yaml) for each outcome.
 
 Count Git additions from the start of this change through its final state, including intermediate commits, staged and unstaged work and new files. A replaced line counts once. Deletions are unlimited and give no credit. Rewriting 450 lines and deleting 2,000 costs 450. Keep blank lines and readable names.
 

@@ -345,7 +345,7 @@ Reviewers SHALL NOT block on test volume or ratio alone. The overall change budg
 
 #### Scenario: Necessary tests exceed the change budget
 - **WHEN** a feature consists of 501 lines of necessary test coverage
-- **THEN** the change needs a split under the total budget, and the reviewer cannot demand deletion based on the number of test lines alone
+- **THEN** the reviewer recommends splitting by outcome and accepts a justified change without demanding deletion based on the number of test lines alone
 
 ### Requirement: Full review coverage
 Parallel read-only review SHALL trace every delta requirement and scenario to behavior, check code against the design and report reachable defects. Related checks may share a reviewer. Each receives common rules and only its assignments, including repeat guidance for completed roles on partial retry. A quick check counts only for decisions whose scope and evidence it fully covers.

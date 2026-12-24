@@ -311,3 +311,29 @@ class ShardSelectionTest(unittest.TestCase):
         for name in ("other-0-of-3", "physical-4-of-3", "cnpg-1-of-7", "unknown"):
             with self.assertRaises(ValueError):
                 select_group(name)
+
+    def test_selects_valid_lifecycle_shards_and_rejects_invalid_ones(self) -> None:
+        valid_shards = [
+            (f"lifecycle-{group_name}-{shard_index}-of-2", f"lifecycle-{group_name}")
+            for group_name in ("failures", "interruption", "isolation")
+            for shard_index in (1, 2)
+        ]
+        selections = select_groups([name for name, _ in valid_shards], [])
+
+        for shard_name, lifecycle_suite in valid_shards:
+            with self.subTest(group=shard_name):
+                selected = selections[shard_name]
+                self.assertEqual(selected.group, shard_name)
+                self.assertEqual(selected.suites, [lifecycle_suite])
+                self.assertEqual(selected.backend, [])
+
+        for invalid_shard in (
+            "lifecycle-failures-0-of-2",
+            "lifecycle-failures-3-of-2",
+            "lifecycle-failures-1-of-0",
+            "lifecycle-failures-01-of-2",
+            "lifecycle-failures-a-of-2",
+            "lifecycle-unknown-1-of-2",
+        ):
+            with self.subTest(group=invalid_shard), self.assertRaises(ValueError):
+                select_group(invalid_shard)

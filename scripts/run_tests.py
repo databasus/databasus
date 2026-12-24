@@ -19,7 +19,13 @@ from testing.backend_runs import run_backend
 from testing.desktop_runs import run_desktop_suites
 from testing.frontend_runs import run_frontend
 from testing.test_execution import Execution, machine_lock
-from testing.test_selection import ROOT, Selection, select_group, select_local
+from testing.test_selection import (
+    ROOT,
+    Selection,
+    parse_lifecycle_shard,
+    select_group,
+    select_local,
+)
 
 
 def run_interface(execution: Execution, selection: Selection) -> None:
@@ -204,7 +210,14 @@ def run_suites(execution: Execution, selection: Selection) -> None:
             )
         for name in names:
             if name in {"lifecycle-failures", "lifecycle-interruption", "lifecycle-isolation"}:
-                execution.run(name, [*lifecycle, name.removeprefix("lifecycle-")])
+                lifecycle_command = [*lifecycle, name.removeprefix("lifecycle-")]
+                label = name
+                if (lifecycle_shard := parse_lifecycle_shard(selection.group)) is not None:
+                    shard_group, shard_index, shard_count = lifecycle_shard
+                    if name == f"lifecycle-{shard_group}":
+                        label = selection.group
+                        lifecycle_command.extend(["--shard", f"{shard_index}/{shard_count}"])
+                execution.run(label, lifecycle_command)
             if name.startswith("filesystem-") and image:
                 execution.marker.touch()
                 execution.storage_environment = {

@@ -11,6 +11,7 @@ from testing.test_selection import (
     Selection,
     get_strings,
     load_backend,
+    parse_lifecycle_shard,
     select_groups,
 )
 
@@ -82,7 +83,12 @@ def get_job_selection(group: str, revision: str) -> Selection:
         for package, test in [check.split(":", 1)]
     ]
     groups = json.loads((ROOT / "backend/internal/lib/testplatform/groups.json").read_text())
-    suite = "browser-ui" if group.startswith("browser-ui-") else group
+    if group.startswith("browser-ui-"):
+        suite = "browser-ui"
+    elif (lifecycle_shard := parse_lifecycle_shard(group)) is not None:
+        suite = f"lifecycle-{lifecycle_shard[0]}"
+    else:
+        suite = group
     is_suite = any(suite in item.get("suites", []) for item in groups)
     if (
         selection.required != declarations

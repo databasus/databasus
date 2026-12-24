@@ -23,18 +23,19 @@ class ArtifactTransfer:
 
 CANDIDATE_DOWNLOAD = ArtifactTransfer(
     direction="download",
-    artifact_name="databasus-storage-test-${{ matrix.arch }}",
+    artifact_name="databasus-candidate-${{ matrix.arch }}",
     path="/tmp",
 )
 TRANSFERS = {
+    "e2e-docker-image": CANDIDATE_DOWNLOAD,
     "test-e2e-browser": CANDIDATE_DOWNLOAD,
     "test-e2e-browser-lifecycle": CANDIDATE_DOWNLOAD,
     "test-filesystems": CANDIDATE_DOWNLOAD,
     "test-upgrade": CANDIDATE_DOWNLOAD,
-    "build-storage-image": ArtifactTransfer(
+    "build-docker-image": ArtifactTransfer(
         direction="upload",
-        artifact_name="databasus-storage-test-${{ matrix.arch }}",
-        path="/tmp/databasus-storage-test-${{ matrix.arch }}.tar.zst",
+        artifact_name="databasus-candidate-${{ matrix.arch }}",
+        path="/tmp/databasus-candidate-${{ matrix.arch }}.tar.zst",
         timeout_minutes=5,
         compression_level=0,
     ),
@@ -167,21 +168,21 @@ class ArtifactTransferTest(unittest.TestCase):
                 "test-filesystems",
             ),
             (
-                "ARTIFACT_NAME: databasus-storage-test-${{ matrix.arch }}",
+                "ARTIFACT_NAME: databasus-candidate-${{ matrix.arch }}",
                 "ARTIFACT_NAME: wrong",
                 "test-e2e-browser",
             ),
             (
                 "ARTIFACT_TIMEOUT_MINUTES: '5'",
                 "ARTIFACT_TIMEOUT_MINUTES: '3'",
-                "build-storage-image",
+                "build-docker-image",
             ),
             (
                 "ARTIFACT_COMPRESSION_LEVEL: '0'",
                 "ARTIFACT_COMPRESSION_LEVEL: '6'",
-                "build-storage-image",
+                "build-docker-image",
             ),
-            (UPLOAD_ACTION, "actions/upload-artifact@main", "build-storage-image"),
+            (UPLOAD_ACTION, "actions/upload-artifact@main", "build-docker-image"),
             ("ARTIFACT_TIMEOUT_MINUTES: '3'", "ARTIFACT_TIMEOUT_MINUTES: '5'", "push-image"),
             ("ARTIFACT_COMPRESSION_LEVEL: '6'", "ARTIFACT_COMPRESSION_LEVEL: '0'", "push-image"),
             (

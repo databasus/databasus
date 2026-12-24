@@ -29,7 +29,7 @@ PUBLISHING_JOBS = (
 )
 RELEASE_GATE_JOBS = {
     "code-scanning",
-    "build-image",
+    "e2e-docker-image",
     "build-verification-image",
     "dockerfile-scan",
     "dependency-review",
@@ -135,15 +135,15 @@ class ReleaseGateTest(unittest.TestCase):
         jobs = get_jobs(CI_RELEASE)
 
         for job in ("test-e2e-browser", "test-e2e-browser-lifecycle"):
-            self.assertEqual(get_transitive_needs(jobs, job), {"build-storage-image"})
+            self.assertEqual(get_transitive_needs(jobs, job), {"build-docker-image"})
 
     def test_upgrade_check_waits_only_for_its_image_and_tests_it(self) -> None:
         jobs = get_jobs(CI_RELEASE)
 
-        self.assertEqual(get_transitive_needs(jobs, "test-upgrade"), {"build-storage-image"})
+        self.assertEqual(get_transitive_needs(jobs, "test-upgrade"), {"build-docker-image"})
         self.assertRegex(
             jobs["test-upgrade"],
-            r"DATABASUS_IMAGE: databasus-storage-test:\$\{\{ github\.sha \}\}-\$\{\{ matrix\.arch \}\}\n\s+run: mise run test-group upgrade\n",
+            r"DATABASUS_IMAGE: databasus-candidate:\$\{\{ github\.sha \}\}-\$\{\{ matrix\.arch \}\}\n\s+run: mise run test-group upgrade\n",
         )
 
     def test_backend_matrix_reports_every_group_and_every_shard(self) -> None:
@@ -281,24 +281,51 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertRegex(windows, download + install)
 
     def test_build_image_checks_both_architectures(self) -> None:
-        build_image = get_jobs(CI_RELEASE)["build-image"]
+        jobs = get_jobs(CI_RELEASE)
+        self.assertNotIn("build-image", jobs)
+        self.assertNotIn("build-storage-image", jobs)
 
-        self.assertIn("${{ matrix.runner }}", build_image)
-        self.assertIn("platforms: ${{ matrix.platform }}", build_image)
-        self.assertNotIn("platforms: linux/amd64", build_image)
-
-        arm64_runner = "namespace-profile-2vcpu-4ram-ubuntu-26-arm"
-        amd64_runner = "namespace-profile-4vcpu-8ram-ubuntu-26-x64"
+        build_docker = jobs["build-docker-image"]
+        self.assertEqual(get_needs(build_docker), set())
+        self.assertIn("${{ matrix.runner }}", build_docker)
+        self.assertIn("platforms: linux/${{ matrix.arch }}", build_docker)
+        self.assertNotIn("platforms: linux/amd64", build_docker)
         self.assertEqual(
-            dict(re.findall(r"platform: (\S+)\n\s+runner: (\S+)", build_image)),
-            {"linux/amd64": amd64_runner, "linux/arm64": arm64_runner},
+            dict(re.findall(r"arch: (\S+)\n\s+runner: (\S+)", build_docker)),
+            {
+                "amd64": "namespace-profile-4vcpu-8ram-ubuntu-26-x64",
+                "arm64": "namespace-profile-4vcpu-8ram-ubuntu-22-arm",
+            },
+        )
+
+        image_check = jobs["e2e-docker-image"]
+        self.assertEqual(get_needs(image_check), {"build-docker-image"})
+        self.assertEqual(
+            dict(re.findall(r"arch: (\S+)\n\s+runner: (\S+)", image_check)),
+            {
+                "amd64": "namespace-profile-4vcpu-8ram-ubuntu-26-x64",
+                "arm64": "namespace-profile-2vcpu-4ram-ubuntu-26-arm",
+            },
         )
 
     def test_application_image_runs_the_image_check(self) -> None:
-        build_image = get_jobs(CI_RELEASE)["build-image"]
+        image_check = get_jobs(CI_RELEASE)["e2e-docker-image"]
 
-        self.assertIn("scripts/check_image.sh", build_image)
-        self.assertNotIn("Run smoke pings", build_image)
+        self.assertEqual(image_check.count("continue-on-error:"), 2)
+        for attempt in (1, 2):
+            step = next(
+                step
+                for step in get_steps(image_check)
+                if f"id: download-artifact-{attempt}\n" in step
+            )
+            self.assertIn("continue-on-error: true", step)
+
+        self.assertIn("databasus-candidate-${{ matrix.arch }}.tar.zst | docker load", image_check)
+        self.assertIn(
+            "scripts/check_image.sh databasus-candidate:${{ github.sha }}-${{ matrix.arch }}",
+            image_check,
+        )
+        self.assertNotIn("Run smoke pings", image_check)
 
     def test_code_scanning_runs_as_part_of_the_release_on_main(self) -> None:
         code_scanning = get_jobs(CI_RELEASE)["code-scanning"]
@@ -336,6 +363,7 @@ class ReleaseGateTest(unittest.TestCase):
         jobs = get_jobs(CI_RELEASE)
 
         for job_name in RELEASE_GATE_JOBS - {
+            "e2e-docker-image",
             "test-desktop-windows",
             "test-desktop-linux",
             "test-desktop-session-gnome",
