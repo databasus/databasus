@@ -7,7 +7,7 @@ $registration = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Datab
 $session = (Get-Process -Id $PID).SessionId
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 
-if ($Stage) {
+function Invoke-UserStage {
     $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     if (!$session -or ![Environment]::UserInteractive -or $env:USERNAME -ne $Account -or
         $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Expected interactive ordinary user' }
@@ -15,11 +15,17 @@ if ($Stage) {
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
     if (Get-Command psql,pg_dump,pg_restore,mysql,mariadb,mongodump -ErrorAction SilentlyContinue) { throw 'System clients visible' }
 
+    "Session $session ordinary user $Account" | Set-Content "reports\$Stage"
+    if ($Stage -in 'beforeRemoval', 'afterRemoval', 'afterReinstall') {
+        Test-RetainedProfile
+        "Completed $Stage" | Add-Content "reports\$Stage"
+        exit 0
+    }
+
     $env:IS_DISABLE_ANONYMOUS_TELEMETRY = "true"
     $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
     if ($target -ne "$app\Databasus.exe") { throw 'Wrong shortcut' }
 
-    "Session $session ordinary user $Account" | Set-Content "reports\$Stage"
     $payload = [System.IO.File]::ReadAllText($PayloadFile, $utf8NoBom)
     $payload | & .\node.exe driver\installed.mjs $Stage windows | Add-Content "reports\$Stage"
     exit $LASTEXITCODE
@@ -150,6 +156,48 @@ function New-OrdinaryUser($name) {
     return [PSCredential]::new("$env:COMPUTERNAME\$name", $password)
 }
 
+function Test-RetainedProfile {
+    $profileRoot = Join-Path $env:LOCALAPPDATA 'Databasus'
+    $snapshot = "$PSScriptRoot\exchangeA\retained.xml"
+    if ($Stage -eq 'afterReinstall') {
+        Assert-HashesEqual (Import-Clixml $snapshot) (Get-DirectoryHashes $profileRoot) 'retained profile after reinstall'
+        return
+    }
+
+    $backupsDir = Join-Path $profileRoot 'databasus-data\backups'
+    if ($Stage -eq 'beforeRemoval') {
+        $archiveHash = (Get-FileHash "$PSScriptRoot\exchangeA\archive" -Algorithm SHA256).Hash
+        $matchedArchive = Get-ChildItem -Path $backupsDir -Filter '*.dbbackup' -File -Recurse |
+            Where-Object { (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash -eq $archiveHash } |
+            Select-Object -First 1
+        if (!$matchedArchive) { throw 'Local Databasus archive missing from user profile' }
+        [System.IO.File]::WriteAllText((Join-Path $matchedArchive.DirectoryName 'neighbor'), "untouched`n", $utf8NoBom)
+    }
+
+    $hashes = Get-DirectoryHashes $backupsDir
+    foreach ($name in 'desktop.json', 'databasus-data\secret.key') {
+        $path = Join-Path $profileRoot $name
+        if (!(Get-Item $path).Length) { throw "Missing $name" }
+        $hashes["..\$name"] = (Get-FileHash $path -Algorithm SHA256).Hash
+    }
+
+    if ($Stage -eq 'beforeRemoval') {
+        $hashes | Export-Clixml $snapshot
+    } else {
+        Assert-HashesEqual (Import-Clixml $snapshot) $hashes 'retained files after removal'
+        Get-DirectoryHashes $profileRoot | Export-Clixml $snapshot
+    }
+}
+
+if ($Stage) {
+    try {
+        Invoke-UserStage
+    } catch {
+        "Failed at $Stage line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" | Add-Content "reports\$Stage"
+        exit 1
+    }
+}
+
 if ($Account) {
     $versions = Get-Content "$PSScriptRoot\versions.json" -Raw | ConvertFrom-Json
     if ($versions.candidate_revision -ne $Revision) {
@@ -277,23 +325,7 @@ if ($Account) {
         }
 
         $remoteBefore = Get-DirectoryHashes "$PSScriptRoot\s3\backups"
-        $profileA = "C:\Users\$accountA\AppData\Local\Databasus"
-        $desktopJson = Join-Path $profileA 'desktop.json'
-        $secretKey = Join-Path $profileA 'databasus-data\secret.key'
-        $backupsDir = Join-Path $profileA 'databasus-data\backups'
-        if (!(Test-Path $desktopJson) -or !(Get-Item $desktopJson).Length) { throw 'Missing desktop.json' }
-        if (!(Test-Path $secretKey) -or !(Get-Item $secretKey).Length) { throw 'Missing secret.key' }
-
-        $archiveHash = (Get-FileHash -Path "$PSScriptRoot\exchangeA\archive" -Algorithm SHA256).Hash
-        $matchedArchive = Get-ChildItem -Path $backupsDir -Filter '*.dbbackup' -File -Recurse |
-            Where-Object { (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash -eq $archiveHash } |
-            Select-Object -First 1
-        if (!$matchedArchive) { throw 'Local Databasus archive missing from user profile' }
-        [System.IO.File]::WriteAllText((Join-Path $matchedArchive.DirectoryName 'neighbor'), "untouched`n", $utf8NoBom)
-
-        $retainedDesktopHash = (Get-FileHash -Path $desktopJson -Algorithm SHA256).Hash
-        $retainedKeyHash = (Get-FileHash -Path $secretKey -Algorithm SHA256).Hash
-        $retainedBackups = Get-DirectoryHashes $backupsDir
+        Invoke-Stage 'beforeRemoval' $accountA $credentialA @{}
 
         Start-RunningDesktop $credentialA $accountA 'removal'
         Start-Process "$app\Uninstall.exe" -ArgumentList '/S' | Out-Null
@@ -309,16 +341,12 @@ if ($Account) {
         $decoy = $null
         Remove-Item $decoyDir -Recurse -Force -ErrorAction SilentlyContinue
 
-        if ((Get-FileHash -Path $desktopJson -Algorithm SHA256).Hash -ne $retainedDesktopHash) { throw 'desktop.json changed on removal' }
-        if ((Get-FileHash -Path $secretKey -Algorithm SHA256).Hash -ne $retainedKeyHash) { throw 'secret.key changed on removal' }
-        Assert-HashesEqual $retainedBackups (Get-DirectoryHashes $backupsDir) 'retained backups'
+        Invoke-Stage 'afterRemoval' $accountA $credentialA @{}
         Assert-HashesSubset $remoteBefore (Get-DirectoryHashes "$PSScriptRoot\s3\backups") 'remote S3 after removal'
-
-        $profileBeforeReinstall = Get-DirectoryHashes $profileA
 
         Invoke-Installer $candidateInstaller '/S'
         Assert-Installation $versions.candidate_version $versions.candidate_revision
-        Assert-HashesEqual $profileBeforeReinstall (Get-DirectoryHashes $profileA) 'retained profile after reinstall'
+        Invoke-Stage 'afterReinstall' $accountA $credentialA @{}
 
         $reinstallPayload = $basePayload.Clone()
         $reinstallPayload.exchangeDir = "$PSScriptRoot\exchangeA"
