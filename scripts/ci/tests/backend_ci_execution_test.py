@@ -242,9 +242,6 @@ class BackendCiExecutionTest(unittest.TestCase):
 
     def test_runs_each_group_selection_once_with_bounded_parallelism(self) -> None:
         for group in (
-            "other-1-of-3",
-            "other-2-of-3",
-            "other-3-of-3",
             "patroni-1-of-6",
             "logical",
         ):
@@ -270,6 +267,28 @@ class BackendCiExecutionTest(unittest.TestCase):
                     self.assertIn("^(TestSelected)$", calls[0])
                 else:
                     self.assertIn("^(TestSelected)$", calls[0])
+
+    def test_other_shards_cap_package_concurrency_to_four(self) -> None:
+        for group in ("other-1-of-3", "other-2-of-3", "other-3-of-3"):
+            with self.subTest(group=group):
+                status, calls, diagnostic = self.run_backend_step(
+                    BackendCiStepSpec(group=group, packages=get_packages(group))
+                )
+
+                self.assertEqual(status, 0, diagnostic)
+                self.assertEqual(len(calls), 1)
+                self.assertIn("-p=4", calls[0])
+                self.assertIn("-parallel=2", calls[0])
+                self.assertIn("-race", calls[0])
+                self.assertIn("-count=1", calls[0])
+                self.assertIn("-timeout", calls[0])
+                self.assertIn("35m", calls[0])
+                self.assertCountEqual(
+                    [arg for arg in calls[0] if arg.startswith("databasus-")], get_packages(group)
+                )
+                self.assertNotIn(PROVIDER_PACKAGE, calls[0])
+                self.assertIn("-run", calls[0])
+                self.assertIn("^(TestSelected)$", calls[0])
 
     def test_cnpg_runs_four_scenarios_at_once_and_keeps_race_detection_and_selection(
         self,
