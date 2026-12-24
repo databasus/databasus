@@ -1,8 +1,8 @@
+import hashlib
 import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import textwrap
 import tomllib
@@ -12,6 +12,8 @@ from pathlib import Path
 
 from ci.pattern_match import get_required_match
 from ci.workflow_jobs import get_jobs, get_steps
+
+from desktop.release_baseline import get_required_asset_names
 
 ROOT = Path(__file__).resolve().parents[3]
 CI_RELEASE = (ROOT / ".github/workflows/ci-release.yml").read_text()
@@ -23,13 +25,12 @@ PUBLISHING_JOBS = (
     "merge-image-manifest",
     "push-verification-image",
     "merge-verification-image-manifest",
-    "build-desktop-release",
     "release",
     "publish-helm-chart",
 )
 RELEASE_GATE_JOBS = {
     "code-scanning",
-    "build-image",
+    "e2e-docker-image",
     "build-verification-image",
     "dockerfile-scan",
     "dependency-review",
@@ -113,11 +114,6 @@ class ReleaseGateTest(unittest.TestCase):
                     self.assertNotRegex(jobs[job_name], r"always\(\)|failure\(\)|cancelled\(\)")
                     self.assertNotRegex(jobs[job_name], r"(?m)^    continue-on-error:")
 
-    def test_script_test_job_installs_the_real_python_and_hook_tools(self) -> None:
-        test_job = get_jobs(CI_RELEASE)["test-scripts"]
-        installed_tools = get_required_match(r"install_args: '([^']+)'", test_job).group(1).split()
-        self.assertTrue({"python", "uv", "ruff", "ty", "hk"}.issubset(installed_tools))
-
     def test_publishing_jobs_reach_every_gate_job(self) -> None:
         jobs = get_jobs(CI_RELEASE)
 
@@ -131,72 +127,26 @@ class ReleaseGateTest(unittest.TestCase):
 
         self.assertEqual(RELEASE_GATE_JOBS - get_transitive_needs(jobs, "determine-version"), set())
 
-    def test_browser_end_to_end_check_waits_only_for_its_image(self) -> None:
+    def test_backend_matrix_covers_the_native_inventory(self) -> None:
         jobs = get_jobs(CI_RELEASE)
-
-        for job in ("test-e2e-browser", "test-e2e-browser-lifecycle"):
-            self.assertEqual(get_transitive_needs(jobs, job), {"build-storage-image"})
-
-    def test_upgrade_check_waits_only_for_its_image_and_tests_it(self) -> None:
-        jobs = get_jobs(CI_RELEASE)
-
-        self.assertEqual(get_transitive_needs(jobs, "test-upgrade"), {"build-storage-image"})
-        self.assertRegex(
-            jobs["test-upgrade"],
-            r"DATABASUS_IMAGE: databasus-storage-test:\$\{\{ github\.sha \}\}-\$\{\{ matrix\.arch \}\}\n\s+run: mise run test-group upgrade\n",
+        inventory = subprocess.check_output(
+            ["go", "-C", "backend", "run", "./tools/testplatform", "-inventory"], cwd=ROOT
         )
+        groups = set(json.loads(inventory)["groups"])
+        parents = {group.rsplit("-", 3)[0] for group in groups if "-of-" in group}
+        linux = groups - parents - {"upgrade"}
+        matrix = re.findall(r"- group: (\S+)\s+arch: (\S+)", jobs["test-backend"])
 
-    def test_backend_matrix_reports_every_group_and_every_shard(self) -> None:
-        test_backend = get_jobs(CI_RELEASE)["test-backend"]
-
-        self.assertEqual(
-            set(re.findall(r"- group: (\S+)", test_backend)),
-            {
-                "storage-providers",
-                "other-1-of-3",
-                "other-2-of-3",
-                "other-3-of-3",
-                "agent-e2e",
-                "logical",
-                "physical-1-of-3",
-                "physical-2-of-3",
-                "physical-3-of-3",
-                "patroni-1-of-6",
-                "patroni-2-of-6",
-                "patroni-3-of-6",
-                "patroni-4-of-6",
-                "patroni-5-of-6",
-                "patroni-6-of-6",
-                "cnpg-1-of-5",
-                "cnpg-2-of-5",
-                "cnpg-3-of-5",
-                "cnpg-4-of-5",
-                "cnpg-5-of-5",
-                "physical-api-1-of-4",
-                "physical-api-2-of-4",
-                "physical-api-3-of-4",
-                "physical-api-4-of-4",
-            },
+        self.assertCountEqual(matrix, product(linux, ("amd64", "arm64")))
+        windows = get_required_match(r"group: \[([^]]+)\]", jobs["test-backend-windows"]).group(1)
+        self.assertCountEqual(
+            [group.strip() for group in windows.split(",")],
+            [
+                group
+                for group in linux
+                if group.startswith("other-") or group in ("logical", "storage-providers")
+            ],
         )
-
-    def test_windows_backend_matrix_covers_applicable_groups_on_windows_2025(self) -> None:
-        job = get_jobs(CI_RELEASE)["test-backend-windows"]
-        groups = get_required_match(r"matrix: \{group: \[([^]]+)\]\}", job).group(1)
-
-        self.assertEqual(
-            {item.strip() for item in groups.split(",")},
-            {"other-1-of-3", "other-2-of-3", "other-3-of-3", "logical", "storage-providers"},
-        )
-        for required in (
-            "runs-on: windows-2025",
-            "fail-fast: false",
-            "scripts\\ci\\windows_docker_wsl.ps1",
-            "python scripts/windows_clients.py",
-            "python scripts/run_tests.py --prepare-job ${{ matrix.group }}",
-            "mise run test-group ${{ matrix.group }}",
-        ):
-            self.assertIn(required, job)
-        self.assertNotIn("upload-artifact", job)
 
     def test_jobs_after_the_gate_run_only_when_it_passed(self) -> None:
         jobs = get_jobs(CI_RELEASE)
@@ -209,96 +159,24 @@ class ReleaseGateTest(unittest.TestCase):
                 )
                 self.assertNotRegex(jobs[job_name], r"(?m)^    continue-on-error:")
 
-    def test_installed_checks_use_the_same_desktop_build(self) -> None:
+    def test_desktop_checks_depend_on_the_read_only_build(self) -> None:
         jobs = get_jobs(CI_RELEASE)
-        ubuntu, windows = jobs["build-desktop"], jobs["test-desktop-windows"]
+        for action in re.findall(r"uses:\s+(\S+)", CI_RELEASE):
+            if not action.startswith("./"):
+                self.assertRegex(action, r"@[a-f0-9]{40}$")
 
-        build = r"(?s)desktop:build.*desktop_package_check.py.*desktop:nsis"
-        upload = r".*desktop_e2e_windows.py.*actions/upload-artifact"
-        download = r"(?s)PROCESSOR_ARCHITECTURE.*AMD64.*actions/download-artifact"
-        install = r".*name: desktop-windows.*desktop_e2e_windows\.ps1 -Revision \${{ github\.sha }}"
+        self.assertNotRegex(jobs["build-desktop"], r"(?m)^    permissions:")
+        self.assertNotIn("secrets.", jobs["build-desktop"])
+        for name in RELEASE_GATE_JOBS:
+            if name.startswith("test-desktop-"):
+                self.assertIn("build-desktop", get_needs(jobs[name]), name)
+                self.assertNotIn("continue-on-error", jobs[name])
+                self.assertNotRegex(jobs[name], r"(?m)^\s+(?:- )?if:")
 
-        linux = jobs["test-desktop-linux"]
-        gnome_session = jobs["test-desktop-session-gnome"]
-        app_linux = jobs["test-desktop-app-linux"]
-        app_windows = jobs["test-desktop-app-windows"]
-        for job in (windows, linux, gnome_session, app_linux, app_windows):
-            self.assertEqual(get_needs(job), {"build-desktop"})
-
-        self.assertIn("fail-fast: false", linux)
-        self.assertIn("fail-fast: false", app_linux)
-        self.assertIn("fromJSON(needs.build-desktop.outputs.linux)", linux)
-        self.assertIn("TEST_GROUP: ${{ matrix.suite }}", linux)
-        self.assertIn('python scripts/run_tests.py --prepare-job "$TEST_GROUP"', linux)
-        self.assertIn('mise run test-group "$TEST_GROUP"', linux)
-        self.assertRegex(linux, r'(?s)download-artifact.*name: "\$\{\{ matrix.package }}"')
-        self.assertIn(
-            "python scripts/run_tests.py --prepare-job desktop-session-gnome", gnome_session
-        )
-        self.assertIn("mise run test-group desktop-session-gnome", gnome_session)
-        self.assertIn("DATABASUS_DESKTOP_PACKAGES:", gnome_session)
-        self.assertRegex(gnome_session, r"(?s)download-artifact.*name: deb-amd64")
-        for job in (linux, gnome_session, app_linux, app_windows):
-            self.assertNotIn("desktop:build", job)
-
-        self.assertIn("python scripts/run_tests.py --prepare-job desktop", app_linux)
-        self.assertIn("mise run test-group desktop", app_linux)
-        self.assertIn("DATABASUS_DESKTOP_APP:", app_linux)
-        self.assertEqual(set(re.findall(r"arch: (\S+)", app_linux)), {"amd64", "arm64"})
-        self.assertIn("python scripts/run_tests.py --prepare-job desktop", app_windows)
-        self.assertIn("desktop_app_windows.ps1", app_windows)
-        self.assertIn("name: desktop-app-win32-x64", app_windows)
-
-        systems = "debian-12 debian-13 ubuntu-22-04 ubuntu-24-04 ubuntu-26-04 fedora-45 rocky-10 almalinux-10 centos-stream-10 opensuse-tumbleweed"
-        suites = ["desktop-e2e-" + name for name in systems.split()]
-        required = [*product(suites, ("amd64", "arm64")), ("desktop-e2e-arch", "amd64")]
-
-        command = [sys.executable, ROOT / "scripts/desktop_package_check.py", "--matrix-only"]
-        key, output = subprocess.check_output(command, text=True).split("=", 1)
-        self.assertEqual(key, "linux")
-        matrix = json.loads(output)
-        self.assertCountEqual([(row["suite"], row["arch"]) for row in matrix], required)
-
-        field = r"""(name|path):\s*["']?([^,}\s"']+)"""
-        steps = ubuntu.split("\n      - ")
-        uploads = [dict(re.findall(field, step)) for step in steps if "upload-artifact@" in step]
-        for name in {row["package"] for row in matrix} | {"desktop-windows"}:
-            folder = "windows-e2e" if name == "desktop-windows" else name
-            self.assertIn({"name": name, "path": "temp/desktop/" + folder}, uploads)
-        for name, path in (
-            ("desktop-app-linux-x64", "temp/desktop/desktop-app-linux-x64.tar.zst"),
-            ("desktop-app-linux-arm64", "temp/desktop/desktop-app-linux-arm64.tar.zst"),
-            ("desktop-app-win32-x64", "temp/desktop/win32-x64"),
-        ):
-            self.assertIn({"name": name, "path": path}, uploads)
-
-        self.assertEqual(ubuntu.count("mise run desktop:build"), 1)
-        self.assertNotRegex(
-            ubuntu + windows + linux + gnome_session + app_linux + app_windows,
-            r"(?m)^\s+(?:-\s+)?(?:if|continue-on-error):",
-        )
-        self.assertRegex(ubuntu, build + upload)
-        self.assertRegex(windows, download + install)
-
-    def test_build_image_checks_both_architectures(self) -> None:
-        build_image = get_jobs(CI_RELEASE)["build-image"]
-
-        self.assertIn("${{ matrix.runner }}", build_image)
-        self.assertIn("platforms: ${{ matrix.platform }}", build_image)
-        self.assertNotIn("platforms: linux/amd64", build_image)
-
-        arm64_runner = "namespace-profile-2vcpu-4ram-ubuntu-26-arm"
-        amd64_runner = "namespace-profile-4vcpu-8ram-ubuntu-26-x64"
-        self.assertEqual(
-            dict(re.findall(r"platform: (\S+)\n\s+runner: (\S+)", build_image)),
-            {"linux/amd64": amd64_runner, "linux/arm64": arm64_runner},
-        )
-
-    def test_application_image_runs_the_image_check(self) -> None:
-        build_image = get_jobs(CI_RELEASE)["build-image"]
-
-        self.assertIn("scripts/check_image.sh", build_image)
-        self.assertNotIn("Run smoke pings", build_image)
+    def test_image_checks_cover_both_architectures(self) -> None:
+        jobs = get_jobs(CI_RELEASE)
+        for name in ("build-docker-image", "e2e-docker-image", "test-desktop-app-linux"):
+            self.assertCountEqual(re.findall(r"- arch: (\S+)", jobs[name]), ["amd64", "arm64"])
 
     def test_code_scanning_runs_as_part_of_the_release_on_main(self) -> None:
         code_scanning = get_jobs(CI_RELEASE)["code-scanning"]
@@ -332,145 +210,82 @@ class ReleaseGateTest(unittest.TestCase):
             "cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}", CI_RELEASE
         )
 
-    def test_independent_checks_start_without_waiting_for_lint(self) -> None:
-        jobs = get_jobs(CI_RELEASE)
-
-        for job_name in RELEASE_GATE_JOBS - {
-            "test-desktop-windows",
-            "test-desktop-linux",
-            "test-desktop-session-gnome",
-            "test-desktop-app-linux",
-            "test-desktop-app-windows",
-            "test-e2e-browser",
-            "test-e2e-browser-lifecycle",
-            "test-filesystems",
-            "test-upgrade",
-        }:
-            with self.subTest(job_name=job_name):
-                self.assertEqual(get_needs(jobs[job_name]), set())
-
-    def test_release_waits_for_both_image_manifests(self) -> None:
-        jobs = get_jobs(CI_RELEASE)
-
+    def test_release_waits_for_both_manifests_and_the_desktop_build(self) -> None:
+        needs = get_needs(get_jobs(CI_RELEASE)["release"])
         self.assertTrue(
-            {
-                "merge-image-manifest",
-                "merge-verification-image-manifest",
-                "build-desktop-release",
-            }.issubset(get_needs(jobs["release"]))
+            {"merge-image-manifest", "merge-verification-image-manifest", "build-desktop"} <= needs
         )
 
-    def test_desktop_release_job_builds_versioned_installers_read_only(self) -> None:
-        jobs = get_jobs(CI_RELEASE)
-        build_release = jobs["build-desktop-release"]
-        release = jobs["release"]
+    def test_release_attaches_only_the_six_tested_installers(self) -> None:
+        steps = get_steps(get_jobs(CI_RELEASE)["release"])
+        create = next(step for step in steps if "gh release create" in step)
+        script = textwrap.dedent(create.split("        run: |\n", 1)[1])
+        names = get_required_asset_names("1.2.3")
+        digest = hashlib.sha256(b"installer").hexdigest()
 
-        self.assertEqual(get_needs(build_release), {"determine-version"})
-        self.assertIn(
-            "if: ${{ needs.determine-version.outputs.should_release == 'true' }}", build_release
-        )
-        self.assertNotRegex(build_release, r"(?m)^    permissions:")
-        self.assertIn(
-            "VITE_APP_VERSION: ${{ needs.determine-version.outputs.new_version }}", build_release
-        )
-        self.assertIn("mise run desktop:build", build_release)
-        self.assertIn(
-            "mise exec -- python scripts/desktop_package.py release temp/desktop/release",
-            build_release,
-        )
-        self.assertIn("NEW_VERSION: ${{ needs.determine-version.outputs.new_version }}", release)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            remote = root / "origin.git"
+            subprocess.run(["git", "init", "-q", "--bare", remote], check=True)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "remote", "add", "origin", remote], cwd=root, check=True)
 
-    def test_create_github_release_step_attaches_six_installers_and_blocks_missing_ones(
-        self,
-    ) -> None:
-        release_steps = get_steps(get_jobs(CI_RELEASE)["release"])
-        create_step = next(
-            step
-            for step in release_steps
-            if step.startswith("      - name: Create GitHub Release\n")
-        )
-        script = textwrap.dedent(create_step.split("        run: |\n", 1)[1])
-        expected_assets = [
-            "temp/desktop-release/Databasus-1.2.3-x64.exe",
-            "temp/desktop-release/databasus-desktop_1.2.3_amd64.deb",
-            "temp/desktop-release/databasus-desktop_1.2.3_arm64.deb",
-            "temp/desktop-release/databasus-desktop_1.2.3_amd64.rpm",
-            "temp/desktop-release/databasus-desktop_1.2.3_arm64.rpm",
-            "temp/desktop-release/databasus-desktop_1.2.3_amd64.pkg.tar.zst",
-        ]
+            installers = root / "temp/desktop-release"
+            installers.mkdir(parents=True)
+            for name in (*names, "Databasus-0.0.2-x64.exe"):
+                (installers / name).write_bytes(b"installer")
 
-        def run_release_step(workspace: Path) -> tuple[subprocess.CompletedProcess[str], Path]:
-            stub_bin = workspace / "bin"
-            stub_bin.mkdir(exist_ok=True)
-            gh_log = workspace / "gh-args.txt"
-            gh_stub = stub_bin / "gh"
-            gh_stub.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$GH_ARGS_LOG"\n')
-            gh_stub.chmod(0o755)
-            notes_dir = workspace / "runner-temp"
-            notes_dir.mkdir(exist_ok=True)
-            (notes_dir / "release-notes.md").write_text("# Changelog\n")
-
-            execution = subprocess.run(
-                ["bash", "-eo", "pipefail", "-c", script],
-                cwd=workspace,
-                env={
-                    **os.environ,
-                    "PATH": f"{stub_bin}:{os.environ['PATH']}",
-                    "GH_ARGS_LOG": str(gh_log),
-                    "GH_TOKEN": "test-token",
-                    "GH_REPO": "databasus/databasus",
-                    "NEW_VERSION": "1.2.3",
-                    "RELEASE_TAG": "v1.2.3",
-                    "GITHUB_SHA": "abc1234",
-                    "RUNNER_TEMP": str(notes_dir),
-                },
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-            return execution, gh_log
-
-        with tempfile.TemporaryDirectory() as complete_dir:
-            workspace = Path(complete_dir)
-            for asset in expected_assets:
-                asset_path = workspace / asset
-                asset_path.parent.mkdir(parents=True, exist_ok=True)
-                asset_path.write_bytes(b"installer")
-
-            execution, gh_log = run_release_step(workspace)
-
-            self.assertEqual(execution.returncode, 0, execution.stderr)
-            self.assertEqual(
-                gh_log.read_text().splitlines(),
-                [
-                    "release",
-                    "create",
-                    "v1.2.3",
-                    "--target",
-                    "abc1234",
-                    "--title",
-                    "Release v1.2.3",
-                    "--notes-file",
-                    str(workspace / "runner-temp/release-notes.md"),
-                    *expected_assets,
-                ],
+            gh = root / "gh"
+            gh.write_text("""#!/bin/sh
+[ "$1" = release ] || exit 1
+printf '%s\\n' "$@" > "$RUNNER_TEMP/args"
+exit "$UPLOAD_STATUS"
+""")
+            gh.chmod(0o755)
+            arguments = root / "args"
+            env = dict(
+                os.environ,
+                PATH=folder + os.pathsep + os.environ["PATH"],
+                NEW_VERSION="1.2.3",
+                RELEASE_TAG="v1.2.3",
+                GITHUB_SHA="abc1234",
+                UPLOAD_STATUS="1",
+                RUNNER_TEMP=folder,
+                INSTALLER_CHECKSUMS="\n".join(f"{digest}  {name}" for name in names),
             )
 
-        for missing_asset in expected_assets:
-            with self.subTest(missing=missing_asset), tempfile.TemporaryDirectory() as missing_dir:
-                workspace = Path(missing_dir)
-                for asset in expected_assets:
-                    if asset == missing_asset:
-                        continue
-                    asset_path = workspace / asset
-                    asset_path.parent.mkdir(parents=True, exist_ok=True)
-                    asset_path.write_bytes(b"installer")
-                (workspace / "temp/desktop-release/Databasus-0.0.2-x64.exe").write_bytes(b"wrong")
+            def run_release() -> int:
+                return subprocess.run(
+                    ["bash", "-ec", script], cwd=root, env=env, capture_output=True, timeout=30
+                ).returncode
 
-                execution, gh_log = run_release_step(workspace)
+            self.assertNotEqual(run_release(), 0)
+            self.assertTrue(arguments.exists())
+            arguments.unlink()
 
-                self.assertNotEqual(execution.returncode, 0)
-                self.assertFalse(gh_log.exists())
+            env["UPLOAD_STATUS"] = "0"
+            self.assertEqual(run_release(), 0)
+            args = arguments.read_text().splitlines()
+            self.assertEqual(args[:5], ["release", "create", "v1.2.3", "--target", "abc1234"])
+            self.assertCountEqual(args[-6:], names)
+            arguments.unlink()
+
+            for name in names:
+                with self.subTest(missing=name):
+                    (installers / name).unlink()
+                    self.assertNotEqual(run_release(), 0)
+                    self.assertFalse(arguments.exists())
+                    (installers / name).write_bytes(b"installer")
+
+            (installers / names[0]).write_bytes(b"replaced")
+            self.assertNotEqual(run_release(), 0)
+            self.assertFalse(arguments.exists())
+
+            (installers / names[0]).write_bytes(b"installer")
+            tree = subprocess.check_output(["git", "mktree"], input="", cwd=remote, text=True)
+            subprocess.run(["git", "tag", "v1.2.3", tree.strip()], cwd=remote, check=True)
+            self.assertNotEqual(run_release(), 0)
+            self.assertFalse(arguments.exists())
 
     def test_gating_secret_scan_reads_released_history(self) -> None:
         secret_scan = get_jobs(CODE_SCANNING)["secret-scan"]

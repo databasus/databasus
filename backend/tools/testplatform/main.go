@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
 
 	"databasus-backend/internal/lib/testplatform"
 )
@@ -18,7 +17,6 @@ func main() {
 }
 
 func run() error {
-	table := flag.String("table", "", "check or write the platform table in docs/testing.md")
 	isInventory := flag.Bool("inventory", false, "list native and excluded Go tests")
 	isPlan := flag.Bool("plan", false, "select backend packages and queues")
 	isFilters := flag.Bool("filters", false, "validate Go filters and match top-level names")
@@ -30,13 +28,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if *table != "" {
-		return updateTable(*table, rules)
-	}
+
 	if *isInventory || *isPlan {
 		return writeManifest(rules, *isPlan)
 	}
-	return fmt.Errorf("select -plan, -inventory, -filters or -table")
+
+	return fmt.Errorf("select -plan, -inventory or -filters")
 }
 
 func process[I, O any](resolve func(I) (O, error)) error {
@@ -49,33 +46,4 @@ func process[I, O any](resolve func(I) (O, error)) error {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(output)
-}
-
-func updateTable(mode string, rules *testplatform.Rules) error {
-	const file = "../docs/testing.md"
-	const start = "<!-- platform groups -->\n"
-	const end = "<!-- end platform groups -->"
-	document, err := os.ReadFile(file)
-	if err != nil {
-		return fmt.Errorf("read testing guide: %w", err)
-	}
-	before, body, hasStart := strings.Cut(string(document), start)
-	current, after, hasEnd := strings.Cut(body, end)
-	if !hasStart || !hasEnd {
-		return fmt.Errorf("missing platform table markers in %s", file)
-	}
-	table := rules.GetTable()
-	switch mode {
-	case "write":
-		if err := os.WriteFile(file, []byte(before+start+table+end+after), 0o600); err != nil {
-			return fmt.Errorf("write testing guide: %w", err)
-		}
-	case "check":
-		if current != table {
-			return fmt.Errorf("outdated platform table in %s", file)
-		}
-	default:
-		return fmt.Errorf("unknown table mode %q", mode)
-	}
-	return nil
 }

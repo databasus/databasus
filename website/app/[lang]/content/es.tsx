@@ -334,7 +334,7 @@ export default function Index() {
                     href="#installation"
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 bg-white rounded-lg text-black font-medium hover:opacity-70 transition-opacity order-1"
                   >
-                    Autoalójelo con Docker
+                    Descargar
                   </a>
 
                   <a
@@ -1306,30 +1306,7 @@ export default function Index() {
         </section>
 
         {/* INSTALLATION SECTION */}
-        <section id="installation" className="px-4 md:px-6 lg:px-0">
-          <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
-            <div className="max-w-[1100px] mx-auto">
-              <div className="text-center mb-8 md:mb-10">
-                <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
-                  <span className="text-sm font-medium">Primeros pasos</span>
-                </div>
-
-                <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4 md:mb-6">
-                  ¿Cómo instalar?
-                </h2>
-
-                <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-                  Databasus admite muchas formas de instalación. Se soporta tanto
-                  en local como en la nube. Ambas vías son extremadamente
-                  sencillas y fáciles de usar, incluso para quien no tiene
-                  experiencia en administración o DevOps
-                </p>
-              </div>
-
-              <InstallationComponent lang="es" />
-            </div>
-          </div>
-        </section>
+        <InstallationComponent lang="es" />
 
         {/* FAQ SECTION */}
         <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">

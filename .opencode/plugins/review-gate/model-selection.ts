@@ -76,8 +76,8 @@ export function resolveReviewModel(options: {
   reviewerAgent?: Pick<SdkAgentInfo, "id" | "model">;
   sessionModel?: ModelRef;
   defaultModel?: ModelRef | null;
-  catalog: readonly Pick<SdkModelInfo, "providerID" | "id" | "variants">[];
-}): { baseModel: ModelRef; quickModel: ModelRef; fullModel: ModelRef; profile: ReviewProfile } {
+  catalog: readonly Pick<SdkModelInfo, "providerID" | "id" | "variants" | "limit">[];
+}): { inputLimit: number; quickModel: ModelRef; fullModel: ModelRef; profile: ReviewProfile } {
   const explicit = options.explicitSpec?.trim();
   const env = options.envSpec?.trim();
 
@@ -118,7 +118,10 @@ export function resolveReviewModel(options: {
     : { providerID: baseModel.providerID, id: baseModel.id };
 
   return {
-    baseModel,
+    inputLimit: Math.min(
+      catalogEntry?.limit.context ?? 64_000,
+      catalogEntry?.limit.input ?? Infinity,
+    ),
     quickModel,
     fullModel,
     profile: {

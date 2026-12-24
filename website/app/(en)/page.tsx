@@ -331,7 +331,7 @@ export default function Index() {
                     href="#installation"
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 bg-white rounded-lg text-black font-medium hover:opacity-70 transition-opacity order-1"
                   >
-                    Self-host via Docker
+                    Download
                   </a>
 
                   <a
@@ -1284,30 +1284,7 @@ export default function Index() {
         </section>
 
         {/* INSTALLATION SECTION */}
-        <section id="installation" className="px-4 md:px-6 lg:px-0">
-          <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
-            <div className="max-w-[1100px] mx-auto">
-              <div className="text-center mb-8 md:mb-10">
-                <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
-                  <span className="text-sm font-medium">Get started</span>
-                </div>
-
-                <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4 md:mb-6">
-                  How to install?
-                </h2>
-
-                <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-                  Databasus support many ways of installation. All ways are
-                  extremely simple and easy to use even for those who has no
-                  experience in administration or DevOps. Both local and cloud DBs
-                  are supported.
-                </p>
-              </div>
-
-              <InstallationComponent />
-            </div>
-          </div>
-        </section>
+        <InstallationComponent />
 
         {/* FAQ SECTION */}
         <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">

@@ -9,12 +9,13 @@ import sys
 import threading
 from pathlib import Path
 
-from desktop_build import CANDIDATE_VERSION, get_revision
+from desktop_build import get_revision
 from desktop_package import package
 from release.artifact_download import download_verified_artifact
 from test_plan import DISTRIBUTIONS
 
 from desktop.clients import ROOT
+from desktop.release_baseline import get_asset_name, read_versions
 
 CLOUD_IMAGE_URL = (
     "https://cloud-images.ubuntu.com/releases/noble/release-20261213/"
@@ -166,10 +167,20 @@ def ensure_gnome_base(cache_dir: Path, work: Path) -> Path:
     return prepared
 
 
-def run_session_check(work: Path, packages: Path) -> None:
-    candidate = packages / f"databasus-desktop_{CANDIDATE_VERSION}_amd64.deb"
+def find_candidate_deb(packages: Path) -> Path:
+    if not (packages / "versions.json").exists():
+        (candidate,) = packages.glob("*.deb")
+        return candidate
+
+    versions = read_versions(packages)
+    candidate = packages / get_asset_name("linux-x64", "deb", versions.candidate_version)
     if not candidate.is_file():
         raise ValueError(f"missing candidate Debian package: {candidate}")
+    return candidate
+
+
+def run_session_check(work: Path, packages: Path) -> None:
+    candidate = find_candidate_deb(packages)
     cache_dir = Path(
         os.getenv("DATABASUS_VM_CACHE") or Path.home() / ".cache/databasus-desktop-session"
     )
@@ -186,14 +197,16 @@ def run_session_check(work: Path, packages: Path) -> None:
 
 def main(args: list[str]) -> int:
     if len(args) == 3 and args[0] == "package":
-        dest = Path(args[1]) / "deb-amd64"
+        output = Path(args[1])
+        dest = output / "deb-amd64"
         dest.mkdir(parents=True, exist_ok=True)
+        revision = get_revision()
         pkg = package(
             Path(args[2]),
             destination=dest,
             target="linux-x64",
             method="deb",
-            revision=get_revision(),
+            revision=revision,
         )
         print(pkg)
         return 0

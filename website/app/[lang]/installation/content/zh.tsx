@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl } from "@/app/i18n";
+import InstallationComponent from "@/app/components/InstallationComponent";
+import { InstallationComparison } from "@/app/components/InstallationComparison";
 import { CopyButton } from "@/app/components/CopyButton";
 import DocsNavbarComponent from "@/app/components/DocsNavbarComponent";
 import DocsSidebarComponent from "@/app/components/DocsSidebarComponent";
@@ -8,7 +10,7 @@ import DocTableOfContentComponent from "@/app/components/DocTableOfContentCompon
 export const metadata: Metadata = {
   title: "安装 - Databasus 文档",
   description:
-    "了解如何安装 Databasus：自动化脚本、Docker run、Docker Compose、面向 Kubernetes 的 Helm，或使用 Caddy 反向代理。为你的自托管 PostgreSQL 备份系统提供零配置的简单安装。",
+    "比较 Databasus Desktop 和 Server 的功能，了解如何在 Windows 或 Linux 上安装 Desktop，或使用脚本、Docker、Docker Compose 或 Helm 部署 Server。",
   keywords: [
     "Databasus 安装",
     "Docker 安装",
@@ -29,7 +31,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "安装 - Databasus 文档",
     description:
-      "了解如何安装 Databasus：自动化脚本、Docker run、Docker Compose、面向 Kubernetes 的 Helm，或使用 Caddy 反向代理。为你的自托管 PostgreSQL 备份系统提供零配置的简单安装。",
+      "比较 Databasus Desktop 和 Server 的功能，了解如何在 Windows 或 Linux 上安装 Desktop，或使用脚本、Docker、Docker Compose 或 Helm 部署 Server。",
     type: "article",
     url: getLocalizedUrl("zh", "installation"),
     locale: OG_LOCALES.zh,
@@ -38,7 +40,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: "安装 - Databasus 文档",
     description:
-      "了解如何安装 Databasus：自动化脚本、Docker run、Docker Compose、面向 Kubernetes 的 Helm，或使用 Caddy 反向代理。为你的自托管 PostgreSQL 备份系统提供零配置的简单安装。",
+      "比较 Databasus Desktop 和 Server 的功能，了解如何在 Windows 或 Linux 上安装 Desktop，或使用脚本、Docker、Docker Compose 或 Helm 部署 Server。",
   },
   alternates: {
     canonical: getLocalizedUrl("zh", "installation"),
@@ -128,7 +130,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
             "@type": "TechArticle",
             headline: "安装 - Databasus 文档",
             description:
-              "了解如何安装 Databasus：自动化脚本、Docker run、Docker Compose、面向 Kubernetes 的 Helm，或使用 Caddy 反向代理。为你的自托管 PostgreSQL 备份系统提供零配置的简单安装。",
+              "比较 Databasus Desktop 和 Server 的功能，了解如何在 Windows 或 Linux 上安装 Desktop，或使用脚本、Docker、Docker Compose 或 Helm 部署 Server。",
             author: {
               "@type": "Organization",
               name: "Databasus",
@@ -196,11 +198,49 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
         <DocsSidebarComponent lang="zh" />
 
         {/* Main Content */}
-        <main className="flex-1 min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-12">
-          <div className="mx-auto max-w-4xl">
-            <article className="prose prose-blue max-w-none">
-              <h1 id="installation">安装</h1>
+        <main className="flex-1 min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-6 2xl:px-10">
+          <div className="mx-auto max-w-[1200px]">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+              <h1 id="installation" className="text-4xl font-bold tracking-tight sm:text-[40px]">
+                安装
+              </h1>
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-blue-400">
+                <a className="hover:underline" href="#desktop-vs-server">Desktop 和 Server 有什么区别？</a>
+                <a className="hover:underline" href="#server-installation">安装 Databasus Server</a>
+                <a className="hover:underline" href="#desktop-installation">安装 Databasus Desktop</a>
+              </div>
+            </div>
+            <InstallationComponent lang="zh" isGuide />
+            <InstallationComparison
+              labels={{
+                title: "Desktop 和 Server 有什么区别？",
+                yes: "支持",
+                no: "不支持",
+                feature: "功能",
+                physical: "PostgreSQL 物理备份与时间点恢复",
+                verification: "自动恢复验证",
+                team: "邀请用户与分配角色",
+                logical: "逻辑备份与恢复",
+                schedule: "定时备份（支持 cron）",
+                retention: "按时间、数量或 GFS 策略保留备份",
+                multiple: "将每份备份复制到多个存储目标",
+                encryption: "AES-256-GCM 备份加密",
+                notifications: "备份成功与失败通知",
+              }}
+            />
+            <article className="prose prose-blue mx-auto max-w-4xl">
+              <h2 id="desktop-installation">安装 Databasus Desktop</h2>
+              <p>
+                从 <a href="https://github.com/databasus/databasus/releases">GitHub Releases</a> 下载适合你的系统和处理器架构的安装包。在 Windows 上运行安装程序，在 Linux 上使用包管理器安装。无需安装 Docker。要按计划备份，请保持电脑开机并关闭睡眠模式。
+              </p>
+              <ul>
+                <li>Windows (x64): <code>.exe</code></li>
+                <li>Ubuntu, Debian (x64, ARM64): <code>.deb</code></li>
+                <li>Fedora, Rocky Linux, AlmaLinux, CentOS, openSUSE (x64, ARM64): <code>.rpm</code></li>
+                <li>Arch Linux (x64): <code>.pkg.tar.zst</code></li>
+              </ul>
 
+              <h2 id="server-installation">安装 Databasus Server</h2>
               <p className="text-lg text-gray-400">
                 你可以通过多种方式安装 Databasus：自动化脚本（推荐）、简单的
                 docker run、Docker Compose、面向 Kubernetes 的 Helm，或在生产
@@ -252,6 +292,8 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 这种情况下，Databasus 会安装到 <code>/opt/databasus</code>{" "}
                 目录。
               </p>
+
+              <p>默认版本为 <code>latest</code>。如需安装 3.85.0 版，请将命令末尾的 sudo bash 替换为 <code>sudo bash -s -- --version 3.85.0</code>。使用 Docker 或 Docker Compose 时，请指定镜像 <code>databasus/databasus:v3.85.0</code>。</p>
 
               <h2 id="option-2-docker-run">方式 2：简单的 docker run</h2>
 
@@ -667,7 +709,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
         </main>
 
         {/* Table of Contents */}
-        <DocTableOfContentComponent />
+        <DocTableOfContentComponent isWidePage />
       </div>
     </>
   );

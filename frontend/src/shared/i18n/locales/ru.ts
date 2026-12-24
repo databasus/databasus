@@ -64,6 +64,19 @@ export const ru: typeof en = {
     },
   },
   app: {
+    update: {
+      or: 'или',
+      copy: 'Скопировать {{name}}',
+      prompt: 'Скопировать запрос',
+      copied: 'Скопировано',
+      failed: 'Не удалось скопировать. Выделите текст и скопируйте вручную.',
+      downloading: 'Загрузка',
+      install: 'Обновить сейчас',
+      unavailable: 'Автоматическая загрузка недоступна.',
+      manual: 'Скачайте установщик вручную.',
+      openFailed: 'Не удалось открыть установщик.',
+      reveal: 'Показать в папке',
+    },
     documentTitle: 'Databasus — резервное копирование баз данных (PostgreSQL, MySQL, MongoDB)',
     languageControl: {
       title: 'Язык: {{language}}',
@@ -88,7 +101,6 @@ export const ru: typeof en = {
       community: 'Сообщество',
       discord: 'Discord',
       telegram: 'Telegram',
-      installationTypeHint: 'Режим работы, архитектура процессора и способ установки.',
       newVersionAvailable: 'Доступна новая версия',
     },
     diskUsage: {

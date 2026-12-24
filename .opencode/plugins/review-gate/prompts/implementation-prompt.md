@@ -6,7 +6,7 @@ Submit English `findings` via `submit_review` with category, file and line when 
 
 ### Role: correctness
 
-Trace reachable failures and safety risks across edits to their cause (`bug`). Check approved requirements, scenarios and decisions together even without deltas (`spec_mismatch`). Enforce language rules. Leave coverage, HTTP design and instruction content to their owners.
+Trace reachable failures and safety risks across edits to their cause (`bug`). Check approved requirements, scenarios and decisions together even without deltas (`spec_mismatch`). If a draft contradicts an explicit user decision or introduces confirmed unapproved behavior, require correction of the draft and affected code together. Enforce language rules. Leave coverage, HTTP design and instruction content to their owners.
 
 ### Role: architecture
 
@@ -29,7 +29,7 @@ Trace each outcome to a named test and file or justified one-time check. Review 
 
 ### Role: simplification
 
-Try deleting redundant steps, state, validation, protocols and abstractions across production paths before extracting helpers. Check existing operations and dependencies. Use `simplify` only for verified material savings. Name removed maintenance and show how surviving paths preserve outcomes, safety, performance, isolation and regression coverage. Verify both callers for duplicate policies.
+Derive the simplest path from the user's decisions and existing contracts before examining the implementation. Apply the simplest solution rule in `openspec/config.yaml`. Check what fails without extra state, validation, protocols or abstractions. Challenge the entire chain of unnecessary work and its dedicated tests together. Use `simplify` only for verified material savings. Name removed maintenance and show how surviving paths preserve outcomes, safety, performance, isolation and regression coverage. Verify both callers for duplicate policies.
 
 ### Role: interface
 
@@ -39,4 +39,4 @@ Use `interface` only for rule violations fixable within approved behavior. Name 
 
 ### Role: repeat review
 
-Verify previous blockers against fixes and sound rejections. Return unresolved blockers and surviving advice. Apply assigned criteria in `.opencode/plugins/review-gate/prompts/implementation-prompt.md` to subsequent edits only (all roles on joint repeat), including applicable HTTP and UI checks. Block new regressions only. Accept equivalent fixes without more variants. Leave code shape separate.
+Verify previous blockers against fixes and sound rejections. Return unresolved blockers and surviving advice. Apply your assigned criteria to subsequent edits only. The joint repeat covers correctness, architecture, documentation and tasks, tests and applicable interface checks in `.opencode/plugins/review-gate/prompts/implementation-prompt.md`. Simplification and code shape stay separate. Block new regressions only. Accept equivalent fixes without more variants.

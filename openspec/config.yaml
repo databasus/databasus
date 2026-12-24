@@ -16,6 +16,25 @@ context: |
   to both.
 
   Conventions that shape planning:
+  - Feature scope: Include only product behavior the user explicitly requested
+    or approved in writing during Explore. Check every artifact against that
+    agreement, including sketches, defaults, failure behavior and test cases.
+    Permission to write the change, silence and review feedback do not approve
+    additional features. Leave new ideas out of the change. To include one,
+    discuss it in Explore and wait for the user's explicit agreement first.
+    If the agreed behavior is unclear or missing, clarify it in Explore before
+    drafting it. Choose implementation details independently only when they
+    preserve the agreed behavior.
+  - Simplest solution: Start with the smallest solution that meets the user's
+    latest decisions, existing contracts and security and data integrity rules.
+    In order, try existing behavior without code changes, a built-in library,
+    OS or framework feature, then a small extension of existing code.
+    Use a custom mechanism only if those options fail a specific requirement.
+    The author must explain what would break without each substantial addition
+    in the existing design or discussion. Apply this to extra processes, jobs,
+    locks, recovery, abstractions and test infrastructure. If nothing breaks,
+    remove the addition and the work that depends solely on it. A requirement
+    introduced by the draft cannot justify itself.
   - Follow the Humanizer preflight in AGENTS.md. Apply its technical writing
     guidance to every artifact. Check the explanation first, then edit the
     wording. Remove repetition and irrelevant detail without targeting a word
@@ -53,7 +72,7 @@ rules:
     - Simplify the whole request before estimating. Plan one independently verifiable outcome per change, preferably one capability and up to 100 added or replaced lines, with no minimum. Keep fixes with their evidence. Separate unrelated fixes.
     - In Impact, estimate all handwritten additions including tests, translations and guidance. Exclude OpenSpec changes and specs, generated output, dependency locks and backend/api/openapi.yaml. Explain coupled deltas.
     - >-
-      Above 300 lines, remove unnecessary work and estimate again. Only if 301–500 remain, use "Size rationale: <reason>" in Impact to explain what you tried to cut and which guarantee or check further cuts would lose. Above 500 split by outcome without losing distinct checks. Only a preapproved behavior-preserving refactor may exceed 500. Declare it in Impact with "Behavior-preserving refactor: yes" on its own line.
+      Above 300 lines, remove unnecessary work and estimate again. If more than 300 remain, use "Size rationale: <reason>" in Impact to explain what you tried to cut and which guarantee or check further cuts would lose. Above 500 lines, consider splitting by outcome without losing distinct checks. For a preapproved behavior-preserving refactor above 500 lines, use "Behavior-preserving refactor: yes" on its own line in Impact instead of a size rationale.
     - When splitting work into changes, choose an implementation order that respects dependencies. Number every part consecutively in that order (01-, 02-, 03- and so on). Relate each part to the goal and list its build and verification prerequisites.
     - Name the module AGENTS.md files the change answers to.
     - Include an explicit out-of-scope list; scope creep is the main failure mode here.
@@ -62,7 +81,7 @@ rules:
     - State behavior a user or a downstream system can observe. No Go types, React components, file paths or library names.
     - Security-relevant behavior gets its own requirement, not a footnote.
   design:
-    - For each decision, name the alternatives rejected and why. A decision with no alternatives listed is a description, not a decision.
+    - For each decision, explain the simplest available alternative and why it fails if you need more. When the simplest option works, use it. Do not invent alternatives to fill the template.
     - Ground claims about current state in file:line references.
     - Ground architecture decisions in docs/architecture.md and the module AGENTS.md architecture rules. A decision that changes the architecture changes docs/architecture.md in the same change.
     - Say which module AGENTS.md rules the approach is constrained by.
@@ -88,7 +107,7 @@ operations:
       - Implement a numbered series in ascending order. Finish each change before starting the next, even when they are independent.
       - >-
         Before implementation run git rev-parse HEAD and record "Change baseline: <full hash>" under Impact in proposal.md. Keep it fixed across commits and retries. Follow "Owned paths:" with one plain "- path" per repository-relative file. Keep additions, deletions and both sides of moves current. Isolate unrelated edits in shared files before measuring. Never subtract them by hand.
-      - Run scripts/opencode-review.sh change-budget <change> during implementation and before review. Above 300 lines, simplify the actual patch and remeasure even if the estimate was justified. Reuse existing code and checks before adding more. Apply the proposal sizing rules to what remains. Verify explicit advance refactor approval in chat yourself or split, even if review passes.
+      - Run scripts/opencode-review.sh change-budget <change> during implementation and before review. Above 300 lines, simplify the actual patch and remeasure even if the estimate was justified. Reuse existing code and checks before adding more. Claim the refactor exemption only after verifying explicit advance approval in chat. Otherwise apply the ordinary proposal sizing rules.
       - Before finishing, run the formatter and linter for each affected directory and finish with mise run test-change <change>, never mise run test.
       - Resolve every blocking review finding before finishing; never apply a scope finding without the user's consent.
       - Keep tests.md matching the diff - add an affected area the plan missed, drop one the change no longer affects.

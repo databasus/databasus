@@ -17,5 +17,6 @@
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0"
   },
-  "packageManager": "pnpm@12.27.0"
+  "packageManager": "pnpm@12.27.0",
+  "desktopName": "databasus.desktop"
 }

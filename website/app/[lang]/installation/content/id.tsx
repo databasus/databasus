@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl } from "@/app/i18n";
+import InstallationComponent from "@/app/components/InstallationComponent";
+import { InstallationComparison } from "@/app/components/InstallationComparison";
 import { CopyButton } from "@/app/components/CopyButton";
 import DocsNavbarComponent from "@/app/components/DocsNavbarComponent";
 import DocsSidebarComponent from "@/app/components/DocsSidebarComponent";
@@ -8,7 +10,7 @@ import DocTableOfContentComponent from "@/app/components/DocTableOfContentCompon
 export const metadata: Metadata = {
   title: "Instalasi - Dokumentasi Databasus",
   description:
-    "Pelajari cara memasang Databasus dengan script otomatis, Docker run, Docker Compose, Helm untuk Kubernetes, atau reverse proxy Caddy. Instalasi sederhana tanpa konfigurasi untuk sistem backup PostgreSQL self-hosted kamu.",
+    "Bandingkan Databasus Desktop dan Server. Pasang Desktop di Windows atau Linux, atau jalankan Server dengan skrip, Docker, Docker Compose, atau Helm.",
   keywords: [
     "instalasi Databasus",
     "instalasi Docker",
@@ -29,7 +31,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Instalasi - Dokumentasi Databasus",
     description:
-      "Pelajari cara memasang Databasus dengan script otomatis, Docker run, Docker Compose, Helm untuk Kubernetes, atau reverse proxy Caddy. Instalasi sederhana tanpa konfigurasi untuk sistem backup PostgreSQL self-hosted kamu.",
+      "Bandingkan Databasus Desktop dan Server. Pasang Desktop di Windows atau Linux, atau jalankan Server dengan skrip, Docker, Docker Compose, atau Helm.",
     type: "article",
     url: getLocalizedUrl("id", "installation"),
     locale: OG_LOCALES.id,
@@ -38,7 +40,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: "Instalasi - Dokumentasi Databasus",
     description:
-      "Pelajari cara memasang Databasus dengan script otomatis, Docker run, Docker Compose, Helm untuk Kubernetes, atau reverse proxy Caddy. Instalasi sederhana tanpa konfigurasi untuk sistem backup PostgreSQL self-hosted kamu.",
+      "Bandingkan Databasus Desktop dan Server. Pasang Desktop di Windows atau Linux, atau jalankan Server dengan skrip, Docker, Docker Compose, atau Helm.",
   },
   alternates: {
     canonical: getLocalizedUrl("id", "installation"),
@@ -116,7 +118,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
             "@type": "TechArticle",
             headline: "Instalasi - Dokumentasi Databasus",
             description:
-              "Pelajari cara memasang Databasus dengan script otomatis, Docker run, Docker Compose, Helm untuk Kubernetes, atau reverse proxy Caddy. Instalasi sederhana tanpa konfigurasi untuk sistem backup PostgreSQL self-hosted kamu.",
+              "Bandingkan Databasus Desktop dan Server. Pasang Desktop di Windows atau Linux, atau jalankan Server dengan skrip, Docker, Docker Compose, atau Helm.",
             author: { "@type": "Organization", name: "Databasus" },
             publisher: {
               "@type": "Organization",
@@ -174,10 +176,49 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
       <DocsNavbarComponent lang="id" />
       <div className="flex min-h-screen bg-[#0F1115]">
         <DocsSidebarComponent lang="id" />
-        <main className="flex-1 min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-12">
-          <div className="mx-auto max-w-4xl">
-            <article className="prose prose-blue max-w-none">
-              <h1 id="installation">Instalasi</h1>
+        <main className="flex-1 min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-6 2xl:px-10">
+          <div className="mx-auto max-w-[1200px]">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+              <h1 id="installation" className="text-4xl font-bold tracking-tight sm:text-[40px]">
+                Instalasi
+              </h1>
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-blue-400">
+                <a className="hover:underline" href="#desktop-vs-server">Perbedaan Desktop dan Server</a>
+                <a className="hover:underline" href="#server-installation">Memasang Databasus Server</a>
+                <a className="hover:underline" href="#desktop-installation">Memasang Databasus Desktop</a>
+              </div>
+            </div>
+            <InstallationComponent lang="id" isGuide />
+            <InstallationComparison
+              labels={{
+                title: "Perbedaan Desktop dan Server",
+                yes: "Ya",
+                no: "Tidak",
+                feature: "Fitur",
+                physical: "Cadangan fisik PostgreSQL dan pemulihan ke titik waktu tertentu",
+                verification: "Verifikasi pemulihan otomatis",
+                team: "Undangan pengguna dan pengaturan peran",
+                logical: "Pencadangan logis dan pemulihan",
+                schedule: "Pencadangan terjadwal, termasuk cron",
+                retention: "Retensi berdasarkan usia, jumlah, atau kebijakan GFS",
+                multiple: "Salin setiap cadangan ke beberapa tujuan",
+                encryption: "Enkripsi cadangan AES-256-GCM",
+                notifications: "Notifikasi keberhasilan dan kegagalan pencadangan",
+              }}
+            />
+            <article className="prose prose-blue mx-auto max-w-4xl">
+              <h2 id="desktop-installation">Memasang Databasus Desktop</h2>
+              <p>
+                Unduh paket yang sesuai dengan sistem dan prosesor dari <a href="https://github.com/databasus/databasus/releases">GitHub Releases</a>. Jalankan penginstal di Windows atau gunakan pengelola paket di Linux. Docker tidak diperlukan. Agar pencadangan terjadwal berjalan, pastikan komputer menyala dan tidak masuk mode tidur.
+              </p>
+              <ul>
+                <li>Windows (x64): <code>.exe</code></li>
+                <li>Ubuntu, Debian (x64, ARM64): <code>.deb</code></li>
+                <li>Fedora, Rocky Linux, AlmaLinux, CentOS, openSUSE (x64, ARM64): <code>.rpm</code></li>
+                <li>Arch Linux (x64): <code>.pkg.tar.zst</code></li>
+              </ul>
+
+              <h2 id="server-installation">Memasang Databasus Server</h2>
               <p className="text-lg text-gray-400">
                 Ada beberapa cara memasang Databasus: script otomatis (direkomendasikan), Docker
                 run, Docker Compose, Helm untuk Kubernetes, atau Docker Compose dengan Caddy untuk
@@ -222,6 +263,8 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               <p>
                 Dengan cara ini, Databasus dipasang di direktori <code>/opt/databasus</code>.
               </p>
+              <p>Versi default adalah <code>latest</code>. Untuk memasang versi 3.85.0, akhiri perintah dengan <code>sudo bash -s -- --version 3.85.0</code>. Untuk Docker dan Docker Compose, gunakan image <code>databasus/databasus:v3.85.0</code>.</p>
+
               <h2 id="option-2-docker-run">Opsi 2: Docker run sederhana</h2>
               <p>Cara paling mudah menjalankan Databasus:</p>
               <div className="relative my-6">
@@ -556,7 +599,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
             </article>
           </div>
         </main>
-        <DocTableOfContentComponent />
+        <DocTableOfContentComponent isWidePage />
       </div>
     </>
   );

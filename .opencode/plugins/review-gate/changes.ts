@@ -29,6 +29,7 @@ export interface ReviewContext {
   stateDir: string;
   sessionID: string;
   reply: string;
+  getConversation?: () => Promise<string>;
   request: HookState;
   quickModel: ModelRef;
   fullModel: ModelRef;

@@ -309,6 +309,19 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
         suite = "desktop-e2e-debian-13"
         arch = native_platform().split("/")[1]
         self.environment["DATABASUS_DESKTOP_PACKAGES"] = str(self.root)
+        deb_dir = self.root / ("deb-" + arch)
+        deb_dir.mkdir(parents=True, exist_ok=True)
+        (deb_dir / "versions.json").write_text(
+            json.dumps(
+                {
+                    "baseline_version": "3.85.0",
+                    "baseline_revision": "1" * 40,
+                    "candidate_version": "4.0.0",
+                    "candidate_revision": "2" * 40,
+                }
+            ),
+            encoding="utf-8",
+        )
 
         prepared = self.invoke("--prepare-job", suite)
         self.assertEqual(prepared.returncode, 0, prepared.stderr)
@@ -317,7 +330,7 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(completed.stdout.count("desktop_e2e_linux.py"), 1)
-        self.assertIn(f"{suite} {arch} deb 0.0.1 -> 0.0.2", completed.stdout)
+        self.assertIn(f"{suite} {arch} deb 3.85.0 -> 4.0.0", completed.stdout)
         self.assertRegex(completed.stdout, rf"{suite} passed [0-9]+s")
         self.assertIn("revision ", completed.stdout)
         self.assertIn(str(self.root / ("deb-" + arch)), completed.stdout)
@@ -374,6 +387,19 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
                 encoding="utf-8",
             )
             suite = "desktop-session-gnome"
+            deb_dir = self.root / "deb-amd64"
+            deb_dir.mkdir(parents=True, exist_ok=True)
+            (deb_dir / "versions.json").write_text(
+                json.dumps(
+                    {
+                        "baseline_version": "3.85.0",
+                        "baseline_revision": "1" * 40,
+                        "candidate_version": "4.0.0",
+                        "candidate_revision": "2" * 40,
+                    }
+                ),
+                encoding="utf-8",
+            )
             self.environment.update(
                 GITHUB_ACTIONS="true",
                 GITHUB_JOB="job",
@@ -383,7 +409,7 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
             self.assertEqual(self.invoke("--prepare-job", suite).returncode, 0)
             completed = self.invoke("--group", suite)
             self.assertEqual(completed.returncode, 0, completed.stderr)
-            self.assertIn(f"{suite} amd64 deb 0.0.2", completed.stdout)
+            self.assertIn(f"{suite} amd64 deb 4.0.0", completed.stdout)
             self.assertIn(str(self.root / "deb-amd64"), completed.stdout)
             self.assertRegex(completed.stdout, rf"{suite} passed [0-9]+s")
 
@@ -974,3 +1000,61 @@ func main(){
         self.assertIn("missing DATABASUS_IMAGE", result.stderr)
         self.assertIn("lifecycle-interruption-checks passed", result.stdout)
         self.assertNotIn("[lifecycle-crashed-runs] starting", result.stdout)
+
+    def test_ci_lifecycle_shard_round_trip_and_invalid_shard_rejection(self) -> None:
+        self.install_browser_commands()
+        self.environment.update(
+            GITHUB_ACTIONS="true",
+            CI="true",
+            GITHUB_JOB="test-e2e-browser-lifecycle",
+            RUNNER_TEMP=str(self.root),
+        )
+        first_shard = "lifecycle-failures-1-of-2"
+        second_shard = "lifecycle-failures-2-of-2"
+
+        prepared = self.invoke("--prepare-job", first_shard, second_shard)
+
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+
+        without_image = self.invoke("--group", first_shard)
+
+        self.assertNotEqual(without_image.returncode, 0)
+        self.assertIn("missing DATABASUS_IMAGE", without_image.stderr)
+        self.assertNotIn("e2e:lifecycle", without_image.stdout)
+
+        self.environment["DATABASUS_IMAGE"] = "databasus-candidate:test-arm64"
+
+        for shard_group, fraction in ((first_shard, "1/2"), (second_shard, "2/2")):
+            with self.subTest(group=shard_group):
+                completed = self.invoke("--group", shard_group)
+
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertIn(
+                    f"mise run e2e:lifecycle failures --shard {fraction}", completed.stdout
+                )
+                self.assertRegex(completed.stdout, rf"  {shard_group} passed [0-9]+s")
+
+        cache = self.root / "databasus-ci-tests.json"
+        tampered = json.loads(cache.read_text(encoding="utf-8"))
+        tampered["plans"][first_shard]["suites"] = ["lifecycle-isolation"]
+        cache.write_text(json.dumps(tampered), encoding="utf-8")
+
+        mismatch = self.invoke("--group", first_shard)
+
+        self.assertNotEqual(mismatch.returncode, 0)
+        self.assertIn("invalid preflight", mismatch.stderr)
+        self.assertNotIn("] starting", mismatch.stdout)
+
+        invalid_group = "lifecycle-failures-0-of-2"
+
+        rejected_prepare = self.invoke("--prepare-job", invalid_group)
+
+        self.assertNotEqual(rejected_prepare.returncode, 0)
+        self.assertNotIn("] starting", rejected_prepare.stdout)
+
+        self.environment["GITHUB_ACTIONS"] = ""
+
+        rejected_group = self.invoke("--group", invalid_group)
+
+        self.assertNotEqual(rejected_group.returncode, 0)
+        self.assertNotIn("] starting", rejected_group.stdout)

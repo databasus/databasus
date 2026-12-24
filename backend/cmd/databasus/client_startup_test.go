@@ -45,10 +45,12 @@ func installClients(t *testing.T, installation clientInstallation) {
 					DesktopMarkers: installation.checks.markers,
 					DesktopTemp:    installation.checks.tempDir,
 				}
+
 				if _, err := os.Stat(client); errors.Is(err, os.ErrNotExist) && bundle.Engine == "postgresql" {
 					spec.Forward = ""
 					spec.Output = fmt.Sprintf("%s (PostgreSQL) %s.0\n", command, bundle.ReleaseLine)
 				}
+
 				wrappers.Write(t, path, spec)
 				continue
 			}

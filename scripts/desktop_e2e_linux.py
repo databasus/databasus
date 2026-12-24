@@ -1,68 +1,68 @@
 """Run the installed Linux journey under the shared test runner."""
 
 import json
-import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
-import desktop_build as build
-from desktop_build import BASELINE_REVISION, BASELINE_VERSION, CANDIDATE_VERSION, get_revision
-from desktop_package import LINUX_METHODS, package
+from ci.ci_selection import native_platform
+from desktop_package import get_upgrade, package
 from desktop_tools import ARCHES, TOOL_DIRECTORIES
+from test_plan import DISTRIBUTIONS
 
-from desktop.clients import ROOT
 from desktop.installation import DesktopNetwork, Installation, docker, prepare_display
 from desktop.orders import Orders
-
-
-def build_baseline(source: Path, targets: list[str]) -> None:
-    if subprocess.run(["git", "cat-file", "-e", BASELINE_REVISION]).returncode:
-        subprocess.run(["git", "fetch", "--depth=1", "origin", BASELINE_REVISION], check=True)
-
-    export = """
-        git archive "$1" backend frontend desktop scripts \
-            assets/logo-square.png "${@:3}" | tar -xf - -C "$2"
-    """
-    arches = [TOOL_DIRECTORIES[target] for target in targets]
-    dirs = [f"assets/{kind}/{arch}" for arch in arches for kind in ("desktop", "tools")]
-    subprocess.run(
-        ["bash", "-o", "pipefail", "-c", export, "--", BASELINE_REVISION, source, *dirs], check=True
-    )
-
-    for file in ("build.js", "version.cjs"):
-        shutil.copyfile(ROOT / "desktop" / file, source / "desktop" / file)
-
-    environment = {**os.environ, "VITE_APP_VERSION": BASELINE_VERSION}
-    for command in build.get_build_commands(targets, source, revision=BASELINE_REVISION).values():
-        subprocess.run(command, cwd=source, env=environment, check=True)
+from desktop.release_baseline import (
+    LINUX_METHODS,
+    download_release_asset,
+    get_asset_name,
+    read_versions,
+    write_versions,
+)
 
 
 def build_pairs(output: Path, methods: dict[str, tuple[str, ...]], app: Path | None = None) -> None:
-    revision = get_revision()
-    if revision == BASELINE_REVISION:
-        raise ValueError("the candidate must differ from the pinned baseline")
+    baseline, versions = get_upgrade(output, next(iter(methods)), app)
 
-    with TemporaryDirectory(dir=output) as work:
-        build_baseline(Path(work), list(methods))
-        for name, formats in methods.items():
-            baseline = Path(work) / "desktop" / name
-            candidate = app or output / name
-            for method in formats:
-                directory = output / f"{method}-{ARCHES[TOOL_DIRECTORIES[name]]}"
-                directory.mkdir()
-                for path, rev in ((baseline, BASELINE_REVISION), (candidate, revision)):
-                    package(path, destination=directory, target=name, method=method, revision=rev)
+    for name, formats in methods.items():
+        candidate = app or output / name
+        for method in formats:
+            directory = output / f"{method}-{ARCHES[TOOL_DIRECTORIES[name]]}"
+            if directory.exists():
+                shutil.rmtree(directory)
+            directory.mkdir(parents=True)
+            download_release_asset(baseline, name, method, directory)
+            package(
+                candidate,
+                destination=directory,
+                target=name,
+                method=method,
+                revision=versions.candidate_revision,
+            )
+            write_versions(directory, versions)
 
 
 def main(work: Path, pair: Path) -> None:
-    baseline, candidate = sorted(pair.iterdir())
+    versions = read_versions(pair)
+    arch = native_platform().split("/")[1]
+    target = "linux-x64" if arch == "amd64" else "linux-arm64"
+    method = DISTRIBUTIONS[work.name].method
+    baseline = pair / get_asset_name(target, method, versions.baseline_version)
+    candidate = pair / get_asset_name(target, method, versions.candidate_version)
+    if not baseline.is_file():
+        raise ValueError(f"missing baseline package: {baseline}")
+    if not candidate.is_file():
+        raise ValueError(f"missing candidate package: {candidate}")
+
     prepare_display(work)
     network = DesktopNetwork(work)
     orders = Orders(network)
-    first = Installation(network, {BASELINE_VERSION: baseline, CANDIDATE_VERSION: candidate})
+    first = Installation(
+        network,
+        versions,
+        {versions.baseline_version: baseline, versions.candidate_version: candidate},
+        initial_version=versions.baseline_version,
+    )
     first.launch("register", password=orders.password, access=orders.access, secret=orders.secret)
 
     docker("cp", first.container + ":/tmp/key", str(work))
@@ -72,7 +72,7 @@ def main(work: Path, pair: Path) -> None:
         raise ValueError("scheduled backup missing in MinIO")
 
     with first.running_desktop():
-        first.install(CANDIDATE_VERSION)
+        first.install(versions.candidate_version)
     first.launch("upgrade", password=orders.password, catalog=catalog)
     orders.compare("upgraded")
 
@@ -106,7 +106,7 @@ def main(work: Path, pair: Path) -> None:
     if not remote or not remote.issubset(orders.get_objects()):
         raise ValueError("remote objects changed on removal")
 
-    first.install(CANDIDATE_VERSION)
+    first.install(versions.candidate_version)
     first.admin("diff -qr /tmp/retained /home/tester/.local/share/databasus")
     first.launch("reinstall", catalog=catalog)
     if not remote.issubset(orders.get_objects()):
@@ -114,7 +114,12 @@ def main(work: Path, pair: Path) -> None:
 
     docker("rm", "-f", first.container)
 
-    second = Installation(network, {CANDIDATE_VERSION: candidate})
+    second = Installation(
+        network,
+        versions,
+        {versions.candidate_version: candidate},
+        initial_version=versions.candidate_version,
+    )
     second.copy(work / "key", "/tmp/key")
     second.copy(work / "archive", "/tmp/archive")
     second.admin("chown tester /tmp/key /tmp/archive")

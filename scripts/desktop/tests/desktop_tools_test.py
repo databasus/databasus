@@ -1,53 +1,40 @@
+import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from desktop_tools import READERS, TOOL_DIRECTORIES, publish
-
-TARGETS = tuple(TOOL_DIRECTORIES.values())
+from desktop_tools import build_tools
 
 
 class DesktopToolsTest(unittest.TestCase):
-    def setUp(self) -> None:
-        folder = TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
+    def test_failed_preparation_removes_the_private_build_directory(self) -> None:
+        with TemporaryDirectory() as work:
+            result = subprocess.run(
+                [sys.executable, "scripts/desktop_build.py", "linux-x64"],
+                cwd=Path(__file__).resolve().parents[3],
+                env={**os.environ, "TMPDIR": work, "GOFLAGS": "-invalid-desktop-test-flag"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("invalid-desktop-test-flag", result.stderr)
+            self.assertEqual(list(Path(work).iterdir()), [])
 
-    def previous(self, target: str) -> Path:
-        readers = self.root / target / "bundle" / READERS
-        readers.mkdir(parents=True)
-        (readers / "reader").write_text("installed")
-        return readers
+    def test_refuses_to_mix_builds_or_follow_a_link_to_another_directory(self) -> None:
+        with TemporaryDirectory() as work:
+            previous = Path(work) / "previous"
+            previous.mkdir()
+            sentinel = previous / "reader"
+            sentinel.write_text("installed")
+            link = Path(work) / "link"
+            link.symlink_to(previous, target_is_directory=True)
 
-    def assert_preserved(self, directories: list[Path]) -> None:
-        for readers in directories:
-            self.assertEqual((readers / "reader").read_text(), "installed")
+            with self.assertRaises(FileExistsError):
+                build_tools(previous, ["linux-x64"])
+            with self.assertRaises(ValueError):
+                build_tools(link / "new", ["linux-x64"])
 
-    def test_restores_every_output_when_second_replacement_fails(self) -> None:
-        previous = [self.previous(target) for target in TARGETS]
-
-        stage = self.root / "staging"
-        (stage / TARGETS[0] / "bundle" / READERS).mkdir(parents=True)
-
-        with self.assertRaises(FileNotFoundError):
-            publish(stage, TARGETS)
-
-        self.assert_preserved(previous)
-
-        for target in TARGETS:
-            (stage / target / "bundle" / READERS).mkdir(parents=True, exist_ok=True)
-
-        sentinel = previous[-1].rename(previous[-1].with_name("unrelated"))
-
-        with self.assertRaisesRegex(ValueError, "unrelated directory"):
-            publish(stage, TARGETS)
-
-        self.assert_preserved([*previous[:-1], sentinel])
-
-        previous[-1].symlink_to(sentinel, target_is_directory=True)
-
-        with self.assertRaisesRegex(ValueError, "unrelated directory"):
-            publish(stage, TARGETS)
-
-        self.assertEqual(previous[-1].readlink(), sentinel)
-        self.assert_preserved(previous)
+            self.assertEqual(list(previous.iterdir()), [sentinel])
+            self.assertEqual(sentinel.read_text(), "installed")

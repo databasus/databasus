@@ -64,6 +64,19 @@ export const zh: typeof en = {
     },
   },
   app: {
+    update: {
+      or: '或',
+      copy: '复制 {{name}}',
+      prompt: '复制提示词',
+      copied: '已复制',
+      failed: '无法复制。请选择文本并手动复制。',
+      downloading: '正在下载',
+      install: '立即更新',
+      unavailable: '无法自动下载。',
+      manual: '请手动下载安装程序。',
+      openFailed: '无法打开安装程序。',
+      reveal: '在文件夹中显示',
+    },
     documentTitle: 'Databasus - 数据库备份（PostgreSQL、MySQL、MongoDB）',
     languageControl: {
       title: '语言：{{language}}',
@@ -88,7 +101,6 @@ export const zh: typeof en = {
       community: '社区',
       discord: 'Discord',
       telegram: 'Telegram',
-      installationTypeHint: '桌面版或服务器版、处理器架构和安装方式。',
       newVersionAvailable: '有新版本可用',
     },
     diskUsage: {

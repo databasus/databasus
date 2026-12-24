@@ -31,18 +31,26 @@ type CountingForwarder struct {
 	responseGate  *ResponseGate
 }
 
+type ForwardSpec struct {
+	ListenAddress string
+	TargetAddress string
+}
+
 func StartCountingForwarder(t *testing.T, targetAddress string) *CountingForwarder {
 	t.Helper()
 
-	return StartCountingForwarderOn(t, "127.0.0.1:0", targetAddress)
+	return StartCountingForwarderOn(t, ForwardSpec{
+		ListenAddress: "127.0.0.1:0",
+		TargetAddress: targetAddress,
+	})
 }
 
-func StartCountingForwarderOn(t *testing.T, listenAddress, targetAddress string) *CountingForwarder {
+func StartCountingForwarderOn(t *testing.T, spec ForwardSpec) *CountingForwarder {
 	t.Helper()
 
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", listenAddress)
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", spec.ListenAddress)
 	if err != nil {
-		t.Fatalf("listen for counting forwarder on %s: %v", listenAddress, err)
+		t.Fatalf("listen for counting forwarder on %s: %v", spec.ListenAddress, err)
 	}
 
 	listenerAddress, isTCPAddress := listener.Addr().(*net.TCPAddr)
@@ -54,7 +62,7 @@ func StartCountingForwarderOn(t *testing.T, listenAddress, targetAddress string)
 		Host:          listenerAddress.IP.String(),
 		Port:          listenerAddress.Port,
 		listener:      listener,
-		targetAddress: targetAddress,
+		targetAddress: spec.TargetAddress,
 		ctx:           t.Context(),
 		work:          background.New(background.Deps{Logger: slog.New(slog.DiscardHandler)}),
 	}

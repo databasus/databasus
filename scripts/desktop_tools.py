@@ -5,9 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
-from contextlib import ExitStack, suppress
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from desktop import linux
 from desktop.clients import ROOT, copy_clients, get_requirements
@@ -75,27 +73,16 @@ def prepare(stage: Path) -> None:
         linux.set_paths(tools)
 
 
-def publish(staging: Path, directories: tuple[str, ...]) -> None:
-    with ExitStack() as rollback:
-        for target in directories:
-            destination = staging.parent / target
-            staged = staging / target
-            readers = destination / "bundle" / READERS
+def build_tools(output: Path, targets: list[str]) -> None:
+    if VENDOR.resolve() != VENDOR or output.resolve() != output:
+        raise ValueError("unsafe Desktop assets or output directory")
 
-            if destination.is_symlink() or (
-                destination.exists() and (readers.resolve() != readers or not readers.is_dir())
-            ):
-                raise ValueError(f"refusing to replace unrelated directory {destination}")
+    output.mkdir(parents=True)
+    for arch in ARCHES.values():
+        build_reader(output / READERS / f"databasus-sqlite-reader-linux-{arch}", arch)
 
-            if destination.exists():
-                old = staging / ("previous-" + target)
-                destination.rename(old)
-                rollback.callback(old.rename, destination)
-
-            staged.rename(destination)
-            rollback.callback(destination.rename, staged)
-
-        rollback.pop_all()
+    for target in targets:
+        prepare(output / TOOL_DIRECTORIES[target])
 
 
 def main() -> int:
@@ -103,31 +90,12 @@ def main() -> int:
     parser.add_argument("root", type=Path)
     parser.add_argument("targets", nargs="+", choices=TOOL_DIRECTORIES)
     arguments = parser.parse_args()
-    output = arguments.root / "desktop-tools"
-    directories = tuple(TOOL_DIRECTORIES[target] for target in arguments.targets)
 
     try:
-        if VENDOR.resolve() != VENDOR or output.resolve() != output:
-            raise ValueError("unsafe Desktop assets or output directory")
-
-        output.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=output) as work:
-            scratch = Path(work)
-
-            for arch in ARCHES.values():
-                build_reader(scratch / READERS / f"databasus-sqlite-reader-linux-{arch}", arch)
-
-            for directory in directories:
-                prepare(scratch / directory)
-
-            publish(scratch, directories)
+        build_tools(arguments.root, arguments.targets)
     except (OSError, ValueError, LookupError, subprocess.SubprocessError) as error:
         print(f"{', '.join(arguments.targets)}: {error}", file=sys.stderr)
         return 1
-
-    with suppress(OSError):
-        for directory in directories:
-            os.write(1, os.fsencode(f"Built {output / directory / 'bundle'}\n"))
 
     return 0
 

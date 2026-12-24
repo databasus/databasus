@@ -4,6 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "@opencode/plugin";
 import { checkChangeBudget } from "./change-budget.ts";
+import { getPublicText, getReviewConversation } from "./conversation.ts";
+import { redactConversationText } from "./credential-redaction.ts";
 import { runAllIdleGates, runManualReview } from "./full-gates.ts";
 import {
   findRepoRoot,
@@ -59,13 +61,7 @@ export function extractLastAssistantReply(messages: readonly SdkSessionMessage[]
       continue;
     }
 
-    const text = message.content
-      .filter((part): part is Extract<(typeof message.content)[number], { type: "text" }> => {
-        return part.type === "text";
-      })
-      .map((part) => part.text)
-      .join("\n")
-      .trim();
+    const text = getPublicText(message);
 
     if (text) {
       return text;
@@ -152,7 +148,7 @@ export async function setupReviewGate(
     }
 
     stopReportedSessions.delete(sessionID);
-    const text = event.prompt.text;
+    const text = redactConversationText(event.prompt.text);
     const root = await findRepoRoot(ctx.location.directory);
     const stateDir = await resolveGitStateDir(root);
     const requestPath = getRequestStatePath(stateDir, sessionID);
@@ -382,13 +378,14 @@ export async function setupReviewGate(
         return;
       }
 
-      const messages = await ctx.session.context({ sessionID });
-      const reply = extractLastAssistantReply(messages);
       let decision: Awaited<ReturnType<typeof runAllIdleGates>>;
 
       try {
+        const messages = await ctx.session.context({ sessionID });
         const resolved = await resolveModelForReview({ sessionID });
         const profileIdentity = await computeReviewProfileIdentity(pluginDir, resolved.profile);
+
+        let conversation: Promise<string> | undefined;
 
         decision = await runAllIdleGates(
           {
@@ -398,8 +395,16 @@ export async function setupReviewGate(
             root,
             stateDir,
             sessionID,
-            reply,
+            reply: extractLastAssistantReply(messages),
             request,
+            // Count UTF-8 bytes conservatively and leave room for the reviewer's own evidence.
+            getConversation: () =>
+              (conversation ??= getReviewConversation({
+                root,
+                sessionID,
+                messages,
+                byteLimit: Math.floor(resolved.inputLimit / 2),
+              })),
             quickModel: resolved.quickModel,
             fullModel: resolved.fullModel,
             profileIdentity,

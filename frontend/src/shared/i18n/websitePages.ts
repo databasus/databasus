@@ -16,6 +16,7 @@ interface WebsitePage {
 export const WEBSITE_PAGES = {
   home: { path: '', isTranslated: true },
   installation: { path: 'installation', isTranslated: true },
+  desktopDownload: { path: 'installation', anchor: 'desktop-download', isTranslated: true },
   security: { path: 'security', isTranslated: true },
   accessManagementGlobalSettings: {
     path: 'access-management',

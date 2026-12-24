@@ -175,7 +175,7 @@ func pinBastionHostPort(t *testing.T, req *testcontainers.ContainerRequest) {
 	req.HostConfigModifier = func(hostConfig *container.HostConfig) {
 		hostConfig.PortBindings = network.PortMap{
 			bastionPort: []network.PortBinding{
-				{HostIP: containerBindIP(), HostPort: strconv.Itoa(reserveBastionHostPort(t))},
+				{HostIP: getContainerBindIP(), HostPort: strconv.Itoa(reserveBastionHostPort(t))},
 			},
 		}
 	}

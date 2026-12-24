@@ -52,6 +52,19 @@ export const id: typeof en = {
     confirmation: { title: 'Konfirmasi', actionCountdown: '{{action}} ({{seconds}})' },
   },
   app: {
+    update: {
+      or: 'atau',
+      copy: 'Salin {{name}}',
+      prompt: 'Salin perintah AI',
+      copied: 'Disalin',
+      failed: 'Tidak dapat menyalin. Pilih teks dan salin secara manual.',
+      downloading: 'Mengunduh',
+      install: 'Perbarui sekarang',
+      unavailable: 'Unduhan otomatis tidak tersedia.',
+      manual: 'Unduh penginstal secara manual.',
+      openFailed: 'Penginstal tidak dapat dibuka.',
+      reveal: 'Tampilkan di folder',
+    },
     documentTitle: 'Databasus - backup database (PostgreSQL, MySQL, MongoDB)',
     languageControl: { title: 'Bahasa: {{language}}' },
     theme: { title: 'Tema: {{theme}}', light: 'Terang', dark: 'Gelap', system: 'Sistem' },
@@ -69,7 +82,6 @@ export const id: typeof en = {
       community: 'Komunitas',
       discord: 'Discord',
       telegram: 'Telegram',
-      installationTypeHint: 'Mode desktop atau server, arsitektur prosesor, dan metode instalasi.',
       newVersionAvailable: 'Versi baru tersedia',
     },
     diskUsage: {

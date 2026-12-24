@@ -22,7 +22,7 @@ func TestPostgresProxy(t *testing.T) {
 	authority, err := NewTestCertificateAuthority()
 	require.NoError(t, err)
 	ipAddresses := []string{loopbackIP}
-	if bindIP := containerBindIP().String(); bindIP != loopbackIP {
+	if bindIP := getContainerBindIP().String(); bindIP != loopbackIP {
 		ipAddresses = append(ipAddresses, bindIP)
 	}
 	certificate, err := authority.IssueServerCertificate(

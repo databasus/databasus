@@ -86,17 +86,69 @@ done
 # A console command is the only user of the credential start.sh publishes for
 # processes that miss PID 1's environment, so nothing else here notices when
 # publishing breaks.
-echo "Checking that a console command reaches the metadata database..."
+echo "Checking administrator registration and console commands..."
+admin_email="smoke-admin@example.com"
+initial_password="Init1!$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+rotated_password="Rot2!$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+
+signup_code=$(curl -sS -o /dev/null -w '%{http_code}' \
+    -X POST \
+    -H 'Content-Type: application/json' \
+    -d "{\"name\":\"Smoke Admin\",\"email\":\"${admin_email}\",\"password\":\"${initial_password}\"}" \
+    http://localhost:4005/api/v1/users)
+if [ "$signup_code" != "201" ]; then
+    echo "admin registration failed: HTTP ${signup_code}"
+    show_container_logs
+    exit 1
+fi
+
 console_output=$(mktemp)
 if ! docker exec "$container_name" ./main --list-admins >"$console_output" 2>&1; then
-    echo "console command could not reach the metadata database"
+    echo "console command --list-admins could not reach the metadata database"
     cat "$console_output"
     show_container_logs
     rm -f "$console_output"
     exit 1
 fi
 
+if ! grep -Fq "$admin_email" "$console_output"; then
+    echo "console command --list-admins did not list ${admin_email}"
+    cat "$console_output"
+    show_container_logs
+    rm -f "$console_output"
+    exit 1
+fi
+
+if ! docker exec "$container_name" ./main --new-password="$rotated_password" --email="$admin_email" >"$console_output" 2>&1; then
+    echo "console command --new-password failed"
+    show_container_logs
+    rm -f "$console_output"
+    exit 1
+fi
 rm -f "$console_output"
+
+old_login_code=$(curl -sS -o /dev/null -w '%{http_code}' \
+    -X POST \
+    -H 'Content-Type: application/json' \
+    -d "{\"email\":\"${admin_email}\",\"password\":\"${initial_password}\"}" \
+    http://localhost:4005/api/v1/sessions)
+if [ "$old_login_code" != "401" ]; then
+    echo "old password was not rejected after --new-password: HTTP ${old_login_code}"
+    show_container_logs
+    exit 1
+fi
+
+new_login_code=$(curl -sS -o /dev/null -w '%{http_code}' \
+    -X POST \
+    -H 'Content-Type: application/json' \
+    -d "{\"email\":\"${admin_email}\",\"password\":\"${rotated_password}\"}" \
+    http://localhost:4005/api/v1/sessions)
+if [ "$new_login_code" != "200" ]; then
+    echo "rotated password sign-in failed after --new-password: HTTP ${new_login_code}"
+    show_container_logs
+    exit 1
+fi
+
 echo "console command OK"
 
 # Report the failing client even if a later container restart succeeds.

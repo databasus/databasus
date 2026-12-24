@@ -58,7 +58,7 @@ async function launch() {
 
     async function runWindow({ address }) {
       message = "The window could not open. Restart Databasus. If it recurs, check the logs.";
-      workspace = createWorkspace(resources);
+      workspace = createWorkspace(resources, root);
       await workspace.open(address);
 
       if (shouldShow) workspace.show();

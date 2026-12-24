@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { OG_LOCALES, getLanguageAlternates, getLocalizedUrl } from "@/app/i18n";
+import InstallationComponent from "@/app/components/InstallationComponent";
+import { InstallationComparison } from "@/app/components/InstallationComparison";
 import { CopyButton } from "@/app/components/CopyButton";
 import DocsNavbarComponent from "@/app/components/DocsNavbarComponent";
 import DocsSidebarComponent from "@/app/components/DocsSidebarComponent";
@@ -8,7 +10,7 @@ import DocTableOfContentComponent from "@/app/components/DocTableOfContentCompon
 export const metadata: Metadata = {
   title: "Установка - документация Databasus",
   description:
-    "Как установить Databasus: автоматический скрипт, Docker run, Docker Compose, Helm для Kubernetes или Caddy как reverse proxy. Простая установка self-hosted системы резервного копирования PostgreSQL без ручной настройки.",
+    "Чем отличаются Databasus Desktop и Server. Как установить Desktop на Windows или Linux и развернуть Server с помощью скрипта, Docker, Docker Compose или Helm.",
   keywords: [
     "установка Databasus",
     "установка Docker",
@@ -29,7 +31,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Установка - документация Databasus",
     description:
-      "Как установить Databasus: автоматический скрипт, Docker run, Docker Compose, Helm для Kubernetes или Caddy как reverse proxy. Простая установка self-hosted системы резервного копирования PostgreSQL без ручной настройки.",
+      "Чем отличаются Databasus Desktop и Server. Как установить Desktop на Windows или Linux и развернуть Server с помощью скрипта, Docker, Docker Compose или Helm.",
     type: "article",
     url: getLocalizedUrl("ru", "installation"),
     locale: OG_LOCALES.ru,
@@ -38,7 +40,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: "Установка - документация Databasus",
     description:
-      "Как установить Databasus: автоматический скрипт, Docker run, Docker Compose, Helm для Kubernetes или Caddy как reverse proxy. Простая установка self-hosted системы резервного копирования PostgreSQL без ручной настройки.",
+      "Чем отличаются Databasus Desktop и Server. Как установить Desktop на Windows или Linux и развернуть Server с помощью скрипта, Docker, Docker Compose или Helm.",
   },
   alternates: {
     canonical: getLocalizedUrl("ru", "installation"),
@@ -128,7 +130,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
             "@type": "TechArticle",
             headline: "Установка - документация Databasus",
             description:
-              "Как установить Databasus: автоматический скрипт, Docker run, Docker Compose, Helm для Kubernetes или Caddy как reverse proxy. Простая установка self-hosted системы резервного копирования PostgreSQL без ручной настройки.",
+              "Чем отличаются Databasus Desktop и Server. Как установить Desktop на Windows или Linux и развернуть Server с помощью скрипта, Docker, Docker Compose или Helm.",
             author: {
               "@type": "Organization",
               name: "Databasus",
@@ -197,11 +199,49 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
         <DocsSidebarComponent lang="ru" />
 
         {/* Main Content */}
-        <main className="flex-1 min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-12">
-          <div className="mx-auto max-w-4xl">
-            <article className="prose prose-blue max-w-none">
-              <h1 id="installation">Установка</h1>
+        <main className="flex-1 min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-6 2xl:px-10">
+          <div className="mx-auto max-w-[1200px]">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+              <h1 id="installation" className="text-4xl font-bold tracking-tight sm:text-[40px]">
+                Установка
+              </h1>
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-blue-400">
+                <a className="hover:underline" href="#desktop-vs-server">Чем отличаются Desktop и Server</a>
+                <a className="hover:underline" href="#server-installation">Установка Databasus Server</a>
+                <a className="hover:underline" href="#desktop-installation">Установка Databasus Desktop</a>
+              </div>
+            </div>
+            <InstallationComponent lang="ru" isGuide />
+            <InstallationComparison
+              labels={{
+                title: "Чем отличаются Desktop и Server",
+                yes: "Да",
+                no: "Нет",
+                feature: "Возможность",
+                physical: "Физические бекапы PostgreSQL и восстановление на момент времени",
+                verification: "Автоматическая проверка восстановления",
+                team: "Приглашение пользователей и назначение ролей",
+                logical: "Логические бекапы и восстановление",
+                schedule: "Бекапы по расписанию, в том числе по cron",
+                retention: "Хранение по сроку, числу копий или схеме GFS",
+                multiple: "Копирование бекапа в несколько хранилищ",
+                encryption: "Шифрование бекапов AES-256-GCM",
+                notifications: "Уведомления об успешных бекапах и ошибках",
+              }}
+            />
+            <article className="prose prose-blue mx-auto max-w-4xl">
+              <h2 id="desktop-installation">Установка Databasus Desktop</h2>
+              <p>
+                Скачайте с <a href="https://github.com/databasus/databasus/releases">GitHub Releases</a> пакет для своей системы и архитектуры процессора. В Windows запустите установщик, в Linux установите пакет через пакетный менеджер. Docker не нужен. Чтобы бекапы запускались по расписанию, компьютер должен быть включен и не переходить в спящий режим.
+              </p>
+              <ul>
+                <li>Windows (x64): <code>.exe</code></li>
+                <li>Ubuntu, Debian (x64, ARM64): <code>.deb</code></li>
+                <li>Fedora, Rocky Linux, AlmaLinux, CentOS, openSUSE (x64, ARM64): <code>.rpm</code></li>
+                <li>Arch Linux (x64): <code>.pkg.tar.zst</code></li>
+              </ul>
 
+              <h2 id="server-installation">Установка Databasus Server</h2>
               <p className="text-lg text-gray-400">
                 Databasus можно установить несколькими способами: автоматическим
                 скриптом (рекомендуется), простым docker run, через Docker
@@ -258,6 +298,8 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 В этом случае Databasus будет установлен в каталог{" "}
                 <code>/opt/databasus</code>.
               </p>
+
+              <p>По умолчанию используется <code>latest</code>. Чтобы установить версию 3.85.0, укажите в конце команды <code>sudo bash -s -- --version 3.85.0</code>. Для Docker и Docker Compose используйте образ <code>databasus/databasus:v3.85.0</code>.</p>
 
               <h2 id="option-2-docker-run">Способ 2: простой docker run</h2>
 
@@ -700,7 +742,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
         </main>
 
         {/* Table of Contents */}
-        <DocTableOfContentComponent />
+        <DocTableOfContentComponent isWidePage />
       </div>
     </>
   );

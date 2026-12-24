@@ -3,4 +3,5 @@ Type=Application
 Name=Databasus
 Exec=/opt/databasus/databasus-desktop
 Icon=/opt/databasus/resources/icon.png
+StartupWMClass=databasus
 Categories=Utility;

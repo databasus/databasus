@@ -127,16 +127,17 @@ export async function measureChange(
   }
 
   if (additions > 500) {
-    if (!impact.split("\n").includes("Behavior-preserving refactor: yes")) {
-      return {
-        report: `${report}. Simplify and remeasure. Split by outcome if still above 500.`,
-        accepted: false,
-      };
+    if (impact.split("\n").includes("Behavior-preserving refactor: yes")) {
+      return { report, accepted: true };
     }
-  } else if (additions > 300 && !/^Size rationale: \S/m.test(impact)) {
+
+    report += ". Recommendation: consider splitting the change by outcome.";
+  }
+
+  if (additions > 300 && !/^Size rationale: \S/m.test(impact)) {
     return {
       report:
-        `${report}. Simplify and remeasure. Only if 301–500 lines remain, use Size rationale ` +
+        `${report} Simplify and remeasure. If more than 300 lines remain, use Size rationale ` +
         "in Impact to explain what you tried to cut and what further cuts would lose.",
       accepted: false,
     };

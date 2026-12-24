@@ -100,13 +100,23 @@ def wait_watcher(uid: int, prev_pid: int | None = None) -> tuple[int, dict[str, 
     return wait_until("gnome-shell StatusNotifierWatcher", ready, 120.0)
 
 
-def list_windows(env: dict[str, str]) -> list[str]:
-    res = subprocess.run(user_cmd(env, ["wmctrl", "-lp"]), capture_output=True, text=True)
-    return [
-        p[0]
-        for ln in res.stdout.splitlines()
-        if len(p := ln.split(None, 4)) >= 5 and "databasus" in p[4].lower()
-    ]
+def list_windows(env: dict[str, str]) -> dict[str, str]:
+    listing = subprocess.run(
+        user_cmd(env, ["wmctrl", "-lx"]), capture_output=True, text=True, check=True
+    )
+    return {
+        fields[0]: fields[2].partition(".")[2]
+        for line in listing.stdout.splitlines()
+        if len(fields := line.split(None, 4)) == 5 and "databasus" in fields[4].lower()
+    }
+
+
+def check_window_class(windows: dict[str, str]) -> str:
+    ((window_id, window_class),) = windows.items()
+    launcher = Path(DESKTOP_ENTRY).read_text().splitlines()
+    if not window_class or f"StartupWMClass={window_class}" not in launcher:
+        raise RuntimeError(f"launcher does not declare StartupWMClass={window_class}")
+    return window_id
 
 
 def check_sandbox(uid: int) -> None:
@@ -216,7 +226,8 @@ def verify_session(deb_path: Path) -> None:
             stderr=dn,
             check=True,
         )
-        wait_until("window after menu launch", lambda: list_windows(env) or None)
+        windows = wait_until("window after menu launch", lambda: list_windows(env) or None)
+        check_window_class(windows)
         check_sandbox(uid)
         wait_until(
             "autostart",
@@ -241,10 +252,11 @@ def verify_session(deb_path: Path) -> None:
 
         wait_tray(env, uid, "Open Databasus")
         windows = wait_until("window after Open", lambda: list_windows(env) or None, 60.0)
+        window_id = check_window_class(windows)
         if databasus_pids(uid)["backend"] != [backend_pid]:
             raise RuntimeError("Open Databasus changed backend PID")
 
-        subprocess.run(user_cmd(env, ["wmctrl", "-ic", windows[0]]), check=True)
+        subprocess.run(user_cmd(env, ["wmctrl", "-ic", window_id]), check=True)
         wait_until("window hide", lambda: None if list_windows(env) else True, 30.0)
         if databasus_pids(uid)["backend"] != [backend_pid]:
             raise RuntimeError("backend stopped after window close")

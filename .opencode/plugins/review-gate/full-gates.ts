@@ -191,6 +191,8 @@ const PROPOSAL_CONFIG: FullReviewConfig = {
   repeatLimitNote: "",
 };
 
+const CONVERSATION_ROLES = new Set(["requirements", "simplification"]);
+
 function getBlockers(config: FullReviewConfig, findings: readonly Finding[]): Map<string, Finding> {
   const blockers = new Map<string, Finding>();
   for (const finding of findings) {
@@ -237,13 +239,15 @@ async function buildReviewJobs(
   }
 
   if ("repeat review" in previous) {
-    const allowedSet = new Set<string>([
-      ...(partial["repeat review"] ?? []).map((issue) => issue.category),
-      ...Object.values(roles).flat(),
-    ]);
-    for (const key of Object.keys(roles)) {
-      delete roles[key];
+    const allowedSet = new Set((partial["repeat review"] ?? []).map((issue) => issue.category));
+
+    for (const [role, categories] of Object.entries(roles)) {
+      if (CONVERSATION_ROLES.has(role)) continue;
+
+      for (const category of categories) allowedSet.add(category);
+      delete roles[role];
     }
+
     roles["repeat review"] = [...allowedSet].sort();
   }
 
@@ -322,6 +326,9 @@ async function buildReviewJobs(
         role,
         request: reviewCtx.request,
         reply: reviewCtx.reply,
+        conversation: CONVERSATION_ROLES.has(role)
+          ? await reviewCtx.getConversation?.()
+          : undefined,
         tips,
         details: context,
       });
@@ -623,22 +630,22 @@ async function runFullReviewTargets(
       }
     } else if (reportedBlockers.size > 0) {
       knownBlockers += reportedBlockers.size;
-      const independentRole = config.gate === "proposal" ? "clarity" : "code-shape";
-      const independentFindings = roleResults.get(independentRole)?.findings ?? [];
-      const independentKeys = new Set(independentFindings.map(findingKey));
-      const jointFindings = dedupedFindings.filter(
-        (item) => !independentKeys.has(findingKey(item)),
-      );
+
+      const partialFindings: Record<string, Finding[]> = { "repeat review": [] };
+
+      for (const [role, entry] of roleResults) {
+        if (CONVERSATION_ROLES.has(role) || role === "clarity" || role === "code-shape") {
+          partialFindings[role] = entry.findings;
+        } else {
+          partialFindings["repeat review"].push(...entry.findings);
+        }
+      }
 
       await saveState(statePath, {
-        partial_findings: {
-          "repeat review": jointFindings,
-          [independentRole]: independentFindings,
-        },
-        reviewed_files_by_role: {
-          "repeat review": target.files,
-          [independentRole]: target.files,
-        },
+        partial_findings: partialFindings,
+        reviewed_files_by_role: Object.fromEntries(
+          Object.keys(partialFindings).map((role) => [role, target.files]),
+        ),
       });
     } else {
       await saveState(statePath, { accepted: target.accepted });

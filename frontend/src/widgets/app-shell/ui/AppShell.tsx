@@ -78,10 +78,19 @@ export const AppShell = ({
         )}
       </header>
       <div className="relative flex min-h-0 min-w-0 flex-1 gap-2 md:gap-3">
-        {sidebar}
+        <div
+          className={
+            isMobile
+              ? 'contents'
+              : '-mb-3 flex min-w-[60px] shrink-0 flex-col rounded-t bg-surface pb-3 shadow'
+          }
+        >
+          {sidebar}
+          {!isMobile && footer}
+        </div>
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
       </div>
-      {footer}
+      {isMobile && footer}
     </div>
   );
 };

@@ -91,10 +91,10 @@ const renderDiskUsage = async ({
   return within(screen.getByRole('banner'));
 };
 
-it('hides the new version link in a development build', async () => {
+it('hides the update button when running a development build', async () => {
   await renderDiskUsage({ usedPercent: 50, theme: 'light' });
 
-  expect(screen.queryByRole('link', { name: 'New version available' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /New version available/ })).toBeNull();
 });
 
 describe.each(['light', 'dark'] as const)('ApplicationScreen in %s theme', (theme) => {

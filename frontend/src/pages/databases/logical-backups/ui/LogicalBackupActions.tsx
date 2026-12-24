@@ -85,7 +85,7 @@ export const LogicalBackupActions = ({ backup, actions }: Props) => {
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2" data-backup-id={backup.id}>
       {deleteButton}
 
       {isServer &&

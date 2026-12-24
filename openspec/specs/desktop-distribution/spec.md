@@ -32,8 +32,8 @@ On Ubuntu, `mise run desktop:build` SHALL build the tools, frontend and backend 
 
 #### Scenario: Tool preparation fails
 
-- **WHEN** compiling or copying either remote reader fails, copying a required Linux client fails, a Windows client or PostgreSQL 17 server program is missing from the staged tools, or another staging operation fails
-- **THEN** the build reports the target and failure, exits nonzero before publishing any staged bundle and preserves existing bundles and applications
+- **WHEN** a required client, PostgreSQL server program or remote reader cannot be prepared
+- **THEN** the build identifies the failure and exits nonzero before replacing any application
 
 #### Scenario: Invalid request
 

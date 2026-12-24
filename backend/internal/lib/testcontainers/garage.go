@@ -42,7 +42,7 @@ func StartGarage(t *testing.T) Garage {
 		Files:        []testcontainers.ContainerFile{garageConfig(t)},
 		ExposedPorts: []string{garagePort},
 		HostConfigModifier: func(host *container.HostConfig) {
-			host.PortBindings = network.PortMap{port: {{HostIP: containerBindIP()}}}
+			host.PortBindings = network.PortMap{port: {{HostIP: getContainerBindIP()}}}
 		},
 		WaitingFor: wait.ForAll(
 			wait.ForListeningPort(garagePort).SkipInternalCheck(),

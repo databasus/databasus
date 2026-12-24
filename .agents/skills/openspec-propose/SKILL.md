@@ -49,7 +49,7 @@ When the user is ready to implement, they must start the apply workflow explicit
 
    **IMPORTANT**: Do NOT proceed without understanding what the user wants to build.
 
-   If the request contains ambiguity that would materially affect scope, externally observable behavior, compatibility, or acceptance criteria, ask the user before creating the change. For minor details, make a reasonable assumption and record it in the planning artifacts.
+   Before creating the change, check the written Explore discussion against the [feature scope and simplest solution rules](../../../openspec/config.yaml). Identify the shortest working path before drafting requirements. Resolve ambiguity about product behavior, compatibility or acceptance criteria with the user in Explore. Record assumptions only about implementation details within the agreed scope.
 
 2. **Determine the workflow schema**
 
@@ -152,6 +152,6 @@ After completing all artifacts, summarize:
 - The request that invoked this workflow authorizes planning only. Any implementation or apply instruction in that request does not carry forward. Do NOT implement the change, start the apply workflow, or edit project code during this workflow. After presenting the artifacts, stop and wait for a new user request to start the apply workflow
 - Create every artifact the apply phase transitively depends on, not just the ids listed in `apply.requires`
 - Always read dependency artifacts before creating a new one - re-read from disk, not from conversation memory (files may have changed since you last saw them)
-- Ask about ambiguities that would materially change scope, externally observable behavior, compatibility, or acceptance criteria; for minor details, make reasonable assumptions and record them
+- Before presenting the change, check each artifact against the user's latest decisions. Remove unapproved behavior together with the mechanisms, tasks and tests needed only for it. Keep independent safeguards and regression checks.
 - If a change with that name already exists, ask if user wants to continue it or create a new one
 - Verify each artifact file exists after writing before proceeding to next

@@ -26,7 +26,7 @@ class CiEventsTest(unittest.TestCase):
         self.assertNotIn("develop", triggers)
 
         jobs = get_jobs(workflow)
-        for job_name in RELEASE_GATE_JOBS | {"build-storage-image"}:
+        for job_name in RELEASE_GATE_JOBS | {"build-docker-image"}:
             with self.subTest(job_name=job_name):
                 self.assertNotRegex(jobs[job_name], r"(?m)^    if:")
 
@@ -101,11 +101,6 @@ class CiEventsTest(unittest.TestCase):
         self.assertIn("base-ref: ${{ steps.release-baseline.outputs.commit }}", review_workflow)
         self.assertIn("head-ref: ${{ github.sha }}", review_workflow)
         self.assertIn("fail-on-severity: high", review_workflow)
-
-    def test_release_tag_targets_the_checked_commit(self) -> None:
-        release_job = get_jobs((WORKFLOWS / "ci-release.yml").read_text())["release"]
-
-        self.assertIn('--target "$GITHUB_SHA"', release_job)
 
 
 if __name__ == "__main__":
