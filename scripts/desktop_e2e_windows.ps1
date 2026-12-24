@@ -212,14 +212,7 @@ if ($Account) {
         if ($startPg.ExitCode) { throw "pg_ctl start failed with $($startPg.ExitCode)" }
 
         foreach ($db in 'orders', 'upgraded', 'recovered') {
-            $previous = $env:PGPASSWORD
-            $env:PGPASSWORD = $pgPassword
-            try {
-                & (Join-Path $pgBin 'createdb.exe') -h 127.0.0.1 -p $pgPort -U postgres $db
-                if ($LASTEXITCODE) { throw "createdb $db failed" }
-            } finally {
-                $env:PGPASSWORD = $previous
-            }
+            Invoke-Psql $pgBin $pgPort $pgPassword @('-d', 'postgres', '-c', "CREATE DATABASE $db")
         }
 
         $sourceSnapshot = Get-OrdersSnapshot $pgBin $pgPort $pgPassword 'orders'
@@ -227,7 +220,7 @@ if ($Account) {
 
         $s3Ready = Join-Path $PSScriptRoot 's3-ready.json'
         $s3Process = Start-Process "$PSScriptRoot\node.exe" -WorkingDirectory $PSScriptRoot -PassThru -WindowStyle Hidden `
-            -ArgumentList "driver\local-s3.mjs", "$PSScriptRoot\s3", $s3Access, "backups", $s3Ready
+            -ArgumentList "driver\local-s3.mjs", "$PSScriptRoot\s3", $s3Access, $s3Ready
         $s3Deadline = (Get-Date).AddSeconds(15)
         while (!(Test-Path $s3Ready) -and (Get-Date) -lt $s3Deadline) {
             if ($s3Process.HasExited) { throw "local-s3 exited early with $($s3Process.ExitCode)" }

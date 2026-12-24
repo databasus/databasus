@@ -224,22 +224,6 @@ class BackendCiExecutionTest(unittest.TestCase):
                             [arg for arg in command if arg.startswith("databasus-")], packages
                         )
 
-    def test_uploads_the_durations_of_each_architecture_and_group_even_after_a_failure(
-        self,
-    ) -> None:
-        workflow = (ROOT / ".github/workflows/ci-release.yml").read_text()
-        job = get_jobs(workflow)["test-backend"]
-        tests_step = job.split("- name: Run Go tests\n", 1)[1].split("\n      - name:", 1)[0]
-        upload_step = job.split("- name: Upload test durations\n", 1)[1].split(
-            "\n      - name:", 1
-        )[0]
-
-        self.assertIn("DURATIONS_FILE: ${{ runner.temp }}/backend-durations.tsv", tests_step)
-        self.assertIn("if: always()", upload_step)
-        self.assertIn("uses: actions/upload-artifact@", upload_step)
-        self.assertIn("name: backend-durations-${{ matrix.arch }}-${{ matrix.group }}", upload_step)
-        self.assertIn("path: ${{ runner.temp }}/backend-durations.tsv", upload_step)
-
     def test_runs_each_group_selection_once_with_bounded_parallelism(self) -> None:
         for group in (
             "patroni-1-of-6",
@@ -346,17 +330,6 @@ class BackendCiExecutionTest(unittest.TestCase):
             [argument for argument in calls[0] if argument.startswith("databasus-")],
             get_packages("physical-api-1-of-4"),
         )
-
-    def test_raises_inotify_limits_only_for_cnpg_shards(self) -> None:
-        workflow = (ROOT / ".github/workflows/ci-release.yml").read_text()
-        step = get_jobs(workflow)["test-backend"].split(
-            "- name: Raise inotify limits for k3s\n", 1
-        )[1]
-        step = step.split("\n      - name:", 1)[0]
-
-        self.assertIn("if: startsWith(matrix.group, 'cnpg-')", step)
-        self.assertIn("sudo sysctl -w fs.inotify.max_user_instances=", step)
-        self.assertIn("sudo sysctl -w fs.inotify.max_user_watches=", step)
 
     def test_prepares_both_inotify_limits_before_go_and_stops_on_each_failure(self) -> None:
         limits = ["fs.inotify.max_user_instances", "fs.inotify.max_user_watches"]

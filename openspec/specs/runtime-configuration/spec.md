@@ -190,7 +190,7 @@ Every reassignment MUST preserve the password and publish the settings atomicall
 
 #### Scenario: First launch
 - **WHEN** the launcher prepares a fresh profile and is authorized to publish
-- **THEN** atomically publish valid desktop.json settings with two distinct available IPv4 loopback ports in 47300–47499 and a random nonempty password
+- **THEN** atomically save the selected ports and a random nonempty password in `desktop.json`
 
 #### Scenario: An application owns a saved port
 - **WHEN** one stopped service's saved port is occupied

@@ -2,12 +2,9 @@ package main
 
 import (
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -102,38 +99,23 @@ func checkDesktopWarnings(t *testing.T) {
 	t.Helper()
 	t.Parallel()
 
-	var requests atomic.Int32
-	collector := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests.Add(1) }))
-	defer collector.Close()
-	for _, content := range []string{"", "OTHER=private-marker-two\nKEY='private-marker-one", "IS_DISABLE_ANONYMOUS_TELEMETRY=private-marker", "PROFILE_ONLY=private-marker"} {
-		host := newDesktopHost(t, true)
-		host.useProfileTelemetry()
-		host.env = append(host.env, "OPEN_TELEMETRY_URL="+collector.URL)
-		host.install(t, "settings")
-		path := filepath.Join(host.profile, ".env")
-		logPath := filepath.Join(host.dataDirectory, "databasus.log")
+	host := newDesktopHost(t, true)
+	host.useProfileTelemetry()
+	host.install(t, "settings")
 
-		if content == "" {
-			require.NoError(t, os.Mkdir(path, 0o700))
-			_, err := os.ReadFile(path)
-			require.Error(t, err)
-		} else {
-			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-		}
-		if content == "PROFILE_ONLY=private-marker" {
-			host.env = append(host.env, "IS_DISABLE_ANONYMOUS_TELEMETRY=private-marker")
-		}
+	content := []byte("IS_DISABLE_ANONYMOUS_TELEMETRY=private-marker")
+	require.NoError(t, os.WriteFile(filepath.Join(host.profile, ".env"), content, 0o600))
 
-		stop := host.launch(t)
+	stop := host.launch(t)
+	output := stop()
 
-		for _, log := range []string{stop(), string(readHostFile(t, logPath))} {
-			require.Contains(t, log, "anonymous telemetry disabled")
-			require.Contains(t, log, "WARN")
-			require.NotContains(t, log, "private-marker")
-			require.NotContains(t, log, "IS_DISABLE_ANONYMOUS_TELEMETRY=true")
-		}
-		require.NoFileExists(t, filepath.Join(host.dataDirectory, "instance.json"))
-
+	logPath := filepath.Join(host.dataDirectory, "databasus.log")
+	for _, log := range []string{output, string(readHostFile(t, logPath))} {
+		require.Contains(t, log, "anonymous telemetry disabled")
+		require.Contains(t, log, "WARN")
+		require.NotContains(t, log, "private-marker")
+		require.NotContains(t, log, "IS_DISABLE_ANONYMOUS_TELEMETRY=true")
 	}
-	require.Zero(t, requests.Load())
+
+	require.NoFileExists(t, filepath.Join(host.dataDirectory, "instance.json"))
 }

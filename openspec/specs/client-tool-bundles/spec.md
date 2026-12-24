@@ -274,7 +274,7 @@ The builder SHALL produce a relocatable Desktop bundle per target (Windows x64, 
 #### Scenario: Build locally or in CI
 
 - **WHEN** a developer or release CI runs `mise run desktop:build` with prepared dependencies
-- **THEN** each intermediate `temp/desktop-tools/<target>/bundle/` directory contains only the application tool bundle, without a verification program or reference manifest
+- **THEN** each build prepares its own temporary application tool bundle, without a verification program or reference manifest
 - **AND** tool preparation uses the checkout without consulting database package records or vendor archives, changing tracked inputs, launching target programs or requiring a relocation check.
 
 #### Scenario: Update the tracked tools
@@ -316,9 +316,9 @@ A regular user SHALL be able to run the bundled clients and PostgreSQL 17 after 
 - **WHEN** the application saves a row in the bundled PostgreSQL 17 cluster and reopens it after a restart
 - **THEN** the row remains readable.
 
-### Requirement: The builder protects inputs and published Desktop tool bundles
+### Requirement: The builder protects inputs and isolates Desktop tool bundles
 
-The builder and Windows installer SHALL use repository files without reading vendor archives, hashing files, scanning permissions or inspecting binaries. The installer copies commands and dependencies once and preserves existing installations. Build preparation or replacement failures SHALL preserve tracked inputs and published bundles. During manual updates, maintainers reject unsafe archive paths and file collisions.
+The builder and Windows installer SHALL use repository files without reading vendor archives, hashing files, scanning permissions or inspecting binaries. The installer copies commands and dependencies once and preserves existing installations. Preparation SHALL preserve tracked inputs and existing applications. During manual updates, maintainers reject unsafe archive paths and file collisions.
 
 #### Scenario: A cached archive has the wrong checksum
 
@@ -330,10 +330,10 @@ The builder and Windows installer SHALL use repository files without reading ven
 - **WHEN** a maintainer cannot obtain a required archive
 - **THEN** the maintainer reports the target and component and leaves the existing tools in place.
 
-#### Scenario: The builder cannot report publication
+#### Scenario: A target fails during preparation
 
-- **WHEN** writing the completion report fails after replacing the target directories
-- **THEN** the command keeps all newly published targets and exits successfully.
+- **WHEN** any requested bundle is incomplete
+- **THEN** the build discards its temporary files before packaging any application
 
 #### Scenario: An archive entry escapes the staging directory
 

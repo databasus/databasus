@@ -1071,13 +1071,12 @@ Each CI test matrix job SHALL run its groups through `mise run test-group <group
 
 ### Requirement: Shared platform test group rules
 
-Each platform test group SHALL define its supported platforms in one place. Local commands and CI SHALL select platform test groups before assigning packages to CI test groups and shards. The documentation table uses the same data. Missing platform rules or ambiguous group membership cause an explicit selection error.
+Each platform test group SHALL define its supported platforms in one place. Local commands and CI SHALL select platform test groups before assigning packages to CI test groups and shards. Missing platform rules or ambiguous group membership cause an explicit selection error.
 
 #### Scenario: Change the platforms for a group
 
 - **WHEN** a developer changes group applicability in one place
 - **THEN** local and CI selection agree for that group on each platform
-- **AND** the table updates from those rules without separate lists in documentation or commands
 
 #### Scenario: Group unavailable on the current platform
 

@@ -176,7 +176,7 @@ When one backend test group fails, the other groups SHALL run to completion and 
 
 ### Requirement: Publishing and release require the lint and every test group
 
-CI SHALL select a release version, publish an image or create a release only after lint, security, image checks and all required jobs pass for the same commit. For matrix jobs, every configured architecture, group and shard MUST pass. The release gate does not detect entries removed from the matrix.
+Version selection confirms the candidate version and authorizes publication. CI SHALL select a release version, publish an image or create a release only after lint, security, image checks and all required jobs pass for the same commit. For matrix jobs, every configured architecture, group and shard MUST pass. The release gate does not detect entries removed from the matrix.
 
 #### Scenario: Lint fails on main
 
@@ -1054,7 +1054,7 @@ On Windows backend CI, `TEST_NEON_DATABASE_URL` and `TEST_IS_NEON_REQUIRED` SHAL
 
 ### Requirement: Release CI runs native Desktop Electron tests on all three target platforms
 
-Release CI SHALL run `mise run test-group desktop` on native `linux/amd64`, `linux/arm64`, and `windows/amd64` runners (`test-desktop-app-linux` and `test-desktop-app-windows`) using the unpacked application built by `build-desktop` for the same commit via `DATABASUS_DESKTOP_APP`. The legs MUST run independently with `fail-fast: false`, MUST NOT rebuild Desktop, and MUST gate release version selection and publication.
+Release CI SHALL independently test the unpacked applications on native Linux x64, Linux arm64 and Windows x64. Every platform MUST pass before release version selection and publication.
 
 #### Scenario: All three platforms run from one Desktop build
 
@@ -1076,7 +1076,7 @@ Release CI SHALL run `mise run test-group desktop` on native `linux/amd64`, `lin
 
 ### Requirement: Release CI verifies the Ubuntu GNOME graphical session before release
 
-Release CI SHALL run the Ubuntu 24.04 GNOME graphical session check (`test-desktop-session-gnome`) on a native Linux `amd64` runner with KVM after `build-desktop`, consuming the run's `deb-amd64` package artifact through the shared test runner without rebuilding Desktop. The check MUST run independently of other Desktop checks, require the explicit session completion result and gate release version selection and publication.
+The Ubuntu 24.04 GNOME session check SHALL run independently of other Desktop checks and require an explicit successful result before release.
 
 #### Scenario: GNOME session check consumes the built Debian package
 
@@ -1094,40 +1094,21 @@ Release CI SHALL run the Ubuntu 24.04 GNOME graphical session check (`test-deskt
 - **WHEN** a maintainer runs release CI manually on `develop`
 - **THEN** `test-desktop-session-gnome` runs with the same package artifact and assertions without selecting a release version or publishing release artifacts
 
-### Requirement: Release publishes six versioned Desktop installers
+### Requirement: Publish the six tested Desktop installers
 
-After all required checks pass and CI selects a release version on `main`, CI SHALL build all six Desktop installers with that exact `X.Y.Z` version and attach them to the GitHub Release: Windows x64 (`exe`), Linux `deb` and `rpm` for `amd64` and `arm64`, and Linux `pkg.tar.zst` for `amd64`, each carrying the release version in its filename. If building or staging any installer fails, CI SHALL NOT create the GitHub Release.
+Before testing, CI SHALL calculate a candidate version with read-only repository access. The candidate MUST upgrade the previous complete release. The GitHub Release MUST contain exactly the tested Windows x64 installer, Linux DEB and RPM for both architectures and Pacman for x64. CI SHALL use the same files for installation checks and publication.
 
-#### Scenario: Release succeeds on main
+#### Scenario: Checks pass for a release on main
 
-- **WHEN** all required checks pass for a commit on `main` and version selection chooses version `X.Y.Z`
-- **THEN** CI builds the Desktop application with version `X.Y.Z`, packages all six versioned installers (`Databasus-X.Y.Z-x64.exe`, `databasus-desktop_X.Y.Z_amd64.deb`, `databasus-desktop_X.Y.Z_arm64.deb`, `databasus-desktop_X.Y.Z_amd64.rpm`, `databasus-desktop_X.Y.Z_arm64.rpm`, `databasus-desktop_X.Y.Z_amd64.pkg.tar.zst`), and attaches all six files to the GitHub Release for `vX.Y.Z`
+- **WHEN** all required checks pass and the version and revision still match the tested build
+- **THEN** CI verifies each installer's SHA-256 against the build and attaches all six to the release without rebuilding
 
-#### Scenario: One Desktop installer fails to build
+#### Scenario: The candidate is no longer valid
 
-- **WHEN** version selection chooses `X.Y.Z` and Docker image publication succeeds, but building or packaging any of the six Desktop installers fails
-- **THEN** CI does not create the GitHub Release for `vX.Y.Z`
+- **WHEN** the version or revision changes, the tag already exists, or an installer is missing or has a different digest
+- **THEN** CI stops before creating the GitHub Release
 
-#### Scenario: An expected installer file is missing before release creation
+#### Scenario: Verification without publication
 
-- **WHEN** the release job prepares to create the GitHub Release for `vX.Y.Z` and one of the six expected versioned installer files is absent (including when a file was built with a different version)
-- **THEN** the release job fails before creating the GitHub Release
-
-### Requirement: Desktop release build runs read-only and only for gated releases
-
-The Desktop release build job SHALL run only after the release gate passes and version selection enables a release, and SHALL hold read-only repository contents permissions without elevated write access. Manual runs and commits that skip release SHALL neither build release installers nor attach assets to a GitHub Release.
-
-#### Scenario: A release gate check fails on main
-
-- **WHEN** any required lint, test, image or security check fails on `main`
-- **THEN** version selection does not run, the Desktop release build does not run, and no GitHub Release is created
-
-#### Scenario: Workflow runs manually on develop or main
-
-- **WHEN** a maintainer triggers the release workflow manually
-- **THEN** verification checks run as before, while neither the Desktop release build nor GitHub Release creation runs
-
-#### Scenario: Commit carries the skip-release marker
-
-- **WHEN** a commit on `main` passes all checks and carries `[skip-release]`
-- **THEN** version selection does not enable a release, and neither the Desktop release build nor GitHub Release creation runs
+- **WHEN** a run is manual, the commit carries `[skip-release]`, or no version bump applies
+- **THEN** CI tests an upgrade with a higher test version and publishes nothing

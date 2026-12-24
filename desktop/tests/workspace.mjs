@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 
 export const polling = { interval: 500, timeout: 120000 };
 export const postgres = {
@@ -26,10 +25,6 @@ export function getApi(page) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-
-    if (path === "instance-backups" && method === "POST" && response.status === 409) {
-      if ((await response.json()).code === "already_running") return null;
-    }
 
     if (!response.ok) throw new Error(path + " returned " + response.status);
 
@@ -56,23 +51,6 @@ export function getApi(page) {
   }
 
   return { request, createLocalStorage, exportKey, downloadArchive };
-}
-
-export async function startArchive(request) {
-  const deadline = performance.now() + polling.timeout;
-
-  while (performance.now() < deadline) {
-    const backup = await request("instance-backups", undefined, "POST");
-    if (backup !== null) return backup;
-
-    while (performance.now() < deadline) {
-      await delay(polling.interval);
-      const [latest] = (await request("instance-backups?limit=1")).items;
-      if (latest?.status !== "IN_PROGRESS") break;
-    }
-  }
-
-  throw new Error("Timed out waiting to start the installation archive");
 }
 
 export async function importArchive(page, { archive, key }) {
@@ -266,14 +244,14 @@ export async function verifyCatalogInUi(page) {
   await waitForSuccessfulOutcome(page, "scheduled backup");
 }
 
-export async function restoreOrdersInUi(page, { connection, database }) {
+export async function restoreOrdersInUi(page, { connection, database, backupId }) {
   await page.getByRole("link", { name: "Databases", exact: true }).click();
   await waitForSuccessfulOutcome(page, "scheduled backup");
 
   await page
+    .locator(`[data-backup-id="${backupId}"]`)
     .getByRole("button", { name: "Restore from backup" })
     .filter({ visible: true })
-    .first()
     .click();
 
   const dialog = page.getByRole("dialog", { name: "Restore from backup" });
@@ -334,8 +312,7 @@ export async function createAndDownloadArchiveInUi(desktop, page, { context, ver
   const downloadButton = page.getByRole("button", { name: /^Download the backup of / }).first();
   await downloadButton.waitFor({ timeout: polling.timeout });
 
-  const archive = await readDownloadBytes(desktop, () => downloadButton.click());
-  return { id, archive };
+  return readDownloadBytes(desktop, () => downloadButton.click());
 }
 
 export async function downloadLatestArchiveInUi(desktop, page) {

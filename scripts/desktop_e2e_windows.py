@@ -4,16 +4,13 @@ import shutil
 import tomllib
 from zipfile import ZipFile
 
-from desktop_build import get_revision
+from desktop_package import get_upgrade
 from release.artifact_download import download_verified_artifact
 
 from desktop.clients import ROOT
 from desktop.release_baseline import (
-    PackageVersions,
     download_release_asset,
     get_asset_name,
-    get_candidate_version,
-    load_or_discover_baseline,
     write_versions,
 )
 
@@ -24,18 +21,7 @@ def main() -> None:
     if kit.exists():
         shutil.rmtree(kit)
 
-    baseline = load_or_discover_baseline(output)
-    revision = get_revision()
-    if revision == baseline.revision:
-        raise ValueError("the candidate must differ from the baseline release")
-
-    versions = PackageVersions(
-        baseline_version=baseline.version,
-        baseline_revision=baseline.revision,
-        candidate_version=get_candidate_version(baseline.version),
-        candidate_revision=revision,
-    )
-
+    baseline, versions = get_upgrade(output, "win32-x64")
     candidate_installer = output / get_asset_name(
         "win32-x64", "windows", versions.candidate_version
     )

@@ -2,34 +2,48 @@
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from desktop_build import check_application
+from desktop_build import check_application, get_revision
 from desktop_nsis import compile_installer
 from desktop_tools import ARCHES, TOOL_DIRECTORIES
 
 from desktop.clients import ROOT
+from desktop.release_baseline import (
+    PackageVersions,
+    ReleaseBaseline,
+    get_asset_name,
+    get_candidate_version,
+    load_or_discover_baseline,
+)
 
-LINUX_METHODS = {"linux-x64": ("deb", "rpm", "pacman"), "linux-arm64": ("deb", "rpm")}
+
+def get_upgrade(
+    output: Path, target: str, app: Path | None = None
+) -> tuple[ReleaseBaseline, PackageVersions]:
+    baseline = load_or_discover_baseline(output)
+    revision = get_revision()
+    if revision == baseline.revision:
+        raise ValueError("the candidate must differ from the baseline release")
+
+    metadata = check_application(app or output / target, target, revision=revision)
+    version = get_candidate_version(baseline.version, release=str(metadata["version"]))
+    return baseline, PackageVersions(baseline.version, baseline.revision, version, revision)
 
 
 def package(
     app: Path, *, destination: Path, revision: str | None = None, target: str, method: str
 ) -> Path:
-    is_windows = target == "win32-x64"
-    methods = ("windows",) if is_windows else LINUX_METHODS.get(target, ())
-    if method not in methods:
-        raise ValueError(f"unsupported {method} target {target}")
-
     metadata = check_application(app, target, revision=revision)
     version = metadata.get("version")
-    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
+    if not isinstance(version, str):
         raise ValueError("expected Desktop version X.Y.Z")
+    filename = get_asset_name(target, method, version)
+    is_windows = target == "win32-x64"
 
     with TemporaryDirectory(dir=destination) as directory:
         root = Path(directory) / "package"
@@ -43,12 +57,12 @@ def package(
 
         if is_windows:
             installer = compile_installer(installed, version)
-            return installer.replace(destination / f"Databasus-{version}-x64.exe")
+            return installer.replace(destination / filename)
 
         (Path(directory) / "desktop").symlink_to(ROOT / "desktop")
         arch = ARCHES[TOOL_DIRECTORIES[target]]
-        packager, suffix = ("archlinux", "pkg.tar.zst") if method == "pacman" else (method, method)
-        path = Path(directory) / f"databasus-desktop_{version}_{arch}.{suffix}"
+        packager = "archlinux" if method == "pacman" else method
+        path = Path(directory) / filename
         config = ROOT / "scripts/desktop/nfpm.yaml"
         subprocess.run(
             ["nfpm", "package", "-f", config, "-p", packager, "-t", path],
@@ -61,18 +75,5 @@ def package(
 
 if __name__ == "__main__":
     output = ROOT / "temp/desktop"
-    if sys.argv[1:2] == ["release"]:
-        if len(sys.argv) != 3:
-            raise SystemExit("usage: desktop_package.py release <destination>")
-        destination = Path(sys.argv[2])
-        if destination.exists():
-            shutil.rmtree(destination)
-        destination.mkdir(parents=True)
-        for target, methods in (("win32-x64", ("windows",)), *LINUX_METHODS.items()):
-            for method in methods:
-                print(
-                    package(output / target, destination=destination, target=target, method=method)
-                )
-    else:
-        method, target = (sys.argv[1], "linux-x64") if len(sys.argv) == 2 else sys.argv[1:]
-        print(package(output / target, destination=output, target=target, method=method))
+    method, target = (sys.argv[1], "linux-x64") if len(sys.argv) == 2 else sys.argv[1:]
+    print(package(output / target, destination=output, target=target, method=method))
