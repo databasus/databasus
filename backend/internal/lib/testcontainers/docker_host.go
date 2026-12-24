@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/netip"
 	"path"
 	"strconv"
 	"time"
@@ -140,7 +139,7 @@ func (d *DockerHost) CreateContainer(ctx context.Context, spec RunSpec, extraMou
 		}
 
 		hostConfig.PortBindings = network.PortMap{
-			port: {{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: ""}},
+			port: {{HostIP: containerBindIP(), HostPort: ""}},
 		}
 		config.ExposedPorts = network.PortSet{port: {}}
 	}

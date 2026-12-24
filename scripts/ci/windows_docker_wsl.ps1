@@ -12,7 +12,7 @@ $docker = (Get-Command docker -ErrorAction Stop).Source
 & $wsl --status | Out-Host
 if ($LASTEXITCODE) { throw "WSL2 unavailable (exit $LASTEXITCODE)" }
 
-Set-Content -Path (Join-Path $env:USERPROFILE '.wslconfig') -Value '[wsl2]', 'memory=8GB', 'localhostForwarding=true' -Encoding ascii
+Set-Content -Path (Join-Path $env:USERPROFILE '.wslconfig') -Value '[wsl2]', 'memory=8GB', 'localhostForwarding=false' -Encoding ascii
 
 $distro = 'Ubuntu-24.04'
 $installed = @(Invoke-Quiet { & $wsl --list --quiet } | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })

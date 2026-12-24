@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -28,6 +29,22 @@ import (
 const dataDirTmpfsOptions = "rw,size=512m"
 
 const loopbackIP = "127.0.0.1"
+
+// containerBindIP returns the host address Docker should bind published test container ports on.
+// Local Linux daemons stay loopback-only; when TESTCONTAINERS_HOST_OVERRIDE points at a remote or
+// WSL2 VM daemon address, Docker must publish on that address so the host can reach the container.
+func containerBindIP() netip.Addr {
+	//nolint:forbidigo // TESTCONTAINERS_HOST_OVERRIDE is a testcontainers-go runtime variable, not an application config field.
+	if override := strings.TrimSpace(os.Getenv("TESTCONTAINERS_HOST_OVERRIDE")); override != "" {
+		if addr, err := netip.ParseAddr(override); err == nil {
+			return addr
+		}
+
+		return netip.IPv4Unspecified()
+	}
+
+	return netip.MustParseAddr(loopbackIP)
+}
 
 // One retry covers a transient boot failure, a second covers a back-to-back repeat under the same
 // load spike. More would only delay the report of a genuinely broken image.

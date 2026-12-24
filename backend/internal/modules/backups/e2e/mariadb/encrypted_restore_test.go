@@ -55,7 +55,7 @@ func newDumpTeam(t *testing.T, dump string) (enginetest.Team, *toolstub.Stub) {
 		"mariadb-"+string(mariadb_engine.GetClientVersionForServer(mariadb_engine.Version114)),
 		"bin",
 	)
-	toolstub.Write(t, filepath.Join(bin, "mariadb-dump"), toolstub.Spec{Script: "cat <<'SQL'\n" + dump + "SQL"})
+	toolstub.Write(t, filepath.Join(bin, "mariadb-dump"), toolstub.Spec{Output: dump})
 	client := toolstub.Write(t, filepath.Join(bin, "mariadb"), toolstub.Spec{IsReadingStdin: true})
 
 	return enginetest.NewTeam(t, apptest.WithClientToolsDir(tools)), client

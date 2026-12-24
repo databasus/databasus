@@ -2,7 +2,6 @@ package containers
 
 import (
 	"net"
-	"net/netip"
 	"strconv"
 	"testing"
 	"time"
@@ -176,7 +175,7 @@ func pinBastionHostPort(t *testing.T, req *testcontainers.ContainerRequest) {
 	req.HostConfigModifier = func(hostConfig *container.HostConfig) {
 		hostConfig.PortBindings = network.PortMap{
 			bastionPort: []network.PortBinding{
-				{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: strconv.Itoa(reserveBastionHostPort(t))},
+				{HostIP: containerBindIP(), HostPort: strconv.Itoa(reserveBastionHostPort(t))},
 			},
 		}
 	}
