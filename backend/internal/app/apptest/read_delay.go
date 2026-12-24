@@ -12,14 +12,23 @@ import (
 )
 
 type ReadDelay struct {
-	once     sync.Once
-	mu       sync.Mutex
-	name     string
-	prefix   int
-	released chan struct{}
+	once      sync.Once
+	blockOnce sync.Once
+	mu        sync.Mutex
+	name      string
+	prefix    int
+	blocked   chan struct{}
+	released  chan struct{}
 }
 
-func NewReadDelay() *ReadDelay { return &ReadDelay{released: make(chan struct{})} }
+func NewReadDelay() *ReadDelay {
+	return &ReadDelay{
+		blocked:  make(chan struct{}),
+		released: make(chan struct{}),
+	}
+}
+
+func (d *ReadDelay) Blocked() <-chan struct{} { return d.blocked }
 
 func (d *ReadDelay) Option() Option {
 	return func(settings *settings) { settings.readDelay = d }
@@ -66,18 +75,25 @@ func (r delayedReader) OpenFile(ctx context.Context, name string) (io.ReadCloser
 	if filepath.Base(name) != r.delay.name {
 		return file, nil
 	}
-	return &delayedFile{ReadCloser: file, remaining: r.delay.prefix, released: r.delay.released}, nil
+	return &delayedFile{
+		ReadCloser: file,
+		remaining:  r.delay.prefix,
+		onBlock:    func() { r.delay.blockOnce.Do(func() { close(r.delay.blocked) }) },
+		released:   r.delay.released,
+	}, nil
 }
 
 type delayedFile struct {
 	io.ReadCloser
 	remaining int
+	onBlock   func()
 	released  <-chan struct{}
 }
 
 // A blocked filesystem read can outlive cancellation and exhaust the shutdown budget.
 func (f *delayedFile) Read(buffer []byte) (int, error) {
 	if f.remaining == 0 {
+		f.onBlock()
 		<-f.released
 		return f.ReadCloser.Read(buffer)
 	}

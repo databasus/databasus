@@ -38,7 +38,8 @@ func holdProbe(t *testing.T, team healthcheckTeam) (<-chan net.Conn, chan<- stru
 	require.True(t, isTCP)
 	team.App.ExecuteSQL(
 		t,
-		"UPDATE databases_postgresql_logical SET port = ? WHERE database_id = ?",
+		"UPDATE databases_postgresql_logical SET host = ?, port = ? WHERE database_id = ?",
+		"127.0.0.1",
 		address.Port,
 		team.Database.Id,
 	)

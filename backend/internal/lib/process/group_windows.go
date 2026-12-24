@@ -64,7 +64,9 @@ func (g *processGroup) launch(ctx context.Context, cmd *exec.Cmd, _ Spec) error 
 	if _, isFile := cmd.Stdin.(*os.File); cmd.Stdin != nil && !isFile {
 		cmd.Stdin = input
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED}
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NEW_PROCESS_GROUP,
+	}
 	cmd.Cancel = func() error {
 		g.mu.Lock()
 		defer g.mu.Unlock()

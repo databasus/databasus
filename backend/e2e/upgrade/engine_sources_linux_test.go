@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	mysqldriver "github.com/go-sql-driver/mysql"
+	"github.com/moby/moby/client"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
@@ -145,6 +146,7 @@ type engineSourceSpec struct {
 func prepareEngineSource(t *testing.T, docker *dockerHost, spec engineSourceSpec) error {
 	t.Helper()
 
+	hasRestarted := false
 	err := testwait.Within(startupLimit).Poll(t, spec.label+" to accept connections", func(ctx context.Context) error {
 		state, stateErr := docker.GetContainerState(ctx, spec.containerName, spec.publishedPort)
 		if stateErr != nil {
@@ -152,6 +154,20 @@ func prepareEngineSource(t *testing.T, docker *dockerHost, spec engineSourceSpec
 		}
 
 		if !state.IsRunning {
+			// mongo:7.0's entrypoint shuts down its init mongod and immediately binds the main
+			// mongod to port 27017, which can race with socket teardown on arm64 (exit code 48).
+			// Restarting the initialized container once skips init and binds cleanly.
+			if !hasRestarted {
+				hasRestarted = true
+				if _, restartErr := docker.client.ContainerStart(
+					ctx,
+					spec.containerName,
+					client.ContainerStartOptions{},
+				); restartErr != nil {
+					return fmt.Errorf("restart %s after exit: %w", spec.containerName, restartErr)
+				}
+			}
+
 			return fmt.Errorf("container %s is not running", spec.containerName)
 		}
 
