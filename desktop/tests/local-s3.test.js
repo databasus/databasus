@@ -56,8 +56,8 @@ test("backs up and restores encrypted PostgreSQL data through local-s3 against t
   };
 
   try {
-    const appRoot = profileRoot(join(home.path, "app"));
-    const sourceRoot = profileRoot(join(home.path, "orders"));
+    const appRoot = profileRoot(fs.mkdtempSync(join(home.path, "app-")));
+    const sourceRoot = profileRoot(fs.mkdtempSync(join(home.path, "orders-")));
 
     await withPostgres(
       async ({ candidate: sourceCandidate }) => {
