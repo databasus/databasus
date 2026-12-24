@@ -64,6 +64,19 @@ export const fr: typeof en = {
     },
   },
   app: {
+    update: {
+      or: 'ou',
+      copy: 'Copier {{name}}',
+      prompt: 'Copier la demande',
+      copied: 'Copié',
+      failed: 'Échec de la copie. Sélectionnez le texte et copiez-le manuellement.',
+      downloading: 'Téléchargement',
+      install: 'Mettre à jour',
+      unavailable: 'Téléchargement automatique indisponible.',
+      manual: 'Téléchargez le programme d’installation manuellement.',
+      openFailed: 'Impossible d’ouvrir le programme d’installation.',
+      reveal: 'Afficher dans le dossier',
+    },
     documentTitle: 'Databasus - sauvegarde de bases de données (PostgreSQL, MySQL, MongoDB)',
     languageControl: {
       title: 'Langue : {{language}}',
@@ -88,8 +101,6 @@ export const fr: typeof en = {
       community: 'Communauté',
       discord: 'Discord',
       telegram: 'Telegram',
-      installationTypeHint:
-        'Mode bureau ou serveur, architecture du processeur et méthode d’installation.',
       newVersionAvailable: 'Nouvelle version disponible',
     },
     diskUsage: {

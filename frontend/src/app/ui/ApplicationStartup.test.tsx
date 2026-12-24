@@ -7,8 +7,6 @@ import { ApplicationScreen } from '@/app/ui/ApplicationScreen';
 import { renderApp } from '@/app/ui/renderApp';
 import { userApi } from '@/entities/users';
 import { activateSession, invalidateSession } from '@/shared/auth';
-import { useLocale } from '@/shared/i18n';
-import { DICTIONARIES } from '@/shared/i18n/dictionaries';
 import { advanceFakeClock } from '@/shared/lib/test/advanceFakeClock';
 import { finishCancelledApiResponse } from '@/shared/lib/test/finishCancelledApiResponse';
 import { buildProblem, mockApi, setUpMockApi } from '@/shared/lib/test/mockApi';
@@ -65,37 +63,6 @@ const seed = () => {
 };
 
 describe('Application startup', () => {
-  it('explains the running installation on hover and keyboard focus in the current language', async () => {
-    seed();
-    const installationType = 'desktop-x64-pacman';
-    server.use(mockApi.get('/instance-settings', 200, { ...settings, installationType }));
-    function SwitchLanguage() {
-      const { setLocale } = useLocale();
-      return <button onClick={() => setLocale('ru')}>Change language</button>;
-    }
-    const view = renderScreen(
-      <>
-        <SwitchLanguage />
-        <ApplicationScreen />
-      </>,
-    );
-    const label = await screen.findByText(installationType);
-    await view.user.hover(label);
-    expect((await screen.findByRole('tooltip')).textContent).toBe(
-      DICTIONARIES.en.app.navigation.installationTypeHint,
-    );
-    await view.user.unhover(label);
-    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
-    act(() => label.focus());
-    const tooltip = await screen.findByRole('tooltip');
-    expect(label.getAttribute('aria-describedby')).toBe(tooltip.id);
-    fireEvent.click(screen.getByText('Change language'));
-    await waitFor(() =>
-      expect(tooltip.textContent).toBe(DICTIONARIES.ru.app.navigation.installationTypeHint),
-    );
-    expect(label.textContent).toBe(installationType);
-  });
-
   it('starts an authenticated Helm session without fetching sign-in options', async () => {
     seed();
     const installationType = 'server-arm64-helm';
@@ -103,7 +70,7 @@ describe('Application startup', () => {
 
     renderApp();
 
-    expect(await screen.findByText(installationType)).toBeTruthy();
+    expect(await screen.findByLabelText(installationType)).toBeTruthy();
     const reads = server
       .getRequests()
       .filter((request) => request.method === 'GET')
@@ -121,7 +88,8 @@ describe('Application startup', () => {
       }),
     );
     const desktop = renderScreen(<ApplicationScreen />);
-    expect(await screen.findByText('desktop-arm64-deb')).toBeTruthy();
+
+    expect(await screen.findByLabelText('desktop-arm64-deb')).toBeTruthy();
 
     desktop.unmount();
     invalidateSession();
@@ -145,8 +113,9 @@ describe('Application startup', () => {
     const installationType = 'server-x64-docker';
     server.use(mockApi.get('/instance-settings', 200, { ...settings, installationType }));
     fireEvent.click(retry);
-    expect(await screen.findByText(installationType)).toBeTruthy();
-    expect(screen.queryByText('desktop-arm64-deb')).toBeNull();
+
+    expect(await screen.findByLabelText(installationType)).toBeTruthy();
+    expect(screen.queryByLabelText('desktop-arm64-deb')).toBeNull();
   });
 
   it.each(['/users/{userId}', '/instance-settings', '/workspaces'] as const)(
@@ -157,7 +126,8 @@ describe('Application startup', () => {
 
       renderScreen(<ApplicationScreen />);
       const retry = await screen.findByRole('button', { name: 'Retry' });
-      expect(screen.queryByText(settings.installationType)).toBeNull();
+
+      expect(screen.queryByLabelText(settings.installationType)).toBeNull();
       expect(screen.queryByRole('link', { name: 'Users' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Create workspace' })).toBeNull();
 
@@ -167,7 +137,8 @@ describe('Application startup', () => {
         mockApi.get('/workspaces', 200, { items: [] }),
       );
       fireEvent.click(retry);
-      expect(await screen.findByText(settings.installationType)).toBeTruthy();
+
+      expect(await screen.findByLabelText(settings.installationType)).toBeTruthy();
       expect(await screen.findByRole('link', { name: 'Profile' })).toBeTruthy();
     },
   );
@@ -457,7 +428,8 @@ it('retains an acknowledged workspace-creation policy when profile acceptance ch
   );
   await view.user.click(screen.getByRole('button', { name: 'Save Changes' }));
   await screen.findByText('Settings updated successfully');
-  expect(screen.getByText(settings.installationType)).toBeTruthy();
+
+  expect(screen.getByLabelText(settings.installationType)).toBeTruthy();
 
   await view.user.click(screen.getByRole('link', { name: 'Profile' }));
   await screen.findByDisplayValue('owner@example.com');
@@ -560,8 +532,8 @@ it('keeps account navigation usable when production release information fails', 
   expect(document.querySelector('[role="status"]')).toBeNull();
 });
 
-describe('New-version link', () => {
-  const NEW_VERSION_EXPLANATION = 'New version available';
+describe('Update card', () => {
+  const NEW_VERSION_EXPLANATION = /^v1\.0\.0 .*New version available$/;
 
   const serveLatestRelease = (tagName: string) => {
     seed();
@@ -583,33 +555,7 @@ describe('New-version link', () => {
       server.events.on('response:mocked', onResponse);
     });
 
-  it('explains the new version link when a newer release exists', async () => {
-    serveLatestRelease('v2.0.0');
-
-    const { user } = renderScreen(<ApplicationScreen />);
-    const link = await screen.findByRole('link', { name: NEW_VERSION_EXPLANATION });
-
-    expect(link.getAttribute('href')).toBe(
-      'https://github.com/databasus/databasus/releases/latest',
-    );
-    expect(link.textContent).toBe('');
-
-    await user.hover(link);
-    expect((await screen.findByRole('tooltip')).textContent).toBe(NEW_VERSION_EXPLANATION);
-  });
-
-  it('explains the new version link on keyboard focus', async () => {
-    serveLatestRelease('v2.0.0');
-
-    renderScreen(<ApplicationScreen />);
-    const link = await screen.findByRole('link', { name: NEW_VERSION_EXPLANATION });
-
-    act(() => link.focus());
-
-    expect((await screen.findByRole('tooltip')).textContent).toBe(NEW_VERSION_EXPLANATION);
-  });
-
-  it('hides the new version link when the running version is the latest', async () => {
+  it('hides the update button when the running version is the latest', async () => {
     serveLatestRelease('v1.0.0');
     const releaseAnswered = waitForReleaseAnswer();
 
@@ -617,10 +563,10 @@ describe('New-version link', () => {
     await releaseAnswered;
     await screen.findByRole('link', { name: 'Profile' });
 
-    expect(screen.queryByRole('link', { name: NEW_VERSION_EXPLANATION })).toBeNull();
+    expect(screen.queryByRole('button', { name: NEW_VERSION_EXPLANATION })).toBeNull();
   });
 
-  it('hides the new version link when the release lookup fails', async () => {
+  it('hides the update button when the release lookup fails', async () => {
     seed();
     localStorage.removeItem('githubLatestVersion');
     server.use(
@@ -635,26 +581,32 @@ describe('New-version link', () => {
     await releaseAnswered;
     await screen.findByRole('link', { name: 'Profile' });
 
-    expect(screen.queryByRole('link', { name: NEW_VERSION_EXPLANATION })).toBeNull();
+    expect(screen.queryByRole('button', { name: NEW_VERSION_EXPLANATION })).toBeNull();
   });
 
-  it('shows the new version link on the hourly refresh even while the document is hidden', async () => {
+  it('shows the update button after an hourly refresh while the document is hidden', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const visibilityState = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
 
     try {
       serveLatestRelease('v1.0.0');
+      server.use(
+        mockApi.get('/instance-settings', 200, {
+          ...settings,
+          installationType: 'server-arm64-helm',
+        }),
+      );
       const initialRelease = waitForReleaseAnswer();
 
-      renderScreen(<ApplicationScreen />);
+      const view = renderScreen(<ApplicationScreen />);
       await initialRelease;
       await screen.findByRole('link', { name: 'Profile' });
 
-      expect(screen.queryByRole('link', { name: NEW_VERSION_EXPLANATION })).toBeNull();
+      expect(screen.queryByRole('button', { name: NEW_VERSION_EXPLANATION })).toBeNull();
 
       server.use(
         http.get('https://api.github.com/repos/databasus/databasus/releases/latest', () =>
-          HttpResponse.json({ tag_name: 'v2.0.0' }),
+          HttpResponse.json({ tag_name: 'v2.10.3' }),
         ),
       );
 
@@ -663,16 +615,18 @@ describe('New-version link', () => {
       expect(
         server.getRequests().filter((request) => request.url.endsWith('/releases/latest')),
       ).toHaveLength(1);
-      expect(screen.queryByRole('link', { name: NEW_VERSION_EXPLANATION })).toBeNull();
+      expect(screen.queryByRole('button', { name: NEW_VERSION_EXPLANATION })).toBeNull();
 
       const refreshedRelease = waitForReleaseAnswer();
       await advanceFakeClock(60 * 1000);
       await refreshedRelease;
 
-      const link = await screen.findByRole('link', { name: NEW_VERSION_EXPLANATION });
-      expect(link.getAttribute('href')).toBe(
-        'https://github.com/databasus/databasus/releases/latest',
-      );
+      await view.user.click(await screen.findByRole('button', { name: NEW_VERSION_EXPLANATION }));
+
+      const command = await screen.findByText(/helm upgrade databasus/);
+
+      expect(command.textContent).toContain('--version 2.10.3 --reuse-values');
+      expect(command.textContent).toContain('--set-string image.tag=v2.10.3');
     } finally {
       visibilityState.mockRestore();
       vi.useRealTimers();

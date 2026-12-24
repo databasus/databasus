@@ -64,6 +64,19 @@ export const es: typeof en = {
     },
   },
   app: {
+    update: {
+      or: 'o',
+      copy: 'Copiar {{name}}',
+      prompt: 'Copiar solicitud',
+      copied: 'Copiado',
+      failed: 'No se pudo copiar. Selecciona el texto y cópialo manualmente.',
+      downloading: 'Descargando',
+      install: 'Actualizar ahora',
+      unavailable: 'La descarga automática no está disponible.',
+      manual: 'Descarga el instalador manualmente.',
+      openFailed: 'No se pudo abrir el instalador.',
+      reveal: 'Mostrar en la carpeta',
+    },
     documentTitle: 'Databasus - copias de seguridad de bases de datos (PostgreSQL, MySQL, MongoDB)',
     languageControl: {
       title: 'Idioma: {{language}}',
@@ -88,8 +101,6 @@ export const es: typeof en = {
       community: 'Comunidad',
       discord: 'Discord',
       telegram: 'Telegram',
-      installationTypeHint:
-        'Modo de escritorio o servidor, arquitectura del procesador y método de instalación.',
       newVersionAvailable: 'Nueva versión disponible',
     },
     diskUsage: {

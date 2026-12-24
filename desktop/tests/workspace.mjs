@@ -111,9 +111,16 @@ export async function checkIdentity(page, { version, method }) {
 
   assert.equal((await request("system/version")).version, version);
 
-  for (const text of ["v" + version, "desktop-" + process.arch + "-" + method]) {
-    await page.getByText(text, { exact: true }).first().waitFor();
-  }
+  await page
+    .getByText("v" + version, { exact: true })
+    .first()
+    .waitFor();
+
+  // Upgrade checks also open the previous release, which displays a single line.
+  await page
+    .getByText(new RegExp(`^desktop(?:-${process.arch}-${method}|\\s${method}\\s${process.arch})$`))
+    .first()
+    .waitFor();
 }
 
 export async function finishSetup(request) {

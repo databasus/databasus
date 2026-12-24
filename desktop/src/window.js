@@ -1,6 +1,8 @@
 import { join } from "node:path";
 import { app, BrowserWindow, Menu, shell, Tray } from "electron";
 import { setTimeout } from "node:timers/promises";
+import { createUpdater, registerUpdateActions } from "./update.js";
+import metadata from "../package.json" with { type: "json" };
 
 const origin = "http://127.0.0.1";
 
@@ -22,14 +24,52 @@ function restrictPage(page) {
   });
 }
 
-export function createWorkspace(resources) {
+export function createWorkspace(resources, root) {
   const icon = join(resources, "icon.png");
   const preload = join(import.meta.dirname, "preload.cjs");
-  const webPreferences = { preload, sandbox: true, contextIsolation: true, nodeIntegration: false };
+  const canUpdate =
+    app.isPackaged &&
+    !process.defaultApp &&
+    metadata.installationMethod &&
+    /^\d+\.\d+\.\d+$/.test(metadata.version);
+  const webPreferences = {
+    preload,
+    sandbox: true,
+    contextIsolation: true,
+    nodeIntegration: false,
+    additionalArguments: canUpdate ? ["--desktop-updates"] : [],
+  };
   const window = new BrowserWindow({ show: false, icon, webPreferences });
   const page = window.webContents;
   const session = page.session;
   let tray;
+  let interval;
+
+  if (canUpdate) {
+    const publish = (state) => {
+      if (!page.isDestroyed() && page.getURL().startsWith(origin + "/")) page.send("update", state);
+    };
+    const updater = createUpdater({
+      root,
+      build: {
+        version: metadata.version,
+        method: metadata.installationMethod,
+        platform: process.platform,
+        arch: process.arch,
+      },
+      publish,
+      shell,
+      exit: (code) => app.exit(code),
+    });
+
+    page.ipc.on("update-state", (event) => {
+      if (event.senderFrame === page.mainFrame) publish(updater.getState());
+    });
+    registerUpdateActions(page, origin, updater);
+
+    void updater.check();
+    interval = setInterval(updater.check, 3600000);
+  }
 
   restrictPage(page);
   window.removeMenu();
@@ -69,6 +109,7 @@ export function createWorkspace(resources) {
   }
 
   async function close() {
+    clearInterval(interval);
     if (window.isDestroyed()) return;
 
     tray?.destroy();

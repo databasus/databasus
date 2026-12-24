@@ -64,6 +64,19 @@ export const pt: typeof en = {
     },
   },
   app: {
+    update: {
+      or: 'ou',
+      copy: 'Copiar {{name}}',
+      prompt: 'Copiar solicitação',
+      copied: 'Copiado',
+      failed: 'Não foi possível copiar. Selecione o texto e copie manualmente.',
+      downloading: 'Baixando',
+      install: 'Atualizar agora',
+      unavailable: 'O download automático está indisponível.',
+      manual: 'Baixe o instalador manualmente.',
+      openFailed: 'Não foi possível abrir o instalador.',
+      reveal: 'Mostrar na pasta',
+    },
     documentTitle: 'Databasus - backup de bancos de dados (PostgreSQL, MySQL, MongoDB)',
     languageControl: {
       title: 'Idioma: {{language}}',
@@ -88,8 +101,6 @@ export const pt: typeof en = {
       community: 'Comunidade',
       discord: 'Discord',
       telegram: 'Telegram',
-      installationTypeHint:
-        'Modo desktop ou servidor, arquitetura do processador e método de instalação.',
       newVersionAvailable: 'Nova versão disponível',
     },
     diskUsage: {

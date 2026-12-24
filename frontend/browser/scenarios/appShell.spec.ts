@@ -363,9 +363,20 @@ test.describe('installation label', () => {
 
   test.use({ httpFixtures: [fixtures, { scope: 'test' }] });
 
-  test('fits a long installation label between the version and the update link', async ({
+  test('fits a long installation label below the version inside the update button', async ({
     page,
   }) => {
+    await page.addInitScript(() => {
+      const release = { version: '2.0.0', status: 'ready' };
+
+      Object.assign(window, {
+        watchDesktopUpdate(listener: (update: typeof release) => void) {
+          listener(release);
+          return () => {};
+        },
+      });
+    });
+
     await page.route('/', (route) => route.fulfill({ path: 'dist/release/index.html' }));
     await page.route('**/logo.svg', (route) => route.continue());
 
@@ -381,31 +392,64 @@ test.describe('installation label', () => {
     await openAccount({ page, theme: 'light' });
 
     const version = page.getByText('v1.0.0', { exact: true });
-    const label = page.getByText(installationType, { exact: true });
-    const link = page.getByRole('link', {
+    const label = page.getByLabel(installationType, { exact: true });
+    const trigger = page.getByRole('button', {
       name: DICTIONARIES.en.app.navigation.newVersionAvailable,
     });
-    const dot = link.locator('span');
+    const dot = trigger.locator('[aria-hidden="true"]');
     const measureVersionAndUpdateLayout = async () => ({
       version: await version.boundingBox(),
       font: await version.evaluate((element) => getComputedStyle(element).fontSize),
-      dot: await dot.boundingBox(),
+      dotWidth: (await dot.boundingBox())!.width,
     });
 
-    await expect(link).toBeVisible();
-    await expect(version.locator('..')).toHaveText('v1.0.0');
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toHaveAccessibleName(
+      `v1.0.0 ${DICTIONARIES.en.app.navigation.newVersionAvailable}`,
+    );
 
     const layoutBeforeSettings = await measureVersionAndUpdateLayout();
+    const heading = page.getByRole('heading', {
+      name: DICTIONARIES.en.app.navigation.newVersionAvailable,
+    });
+
+    await expect(trigger).toBeDisabled();
+
+    await trigger.click({ force: true });
+
+    await expect(heading).toBeHidden();
 
     releaseSettings();
 
     await expect(label).toBeVisible();
+    await expect(trigger).toBeEnabled();
     expect(await measureVersionAndUpdateLayout()).toEqual(layoutBeforeSettings);
+
+    await trigger.click();
+
+    const install = page.getByRole('button', { name: DICTIONARIES.en.app.update.install });
+
+    await install.hover();
+    await page.mouse.down();
+
+    const hasOverflow = await install.evaluate((button) => {
+      for (let box = button.parentElement; box; box = box.parentElement) {
+        if (getComputedStyle(box).overflowY === 'auto')
+          return box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth;
+      }
+      return false;
+    });
+
+    await page.mouse.up();
+
+    expect(hasOverflow).toBe(false);
+
+    await page.keyboard.press('Escape');
 
     for (const width of [1280, 768]) {
       await page.setViewportSize({ width, height: 900 });
 
-      for (const item of [version, label, link]) await expect(item).toBeInViewport();
+      for (const item of [version, label, trigger]) await expect(item).toBeInViewport();
 
       const number = (await version.boundingBox())!;
       const bounds = (await label.boundingBox())!;
@@ -415,27 +459,95 @@ test.describe('installation label', () => {
           ? page.getByRole('button', { name: DICTIONARIES.en.app.navigation.menu, exact: true })
           : page.getByRole('link', { name: DICTIONARIES.en.app.navigation.profile, exact: true });
 
-      for (const area of [navigation, page.getByRole('main').first()]) {
-        const content = (await area.boundingBox())!;
-        expect(number.y).toBeGreaterThanOrEqual(content.y + content.height);
-      }
+      const menu = (await navigation.boundingBox())!;
+      const content = (await page.getByRole('main').first().boundingBox())!;
 
-      expect(
-        await label.evaluate((element) => {
-          const text = document.createRange();
-          text.selectNodeContents(element);
-          return text.getClientRects().length === 1 && element.scrollWidth <= element.clientWidth;
-        }),
-      ).toBe(true);
+      expect(number.y).toBeGreaterThanOrEqual(menu.y + menu.height);
+
+      if (width === 768) expect(number.y).toBeGreaterThanOrEqual(content.y + content.height);
+      else expect(bounds.x + bounds.width).toBeLessThanOrEqual(content.x);
+
+      expect(await label.innerText()).toBe('desktop\nwindows\nx64');
+      expect(await label.evaluate((element) => getComputedStyle(element).fontSize)).toBe(
+        layoutBeforeSettings.font,
+      );
+      expect(await label.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+        true,
+      );
       expect(bounds.x).toBe(number.x);
-      expect(update.x).toBe(number.x);
+      expect(update.x).toBeGreaterThan(bounds.x);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
       expect(bounds.y).toBeGreaterThanOrEqual(number.y + number.height);
-      expect(update.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+      expect(update.y).toBeGreaterThanOrEqual(bounds.y + (bounds.height * 2) / 3);
     }
 
     await page.setViewportSize({ width: 320, height: 900 });
 
-    for (const item of [version, label, link]) await expect(item).toBeHidden();
+    for (const item of [version, label, trigger]) await expect(item).toBeHidden();
+  });
+
+  test('keeps server instructions reachable by pointer and keyboard', async ({ page }) => {
+    await page.route('/', (route) => route.fulfill({ path: 'dist/release/index.html' }));
+    await page.route('**/logo.svg', (route) => route.continue());
+    await page.route('**/api/v1/instance-settings', (route) =>
+      route.fulfill({
+        json: { ...(settings.body as object), installationType: 'server-x64-docker' },
+      }),
+    );
+
+    await page.setViewportSize({ width: 768, height: 900 });
+    await openAccount({ page, theme: 'light', locale: 'fr' });
+
+    await expect(page.getByLabel('server-x64-docker')).toBeVisible();
+    expect(await page.getByLabel('server-x64-docker').innerText()).toBe('server\ndocker\nx64');
+
+    const trigger = page.getByRole('button', {
+      name: DICTIONARIES.fr.app.navigation.newVersionAvailable,
+    });
+    const copy = page.getByRole('button', { name: 'Copier Docker', exact: true });
+
+    await page.getByText('v1.0.0', { exact: true }).hover();
+
+    await expect(copy).toBeInViewport();
+
+    const bounds = (await copy.boundingBox())!;
+
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 24 });
+
+    await expect(copy).toBeVisible();
+    await expect(copy).toBeEnabled();
+
+    await page.mouse.move(750, 20);
+
+    await expect(copy).toBeHidden();
+
+    await page.getByLabel('server-x64-docker').hover();
+
+    await expect(
+      page.getByRole('heading', { name: DICTIONARIES.fr.app.navigation.newVersionAvailable }),
+    ).toBeVisible();
+
+    await page.mouse.move(750, 20);
+
+    await expect(copy).toBeHidden();
+
+    await trigger.focus();
+
+    for (const key of ['Enter', 'Space']) {
+      await expect(copy).toBeInViewport();
+
+      await page.keyboard.press('Tab');
+
+      await expect(copy).toBeFocused();
+
+      await page.keyboard.press('Escape');
+
+      await expect(trigger).toBeFocused();
+      await expect(copy).toBeHidden();
+
+      await trigger.press(key);
+    }
+
+    await expect(copy).toBeVisible();
   });
 });

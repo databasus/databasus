@@ -96,7 +96,7 @@ export const SidebarComponent = ({
 
   if (!isMobile) {
     return (
-      <div className="h-full min-h-0 max-w-[60px] min-w-[60px] overflow-y-auto rounded bg-surface py-2 shadow">
+      <div className="min-h-0 flex-1 overflow-y-auto py-2">
         <div className="flex h-full flex-col">
           <div className="flex-1">
             {filteredTabs.map((tab) => {

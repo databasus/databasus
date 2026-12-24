@@ -64,6 +64,19 @@ export const en = {
     },
   },
   app: {
+    update: {
+      or: 'or',
+      copy: 'Copy {{name}}',
+      prompt: 'Copy prompt',
+      copied: 'Copied',
+      failed: 'Could not copy. Select the text and copy it manually.',
+      downloading: 'Downloading',
+      install: 'Update now',
+      unavailable: 'Automatic download unavailable.',
+      manual: 'Download the installer manually.',
+      openFailed: 'Could not open the installer.',
+      reveal: 'Show in folder',
+    },
     documentTitle: 'Databasus - databases backups (PostgreSQL, MySQL, MongoDB)',
     languageControl: {
       title: 'Language: {{language}}',
@@ -88,7 +101,6 @@ export const en = {
       community: 'Community',
       discord: 'Discord',
       telegram: 'Telegram',
-      installationTypeHint: 'Desktop or server, processor architecture and installation method.',
       newVersionAvailable: 'New version available',
     },
     diskUsage: {
