@@ -16,6 +16,15 @@ context: |
   to both.
 
   Conventions that shape planning:
+  - Feature scope: Include only product behavior the user explicitly requested
+    or approved in writing during Explore. Check every artifact against that
+    agreement, including sketches, defaults, failure behavior and test cases.
+    Permission to write the change, silence and review feedback do not approve
+    additional features. Leave new ideas out of the change. To include one,
+    discuss it in Explore and wait for the user's explicit agreement first.
+    If the agreed behavior is unclear or missing, clarify it in Explore before
+    drafting it. Choose implementation details independently only when they
+    preserve the agreed behavior.
   - Follow the Humanizer preflight in AGENTS.md. Apply its technical writing
     guidance to every artifact. Check the explanation first, then edit the
     wording. Remove repetition and irrelevant detail without targeting a word

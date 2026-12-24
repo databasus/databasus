@@ -29,7 +29,8 @@ If the task needs no OpenSpec change, explain why as soon as that becomes clear.
 3. Show the proposed behavior with an ASCII diagram and a short walkthrough.
 4. Settle technical choices with a clear best answer. Explain each decision and what the alternative would break.
 5. Give observable acceptance criteria and tests.
-6. Name the documents that will change.
+6. Before handing off to planning, summarize the agreed product behavior in writing. Keep open suggestions separate. Follow the [feature scope rule](../../../openspec/config.yaml).
+7. Name the documents that will change.
 
 End with one question at a time about user decisions such as product rules or [scope](../../../AGENTS.md#engineering-and-security).
 
