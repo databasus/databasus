@@ -18,6 +18,7 @@ import (
 
 	"databasus-backend/internal/app"
 	"databasus-backend/internal/app/apptest"
+	"databasus-backend/internal/engines/clienttools"
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/config"
 	"databasus-backend/internal/lib/shutdown"
@@ -51,6 +52,13 @@ func TestTimescaleShutdownServer(t *testing.T) {
 
 	environment, err := app.NewEnvironment(t.Context(), serverConfig.Config, clock.NewSystem())
 	require.NoError(t, err)
+	if environment.ClientToolsDir == "" {
+		if workingDir, wdErr := os.Getwd(); wdErr == nil {
+			if root, rootErr := clienttools.FindBundleRoot(workingDir); rootErr == nil {
+				environment.ClientToolsDir = root
+			}
+		}
+	}
 	if len(serverConfig.BlockedFiles) > 0 {
 		delay := apptest.NewReadDelay()
 		delay.Hold(serverConfig.BlockedFiles[0], 0)
