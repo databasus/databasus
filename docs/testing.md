@@ -416,38 +416,7 @@ For an OpenSpec change, select only the tests the diff can break. On Ubuntu, `mi
 
 [Platform rules](../backend/internal/lib/testplatform/groups.json) assign each test to a group. A new package defaults to the common group. A new test inherits its package's group. The closest package path wins, and an explicit test name takes precedence. For example, `apptest.TestNew` runs everywhere while `apptest.TestPhysicalStartupWork` needs the physical backup group. When adding a shared test to a server package, make the package common and assign its server tests explicitly.
 
-<!-- platform groups -->
-| Platform test group | Linux x64 | Linux arm64 | Windows x64 |
-|---|---|---|---|
-| Common logic, API, migrations and schedules | Yes | Yes | Yes |
-| Logical PostgreSQL, MySQL, MariaDB and MongoDB backups and restores | Yes | Yes | Yes |
-| SQLite over SSH, files and SFTP | Yes | Yes | Yes |
-| SQLite reader self-removal on the Linux SSH server | Yes | Yes | No |
-| Storage and notifications | Yes | Yes | Yes |
-| File privacy, processes and cancellation through the API | Yes | Yes | Yes |
-| Desktop startup and client checks | Yes | Yes | Yes |
-| Native Desktop application | Yes | Yes | Yes |
-| Debian 12 Desktop package (opt-in) | Yes | Yes | No |
-| Debian 13 Desktop package (opt-in) | Yes | Yes | No |
-| Ubuntu 22.04 Desktop package (opt-in) | Yes | Yes | No |
-| Ubuntu 24.04 Desktop package (opt-in) | Yes | Yes | No |
-| Ubuntu 26.04 Desktop package (opt-in) | Yes | Yes | No |
-| Fedora 45 Desktop package (opt-in) | Yes | Yes | No |
-| Rocky 10 Desktop package (opt-in) | Yes | Yes | No |
-| AlmaLinux 10 Desktop package (opt-in) | Yes | Yes | No |
-| CentOS Stream 10 Desktop package (opt-in) | Yes | Yes | No |
-| openSUSE Tumbleweed Desktop package (opt-in) | Yes | Yes | No |
-| Arch Linux Desktop package (opt-in, x64 only) | Yes | No | No |
-| Ubuntu 24.04 GNOME Desktop session (opt-in, x64 only) | Yes | No | No |
-| Server image and upgrades | Yes | Yes | No |
-| Physical PostgreSQL backups, WAL, Patroni and CloudNativePG | Yes | Yes | No |
-| Docker restore verification and verification agent | Yes | Yes | No |
-| Frontend | Yes | Yes | Yes |
-| Browser UI, end-to-end and lifecycle checks | Yes | Yes | Yes |
-| Scripts and review hooks | Yes | Yes | No |
-<!-- end platform groups -->
-
-Regenerate the table with `go -C backend run ./tools/testplatform -table write`. Within an available group, [image restrictions](../backend/internal/lib/testcontainers/unavailable_images.json) exclude only scenarios that need an unavailable image. On arm64 this affects MySQL 5.7 and MariaDB 5.5. Version parsing still runs.
+Within an available group, [image restrictions](../backend/internal/lib/testcontainers/unavailable_images.json) exclude only scenarios that need an unavailable image. On arm64 this affects MySQL 5.7 and MariaDB 5.5. Version parsing still runs.
 
 A direct `go test -run` can succeed without matching a test. Managed runs check each selector. A typo fails the run. A confirmed platform exclusion counts as zero executed tests. A runtime skip means the test was applicable but skipped during execution. Use `none` only when the change cannot break any test.
 
@@ -539,7 +508,7 @@ Run `mise run test-group desktop` as an ordinary user to check startup, backup a
 - On Linux x64 and arm64, install the [VM prerequisites](how-to-setup-vm.md#client-libraries) and [sandbox profile](how-to-setup-vm.md#browser-for-coding-agents). The runner builds for the host unless you supply a build.
 - On Windows x64, use an interactive PowerShell session on NTFS. Run `mise run desktop:build win32-x64` on Ubuntu, copy the entire `temp/desktop/win32-x64` directory to Windows and set `$env:DATABASUS_DESKTOP_APP` to its absolute path.
 
-Windows and CI require a supplied build. Match the host and Git revision and rebuild after local edits. Release CI publishes the unpacked `linux-x64`, `linux-arm64` and `win32-x64` builds from `build-desktop` and runs `mise run test-group desktop` on all three native platforms (`test-desktop-app-linux` and `test-desktop-app-windows`).
+Windows and CI require a supplied build. Match the host and Git revision and rebuild after local edits. The runner reports `desktop` and `desktop-offline` separately. Select `desktop` to run both.
 
 To repeat one step, install frontend dependencies and run `pnpm --dir desktop test` or `pnpm --dir desktop test:offline`. On Windows first run `pnpm --dir desktop install --frozen-lockfile --ignore-scripts`. On Linux prefix the command with `aa-exec -p playwright-chromium -- xvfb-run -a`. Omit `aa-exec` where user namespaces are unrestricted. Stop competing tests first. Direct runs skip build validation and locking.
 
@@ -547,17 +516,17 @@ To repeat one step, install frontend dependencies and run `pnpm --dir desktop te
 
 On Ubuntu compute the candidate version from the latest published GitHub Release (`CANDIDATE_VERSION=$(PYTHONPATH=scripts python scripts/desktop/release_baseline.py prepare temp/desktop)`), run `VITE_APP_VERSION="$CANDIDATE_VERSION" mise run desktop:build`, then `mise run desktop:deb`, `mise exec -- python scripts/desktop_package.py rpm` or `mise exec -- python scripts/desktop_package.py pacman`. DEB and RPM accept `linux-arm64` after the command. All default to x64. Find the installers in `temp/desktop`. On Arch Linux x64, run `sudo pacman -U ./databasus-desktop_<version>_amd64.pkg.tar.zst` from the directory containing the package. Package upgrades and removal stop running processes from `/opt/databasus/` before replacing or removing files. Keep repository signature verification enabled. Ubuntu loads a user namespace profile for the installed binary when AppArmor supports it. Leave system restrictions enabled.
 
-To reproduce CI, use its revision and architecture. Run `mise run test-group desktop-e2e-debian-12` or another [opt-in suite](../backend/internal/lib/testplatform/groups.json) with rootful Docker, Chromium user namespaces, Xvfb, xauth, patchelf and locked nFPM. Allow access to signed repositories, images, GitHub Releases (for the latest published baseline installers) and the Moby seccomp profile. Local checks pair the latest published GitHub Release installer with the strictly higher-versioned candidate from the checkout (or matching `DATABASUS_DESKTOP_APP`), drive all candidate restore, archive, master-key re-export and recovery workflows through the Desktop window, and verify the installed `/opt/databasus/resources/databasus` CLI (`--list-admins` and `--new-password` with UI sign-in verification) on the default profile. Each suite releases its Docker resources before the next starts. CI prepares all package pairs and `versions.json` once in `build-desktop` and checks Windows independently.
+To reproduce CI, use its revision and architecture. Run `mise run test-group desktop-e2e-debian-12` or another [opt-in suite](../backend/internal/lib/testplatform/groups.json) with rootful Docker, Chromium user namespaces, Xvfb, xauth, patchelf and locked nFPM. Allow access to signed repositories, images, GitHub Releases (for the latest published baseline installers) and the Moby seccomp profile. Set `DATABASUS_DESKTOP_BASELINE_VERSION` to pin a published release with all six installers. To reuse prepared upgrade kits, set `DATABASUS_DESKTOP_PACKAGES` to the parent of the package directories (for example, `temp/desktop`).
 
-To verify host AppArmor enforcement, `.desktop` launch, sign-out/sign-in autostart and live GNOME tray interactions on Linux x64, run `mise run test-group desktop-session-gnome` with `/dev/kvm` and rootful Docker. The runner launches QEMU/KVM inside a labeled Ubuntu 24.04 container, caches a SHA-256-verified Ubuntu 24.04 cloud image and prepared GNOME base disk under `~/.cache/databasus-desktop-session` (override with `DATABASUS_VM_CACHE`), and boots each run from a disposable overlay. Supply a prebuilt `deb-amd64` directory through `DATABASUS_DESKTOP_PACKAGES` to skip building the candidate `.deb` locally. Release CI runs this check in `test-desktop-session-gnome` from `build-desktop`'s `deb-amd64` artifact.
+To verify host AppArmor enforcement, `.desktop` launch, sign-out/sign-in autostart and live GNOME tray interactions on Linux x64, run `mise run test-group desktop-session-gnome` with `/dev/kvm` and rootful Docker. The runner caches the verified Ubuntu 24.04 image and GNOME base disk under `~/.cache/databasus-desktop-session` (override with `DATABASUS_VM_CACHE`). Each run uses a disposable overlay. A local run needs only the candidate DEB. To reuse a prepared upgrade kit, set `DATABASUS_DESKTOP_PACKAGES` to the parent of `deb-amd64`.
 
 ### Windows Desktop installation
 
-On Ubuntu, install `nsis`, resolve the candidate version from the latest published GitHub Release (`CANDIDATE_VERSION="$(PYTHONPATH=scripts python scripts/desktop/release_baseline.py prepare temp/desktop)"`), run `VITE_APP_VERSION="$CANDIDATE_VERSION" mise run desktop:build win32-x64`, and then `mise run desktop:nsis`. The unsigned offline installer is `temp/desktop/Databasus-<candidate>-x64.exe`. Run it as administrator to install, upgrade or replace Desktop; setup stops running processes from the installation directory before replacing or removing files. Pass `/S` to the installer for silent setup or `/S /REMOVE` for silent removal with an exit status. Use Windows Settings for interactive removal. Removal keeps each user's profile and backups.
+On Ubuntu, install `nsis` and compute `CANDIDATE_VERSION` as for [Linux packages](#linux-desktop-packages). Run `VITE_APP_VERSION="$CANDIDATE_VERSION" mise run desktop:build win32-x64`, then `mise run desktop:nsis`. The unsigned offline installer is `temp/desktop/Databasus-<candidate>-x64.exe`. Run it as administrator to install, upgrade or replace Desktop; setup stops running processes from the installation directory before replacing or removing files. Pass `/S` to the installer for silent setup or `/S /REMOVE` for silent removal with an exit status. Use Windows Settings for interactive removal. Removal keeps each user's profile and backups.
 
-CI uses the Namespace profile `namespace-profile-4vcpu-8ram-windows-2022-x64` with Windows Server 2022, an interactive Explorer session and no cache volume. CI checks silent installation, upgrade and removal. Windows 11 prompts require a separate interactive check.
+Verify Windows 11 prompts interactively. The automated check uses silent setup on Windows Server 2022.
 
-Run `python scripts/desktop_e2e_windows.py` after packaging to stage both the latest published GitHub Release installer and the candidate installer alongside `versions.json`, `desktop/tests/installed.mjs`, `desktop/tests/local-s3.mjs` and `desktop/tests/orders.sql`. Transfer the contents of `temp/desktop/windows-e2e` to a disposable Windows x64 host with no existing installation. Sign in to the interactive Explorer session as an administrator so the scheduled task can install Desktop and create the two ordinary accounts that run it. From that directory run `powershell.exe -NoProfile -File .\desktop_e2e_windows.ps1 -Revision <commit>` as administrator with the full build commit. The script starts a local PostgreSQL 17 fixture and `local-s3.mjs`, installs the published release, seeds an encrypted S3 backup of `orders.sql` as the first ordinary user, upgrades to the candidate while running (leaving an unrelated `postgres.exe` untouched), drives restore, local archive creation, uninstall retention and reinstall master-key verification through the UI, recovers the archive and S3 backup under a second clean ordinary Windows user, and verifies the installed `databasus.exe` CLI (`--list-admins` and `--new-password` with UI sign-in verification) on the default profile while Desktop is running. Discard the runner if interrupted.
+Run `mise exec -- python scripts/desktop_e2e_windows.py` after packaging. Transfer the contents of `temp/desktop/windows-e2e` to a disposable Windows x64 host with no existing installation. Sign in to the interactive Explorer session as an administrator so the scheduled task can install Desktop and create the two ordinary accounts that run it. From that directory run `powershell.exe -NoProfile -File .\desktop_e2e_windows.ps1 -Revision <commit>` as administrator with the full build commit. Discard the runner if interrupted.
 
 ### What runs separately
 

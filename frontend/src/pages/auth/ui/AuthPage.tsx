@@ -3,12 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { isRestoredSignInExpected } from '@/entities/instance-backups';
-import {
-  isDesktop,
-  type PendingSignIn,
-  type SignInAuthenticatorSetup,
-  userApi,
-} from '@/entities/users';
+import { type PendingSignIn, type SignInAuthenticatorSetup, userApi } from '@/entities/users';
 import { RequestResetPasswordComponent } from '@/pages/auth/ui/RequestResetPasswordComponent';
 import { ResetPasswordComponent } from '@/pages/auth/ui/ResetPasswordComponent';
 import { SignInAuthenticatorCodeComponent } from '@/pages/auth/ui/SignInAuthenticatorCodeComponent';
@@ -28,10 +23,7 @@ export function AuthPage() {
   }, []);
   const query = useSessionQuery({
     queryKey: ['registration-options'],
-    queryFn: async (signal) => {
-      const options = await userApi.getSignInOptions({ signal });
-      return { ...options, isDesktop: isDesktop(options.installationType) };
-    },
+    queryFn: (signal) => userApi.getSignInOptions({ signal }),
   });
   const hasAnyUser = query.data?.hasAnyUser ?? true;
   const isRegistrationOpen = query.data?.isRegistrationOpen ?? false;

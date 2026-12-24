@@ -2,7 +2,6 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import * as users from '@/entities/users';
 import { AuthPage } from '@/pages/auth';
 import { getSessionSnapshot } from '@/shared/auth';
 // @vitest-environment happy-dom
@@ -56,7 +55,6 @@ describe('AuthPage', () => {
     );
   });
   it('shows sign-in after options load when the instance has users', async () => {
-    const detect = vi.spyOn(users, 'isDesktop');
     mockServer.use(
       mockApi.get('/sign-in-options', 200, {
         installationType: 'desktop-x64-windows',
@@ -70,15 +68,11 @@ describe('AuthPage', () => {
       </ThemeProvider>,
     );
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
-    expect(detect).toHaveBeenCalledWith('desktop-x64-windows');
-    expect(detect).toHaveReturnedWith(true);
-    detect.mockRestore();
     expect(screen.queryByPlaceholderText('John Doe')).toBeNull();
     expect(screen.getAllByPlaceholderText('********')).toHaveLength(1);
   });
 
   it('shows first registration that will administer the instance even with registration closed', async () => {
-    const detect = vi.spyOn(users, 'isDesktop');
     mockServer.use(
       mockApi.get('/sign-in-options', 200, {
         installationType: 'desktop-x64-windows',
@@ -92,9 +86,6 @@ describe('AuthPage', () => {
       </ThemeProvider>,
     );
     expect(await screen.findByRole('button', { name: 'Sign up' })).toBeTruthy();
-    expect(detect).toHaveBeenCalledWith('desktop-x64-windows');
-    expect(detect).toHaveReturnedWith(true);
-    detect.mockRestore();
     expect(screen.getAllByPlaceholderText('********')).toHaveLength(2);
     expect(
       screen.getByText('This is the first account on this instance, so it will administer it.'),

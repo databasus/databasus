@@ -38,21 +38,22 @@ function createApiClient(baseUrl) {
   };
 }
 
-function listFiles(dir, output = []) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const fullPath = join(dir, entry.name);
-    if (entry.isDirectory()) listFiles(fullPath, output);
-    else if (entry.isFile()) output.push(fullPath);
-  }
-  return output;
-}
-
 test("backs up and restores encrypted PostgreSQL data through local-s3 against the real backend", async (context) => {
   using home = fs.mkdtempDisposableSync(join(tmpdir(), "desktop-local-s3-"));
   const s3Root = join(home.path, "s3");
   const accessKey = "local-s3-" + randomUUID().slice(0, 8);
   const secretKey = "secret-" + randomUUID();
-  const s3 = await startLocalS3({ rootDir: s3Root, accessKey, bucket: "backups" });
+  const s3 = await startLocalS3({ rootDir: s3Root, accessKey });
+  const settings = {
+    type: "S3",
+    s3Bucket: "backups",
+    s3Endpoint: s3.endpoint,
+    s3Region: "us-east-1",
+    s3AccessKey: accessKey,
+    s3SecretKey: secretKey,
+    isVirtualHostedStyle: false,
+    isSkipTlsVerify: false,
+  };
 
   try {
     const appRoot = profileRoot(join(home.path, "app"));
@@ -80,32 +81,11 @@ test("backs up and restores encrypted PostgreSQL data through local-s3 against t
 
                 const rejected = await request("storage-tests", {
                   workspaceId,
-                  settings: {
-                    type: "S3",
-                    s3Bucket: "backups",
-                    s3Endpoint: s3.endpoint,
-                    s3Region: "us-east-1",
-                    s3AccessKey: "wrong-access-key",
-                    s3SecretKey: secretKey,
-                    isVirtualHostedStyle: false,
-                    isSkipTlsVerify: false,
-                  },
+                  settings: { ...settings, s3AccessKey: "wrong-access-key" },
                 });
                 assert.equal(rejected.isConnected, false);
 
-                const connected = await request("storage-tests", {
-                  workspaceId,
-                  settings: {
-                    type: "S3",
-                    s3Bucket: "backups",
-                    s3Endpoint: s3.endpoint,
-                    s3Region: "us-east-1",
-                    s3AccessKey: accessKey,
-                    s3SecretKey: secretKey,
-                    isVirtualHostedStyle: false,
-                    isSkipTlsVerify: false,
-                  },
-                });
+                const connected = await request("storage-tests", { workspaceId, settings });
                 assert.equal(
                   connected.isConnected,
                   true,
@@ -115,16 +95,7 @@ test("backs up and restores encrypted PostgreSQL data through local-s3 against t
                 const { id: storageId } = await request("storages", {
                   workspaceId,
                   name: "Local S3",
-                  settings: {
-                    type: "S3",
-                    s3Bucket: "backups",
-                    s3Endpoint: s3.endpoint,
-                    s3Region: "us-east-1",
-                    s3AccessKey: accessKey,
-                    s3SecretKey: secretKey,
-                    isVirtualHostedStyle: false,
-                    isSkipTlsVerify: false,
-                  },
+                  settings,
                 });
 
                 const orders = await workspace.createOrders(request, {
@@ -139,7 +110,7 @@ test("backs up and restores encrypted PostgreSQL data through local-s3 against t
                 });
 
                 assert.deepEqual(backup.copies, [{ storageId, status: "STORED" }]);
-                const storedFiles = listFiles(join(s3Root, "backups"));
+                const storedFiles = fs.readdirSync(join(s3Root, "backups"));
                 assert.ok(
                   storedFiles.some((filePath) => filePath.includes(backup.id)),
                   "encrypted backup object missing from local-s3 disk root",

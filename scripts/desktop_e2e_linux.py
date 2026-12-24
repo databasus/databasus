@@ -6,36 +6,23 @@ import sys
 from pathlib import Path
 
 from ci.ci_selection import native_platform
-from desktop_build import get_revision
-from desktop_package import LINUX_METHODS, package
+from desktop_package import get_upgrade, package
 from desktop_tools import ARCHES, TOOL_DIRECTORIES
 from test_plan import DISTRIBUTIONS
 
 from desktop.installation import DesktopNetwork, Installation, docker, prepare_display
 from desktop.orders import Orders
 from desktop.release_baseline import (
-    PackageVersions,
+    LINUX_METHODS,
     download_release_asset,
     get_asset_name,
-    get_candidate_version,
-    load_or_discover_baseline,
     read_versions,
     write_versions,
 )
 
 
 def build_pairs(output: Path, methods: dict[str, tuple[str, ...]], app: Path | None = None) -> None:
-    revision = get_revision()
-    baseline = load_or_discover_baseline(output)
-    if revision == baseline.revision:
-        raise ValueError("the candidate must differ from the baseline release")
-
-    versions = PackageVersions(
-        baseline_version=baseline.version,
-        baseline_revision=baseline.revision,
-        candidate_version=get_candidate_version(baseline.version),
-        candidate_revision=revision,
-    )
+    baseline, versions = get_upgrade(output, next(iter(methods)), app)
 
     for name, formats in methods.items():
         candidate = app or output / name
@@ -45,7 +32,13 @@ def build_pairs(output: Path, methods: dict[str, tuple[str, ...]], app: Path | N
                 shutil.rmtree(directory)
             directory.mkdir(parents=True)
             download_release_asset(baseline, name, method, directory)
-            package(candidate, destination=directory, target=name, method=method, revision=revision)
+            package(
+                candidate,
+                destination=directory,
+                target=name,
+                method=method,
+                revision=versions.candidate_revision,
+            )
             write_versions(directory, versions)
 
 

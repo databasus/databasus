@@ -5,7 +5,6 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { ApplicationScreen } from '@/app/ui/ApplicationScreen';
 import { renderApp } from '@/app/ui/renderApp';
-import * as users from '@/entities/users';
 import { userApi } from '@/entities/users';
 import { activateSession, invalidateSession } from '@/shared/auth';
 import { useLocale } from '@/shared/i18n';
@@ -99,16 +98,12 @@ describe('Application startup', () => {
 
   it('starts an authenticated Helm session without fetching sign-in options', async () => {
     seed();
-    const detect = vi.spyOn(users, 'isDesktop');
     const installationType = 'server-arm64-helm';
     server.use(mockApi.get('/instance-settings', 200, { ...settings, installationType }));
 
     renderApp();
 
     expect(await screen.findByText(installationType)).toBeTruthy();
-    expect(detect).toHaveBeenLastCalledWith(installationType);
-    expect(detect).toHaveLastReturnedWith(false);
-    detect.mockRestore();
     const reads = server
       .getRequests()
       .filter((request) => request.method === 'GET')
@@ -118,8 +113,6 @@ describe('Application startup', () => {
   });
 
   it('switches from arm64 Desktop to x64 Docker after reloading the same account', async () => {
-    const detect = vi.spyOn(users, 'isDesktop');
-    const options = vi.spyOn(userApi, 'getSignInOptions');
     seed();
     server.use(
       mockApi.get('/instance-settings', 200, {
@@ -129,8 +122,7 @@ describe('Application startup', () => {
     );
     const desktop = renderScreen(<ApplicationScreen />);
     expect(await screen.findByText('desktop-arm64-deb')).toBeTruthy();
-    expect(detect).toHaveBeenCalledWith('desktop-arm64-deb');
-    expect(detect).toHaveReturnedWith(true);
+
     desktop.unmount();
     invalidateSession();
     seed();
@@ -154,11 +146,6 @@ describe('Application startup', () => {
     server.use(mockApi.get('/instance-settings', 200, { ...settings, installationType }));
     fireEvent.click(retry);
     expect(await screen.findByText(installationType)).toBeTruthy();
-    expect(detect).toHaveBeenLastCalledWith(installationType);
-    expect(detect).toHaveLastReturnedWith(false);
-    expect(options).not.toHaveBeenCalled();
-    options.mockRestore();
-    detect.mockRestore();
     expect(screen.queryByText('desktop-arm64-deb')).toBeNull();
   });
 

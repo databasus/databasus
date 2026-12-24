@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from desktop_tools import TOOL_DIRECTORIES, require_file
 
@@ -18,17 +19,18 @@ def get_revision() -> str:
 
 
 def get_build_commands(
-    targets: list[str], private_root: Path | None = None, *, revision: str | None = None
+    targets: list[str], private_root: Path | None = None, *, tools_parent: Path | None = None
 ) -> dict[str, list[str]]:
     output = private_root.absolute() if private_root is not None else ROOT / "temp"
+    tools = (tools_parent or output) / "desktop-tools"
     commands = {
         "modules": ["go", "-C", "backend", "mod", "tidy", "-diff"],
-        "tools": [sys.executable, "scripts/desktop_tools.py", str(output), *targets],
+        "tools": [sys.executable, "scripts/desktop_tools.py", str(tools), *targets],
     }
 
     install = ["install", "--frozen-lockfile", "--ignore-scripts"]
     ui = ROOT / "frontend/dist" if private_root is None else output / "ui"
-    if private_root is None or revision is not None:
+    if private_root is None:
         commands["frontend-install"] = ["pnpm", "--dir", "frontend", *install]
 
     commands["frontend-build"] = ["pnpm", "--dir", "frontend", "build", "--outDir", str(ui)]
@@ -37,8 +39,9 @@ def get_build_commands(
     package = {
         "targets": {name: TOOL_DIRECTORIES[name] for name in targets},
         "outputRoot": str(output),
+        "toolsRoot": str(tools),
         "uiSource": str(ui),
-        "revision": revision or get_revision(),
+        "revision": get_revision(),
     }
     commands["package"] = ["node", "desktop/build.js", json.dumps(package)]
 
@@ -74,8 +77,9 @@ def main() -> int:
 
     try:
         targets = [arguments.target] if arguments.target else list(TOOL_DIRECTORIES)
-        for command in get_build_commands(targets).values():
-            subprocess.run(command, cwd=ROOT, check=True)
+        with TemporaryDirectory(prefix="databasus-tools-") as directory:
+            for command in get_build_commands(targets, tools_parent=Path(directory)).values():
+                subprocess.run(command, cwd=ROOT, check=True)
     except (OSError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1

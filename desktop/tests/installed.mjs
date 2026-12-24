@@ -203,17 +203,19 @@ async function exercise(desktop, page, context) {
 
   const database = stage === "upgrade" ? "upgraded" : "recovered";
   console.error("Restoring to", database);
-  await workspace.restoreOrdersInUi(page, { connection, database });
+  await workspace.restoreOrdersInUi(page, { connection, database, backupId: catalog.backupId });
 
   if (stage === "upgrade") {
     console.error("Creating local storage and installation archive through UI");
     await workspace.createLocalStorageInUi(page, "Archive");
-    const { id, archive } = await workspace.createAndDownloadArchiveInUi(desktop, page, {
+
+    const archive = await workspace.createAndDownloadArchiveInUi(desktop, page, {
       context,
       version,
     });
+
     writeFileSync(exchangePath("archive"), archive, { mode: 0o600 });
-    writeFileSync(exchangePath("archive.json"), JSON.stringify({ id }));
+
     return;
   }
 

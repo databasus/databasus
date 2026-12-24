@@ -74,6 +74,14 @@ class ReleaseBaselineTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             get_candidate_version("v3.85.0")
 
+    def test_release_must_upgrade_the_published_version(self) -> None:
+        for release in ("3.85.1", "3.86.0", "4.0.0"):
+            self.assertEqual(get_candidate_version("3.85.0", release=release), release)
+
+        for release in ("3.9.9", "3.85.0", "v4.0.0"):
+            with self.assertRaises(ValueError):
+                get_candidate_version("3.85.0", release=release)
+
     def test_discovers_latest_complete_release_and_dereferences_annotated_tag(self) -> None:
         server = FakeGitHubServer()
         self.addCleanup(server.close)

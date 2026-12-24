@@ -15,14 +15,7 @@ from release.artifact_download import download_verified_artifact
 from test_plan import DISTRIBUTIONS
 
 from desktop.clients import ROOT
-from desktop.release_baseline import (
-    PackageVersions,
-    get_asset_name,
-    get_candidate_version,
-    load_or_discover_baseline,
-    read_versions,
-    write_versions,
-)
+from desktop.release_baseline import get_asset_name, read_versions
 
 CLOUD_IMAGE_URL = (
     "https://cloud-images.ubuntu.com/releases/noble/release-20261213/"
@@ -175,6 +168,10 @@ def ensure_gnome_base(cache_dir: Path, work: Path) -> Path:
 
 
 def find_candidate_deb(packages: Path) -> Path:
+    if not (packages / "versions.json").exists():
+        (candidate,) = packages.glob("*.deb")
+        return candidate
+
     versions = read_versions(packages)
     candidate = packages / get_asset_name("linux-x64", "deb", versions.candidate_version)
     if not candidate.is_file():
@@ -204,22 +201,12 @@ def main(args: list[str]) -> int:
         dest = output / "deb-amd64"
         dest.mkdir(parents=True, exist_ok=True)
         revision = get_revision()
-        baseline = load_or_discover_baseline(output)
         pkg = package(
             Path(args[2]),
             destination=dest,
             target="linux-x64",
             method="deb",
             revision=revision,
-        )
-        write_versions(
-            dest,
-            PackageVersions(
-                baseline_version=baseline.version,
-                baseline_revision=baseline.revision,
-                candidate_version=get_candidate_version(baseline.version),
-                candidate_revision=revision,
-            ),
         )
         print(pkg)
         return 0

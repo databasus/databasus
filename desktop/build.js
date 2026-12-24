@@ -12,7 +12,7 @@ import manifest from "./package.json" with { type: "json" };
 const version = process.env.VITE_APP_VERSION || undefined;
 const metadata = version ? { ...manifest, version, main: "version.cjs" } : manifest;
 
-const { targets, outputRoot, uiSource, revision } = JSON.parse(process.argv[2]);
+const { targets, outputRoot, toolsRoot, uiSource, revision } = JSON.parse(process.argv[2]);
 
 function buildBackend({ platform, arch, resources }) {
   const isWindows = platform === "win32";
@@ -90,7 +90,7 @@ for (const [target, tools] of Object.entries(targets)) {
   await cp(uiSource, ui, { recursive: true });
   await writeFile(resolve(ui, "runtime-config.js"), "window.__RUNTIME_CONFIG__ = {};\n");
 
-  await cp(resolve(outputRoot, "desktop-tools", tools, "bundle"), resources, { recursive: true });
+  await cp(resolve(toolsRoot, tools, "bundle"), resources, { recursive: true });
 
   await writeFile(record, JSON.stringify({ target, revision, version }));
   console.log(output);

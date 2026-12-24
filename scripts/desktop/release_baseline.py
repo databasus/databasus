@@ -5,7 +5,7 @@ import os
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -18,24 +18,38 @@ BASELINE_FILENAME = "baseline.json"
 VERSIONS_FILENAME = "versions.json"
 
 SEMVER_PATTERN = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+)$")
-SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
+SHA256_PATTERN = re.compile(r"^sha256:[a-f0-9]{64}$")
 COMMIT_PATTERN = re.compile(r"^[a-f0-9]{40}$")
 
-REQUIRED_TARGETS: tuple[tuple[str, str], ...] = (
-    ("win32-x64", "windows"),
-    ("linux-x64", "deb"),
-    ("linux-arm64", "deb"),
-    ("linux-x64", "rpm"),
-    ("linux-arm64", "rpm"),
-    ("linux-x64", "pacman"),
-)
+LINUX_METHODS = {"linux-x64": ("deb", "rpm", "pacman"), "linux-arm64": ("deb", "rpm")}
+
+
+def get_asset_name(target: str, method: str, version: str) -> str:
+    if not SEMVER_PATTERN.fullmatch(version):
+        raise ValueError("expected Desktop version X.Y.Z")
+    if (target, method) == ("win32-x64", "windows"):
+        return f"Databasus-{version}-x64.exe"
+    if method not in LINUX_METHODS.get(target, ()):
+        raise ValueError(f"unsupported {method} target {target}")
+
+    arch = "amd64" if target == "linux-x64" else "arm64"
+    suffix = "pkg.tar.zst" if method == "pacman" else method
+    return f"databasus-desktop_{version}_{arch}.{suffix}"
+
+
+def get_required_asset_names(version: str) -> tuple[str, ...]:
+    return tuple(
+        get_asset_name(target, method, version)
+        for target, methods in LINUX_METHODS.items()
+        for method in methods
+    ) + (get_asset_name("win32-x64", "windows", version),)
 
 
 @dataclass(frozen=True)
 class ReleaseAsset:
     name: str
-    url: str
-    sha256: str
+    browser_download_url: str
+    digest: str
 
 
 @dataclass(frozen=True)
@@ -54,31 +68,19 @@ class PackageVersions:
     candidate_revision: str
 
 
-def get_asset_name(target: str, method: str, version: str) -> str:
-    if (target, method) == ("win32-x64", "windows"):
-        return f"Databasus-{version}-x64.exe"
-
-    arch_by_target = {"linux-x64": "amd64", "linux-arm64": "arm64"}
-    if target not in arch_by_target:
-        raise ValueError(f"unsupported Desktop target: {target}")
-
-    suffix_by_method = {"deb": "deb", "rpm": "rpm", "pacman": "pkg.tar.zst"}
-    if method not in suffix_by_method:
-        raise ValueError(f"unsupported Desktop packaging method: {method}")
-
-    return f"databasus-desktop_{version}_{arch_by_target[target]}.{suffix_by_method[method]}"
-
-
-def get_required_asset_names(version: str) -> tuple[str, ...]:
-    return tuple(get_asset_name(target, method, version) for target, method in REQUIRED_TARGETS)
-
-
-def get_candidate_version(baseline_version: str) -> str:
+def get_candidate_version(baseline_version: str, *, release: str = "") -> str:
     match = SEMVER_PATTERN.fullmatch(baseline_version)
     if match is None:
         raise ValueError(f"expected baseline version X.Y.Z, got {baseline_version!r}")
 
-    return f"{int(match.group(1)) + 1}.0.0"
+    if not release:
+        return f"{int(match.group(1)) + 1}.0.0"
+
+    candidate = SEMVER_PATTERN.fullmatch(release)
+    if not candidate or tuple(map(int, candidate.groups())) <= tuple(map(int, match.groups())):
+        raise ValueError(f"Desktop version {release!r} must be newer than {baseline_version}")
+
+    return release
 
 
 def get_github_token() -> str:
@@ -175,14 +177,8 @@ def extract_release_assets(
         if not isinstance(name, str) or not isinstance(url, str) or not isinstance(digest, str):
             continue
 
-        if not digest.startswith("sha256:"):
-            continue
-
-        sha256 = digest.removeprefix("sha256:")
-        if not SHA256_PATTERN.fullmatch(sha256):
-            continue
-
-        assets_by_name[name] = ReleaseAsset(name=name, url=url, sha256=sha256)
+        if SHA256_PATTERN.fullmatch(digest):
+            assets_by_name[name] = ReleaseAsset(name, url, digest)
 
     required_names = get_required_asset_names(version)
     if not all(name in assets_by_name for name in required_names):
@@ -202,27 +198,15 @@ def discover_release_baseline(
     base = api_base.rstrip("/")
 
     if pinned:
-        version = pinned.lstrip("v")
-        if SEMVER_PATTERN.fullmatch(version) is None:
+        version = pinned.removeprefix("v")
+        if not SEMVER_PATTERN.fullmatch(version):
             raise ValueError(f"expected baseline version X.Y.Z, got {pinned!r}")
 
-        tag = f"v{version}"
-        release = fetch_json(f"{base}/repos/{repo}/releases/tags/{tag}")
-        if not isinstance(release, dict):
-            raise ValueError(f"invalid GitHub release payload for {tag}")
-
-        assets = extract_release_assets(release, version)
-        if assets is None:
-            raise ValueError(
-                f"release {tag} is missing required Desktop installers or SHA256 digests"
-            )
-
-        revision = resolve_tag_revision(repo, tag, api_base=base)
-        return ReleaseBaseline(tag=tag, version=version, revision=revision, assets=assets)
-
-    releases = fetch_json(f"{base}/repos/{repo}/releases?per_page=30")
-    if not isinstance(releases, list):
-        raise ValueError("invalid GitHub releases list payload")
+        releases = [fetch_json(f"{base}/repos/{repo}/releases/tags/v{version}")]
+    else:
+        releases = fetch_json(f"{base}/repos/{repo}/releases?per_page=30")
+        if not isinstance(releases, list):
+            raise ValueError("invalid GitHub releases list payload")
 
     for release in releases:
         if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
@@ -235,6 +219,9 @@ def discover_release_baseline(
         version = tag.removeprefix("v")
         if SEMVER_PATTERN.fullmatch(version) is None:
             continue
+
+        if pinned and version != pinned.removeprefix("v"):
+            raise ValueError(f"unexpected release tag: {tag}")
 
         assets = extract_release_assets(release, version)
         if assets is None:
@@ -256,23 +243,21 @@ def download_release_asset(
 
     destination_dir.mkdir(parents=True, exist_ok=True)
     destination = destination_dir / asset.name
-    download_verified_artifact(asset.url, destination, asset.sha256)
+    download_verified_artifact(
+        asset.browser_download_url, destination, asset.digest.removeprefix("sha256:")
+    )
     return destination
 
 
 def write_baseline(directory: Path, baseline: ReleaseBaseline) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     payload = {
-        "tag": baseline.tag,
         "version": baseline.version,
         "revision": baseline.revision,
-        "assets": {
-            name: {"name": asset.name, "url": asset.url, "sha256": asset.sha256}
-            for name, asset in baseline.assets.items()
-        },
+        "assets": [asdict(asset) for asset in baseline.assets.values()],
     }
     destination = directory / BASELINE_FILENAME
-    destination.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    destination.write_text(json.dumps(payload), encoding="utf-8")
     return destination
 
 
@@ -281,35 +266,20 @@ def read_baseline(directory: Path) -> ReleaseBaseline:
     if not isinstance(payload, dict):
         raise ValueError("invalid baseline.json payload")
 
-    tag = payload.get("tag")
     version = payload.get("version")
     revision = payload.get("revision")
-    raw_assets = payload.get("assets")
     if (
-        not isinstance(tag, str)
-        or not isinstance(version, str)
-        or SEMVER_PATTERN.fullmatch(version) is None
+        not isinstance(version, str)
         or not isinstance(revision, str)
-        or COMMIT_PATTERN.fullmatch(revision) is None
-        or not isinstance(raw_assets, dict)
+        or not COMMIT_PATTERN.fullmatch(revision)
     ):
         raise ValueError("invalid baseline.json fields")
 
-    assets: dict[str, ReleaseAsset] = {}
-    for name, entry in raw_assets.items():
-        if (
-            not isinstance(name, str)
-            or not isinstance(entry, dict)
-            or not isinstance(entry.get("name"), str)
-            or not isinstance(entry.get("url"), str)
-            or not isinstance(entry.get("sha256"), str)
-            or SHA256_PATTERN.fullmatch(entry["sha256"]) is None
-        ):
-            raise ValueError(f"invalid baseline.json asset entry: {name!r}")
+    assets = extract_release_assets(payload, version)
+    if not assets:
+        raise ValueError("invalid baseline.json assets")
 
-        assets[name] = ReleaseAsset(name=entry["name"], url=entry["url"], sha256=entry["sha256"])
-
-    return ReleaseBaseline(tag=tag, version=version, revision=revision, assets=assets)
+    return ReleaseBaseline(f"v{version}", version, revision, assets)
 
 
 def load_or_discover_baseline(cache_dir: Path | None = None) -> ReleaseBaseline:
@@ -321,14 +291,8 @@ def load_or_discover_baseline(cache_dir: Path | None = None) -> ReleaseBaseline:
 
 def write_versions(directory: Path, versions: PackageVersions) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "baseline_version": versions.baseline_version,
-        "baseline_revision": versions.baseline_revision,
-        "candidate_version": versions.candidate_version,
-        "candidate_revision": versions.candidate_revision,
-    }
     destination = directory / VERSIONS_FILENAME
-    destination.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    destination.write_text(json.dumps(asdict(versions), indent=2) + "\n", encoding="utf-8")
     return destination
 
 
@@ -337,49 +301,21 @@ def read_versions(directory: Path) -> PackageVersions:
     if not isinstance(payload, dict):
         raise ValueError("invalid versions.json payload")
 
-    fields: dict[str, str] = {}
-    for key in (
-        "baseline_version",
-        "baseline_revision",
-        "candidate_version",
-        "candidate_revision",
-    ):
-        value = payload.get(key)
-        if not isinstance(value, str) or not value:
-            raise ValueError(f"missing {key} in versions.json")
+    for field in PackageVersions.__annotations__:
+        value = payload.get(field)
+        pattern = SEMVER_PATTERN if field.endswith("_version") else COMMIT_PATTERN
+        if not isinstance(value, str) or not pattern.fullmatch(value):
+            raise ValueError(f"invalid {field} in versions.json")
 
-        fields[key] = value
-
-    if SEMVER_PATTERN.fullmatch(fields["baseline_version"]) is None:
-        raise ValueError(f"invalid baseline_version: {fields['baseline_version']!r}")
-
-    if SEMVER_PATTERN.fullmatch(fields["candidate_version"]) is None:
-        raise ValueError(f"invalid candidate_version: {fields['candidate_version']!r}")
-
-    if COMMIT_PATTERN.fullmatch(fields["baseline_revision"]) is None:
-        raise ValueError(f"invalid baseline_revision: {fields['baseline_revision']!r}")
-
-    if COMMIT_PATTERN.fullmatch(fields["candidate_revision"]) is None:
-        raise ValueError(f"invalid candidate_revision: {fields['candidate_revision']!r}")
-
-    return PackageVersions(
-        baseline_version=fields["baseline_version"],
-        baseline_revision=fields["baseline_revision"],
-        candidate_version=fields["candidate_version"],
-        candidate_revision=fields["candidate_revision"],
-    )
-
-
-def main(args: list[str]) -> int:
-    if len(args) == 2 and args[0] == "prepare":
-        baseline = discover_release_baseline()
-        write_baseline(Path(args[1]), baseline)
-        print(get_candidate_version(baseline.version))
-        return 0
-
-    print("Usage: release_baseline.py prepare <directory>", file=sys.stderr)
-    return 2
+    return PackageVersions(**payload)
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    if len(sys.argv) not in (3, 4) or sys.argv[1] != "prepare":
+        raise SystemExit("usage: release_baseline.py prepare <directory> [release-version]")
+
+    baseline = discover_release_baseline()
+    write_baseline(Path(sys.argv[2]), baseline)
+    print(
+        get_candidate_version(baseline.version, release=sys.argv[3] if len(sys.argv) == 4 else "")
+    )

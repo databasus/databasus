@@ -8,13 +8,13 @@ Verify recovery after an upgrade and loss of the original computer.
 
 ### Requirement: Restore the same scheduled backup twice
 
-Every supported Linux distribution, release and architecture MUST run the full journey with its system package manager on native hardware. Install the latest published release A and a strictly higher-versioned candidate B built from the checked-out commit. Each window MUST show the correct version and installation type. Reuse the same B file throughout. Candidate interactions MUST drive the interface rather than bypassing it with direct API writes. Both restores MUST match the PostgreSQL 17 source in schema, ordered rows, view, function, indexes and sequence state.
+Windows x64 and every supported Linux distribution, release and architecture MUST run the full journey natively with their own installer. Install the latest published release A and a strictly higher-versioned candidate B built from the checked-out commit. Each window MUST show the correct version and installation type. Reuse the same B file throughout. Candidate interactions MUST drive the interface rather than bypassing it with direct API writes. Both restores MUST match the PostgreSQL 17 source in schema, ordered rows, view, function, indexes and sequence state.
 
 #### Scenario: Upgrade A to B
 
 - **WHEN** the owner registers in A's window, exports the key separately, creates a workspace and configures scheduled encrypted backups to S3 storage
 - **THEN** the test records the ID of a completed encrypted scheduled copy in S3 storage
-- **AND** after upgrading to B while Desktop is running, the owner signs in through the window, verifies the workspace, storage, schedule and backup ID and restores that copy through the interface into an empty database
+- **AND** after upgrading to B while Desktop is running, the owner signs in through the window, verifies the workspace, storage, schedule and backup ID and restores that exact copy into an empty database even if a newer backup exists
 
 #### Scenario: Remove and reinstall B
 
@@ -42,27 +42,19 @@ The test MUST run the sandboxed window as an ordinary user without access to the
 - **WHEN** the window is missing, elevated or unsandboxed
 - **THEN** the check fails
 
-### Requirement: Restore the same scheduled backup twice on Windows
+### Requirement: Windows installation and recovery use separate accounts
 
-On a disposable Windows x64 host, an administrator MUST silently install the latest published Windows release A, upgrade it while running to candidate B, remove B while running, and reinstall B. Sandboxed windows under ordinary non-elevated Windows accounts MUST show the packaged version and `desktop-x64-windows`. Candidate actions MUST drive the interface, and both restores MUST match the full PostgreSQL 17 source snapshot.
+On a disposable Windows x64 host an administrator MUST use silent setup for installation, upgrade, removal and reinstallation. The sandboxed application MUST run under ordinary Windows accounts and identify itself as `desktop-x64-windows`.
 
-#### Scenario: Upgrade Windows release A to candidate B with S3 storage
+#### Scenario: Replace or remove the running installation
 
-- **WHEN** the first ordinary Windows user registers in release A's window, exports the key, and completes an encrypted scheduled backup of a populated PostgreSQL 17 database to local S3 storage outside both user profiles
-- **AND** the administrator silently upgrades to candidate B while Desktop is running
-- **THEN** unrelated processes outside the installation directory remain running
-- **AND** the owner signs in through B's window, verifies the workspace, storage, schedule and backup ID, and restores that S3 copy through the interface into an empty database matching the full source snapshot
+- **WHEN** the administrator upgrades or removes Desktop while the first user has it open
+- **THEN** setup stops installation processes and leaves unrelated processes running, including another `postgres.exe`
 
-#### Scenario: Remove and reinstall candidate B on Windows
+#### Scenario: Recover under a second Windows account
 
-- **WHEN** the owner creates and downloads a Databasus archive on B through the interface and the administrator removes B while Desktop is running
-- **THEN** removal stops only installation processes and preserves the profile, key, local backup, unrelated neighboring file and S3 objects
-- **AND** reinstalling B restores access to the original account, catalog, same key and local archive
-
-#### Scenario: Recover on a second clean ordinary Windows user
-
-- **WHEN** a second clean ordinary Windows account with an empty profile opens the reinstalled B, registers a temporary administrator, and imports only the saved archive and key through the onboarding recovery dialog
-- **THEN** the original owner signs in through the window, verifies the recovered workspace, storage, schedule and backup ID, and restores the same S3 copy through the interface into a second empty database matching the full source snapshot
+- **WHEN** a second user opens the reinstalled application with an empty profile
+- **THEN** onboarding accepts the saved archive and key and the original owner can restore the recorded backup from S3 storage outside both profiles
 
 ### Requirement: Verify installed Desktop CLI commands on default profiles
 

@@ -183,13 +183,13 @@ On wide viewports, where the shell shows the running version, the shell SHALL ch
 
 ### Requirement: Installation type is available before and after sign-in
 
-The application SHALL read the required `installationType` from `GET /sign-in-options` before sign-in and `GET /instance-settings` during an active session. Both responses SHALL identify the running installation according to runtime configuration regardless of telemetry. The interface recognizes Desktop by `desktop-` and server by `server-` without an extra request.
+`GET /sign-in-options` and `GET /instance-settings` SHALL return the running installation's `installationType` regardless of telemetry. During an active session the interface SHALL use the `desktop-` or `server-` prefix from instance settings to determine the mode without an extra request.
 
 #### Scenario: First registration and ordinary sign-in
 
 - **WHEN** a visitor without a session opens sign-in on `desktop-x64-windows`
 - **THEN** the public response includes `desktop-x64-windows` with the account existence and registration flags
-- **AND** the interface recognizes Desktop and preserves the choice between first registration and sign-in
+- **AND** the interface uses the account and registration flags to offer first registration or sign-in
 
 #### Scenario: Reload after sign-in
 
