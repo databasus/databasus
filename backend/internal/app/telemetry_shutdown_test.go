@@ -21,6 +21,7 @@ import (
 	"databasus-backend/internal/lib/clock"
 	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/lib/testdb"
+	"databasus-backend/internal/lib/testwait"
 )
 
 func TestTelemetryShutdown(t *testing.T) {
@@ -67,13 +68,13 @@ func TestTelemetryShutdown(t *testing.T) {
 			stop()
 			select {
 			case <-serveDone:
-			case <-time.After(10 * time.Second):
+			case <-time.After(testwait.DefaultLimit):
 				t.Error("application did not finish shutdown")
 			}
 		})
 		select {
 		case <-started:
-		case <-time.After(10 * time.Second):
+		case <-time.After(testwait.DefaultLimit):
 			t.Fatal("telemetry delivery did not start")
 		}
 		stop()
@@ -81,11 +82,11 @@ func TestTelemetryShutdown(t *testing.T) {
 		select {
 		case err := <-serveErrors:
 			require.NoError(t, err)
-		case <-time.After(10 * time.Second):
+		case <-time.After(testwait.DefaultLimit):
 			t.Fatal("application did not stop during telemetry delivery")
 		}
 
-		waitContext, cancelWait := context.WithTimeout(t.Context(), time.Second)
+		waitContext, cancelWait := context.WithTimeout(t.Context(), testwait.DefaultLimit)
 		defer cancelWait()
 		require.NoError(t, application.runner.Wait(waitContext))
 		select {

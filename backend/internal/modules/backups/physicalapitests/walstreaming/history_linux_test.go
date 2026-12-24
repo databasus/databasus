@@ -139,10 +139,6 @@ func TestPhysicalTimelineHistory(t *testing.T) {
 				if failure == "catalog" {
 					abandonedArtifacts = team.App.ListLocalStorageFiles(t, team.Database.Id.String()+"-HIST-")
 					require.NotEmpty(t, abandonedArtifacts)
-					team.App.ExecuteSQL(
-						t,
-						"DROP TRIGGER refuse_history_catalog_insert ON backups_physical_wal_history_files",
-					)
 
 					testwait.Until(
 						t,
@@ -160,6 +156,11 @@ func TestPhysicalTimelineHistory(t *testing.T) {
 
 							return nil
 						},
+					)
+
+					team.App.ExecuteSQL(
+						t,
+						"DROP TRIGGER refuse_history_catalog_insert ON backups_physical_wal_history_files",
 					)
 				}
 
