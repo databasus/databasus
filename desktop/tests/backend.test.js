@@ -132,6 +132,7 @@ for (const hasCrashed of [false, true]) {
         assert.deepEqual(accepted, []);
       }
 
+      if (hasCrashed) await context.waitFor(() => withProfile(() => {}, root), { timeout: 16000 });
       await withPostgres(reopen, cluster);
     } finally {
       signup?.destroy();

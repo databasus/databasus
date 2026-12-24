@@ -70,3 +70,14 @@ if ($envExample -match '(?m)^TEST_DATABASE_DSN=(.+)$') {
 }
 
 Add-Content -Path $env:GITHUB_ENV -Value "DOCKER_HOST=$dockerHost", "TESTCONTAINERS_HOST_OVERRIDE=$wslIp", 'COMPOSE_CONVERT_WINDOWS_PATHS=1' -Encoding ascii
+
+# Keep Go temp and build cache off C: where the WSL2 ext4.vhdx holds Docker images.
+if (Test-Path 'D:\') {
+    $dDrive = Get-PSDrive -Name D -ErrorAction SilentlyContinue
+    if ($dDrive -and $dDrive.Free -ge 5GB) {
+        $tempDir = 'D:\ci-temp'
+        $goCache = 'D:\ci-gocache'
+        New-Item -ItemType Directory -Force -Path $tempDir, $goCache | Out-Null
+        Add-Content -Path $env:GITHUB_ENV -Value "TEMP=$tempDir", "TMP=$tempDir", "GOCACHE=$goCache" -Encoding ascii
+    }
+}

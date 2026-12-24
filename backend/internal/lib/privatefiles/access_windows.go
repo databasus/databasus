@@ -86,15 +86,15 @@ func restrict(path string, attributes *windows.SecurityAttributes) error {
 	)
 	var newOwner *windows.SID
 	if owner == nil || !owner.Equals(user.User.Sid) {
-		tokenOwner, err := getCurrentProcessOwnerSID()
+		isElevatedAdmin, err := isElevatedAdminOwner(owner)
 		if err != nil {
 			return err
 		}
-		if owner == nil || tokenOwner == nil || !owner.Equals(tokenOwner) {
-			return fmt.Errorf("owner %v differs from user %v and token owner %v: %w",
-				owner, user.User.Sid, tokenOwner, os.ErrPermission)
+		if !isElevatedAdmin {
+			return fmt.Errorf("owner %v differs from user %v (elevated=%v): %w",
+				owner, user.User.Sid, windows.GetCurrentProcessToken().IsElevated(), os.ErrPermission)
 		}
-		// An elevated process creates directories with TokenOwner (BUILTIN\Administrators) rather
+		// An elevated process creates directories owned by BUILTIN\Administrators rather
 		// than TokenUser, so take ownership as TokenUser before applying the user-only DACL.
 		info |= windows.OWNER_SECURITY_INFORMATION
 		newOwner = user.User.Sid
@@ -119,25 +119,15 @@ func restrict(path string, attributes *windows.SecurityAttributes) error {
 	return verifyFile(path)
 }
 
-type tokenOwnerInfo struct {
-	owner *windows.SID
-}
-
-func getCurrentProcessOwnerSID() (*windows.SID, error) {
-	token := windows.GetCurrentProcessToken()
-	var needed uint32
-	err := windows.GetTokenInformation(token, windows.TokenOwner, nil, 0, &needed)
-	if err != nil && !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
-		return nil, err
+func isElevatedAdminOwner(owner *windows.SID) (bool, error) {
+	if owner == nil || !windows.GetCurrentProcessToken().IsElevated() {
+		return false, nil
 	}
-	if needed == 0 {
-		return nil, nil
+	adminSID, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		return false, err
 	}
-	buffer := make([]byte, needed)
-	if err := windows.GetTokenInformation(token, windows.TokenOwner, &buffer[0], needed, &needed); err != nil {
-		return nil, err
-	}
-	return (*tokenOwnerInfo)(unsafe.Pointer(&buffer[0])).owner, nil
+	return owner.Equals(adminSID), nil
 }
 
 func checkOwner(descriptor *windows.SECURITY_DESCRIPTOR) error {
