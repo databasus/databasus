@@ -207,8 +207,10 @@ if ($Account) {
         }
 
         $pgLog = Join-Path $PSScriptRoot 'pgdata\postgres.log'
-        $startPg = Start-Process (Join-Path $pgBin 'pg_ctl.exe') -Credential $credentialA -LoadUserProfile -WorkingDirectory "$PSScriptRoot\pgdata" -Wait -PassThru -WindowStyle Hidden `
+        # Start-Process -Wait also waits for the server that pg_ctl leaves running.
+        $startPg = Start-Process (Join-Path $pgBin 'pg_ctl.exe') -Credential $credentialA -LoadUserProfile -WorkingDirectory "$PSScriptRoot\pgdata" -PassThru -WindowStyle Hidden `
             -ArgumentList "start -D `"$pgDataDir`" -l `"$pgLog`" -w -t 30 -o `"-h 127.0.0.1 -p $pgPort -c jit=off`""
+        $startPg.WaitForExit()
         if ($startPg.ExitCode) { throw "pg_ctl start failed with $($startPg.ExitCode)" }
 
         foreach ($db in 'orders', 'upgraded', 'recovered') {
