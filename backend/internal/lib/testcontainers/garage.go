@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,7 +42,7 @@ func StartGarage(t *testing.T) Garage {
 		Files:        []testcontainers.ContainerFile{garageConfig(t)},
 		ExposedPorts: []string{garagePort},
 		HostConfigModifier: func(host *container.HostConfig) {
-			host.PortBindings = network.PortMap{port: {{HostIP: netip.MustParseAddr(loopbackIP)}}}
+			host.PortBindings = network.PortMap{port: {{HostIP: containerBindIP()}}}
 		},
 		WaitingFor: wait.ForAll(
 			wait.ForListeningPort(garagePort).SkipInternalCheck(),

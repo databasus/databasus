@@ -153,10 +153,11 @@ func newTestEnvironment(t *testing.T, databaseDsn string) *Environment {
 	if runtime.GOOS == "windows" {
 		environment.Config.DesktopProfile = t.TempDir()
 	}
+	logging := environment.Logging
 	t.Cleanup(func() {
 		flushCtx, cancelFlush := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancelFlush()
-		require.NoError(t, environment.Logging.Shutdown(flushCtx))
+		require.NoError(t, logging.Shutdown(flushCtx))
 	})
 	return environment
 }

@@ -7,8 +7,10 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -116,11 +118,7 @@ func TestSaveFile(t *testing.T) {
 					t.Parallel()
 
 					container := target.startContainer(t)
-					// FTP data connections still go straight to the container's passive ports, so
-					// only control connections, one per session, cross the forwarder.
-					forwarder := providertest.StartCountingForwarder(t, providertest.GetAddress(container.Endpoint))
-					forwardedContainer := container
-					forwardedContainer.Endpoint = containers.Endpoint{Host: forwarder.Host, Port: forwarder.Port}
+					forwarder, forwardedContainer := startProviderForwarder(t, target.name, container)
 
 					testedStorage := target.build(t, forwardedContainer)
 					smallFileContent := generateRandomContent(t, smallFileBytes)
@@ -183,9 +181,8 @@ func TestSaveFile(t *testing.T) {
 				t.Parallel()
 
 				container := target.startContainer(t)
-				forwarder := providertest.StartCountingForwarder(t, providertest.GetAddress(container.Endpoint))
-				container.Endpoint = containers.Endpoint{Host: forwarder.Host, Port: forwarder.Port}
-				testedStorage := target.build(t, container)
+				forwarder, forwardedContainer := startProviderForwarder(t, target.name, container)
+				testedStorage := target.build(t, forwardedContainer)
 				content := generateRandomContent(t, segmentSizedFileBytes)
 				require.NoError(t, testedStorage.saveUnique(t, content))
 				connectionsBeforeCancel := forwarder.GetAcceptedCount()
@@ -549,6 +546,48 @@ func createAzuriteBlobContainer(t *testing.T, address string) {
 	if err != nil && !bloberror.HasCode(err, bloberror.ContainerAlreadyExists) {
 		require.NoError(t, err)
 	}
+}
+
+func startProviderForwarder(
+	t *testing.T,
+	providerName string,
+	container containers.ContainerHandle,
+) (*providertest.CountingForwarder, containers.ContainerHandle) {
+	t.Helper()
+
+	forwarder := providertest.StartCountingForwarder(t, providertest.GetAddress(container.Endpoint))
+	forwardedContainer := container
+	forwardedContainer.Endpoint = containers.Endpoint{Host: forwarder.Host, Port: forwarder.Port}
+
+	// FTP clients dial passive data ports on the control host (forwarder.Host). When Docker runs on
+	// a separate host address (such as a WSL2 VM IP), relay the container's published passive ports
+	// on forwarder.Host too so data connections originate from the same host IP as the control link.
+	if providerName == "FTP" && container.Host != forwarder.Host && container.Container != nil {
+		inspected, err := container.Container.Inspect(t.Context())
+		require.NoError(t, err)
+
+		controlPort := strconv.Itoa(container.Port)
+		seen := make(map[string]struct{})
+		for _, bindings := range inspected.NetworkSettings.Ports {
+			for _, binding := range bindings {
+				if binding.HostPort == "" || binding.HostPort == controlPort {
+					continue
+				}
+				if _, exists := seen[binding.HostPort]; exists {
+					continue
+				}
+				seen[binding.HostPort] = struct{}{}
+
+				providertest.StartCountingForwarderOn(
+					t,
+					net.JoinHostPort(forwarder.Host, binding.HostPort),
+					net.JoinHostPort(container.Host, binding.HostPort),
+				)
+			}
+		}
+	}
+
+	return forwarder, forwardedContainer
 }
 
 func generateRandomContent(t *testing.T, size int) []byte {

@@ -34,9 +34,15 @@ type CountingForwarder struct {
 func StartCountingForwarder(t *testing.T, targetAddress string) *CountingForwarder {
 	t.Helper()
 
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	return StartCountingForwarderOn(t, "127.0.0.1:0", targetAddress)
+}
+
+func StartCountingForwarderOn(t *testing.T, listenAddress, targetAddress string) *CountingForwarder {
+	t.Helper()
+
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", listenAddress)
 	if err != nil {
-		t.Fatalf("listen for counting forwarder: %v", err)
+		t.Fatalf("listen for counting forwarder on %s: %v", listenAddress, err)
 	}
 
 	listenerAddress, isTCPAddress := listener.Addr().(*net.TCPAddr)

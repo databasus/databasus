@@ -3,6 +3,7 @@ package privatefiles
 import (
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,7 +91,8 @@ func restrict(path string, attributes *windows.SecurityAttributes) error {
 			return err
 		}
 		if owner == nil || tokenOwner == nil || !owner.Equals(tokenOwner) {
-			return os.ErrPermission
+			return fmt.Errorf("owner %v differs from user %v and token owner %v: %w",
+				owner, user.User.Sid, tokenOwner, os.ErrPermission)
 		}
 		// An elevated process creates directories with TokenOwner (BUILTIN\Administrators) rather
 		// than TokenUser, so take ownership as TokenUser before applying the user-only DACL.
@@ -148,7 +150,7 @@ func checkOwner(descriptor *windows.SECURITY_DESCRIPTOR) error {
 		return err
 	}
 	if owner == nil || !owner.Equals(user.User.Sid) {
-		return os.ErrPermission
+		return fmt.Errorf("owner %v differs from user %v: %w", owner, user.User.Sid, os.ErrPermission)
 	}
 	return nil
 }
@@ -178,7 +180,11 @@ func verifyDescriptor(descriptor *windows.SECURITY_DESCRIPTOR) error {
 		return err
 	}
 	if control&windows.SE_DACL_PROTECTED == 0 || acl == nil || acl.AceCount != 1 {
-		return os.ErrPermission
+		aceCount := uint16(0)
+		if acl != nil {
+			aceCount = acl.AceCount
+		}
+		return fmt.Errorf("dacl control=%#x aceCount=%d: %w", control, aceCount, os.ErrPermission)
 	}
 	var ace *windows.ACCESS_ALLOWED_ACE
 	if err = windows.GetAce(acl, 0, &ace); err != nil {
@@ -186,7 +192,8 @@ func verifyDescriptor(descriptor *windows.SECURITY_DESCRIPTOR) error {
 	}
 	if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE ||
 		!owner.Equals((*windows.SID)(unsafe.Pointer(&ace.SidStart))) {
-		return os.ErrPermission
+		return fmt.Errorf("ace type=%d sid=%v owner=%v: %w",
+			ace.Header.AceType, (*windows.SID)(unsafe.Pointer(&ace.SidStart)), owner, os.ErrPermission)
 	}
 	return nil
 }
