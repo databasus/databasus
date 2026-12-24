@@ -195,9 +195,11 @@ func TestDatabaseSSHTunnel(t *testing.T) {
 		keyTunnelLogical.SshTunnel.PrivateKeyPassphrase = new("stored-passphrase")
 		createdDatabase := tm.createDatabaseNamed(t, "Bastioned by an encrypted key",
 			fromLogicalSettings(t, keyTunnelLogical))
+		movedBastion := getAnotherAddress(t, getTopology(t).Bastion)
 		movedLogical := keyTunnelLogical
 		movedLogical.Password = new(containers.PostgresPassword)
-		movedLogical.SshTunnel.Host = new(getAnotherNameOfLocalHost(t, getTopology(t).Bastion.Host))
+		movedLogical.SshTunnel.Host = new(movedBastion.Host)
+		movedLogical.SshTunnel.Port = new(movedBastion.Port)
 		movedLogical.SshTunnel.PrivateKey = new(bastionPrivateKey)
 		movedLogical.SshTunnel.PrivateKeyPassphrase = nil
 		update := toUpdate(createdDatabase)
@@ -402,18 +404,19 @@ func encryptPrivateKey(t *testing.T, privateKey, passphrase string) string {
 	return string(pem.EncodeToMemory(encryptedBlock))
 }
 
-// getAnotherNameOfLocalHost gives a published container a second address, which the resource address
+// getAnotherAddress gives a published container a second address, which the resource address
 // comparison sees as a move while the connection still reaches the same container.
-func getAnotherNameOfLocalHost(t *testing.T, host string) string {
+func getAnotherAddress(t *testing.T, endpoint containers.Endpoint) containers.Endpoint {
 	t.Helper()
 
-	require.Contains(t, []string{"localhost", "127.0.0.1"}, host)
-
-	if host == "localhost" {
-		return "127.0.0.1"
+	if endpoint.Host == "localhost" {
+		return containers.Endpoint{Host: "127.0.0.1", Port: endpoint.Port}
+	}
+	if endpoint.Host == "127.0.0.1" {
+		return containers.Endpoint{Host: "localhost", Port: endpoint.Port}
 	}
 
-	return "localhost"
+	return containers.StartLoopbackForwarder(t, endpoint)
 }
 
 func newBastionTunnel(topology containers.BastionedDatabase) apiclient.SshTunnelSettings {

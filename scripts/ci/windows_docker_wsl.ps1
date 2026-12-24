@@ -14,11 +14,22 @@ if ($LASTEXITCODE) { throw "WSL2 unavailable (exit $LASTEXITCODE)" }
 
 Set-Content -Path (Join-Path $env:USERPROFILE '.wslconfig') -Value '[wsl2]', 'memory=8GB', 'localhostForwarding=false' -Encoding ascii
 
+Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{Name='FreeGB';Expression={[math]::Round($_.Free / 1GB, 1)}} | Out-Host
+
 $distro = 'Ubuntu-24.04'
 $installed = @(Invoke-Quiet { & $wsl --list --quiet } | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
 if ($installed -notcontains $distro) {
     & $wsl --set-default-version 2 | Out-Host
-    & $wsl --install -d $distro --no-launch --web-download | Out-Host
+    $installArgs = @('--install', '-d', $distro, '--no-launch', '--web-download')
+    if (Test-Path 'D:\') {
+        $dDrive = Get-PSDrive -Name D -ErrorAction SilentlyContinue
+        if ($dDrive -and $dDrive.Free -ge 20GB) {
+            $wslLocation = "D:\wsl\$distro"
+            New-Item -ItemType Directory -Force -Path $wslLocation | Out-Null
+            $installArgs += @('--location', $wslLocation)
+        }
+    }
+    & $wsl @installArgs | Out-Host
     if ($LASTEXITCODE) { throw "Failed to install $distro (exit $LASTEXITCODE)" }
 }
 

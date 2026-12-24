@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -468,7 +467,7 @@ func getRealClientToolsRoot(t *testing.T) string {
 
 func writeWorkingClients(t *testing.T, host operatorHost) {
 	t.Helper()
-	installClients(t, clientInstallation{root: host.getClientToolsRoot(t), isDesktop: runtime.GOOS == "windows"})
+	installClients(t, clientInstallation{root: host.getClientToolsRoot(t), isDesktop: false})
 }
 
 func writeBrokenClients(t *testing.T, bundles []clienttools.Bundle) {

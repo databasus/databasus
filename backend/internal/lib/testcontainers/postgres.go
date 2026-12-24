@@ -176,10 +176,11 @@ func StartDesktopPostgres(t *testing.T, password string) Endpoint {
 	if endpoint.Host == loopbackIP {
 		return endpoint
 	}
-	return startLoopbackForwarder(t, endpoint)
+	return StartLoopbackForwarder(t, endpoint)
 }
 
-func startLoopbackForwarder(t *testing.T, target Endpoint) Endpoint {
+// StartLoopbackForwarder exposes target through a local 127.0.0.1 listener until the test ends.
+func StartLoopbackForwarder(t *testing.T, target Endpoint) Endpoint {
 	t.Helper()
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", loopbackIP+":0")
 	if err != nil {
