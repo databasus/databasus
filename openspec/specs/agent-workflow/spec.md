@@ -377,6 +377,12 @@ The agent SHALL select cases by affected behavior and structure tests for ease o
 
 Before proposing or splitting work, the agent SHALL simplify the whole solution and stop if existing behavior suffices. Preserve agreed guarantees. Plan and estimate one independently verifiable outcome per change. Prefer one capability and up to 100 lines with no minimum. Justify coupled deltas. Consider splitting remaining work above 500 lines by outcome. Number parts 01-, 02- and so on in dependency order with prerequisites.
 
+#### Scenario: The author proposes a custom mechanism
+
+- **WHEN** a built-in feature or a small extension of existing code satisfies the user's decisions and project safeguards
+- **THEN** use the simplest working option regardless of the line estimate
+- **AND** keep extra machinery only when the author can identify the agreed scenario, contract or safety property that fails without it
+
 #### Scenario: A plan or implementation exceeds 300 lines
 - **WHEN** the estimate or measured patch exceeds 300 lines, even with an earlier rationale
 - **THEN** the agent SHALL try to remove unnecessary work and measure again, preserving agreed outcomes and distinct regression checks

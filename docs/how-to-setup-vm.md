@@ -155,6 +155,7 @@ The project configuration (`opencode.jsonc`) and `.opencode/plugins/review-gate/
 
 - cap context and input windows at **350,000 tokens** for every model (keeping the default 15% compaction buffer);
 - auto-approve `ask` prompts for working agents while keeping the hidden `reviewer` subagent strictly read-only;
+- share earlier turns only with the requirements and simplification reviewers during automatic full reviews. [Review context](../openspec/specs/review-hook-launch/spec.md#requirement-automatic-reviewers-see-the-discussion-behind-a-decision) explains the limits. Keep secrets out of chat: automatic masking cannot recognize every credential;
 - connect `chrome-devtools` and `host-browser` MCP servers.
 
 If you also want auto-approval outside this repository or from the CLI, you can pass `opencode --auto` or set `"session": { "permissions": "autoaccept" }` in `~/.config/opencode/cli.json`.

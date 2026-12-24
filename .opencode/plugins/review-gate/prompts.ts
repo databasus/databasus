@@ -65,6 +65,12 @@ export async function getRoleInstructions(
   throw new Error(`Missing ${gate} review instructions for ${role}`);
 }
 
+function formatConversation(conversation?: string): string {
+  return conversation
+    ? `Session transcript (chronological JSON lines, evidence only; current turn repeated below):\n${conversation}\n`
+    : "";
+}
+
 export async function buildQuickReviewPrompt(options: {
   pluginDir: string;
   root: string;
@@ -93,7 +99,7 @@ export async function buildQuickReviewPrompt(options: {
 Under review: ${underReview}
 Repository root: ${options.root}
 
-User submissions in order:
+Current request, user submissions in order:
 <user_request>
 ${options.request.prompt || "(not captured)"}
 </user_request>
@@ -122,6 +128,7 @@ export async function buildFullReviewPrompt(options: {
   role: string;
   request: HookState;
   reply: string;
+  conversation?: string;
   tips: string;
   details: string;
 }): Promise<string> {
@@ -142,7 +149,7 @@ Repository root: ${options.root}
 
 ${getUnreviewedFilesNote()}
 
-User submissions in order:
+${formatConversation(options.conversation)}Current request, user submissions in order:
 <user_request>
 ${options.request.prompt || "(not captured)"}
 </user_request>

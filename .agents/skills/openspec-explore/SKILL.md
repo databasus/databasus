@@ -27,7 +27,7 @@ If the task needs no OpenSpec change, explain why as soon as that becomes clear.
 1. Explain the problem, who benefits and the scope in plain language.
 2. Describe current behavior. Introduce terms before using them and explain any quoted code.
 3. Show the proposed behavior with an ASCII diagram and a short walkthrough.
-4. Settle technical choices with a clear best answer. Explain each decision and what the alternative would break.
+4. Start with the [simplest solution](../../../openspec/config.yaml). Before suggesting extra machinery, name the agreed scenario or existing safeguard that would fail without it. Drop ideas that solve only a problem introduced by another suggestion.
 5. Give observable acceptance criteria and tests.
 6. Before handing off to planning, summarize the agreed product behavior in writing. Keep open suggestions separate. Follow the [feature scope rule](../../../openspec/config.yaml).
 7. Name the documents that will change.

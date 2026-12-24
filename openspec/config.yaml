@@ -25,6 +25,16 @@ context: |
     If the agreed behavior is unclear or missing, clarify it in Explore before
     drafting it. Choose implementation details independently only when they
     preserve the agreed behavior.
+  - Simplest solution: Start with the smallest solution that meets the user's
+    latest decisions, existing contracts and security and data integrity rules.
+    In order, try existing behavior without code changes, a built-in library,
+    OS or framework feature, then a small extension of existing code.
+    Use a custom mechanism only if those options fail a specific requirement.
+    The author must explain what would break without each substantial addition
+    in the existing design or discussion. Apply this to extra processes, jobs,
+    locks, recovery, abstractions and test infrastructure. If nothing breaks,
+    remove the addition and the work that depends solely on it. A requirement
+    introduced by the draft cannot justify itself.
   - Follow the Humanizer preflight in AGENTS.md. Apply its technical writing
     guidance to every artifact. Check the explanation first, then edit the
     wording. Remove repetition and irrelevant detail without targeting a word
@@ -71,7 +81,7 @@ rules:
     - State behavior a user or a downstream system can observe. No Go types, React components, file paths or library names.
     - Security-relevant behavior gets its own requirement, not a footnote.
   design:
-    - For each decision, name the alternatives rejected and why. A decision with no alternatives listed is a description, not a decision.
+    - For each decision, explain the simplest available alternative and why it fails if you need more. When the simplest option works, use it. Do not invent alternatives to fill the template.
     - Ground claims about current state in file:line references.
     - Ground architecture decisions in docs/architecture.md and the module AGENTS.md architecture rules. A decision that changes the architecture changes docs/architecture.md in the same change.
     - Say which module AGENTS.md rules the approach is constrained by.

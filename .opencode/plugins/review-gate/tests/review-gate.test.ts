@@ -6,7 +6,12 @@ import path from "node:path";
 import test from "node:test";
 import type { Plugin } from "@opencode/plugin";
 import { checkChangeBudget } from "../change-budget.ts";
-import { MAX_REVISIONS, MAX_STALLED_REPEATS, recordStopBlock } from "../changes.ts";
+import {
+  hasPlanningCommand,
+  MAX_REVISIONS,
+  MAX_STALLED_REPEATS,
+  recordStopBlock,
+} from "../changes.ts";
 import { readSafeGitDiff } from "../git.ts";
 import { runViaMise } from "../mise-runner.ts";
 import { resolveReviewModel } from "../model-selection.ts";
@@ -65,6 +70,9 @@ type ModelEditorItem = ReturnType<ModelEditorParam["list"]>[number];
 
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../..");
 const PLUGIN_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+
+const CURL_TEST_PASSWORD = crypto.randomUUID();
+const CURL_TEST_USER = `admin:${CURL_TEST_PASSWORD}`;
 
 function makeModel(overrides: {
   providerID: string;
@@ -624,12 +632,24 @@ test("captures event.prompt.text, appends follow-ups, extracts assistant content
     await setupReviewGate(harness.ctx, ReviewGateRpc);
 
     await harness.emitPrompt("s-1", "First user instruction");
-    await harness.emitPrompt("s-1", "Follow-up restriction");
+    await harness.emitPrompt(
+      "s-1",
+      `/opsx:update login: the password is optional. Try curl -u ${CURL_TEST_USER} with password='second value'. Do not add a reset flow.`,
+    );
+    await harness.emitPrompt(
+      "s-1",
+      "Cookie: theme=dark; session=private-cookie\nAuthorization: admins only\nFollow-up restriction",
+    );
 
     const stateDir = path.join(repo, ".git", "opencode-review");
     const saved = await loadState(getRequestStatePath(stateDir, "s-1"));
     assert.match(saved.prompt ?? "", /First user instruction/);
     assert.match(saved.prompt ?? "", /Follow-up restriction/);
+    assert.match(saved.prompt ?? "", /Authorization: admins only/);
+    assert.ok(hasPlanningCommand(saved));
+    assert.match(saved.prompt ?? "", /the password is optional.*Do not add a reset flow/);
+    assert.ok(!saved.prompt?.includes(CURL_TEST_PASSWORD));
+    assert.doesNotMatch(saved.prompt ?? "", /second value|private-cookie/);
 
     assert.equal(
       extractLastAssistantReply([
@@ -754,7 +774,11 @@ test("runs idle review with assistant reply, delivers non-blocking advice, defer
     let seenPrompt = "";
     const harness = createFakeHarness({
       directory: repo,
-      messages: [makeAssistantMessage("Unique assistant explanation XYZ")],
+      messages: [
+        makeAssistantMessage("Earlier title suggestion"),
+        { type: "synthetic", id: "feedback", time: { created: 1 }, text: "Hidden feedback" },
+        makeAssistantMessage("Unique assistant explanation XYZ"),
+      ],
       onReviewerPrompt: async (_sessionID, text, submit) => {
         seenPrompt = text;
         await submit({ ok: true, reason: "Advice: consider keeping the title brief." });
@@ -762,7 +786,10 @@ test("runs idle review with assistant reply, delivers non-blocking advice, defer
     });
     await setupReviewGate(harness.ctx, ReviewGateRpc);
 
-    await harness.emitPrompt("idle-1", "Update README title");
+    await harness.emitPrompt(
+      "idle-1",
+      `Update README title. The signature is optional. Use curl -u ${CURL_TEST_USER}. No restart.\nAuthorization: do not let viewers delete backups.`,
+    );
     await writeFile(path.join(repo, "README.md"), "# Updated\n", "utf8");
 
     await harness.emitIdle("idle-1", [
@@ -775,6 +802,11 @@ test("runs idle review with assistant reply, delivers non-blocking advice, defer
     assert.ok(firstPassCount >= 1);
     assert.match(seenPrompt, /Update README title/);
     assert.match(seenPrompt, /Unique assistant explanation XYZ/);
+    assert.doesNotMatch(seenPrompt, /Session transcript|Earlier title suggestion/);
+    assert.match(seenPrompt, /The signature is optional.*No restart/);
+    assert.match(seenPrompt, /Authorization: do not let viewers delete backups/);
+    assert.ok(!seenPrompt.includes(CURL_TEST_PASSWORD));
+    assert.doesNotMatch(seenPrompt, /Hidden feedback|internal thought/);
     assert.equal(harness.syntheticCalls.length, 1);
     assert.equal(harness.syntheticCalls[0].resume, false);
     assert.match(harness.syntheticCalls[0].text, /Advice: consider keeping the title brief/);
@@ -1212,9 +1244,25 @@ test("runs full implementation review, preserves partial failures, and shares st
     );
 
     let phase: "partial" | "clean" = "partial";
+    const prompts: string[] = [];
     const harness = createFakeHarness({
       directory: repo,
+      messages: [
+        {
+          type: "user",
+          id: "earlier",
+          time: { created: 0 },
+          text: "Earlier title request\nCookie: theme=dark; session=private-cookie\nAuthorization: Token private-token\nAuthorization: Custom private-key-123\nKeep the original subtitle. Fix authorization: do not let viewers delete backups.\nAuthorization: only owners may delete backups.\nAuthorization: admins only",
+        },
+        makeAssistantMessage(
+          `Earlier title suggestion. Try curl -u ${CURL_TEST_USER} -H 'Authorization: ApiKey private-api-key'. Keep the existing links.`,
+        ),
+        { type: "synthetic", id: "feedback", time: { created: 1 }, text: "Hidden feedback" },
+        makeAssistantMessage("Implementation ready"),
+      ],
       onReviewerPrompt: async (_sessionID, text, submit) => {
+        prompts.push(text);
+
         if (text.includes("Role: correctness")) {
           await submit(
             phase === "partial"
@@ -1244,6 +1292,31 @@ test("runs full implementation review, preserves partial failures, and shares st
     assert.match(harness.syntheticCalls[0].text, /Broken link/);
     assert.match(harness.syntheticCalls[0].text, /Review unavailable/);
 
+    const simplification = prompts.find((prompt) => prompt.includes("Role: simplification"));
+
+    assert.ok(simplification);
+    assert.match(
+      simplification,
+      /Earlier title request.*Keep the original subtitle.*\n.*Earlier title suggestion/,
+    );
+    assert.match(simplification, /Fix authorization: do not let viewers delete backups/);
+    assert.match(simplification, /Authorization: only owners may delete backups/);
+    assert.match(simplification, /Authorization: admins only/);
+    assert.match(simplification, /Earlier title suggestion.*Keep the existing links/);
+    assert.ok(!simplification.includes(CURL_TEST_PASSWORD));
+    assert.doesNotMatch(
+      simplification,
+      /Hidden feedback|internal thought|private-cookie|private-token|private-key-123|private-api-key/,
+    );
+
+    for (const prompt of prompts) {
+      assert.match(prompt, /Finish sample/);
+
+      if (prompt !== simplification) {
+        assert.doesNotMatch(prompt, /Earlier title|Session transcript/);
+      }
+    }
+
     phase = "clean";
     const manualAccepted = (await harness.callRpc("review", { change: "sample" })) as {
       exitCode: number;
@@ -1258,7 +1331,7 @@ test("runs full implementation review, preserves partial failures, and shares st
   }
 });
 
-test("blocks proposal review on invalid test plan or strict validation without starting reviewers", async () => {
+test("validates the proposal and isolates requirements and simplification on initial and repeat reviews", async () => {
   const repo = await createTempGitRepo();
   const prevTrusted = process.env.MISE_TRUSTED_CONFIG_PATHS;
   process.env.MISE_TRUSTED_CONFIG_PATHS = repo;
@@ -1277,10 +1350,28 @@ test("blocks proposal review on invalid test plan or strict validation without s
     await mkdir(path.join(changeDir, "specs", "demo"), { recursive: true });
     await writeFile(path.join(changeDir, ".openspec.yaml"), "schema: spec-driven\n", "utf8");
 
+    const initial = new Map<string, string>();
+    const repeat = new Map<string, string>();
+    let activeRound = initial;
     const harness = createFakeHarness({
       directory: repo,
-      onReviewerPrompt: async (_sessionID, _text, submit) => {
-        await submit({ findings: [] });
+      messages: [
+        makeAssistantMessage("Restart automatically?"),
+        { type: "user", id: "decision", time: { created: 1 }, text: "Only open the installer" },
+        makeAssistantMessage("Draft ready"),
+      ],
+      onReviewerPrompt: async (_sessionID, text, submit) => {
+        const role = text.match(/^Role: (.+)$/m)?.[1] ?? "";
+        activeRound.set(role, text);
+
+        const category = role === "simplification" ? "simplify" : "mismatch";
+        const findings =
+          activeRound === initial &&
+          ["simplification", "requirements", "architecture"].includes(role)
+            ? [{ category, file: "design.md", summary: `${role} blocker` }]
+            : [];
+
+        await submit({ findings });
       },
     });
     await setupReviewGate(harness.ctx, ReviewGateRpc);
@@ -1314,6 +1405,47 @@ test("blocks proposal review on invalid test plan or strict validation without s
     assert.equal(harness.createdSessions.length, 0);
     assert.equal(harness.syntheticCalls.length, 2);
     assert.match(harness.syntheticCalls[1].text, /openspec validate draft --strict/);
+
+    await writeFile(
+      path.join(changeDir, "specs", "demo", "spec.md"),
+      "## ADDED Requirements\n\n### Requirement: Installer\nThe app SHALL open the installer.\n\n#### Scenario: Update\n- **WHEN** requested\n- **THEN** open the installer\n",
+    );
+
+    await harness.emitIdle("prop-1");
+
+    activeRound = repeat;
+    await writeFile(path.join(changeDir, "design.md"), "# Revised design\n");
+
+    await harness.emitIdle("prop-1");
+
+    for (const round of [initial, repeat]) {
+      for (const role of ["requirements", "simplification"]) {
+        assert.match(round.get(role) ?? "", /Restart automatically.*\n.*Only open the installer/);
+      }
+
+      assert.ok(round.has("clarity"));
+      assert.doesNotMatch(
+        round.get("clarity")!,
+        /Restart automatically|Only open the installer|Draft ready|Write proposal/,
+      );
+
+      const technical = round.get(round === initial ? "architecture" : "repeat review") ?? "";
+
+      assert.match(technical, /Write proposal/);
+      assert.doesNotMatch(
+        technical,
+        /Restart automatically|Only open the installer|Session transcript/,
+      );
+    }
+
+    for (const role of ["simplification", "requirements", "repeat review"]) {
+      const owner = role === "repeat review" ? "architecture" : role;
+      const findings = repeat
+        .get(role)
+        ?.match(/(?:simplification|requirements|architecture) blocker/g);
+
+      assert.deepEqual(findings, [`${owner} blocker`]);
+    }
   } finally {
     if (prevTrusted === undefined) {
       delete process.env.MISE_TRUSTED_CONFIG_PATHS;

@@ -6,7 +6,7 @@ Submit English `findings` via `submit_review` with category, file and line when 
 
 ### Role: simplification
 
-Challenge whether each planned addition is needed at all against the original request, preferring reuse or deletion over new code. Follow linked proposals and necessary prerequisites. Before optimizing steps, verify whether an existing action satisfies every guarantee and eliminates the whole series. Then challenge individual steps, modes, state, protocols and recovery. Skip rejected options.
+Before opening the draft, derive the simplest solution from the user's decisions and existing contracts using `openspec/config.yaml`. Then compare it with the whole proposal or series. For each substantial extra mechanism, check the author's evidence: what exactly breaks without it? Challenge complexity justified only by another draft addition. Remove that entire chain, including dependent tasks and fixtures, in one `simplify` finding when a materially simpler solution preserves the agreed outcome. A draft's rejection of the simpler path needs evidence.
 
 Challenge a safeguard and the tests written solely for it together, even if the draft calls it a requirement. Check what trusted inputs, fixed commands and dependencies already guarantee. For disposable output, consider a clear failure and manual rebuild before rollback or exhaustive inspection.
 
@@ -18,7 +18,7 @@ Apply `.opencode/plugins/review-gate/prompts/architecture-prompt.md` to design a
 
 ### Role: requirements
 
-Check all deltas together and proposals without deltas. Trace actors, conditions and observable results. Report missing or unverifiable requirements and undefined new domain terms as `gap`. Check artifact decisions and facts against each other, main specs and code. Use `mismatch` for contradictions.
+Check all deltas together and proposals without deltas. Trace actors, conditions and observable results. Report missing or unverifiable requirements and undefined new domain terms as `gap`. Use `mismatch` for contradictions with user decisions, other artifacts, main specs or code. Block confirmed unapproved product behavior even when every artifact repeats it. Trace tasks and coverage only for behavior that belongs in the change. Use `scope` for a proposed change to an actual agreement.
 
 Check all proposed code, contract and data names against [Naming](../../../../.agents/skills/code-shape/SKILL.md#naming) and "Functions, methods and types" in `.agents/skills/code-shape/SKILL.md`, module rules, "Data" in `docs/architecture.md` and `docs/glossary.md`. Cite rule and replacement for each `mismatch`.
 
@@ -38,4 +38,4 @@ Use `gap` for missing screen, dialog or copy sketches and rule-breaking copy. Su
 
 ### Role: repeat review
 
-Verify prior blockers against fixes and reasoned rejections. Return unresolved blockers and surviving `scope` trade-offs. Apply assigned criteria in `.opencode/plugins/review-gate/prompts/proposal-prompt.md` only to subsequent edits (all roles on joint repeat), including applicable HTTP and UI checks. Accept equivalent fixes without demanding more variants.
+Verify prior blockers against fixes and reasoned rejections. Return unresolved blockers and surviving `scope` trade-offs. Apply your assigned criteria only to subsequent edits. The joint repeat covers architecture, tests and applicable interface checks in `.opencode/plugins/review-gate/prompts/proposal-prompt.md`. Requirements, simplification and clarity stay separate. Accept equivalent fixes without demanding more variants.

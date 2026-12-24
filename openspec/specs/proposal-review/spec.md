@@ -207,7 +207,7 @@ A separate parallel reviewer SHALL assess the proposal for a junior developer wi
 
 #### Scenario: The author edits the proposal after a blocked review
 - **WHEN** clarity and requirements both reported blockers
-- **THEN** the clarity reviewer receives its own findings and the changed paths while the joint reviewer rechecks the other findings
+- **THEN** clarity and requirements each receive their own findings and the changed paths in separate sessions
 
 ### Requirement: Independent planning decisions
 Full proposal review SHALL cover all deltas and the proposal in parallel, read-only. Related checks may share a reviewer. Each receives common rules and only its assignments, including repeat guidance for completed roles on partial retry. Coverage and test design SHALL remain independent of savings. Test simplification seeks cheaper fixtures, combinations and deletions preserving evidence. Volume alone never blocks.
@@ -217,7 +217,20 @@ Full proposal review SHALL cover all deltas and the proposal in parallel, read-o
 - **THEN** review reports the equivalent saving as `simplify` and missing coverage as `tasks` independently
 
 ### Requirement: Necessity of the whole solution
-Review SHALL compare the entire proposal or series with the original user outcome. Check existing behavior, dependencies, small refactorings and narrower alternatives. Require a verified, materially cheaper equivalent for `simplify`. Adding or removing an agreed guarantee, feature, screen, scenario or setting requires `scope`.
+Before examining the draft, the simplification reviewer SHALL derive the simplest working path from user decisions and existing contracts. Compare the entire proposal or series against it. Check the author's reason for each substantial addition. Require a verified, materially cheaper equivalent for `simplify`. A proposed change to an agreed guarantee is `scope`.
+
+#### Scenario: Reviewers recheck a revised proposal
+
+- **WHEN** requirements, simplification and architecture each blocked a proposal and the author edits it
+- **THEN** requirements and simplification independently recheck their own findings and the edits with the session transcript
+- **AND** the joint technical review receives the architecture finding without the transcript or either independent reviewer's findings
+
+#### Scenario: The draft creates its own justification
+
+- **WHEN** the user asks to open an installer and exit, rejects automatic restart and the draft requires a helper, lock and tests solely for restart
+- **THEN** requirements review flags the contradiction as `mismatch` even if every artifact repeats it
+- **AND** simplification review identifies the direct OS action and the whole chain of removable work as `simplify`
+- **AND** other reviewers preserve existing security checks without demanding coverage of the rejected restart
 
 #### Scenario: The product already offers retry
 - **WHEN** a working retry button meets the entire request

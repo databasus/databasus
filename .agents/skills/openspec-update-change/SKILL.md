@@ -60,7 +60,7 @@ Revise a change's existing planning artifacts and keep them coherent. Never edit
    The files to edit are `artifactPaths.<id>.existingOutputPaths` - the concrete files that exist on disk, already glob-expanded for glob artifacts (e.g. `specs/**/*.md`). Do NOT write to `resolvedOutputPath`: for a glob artifact it is still the glob pattern, not a real file.
 
 3. **Understand the request**
-   - Apply the [feature scope rule](../../../openspec/config.yaml) to every revision, including changes suggested by review.
+   - Apply the [feature scope and simplest solution rules](../../../openspec/config.yaml) to every revision, including changes suggested by review. When a decision changes, remove work needed only for the old decision.
    - If the user asked for a specific revision ("the design now uses X"), that is the starting edit.
    - If they only said "update" / "make this coherent", treat it as a coherence review: read the existing artifacts and check them against each other for contradictions, gaps, and duplication.
 

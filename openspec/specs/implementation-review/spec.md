@@ -416,6 +416,18 @@ Review SHALL apply the product design skill to changes in rendering files, style
 ### Requirement: Equivalent simplifications
 Review SHALL seek deletions, combinations and cheaper alternatives in production code, tests and their infrastructure, including drivers and fixtures, independently of coverage assessment. A `simplify` blocker SHALL locate the work, verify a concrete alternative in the repository and show material maintenance savings while preserving behavior, constraints and regression evidence. Small savings and preferences warrant at most `minor`. Changes to guarantees are `scope`.
 
+#### Scenario: Simplification stays independent on repeat
+
+- **WHEN** an implementation needs another automatic review after edits
+- **THEN** simplification checks its own findings and the edits in a separate session with the transcript
+- **AND** the joint technical reviewer receives the current request without the transcript or simplification findings
+
+#### Scenario: A draft and the code both implement a rejected option
+
+- **WHEN** the current request establishes that the user rejected a feature and the implementation follows a draft that still requires it
+- **THEN** correctness review reports `spec_mismatch` against the user's decision and requests correction of both
+- **AND** simplification review compares the code with the simplest agreed path and identifies removable mechanisms and tests together
+
 #### Scenario: A redundant restore fixture misses an access check
 - **WHEN** an existing fixture covers the same failures with equal isolation at materially lower cost but neither checks access
 - **THEN** identify the preserved cases in `simplify` and independently request the missing access assertion

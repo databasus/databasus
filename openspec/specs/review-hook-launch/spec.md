@@ -77,8 +77,25 @@ Request snapshots and per-request gate state SHALL be stored under `git rev-pars
 - **THEN** automatic review repeats over those findings and subsequent edits
 
 ### Requirement: Review follows the complete active request
-While a turn stays active in a session, automatic quick and full reviews SHALL receive user messages in order with `HEAD` and `develop` revisions observed at each submission and at review. Synthetic review feedback MUST NOT become user instructions or reset the Git snapshot.
+While a turn stays active in a session, automatic quick and full reviews except proposal clarity SHALL receive the current request's user messages in order with `HEAD` and `develop` revisions observed at each submission and at review. Synthetic review feedback MUST NOT become user instructions or reset the Git snapshot.
 
 #### Scenario: Follow-up correction in the same turn
 - **WHEN** the user sends a follow-up restriction during an active turn
 - **THEN** reviewers see both user messages in order and apply later restrictions prospectively without losing the initial edit scope
+
+### Requirement: Automatic reviewers see the discussion behind a decision
+
+Only proposal requirements and proposal and implementation simplification SHALL receive the session transcript in automatic full reviews, including repeats. Include user and public assistant text in chronological order, including turns before compaction. Omit tools, reasoning, system and synthetic messages, and mask detected credentials. The transcript MUST NOT change the current request's edit boundary or be saved in review state.
+
+#### Scenario: The user rejects a suggestion before compaction
+
+- **WHEN** the assistant suggests a restart, the user declines, the session compacts and the user asks for a proposal
+- **THEN** requirements and simplification can distinguish the suggestion from the decision and see the latest request
+- **AND** quick and other technical reviewers receive the current request without earlier turns
+- **AND** the clarity reviewer receives only its document assignment
+
+#### Scenario: Part of the conversation is missing
+
+- **WHEN** earlier messages cannot be retrieved or the review input budget cannot fit the transcript
+- **THEN** mark the omission and keep recent messages in order
+- **AND** never treat missing context as evidence either of agreement or of a violation
