@@ -12,21 +12,43 @@ ROOT = Path(__file__).resolve().parents[3]
 IMAGE = "databasus:smoke-test"
 
 STUB_SOURCES = {
-    "docker": """
+    "docker": r"""
         echo "docker $*" >>"$STUB_CALLS"
         case "$1" in
             logs) echo "${STUB_DOCKER_LOGS:-}" ;;
-            exec) exit "${STUB_DOCKER_EXEC_EXIT_STATUS:-0}" ;;
+            exec)
+                if [[ " $* " == *" --list-admins "* ]]; then
+                    if [[ "${STUB_DOCKER_EXEC_EXIT_STATUS:-0}" != "0" ]]; then
+                        exit "${STUB_DOCKER_EXEC_EXIT_STATUS}"
+                    fi
+                    echo "${STUB_LIST_ADMINS_OUTPUT:-smoke-admin@example.com}"
+                    exit 0
+                fi
+                if [[ " $* " == *" --new-password="* ]]; then
+                    for arg in "$@"; do
+                        case "$arg" in
+                            --new-password=*)
+                                printf '%s' "${arg#--new-password=}" >"$TMPDIR/stub-rotated-password"
+                                ;;
+                        esac
+                    done
+                    exit "${STUB_NEW_PASSWORD_EXIT_STATUS:-0}"
+                fi
+                exit "${STUB_DOCKER_EXEC_EXIT_STATUS:-0}"
+                ;;
         esac
     """,
     "curl": r"""
         output_path=""
         status_format=""
+        body=""
         url=""
         while [[ $# -gt 0 ]]; do
             case "$1" in
                 -o) output_path=$2; shift 2 ;;
                 -w) status_format=$2; shift 2 ;;
+                -X|-H) shift 2 ;;
+                -d) body=$2; shift 2 ;;
                 -s|-S|-f|-sS|-sf) shift ;;
                 *) url=$1; shift ;;
             esac
@@ -49,6 +71,22 @@ STUB_SOURCES = {
                 echo "curl $url" >>"$STUB_CALLS"
                 printf '%b' "${STUB_AGENT_BODY:-\\x7fELF-agent}" >"$output_path"
                 printf '%s' "${STUB_AGENT_CODE:-200}"
+                ;;
+            */api/v1/users)
+                echo "curl POST $url" >>"$STUB_CALLS"
+                printf '%s' "${STUB_SIGNUP_CODE:-201}"
+                ;;
+            */api/v1/sessions)
+                echo "curl POST $url" >>"$STUB_CALLS"
+                rotated=""
+                if [[ -f "$TMPDIR/stub-rotated-password" ]]; then
+                    rotated=$(cat "$TMPDIR/stub-rotated-password")
+                fi
+                if [[ -n "$rotated" && "$body" == *"\"password\":\"${rotated}\""* ]]; then
+                    printf '%s' "${STUB_NEW_LOGIN_CODE:-200}"
+                else
+                    printf '%s' "${STUB_OLD_LOGIN_CODE:-401}"
+                fi
                 ;;
             *)
                 echo "${STUB_INDEX_BODY:-<div id=\"root\"></div>}"
@@ -110,6 +148,8 @@ class CheckImageTest(unittest.TestCase):
 
         self.assertEqual(image_check.returncode, 0, image_check.stdout + image_check.stderr)
         self.assert_container_removed()
+        self.assertNotIn("Init1!", image_check.stdout + image_check.stderr)
+        self.assertNotIn("Rot2!", image_check.stdout + image_check.stderr)
 
     def test_fails_when_the_health_check_never_answers(self) -> None:
         image_check = self.run_image_check(STUB_HEALTH_CODE="503")
@@ -149,15 +189,59 @@ class CheckImageTest(unittest.TestCase):
     def test_checks_the_verification_agent_of_both_architectures(self) -> None:
         self.run_image_check()
 
-        agent_calls = [call for call in self.read_calls() if call.startswith("curl ")]
+        agent_calls = [
+            call
+            for call in self.read_calls()
+            if call.startswith("curl http://localhost:4005/api/v1/system/verification-agent")
+        ]
         self.assertEqual(len(agent_calls), 2)
         self.assertTrue(agent_calls[0].endswith("arch=amd64"))
         self.assertTrue(agent_calls[1].endswith("arch=arm64"))
+
+    def test_fails_when_admin_registration_fails(self) -> None:
+        image_check = self.run_image_check(STUB_SIGNUP_CODE="500")
+
+        self.assertEqual(image_check.returncode, 1)
+        self.assertIn("admin registration failed: HTTP 500", image_check.stdout)
+        self.assert_container_removed()
 
     def test_fails_when_a_console_command_cannot_reach_the_metadata_database(self) -> None:
         image_check = self.run_image_check(STUB_DOCKER_EXEC_EXIT_STATUS="1")
 
         self.assertEqual(image_check.returncode, 1)
+        self.assert_container_removed()
+
+    def test_fails_when_list_admins_omits_registered_admin(self) -> None:
+        image_check = self.run_image_check(STUB_LIST_ADMINS_OUTPUT="other@example.com")
+
+        self.assertEqual(image_check.returncode, 1)
+        self.assertIn("did not list smoke-admin@example.com", image_check.stdout)
+        self.assert_container_removed()
+
+    def test_fails_when_new_password_command_fails(self) -> None:
+        image_check = self.run_image_check(STUB_NEW_PASSWORD_EXIT_STATUS="1")
+
+        self.assertEqual(image_check.returncode, 1)
+        self.assertIn("console command --new-password failed", image_check.stdout)
+        self.assertNotIn("Rot2!", image_check.stdout + image_check.stderr)
+        self.assert_container_removed()
+
+    def test_fails_when_old_password_is_not_rejected(self) -> None:
+        image_check = self.run_image_check(STUB_OLD_LOGIN_CODE="200")
+
+        self.assertEqual(image_check.returncode, 1)
+        self.assertIn(
+            "old password was not rejected after --new-password: HTTP 200", image_check.stdout
+        )
+        self.assert_container_removed()
+
+    def test_fails_when_rotated_password_sign_in_fails(self) -> None:
+        image_check = self.run_image_check(STUB_NEW_LOGIN_CODE="401")
+
+        self.assertEqual(image_check.returncode, 1)
+        self.assertIn(
+            "rotated password sign-in failed after --new-password: HTTP 401", image_check.stdout
+        )
         self.assert_container_removed()
 
     def test_fails_when_a_bundled_client_tool_cannot_run(self) -> None:

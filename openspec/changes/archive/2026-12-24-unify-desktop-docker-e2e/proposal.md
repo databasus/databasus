@@ -43,6 +43,31 @@ _(none)_
 
 ## Impact
 
+Change baseline: 9e73cc30daa5b422f6a3825d6c78dd5632c8b623
+
+Owned paths:
+- scripts/desktop/release_baseline.py
+- scripts/desktop/tests/release_baseline_test.py
+- scripts/desktop/tests/session_gnome_test.py
+- scripts/desktop_build.py
+- scripts/desktop_e2e_linux.py
+- scripts/desktop/installation.py
+- scripts/desktop_session_gnome.py
+- scripts/desktop_e2e_windows.py
+- scripts/desktop_e2e_windows.ps1
+- scripts/desktop_package_check.py
+- scripts/testing/desktop_runs.py
+- scripts/check_image.sh
+- .github/workflows/ci-release.yml
+- desktop/tests/installed.mjs
+- desktop/tests/workspace.mjs
+- desktop/tests/windows.mjs
+- desktop/tests/local-s3.mjs
+- desktop/tests/local-s3.test.js
+- scripts/release/tests/check_image_test.py
+- scripts/release/tests/release_gate_test.py
+- scripts/testing/tests/native_runner_selection_test.py
+- docs/testing.md
 - **Module guides answered to:** root `AGENTS.md` (no Go production modules, React components, or website copy are modified; Desktop test scripts and repository Python/shell scripts follow `.agents/skills/code-shape/SKILL.md` and `docs/testing.md`).
 - **Build and verification prerequisites:** `mise run doctor` passing, pinned tools installed, access to GitHub Releases for `v3.85.0`+ Desktop assets, rootful Docker + Xvfb for Linux package checks, and `scripts/check_image.sh` unit tests. Full Windows runner execution happens on Windows Server 2022 in CI (local Ubuntu verification covers script/unit tests, `check_image_test.py`, `release_gate_test.py`, `native_runner_selection_test.py`, `desktop` tests including `local-s3.test.js` against the real backend, and Linux package E2E).
 - **Affected files:** `scripts/desktop/release_baseline.py` (new), `scripts/desktop_build.py`, `scripts/desktop_e2e_linux.py`, `scripts/desktop/installation.py`, `scripts/desktop_session_gnome.py`, `scripts/desktop_e2e_windows.py`, `scripts/desktop_e2e_windows.ps1`, `scripts/desktop_package_check.py`, `scripts/testing/desktop_runs.py`, `scripts/check_image.sh`, `.github/workflows/ci-release.yml` (`build-desktop` baseline removal and `test-desktop-windows` timeout update), `desktop/tests/installed.mjs`, `desktop/tests/workspace.mjs`, `desktop/tests/windows.mjs` (deleted), `desktop/tests/local-s3.mjs` (new), `desktop/tests/local-s3.test.js` (new), `scripts/release/tests/check_image_test.py`, `scripts/release/tests/release_gate_test.py`, `scripts/testing/tests/native_runner_selection_test.py`, `scripts/desktop/tests/`, `docs/testing.md`.

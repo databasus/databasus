@@ -1,12 +1,32 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import test from "node:test";
 import { _electron } from "./playwright-core/index.mjs";
 import * as workspace from "./workspace.mjs";
 
 const isWindows = process.platform === "win32";
 const stage = process.argv[2];
-const version = stage === "register" ? "0.0.1" : "0.0.2";
+const rawInputs = readFileSync(0, "utf8")
+  .replace(/^\uFEFF/, "")
+  .trim();
+const inputs = rawInputs ? JSON.parse(rawInputs) : {};
+const method = inputs.method || process.argv[3];
+const version = stage === "register" ? inputs.baselineVersion : inputs.candidateVersion;
+const launcher =
+  inputs.launcher || (isWindows ? process.argv[3] : "/opt/databasus/databasus-desktop");
+const serverBinary =
+  inputs.serverBinary ||
+  (isWindows
+    ? join(dirname(launcher), "resources", "databasus.exe")
+    : "/opt/databasus/resources/databasus");
+const exchangeDir = inputs.exchangeDir || "/tmp";
+const s3Endpoint = inputs.s3Endpoint || "http://minio:9000";
+
+function exchangePath(name) {
+  return join(exchangeDir, name);
+}
 
 async function register(page, owner) {
   await page.getByLabel("Your name").fill(owner.name);
@@ -42,16 +62,16 @@ function checkSandbox({ rendererPid, appPid }) {
   assert.match(app, /^NoNewPrivs:\s+1$/m);
 }
 
-async function scheduleOrders({ page, context, connection, inputs }) {
+async function scheduleOrders({ page, context, connection }) {
   const api = workspace.getApi(page);
   const { request } = api;
 
   await register(page, workspace.account);
-  writeFileSync("/tmp/key", await api.exportKey(), { mode: 0o600 });
+  writeFileSync(exchangePath("key"), await api.exportKey(), { mode: 0o600 });
   const workspaceId = await workspace.finishSetup(request);
   await page.reload();
 
-  await workspace.checkIdentity(page, { version, method: process.argv[3] });
+  await workspace.checkIdentity(page, { version, method });
 
   const { id: storageId } = await request("storages", {
     workspaceId,
@@ -59,7 +79,7 @@ async function scheduleOrders({ page, context, connection, inputs }) {
     settings: {
       type: "S3",
       s3Bucket: "backups",
-      s3Endpoint: "http://minio:9000",
+      s3Endpoint,
       s3Region: "us-east-1",
       s3AccessKey: inputs.access,
       s3SecretKey: inputs.secret,
@@ -77,7 +97,7 @@ async function scheduleOrders({ page, context, connection, inputs }) {
   assert.deepEqual(backup.copies, [{ storageId, status: "STORED" }]);
 
   const catalog = { workspaceId, storageId, databaseId: orders.id, backupId: backup.id, schedule };
-  writeFileSync("/tmp/catalog", JSON.stringify(catalog));
+  writeFileSync(exchangePath("catalog"), JSON.stringify(catalog));
 }
 
 async function verifyCatalog(request, { workspaceId, storageId, databaseId, backupId, schedule }) {
@@ -86,7 +106,7 @@ async function verifyCatalog(request, { workspaceId, storageId, databaseId, back
   const storage = await request("storages/" + storageId);
 
   assert.equal(storage.workspaceId, workspaceId);
-  assert.equal(storage.settings.s3Endpoint, "http://minio:9000");
+  assert.equal(storage.settings.s3Endpoint, s3Endpoint);
   assert.equal(storage.settings.s3Bucket, "backups");
 
   const config = await request("backup-configs/" + databaseId);
@@ -103,28 +123,6 @@ async function verifyCatalog(request, { workspaceId, storageId, databaseId, back
   assert.deepEqual(backup.copies, [{ storageId, status: "STORED" }]);
 }
 
-async function getCompletedArchive(request, id) {
-  const backup = await request("instance-backups/" + id);
-
-  assert.partialDeepStrictEqual(backup, { id, status: "COMPLETED", sourceRelease: version });
-
-  return backup;
-}
-
-async function saveArchive(api, { context, workspaceId }) {
-  const { id: storageId } = await api.createLocalStorage(workspaceId);
-
-  console.error("Creating the installation archive");
-  const { id } = await workspace.startArchive(api.request);
-  const backup = await context.waitFor(
-    () => getCompletedArchive(api.request, id),
-    workspace.polling,
-  );
-
-  writeFileSync("/tmp/archive", await api.downloadArchive(backup, storageId), { mode: 0o600 });
-  writeFileSync("/tmp/archive.json", JSON.stringify({ id, storageId }));
-}
-
 async function openWorkspace(page) {
   if (stage === "recover") {
     await register(page, {
@@ -136,8 +134,8 @@ async function openWorkspace(page) {
     console.error("Importing the installation archive");
     await page.getByRole("button", { name: "Recover Databasus from backup" }).click();
     await workspace.importArchive(page, {
-      archive: readFileSync("/tmp/archive"),
-      key: new Uint8Array(readFileSync("/tmp/key")),
+      archive: readFileSync(exchangePath("archive")),
+      key: new Uint8Array(readFileSync(exchangePath("key"))),
     });
   } else {
     await page.context().clearCookies();
@@ -145,61 +143,88 @@ async function openWorkspace(page) {
   }
 
   console.error("Checking the original account");
-  await workspace.signIn(page, { version, method: process.argv[3] });
+  await workspace.signIn(page, { version, method });
 }
 
-async function exercise(page, context) {
-  if (isWindows) {
-    if (stage === "backup") await register(page, workspace.account);
+async function verifyInstalledCli(page) {
+  console.error("Verifying installed CLI commands");
+  const adminsOutput = execFileSync(serverBinary, ["--list-admins"], {
+    encoding: "utf8",
+    timeout: 30000,
+  });
+  assert.ok(
+    adminsOutput.includes(workspace.account.email),
+    "installed CLI --list-admins did not list the administrator",
+  );
 
-    const { exerciseWindows } = await import("./windows.mjs");
-    return exerciseWindows({ page, context, stage });
-  }
+  const rotatedPassword = "rotated-" + crypto.randomUUID();
+  execFileSync(
+    serverBinary,
+    ["--new-password=" + rotatedPassword, "--email=" + workspace.account.email],
+    { encoding: "utf8", timeout: 30000 },
+  );
 
-  const inputs = JSON.parse(readFileSync(0, "utf8"));
+  await page.context().clearCookies();
+  await page.reload();
+
+  await workspace.expectSignInRejected(page, workspace.account.password);
+  await workspace.signIn(page, { version, method }, rotatedPassword);
+}
+
+async function exercise(desktop, page, context) {
   const connection = {
     ...workspace.postgres,
-    host: "postgres",
-    port: 5432,
+    host: inputs.postgresHost || "postgres",
+    port: inputs.postgresPort || 5432,
     password: inputs.password,
   };
 
-  if (stage === "register") return scheduleOrders({ page, context, connection, inputs });
+  if (stage === "register") return scheduleOrders({ page, context, connection });
 
   await openWorkspace(page);
   const api = workspace.getApi(page);
   const { catalog } = inputs;
 
+  await workspace.verifyCatalogInUi(page);
   await verifyCatalog(api.request, catalog);
 
   if (stage === "reinstall") {
-    const key = await api.exportKey();
-    assert.ok(readFileSync("/tmp/key").equals(key), "master key changed");
+    const exportedKey = await workspace.exportMasterKeyInUi(desktop, page);
+    assert.ok(readFileSync(exchangePath("key")).equals(exportedKey), "master key changed");
 
-    const { id, storageId } = JSON.parse(readFileSync("/tmp/archive.json"));
-    const backup = await getCompletedArchive(api.request, id);
-    const archive = await api.downloadArchive(backup, storageId);
-    assert.ok(archive.equals(readFileSync("/tmp/archive")), "local backup changed");
+    const downloadedArchive = await workspace.downloadLatestArchiveInUi(desktop, page);
+    assert.ok(
+      downloadedArchive.equals(readFileSync(exchangePath("archive"))),
+      "local backup changed",
+    );
 
     return;
   }
 
   const database = stage === "upgrade" ? "upgraded" : "recovered";
   console.error("Restoring to", database);
-  await workspace.restoreOrders({
-    request: api.request,
-    context,
-    connection,
-    backupId: catalog.backupId,
-    database,
-  });
+  await workspace.restoreOrdersInUi(page, { connection, database });
 
-  if (stage === "upgrade") await saveArchive(api, { context, workspaceId: catalog.workspaceId });
+  if (stage === "upgrade") {
+    console.error("Creating local storage and installation archive through UI");
+    await workspace.createLocalStorageInUi(page, "Archive");
+    const { id, archive } = await workspace.createAndDownloadArchiveInUi(desktop, page, {
+      context,
+      version,
+    });
+    writeFileSync(exchangePath("archive"), archive, { mode: 0o600 });
+    writeFileSync(exchangePath("archive.json"), JSON.stringify({ id }));
+    return;
+  }
+
+  if (stage === "recover") {
+    await verifyInstalledCli(page);
+  }
 }
 
 async function run(context) {
   const desktop = await _electron.launch({
-    executablePath: isWindows ? process.argv[3] : "/opt/databasus/databasus-desktop",
+    executablePath: launcher,
     chromiumSandbox: true,
     locale: "en-US",
     env: { ...process.env, DATABASUS_DESKTOP_TEST: "1" },
@@ -223,7 +248,7 @@ async function run(context) {
 
     console.error("Sandbox and package verified", version);
 
-    if (stage !== "sandbox") await exercise(page, context);
+    if (stage !== "sandbox") await exercise(desktop, page, context);
   } finally {
     await desktop.close();
     assert.equal(child.exitCode, 0);

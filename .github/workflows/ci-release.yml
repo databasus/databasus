@@ -563,11 +563,14 @@ jobs:
 
       - name: Build Desktop
         id: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq patchelf nsis zstd
           mise install aqua:goreleaser/nfpm
-          VITE_APP_VERSION=0.0.2 mise run desktop:build
+          CANDIDATE_VERSION="$(PYTHONPATH=scripts python scripts/desktop/release_baseline.py prepare temp/desktop)"
+          VITE_APP_VERSION="$CANDIDATE_VERSION" mise run desktop:build
           PYTHONPATH=scripts python -m unittest release.tests.release_gate_test.ReleaseGateTest.test_installed_checks_use_the_same_desktop_build
           python scripts/desktop_package_check.py >> "$GITHUB_OUTPUT"
           mise exec -- python scripts/desktop_e2e_linux.py package temp/desktop
@@ -645,7 +648,7 @@ jobs:
     name: test-desktop-windows (amd64)
     needs: build-desktop
     runs-on: namespace-profile-4vcpu-8ram-windows-2022-x64
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - shell: powershell
         run: if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Expected x64' }

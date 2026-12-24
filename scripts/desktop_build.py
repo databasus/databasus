@@ -10,9 +10,6 @@ from desktop_tools import TOOL_DIRECTORIES, require_file
 
 from desktop.clients import ROOT
 
-BASELINE_REVISION = "ccc02560c1b6b6370fb15815dc5c53eeacbbf44c"
-BASELINE_VERSION, CANDIDATE_VERSION = "0.0.1", "0.0.2"
-
 
 def get_revision() -> str:
     return subprocess.check_output(

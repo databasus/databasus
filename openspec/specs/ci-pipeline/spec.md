@@ -765,7 +765,7 @@ On each supported architecture, logical backup end-to-end tests SHALL restore th
 
 ### Requirement: Release application images are checked natively on both architectures
 
-Every CI and Release workflow run SHALL build and check the application image natively on amd64 and arm64, including manual runs on `develop`. Image checks SHALL not wait for unrelated lint results. Each built architecture SHALL receive the same smoke checks and image vulnerability scan before publication. A failure on either SHALL prevent release version selection and publication. A critical image vulnerability with an available fix SHALL fail the check; high vulnerabilities alone SHALL NOT fail it. Manual runs SHALL remain verification-only.
+Every CI and Release workflow run SHALL build and check the application image natively on amd64 and arm64, including manual runs on `develop`. Image checks SHALL not wait for unrelated lint results. Each built architecture SHALL receive the same smoke checks, registered-administrator CLI checks (listing administrators and rotating the password with verified login) and image vulnerability scan before publication. A failure on either SHALL prevent release version selection and publication. A critical image vulnerability with an available fix SHALL fail the check; high vulnerabilities alone SHALL NOT fail it. Manual runs SHALL remain verification-only.
 
 #### Scenario: The ARM image fails its smoke checks
 
@@ -786,6 +786,12 @@ Every CI and Release workflow run SHALL build and check the application image na
 
 - **WHEN** the arm64 image starts but a bundled client cannot run
 - **THEN** the arm64 image check fails
+
+#### Scenario: Container CLI lists the administrator and rotates the password
+
+- **WHEN** the smoke check registers an initial administrator on the running container, lists administrators and sets a new password through the container CLI
+- **THEN** the administrator list contains that account's email
+- **AND** authentication succeeds with the new password and fails with the old password
 
 #### Scenario: ARM has a fixable critical image vulnerability
 
@@ -985,7 +991,7 @@ Every release run on main and every manual verification on develop SHALL require
 
 ### Requirement: Check the Windows installer before release
 
-After the Ubuntu build succeeds, release CI MUST run the Windows check independently of Linux installation checks. On a disposable Namespace Windows x64 runner, it MUST install Desktop, remove it and reinstall it using one installer from that build, then verify workspace recovery and database restore. An empty, excluded or mismatched run MUST fail.
+After the Ubuntu build succeeds, release CI MUST run the Windows check independently of Linux installation checks. On a disposable Namespace Windows x64 runner, it MUST install the latest published Windows release, upgrade it while running to the candidate installer from that build, remove and reinstall the candidate, and verify installed CLI commands, retained profile data, S3 backup preservation and clean second-user recovery. An empty, excluded or mismatched run MUST fail.
 
 #### Scenario: The build or Debian test fails
 
@@ -996,12 +1002,12 @@ After the Ubuntu build succeeds, release CI MUST run the Windows check independe
 
 #### Scenario: Supplied installer is stale
 
-- **WHEN** the Windows installer was built from a different commit than the one CI is checking
+- **WHEN** the candidate Windows installer was built from a different commit than the one CI is checking, or the baseline release installer does not match the latest published release tag
 - **THEN** the Windows check fails without substituting a new build and release stays blocked
 
 ### Requirement: Require the complete Linux package matrix
 
-Release CI MUST provide one baseline and candidate pair per supported format and architecture from the current run to all matching systems. Both triggers MUST require a distinct successful full recovery result for each of the 21 supported combinations. Each result MUST identify the revision, distribution, release, architecture, format, package versions, duration and outcome without exposing secrets.
+Release CI MUST provide the latest published GitHub Release package paired with the current run's strictly higher-versioned candidate package per supported format and architecture to all matching systems. Both triggers MUST require a distinct successful full recovery and installed CLI check for each of the 21 supported combinations. Each result MUST identify the revision, distribution, release, architecture, format, package versions, duration and outcome without exposing secrets.
 
 #### Scenario: Check coverage before release
 
@@ -1011,7 +1017,7 @@ Release CI MUST provide one baseline and candidate pair per supported format and
 
 #### Scenario: A package is unavailable
 
-- **WHEN** the current run cannot supply both packages for a required system
+- **WHEN** the current run cannot supply both the latest published release package and the candidate package for a required system
 - **THEN** the affected check fails without a replacement build
 
 ### Requirement: Release CI runs applicable Windows x64 backend groups on windows-2025 with WSL2 Docker Engine

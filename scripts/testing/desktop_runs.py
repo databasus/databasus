@@ -9,9 +9,15 @@ import time
 from pathlib import Path
 
 from ci.ci_selection import native_platform
-from desktop_build import BASELINE_VERSION, CANDIDATE_VERSION, check_application, get_build_commands
+from desktop_build import check_application, get_build_commands
 from test_plan import DESKTOP_SESSION_GNOME_SUITE, DISTRIBUTIONS
 
+from desktop.release_baseline import (
+    discover_release_baseline,
+    get_candidate_version,
+    read_versions,
+    write_baseline,
+)
 from testing.test_execution import Execution
 from testing.test_selection import ROOT
 
@@ -105,7 +111,10 @@ def run_desktop_suites(execution: Execution, suites: list[str]) -> None:
         if os.getenv("CI") or os.getenv("GITHUB_ACTIONS") == "true":
             raise ValueError("missing DATABASUS_DESKTOP_PACKAGES")
 
-        app = get_application(execution, execution.directory / "candidate", CANDIDATE_VERSION)
+        baseline = discover_release_baseline()
+        write_baseline(execution.directory, baseline)
+        candidate_version = get_candidate_version(baseline.version)
+        app = get_application(execution, execution.directory / "candidate", candidate_version)
 
     if "desktop" in suites:
         run_desktop(execution, "desktop", app)
@@ -141,26 +150,31 @@ def run_desktop(execution: Execution, suite: str, app: Path | None = None) -> No
             arch = native_platform().split("/")[1]
             root = Path(os.getenv("DATABASUS_DESKTOP_PACKAGES") or execution.directory)
             pair = root.resolve() / f"{method}-{arch}"
+            versions = read_versions(pair)
             args = [sys.executable, "-u", JOURNEY, str(directory), str(pair)]
 
             env = dict(TMPDIR=str(directory), PYTHONPATH=str(ROOT), DATABASUS_TEST_RUN_ID=run_id)
 
-            execution.report(f"{suite} {arch} {method} {BASELINE_VERSION} -> {CANDIDATE_VERSION}")
+            execution.report(
+                f"{suite} {arch} {method} {versions.baseline_version} -> {versions.candidate_version}"
+            )
             execution.marker.touch()
             execution.run(suite, ["xvfb-run", "-a", *args], environment=env)
             return
 
         if suite == DESKTOP_SESSION_GNOME_SUITE:
             root = Path(os.getenv("DATABASUS_DESKTOP_PACKAGES") or execution.directory)
+            deb_directory = root.resolve() / "deb-amd64"
+            versions = read_versions(deb_directory)
             args = [
                 sys.executable,
                 "-u",
                 GNOME_SESSION,
                 str(directory),
-                str(root.resolve() / "deb-amd64"),
+                str(deb_directory),
             ]
             env = dict(TMPDIR=str(directory), PYTHONPATH=str(ROOT), DATABASUS_TEST_RUN_ID=run_id)
-            execution.report(f"{suite} amd64 deb {CANDIDATE_VERSION}")
+            execution.report(f"{suite} amd64 deb {versions.candidate_version}")
             execution.marker.touch()
             execution.run(suite, args, environment=env)
             return

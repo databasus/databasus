@@ -10,11 +10,11 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ci.ci_selection import native_platform
-from desktop_build import BASELINE_REVISION, BASELINE_VERSION, get_revision
 from release.artifact_download import download_verified_artifact
 from test_plan import DISTRIBUTIONS
 
 from desktop.clients import ROOT
+from desktop.release_baseline import PackageVersions
 
 
 def docker(*args: str, stdin: bytes | None = None) -> bytes:
@@ -86,8 +86,16 @@ class DesktopNetwork:
 
 
 class Installation:
-    def __init__(self, network: DesktopNetwork, packages: dict[str, Path]) -> None:
+    def __init__(
+        self,
+        network: DesktopNetwork,
+        versions: PackageVersions,
+        packages: dict[str, Path],
+        *,
+        initial_version: str,
+    ) -> None:
         work = network.work
+        self.versions = versions
         self.distribution = DISTRIBUTIONS[work.name]
         method = self.distribution.method
         self.suffix = "pkg.tar.zst" if method == "pacman" else method
@@ -130,7 +138,7 @@ class Installation:
             tools = "zypper -n install -r repo-oss dbus-1-daemon shadow"
 
         self.install_command = install
-        self.install(min(packages))
+        self.install(initial_version)
 
         self.admin(tools + " diffutils findutils && useradd -m tester && mkdir /driver")
         self.copy(
@@ -175,17 +183,26 @@ class Installation:
         """)
 
         record = json.loads(self.admin("cat /opt/databasus/build.json"))
-        revision = BASELINE_REVISION if version == BASELINE_VERSION else get_revision()
+        revision = (
+            self.versions.baseline_revision
+            if version == self.versions.baseline_version
+            else self.versions.candidate_revision
+        )
         target = "linux-x64" if arch == "amd64" else "linux-arm64"
         if record != {"target": target, "revision": revision, "version": version}:
             raise ValueError(f"expected installed Desktop {target} {version} at {revision}")
 
     def launch(self, stage: str, **inputs: object) -> None:
         print("Opening", stage)
+        payload = {
+            "baselineVersion": self.versions.baseline_version,
+            "candidateVersion": self.versions.candidate_version,
+            **inputs,
+        }
         args = ["exec", "-i", "-u", "tester", "-w", "/home/tester", self.container]
         driver = ["dbus-run-session", "--", "/driver/node", "/driver/installed.mjs", stage]
         driver.append(self.distribution.method)
-        output = docker(*args, *driver, stdin=json.dumps(inputs).encode())
+        output = docker(*args, *driver, stdin=json.dumps(payload).encode())
         if ("Completed " + stage).encode() not in output.splitlines():
             raise ValueError(f"{stage} did not finish")
         print("Completed", stage)

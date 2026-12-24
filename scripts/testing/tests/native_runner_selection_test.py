@@ -309,6 +309,19 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
         suite = "desktop-e2e-debian-13"
         arch = native_platform().split("/")[1]
         self.environment["DATABASUS_DESKTOP_PACKAGES"] = str(self.root)
+        deb_dir = self.root / ("deb-" + arch)
+        deb_dir.mkdir(parents=True, exist_ok=True)
+        (deb_dir / "versions.json").write_text(
+            json.dumps(
+                {
+                    "baseline_version": "3.85.0",
+                    "baseline_revision": "1" * 40,
+                    "candidate_version": "4.0.0",
+                    "candidate_revision": "2" * 40,
+                }
+            ),
+            encoding="utf-8",
+        )
 
         prepared = self.invoke("--prepare-job", suite)
         self.assertEqual(prepared.returncode, 0, prepared.stderr)
@@ -317,7 +330,7 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(completed.stdout.count("desktop_e2e_linux.py"), 1)
-        self.assertIn(f"{suite} {arch} deb 0.0.1 -> 0.0.2", completed.stdout)
+        self.assertIn(f"{suite} {arch} deb 3.85.0 -> 4.0.0", completed.stdout)
         self.assertRegex(completed.stdout, rf"{suite} passed [0-9]+s")
         self.assertIn("revision ", completed.stdout)
         self.assertIn(str(self.root / ("deb-" + arch)), completed.stdout)
@@ -374,6 +387,19 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
                 encoding="utf-8",
             )
             suite = "desktop-session-gnome"
+            deb_dir = self.root / "deb-amd64"
+            deb_dir.mkdir(parents=True, exist_ok=True)
+            (deb_dir / "versions.json").write_text(
+                json.dumps(
+                    {
+                        "baseline_version": "3.85.0",
+                        "baseline_revision": "1" * 40,
+                        "candidate_version": "4.0.0",
+                        "candidate_revision": "2" * 40,
+                    }
+                ),
+                encoding="utf-8",
+            )
             self.environment.update(
                 GITHUB_ACTIONS="true",
                 GITHUB_JOB="job",
@@ -383,7 +409,7 @@ console.log(JSON.stringify({suites:shard==='--shard=3/3'?[]:[{title:'one'}]}));"
             self.assertEqual(self.invoke("--prepare-job", suite).returncode, 0)
             completed = self.invoke("--group", suite)
             self.assertEqual(completed.returncode, 0, completed.stderr)
-            self.assertIn(f"{suite} amd64 deb 0.0.2", completed.stdout)
+            self.assertIn(f"{suite} amd64 deb 4.0.0", completed.stdout)
             self.assertIn(str(self.root / "deb-amd64"), completed.stdout)
             self.assertRegex(completed.stdout, rf"{suite} passed [0-9]+s")
 
