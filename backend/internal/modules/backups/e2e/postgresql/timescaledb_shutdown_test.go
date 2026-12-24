@@ -133,11 +133,14 @@ func TestTimescaleRestoreForcedShutdown(t *testing.T) {
 			}
 			return nil
 		})
-		// The archive read starts with pg_restore. A stop that arrives before it ends the restore
-		// cleanly, so the drain would finish and nothing would remain to recover.
+		// The archive read starts with pg_restore. A stop that arrives before the read actually blocks
+		// ends the restore cleanly, so the drain would finish and nothing would remain to recover.
 		testwait.Until(t, "pg_restore reads the blocked archive", func(context.Context) error {
 			if !process.HasDescendant(t, "pg_restore") {
 				return fmt.Errorf("pg_restore has not started")
+			}
+			if _, statErr := os.Stat(process.blockedMarkerPath); statErr != nil {
+				return fmt.Errorf("archive read is not blocked yet: %w", statErr)
 			}
 			return nil
 		})

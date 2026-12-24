@@ -194,6 +194,9 @@ func TestChangeResourceAddress(t *testing.T) {
 		t.Parallel()
 
 		server := containers.StartPostgres(t, "postgres:16")
+		if server.Host != "localhost" && server.Host != "127.0.0.1" {
+			server = containers.StartLoopbackForwarder(t, server)
+		}
 		tm := newTeam(t)
 		recorder := startConnectionRecorder(t)
 		storedLogical := newLogicalSettings(server)
