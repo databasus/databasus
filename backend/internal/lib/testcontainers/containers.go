@@ -30,10 +30,9 @@ const dataDirTmpfsOptions = "rw,size=512m"
 
 const loopbackIP = "127.0.0.1"
 
-// containerBindIP returns the host address Docker should bind published test container ports on.
 // Local Linux daemons stay loopback-only; when TESTCONTAINERS_HOST_OVERRIDE points at a remote or
 // WSL2 VM daemon address, Docker must publish on that address so the host can reach the container.
-func containerBindIP() netip.Addr {
+func getContainerBindIP() netip.Addr {
 	//nolint:forbidigo // TESTCONTAINERS_HOST_OVERRIDE is a testcontainers-go runtime variable, not an application config field.
 	if override := strings.TrimSpace(os.Getenv("TESTCONTAINERS_HOST_OVERRIDE")); override != "" {
 		if addr, err := netip.ParseAddr(override); err == nil {

@@ -28,7 +28,7 @@ func NewReadDelay() *ReadDelay {
 	}
 }
 
-func (d *ReadDelay) Blocked() <-chan struct{} { return d.blocked }
+func (d *ReadDelay) GetBlocked() <-chan struct{} { return d.blocked }
 
 func (d *ReadDelay) Option() Option {
 	return func(settings *settings) { settings.readDelay = d }

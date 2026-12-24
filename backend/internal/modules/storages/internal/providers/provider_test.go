@@ -573,16 +573,15 @@ func startProviderForwarder(
 				if binding.HostPort == "" || binding.HostPort == controlPort {
 					continue
 				}
-				if _, exists := seen[binding.HostPort]; exists {
+				if _, isSeen := seen[binding.HostPort]; isSeen {
 					continue
 				}
 				seen[binding.HostPort] = struct{}{}
 
-				providertest.StartCountingForwarderOn(
-					t,
-					net.JoinHostPort(forwarder.Host, binding.HostPort),
-					net.JoinHostPort(container.Host, binding.HostPort),
-				)
+				providertest.StartCountingForwarderOn(t, providertest.ForwardSpec{
+					ListenAddress: net.JoinHostPort(forwarder.Host, binding.HostPort),
+					TargetAddress: net.JoinHostPort(container.Host, binding.HostPort),
+				})
 			}
 		}
 	}

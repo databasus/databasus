@@ -139,7 +139,7 @@ func (d *DockerHost) CreateContainer(ctx context.Context, spec RunSpec, extraMou
 		}
 
 		hostConfig.PortBindings = network.PortMap{
-			port: {{HostIP: containerBindIP(), HostPort: ""}},
+			port: {{HostIP: getContainerBindIP(), HostPort: ""}},
 		}
 		config.ExposedPorts = network.PortSet{port: {}}
 	}

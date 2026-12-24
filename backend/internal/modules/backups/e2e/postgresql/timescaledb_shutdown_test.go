@@ -139,9 +139,11 @@ func TestTimescaleRestoreForcedShutdown(t *testing.T) {
 			if !process.HasDescendant(t, "pg_restore") {
 				return fmt.Errorf("pg_restore has not started")
 			}
+
 			if _, statErr := os.Stat(process.blockedMarkerPath); statErr != nil {
 				return fmt.Errorf("archive read is not blocked yet: %w", statErr)
 			}
+
 			return nil
 		})
 

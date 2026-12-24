@@ -90,10 +90,12 @@ func restrict(path string, attributes *windows.SecurityAttributes) error {
 		if err != nil {
 			return err
 		}
+
 		if !isElevatedAdmin {
 			return fmt.Errorf("owner %v differs from user %v (elevated=%v): %w",
 				owner, user.User.Sid, windows.GetCurrentProcessToken().IsElevated(), os.ErrPermission)
 		}
+
 		// An elevated process creates directories owned by BUILTIN\Administrators rather
 		// than TokenUser, so take ownership as TokenUser before applying the user-only DACL.
 		info |= windows.OWNER_SECURITY_INFORMATION
@@ -123,10 +125,12 @@ func isElevatedAdminOwner(owner *windows.SID) (bool, error) {
 	if owner == nil || !windows.GetCurrentProcessToken().IsElevated() {
 		return false, nil
 	}
+
 	adminSID, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
 	if err != nil {
 		return false, err
 	}
+
 	return owner.Equals(adminSID), nil
 }
 

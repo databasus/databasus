@@ -53,6 +53,7 @@ func TestTimescaleShutdownServer(t *testing.T) {
 
 	environment, err := app.NewEnvironment(t.Context(), serverConfig.Config, clock.NewSystem())
 	require.NoError(t, err)
+
 	if environment.ClientToolsDir == "" {
 		if workingDir, wdErr := os.Getwd(); wdErr == nil {
 			if root, rootErr := clienttools.FindBundleRoot(workingDir); rootErr == nil {
@@ -60,17 +61,19 @@ func TestTimescaleShutdownServer(t *testing.T) {
 			}
 		}
 	}
+
 	if len(serverConfig.BlockedFiles) > 0 {
 		delay := apptest.NewReadDelay()
 		delay.Hold(serverConfig.BlockedFiles[0], 0)
 		environment.WrapBackupStorage = delay.Wrap
 		if serverConfig.BlockedMarkerPath != "" {
 			go func() {
-				<-delay.Blocked()
+				<-delay.GetBlocked()
 				_ = os.WriteFile(serverConfig.BlockedMarkerPath, []byte("blocked"), 0o600)
 			}()
 		}
 	}
+
 	application, err := app.New(t.Context(), environment)
 	require.NoError(t, err)
 
