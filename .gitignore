@@ -9,6 +9,7 @@ wal-queue/
 temp/
 node_modules/
 .idea
+/.opencode/skills/
 /articles
 
 .DS_Store

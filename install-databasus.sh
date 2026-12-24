@@ -2,6 +2,22 @@
 
 set -e  # Exit on any error
 
+IMAGE_TAG=latest
+
+if (( $# > 0 )); then
+    if [[ $# != 2 || $1 != --version ]]; then
+        echo "Usage: install-databasus.sh [--version latest|X.Y.Z]" >&2
+        exit 1
+    fi
+
+    if [[ $2 =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+        IMAGE_TAG="v${BASH_REMATCH[1]}"
+    elif [[ $2 != latest ]]; then
+        echo "Error: expected latest or a release version such as 3.85.0" >&2
+        exit 1
+    fi
+fi
+
 # Check if script is run as root
 if [ "$(id -u)" -ne 0 ]; then
     echo "Error: This script must be run as root (sudo ./install-databasus.sh)" >&2
@@ -110,11 +126,11 @@ fi
 
 # Write docker-compose.yml
 log "Writing docker-compose.yml to $INSTALL_DIR"
-cat > "$INSTALL_DIR/docker-compose.yml" << 'EOF'
+cat > "$INSTALL_DIR/docker-compose.yml" <<EOF
 services:
   databasus:
     container_name: databasus
-    image: databasus/databasus:latest
+    image: databasus/databasus:${IMAGE_TAG}
     ports:
       - "4005:4005"
     volumes:

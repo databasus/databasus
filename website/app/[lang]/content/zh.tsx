@@ -333,7 +333,7 @@ export default function Index() {
                     href="#installation"
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 bg-white rounded-lg text-black font-medium hover:opacity-70 transition-opacity order-1"
                   >
-                    通过 Docker 自托管部署
+                    下载
                   </a>
 
                   <a
@@ -1249,29 +1249,7 @@ export default function Index() {
         </section>
 
         {/* INSTALLATION SECTION */}
-        <section id="installation" className="px-4 md:px-6 lg:px-0">
-          <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
-            <div className="max-w-[1100px] mx-auto">
-              <div className="text-center mb-8 md:mb-10">
-                <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
-                  <span className="text-sm font-medium">开始使用</span>
-                </div>
-
-                <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4 md:mb-6">
-                  如何安装？
-                </h2>
-
-                <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-                  Databasus
-                  支持多种安装方式，本地和云端均可。两种方式都极其简单，即使没有任何运维或
-                  DevOps 经验也能轻松上手
-                </p>
-              </div>
-
-              <InstallationComponent lang="zh" />
-            </div>
-          </div>
-        </section>
+        <InstallationComponent lang="zh" />
 
         {/* FAQ SECTION */}
         <section id="faq" className="pt-16 md:pt-48 pb-12 md:pb-20 px-4 md:px-6 lg:px-0">

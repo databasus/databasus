@@ -33,7 +33,7 @@ const verbatimLinkTranslator: TranslatorConfigFactory = ({ node, visitor }) => {
 const markdownConverter = new NodeHtmlMarkdown(
   {
     bulletMarker: "-",
-    ignore: ["button", "script", "style", "svg", "noscript", "template"],
+    ignore: ["button", "dialog", "fieldset", "script", "style", "svg", "noscript", "template"],
   },
   { a: verbatimLinkTranslator },
 );
@@ -154,6 +154,7 @@ async function publishMarkdownVersion(
     document.querySelector('head meta[name="description"]')?.getAttribute("content") ?? "";
 
   removeWideScreenOnlyBlocks(main);
+  main.querySelector("[data-installation-picker]")?.remove();
   makeUrlsAbsolute(main, pageUrl);
 
   const frontMatter = buildFrontMatter(title, description, pageUrl);

@@ -40,7 +40,33 @@
   <p style="margin-top: 20px; margin-bottom: 20px; font-size: 1.2em;">
     <a href="https://databasus.com/zh/" target="_blank"><strong>🌐 Databasus 官网</strong></a>
   </p>
-  
+
+  <table align="center">
+    <tr>
+      <th align="center">服务器端</th>
+      <th align="center">桌面端</th>
+    </tr>
+    <tr>
+      <td align="center">
+        <a href="#方式一自动安装脚本推荐仅限-linux"><img src="../installers/script.svg" alt="Script" width="80" height="36"/></a>
+        <a href="#方式二简单的-docker-run"><img src="../installers/docker.svg" alt="Docker" width="88" height="36"/></a>
+        <a href="#方式三docker-compose-部署"><img src="../installers/compose.svg" alt="Docker Compose" width="150" height="36"/></a>
+        <a href="#方式四kubernetes-配合-helm"><img src="../installers/helm.svg" alt="Helm" width="76" height="36"/></a>
+      </td>
+      <td align="center">
+        <a href="https://databasus.com/zh/installation/?os=windows#desktop-download"><img src="../../website/public/images/installation/windows.svg" alt="Windows" title="Windows" width="30" height="30"/></a>
+        <a href="https://databasus.com/zh/installation/?os=ubuntu#desktop-download"><img src="../../website/public/images/installation/ubuntu.svg" alt="Ubuntu" title="Ubuntu" width="30" height="30"/></a>
+        <a href="https://databasus.com/zh/installation/?os=debian#desktop-download"><img src="../../website/public/images/installation/debian.svg" alt="Debian" title="Debian" width="30" height="30"/></a>
+        <a href="https://databasus.com/zh/installation/?os=fedora#desktop-download"><img src="../../website/public/images/installation/fedora.svg" alt="Fedora" title="Fedora" width="30" height="30"/></a>
+        <a href="https://databasus.com/zh/installation/?os=arch#desktop-download"><img src="../../website/public/images/installation/arch.svg" alt="Arch Linux" title="Arch Linux" width="30" height="30"/></a>
+        <a href="https://databasus.com/zh/installation/?os=rocky#desktop-download"><img src="../../website/public/images/installation/rocky.svg" alt="Rocky Linux" title="Rocky Linux" width="30" height="30"/></a>
+        <a href="https://databasus.com/zh/installation/?os=alma#desktop-download"><img src="../../website/public/images/installation/alma.svg" alt="AlmaLinux" title="AlmaLinux" width="30" height="30"/></a>
+        <a href="https://databasus.com/zh/installation/?os=centos#desktop-download"><img src="../../website/public/images/installation/centos.svg" alt="CentOS" title="CentOS" width="30" height="30"/></a>
+        <a href="https://databasus.com/zh/installation/?os=opensuse#desktop-download"><img src="../../website/public/images/installation/opensuse.svg" alt="openSUSE" title="openSUSE" width="30" height="30"/></a>
+      </td>
+    </tr>
+  </table>
+
   <img src="../dashboard-dark.svg" alt="Databasus Dark Dashboard" width="800" style="margin-bottom: 10px;"/>
 
   <img src="../dashboard.svg" alt="Databasus Dashboard" width="800"/>

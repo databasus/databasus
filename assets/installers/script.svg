@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="36" viewBox="0 0 80 36">
+  <title>Script</title>
+  <rect x=".5" y=".5" width="79" height="35" rx="8" fill="#161d28" stroke="#394657"/>
+  <g transform="translate(9 8) scale(.8333)">
+    <rect x="1" y="3" width="22" height="18" rx="4" fill="#45dda8"/><path d="m6 8 4 4-4 4m7 0h5" fill="none" stroke="#101c2a" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  </g>
+  <text x="35" y="23" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="bold" fill="#f3f6fb">Script</text>
+</svg>

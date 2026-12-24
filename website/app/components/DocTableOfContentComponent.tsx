@@ -11,7 +11,11 @@ interface Heading {
   level: number;
 }
 
-export default function DocTableOfContentComponent() {
+export default function DocTableOfContentComponent({
+  isWidePage = false,
+}: {
+  isWidePage?: boolean;
+}) {
   const { locale } = splitLocaleFromPathname(usePathname());
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [activeId, setActiveId] = useState<string>("");
@@ -21,7 +25,9 @@ export default function DocTableOfContentComponent() {
     // Use a timeout to avoid cascading renders
     const timeoutId = setTimeout(() => {
       // Get all h1, h2, h3 headings from the page
-      const elements = Array.from(document.querySelectorAll("article h1, article h2, article h3"));
+      const elements = Array.from(
+        document.querySelectorAll("main h1[id], main h2[id], main h3[id]"),
+      );
 
       if (elements.length === 0) return;
 
@@ -72,7 +78,9 @@ export default function DocTableOfContentComponent() {
   }
 
   return (
-    <aside className="hidden w-64 border-l border-[#ffffff20] bg-[#0F1115] xl:block">
+    <aside
+      className={`hidden w-64 border-l border-[#ffffff20] bg-[#0F1115] ${isWidePage ? "2xl:block" : "xl:block"}`}
+    >
       <div className="sticky top-0 h-screen overflow-y-auto p-6">
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">
           {TABLE_OF_CONTENTS_LABELS[locale]}

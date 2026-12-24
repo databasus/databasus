@@ -192,7 +192,7 @@ export default function MongodbBackupPage() {
                   href="#installation"
                   className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 bg-white rounded-lg text-black font-medium hover:opacity-70 transition-opacity order-3"
                 >
-                  Self-host via Docker
+                  Download
                 </a>
 
                 <a
@@ -738,30 +738,7 @@ export default function MongodbBackupPage() {
         </section>
 
         {/* INSTALLATION SECTION */}
-        <section id="installation" className="px-4 md:px-6 lg:px-0">
-          <div className="max-w-[1000px] 2xl:max-w-[1200px] mx-auto border border-[#ffffff20] rounded-xl py-10 md:py-20 px-4 md:px-6">
-            <div className="max-w-[1100px] mx-auto">
-              <div className="text-center mb-8 md:mb-10">
-                <div className="inline-flex items-center justify-center px-3 md:px-4 py-1 md:py-1.5 rounded-lg border border-[#ffffff20] mb-4 md:mb-6">
-                  <span className="text-sm font-medium">Get started</span>
-                </div>
-
-                <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4 md:mb-6">
-                  How to install?
-                </h2>
-
-                <p className="text-sm sm:text-base md:text-lg text-gray-200 max-w-[550px] mx-auto">
-                  Databasus supports multiple installation methods. Deploy on your
-                  VPS, local machine or Kubernetes cluster in about 2 minutes.
-                  Same installation works for MongoDB, PostgreSQL, MySQL and
-                  MariaDB backups
-                </p>
-              </div>
-
-              <InstallationComponent />
-            </div>
-          </div>
-        </section>
+        <InstallationComponent />
 
         {/* FAQ SECTION */}
         <section id="faq" className="py-12 md:py-20 px-4 md:px-6 lg:px-0">
