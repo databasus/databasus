@@ -182,8 +182,10 @@ func TestSqliteDatabase(t *testing.T) {
 		protectedSqlite.SshConnection.PrivateKey = new(readSqliteHostKey(t, "test_key_passphrase"))
 		protectedSqlite.SshConnection.PrivateKeyPassphrase = new("testpassphrase")
 		createdDatabase := tm.createDatabaseNamed(t, "Protected key", fromSqliteSettings(t, protectedSqlite))
+		movedHost := getAnotherAddress(t, host.Endpoint)
 		movedSqlite := getSqliteSettings(t, createdDatabase)
-		movedSqlite.SshConnection.Host = getAnotherNameOfLocalHost(t, host.Endpoint.Host)
+		movedSqlite.SshConnection.Host = movedHost.Host
+		movedSqlite.SshConnection.Port = movedHost.Port
 		movedSqlite.SshConnection.PrivateKey = new(readBastionTestKey(t))
 		update := toUpdate(createdDatabase)
 		update.Settings = fromSqliteSettings(t, movedSqlite)
