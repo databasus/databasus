@@ -14,9 +14,8 @@ import (
 	"databasus-backend/internal/lib/testwait"
 )
 
-//nolint:tparallel // The subtests share one source server.
+// Run before parallel restores: the child has one second of wall time to persist the outcome.
 func TestTimescaleArchiveFailure(t *testing.T) {
-	t.Parallel()
 	endpoint := containers.StartTimescaleDB(t, timescaledbImage)
 	for _, scenario := range []struct {
 		name       string

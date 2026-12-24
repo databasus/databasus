@@ -16,9 +16,8 @@ import (
 	"databasus-backend/internal/lib/testwait"
 )
 
-//nolint:tparallel // The subtests share one source server.
+// Keep parallel restores off the server while measuring the shutdown cutoff.
 func TestTimescaleRestoreShutdown(t *testing.T) {
-	t.Parallel()
 	endpoint := containers.StartTimescaleDB(t, timescaledbImage)
 	for _, scenario := range []struct {
 		name                     string

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	containers "databasus-backend/internal/lib/testcontainers"
+	"databasus-backend/internal/lib/testwait"
 	"databasus-backend/internal/modules/storages/internal/providers/providertest"
 	"databasus-backend/internal/modules/storages/internal/providers/s3"
 )
@@ -85,14 +86,22 @@ func checkObjectStorageProtection(t *testing.T, target objectStorageTarget) {
 		refusal = s3.ErrActiveRetention
 	}
 
-	preflight := target.provider.CheckDeletion(ctx, access)
+	switch {
+	case target.isR2:
+		require.NoError(t, target.provider.CheckDeletion(ctx, access))
+	case target.service == "":
+		require.ErrorIs(t, target.provider.CheckDeletion(ctx, access), refusal)
+	default:
+		testwait.Until(t, "the cloud preflight confirms active retention", func(ctx context.Context) error {
+			err := target.provider.CheckDeletion(ctx, access)
+			require.Error(t, err, "preflight allowed deletion of locked object %s", key)
+			if errors.Is(err, refusal) {
+				return nil
+			}
 
-	require.True(
-		t,
-		target.isR2 && preflight == nil || !target.isR2 && errors.Is(preflight, refusal),
-		"unexpected deletion preflight for %s",
-		key,
-	)
+			return err
+		})
+	}
 
 	deletion := target.provider.DeleteFile(ctx, access)
 
