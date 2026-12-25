@@ -1232,6 +1232,24 @@ export const id: typeof en = {
       noChanges: 'Tidak ada perubahan untuk disimpan',
       updated: 'Profil berhasil diperbarui',
       signOut: 'Keluar',
+      apiTokens: {
+        createdAt: 'Dibuat pada {{date}}',
+        title: 'Token API',
+        description:
+          'Dengan token, agen AI dapat mengelola Databasus secara langsung atas nama Anda.',
+        create: 'Buat token',
+        empty: 'Anda belum memiliki token.',
+        createTitle: 'Buat token API',
+        created: 'Token API dibuat',
+        save: 'Simpan token sekarang. Token ini tidak akan ditampilkan lagi.',
+        copy: 'Salin token',
+        copied: 'Disalin',
+        copyFailed: 'Token gagal disalin. Salin secara manual.',
+        unknown: 'Pembuatan token belum dapat dikonfirmasi. Periksa daftar sebelum mencoba lagi.',
+        delete: 'Hapus token',
+        deleteTitle: 'Hapus token “{{name}}”?',
+        consequence: 'Permintaan dengan token ini akan gagal.',
+      },
       devices: {
         title: 'Perangkat',
         thisDevice: 'Perangkat ini',
@@ -2496,7 +2514,7 @@ export const id: typeof en = {
     apply: {
       title: 'Ganti instalasi ini',
       description:
-        'Akun, pengaturan, dan riwayat backup saat ini diganti dengan isi snapshot. Sesi saat ini berakhir, lalu masuk kembali dengan akun dari backup Databasus.',
+        'Akun, pengaturan, dan riwayat backup saat ini diganti dengan isi snapshot. Token API pribadi dalam snapshot akan berfungsi kembali, termasuk yang dihapus setelah snapshot dibuat. Sesi saat ini berakhir, lalu masuk kembali dengan akun dari backup Databasus.',
       confirmReplacement: 'Saya paham bahwa kondisi instalasi ini saat ini akan diganti',
       submit: 'Ganti instalasi ini',
     },

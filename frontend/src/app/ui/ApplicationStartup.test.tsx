@@ -44,6 +44,7 @@ const seed = () => {
     mockApi.get('/users/{userId}', 200, user),
     mockApi.get('/instance-settings', 200, settings),
     mockApi.get('/workspaces', 200, { items: [] }),
+    mockApi.get('/api-tokens', 200, { items: [] }),
     mockApi.get('/sessions', 200, { items: [] }),
     mockApi.get('/system/disk-usages', 200, {
       usedSpaceBytes: 1,

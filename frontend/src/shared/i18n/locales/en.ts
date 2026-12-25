@@ -1272,6 +1272,23 @@ export const en = {
       noChanges: 'No changes to save',
       updated: 'Profile updated successfully',
       signOut: 'Sign out',
+      apiTokens: {
+        createdAt: 'Created on {{date}}',
+        title: 'API tokens',
+        description: 'A token lets an AI agent manage Databasus directly on your behalf.',
+        create: 'Create token',
+        empty: 'You have no tokens yet.',
+        createTitle: 'Create API token',
+        created: 'API token created',
+        save: "Save this token now. You won't see it again.",
+        copy: 'Copy token',
+        copied: 'Copied',
+        copyFailed: 'Could not copy the token. Copy it manually.',
+        unknown: "We couldn't confirm token creation. Check the list before trying again.",
+        delete: 'Delete token',
+        deleteTitle: 'Delete token "{{name}}"?',
+        consequence: 'Requests using this token will fail.',
+      },
       devices: {
         title: 'Devices',
         thisDevice: 'This device',
@@ -2586,7 +2603,7 @@ export const en = {
     apply: {
       title: 'Replace this installation',
       description:
-        'Current accounts, settings and backup history are replaced by the snapshot. Your current session ends, and you sign in with an account from the Databasus backup.',
+        'Current accounts, settings and backup history are replaced by the snapshot. Personal API tokens from the snapshot will work again, including those deleted since then. Your current session ends, and you sign in with an account from the Databasus backup.',
       confirmReplacement: 'I understand that the current state of this installation is replaced',
       submit: 'Replace this installation',
     },

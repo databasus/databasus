@@ -4,7 +4,7 @@
 
 ### Requirement: The profile manages personal API tokens
 
-The profile SHALL list tokens separately from devices with each token's name and creation time. Users SHALL be able to create a token with just a name and delete it individually. If the creation response is lost, the profile SHALL refresh the list without repeating the request and ask the user to check the list before trying again.
+The profile SHALL list tokens separately from devices with each token's name and creation time. Users SHALL be able to create a token with just a name and delete it individually. Closing the creation dialog SHALL return focus to the available trigger. If the creation response is lost or a server or gateway failure leaves the outcome uncertain, the profile SHALL refresh the list without repeating the request and ask the user to check the list before trying again.
 
 #### Scenario: Creating a token for monitoring
 
@@ -13,6 +13,7 @@ The profile SHALL list tokens separately from devices with each token's name and
 
 #### Scenario: Deleting one of several tokens
 
+- **GIVEN** the confirmation shows the selected token's name and localized creation time
 - **WHEN** the user confirms “Delete token” in the profile
 - **THEN** that entry disappears on success and the remaining tokens and signed-in devices stay available
 
@@ -34,3 +35,8 @@ The profile SHALL let the user copy the secret immediately after creation and ex
 
 - **WHEN** a creation response arrives after the requesting account has signed out
 - **THEN** the secret is not displayed to the next user
+
+#### Scenario: Another tab ends or replaces the session
+
+- **WHEN** the stored account changes in another tab while the creation result is open
+- **THEN** the result closes and the previous account's token can no longer be copied

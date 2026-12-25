@@ -40,7 +40,7 @@ Every operation has a `default` response with the `Problem` schema (RFC 9457) an
 | Status | When | Typical `code` |
 |---|---|---|
 | 400 | the request breaks the contract or a validation rule; `errors` lists the fields | `invalid_request` |
-| 401 | no valid session | `unauthenticated` |
+| 401 | no valid credential for the operation | `unauthenticated` |
 | 403 | the actor sees the object but its role does not allow the action | `permission_denied` |
 | 404 | the object does not exist or belongs to a workspace the actor is not a member of | `not_found` |
 | 409 | the state forbids the action, for example the object is in use, the work is already running or the object would be a duplicate | `in_use`, `already_running` |
@@ -55,7 +55,8 @@ A new `code` is added to its contract's enum in the same change. A code of `open
 
 - Operations of the instance admin area carry `x-access: admin`, and the `users` middleware enforces the mark. An operation without a mark requires a signed-in user.
 - The module checks workspace access through `workspaces.Authorize`, which answers 404 and 403 as the table describes. The contract documents both responses.
-- An operation without a session, such as sign-in or a download by token, carries `x-access: public` and documents why.
+- Follow the [shared user authentication rules](../../../docs/architecture.md#http-api). Both the session cookie and a personal Bearer token identify the same actor. Only a cookie identifies a current device.
+- An operation without user authentication, such as sign-in or a download by token, carries `x-access: public` and documents why.
 
 ## Long operations
 

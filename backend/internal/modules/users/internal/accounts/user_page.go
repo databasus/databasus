@@ -2,16 +2,34 @@ package accounts
 
 import (
 	"encoding/base64"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+
+	"databasus-backend/internal/lib/apierror"
 )
 
 const (
 	defaultUserPageLimit = 20
 	maxUserPageLimit     = 100
 )
+
+func getPageLimit(limit *int) (int, error) {
+	if limit == nil {
+		return defaultUserPageLimit, nil
+	}
+
+	if *limit < 1 || *limit > maxUserPageLimit {
+		return 0, apierror.NewInvalidFieldsProblem([]apierror.FieldError{{
+			Field:  "limit",
+			Detail: fmt.Sprintf("must be between 1 and %d", maxUserPageLimit),
+		}})
+	}
+
+	return *limit, nil
+}
 
 type UserListQuery struct {
 	// Limit is nil for the default page size.

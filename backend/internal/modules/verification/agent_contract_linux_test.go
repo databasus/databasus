@@ -99,8 +99,16 @@ func TestVerificationAgentAuthentication(t *testing.T) {
 			admin := app.CreateAdmin(t)
 			agent := app.CreateVerificationAgent(t, admin)
 			otherAgent := app.CreateVerificationAgent(t, admin)
+			personal := apiclient.CreateAPIToken(t, admin.Client).JSON201
+			client := apiclient.New(t, app.URL, apiclient.WithBearer(agent.Token))
+
+			account, err := client.GetUserWithResponse(t.Context(), admin.UserID)
+			require.NoError(t, err)
+
+			require.Equal(t, http.StatusUnauthorized, account.StatusCode())
+
 			var firstDetail string
-			for index, token := range []string{"", "invalid", admin.Token, otherAgent.Token} {
+			for index, token := range []string{"", "invalid", admin.Token, otherAgent.Token, personal.Token} {
 				credentials := agent
 				credentials.Token = token
 				status, body := newProtocolAgent(

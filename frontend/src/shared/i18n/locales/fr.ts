@@ -1316,6 +1316,23 @@ export const fr: typeof en = {
       noChanges: 'Aucune modification à enregistrer',
       updated: 'Profil mis à jour',
       signOut: 'Se déconnecter',
+      apiTokens: {
+        createdAt: 'Créé le {{date}}',
+        title: 'Jetons API',
+        description: 'Avec un jeton, un agent IA peut gérer Databasus directement en votre nom.',
+        create: 'Créer un jeton',
+        empty: 'Vous n’avez pas encore de jeton.',
+        createTitle: 'Créer un jeton API',
+        created: 'Jeton API créé',
+        save: 'Enregistrez ce jeton maintenant. Il ne sera plus affiché.',
+        copy: 'Copier le jeton',
+        copied: 'Copié',
+        copyFailed: 'Impossible de copier le jeton. Copiez-le manuellement.',
+        unknown: 'Création du jeton non confirmée. Vérifiez la liste avant de réessayer.',
+        delete: 'Supprimer le jeton',
+        deleteTitle: 'Supprimer le jeton « {{name}} » ?',
+        consequence: 'Les requêtes utilisant ce jeton échoueront.',
+      },
       devices: {
         title: 'Appareils',
         thisDevice: 'Cet appareil',
@@ -2670,7 +2687,7 @@ export const fr: typeof en = {
     apply: {
       title: 'Remplacer cette installation',
       description:
-        "Les comptes, les paramètres et l'historique des sauvegardes actuels sont remplacés par l'instantané. Votre session actuelle se termine, et vous vous connectez ensuite avec un compte de la sauvegarde Databasus.",
+        "Les comptes, les paramètres et l'historique des sauvegardes actuels sont remplacés par l'instantané. Les jetons API personnels de l’instantané fonctionneront à nouveau, même ceux supprimés depuis. Votre session actuelle se termine, et vous vous connectez ensuite avec un compte de la sauvegarde Databasus.",
       confirmReplacement: "Je comprends que l'état actuel de cette installation sera remplacé",
       submit: 'Remplacer cette installation',
     },

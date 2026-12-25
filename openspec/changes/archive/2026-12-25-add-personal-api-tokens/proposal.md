@@ -38,6 +38,77 @@ Out of scope: token scopes, expiry controls, privileged-operation exclusions, to
 
 ## Impact
 
+Change baseline: ba66217416e78c283d8e6fdca81fff3c172257cb
+
+Owned paths:
+- .agents/skills/api-design/SKILL.md
+- backend/api/openapi.yaml
+- backend/internal/app/cross_origin_test.go
+- backend/internal/lib/apiclient/api_token.go
+- backend/internal/lib/apiclient/client.gen.go
+- backend/internal/modules/healthcheck/internal/httpapi/api.gen.go
+- backend/internal/modules/instancebackups/e2e/recovered_installation_linux_test.go
+- backend/internal/modules/instancebackups/e2e/source_installation_linux_test.go
+- backend/internal/modules/instancebackups/internal/httpapi/api.gen.go
+- backend/internal/modules/instancebackups/master_key_test.go
+- backend/internal/modules/instancebackups/recovery_apply_test.go
+- backend/internal/modules/storages/internal/httpapi/api.gen.go
+- backend/internal/modules/users/administration_test.go
+- backend/internal/modules/users/api_tokens_test.go
+- backend/internal/modules/users/internal/accounts/administration_service.go
+- backend/internal/modules/users/internal/accounts/api_token.go
+- backend/internal/modules/users/internal/accounts/api_token_repository.go
+- backend/internal/modules/users/internal/accounts/api_token_service.go
+- backend/internal/modules/users/internal/accounts/errors.go
+- backend/internal/modules/users/internal/accounts/user_page.go
+- backend/internal/modules/users/internal/httpapi/access.go
+- backend/internal/modules/users/internal/httpapi/api.gen.go
+- backend/internal/modules/users/internal/httpapi/api_token_handler.go
+- backend/internal/modules/users/internal/httpapi/errors.go
+- backend/internal/modules/users/internal/identity/session.go
+- backend/internal/modules/users/internal/identity/session_test.go
+- backend/internal/modules/users/internal/identityproof/errors.go
+- backend/internal/modules/users/internal/identityproof/service.go
+- backend/internal/modules/users/internal/sessions/errors.go
+- backend/internal/modules/users/internal/sessions/service.go
+- backend/internal/modules/users/internal/sessions/token.go
+- backend/internal/modules/users/internal/sessions/token_test.go
+- backend/internal/modules/users/internal/signin/authentication_service.go
+- backend/internal/modules/users/internal/signin/errors.go
+- backend/internal/modules/users/sessions_test.go
+- backend/internal/modules/verification/agent_contract_linux_test.go
+- backend/internal/modules/workspaces/audit_event_test.go
+- backend/migrations/20261225130456_users_api_tokens.sql
+- docs/architecture.md
+- docs/glossary.md
+- frontend/src/app/ui/App.test.tsx
+- frontend/src/app/ui/ApplicationScreen.test.tsx
+- frontend/src/app/ui/ApplicationSession.test.tsx
+- frontend/src/app/ui/ApplicationStartup.test.tsx
+- frontend/src/app/ui/UrlNavigation.test.tsx
+- frontend/src/pages/master-key-onboarding/ui/MasterKeyOnboardingPage.test.tsx
+- frontend/src/pages/profile/api/apiTokens.ts
+- frontend/src/pages/profile/ui/ApiTokensSection.test.tsx
+- frontend/src/pages/profile/ui/ApiTokensSection.tsx
+- frontend/src/pages/profile/ui/CreateTokenDialog.tsx
+- frontend/src/pages/profile/ui/ProfilePage.test.tsx
+- frontend/src/pages/profile/ui/ProfilePage.tsx
+- frontend/src/shared/api/schema.gen.ts
+- frontend/src/shared/auth/session.test.ts
+- frontend/src/shared/auth/session.ts
+- frontend/src/shared/i18n/locales/en.ts
+- frontend/src/shared/i18n/locales/es.ts
+- frontend/src/shared/i18n/locales/fr.ts
+- frontend/src/shared/i18n/locales/id.ts
+- frontend/src/shared/i18n/locales/pt.ts
+- frontend/src/shared/i18n/locales/ru.ts
+- frontend/src/shared/i18n/locales/zh.ts
+- openspec/changes/add-personal-api-tokens/design.md
+- openspec/changes/add-personal-api-tokens/proposal.md
+- openspec/changes/add-personal-api-tokens/specs/frontend-user-screens/spec.md
+- openspec/changes/add-personal-api-tokens/tasks.md
+- openspec/changes/add-personal-api-tokens/tests.md
+
 The user API contract, generated clients, `users` module, internal database migration, profile, recovery description and seven translations change together. Update `docs/architecture.md`, `docs/glossary.md` and the API design guide. Follow root `AGENTS.md`, `backend/AGENTS.md` and `frontend/AGENTS.md`. No new dependencies.
 
 The backup, storage, verification and healthcheck deltas remove cookie-only wording from existing consumers of the shared access check. Their workspace and administrator permissions stay the same.

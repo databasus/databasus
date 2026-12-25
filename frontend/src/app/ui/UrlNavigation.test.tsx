@@ -67,6 +67,7 @@ const prepareNavigation = (databases: Database[] = [database]) => {
       isPublicUrlConfigured: false,
     }),
     mockApi.get('/workspaces', 200, { items: [workspace] }),
+    mockApi.get('/api-tokens', 200, { items: [] }),
     mockApi.get('/sessions', 200, { items: [] }),
     mockApi.get('/system/disk-usages', 200, {
       usedSpaceBytes: 1,

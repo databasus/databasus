@@ -1301,6 +1301,25 @@ export const pt: typeof en = {
       noChanges: 'Não há alterações para salvar',
       updated: 'Perfil atualizado',
       signOut: 'Sair',
+      apiTokens: {
+        createdAt: 'Criado em {{date}}',
+        title: 'Tokens de API',
+        description:
+          'Com um token, um agente de IA pode gerenciar o Databasus diretamente em seu nome.',
+        create: 'Criar token',
+        empty: 'Você ainda não tem tokens.',
+        createTitle: 'Criar token de API',
+        created: 'Token de API criado',
+        save: 'Salve o token agora. Ele não será exibido novamente.',
+        copy: 'Copiar token',
+        copied: 'Copiado',
+        copyFailed: 'Não foi possível copiar o token. Copie-o manualmente.',
+        unknown:
+          'Não foi possível confirmar a criação do token. Verifique a lista antes de tentar novamente.',
+        delete: 'Excluir token',
+        deleteTitle: 'Excluir o token “{{name}}”?',
+        consequence: 'As solicitações com este token falharão.',
+      },
       devices: {
         title: 'Dispositivos',
         thisDevice: 'Este dispositivo',
@@ -2640,7 +2659,7 @@ export const pt: typeof en = {
     apply: {
       title: 'Substituir esta instalação',
       description:
-        'As contas, as configurações e o histórico de backups atuais são substituídos pelo snapshot. Sua sessão atual termina, e você entra com uma conta do backup do Databasus.',
+        'As contas, as configurações e o histórico de backups atuais são substituídos pelo snapshot. Os tokens pessoais de API do snapshot voltarão a funcionar, inclusive os excluídos depois dele. Sua sessão atual termina, e você entra com uma conta do backup do Databasus.',
       confirmReplacement: 'Entendo que o estado atual desta instalação será substituído',
       submit: 'Substituir esta instalação',
     },

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { USER_ROLE_LABEL_KEYS, type User, userApi } from '@/entities/users';
+import { ApiTokensSection } from '@/pages/profile/ui/ApiTokensSection';
 import { AuthenticatorAppSection } from '@/pages/profile/ui/AuthenticatorAppSection';
 import { DevicesSection } from '@/pages/profile/ui/DevicesSection';
 import { useSessionMutation } from '@/shared/api';
@@ -280,6 +281,8 @@ export function ProfilePage({
                     )}
                   </div>
                 </div>
+
+                <ApiTokensSection />
 
                 <AuthenticatorAppSection
                   user={user}

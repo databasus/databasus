@@ -16,16 +16,9 @@ func (s *Service) ListUsers(ctx context.Context, actor identity.Actor, query Use
 		return UserPage{}, ErrNotAdmin
 	}
 
-	limit := defaultUserPageLimit
-	if query.Limit != nil {
-		limit = *query.Limit
-	}
-
-	if limit < 1 || limit > maxUserPageLimit {
-		return UserPage{}, apierror.NewInvalidFieldsProblem([]apierror.FieldError{{
-			Field:  "limit",
-			Detail: fmt.Sprintf("must be between 1 and %d", maxUserPageLimit),
-		}})
+	limit, err := getPageLimit(query.Limit)
+	if err != nil {
+		return UserPage{}, err
 	}
 
 	var after *userCursor

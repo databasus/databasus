@@ -22,30 +22,57 @@ const USER_KEY = 'databasus_user_id';
 const SCOPED_SELECTION_KEY = /^selected[A-Z][A-Za-z]*Id_/;
 const listeners = new Set<() => void>();
 let snapshot: SessionSnapshot = { userId: undefined, generation: 0 };
+let lastNotifiedGeneration = 0;
 let intentRevision = 0;
 let isLegacyTokenRemoved = false;
 
-export const getSessionSnapshot = (): SessionSnapshot => {
+const readStoredSession = (event?: StorageEvent): SessionSnapshot => {
   if (!isLegacyTokenRemoved) {
     globalThis.localStorage?.removeItem(LEGACY_TOKEN_KEY);
     isLegacyTokenRemoved = true;
   }
 
   const userId = globalThis.localStorage?.getItem(USER_KEY) || undefined;
-  if (userId !== snapshot.userId) {
+  // A suspended tab can receive a sign-out after the same account has signed back in.
+  const hasSessionEnded = event?.key === null || (event && event.oldValue === snapshot.userId);
+
+  if (userId !== snapshot.userId || hasSessionEnded) {
     snapshot = { userId, generation: snapshot.generation + 1 };
     intentRevision++;
   }
+
   return snapshot;
 };
 
+export const getSessionSnapshot = (): SessionSnapshot => readStoredSession();
+
+const notifySessionListeners = () => {
+  // A guard may read the new account before its storage event. Only publication counts here.
+  if (lastNotifiedGeneration === snapshot.generation) return;
+
+  lastNotifiedGeneration = snapshot.generation;
+  for (const listener of listeners) listener();
+};
+
+const handleSessionStorageChange = (event: StorageEvent) => {
+  if (event.storageArea !== globalThis.localStorage) return;
+  if (event.key !== USER_KEY && event.key !== null) return;
+
+  readStoredSession(event);
+  notifySessionListeners();
+};
+
 export const subscribeSession = (listener: () => void): (() => void) => {
+  if (!listeners.size) globalThis.addEventListener?.('storage', handleSessionStorageChange);
+
   listeners.add(listener);
   let isSubscribed = true;
   return () => {
     if (!isSubscribed) return;
     isSubscribed = false;
     listeners.delete(listener);
+
+    if (!listeners.size) globalThis.removeEventListener?.('storage', handleSessionStorageChange);
   };
 };
 
@@ -75,7 +102,7 @@ const publishSession = (identity?: SignedInIdentity) => {
 
   snapshot = { userId: identity?.userId, generation };
   intentRevision++;
-  for (const listener of listeners) listener();
+  notifySessionListeners();
 };
 
 export const activateSession = (identity: SignedInIdentity) => publishSession(identity);

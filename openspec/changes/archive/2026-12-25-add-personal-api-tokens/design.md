@@ -61,9 +61,9 @@ Keep root checks, archive binding, explicit replacement confirmation, single-use
 
 ### Keep secrets out of the browser session
 
-Follow `frontend/AGENTS.md` (UI kit, clipboard, async state and slice boundaries), `docs/architecture.md:354-382` and the frontend design and localization guides. Extend `entities/users` with generated types and requests following `frontend/src/entities/users/api/sessionApi.ts:6`. Keep the section and dialogs in `pages/profile` next to Devices (`frontend/src/pages/profile/ui/ProfilePage.tsx:284-298`). Reuse session-scoped reads, cursor collection, localized dates and retry presentation from `frontend/src/pages/profile/ui/DevicesSection.tsx:12-48`.
+Follow `frontend/AGENTS.md` (UI kit, clipboard, async state and slice boundaries), `docs/architecture.md:354-382` and the frontend design and localization guides. Use generated types in `frontend/src/pages/profile/api/apiTokens.ts` for profile-only requests following `frontend/src/entities/users/api/sessionApi.ts:6`. Keep the section and dialogs in `pages/profile`. Place API tokens immediately before two-factor authentication in `frontend/src/pages/profile/ui/ProfilePage.tsx`. Reuse session-scoped reads, cursor collection, localized dates and retry presentation from `frontend/src/pages/profile/ui/DevicesSection.tsx:12-48`.
 
-Use the existing session guard for late responses. Keep only metadata in query state. In the creation dialog, replace the form with the secret on success. Keep the secret local to that dialog and discard it on close, unmount or account change. Never put it in a mutation cache or install it in the SPA client.
+Use the shared `Dialog` to restore focus. Notify session subscribers of account changes in other tabs and use the session guard before copying and after asynchronous requests. Keep only metadata in query state. In the creation dialog, replace the form with the secret on success. Keep the secret local to that dialog and discard it on close, unmount or account change. Never put it in a mutation cache or install it in the SPA client.
 
 ## Screens
 
@@ -72,19 +72,24 @@ Profile, in reading order. Existing sections are collapsed to their headings in 
 ```text
 Profile
   Profile Information
+  API tokens                      [+ Create token]
+  A token lets an AI agent manage Databasus
+  directly on your behalf.
+  +----------------------------------------------+
+  | Key  Monitoring                     [Delete] |
+  |      Created on Dec 12, 2026 at 14:32        |
+  +----------------------------------------------+
+  | Key  Backup setup                   [Delete] |
+  |      Created on Dec 10, 2026 at 09:11        |
+  +----------------------------------------------+
   Two-factor authentication (2FA)
   Devices
-  API tokens                     [Create token]
-    Monitoring                         [Delete]
-    Created on Dec 12, 2026 at 14:32:18
-    Backup setup                       [Delete]
-    Created on Dec 10, 2026 at 09:11:23
   Change Password
 ```
 
-Empty: “Create a token to use the API.” Show a loader while reading and the shared translated error with “Retry” on failure. Keep the rest of the profile usable. Refresh the list after creation and deletion using the existing query (`frontend/src/shared/api/useSessionQuery.ts:45-53`).
+Keep the explanation under the heading in muted text. Use a key icon beside each name. At narrow widths, show only the trash icon for Delete and keep its accessible name. Empty: “You have no tokens yet.” Show a loader while reading and the shared translated error with “Retry” on failure. Keep the rest of the profile usable. Refresh the list after creation and deletion using the existing query (`frontend/src/shared/api/useSessionQuery.ts:45-53`).
 
-If the creation response is lost, refresh the list and show “We couldn't confirm token creation. Check the list before trying again.” in the form. Never retry the POST automatically.
+If the creation response is lost or a server or gateway failure leaves the outcome uncertain, refresh the list and show “We couldn't confirm token creation. Check the list before trying again.” in the form. Never retry the POST automatically.
 
 ### Create and copy
 
@@ -93,18 +98,19 @@ If the creation response is lost, refresh the list and show “We couldn't confi
 | Create API token                               [x] |
 | Name                                               |
 | [ Monitoring                                     ] |
-|                            [Cancel] [Create token] |
+|                          [Cancel] [+ Create token] |
 +----------------------------------------------------+
 
 +----------------------------------------------------+
 | API token created                              [x] |
-| Save this token now. You won't see it again.        |
-| [ <new secret>                                   ] |
-|                               [Close] [Copy token] |
+|                     (key icon)                     |
+|     Save this token now. You won't see it again.   |
+| [                  <new secret>                  ] |
+| [        Close         ] [       Copy token      ] |
 +----------------------------------------------------+
 ```
 
-Keep the name on validation errors and prevent duplicate submissions. The rightmost action is primary. Restore focus to an available control on close.
+Keep the name on validation errors and prevent duplicate submissions. Follow the master key dialog's layout with a centered icon and a monospace code block. Show the complete selectable token and wrap it on narrow screens. Focus the primary Copy token button when the result appears. On success, change the button to a check mark and “Copied”. Restore focus to an available control on close.
 
 Use `BrowserClipboard` and the standard notification pattern (`frontend/src/pages/instance-settings/ui/verification-agents/VerificationAgentsComponent.tsx:68-75`). If copying fails, notify the user with “Could not copy the token. Copy it manually.” Keep the same secret selectable in the open dialog. Copying never requests another token.
 
@@ -115,7 +121,7 @@ Reuse `AnchoredConfirmation` on the row's Delete button, as for invitations (`fr
 ```text
 +------------------------------------------+
 | Delete token "Monitoring"?               |
-| Created on Dec 12, 2026 at 14:32:18      |
+| Created on Dec 12, 2026 at 14:32         |
 | Requests using this token will fail.     |
 |                  [Cancel] [Delete token] |
 +------------------------------------------+

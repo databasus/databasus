@@ -20,7 +20,7 @@ func TestNewTokenEncodesOnlyRandomBytes(t *testing.T) {
 
 	cryptotest.SetGlobalRandom(t, seed)
 
-	token, err := newToken()
+	token, err := NewToken()
 	require.NoError(t, err)
 
 	require.Equal(t, base64.RawURLEncoding.EncodeToString(randomBytes), token)

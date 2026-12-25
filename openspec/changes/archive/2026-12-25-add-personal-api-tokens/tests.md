@@ -4,7 +4,7 @@
 
 | Changed | Tests it can break | Why |
 |---|---|---|
-| Profile to script and back | Profile screen tests and `TestPersonalAPITokens` through the contract-checking client | Enter only a name, create in a session, copy once, issue a second token via the first and list across pages. Confirm “Delete token” for the first, check the request uses its ID and observe `401` on reuse. The second token and browser still work. Check empty and pending states, list retry, duplicate submission and closing the result. On a lost response, check the prompt to inspect the list before retrying and the list refresh without a second POST. |
+| Profile to script and back | Profile screen tests and `TestPersonalAPITokens` through the contract-checking client | Enter only a name, create in a session, copy once, issue a second token via the first and list across pages. Check the localized creation time in the prompt and confirm “Delete token” for the second row, check the request uses its ID and observe `401` on reuse. The second token and browser still work. Check empty and pending states, list retry, duplicate submission and closing the result. On a lost response or gateway failure, check the prompt to inspect the list before retrying and the list refresh without a second POST. |
 | Backup history after recovery | `TestRecoveryCycle` | Issue a personal token, capture the archive, delete the token and issue another. After startup recovery and UI import, use the original token alone before signing in to find the last logical backup in the snapshot and exclude the later backup. The later token and old browser session must get `401`. Retain the owner's fresh sign-in check. |
 | Token table and account operations | `TestPersonalAPITokens` | Reject blank names and deletion of another owner's token. Check `no-store`, absence of secrets in lists, storage and logs, and removal of the deleted token's row. Inspect storage only for facts the API cannot expose. |
 | User contract and access middleware | Access mark, session cookie/lifetime/list, password change, cross-origin and disk usage cases | Cover missing, invalid, swapped and mixed credentials, including both valid, one invalid and public operations. A refused write must have no effect. Preserve public access, origin precedence, session renewal, current-device semantics and no new session on Bearer calls. |
@@ -17,7 +17,7 @@
 | Shared credential helpers and diagnostics | Existing session randomness, request identity and Bearer redaction checks | Reusing generation or changing request context can affect browser values, cookie-only session IDs and credential binding. Keep the existing secret masking regression. |
 | Verification-agent boundary | `TestVerificationAgentAuthentication` | Check that a personal token cannot authenticate an agent and its token cannot authenticate a user. |
 | Upgraded installations | `upgrade` | The migration must apply to existing users. The previous release's session token must remain invalid in both transports even after reintroducing Bearer authentication. |
-| App screens mounting Profile and browser client | App, startup, session, screen, URL navigation and API client tests | Profile adds a request. Explicitly serve it in affected fixtures. Exercise account changes during issuance and check the SPA continues using cookies only. |
+| App screens mounting Profile and browser client | App, startup, session, screen, URL navigation and API client tests | Profile adds a request. Explicitly serve it in affected fixtures. Exercise account changes during issuance and in another tab while the result is open and check the SPA continues using cookies only. |
 | One-time copy failure | Profile screen tests | Refuse the clipboard write. Check that the same secret stays selectable, a notification suggests manual copying and no second creation request occurs. |
 | Replacement description | Instance recovery dialog and master key onboarding tests | Check the existing confirmation mentions tokens deleted after the snapshot. Both entry points keep the same confirmation controls and configured second-factor checks. |
 | Seven dictionaries | Dictionary and profile tests | Check key and placeholder parity, live language changes, literal names, and localized dates and errors. |
@@ -34,7 +34,7 @@
 ## Selection
 
 ```tests
-backend ./internal/modules/users -run ^Test(PersonalAPITokens|AccessMark|SessionCookie|SecureSessionCookie|SessionLifetime|SignOut|SignOutEverywhere|ListSessions|DeactivateUser|ActivateUser|ManageAdmins|ChangeUserPassword)$
+backend ./internal/modules/users -run ^Test(ListUsers|PersonalAPITokens|AccessMark|SessionCookie|SecureSessionCookie|SessionLifetime|SignOut|SignOutEverywhere|ListSessions|DeactivateUser|ActivateUser|ManageAdmins|ChangeUserPassword)$
 backend ./internal/modules/users/internal/identity
 backend ./internal/modules/users/internal/sessions -run ^TestNewTokenEncodesOnlyRandomBytes$
 backend ./internal/modules/workspaces -run ^Test(PersonalAPITokenAccess|ListAuditEvents)$
@@ -55,6 +55,7 @@ frontend src/app/ui/ApplicationStartup.test.tsx
 frontend src/app/ui/ApplicationSession.test.tsx
 frontend src/app/ui/ApplicationScreen.test.tsx
 frontend src/app/ui/UrlNavigation.test.tsx
+frontend src/shared/auth/session.test.ts
 frontend src/shared/api/apiClient.test.ts
 frontend src/shared/i18n/dictionaries.test.ts
 suite upgrade

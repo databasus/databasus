@@ -42,7 +42,9 @@ type lostInstallation struct {
 	rootEmail     string
 	memberEmail   string
 	// rootToken is a session the lost installation issued; the snapshot carries it.
-	rootToken string
+	rootToken     string
+	snapshotToken string
+	laterToken    string
 	// remoteBackupID is an encrypted logical backup in the remote storage at the snapshot.
 	remoteDatabaseID uuid.UUID
 	remoteBackupID   uuid.UUID
@@ -92,7 +94,16 @@ func loseSourceInstallation(t *testing.T, cycle *recoveryCycle) lostInstallation
 	root.completeOnboardingStep(t, apiclient.OnboardingStepMASTERKEY)
 	root.completeOnboardingStep(t, apiclient.OnboardingStepSERVERLOSS)
 
+	snapshotToken := apiclient.CreateAPIToken(t, root.Client).JSON201
+
 	archive, sourceRelease := saveDatabasusBackup(t, instance, root, remoteStorageID, unreachableStorageID)
+
+	deletion, err := root.Client.DeleteApiTokenWithResponse(t.Context(), snapshotToken.Id)
+	require.NoError(t, err)
+
+	require.Equal(t, http.StatusNoContent, deletion.StatusCode())
+
+	laterToken := apiclient.CreateAPIToken(t, root.Client).JSON201
 	masterKey := exportMasterKey(t, instance, root)
 	laterBackup := backUpLogically(t, root, remoteDatabase.Id)
 
@@ -108,6 +119,8 @@ func loseSourceInstallation(t *testing.T, cycle *recoveryCycle) lostInstallation
 		rootEmail:        root.Email,
 		memberEmail:      member.Email,
 		rootToken:        root.Token,
+		snapshotToken:    snapshotToken.Token,
+		laterToken:       laterToken.Token,
 		remoteDatabaseID: remoteDatabase.Id,
 		remoteBackupID:   remoteBackup.Id,
 		laterBackupID:    laterBackup.Id,

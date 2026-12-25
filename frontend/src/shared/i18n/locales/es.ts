@@ -1310,6 +1310,25 @@ export const es: typeof en = {
       noChanges: 'No hay cambios que guardar',
       updated: 'Perfil actualizado',
       signOut: 'Cerrar sesión',
+      apiTokens: {
+        createdAt: 'Creado el {{date}}',
+        title: 'Tokens de API',
+        description:
+          'Con un token, un agente de IA puede gestionar Databasus directamente en su nombre.',
+        create: 'Crear token',
+        empty: 'Aún no tiene tokens.',
+        createTitle: 'Crear token de API',
+        created: 'Token de API creado',
+        save: 'Guarde el token ahora. No volverá a mostrarse.',
+        copy: 'Copiar token',
+        copied: 'Copiado',
+        copyFailed: 'No se pudo copiar el token. Cópielo manualmente.',
+        unknown:
+          'No se pudo confirmar la creación del token. Revise la lista antes de volver a intentarlo.',
+        delete: 'Eliminar token',
+        deleteTitle: '¿Eliminar el token «{{name}}»?',
+        consequence: 'Las solicitudes con este token fallarán.',
+      },
       devices: {
         title: 'Dispositivos',
         thisDevice: 'Este dispositivo',
@@ -2658,7 +2677,7 @@ export const es: typeof en = {
     apply: {
       title: 'Sustituir esta instalación',
       description:
-        'Las cuentas, la configuración y el historial de copias de seguridad actuales se sustituyen por la instantánea. Su sesión actual termina y deberá entrar con una cuenta de la copia de seguridad de Databasus.',
+        'Las cuentas, la configuración y el historial de copias de seguridad actuales se sustituyen por la instantánea. Los tokens personales de API de la instantánea volverán a funcionar, incluidos los eliminados desde entonces. Su sesión actual termina y deberá entrar con una cuenta de la copia de seguridad de Databasus.',
       confirmReplacement: 'Entiendo que el estado actual de esta instalación se sustituirá',
       submit: 'Sustituir esta instalación',
     },

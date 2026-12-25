@@ -59,6 +59,44 @@ func TestSignOut(t *testing.T) {
 func TestSignOutEverywhere(t *testing.T) {
 	t.Parallel()
 
+	t.Run("ends browser sessions without revoking the personal token", func(t *testing.T) {
+		t.Parallel()
+
+		app := apptest.New(t)
+		admin := app.CreateAdmin(t)
+		second := app.NewSessionClient(t, signInWithUserAgent(t, app, admin.Email, "Linux"))
+		token := apiclient.CreateAPIToken(t, admin.Client).JSON201
+		client := apiclient.New(t, app.URL, apiclient.WithBearer(token.Token))
+
+		devices := requireSessionPage(t, client, nil, nil)
+
+		require.Len(t, devices.Items, 2)
+
+		for _, device := range devices.Items {
+			require.False(t, device.IsCurrent)
+		}
+
+		current, err := client.SignOutWithResponse(t.Context())
+		require.NoError(t, err)
+
+		requireProblem(t, current.StatusCode(), current.Body, 401, apiclient.ProblemCodeUnauthenticated)
+
+		require.Equal(t, 200, getUser(t, admin.Client, admin.UserID).StatusCode())
+		require.Equal(t, 200, getUser(t, second, admin.UserID).StatusCode())
+
+		all, err := client.SignOutEverywhereWithResponse(t.Context())
+		require.NoError(t, err)
+
+		require.Equal(t, 204, all.StatusCode())
+
+		require.Equal(t, 401, getUser(t, admin.Client, admin.UserID).StatusCode())
+		require.Equal(t, 401, getUser(t, second, admin.UserID).StatusCode())
+
+		app.Clock.Advance(365 * 24 * time.Hour)
+
+		require.Empty(t, requireSessionPage(t, client, nil, nil).Items)
+	})
+
 	t.Run("ends every session of the user and keeps the sessions of other users", func(t *testing.T) {
 		t.Parallel()
 		app := apptest.New(t)

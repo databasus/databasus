@@ -6,9 +6,7 @@ import (
 	"databasus-backend/internal/lib/apierror"
 )
 
-// ErrInvalidSession is every reason a session token does not sign anybody in. The access check
-// answers it with 401 unauthenticated.
-var ErrInvalidSession = errors.New("the session is not valid")
+var ErrInvalidCredential = errors.New("the credential does not identify an active user")
 
 var (
 	ErrRateLimited = &apierror.Problem{
