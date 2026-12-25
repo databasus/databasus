@@ -9,6 +9,9 @@ import (
 )
 
 var (
+	ErrAPITokenNotFound = &apierror.Problem{
+		Code: apierror.CodeNotFound, Detail: "the API token does not exist", Errors: nil,
+	}
 	ErrUserNotFound = &apierror.Problem{
 		Code:   apierror.CodeNotFound,
 		Detail: "the user does not exist",

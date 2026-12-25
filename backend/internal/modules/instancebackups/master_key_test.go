@@ -22,6 +22,24 @@ var mailedCodePattern = regexp.MustCompile(`>(\d{6})<`)
 func TestCreateMasterKeyExport(t *testing.T) {
 	t.Parallel()
 
+	t.Run("accepts the emailed code only with the requesting personal token", func(t *testing.T) {
+		t.Parallel()
+		owner := newTwoFactorInstanceOwner(t)
+		other := owner.RootAdmin
+		first := apiclient.CreateAPIToken(t, owner.RootAdmin.Client).JSON201
+		second := apiclient.CreateAPIToken(t, owner.RootAdmin.Client).JSON201
+		owner.RootAdmin.Client = apiclient.New(t, owner.App.URL, apiclient.WithBearer(first.Token))
+		other.Client = apiclient.New(t, owner.App.URL, apiclient.WithBearer(second.Token))
+
+		code := requireMasterKeyCode(t, owner)
+
+		refused := createMasterKeyExport(t, other, &code)
+
+		requireProblemCode(t, refused.StatusCode(), refused.Body, 400, apiclient.ProblemCodeIdentityProofInvalid)
+
+		require.Equal(t, 201, createMasterKeyExport(t, owner.RootAdmin, &code).StatusCode())
+	})
+
 	t.Run("downloads exactly the installed key once without a code when two-factor sign-in is off", func(t *testing.T) {
 		t.Parallel()
 		owner := newInstanceOwner(t)

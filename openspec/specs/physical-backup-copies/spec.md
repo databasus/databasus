@@ -396,7 +396,7 @@ When the list holds more than one storage, the Monitoring tab SHALL show, next t
 
 ### Requirement: The state of physical copies is available only to those who can see the database
 
-This is a security rule. The copy statuses in the physical backup list, the sync summary, the per-storage values in the WAL stream statistics and the removal loss report SHALL require a session and the right to view the database, the same as reading its physical backup list.
+This is a security rule. The copy statuses in the physical backup list, the sync summary, the per-storage values in the WAL stream statistics and the removal loss report SHALL require user authentication under `api-http-server` and the right to view the database, the same as reading its physical backup list.
 
 #### Scenario: A user outside the database's workspace
 

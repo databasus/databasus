@@ -1226,6 +1226,23 @@ export const zh: typeof en = {
       noChanges: '没有需要保存的更改',
       updated: '个人资料已更新',
       signOut: '退出登录',
+      apiTokens: {
+        createdAt: '创建时间：{{date}}',
+        title: 'API 令牌',
+        description: '使用令牌，AI 智能体可以代表你直接管理 Databasus。',
+        create: '创建令牌',
+        empty: '你还没有令牌。',
+        createTitle: '创建 API 令牌',
+        created: '已创建 API 令牌',
+        save: '请立即保存此令牌。此后将无法再次查看。',
+        copy: '复制令牌',
+        copied: '已复制',
+        copyFailed: '无法复制令牌。请手动复制。',
+        unknown: '无法确认令牌是否已创建。请先检查列表再重试。',
+        delete: '删除令牌',
+        deleteTitle: '删除令牌“{{name}}”？',
+        consequence: '使用此令牌的请求将失败。',
+      },
       devices: {
         title: '设备',
         thisDevice: '当前设备',
@@ -2469,7 +2486,7 @@ export const zh: typeof en = {
     apply: {
       title: '替换当前安装',
       description:
-        '当前的账户、设置和备份历史将被快照替换。你当前的会话会结束，之后需要用 Databasus 备份中的账户登录。',
+        '当前的账户、设置和备份历史将被快照替换。快照中的个人 API 令牌将重新生效，包括在创建快照后删除的令牌。你当前的会话会结束，之后需要用 Databasus 备份中的账户登录。',
       confirmReplacement: '我了解当前安装的状态将被替换',
       submit: '替换此实例',
     },

@@ -166,6 +166,13 @@ describe('Master key onboarding page', () => {
     );
     await user.type(screen.getByLabelText(recovery.form.masterKey), 'source-key');
     await user.click(screen.getByRole('button', { name: recovery.form.upload }));
+
+    expect(
+      await screen.findByText(
+        /Personal API tokens from the snapshot will work again, including those deleted since then\./,
+      ),
+    ).toBeTruthy();
+
     await user.click(
       await screen.findByRole('checkbox', { name: recovery.apply.confirmReplacement }),
     );

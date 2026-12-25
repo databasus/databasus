@@ -92,7 +92,7 @@ export interface paths {
         put?: never;
         /**
          * Activate a user
-         * @description The user signs in again. Only the bootstrap administrator activates an instance admin; anyone else gets 403 `permission_denied`.
+         * @description The user signs in again. Existing personal API tokens resume with the user's current permissions. Only the bootstrap administrator activates an instance admin; anyone else gets 403 `permission_denied`.
          */
         post: operations["activateUser"];
         delete?: never;
@@ -115,7 +115,7 @@ export interface paths {
         put?: never;
         /**
          * Deactivate a user
-         * @description Every session of the user stops working, and sign-in answers `user_deactivated`. Deactivating yourself or the bootstrap administrator gets 403 `permission_denied`, and so does deactivating an instance admin for anyone but the bootstrap administrator.
+         * @description Every browser session ends, and sign-in answers `user_deactivated`. Personal API tokens remain stored but fail authentication while the account is inactive. Deactivating yourself or the bootstrap administrator gets 403 `permission_denied`, and so does deactivating an instance admin for anyone but the bootstrap administrator.
          */
         post: operations["deactivateUser"];
         delete?: never;
@@ -264,6 +264,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your personal API tokens
+         * @description Only your own tokens, ordered by creation time then ID, both descending.
+         */
+        get: operations["listApiTokens"];
+        put?: never;
+        /**
+         * Create a personal API token
+         * @description Create a named token for your own account using a session or another personal token. Save the secret now. Tokens never expire and follow all changes to your permissions. Even a Viewer can start and download logical backups, restore them with destination credentials and request physical restore tokens. A blank name returns 400 `invalid_request`.
+         */
+        post: operations["createApiToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api-tokens/{apiTokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a personal API token
+         * @description Delete one of your tokens by ID. Its next protected request fails with 401. Other tokens and browser sessions keep working. An absent or foreign ID returns 404.
+         */
+        delete: operations["deleteApiToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions": {
         parameters: {
             query?: never;
@@ -273,7 +317,7 @@ export interface paths {
         };
         /**
          * List the active sessions of the signed-in user
-         * @description Only the caller's own sessions that have not ended, the most recently used first. `isCurrent` marks the session that sent the request.
+         * @description Only the caller's own sessions that have not ended, the most recently used first. `isCurrent` marks the session that sent the request. With Bearer it is false for every device.
          */
         get: operations["listSessions"];
         put?: never;
@@ -284,7 +328,7 @@ export interface paths {
         post: operations["signIn"];
         /**
          * Sign out on all devices
-         * @description Ends every session of the signed-in user, the one that sends the request included. Other users' sessions keep working.
+         * @description Ends every session of the signed-in user, the one that sends the request included. Other users' sessions and personal API tokens keep working, including the token used for this request.
          */
         delete: operations["signOutEverywhere"];
         options?: never;
@@ -303,7 +347,7 @@ export interface paths {
         put?: never;
         /**
          * Sign out of the current session
-         * @description Ends the session that sends the request. The user's other sessions keep working.
+         * @description Ends the session that sends the request. The user's other sessions keep working. A Bearer request has no current session and returns 401 `unauthenticated`.
          */
         post: operations["signOut"];
         delete?: never;
@@ -2169,7 +2213,7 @@ export interface paths {
         put?: never;
         /**
          * Ask root admin's second factor to confirm a master-key export
-         * @description Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session, expires after five minutes and confirms only a master-key export. One code a minute.
+         * @description Only root admin requests one, and only an instance that requires two-factor sign-in needs it; without the requirement the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: the export then takes a current app code or an unused recovery code. Otherwise a code is emailed: without a system mail server or a usable address on root admin's account the answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key from the host. The emailed code is bound to the requesting session or personal token, expires after five minutes and confirms only a master-key export. One code a minute.
          */
         post: operations["requestMasterKeyConfirmation"];
         delete?: never;
@@ -2189,7 +2233,7 @@ export interface paths {
         put?: never;
         /**
          * Get a single-use token that downloads the master key
-         * @description Only root admin exports the key. When the instance does not require two-factor sign-in, root admin's session is enough and `code` is ignored. When it does, the request carries the emailed `code` from `requestMasterKeyConfirmation`, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing, wrong, expired, used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here, downloads the key once and expires after 60 seconds. This is the one operation chain that lets a stored secret leave the server: `downloadMasterKey` returns exactly the existing master key as an attachment, and no JSON response ever carries it. The audit log records the export without the code, the token or the key.
+         * @description Only root admin exports the key. When the instance does not require two-factor sign-in, root admin's session or personal token is enough and `code` is ignored. When it does, the request carries the emailed `code` from `requestMasterKeyConfirmation` with the same credential, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing, wrong, expired, used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here, downloads the key once and expires after 60 seconds. This is the one operation chain that lets a stored secret leave the server: `downloadMasterKey` returns exactly the existing master key as an attachment, and no JSON response ever carries it. The audit log records the export without the code, the token or the key.
          */
         post: operations["createMasterKeyExport"];
         delete?: never;
@@ -2295,7 +2339,7 @@ export interface paths {
         put?: never;
         /**
          * Ask root admin's second factor to confirm applying this recovery
-         * @description Only root admin requests one. While the instance does not require two-factor sign-in the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: apply then takes a current app code or an unused recovery code. Otherwise an emailed code expires after five minutes and confirms only this recovery with its archive fingerprint, for the current session; without a system mail server or a usable address the answer is 409 `identity_proof_unavailable`. A recovery that is not ready gets 409 `recovery_not_ready`. One code a minute.
+         * @description Only root admin requests one. While the instance does not require two-factor sign-in the answer is 409 `identity_proof_unavailable`. When root admin has a connected authenticator app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: apply then takes a current app code or an unused recovery code. Otherwise an emailed code expires after five minutes and confirms only this recovery with its archive fingerprint, for the current session or personal token; without a system mail server or a usable address the answer is 409 `identity_proof_unavailable`. A recovery that is not ready gets 409 `recovery_not_ready`. One code a minute.
          */
         post: operations["requestInstanceRecoveryConfirmation"];
         delete?: never;
@@ -2318,7 +2362,7 @@ export interface paths {
         put?: never;
         /**
          * Replace this installation with the prepared recovery
-         * @description Only root admin applies, with `isReplacementConfirmed`. While the instance requires two-factor sign-in the apply also needs the code emailed for this recovery in this session, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing or wrong code, a master-key export code or a code for another recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`. The answer is 202 once the apply is recorded durably, before the service stops. Publication then drains all work, replaces the database and the master key, and serves the recovered installation in the same process with its schedules running; every session ends, and sign-in uses the accounts of the snapshot. Repeating apply for an accepted recovery returns its current state without a second publication.
+         * @description Only root admin applies, with `isReplacementConfirmed`. While the instance requires two-factor sign-in the apply also needs the code emailed for this recovery with the same session or personal token, or a current app code or an unused recovery code when root admin has a connected authenticator app; a missing or wrong code, a master-key export code or a code for another recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`. The answer is 202 once the apply is recorded durably, before the service stops. Publication then drains all work, replaces the database and the master key, and serves the recovered installation in the same process with its schedules running; every session ends, and sign-in uses the accounts of the snapshot. Personal API tokens return to their snapshot state, including tokens deleted since then. Later tokens disappear. Temporary credentials and verification agent tokens are cleared. Repeating apply for an accepted recovery returns its current state without a second publication.
          */
         post: operations["applyInstanceRecovery"];
         delete?: never;
@@ -2612,6 +2656,21 @@ export interface components {
              * @description The ID of the signed-in user
              */
             userId: string;
+        };
+        /** @description A personal API token belonging to the caller */
+        ApiToken: {
+            /**
+             * Format: uuid
+             * @description Public identifier for deletion
+             */
+            id: string;
+            /** @description The name chosen by the owner */
+            name: string;
+            /**
+             * Format: date-time
+             * @description When the token was created
+             */
+            createdAt: string;
         };
         /** @description An active session of the signed-in user */
         Session: {
@@ -6135,6 +6194,99 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listApiTokens: {
+        parameters: {
+            query?: {
+                /** @description The largest number of tokens on the page */
+                limit?: number;
+                /** @description The `nextCursor` of the previous page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of tokens without secrets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ApiToken"][];
+                        /** @description Absent on the last page */
+                        nextCursor?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createApiToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The name to display in the profile. */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A nonblank name for the token */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The token and its secret, disclosed once */
+            201: {
+                headers: {
+                    /** @description Prevents caching of the secret */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiToken"] & {
+                        /** @description Send this secret as a Bearer token */
+                        token: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteApiToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The public ID from the token list */
+                apiTokenId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The token was deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

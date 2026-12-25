@@ -18,9 +18,9 @@ var (
 		Detail: "too many identity confirmations; wait a minute",
 		Errors: nil,
 	}
-	errNoSession = &apierror.Problem{
+	errNoCredential = &apierror.Problem{
 		Code:   apierror.CodeUnauthenticated,
-		Detail: "the request has no session",
+		Detail: "the request has no user credential",
 		Errors: nil,
 	}
 )

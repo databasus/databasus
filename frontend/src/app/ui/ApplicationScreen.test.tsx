@@ -49,6 +49,7 @@ const renderDiskUsage = async ({
       unusedRecoveryCodeCount: null,
     }),
     mockApi.get('/workspaces', 200, { items: [] }),
+    mockApi.get('/api-tokens', 200, { items: [] }),
     mockApi.get('/sessions', 200, { items: [] }),
     mockApi.get('/instance-settings', 200, {
       isAllowExternalRegistrations: false,
@@ -161,6 +162,7 @@ describe('Requiring the authenticator app from the instance settings', () => {
     mockServer.use(
       mockApi.get('/users/{userId}', 200, account),
       mockApi.get('/workspaces', 200, { items: [] }),
+      mockApi.get('/api-tokens', 200, { items: [] }),
       mockApi.get('/sessions', 200, { items: [] }),
       mockApi.get('/instance-settings', 200, settings),
       mockApi.put('/instance-settings', 200, {

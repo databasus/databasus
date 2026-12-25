@@ -10,12 +10,12 @@ import (
 
 const tokenByteCount = 32
 
-func newToken() (string, error) {
+func NewToken() (string, error) {
 	tokenBytes := make([]byte, tokenByteCount)
 
 	_, err := rand.Read(tokenBytes)
 	if err != nil {
-		return "", fmt.Errorf("generate the session token: %w", err)
+		return "", fmt.Errorf("generate a random token: %w", err)
 	}
 
 	return base64.RawURLEncoding.EncodeToString(tokenBytes), nil

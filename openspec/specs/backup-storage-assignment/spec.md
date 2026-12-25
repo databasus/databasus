@@ -332,7 +332,7 @@ A physical backup whose execution succeeds after its storage left the config's l
 
 ### Requirement: Current cleanup counts obey database and workspace access
 
-Reading current cleanup SHALL require a session and permission to view the database's current workspace. An instance administrator SHALL retain existing workspace-access privileges. A non-admin outside the workspace SHALL receive 404 with code `not_found`; no session SHALL receive 401 with code `unauthenticated`.
+Reading current cleanup SHALL require user authentication under `api-http-server` and permission to view the database's current workspace. An instance administrator SHALL retain existing workspace-access privileges. A non-admin outside the workspace SHALL receive 404 with code `not_found`; an unauthenticated request SHALL receive 401 with code `unauthenticated`.
 
 Counts SHALL include only that database's obligations attributed to its current workspace. Later transfer SHALL NOT move earlier cleanup attribution or reveal previous-workspace cleanup to new viewers. Responses SHALL contain aggregate pending and failed-file counts only, without provider errors, file names, credentials, signed addresses or inaccessible storage identities. Duplicate deletion requests SHALL NOT move a file's original attribution to a later workspace. Source-storage deletion SHALL continue to follow that storage's own editing permissions.
 
@@ -353,7 +353,7 @@ Counts SHALL include only that database's obligations attributed to its current 
 
 #### Scenario: No session
 
-- **WHEN** a caller without a session reads cleanup counts
+- **WHEN** a caller with neither a valid session nor a valid personal token reads cleanup counts
 - **THEN** the response is 401 with code `unauthenticated`
 
 #### Scenario: A database is transferred again

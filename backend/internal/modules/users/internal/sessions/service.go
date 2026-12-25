@@ -28,7 +28,7 @@ func NewService(deps Deps) *Service {
 // Issue runs inside the sign-in's transaction when there is one, so a sign-in that rolls back leaves
 // no session.
 func (s *Service) Issue(ctx context.Context, userID uuid.UUID, device Device) (Issued, error) {
-	token, err := newToken()
+	token, err := NewToken()
 	if err != nil {
 		return Issued{}, err
 	}

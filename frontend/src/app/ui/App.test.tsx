@@ -35,6 +35,7 @@ const openProfile = async (isTwoFactorAuthRequired: boolean) => {
       unusedRecoveryCodeCount: null,
     }),
     mockApi.get('/workspaces', 200, { items: [] }),
+    mockApi.get('/api-tokens', 200, { items: [] }),
     mockApi.get('/sessions', 200, { items: [] }),
     mockApi.get('/instance-settings', 200, {
       isAllowExternalRegistrations: false,

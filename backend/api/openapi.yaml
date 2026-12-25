@@ -3,12 +3,22 @@ info:
   title: Databasus API
   version: 1.0.0
   description: >-
-    The API of a Databasus instance, which its web interface calls. Every error
-    answers with a `Problem` body whose `code` tells the cause apart.
+    Scripts and AI agents can manage Databasus without the web interface through this same API.
+    Databasus handles scheduling, retention and recovery. Building your own backup workflow
+    with WAL-G or pgBackRest is a separate use case.
+
+    Send either `Authorization: Bearer <personal API token>` or the `databasus_session` cookie.
+    Sending both now returns 400 `invalid_request` even on public operations or with invalid
+    credentials. The cross-site check runs first. Protected operations return 401
+    `unauthenticated` without a valid credential. Every error returns a `Problem` with a `code`.
+
+    Personal tokens use the owner's current permissions, including admin access. All confirmations
+    still apply. An agent can ask the owner for a required one-time code and continue with the same token.
 servers:
   - url: /api/v1
 security:
   - sessionCookie: []
+  - personalToken: []
 tags:
   - name: system
     description: The running Databasus instance itself
@@ -222,7 +232,8 @@ paths:
       tags: [users]
       summary: Activate a user
       description: >-
-        The user signs in again. Only the bootstrap administrator activates an instance admin; anyone else gets 403 `permission_denied`.
+        The user signs in again. Existing personal API tokens resume with the user's current permissions.
+        Only the bootstrap administrator activates an instance admin; anyone else gets 403 `permission_denied`.
       x-access: admin
       responses:
         "200":
@@ -247,7 +258,9 @@ paths:
       tags: [users]
       summary: Deactivate a user
       description: >-
-        Every session of the user stops working, and sign-in answers `user_deactivated`. Deactivating yourself or the bootstrap administrator gets 403 `permission_denied`, and so does deactivating an instance admin for anyone but the bootstrap administrator.
+        Every browser session ends, and sign-in answers `user_deactivated`. Personal API tokens
+        remain stored but fail authentication while the account is inactive.
+        Deactivating yourself or the bootstrap administrator gets 403 `permission_denied`, and so does deactivating an instance admin for anyone but the bootstrap administrator.
       x-access: admin
       responses:
         "200":
@@ -485,6 +498,123 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /api-tokens:
+    post:
+      operationId: createApiToken
+      tags: [users]
+      summary: Create a personal API token
+      description: >-
+        Create a named token for your own account using a session or another personal token.
+        Save the secret now. Tokens never expire and follow all changes to your permissions.
+        Even a Viewer can start and download logical backups, restore them with destination
+        credentials and request physical restore tokens. A blank name returns 400 `invalid_request`.
+      requestBody:
+        required: true
+        description: The name to display in the profile.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  description: A nonblank name for the token
+      responses:
+        "201":
+          description: The token and its secret, disclosed once
+          headers:
+            Cache-Control:
+              description: Prevents caching of the secret
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiToken"
+                  - type: object
+                    required: [token]
+                    properties:
+                      token:
+                        type: string
+                        description: Send this secret as a Bearer token
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    get:
+      operationId: listApiTokens
+      tags: [users]
+      summary: List your personal API tokens
+      description: Only your own tokens, ordered by creation time then ID, both descending.
+      parameters:
+        - name: limit
+          in: query
+          description: The largest number of tokens on the page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: after
+          in: query
+          description: The `nextCursor` of the previous page
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of tokens without secrets
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ApiToken"
+                  nextCursor:
+                    type: string
+                    description: Absent on the last page
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api-tokens/{apiTokenId}:
+    delete:
+      operationId: deleteApiToken
+      tags: [users]
+      summary: Delete a personal API token
+      description: >-
+        Delete one of your tokens by ID. Its next protected request fails with 401.
+        Other tokens and browser sessions keep working. An absent or foreign ID returns 404.
+      parameters:
+        - name: apiTokenId
+          in: path
+          required: true
+          description: The public ID from the token list
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: The token was deleted
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /sessions:
     post:
       operationId: signIn
@@ -545,7 +675,7 @@ paths:
       summary: List the active sessions of the signed-in user
       description: >-
         Only the caller's own sessions that have not ended, the most recently used first.
-        `isCurrent` marks the session that sent the request.
+        `isCurrent` marks the session that sent the request. With Bearer it is false for every device.
       parameters:
         - name: limit
           in: query
@@ -579,7 +709,7 @@ paths:
       summary: Sign out on all devices
       description: >-
         Ends every session of the signed-in user, the one that sends the request included. Other
-        users' sessions keep working.
+        users' sessions and personal API tokens keep working, including the token used for this request.
       responses:
         "204":
           description: Every session of the user has ended
@@ -602,6 +732,7 @@ paths:
       summary: Sign out of the current session
       description: >-
         Ends the session that sends the request. The user's other sessions keep working.
+        A Bearer request has no current session and returns 401 `unauthenticated`.
       responses:
         "204":
           description: The session has ended
@@ -4331,7 +4462,7 @@ paths:
         method: the export then takes a current app code or an unused recovery code. Otherwise a code
         is emailed: without a system mail server or a usable address on root admin's account the
         answer is 409 `identity_proof_unavailable`, and the interface explains how to copy the key
-        from the host. The emailed code is bound to the requesting session, expires after five
+        from the host. The emailed code is bound to the requesting session or personal token, expires after five
         minutes and confirms only a master-key export. One code a minute.
       x-access: admin
       responses:
@@ -4358,8 +4489,8 @@ paths:
       summary: Get a single-use token that downloads the master key
       description: >-
         Only root admin exports the key. When the instance does not require two-factor sign-in, root
-        admin's session is enough and `code` is ignored. When it does, the request carries the
-        emailed `code` from `requestMasterKeyConfirmation`, or a current app code or an unused
+        admin's session or personal token is enough and `code` is ignored. When it does, the request carries the
+        emailed `code` from `requestMasterKeyConfirmation` with the same credential, or a current app code or an unused
         recovery code when root admin has a connected authenticator app; a missing, wrong, expired,
         used or wrong-purpose code gets 400 `identity_proof_invalid`, and wrong app or recovery codes
         count toward the limit of ten an hour, beyond which the answer is 429 `too_many_wrong_codes`. The token is returned only here,
@@ -4565,7 +4696,7 @@ paths:
         app, no mail is sent and the answer names the `AUTHENTICATOR_APP` method: apply then takes a
         current app code or an unused recovery code. Otherwise an emailed code expires after five
         minutes and confirms only this recovery with its archive fingerprint, for the current
-        session; without a system mail server or a usable address the answer is 409
+        session or personal token; without a system mail server or a usable address the answer is 409
         `identity_proof_unavailable`. A recovery that is not ready gets 409 `recovery_not_ready`.
         One code a minute.
       x-access: admin
@@ -4599,14 +4730,16 @@ paths:
       summary: Replace this installation with the prepared recovery
       description: >-
         Only root admin applies, with `isReplacementConfirmed`. While the instance requires
-        two-factor sign-in the apply also needs the code emailed for this recovery in this session,
+        two-factor sign-in the apply also needs the code emailed for this recovery with the same session or personal token,
         or a current app code or an unused recovery code when root admin has a connected
         authenticator app; a missing or wrong code, a master-key export code or a code for another
         recovery gets 400 `identity_proof_invalid`. A recovery that is not ready gets 409 `recovery_not_ready`.
         The answer is 202 once the apply is recorded durably, before the service stops. Publication
         then drains all work, replaces the database and the master key, and serves the recovered
         installation in the same process with its schedules running; every session ends, and sign-in uses the accounts
-        of the snapshot. Repeating apply for an accepted recovery returns its current state without
+        of the snapshot. Personal API tokens return to their snapshot state, including tokens
+        deleted since then. Later tokens disappear. Temporary credentials and verification agent
+        tokens are cleared. Repeating apply for an accepted recovery returns its current state without
         a second publication.
       x-access: admin
       requestBody:
@@ -4802,14 +4935,17 @@ components:
         type: string
         format: uuid
   securitySchemes:
+    personalToken:
+      type: http
+      scheme: bearer
+      description: A personal API token issued by `createApiToken`. Send it without the session cookie.
     sessionCookie:
       type: apiKey
       in: cookie
       name: databasus_session
       description: >-
         The session cookie that a completed sign-in sets. The page's JavaScript cannot read it, and
-        no response body carries its value. An operation without `x-access: public` answers 401
-        `unauthenticated` without a valid one. A session has no time limit. It ends at a sign-out,
+        no response body carries its value. A session has no time limit. It ends at a sign-out,
         and when a password change or reset, a deactivation or an authenticator app reset ends every
         session of its user. A request that records a use of the session, at most once every five
         minutes, answers with a renewed cookie. A `POST`, `PUT`, `PATCH` or
@@ -5240,6 +5376,22 @@ components:
           type: string
           format: uuid
           description: The ID of the signed-in user
+    ApiToken:
+      type: object
+      description: A personal API token belonging to the caller
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Public identifier for deletion
+        name:
+          type: string
+          description: The name chosen by the owner
+        createdAt:
+          type: string
+          format: date-time
+          description: When the token was created
     Session:
       type: object
       description: An active session of the signed-in user

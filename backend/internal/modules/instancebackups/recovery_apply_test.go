@@ -87,6 +87,21 @@ func TestApplyInstanceRecovery(t *testing.T) {
 		assert.Equal(t, apiclient.InstanceRecoveryStatusAPPLYING, applyResponse.JSON202.Status)
 	})
 
+	t.Run("accepts the apply with a code emailed for this recovery and personal token", func(t *testing.T) {
+		t.Parallel()
+
+		owner := newTwoFactorInstanceOwner(t)
+		prepared := owner.App.PrepareRecovery(t)
+		token := apiclient.CreateAPIToken(t, owner.RootAdmin.Client).JSON201
+		owner.RootAdmin.Client = apiclient.New(t, owner.App.URL, apiclient.WithBearer(token.Token))
+
+		code := requireRecoveryCode(t, owner, prepared.ID)
+
+		response := applyRecovery(t, owner.RootAdmin, prepared.ID, new(code))
+
+		require.Equal(t, http.StatusAccepted, response.StatusCode())
+	})
+
 	t.Run("accepts the apply with a code emailed for this recovery", func(t *testing.T) {
 		t.Parallel()
 		owner := newTwoFactorInstanceOwner(t)
