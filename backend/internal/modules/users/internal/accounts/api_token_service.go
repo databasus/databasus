@@ -7,7 +7,9 @@ import (
 	"github.com/google/uuid"
 
 	"databasus-backend/internal/lib/apierror"
+	"databasus-backend/internal/lib/audit"
 	"databasus-backend/internal/lib/database"
+	"databasus-backend/internal/lib/logging"
 	"databasus-backend/internal/modules/users/internal/identity"
 	"databasus-backend/internal/modules/users/internal/sessions"
 )
@@ -29,12 +31,43 @@ func (s *Service) CreateAPIToken(ctx context.Context, name string) (IssuedAPITok
 		)
 	}
 
+	return s.issueAPIToken(ctx, tokenRequest{ownerID: actor.UserID, name: name, actor: &actor})
+}
+
+func (s *Service) CreateAPITokenFromConsole(ctx context.Context, email string) (string, error) {
+	user, isFound, err := s.repository.getByEmail(ctx, email)
+	if err != nil {
+		return "", err
+	}
+
+	if !isFound {
+		return "", ErrConsoleUserNotFound
+	}
+
+	if !user.IsActive() {
+		return "", ErrConsoleUserInactive
+	}
+
+	ctx = logging.With(ctx, "target_user_id", user.ID.String())
+	issued, err := s.issueAPIToken(ctx, tokenRequest{ownerID: user.ID, name: "CLI", consoleEmail: user.Email})
+
+	return issued.Token, err
+}
+
+type tokenRequest struct {
+	ownerID      uuid.UUID
+	name         string
+	actor        *identity.Actor
+	consoleEmail string
+}
+
+func (s *Service) issueAPIToken(ctx context.Context, request tokenRequest) (IssuedAPIToken, error) {
 	random, err := sessions.NewToken()
 	if err != nil {
 		return IssuedAPIToken{}, err
 	}
 
-	metadata := APIToken{ID: uuid.New(), Name: name, CreatedAt: s.clock.Now().UTC()}
+	metadata := APIToken{ID: uuid.New(), Name: request.name, CreatedAt: s.clock.Now().UTC()}
 	issued := IssuedAPIToken{
 		APIToken: metadata,
 		Token:    "dbs_" + random,
@@ -42,13 +75,20 @@ func (s *Service) CreateAPIToken(ctx context.Context, name string) (IssuedAPITok
 
 	err = s.transactor.Transaction(ctx, func(ctx context.Context) error {
 		err := s.repository.insertAPIToken(ctx, tokenRecord{
-			APIToken: issued.APIToken, UserID: actor.UserID, TokenSha256: sessions.GetTokenSha256(issued.Token),
+			APIToken: issued.APIToken, UserID: request.ownerID, TokenSha256: sessions.GetTokenSha256(issued.Token),
 		})
 		if err != nil {
 			return err
 		}
 
-		return s.recordTokenEvent(ctx, actor, "API token created")
+		if request.actor != nil {
+			return s.recordTokenEvent(ctx, *request.actor, "API token created")
+		}
+
+		return s.auditLog.Record(ctx, audit.Event{
+			Author: nil, WorkspaceID: nil,
+			Message: "API token created from the host console: " + request.consoleEmail,
+		})
 	})
 	if err != nil {
 		return IssuedAPIToken{}, err

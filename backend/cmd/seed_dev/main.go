@@ -27,7 +27,7 @@ const (
 )
 
 func main() {
-	log := logging.NewStdout().GetLogger()
+	log := logging.NewConsole(os.Stdout).GetLogger()
 
 	params, err := loadSeedParams()
 	if err != nil {

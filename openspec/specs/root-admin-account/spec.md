@@ -321,15 +321,26 @@ Documented command examples SHALL NOT present `admin` as the address an owner is
 
 ### Requirement: An operator can create an account from the host
 
-An operator with shell access to the running instance SHALL be able to create an account by running a console command that takes the account's email address, its password and its role, administrator or member, and optionally a display name. When no display name is given, the account SHALL be named after the part of its address before the `@`.
+An operator with shell access to the running instance SHALL be able to create an account by supplying a valid email address and a role, administrator or member. The password and display name SHALL be optional. Without a display name the account SHALL use the part of its address before the `@`.
 
-The created account SHALL be active and hold the given password at once: it SHALL sign in with that address and password without completing any registration or invitation step, and the console password reset SHALL change its password the way it does for any other account.
+The created account SHALL be active and accept its supplied or generated password at once without registration or invitation. The console password reset SHALL work as for any other account. Creation SHALL work even when open registration is disabled.
 
-The command SHALL create the account whether or not the instance allows open registration.
+The command SHALL refuse an invalid address, a supplied password shorter than eight characters or a missing or invalid role, including on an empty instance.
 
-The command SHALL refuse, creating nothing, when the address is not a syntactically valid email address, when the password is shorter than eight characters, or when the role is missing or is neither administrator nor member.
+On creation the confirmation SHALL show the saved display name, email and role, marking the bootstrap administrator as root. Every account the command creates SHALL be recorded in the audit log with its address and role, and the entry SHALL say that the account was created from the host console.
 
-Every account the command creates SHALL be recorded in the audit log with its address and role, and the entry SHALL say that the account was created from the host console.
+#### Scenario: The first administrator receives a generated password
+
+- **WHEN** an operator runs `--create-user --email=ops@example.com --role=admin` on an instance with no accounts
+- **THEN** the account named `ops` becomes the sole bootstrap administrator
+- **AND** the output shows the name `ops`, email `ops@example.com`, administrator role, root status and generated password
+- **AND** the owner can sign in with those credentials
+
+#### Scenario: An operator supplies the owner's name and password
+
+- **WHEN** the operator provides a valid email, name, password and `--role=admin` on an empty instance
+- **THEN** the first administrator has that name and can sign in with the supplied password
+- **AND** the confirmation shows the saved name, email, administrator role and root status without echoing the password
 
 #### Scenario: Provisioning an administrator on an instance that already holds accounts
 
@@ -355,8 +366,13 @@ Every account the command creates SHALL be recorded in the audit log with its ad
 
 #### Scenario: Refusing invalid input
 
-- **WHEN** an operator runs the command with a value that is not an email address, a password of seven characters, no role, or a role other than administrator or member such as `owner`
+- **WHEN** an operator supplies an invalid address, a seven-character password, no role or an unsupported role such as `owner`
 - **THEN** the command fails, says what is wrong, and no account is created
+
+#### Scenario: An explicitly empty value is invalid
+
+- **WHEN** an operator supplies `--password=` or `--role=` with an otherwise valid first-account command
+- **THEN** the command fails, identifies the invalid argument, creates no account and prints no generated password
 
 ### Requirement: An account created from the host claims an empty instance under the first-account rule
 
@@ -416,15 +432,15 @@ Running the command for an address that belongs to any other account SHALL fail 
 - **WHEN** an operator creates an administrator account for an address whose active administrator account signs in through Google or GitHub and has no password
 - **THEN** the command fails, and the account still has no password
 
-### Requirement: Creating an account from the host stays at host trust level and prints no secret
+### Requirement: Host-only account creation never prints a supplied password or password hash
 
 Creating an account without registration SHALL be available only to a caller who can already execute commands inside the running instance, the same trust level the console password reset requires. The instance SHALL NOT expose it over the network.
 
-The command's output and log lines SHALL NOT contain the password or its hash.
+The command SHALL never print a supplied password or any password hash. The only password it SHALL display is the one generated for a newly created account, under the one-time disclosure rule below.
 
 #### Scenario: Reading the command's output
 
-- **WHEN** an operator creates an account from the console, runs the same command again, and runs it once more with input it refuses
+- **WHEN** an operator creates an account with a supplied password, runs the same command again, and runs it once more with input it refuses
 - **THEN** none of the three outputs and no log line contains the password or a password hash
 
 ### Requirement: The console password reset refuses short passwords
@@ -576,3 +592,27 @@ Human verification, when configured, and the existing limit of ten attempts per 
 
 - **WHEN** a sign-in request fails the configured human-verification challenge
 - **THEN** it receives the human-verification refusal without an account-specific reason
+
+### Requirement: A generated account password is disclosed only on creation
+
+When the operator omits `--password` for a new account, the console SHALL generate a secure random 24-character password with lower and upper case letters, digits and special characters. It SHALL reveal the password once on success. A refusal or unchanged account SHALL yield no password. Passwords and hashes SHALL stay out of logs, audit events and telemetry.
+
+#### Scenario: A member receives a generated password
+
+- **WHEN** an operator creates a member without a password on an instance with a root administrator
+- **THEN** the password printed at creation works for that member and the audit log records creation without credentials
+
+#### Scenario: A deployment repeats an explicit role
+
+- **WHEN** an operator repeats creation without a password for the same active password-bearing user and matching explicit role
+- **THEN** the command reports success without generating, revealing or changing a password
+- **AND** the original credentials and sessions still work
+
+### Requirement: The host setup guide covers access without the UI
+
+The published password guide SHALL explain in every supported language how to create the first owner with `--role=admin`, specify a role for every user, supply an optional password and issue a token by an active user's email in Docker. It SHALL describe one-time output and token deletion in the user's profile.
+
+#### Scenario: An operator sets up a container from a script
+
+- **WHEN** the operator consults the account creation instructions
+- **THEN** they find both commands and learn that omitting `-t` sends only the token to stdout during issuance

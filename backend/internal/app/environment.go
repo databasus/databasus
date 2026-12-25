@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -111,29 +112,35 @@ func GetPublicExternalEndpoints() ExternalEndpoints {
 	}
 }
 
-// LoadEnvironment reads the configuration and builds the logging. When the configuration cannot be
-// loaded, it reports the error through a stdout-only logger, because the settings of the other log
-// sinks are part of what failed.
-func LoadEnvironment(ctx context.Context, spec config.LoadSpec) (*Environment, error) {
-	return LoadWithReporter(ctx, spec, func(string) {})
+type StartupConsole struct {
+	Report func(string)
+	Logs   io.Writer
 }
 
-func LoadWithReporter(ctx context.Context, spec config.LoadSpec, reportStartup func(string)) (*Environment, error) {
+func LoadEnvironment(ctx context.Context, spec config.LoadSpec) (*Environment, error) {
+	return LoadWithReporter(ctx, spec, StartupConsole{Report: func(string) {}, Logs: os.Stdout})
+}
+
+func LoadWithReporter(ctx context.Context, spec config.LoadSpec, console StartupConsole) (*Environment, error) {
 	loadedConfig, report, err := config.Load(spec)
 	if err != nil {
-		stdoutLogger := logging.NewStdout().GetLogger()
-		logReport(ctx, stdoutLogger, report)
-		stdoutLogger.ErrorContext(ctx, "configuration could not be loaded", slog.Any("error", err))
+		logger := logging.NewConsole(console.Logs).GetLogger()
+		logReport(ctx, logger, report)
+		logger.ErrorContext(ctx, "configuration could not be loaded", slog.Any("error", err))
 
 		return nil, fmt.Errorf("load the configuration: %w", err)
 	}
 
-	environment, err := NewEnvironment(ctx, loadedConfig, clock.NewSystem())
+	environment, err := buildEnvironment(
+		ctx,
+		loadedConfig,
+		environmentOptions{clock: clock.NewSystem(), logs: console.Logs},
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	environment.reportStartup = reportStartup
+	environment.reportStartup = console.Report
 
 	appLogger := environment.Logging.GetLogger()
 	logReport(ctx, appLogger, report)
@@ -146,14 +153,31 @@ func LoadWithReporter(ctx context.Context, spec config.LoadSpec, reportStartup f
 // such as the one a test application assembles with a clock it moves, and points sign-in at the
 // public external endpoints.
 func NewEnvironment(ctx context.Context, loadedConfig config.Config, clockSource clock.Source) (*Environment, error) {
+	return buildEnvironment(ctx, loadedConfig, environmentOptions{clock: clockSource, logs: os.Stdout})
+}
+
+type environmentOptions struct {
+	clock clock.Source
+	logs  io.Writer
+}
+
+func buildEnvironment(
+	ctx context.Context,
+	loadedConfig config.Config,
+	options environmentOptions,
+) (*Environment, error) {
+	clockSource := options.clock
+
 	if err := privatefiles.ValidateTempDirectory(loadedConfig.GetPrivateTempDir()); err != nil {
-		logging.NewStdout().GetLogger().ErrorContext(ctx, "unsafe Desktop profile", slog.Any("error", err))
+		logging.NewConsole(options.logs).GetLogger().ErrorContext(ctx, "unsafe Desktop profile", slog.Any("error", err))
 		return nil, err
 	}
 
-	loadedLogging, err := logging.New(ctx, loadedConfig)
+	loadedLogging, err := logging.New(ctx, loadedConfig, options.logs)
 	if err != nil {
-		logging.NewStdout().GetLogger().ErrorContext(ctx, "logging could not be configured", slog.Any("error", err))
+		logging.NewConsole(options.logs).
+			GetLogger().
+			ErrorContext(ctx, "logging could not be configured", slog.Any("error", err))
 
 		return nil, fmt.Errorf("configure logging: %w", err)
 	}

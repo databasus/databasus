@@ -13,6 +13,7 @@ type ConsoleCommandKind string
 const (
 	ConsoleCommandListAdmins       ConsoleCommandKind = "list-admins"
 	ConsoleCommandCreateUser       ConsoleCommandKind = "create-user"
+	ConsoleCommandCreateAPIToken   ConsoleCommandKind = "create-api-token"
 	ConsoleCommandResetPassword    ConsoleCommandKind = "reset-password"
 	ConsoleCommandDisableTwoFactor ConsoleCommandKind = "disable-2fa"
 	ConsoleCommandResetTwoFactor   ConsoleCommandKind = "reset-2fa"
@@ -23,9 +24,10 @@ type ConsoleCommand struct {
 	Email       string
 	NewPassword string
 	// Password, Role and Name describe the account ConsoleCommandCreateUser creates.
-	Password string
-	Role     string
-	Name     string
+	Password               string
+	ShouldGeneratePassword bool
+	Role                   string
+	Name                   string
 }
 
 // RunConsoleCommand performs one console command and returns the text to print. It starts no
@@ -36,6 +38,14 @@ func (a *App) RunConsoleCommand(ctx context.Context, command ConsoleCommand) (st
 		return a.listAdmins(ctx)
 	case ConsoleCommandCreateUser:
 		return a.createUser(ctx, command)
+	case ConsoleCommandCreateAPIToken:
+		token, err := a.usersModule.CreateAPITokenFromConsole(ctx, command.Email)
+		if err != nil {
+			a.logger.ErrorContext(ctx, "failed to create api token", slog.Any("error", err))
+			return "", err
+		}
+
+		return token, nil
 	case ConsoleCommandResetPassword:
 		return a.resetPassword(ctx, command)
 	case ConsoleCommandDisableTwoFactor:
@@ -62,10 +72,11 @@ func (a *App) listAdmins(ctx context.Context) (string, error) {
 
 func (a *App) createUser(ctx context.Context, command ConsoleCommand) (string, error) {
 	outcome, err := a.usersModule.CreateUserFromConsole(ctx, users.ConsoleUserRequest{
-		Email:    command.Email,
-		Password: command.Password,
-		Role:     command.Role,
-		Name:     command.Name,
+		Email:                  command.Email,
+		Password:               command.Password,
+		ShouldGeneratePassword: command.ShouldGeneratePassword,
+		Role:                   command.Role,
+		Name:                   command.Name,
 	})
 	if err != nil {
 		a.logger.ErrorContext(ctx, "failed to create the account", slog.Any("error", err))
@@ -140,6 +151,11 @@ func renderConsoleUserOutcome(outcome users.ConsoleUserOutcome) string {
 	line := fmt.Sprintf("Created account %s with the %s role.", outcome.User.Email, outcome.User.Role)
 	if outcome.IsBootstrapAdmin {
 		line += " It is the administrator of this instance."
+	}
+
+	line += "\nName: " + outcome.User.Name
+	if outcome.GeneratedPassword != "" {
+		line += "\nPassword: " + outcome.GeneratedPassword
 	}
 
 	return line

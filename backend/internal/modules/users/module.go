@@ -133,6 +133,7 @@ type Module interface {
 	// The console methods serve the commands an operator runs inside the instance. They take no
 	// actor: whoever runs them can already run anything there.
 	CreateUserFromConsole(ctx context.Context, request ConsoleUserRequest) (ConsoleUserOutcome, error)
+	CreateAPITokenFromConsole(ctx context.Context, email string) (string, error)
 	ChangePasswordFromConsole(ctx context.Context, change ConsolePasswordChange) error
 	// DisableTwoFactorAuth reports false when the second factor was already off. Connected apps
 	// stay connected.

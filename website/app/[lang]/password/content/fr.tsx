@@ -41,7 +41,8 @@ export const metadata: Metadata = {
 export default function PasswordResetPage() {
   const resetPasswordCommand = `docker exec -it databasus ./main --new-password="YourNewSecurePassword123" --email="owner@example.com"`;
   const listAdminsCommand = `docker exec -it databasus ./main --list-admins`;
-  const createUserCommand = `docker exec -it databasus ./main --create-user --email="ops@example.com" --password="YourSecurePassword123" --role=admin`;
+  const createUserCommand = `docker exec databasus databasus --create-user --email=alex@example.com --role=admin`;
+  const tokenCommand = `docker exec databasus databasus --create-api-token --email=alex@example.com`;
   const disableTwoFactorCommand = `docker exec -it databasus ./main --disable-2fa`;
   const resetTwoFactorCommand = `docker exec -it databasus ./main --reset-2fa --email="owner@example.com"`;
 
@@ -209,12 +210,14 @@ export default function PasswordResetPage() {
                   compte. Elle doit être valide.
                 </li>
                 <li>
-                  <strong>--password</strong> : le mot de passe du nouveau
-                  compte, d&apos;au moins 8 caractères.
+                  <strong>--password</strong> : mot de passe facultatif de 8
+                  caractères minimum. Si vous omettez ce paramètre, Databasus
+                  génère un mot de passe et ne le montre qu’une fois.
+                  Enregistrez-le immédiatement.
                 </li>
                 <li>
-                  <strong>--role</strong> : <code>admin</code> ou{" "}
-                  <code>member</code>.
+                  <strong>--role</strong> : rôle obligatoire, <code>admin</code>{" "}
+                  ou <code>member</code>.
                 </li>
                 <li>
                   <strong>--name</strong> : un nom affiché, facultatif. Sans
@@ -234,7 +237,26 @@ export default function PasswordResetPage() {
               </p>
 
               <p>
-                Pour changer le mot de passe, utilisez <code>--new-password</code>.
+                Pour changer le mot de passe, utilisez{" "}
+                <code>--new-password</code>.
+              </p>
+
+              <p>
+                Pour créer un jeton d’API personnel, indiquez l’adresse e-mail
+                d’un utilisateur actif. Chaque exécution crée un nouveau jeton.
+              </p>
+              <div className="relative my-6">
+                <pre className="overflow-x-auto rounded-lg bg-gray-900 p-4 text-sm text-gray-100">
+                  <code>{tokenCommand}</code>
+                </pre>
+                <div className="absolute right-2 top-2">
+                  <CopyButton text={tokenCommand} lang="fr" />
+                </div>
+              </div>
+              <p>
+                Sans <code>-t</code>, la sortie standard (stdout) contient
+                uniquement le jeton. La commande l’affiche une seule fois.
+                Vous pouvez le supprimer dans le profil de l’utilisateur.
               </p>
 
               <h2 id="disable-two-factor">Ne plus exiger la 2FA</h2>

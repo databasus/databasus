@@ -3,16 +3,11 @@ package logging
 import (
 	"io"
 	"log/slog"
-	"os"
 
 	"github.com/lmittmann/tint"
 )
 
 const consoleTimeFormat = "2006/01/02 15:04:05"
-
-func newStdoutHandler(isColored bool) slog.Handler {
-	return newConsoleHandler(os.Stdout, isColored)
-}
 
 func newConsoleHandler(writer io.Writer, isColored bool) slog.Handler {
 	if isColored {

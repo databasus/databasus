@@ -6,9 +6,9 @@ Defines where Databasus sends its logs, so an operator can read them in the log 
 
 ## Requirements
 
-### Requirement: Every log record goes to stdout, a log file and an optional collector
+### Requirement: Every log record goes to the console, a log file and an optional collector
 
-Databasus SHALL write every log record to stdout and to a rotating file in its data volume. When the operator configures an OpenTelemetry endpoint, Databasus SHALL also export every record there over OTLP. When the endpoint is unreachable, Databasus SHALL drop the records meant for it and SHALL NOT delay requests or backups.
+Databasus SHALL write every log record to a rotating file in its data volume and to the console. The console stream SHALL be stdout except for `--create-api-token`, which SHALL use stderr for logs and reserve stdout for the token. When the operator configures an OpenTelemetry endpoint, Databasus SHALL also export every record there over OTLP. When the endpoint is unreachable, Databasus SHALL drop the records meant for it and SHALL NOT delay requests or backups.
 
 #### Scenario: Collector configured
 
@@ -19,7 +19,13 @@ Databasus SHALL write every log record to stdout and to a rotating file in its d
 
 - **WHEN** the configured endpoint stops answering
 - **THEN** requests and backups continue at their usual speed
-- **AND** stdout and the log file keep receiving every record
+- **AND** the selected console stream and the log file keep receiving every record
+
+#### Scenario: An operator captures token output
+
+- **WHEN** the operator runs `--create-api-token` with logging enabled
+- **THEN** startup, audit and diagnostic records stay out of stdout even on failure
+- **AND** stderr, the log file and any configured collector receive no token secret
 
 ### Requirement: Audit events survive the loss of the internal database
 
@@ -51,4 +57,4 @@ Databasus SHALL mask passwords, tokens, keys, authorization headers, cookies and
 #### Scenario: Error that contains a connection password
 
 - **WHEN** an error message includes a database password
-- **THEN** stdout, the log file and the collector receive the record with the password masked
+- **THEN** the selected console stream, the log file and the collector receive the record with the password masked

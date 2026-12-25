@@ -351,7 +351,7 @@ The launcher requires exclusive access to change service settings or data. Unsaf
 
 The server assigns its own request IDs so clients cannot attach activity to someone else's trace. Request, job and entity IDs travel with the operation. The log handler masks email addresses, secret fields and recognizable secrets in messages before any destination sees them.
 
-Logs go to standard output and a rotating file on the data volume. The file includes audit events with user IDs so investigators retain a record even if the internal database is lost. An unavailable OpenTelemetry collector can lose records without blocking requests.
+Logs go to standard output and a rotating file on the data volume. The `--create-api-token` command sends console logs to standard error so scripts can capture the token alone on standard output. The file includes audit events with user IDs so investigators retain a record even if the internal database is lost. An unavailable OpenTelemetry collector can lose records without blocking requests.
 
 ## Frontend
 

@@ -41,7 +41,8 @@ export const metadata: Metadata = {
 export default function PasswordResetPage() {
   const resetPasswordCommand = `docker exec -it databasus ./main --new-password="YourNewSecurePassword123" --email="owner@example.com"`;
   const listAdminsCommand = `docker exec -it databasus ./main --list-admins`;
-  const createUserCommand = `docker exec -it databasus ./main --create-user --email="ops@example.com" --password="YourSecurePassword123" --role=admin`;
+  const createUserCommand = `docker exec databasus databasus --create-user --email=alex@example.com --role=admin`;
+  const tokenCommand = `docker exec databasus databasus --create-api-token --email=alex@example.com`;
   const disableTwoFactorCommand = `docker exec -it databasus ./main --disable-2fa`;
   const resetTwoFactorCommand = `docker exec -it databasus ./main --reset-2fa --email="owner@example.com"`;
 
@@ -202,12 +203,13 @@ export default function PasswordResetPage() {
                   account. It must be a valid email address.
                 </li>
                 <li>
-                  <strong>--password</strong>: The password of the new account,
-                  at least 8 characters long.
+                  <strong>--password</strong>: Optional, at least 8 characters.
+                  If omitted, Databasus generates a password and shows it once.
+                  Save it immediately.
                 </li>
                 <li>
-                  <strong>--role</strong>: <code>admin</code> or{" "}
-                  <code>member</code>.
+                  <strong>--role</strong>: Required. Choose <code>admin</code>{" "}
+                  or <code>member</code>.
                 </li>
                 <li>
                   <strong>--name</strong>: An optional display name. Without it,
@@ -227,6 +229,23 @@ export default function PasswordResetPage() {
 
               <p>
                 To change the password, use <code>--new-password</code>.
+              </p>
+
+              <p>
+                To create a personal API token, enter the email address of an
+                active user. Each run creates a new token.
+              </p>
+              <div className="relative my-6">
+                <pre className="overflow-x-auto rounded-lg bg-gray-900 p-4 text-sm text-gray-100">
+                  <code>{tokenCommand}</code>
+                </pre>
+                <div className="absolute right-2 top-2">
+                  <CopyButton text={tokenCommand} />
+                </div>
+              </div>
+              <p>
+                Without <code>-t</code>, stdout contains just the token. The
+                command shows it once. You can delete it in the user’s profile.
               </p>
 
               <h2 id="disable-two-factor">Stop requiring 2FA</h2>

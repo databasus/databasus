@@ -1,8 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,6 +29,123 @@ const (
 )
 
 func TestRunConsoleCommand(t *testing.T) {
+	t.Run("preserves the generated password and session after repeated creation", func(t *testing.T) {
+		testApp := newTestApp(t)
+		serverURL := newConsoleTestServer(t, testApp)
+		command := ConsoleCommand{
+			Kind: ConsoleCommandCreateUser, Email: newConsoleEmail(), Role: "admin", ShouldGeneratePassword: true,
+		}
+
+		output, err := testApp.RunConsoleCommand(t.Context(), command)
+		require.NoError(t, err)
+
+		confirmation, password, hasPassword := strings.Cut(output, "\nPassword: ")
+		require.True(t, hasPassword && password != "")
+		name, _, _ := strings.Cut(command.Email, "@")
+		hasName := strings.Contains(confirmation, "Name: "+name)
+		assert.True(t, hasName && strings.Contains(confirmation, "administrator of this instance"))
+
+		session := signInWithCredentials(
+			t,
+			serverURL,
+			apiclient.SignInRequest{Email: command.Email, Password: &password},
+		)
+
+		repeated, err := testApp.RunConsoleCommand(t.Context(), command)
+		require.NoError(t, err)
+
+		assert.True(t, strings.Contains(repeated, "Nothing changed") && !strings.Contains(repeated, "Password:"))
+		hasSecret := strings.Contains(repeated, password)
+		assert.False(t, hasSecret)
+
+		profile, err := session.client.GetUserWithResponse(t.Context(), session.userID)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, profile.StatusCode())
+
+		require.NoError(t, signIn(t, apiclient.New(t, serverURL), command.Email, password))
+
+		events, err := session.client.ListAuditEventsWithResponse(t.Context(), &apiclient.ListAuditEventsParams{})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, events.StatusCode())
+		assert.False(t, bytes.Contains(events.Body, []byte(password)))
+	})
+
+	t.Run("issues a personal token only when the account is active", func(t *testing.T) {
+		testApp := newTestApp(t)
+		serverURL := newConsoleTestServer(t, testApp)
+		admin := signInConsoleSession(t, serverURL, createConsoleAdministrator(t, testApp))
+		email := newConsoleEmail()
+		command := ConsoleCommand{Kind: ConsoleCommandCreateAPIToken, Email: email}
+
+		missing, err := testApp.RunConsoleCommand(t.Context(), command)
+		require.ErrorContains(t, err, "no user")
+
+		hasMissingUserToken := missing != ""
+		assert.False(t, hasMissingUserToken)
+
+		confirmation, err := testApp.RunConsoleCommand(t.Context(), ConsoleCommand{
+			Kind: ConsoleCommandCreateUser, Email: email, Name: "Alex", Role: "member", Password: consolePassword,
+		})
+		require.NoError(t, err)
+		assert.Contains(t, confirmation, "Name: Alex")
+
+		member := signInConsoleSession(t, serverURL, email)
+
+		token, err := testApp.RunConsoleCommand(t.Context(), command)
+		require.NoError(t, err)
+
+		bearer := apiclient.New(t, serverURL, apiclient.WithBearer(token))
+		profile, err := bearer.GetUserWithResponse(t.Context(), member.userID)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, profile.StatusCode())
+
+		list, err := member.client.ListApiTokensWithResponse(t.Context(), nil)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, list.StatusCode())
+		require.Len(t, list.JSON200.Items, 1)
+		assert.Equal(t, "CLI", list.JSON200.Items[0].Name)
+
+		events, err := admin.client.ListAuditEventsWithResponse(t.Context(), &apiclient.ListAuditEventsParams{})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, events.StatusCode())
+
+		digest := fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
+		assert.False(t, strings.Contains(string(events.Body), token) || strings.Contains(string(events.Body), digest))
+
+		hasHostEvent := false
+		for _, event := range events.JSON200.Items {
+			if event.Message == "API token created from the host console: "+email {
+				hasHostEvent = true
+				assert.Nil(t, event.Author)
+			}
+		}
+
+		assert.True(t, hasHostEvent)
+
+		deactivated, err := admin.client.DeactivateUserWithResponse(t.Context(), member.userID)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, deactivated.StatusCode())
+
+		inactive, err := testApp.RunConsoleCommand(t.Context(), command)
+		require.ErrorContains(t, err, "inactive")
+
+		hasInactiveUserToken := inactive != ""
+		assert.False(t, hasInactiveUserToken)
+
+		activated, err := admin.client.ActivateUserWithResponse(t.Context(), member.userID)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, activated.StatusCode())
+
+		reactivated := signInConsoleSession(t, serverURL, email)
+
+		after, err := reactivated.client.ListApiTokensWithResponse(t.Context(), nil)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, after.StatusCode())
+
+		require.Len(t, after.JSON200.Items, 1)
+		assert.Equal(t, list.JSON200.Items[0].Id, after.JSON200.Items[0].Id)
+	})
+
 	t.Run("creates the bootstrap administrator on an instance without users", func(t *testing.T) {
 		testApp := newTestApp(t)
 		client := newConsoleTestClient(t, testApp)
@@ -542,9 +662,16 @@ func signInConsoleSession(t *testing.T, serverURL, email string) consoleSession 
 	t.Helper()
 
 	password := consolePassword
-	signedIn, err := apiclient.New(t, serverURL).SignInWithResponse(t.Context(), apiclient.SignInRequest{
+
+	return signInWithCredentials(t, serverURL, apiclient.SignInRequest{
 		Email: email, Password: &password, CloudflareTurnstileToken: nil,
 	})
+}
+
+func signInWithCredentials(t *testing.T, serverURL string, credentials apiclient.SignInRequest) consoleSession {
+	t.Helper()
+
+	signedIn, err := apiclient.New(t, serverURL).SignInWithResponse(t.Context(), credentials)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, signedIn.StatusCode(), string(signedIn.Body))
 	completed, err := signedIn.JSON200.AsSignInCompleted()

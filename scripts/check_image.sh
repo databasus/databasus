@@ -119,6 +119,13 @@ if ! grep -Fq "$admin_email" "$console_output"; then
     exit 1
 fi
 
+if ! docker exec "$container_name" ./main --create-api-token --email="$admin_email" 2>/dev/null |
+    awk 'NR == 1 && /^dbs_[A-Za-z0-9_-]+$/ { valid = 1 } END { exit !(valid && NR == 1) }'; then
+    echo "console command --create-api-token did not return a token"
+    rm -f "$console_output"
+    exit 1
+fi
+
 if ! docker exec "$container_name" ./main --new-password="$rotated_password" --email="$admin_email" >"$console_output" 2>&1; then
     echo "console command --new-password failed"
     show_container_logs

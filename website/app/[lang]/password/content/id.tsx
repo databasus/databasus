@@ -41,7 +41,8 @@ export const metadata: Metadata = {
 export default function PasswordResetPage() {
   const resetPasswordCommand = `docker exec -it databasus ./main --new-password="YourNewSecurePassword123" --email="owner@example.com"`;
   const listAdminsCommand = `docker exec -it databasus ./main --list-admins`;
-  const createUserCommand = `docker exec -it databasus ./main --create-user --email="ops@example.com" --password="YourSecurePassword123" --role=admin`;
+  const createUserCommand = `docker exec databasus databasus --create-user --email=alex@example.com --role=admin`;
+  const tokenCommand = `docker exec databasus databasus --create-api-token --email=alex@example.com`;
   const disableTwoFactorCommand = `docker exec -it databasus ./main --disable-2fa`;
   const resetTwoFactorCommand = `docker exec -it databasus ./main --reset-2fa --email="owner@example.com"`;
 
@@ -169,10 +170,14 @@ export default function PasswordResetPage() {
                   <strong>--email</strong>: Alamat email akun baru. Alamatnya harus valid.
                 </li>
                 <li>
-                  <strong>--password</strong>: Kata sandi akun baru, minimal 8 karakter.
+                  <strong>--password</strong>: Kata sandi opsional, minimal 8
+                  karakter. Tanpa parameter ini, Databasus membuat kata sandi
+                  dan hanya menampilkannya sekali. Segera simpan kata sandi
+                  tersebut.
                 </li>
                 <li>
-                  <strong>--role</strong>: <code>admin</code> atau <code>member</code>.
+                  <strong>--role</strong>: Wajib diisi dengan <code>admin</code>{" "}
+                  atau <code>member</code>.
                 </li>
                 <li>
                   <strong>--name</strong>: Nama tampilan opsional. Jika tidak diisi, nama akun
@@ -189,6 +194,23 @@ export default function PasswordResetPage() {
               <p>
                 Untuk mengganti kata sandi, gunakan <code>--new-password</code>.
               </p>
+              <p>
+                Untuk membuat token API pribadi, masukkan alamat email pengguna
+                aktif. Setiap kali dijalankan, perintah ini membuat token baru.
+              </p>
+              <div className="relative my-6">
+                <pre className="overflow-x-auto rounded-lg bg-gray-900 p-4 text-sm text-gray-100">
+                  <code>{tokenCommand}</code>
+                </pre>
+                <div className="absolute right-2 top-2">
+                  <CopyButton text={tokenCommand} lang="id" />
+                </div>
+              </div>
+              <p>
+                Tanpa <code>-t</code>, stdout hanya berisi token. Perintah ini
+                menampilkan token satu kali. Token bisa dihapus di profil pengguna.
+              </p>
+
               <h2 id="disable-two-factor">Nonaktifkan kewajiban 2FA</h2>
               <p>
                 Instance bisa mewajibkan kode enam digit yang dikirim lewat email saat masuk, selain

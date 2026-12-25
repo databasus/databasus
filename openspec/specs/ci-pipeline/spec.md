@@ -1112,3 +1112,12 @@ Before testing, CI SHALL calculate a candidate version with read-only repository
 
 - **WHEN** a run is manual, the commit carries `[skip-release]`, or no version bump applies
 - **THEN** CI tests an upgrade with a higher test version and publishes nothing
+
+### Requirement: Server image checks confirm CLI token issuance
+
+The existing Docker CLI check on both amd64 and arm64 SHALL issue a token for the administrator it registered. It SHALL require a successful exit and one token with a `dbs_` prefix and a nonempty value. It SHALL keep the credential out of reports, including failure diagnostics.
+
+#### Scenario: An image cannot issue a token
+
+- **WHEN** the command fails or its output does not contain exactly one token
+- **THEN** the image check fails without printing the captured output

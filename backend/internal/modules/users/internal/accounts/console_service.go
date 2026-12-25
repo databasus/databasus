@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"databasus-backend/internal/lib/crypto"
 	"databasus-backend/internal/modules/users/internal/identity"
 )
 
@@ -13,8 +14,9 @@ import (
 const noAdminsMessage = "This instance has no administrator: no account has been created on it yet."
 
 type ConsoleUserRequest struct {
-	Email    string
-	Password string
+	ShouldGeneratePassword bool
+	Email                  string
+	Password               string
 	// Role is admin or member in any case.
 	Role string
 	// Name is empty for the local part of the address.
@@ -22,7 +24,8 @@ type ConsoleUserRequest struct {
 }
 
 type ConsoleUserOutcome struct {
-	User identity.User
+	GeneratedPassword string
+	User              identity.User
 	// IsCreated is false when the same user already existed and nothing changed.
 	IsCreated        bool
 	IsBootstrapAdmin bool
@@ -36,14 +39,8 @@ type ConsolePasswordChange struct {
 }
 
 // Console access already allows password resets, so registration restrictions do not apply.
-// Keep passwords out of logs and command output.
 func (s *Service) CreateUserFromConsole(ctx context.Context, request ConsoleUserRequest) (ConsoleUserOutcome, error) {
 	role, err := validateConsoleUserRequest(request)
-	if err != nil {
-		return ConsoleUserOutcome{}, err
-	}
-
-	hashedPassword, err := identity.HashPassword(request.Password)
 	if err != nil {
 		return ConsoleUserOutcome{}, err
 	}
@@ -81,6 +78,16 @@ func (s *Service) CreateUserFromConsole(ctx context.Context, request ConsoleUser
 			return ErrConsoleFirstUserMustBeAdmin
 		}
 
+		password := request.Password
+		if request.ShouldGeneratePassword {
+			password = crypto.GeneratePassword()
+		}
+
+		hashedPassword, err := identity.HashPassword(password)
+		if err != nil {
+			return err
+		}
+
 		createdUser, err := s.CreateUserClaimingEmptyInstance(ctx, NewUser{
 			Email:                    request.Email,
 			Name:                     getConsoleUserName(request),
@@ -105,11 +112,17 @@ func (s *Service) CreateUserFromConsole(ctx context.Context, request ConsoleUser
 			IsCreated:        true,
 			IsBootstrapAdmin: createdUser.IsBootstrapAdmin,
 		}
+		if request.ShouldGeneratePassword {
+			outcome.GeneratedPassword = password
+		}
 
 		return nil
 	})
+	if err != nil {
+		return ConsoleUserOutcome{}, err
+	}
 
-	return outcome, err
+	return outcome, nil
 }
 
 // ChangePasswordFromConsole accepts any stored address, including the placeholder address of an
@@ -164,7 +177,7 @@ func validateConsoleUserRequest(request ConsoleUserRequest) (identity.Role, erro
 		return "", ErrConsoleEmailInvalid
 	}
 
-	if !identity.IsPasswordLongEnough(request.Password) {
+	if !request.ShouldGeneratePassword && !identity.IsPasswordLongEnough(request.Password) {
 		return "", ErrConsolePasswordTooShort
 	}
 
