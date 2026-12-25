@@ -212,24 +212,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               </div>
             </div>
             <InstallationComponent lang="fr" isGuide />
-            <InstallationComparison
-              labels={{
-                title: "Différences entre Desktop et Server",
-                yes: "Oui",
-                no: "Non",
-                feature: "Fonctionnalité",
-                physical: "Sauvegardes physiques de PostgreSQL et restauration à un instant précis",
-                verification: "Vérification automatique des restaurations",
-                team: "Invitations et attribution des rôles",
-                logical: "Sauvegardes logiques et restauration",
-                schedule: "Sauvegardes planifiées, y compris avec cron",
-                retention: "Rétention par durée, nombre de copies ou politique GFS",
-                multiple: "Copie de chaque sauvegarde vers plusieurs destinations",
-                encryption: "Chiffrement des sauvegardes AES-256-GCM",
-                notifications: "Notifications de réussite et d’échec des sauvegardes",
-              }}
-            />
-            <article className="prose prose-blue mx-auto max-w-4xl">
+            <article className="prose prose-blue mx-auto mt-12 max-w-4xl">
               <h2 id="desktop-installation">Installer Databasus Desktop</h2>
               <p>
                 Téléchargez le paquet adapté à votre système et à votre processeur sur <a href="https://github.com/databasus/databasus/releases">GitHub Releases</a>. Lancez le programme d’installation sous Windows ou utilisez le gestionnaire de paquets sous Linux. Docker est inutile. Pour les sauvegardes planifiées, laissez l’ordinateur allumé et désactivez la mise en veille.
@@ -773,6 +756,23 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </div>
               </div>
             </article>
+            <InstallationComparison
+              labels={{
+                title: "Différences entre Desktop et Server",
+                yes: "Oui",
+                no: "Non",
+                feature: "Fonctionnalité",
+                physical: "Sauvegardes physiques de PostgreSQL et restauration à un instant précis",
+                verification: "Vérification automatique des restaurations",
+                team: "Invitations et attribution des rôles",
+                logical: "Sauvegardes logiques et restauration",
+                schedule: "Sauvegardes planifiées, y compris avec cron",
+                retention: "Rétention par durée, nombre de copies ou politique GFS",
+                multiple: "Copie de chaque sauvegarde vers plusieurs destinations",
+                encryption: "Chiffrement des sauvegardes AES-256-GCM",
+                notifications: "Notifications de réussite et d’échec des sauvegardes",
+              }}
+            />
           </div>
         </main>
 

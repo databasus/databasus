@@ -212,24 +212,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               </div>
             </div>
             <InstallationComponent lang="es" isGuide />
-            <InstallationComparison
-              labels={{
-                title: "Diferencias entre Desktop y Server",
-                yes: "Sí",
-                no: "No",
-                feature: "Función",
-                physical: "Respaldos físicos de PostgreSQL y recuperación a un momento dado",
-                verification: "Verificación automática de la restauración",
-                team: "Invitaciones y asignación de roles",
-                logical: "Respaldos lógicos y restauración",
-                schedule: "Respaldos programados, incluido cron",
-                retention: "Retención por antigüedad, cantidad o política GFS",
-                multiple: "Copia de cada respaldo en varios destinos",
-                encryption: "Cifrado de respaldos con AES-256-GCM",
-                notifications: "Avisos de respaldos correctos y fallidos",
-              }}
-            />
-            <article className="prose prose-blue mx-auto max-w-4xl">
+            <article className="prose prose-blue mx-auto mt-12 max-w-4xl">
               <h2 id="desktop-installation">Instalar Databasus Desktop</h2>
               <p>
                 Descargue de <a href="https://github.com/databasus/databasus/releases">GitHub Releases</a> el paquete para su sistema y procesador. Ejecute el instalador en Windows o use el gestor de paquetes en Linux. No necesita Docker. Mantenga el equipo encendido y sin suspender para los respaldos programados.
@@ -758,6 +741,23 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </div>
               </div>
             </article>
+            <InstallationComparison
+              labels={{
+                title: "Diferencias entre Desktop y Server",
+                yes: "Sí",
+                no: "No",
+                feature: "Función",
+                physical: "Respaldos físicos de PostgreSQL y recuperación a un momento dado",
+                verification: "Verificación automática de la restauración",
+                team: "Invitaciones y asignación de roles",
+                logical: "Respaldos lógicos y restauración",
+                schedule: "Respaldos programados, incluido cron",
+                retention: "Retención por antigüedad, cantidad o política GFS",
+                multiple: "Copia de cada respaldo en varios destinos",
+                encryption: "Cifrado de respaldos con AES-256-GCM",
+                notifications: "Avisos de respaldos correctos y fallidos",
+              }}
+            />
           </div>
         </main>
 

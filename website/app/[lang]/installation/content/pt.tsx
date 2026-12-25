@@ -212,24 +212,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               </div>
             </div>
             <InstallationComponent lang="pt" isGuide />
-            <InstallationComparison
-              labels={{
-                title: "Diferenças entre Desktop e Server",
-                yes: "Sim",
-                no: "Não",
-                feature: "Recurso",
-                physical: "Backups físicos do PostgreSQL e recuperação para um ponto no tempo",
-                verification: "Verificação automática de restauração",
-                team: "Convites e atribuição de funções",
-                logical: "Backups lógicos e restauração",
-                schedule: "Backups agendados, inclusive via cron",
-                retention: "Retenção por idade, quantidade ou política GFS",
-                multiple: "Cópia de cada backup para vários destinos",
-                encryption: "Criptografia de backups com AES-256-GCM",
-                notifications: "Notificações de sucesso e falha dos backups",
-              }}
-            />
-            <article className="prose prose-blue mx-auto max-w-4xl">
+            <article className="prose prose-blue mx-auto mt-12 max-w-4xl">
               <h2 id="desktop-installation">Instalar o Databasus Desktop</h2>
               <p>
                 Baixe do <a href="https://github.com/databasus/databasus/releases">GitHub Releases</a> o pacote para seu sistema e processador. Execute o instalador no Windows ou use o gerenciador de pacotes no Linux. Não é preciso instalar o Docker. Para os backups agendados, mantenha o computador ligado e fora do modo de suspensão.
@@ -750,6 +733,23 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </div>
               </div>
             </article>
+            <InstallationComparison
+              labels={{
+                title: "Diferenças entre Desktop e Server",
+                yes: "Sim",
+                no: "Não",
+                feature: "Recurso",
+                physical: "Backups físicos do PostgreSQL e recuperação para um ponto no tempo",
+                verification: "Verificação automática de restauração",
+                team: "Convites e atribuição de funções",
+                logical: "Backups lógicos e restauração",
+                schedule: "Backups agendados, inclusive via cron",
+                retention: "Retenção por idade, quantidade ou política GFS",
+                multiple: "Cópia de cada backup para vários destinos",
+                encryption: "Criptografia de backups com AES-256-GCM",
+                notifications: "Notificações de sucesso e falha dos backups",
+              }}
+            />
           </div>
         </main>
 

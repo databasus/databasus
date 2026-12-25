@@ -189,24 +189,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               </div>
             </div>
             <InstallationComponent lang="id" isGuide />
-            <InstallationComparison
-              labels={{
-                title: "Perbedaan Desktop dan Server",
-                yes: "Ya",
-                no: "Tidak",
-                feature: "Fitur",
-                physical: "Cadangan fisik PostgreSQL dan pemulihan ke titik waktu tertentu",
-                verification: "Verifikasi pemulihan otomatis",
-                team: "Undangan pengguna dan pengaturan peran",
-                logical: "Pencadangan logis dan pemulihan",
-                schedule: "Pencadangan terjadwal, termasuk cron",
-                retention: "Retensi berdasarkan usia, jumlah, atau kebijakan GFS",
-                multiple: "Salin setiap cadangan ke beberapa tujuan",
-                encryption: "Enkripsi cadangan AES-256-GCM",
-                notifications: "Notifikasi keberhasilan dan kegagalan pencadangan",
-              }}
-            />
-            <article className="prose prose-blue mx-auto max-w-4xl">
+            <article className="prose prose-blue mx-auto mt-12 max-w-4xl">
               <h2 id="desktop-installation">Memasang Databasus Desktop</h2>
               <p>
                 Unduh paket yang sesuai dengan sistem dan prosesor dari <a href="https://github.com/databasus/databasus/releases">GitHub Releases</a>. Jalankan penginstal di Windows atau gunakan pengelola paket di Linux. Docker tidak diperlukan. Agar pencadangan terjadwal berjalan, pastikan komputer menyala dan tidak masuk mode tidur.
@@ -597,6 +580,23 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </div>
               </div>
             </article>
+            <InstallationComparison
+              labels={{
+                title: "Perbedaan Desktop dan Server",
+                yes: "Ya",
+                no: "Tidak",
+                feature: "Fitur",
+                physical: "Cadangan fisik PostgreSQL dan pemulihan ke titik waktu tertentu",
+                verification: "Verifikasi pemulihan otomatis",
+                team: "Undangan pengguna dan pengaturan peran",
+                logical: "Pencadangan logis dan pemulihan",
+                schedule: "Pencadangan terjadwal, termasuk cron",
+                retention: "Retensi berdasarkan usia, jumlah, atau kebijakan GFS",
+                multiple: "Salin setiap cadangan ke beberapa tujuan",
+                encryption: "Enkripsi cadangan AES-256-GCM",
+                notifications: "Notifikasi keberhasilan dan kegagalan pencadangan",
+              }}
+            />
           </div>
         </main>
         <DocTableOfContentComponent isWidePage />

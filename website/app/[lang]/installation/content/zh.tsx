@@ -211,24 +211,7 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
               </div>
             </div>
             <InstallationComponent lang="zh" isGuide />
-            <InstallationComparison
-              labels={{
-                title: "Desktop 和 Server 有什么区别？",
-                yes: "支持",
-                no: "不支持",
-                feature: "功能",
-                physical: "PostgreSQL 物理备份与时间点恢复",
-                verification: "自动恢复验证",
-                team: "邀请用户与分配角色",
-                logical: "逻辑备份与恢复",
-                schedule: "定时备份（支持 cron）",
-                retention: "按时间、数量或 GFS 策略保留备份",
-                multiple: "将每份备份复制到多个存储目标",
-                encryption: "AES-256-GCM 备份加密",
-                notifications: "备份成功与失败通知",
-              }}
-            />
-            <article className="prose prose-blue mx-auto max-w-4xl">
+            <article className="prose prose-blue mx-auto mt-12 max-w-4xl">
               <h2 id="desktop-installation">安装 Databasus Desktop</h2>
               <p>
                 从 <a href="https://github.com/databasus/databasus/releases">GitHub Releases</a> 下载适合你的系统和处理器架构的安装包。在 Windows 上运行安装程序，在 Linux 上使用包管理器安装。无需安装 Docker。要按计划备份，请保持电脑开机并关闭睡眠模式。
@@ -705,6 +688,23 @@ sudo curl -sSL https://raw.githubusercontent.com/databasus/databasus/refs/heads/
                 </div>
               </div>
             </article>
+            <InstallationComparison
+              labels={{
+                title: "Desktop 和 Server 有什么区别？",
+                yes: "支持",
+                no: "不支持",
+                feature: "功能",
+                physical: "PostgreSQL 物理备份与时间点恢复",
+                verification: "自动恢复验证",
+                team: "邀请用户与分配角色",
+                logical: "逻辑备份与恢复",
+                schedule: "定时备份（支持 cron）",
+                retention: "按时间、数量或 GFS 策略保留备份",
+                multiple: "将每份备份复制到多个存储目标",
+                encryption: "AES-256-GCM 备份加密",
+                notifications: "备份成功与失败通知",
+              }}
+            />
           </div>
         </main>
 
