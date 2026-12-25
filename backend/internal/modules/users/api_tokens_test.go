@@ -171,7 +171,6 @@ func TestPersonalAPITokens(t *testing.T) {
 
 		addBasic := func(_ context.Context, request *http.Request) error {
 			request.Header.Add("Authorization", "Basic invalid")
-
 			return nil
 		}
 		client := apiclient.New(t, app.URL, apiclient.WithBearer(token.Token))
@@ -184,7 +183,6 @@ func TestPersonalAPITokens(t *testing.T) {
 		conflict, err := admin.Client.DeleteApiTokenWithResponse(t.Context(), token.Id, addBasic,
 			func(_ context.Context, request *http.Request) error {
 				request.Header.Add("Authorization", "Bearer "+token.Token)
-
 				return nil
 			})
 		require.NoError(t, err)
