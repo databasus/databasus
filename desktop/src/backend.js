@@ -15,6 +15,7 @@ export async function withBackend(
   const child = spawn(executable(join(resources, "databasus")), ["--desktop-profile", root], {
     cwd: root,
     detached: isWindows,
+    windowsHide: true,
     env: { ...process.env, DATABASUS_INSTALLATION: "", DATABASUS_DESKTOP_LAUNCH: "1" },
     stdio: ["pipe", "inherit", "pipe", lock],
   });

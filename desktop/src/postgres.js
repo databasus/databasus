@@ -46,17 +46,18 @@ function inspectPostgres({ root, saved, lock }, { resources = process.resourcesP
   let owner = getServer({ root, saved, bin });
   let managed = owner && saved;
 
-  const limits = { cwd: root, timeout: 60000, killSignal: "SIGKILL" };
+  const limits = { cwd: root, timeout: 60000, killSignal: "SIGKILL", windowsHide: true };
   const run = (tool, args, options) =>
     execute(executable(join(bin, tool)), args, { ...limits, ...options });
 
   async function control(...args) {
     const output = fs.openSync(prepareLog(root, "control.log"), "a");
     try {
+      // A detached pg_ctl leaves its cmd.exe child to create a new, visible console.
       const child = spawn(
         executable(join(bin, "pg_ctl")),
         [...args, "-D", "postgres", "-w", "-t", "30"],
-        { ...limits, detached: isWindows, stdio: ["ignore", output, output] },
+        { ...limits, stdio: ["ignore", output, output] },
       );
       const [code] = await once(child, "exit");
       if (code !== 0) throw new Error("PostgreSQL control failed");

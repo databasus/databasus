@@ -3,6 +3,9 @@ RequestExecutionLevel admin
 AutoCloseWindow true
 Name "Databasus"
 OutFile "Databasus-x64.exe"
+!define AppIcon "resources\ui\build\favicon.ico"
+Icon "app\${AppIcon}"
+UninstallIcon "app\${AppIcon}"
 UninstallText "Remove Databasus? Your profile and backups will be kept."
 UninstPage uninstConfirm
 UninstPage instfiles
@@ -71,8 +74,9 @@ Section
   SetOutPath "$INSTDIR"
   File /r "app\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "${Shortcut}" "$INSTDIR\Databasus.exe"
+  CreateShortcut "${Shortcut}" "$INSTDIR\Databasus.exe" "" "$INSTDIR\${AppIcon}" 0
   WriteRegStr HKLM "${Registration}" "DisplayName" "Databasus"
+  WriteRegStr HKLM "${Registration}" "DisplayIcon" "$INSTDIR\${AppIcon}"
   WriteRegStr HKLM "${Registration}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${Registration}" "UninstallString" $2
   IfErrors failed done

@@ -89,6 +89,7 @@ On Ubuntu, `mise run desktop:nsis` SHALL package a completed Windows x64 build f
 
 - **WHEN** an administrator installs a valid package on Windows x64
 - **THEN** the Start menu shortcut opens the installed version showing `desktop-x64-windows` without downloads or system database clients
+- **AND** the installer, uninstaller, Start menu shortcut and Windows installed apps list show the Databasus icon
 
 #### Scenario: Invalid build
 

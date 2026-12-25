@@ -23,8 +23,17 @@ function Invoke-UserStage {
     }
 
     $env:IS_DISABLE_ANONYMOUS_TELEMETRY = "true"
-    $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
-    if ($target -ne "$app\Databasus.exe") { throw 'Wrong shortcut' }
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+    if ($link.TargetPath -ne "$app\Databasus.exe") { throw 'Wrong shortcut' }
+
+    if ($Stage -ne 'register') {
+        $icon = "$app\resources\ui\build\favicon.ico"
+        $iconPath, $index = $link.IconLocation -split ',', 2
+        if ($iconPath -ne $icon -or $index.Trim() -ne '0' -or !(Test-Path -LiteralPath $icon -PathType Leaf)) {
+            throw 'Missing Databasus Start menu icon'
+        }
+        if ((Get-ItemProperty $registration).DisplayIcon -ne $icon) { throw 'Wrong installed app icon' }
+    }
 
     $payload = [System.IO.File]::ReadAllText($PayloadFile, $utf8NoBom)
     $payload | & .\node.exe driver\installed.mjs $Stage windows | Add-Content "reports\$Stage"

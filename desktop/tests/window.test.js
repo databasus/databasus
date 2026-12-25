@@ -121,6 +121,14 @@ test("keeps login hidden until a manual launch", async (context) => {
 
     const { window } = await getWindow();
 
+    if (isWindows) {
+      const pidFile = join(profileRoot(home.path), "postgres/postmaster.pid");
+      const postgresPid = readFileSync(pidFile, "latin1").split(/\r?\n/, 1)[0];
+      execFileSync(process.execPath, ["tests/check-console.js", postgresPid], {
+        windowsHide: true,
+      });
+    }
+
     await reopen(["--autostart"]);
 
     assert.equal(await visibility.evaluate((startup) => startup.hasShown), false);

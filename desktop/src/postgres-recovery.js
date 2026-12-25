@@ -64,7 +64,7 @@ export async function recoverPostgres({ root, saved, bin, lock, log, signal }) {
 
   const output = fs.openSync(log, "a+", 0o600);
   try {
-    const options = { cwd: root, stdio: ["ignore", output, output, lock] };
+    const options = { cwd: root, windowsHide: true, stdio: ["ignore", output, output, lock] };
     const args = ["--single", "-D", "postgres", "-c", "jit=off"];
     if (isWindows) args.push("-c", "log_error_verbosity=verbose", "-c", "log_min_messages=log");
 
